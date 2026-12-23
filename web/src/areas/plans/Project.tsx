@@ -3,7 +3,7 @@
 import { Megaphone, Pencil } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useParams } from "react-router";
-import { useAct, useRead } from "../../api/client";
+import { useAct, useAll, useRead } from "../../api/client";
 import type { Category, DelayCause, Forecast, Health, Ops, ProjectState } from "../../api/ops.gen";
 import { plural, t } from "../../text";
 import { By, Day, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Reference, RefusalText, Said, Section, SelectField, Share, Side, StatusMark, TextField, Time, Who } from "../../ui";
@@ -62,7 +62,9 @@ function why(cause: DelayCause): string {
 }
 
 function Outlook(p: { detail: Detail }) {
-  const { forecast, delays, likely_late, project } = p.detail;
+  const { forecast, delays, likely_late, project, progress } = p.detail;
+  // With nothing to do, any day would be a guess.
+  if (progress.tickets === 0 && delays.length === 0) return null;
   return (
     <Section title={t("When it is likely to be done")}>
       {forecast ? (
@@ -144,7 +146,7 @@ function Updates(p: { detail: Detail }) {
 }
 
 function Papers(p: { project: string }) {
-  const all = useRead("documents.list", { project: p.project }).data?.items ?? [];
+  const all = useAll("documents.list", { project: p.project }).data?.items ?? [];
   return (
     <Section title={t("Documents")} actions={<NewDocument at={`project:${p.project}`} />}>
       {all.length > 0 ? <DocumentRows label={t("Documents")} documents={all} /> : <p className="muted">{t("Nothing is written down yet. A specification says what the tickets together should achieve.")}</p>}

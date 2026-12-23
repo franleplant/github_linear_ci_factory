@@ -1,7 +1,47 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: recurring
 
-Everything that can be done with recurring.
+Everything that can be done with recurring. [The guide](../guide/recurring.md) explains how it fits together.
+
+## Repeating ticket
+
+One ticket that a team creates on a schedule: what it says, its days, the tickets it made, and why none came the last time if something has to be changed.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `recurring_get` |
+| Command line | `plumbline recurring get` |
+| API | `POST /api/v1/ORGANIZATION/recurring.get` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `schedule` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `team` | text |  |
+| `title` | text |  |
+| `set` | JSON |  |
+| `rhythm` | {days}\|{weeks}\|{months} |  |
+| `from` | text | The first day, from which the rhythm is counted. |
+| `next` | text | The next day on which a ticket is created. Days begin at midnight UTC. |
+| `wait` | yes or no | Skip a time while the ticket before is still open. |
+| `paused` | yes or no |  |
+| `owner` | text |  |
+| `made` | list of text | The tickets it made, latest first, 20 at most. |
+| `problem` | text | Optional. Why no ticket came the last time, if something has to be changed first. |
+| `origin` | {hash, untrusted} |  |
+
+```sh
+plumbline recurring get $BACKUP
+```
 
 ## Repeating tickets
 
@@ -21,6 +61,9 @@ It takes:
 |---|---|---|
 | `team` | text |  |
 
+```sh
+plumbline recurring list core
+```
 
 ## Stop repeating
 
@@ -40,6 +83,9 @@ It takes:
 |---|---|---|
 | `schedule` | text |  |
 
+```sh
+plumbline recurring remove $BACKUP
+```
 
 ## Repeat a ticket
 
@@ -81,3 +127,9 @@ It answers:
 | `made` | list of text | The tickets it made, latest first, 20 at most. |
 | `problem` | text | Optional. Why no ticket came the last time, if something has to be changed first. |
 | `origin` | {hash, untrusted} |  |
+
+```sh
+plumbline recurring save core "Try the backup" '{"months": {"every": 3, "day": 1}}' --schedule $BACKUP --paused
+plumbline recurring save core "Try the backup" '{"months": {"every": 3, "day": 1}}' --schedule $BACKUP
+plumbline recurring save core "Water the plants" '{"days": 3}' --set '{"labels": ["office"], "estimate": 1}'
+```

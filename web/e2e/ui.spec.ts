@@ -193,7 +193,7 @@ test("a change the page had not heard of is not overwritten by saving", async ({
   const made = await boss.use("tickets_create", { team: "core", title: "Speed up the search", description: "It takes three seconds." });
   const ticket = made.ticket?.id ?? made.id;
   const now = async () => (await boss.use("tickets_get", { ticket })).ticket;
-  await page.route("**/follow", (r) => r.abort());
+  await page.route("**/follow?*", (r) => r.abort());
   await signIn(page);
   await open(page, `at/ticket:${ticket}`);
   const description = page.getByRole("textbox", { name: "Description" });
@@ -333,4 +333,25 @@ test("forms in every area keep what others change, also where only the server ca
   await expect(page.getByRole("textbox", { name: "What it is for" })).toBeHidden();
   expect(await now()).toMatchObject({ about: "Every month" });
   expect((await now()).changes).toHaveLength(1);
+});
+
+test("pages that are opened now and then wait behind More, for the mouse and the keyboard", async ({ page, request }) => {
+  await team(request);
+  await signIn(page);
+  await open(page, "tickets/core/open");
+  const tabs = page.getByRole("navigation", { name: "Which tickets" });
+  const more = tabs.getByRole("button", { name: "More" });
+  await expect(tabs.getByRole("link", { name: "Triage" })).toBeVisible();
+  await expect(tabs.getByRole("link", { name: "Templates" })).toBeHidden();
+  await more.click();
+  await tabs.getByRole("link", { name: "Templates" }).click();
+  // The one that is open is a tab like the others.
+  await expect(tabs.getByRole("link", { name: "Templates" })).toHaveAttribute("aria-current", "page");
+  await expect(tabs.getByRole("link", { name: "Repeating" })).toBeHidden();
+  await more.focus();
+  await page.keyboard.press("Enter");
+  await expect(tabs.getByRole("link", { name: "Repeating" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
+  await expect(tabs.getByRole("link", { name: "Repeating" })).toBeHidden();
 });

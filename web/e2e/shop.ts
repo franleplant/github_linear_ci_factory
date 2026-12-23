@@ -3,8 +3,8 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { APIRequestContext } from "@playwright/test";
-import { Agent, org } from "./product";
+import type { APIRequestContext, Page } from "@playwright/test";
+import { Agent, inPerson, org } from "./product";
 
 const files = join(import.meta.dirname, "shop");
 export type Version = "before" | "first" | "second";
@@ -42,12 +42,12 @@ export class Shop {
     this.git("init", "-q", "-b", "main");
   }
 
-  static async open(request: APIRequestContext, name = "shop"): Promise<Shop> {
+  static async open(page: Page, request: APIRequestContext, name = "shop"): Promise<Shop> {
     const boss = Agent.owner(request);
     const repo = (await boss.use("code_create", { name, description: "Takes payments and gives them back" })).id;
     const ada = await Agent.at(request, "Ada", `repo:${repo}`);
     const runner = await Agent.at(request, "Runner", `repo:${repo}`);
-    await boss.use("evidence_set_policy", { repo, settings: { trusted: [{ member: runner.id }] } });
+    await inPerson(page, "evidence_set_policy", { repo, settings: { trusted: [{ member: runner.id }] }, reason: "It runs our checks elsewhere." });
     return new Shop(repo, name, boss, ada, runner);
   }
 
@@ -85,8 +85,8 @@ export class Shop {
 }
 
 /** A repository whose main branch has a property, and a branch that gives back parts of orders. */
-export async function shop(request: APIRequestContext, name?: string) {
-  const made = await Shop.open(request, name);
+export async function shop(page: Page, request: APIRequestContext, name?: string) {
+  const made = await Shop.open(page, request, name);
   const base = made.push("before", "main", "Take payments and give them back");
   await made.submit("before", base);
   const boss = Agent.owner(request);

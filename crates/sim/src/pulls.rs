@@ -472,11 +472,11 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 };
                 let old = (m.rules.len() > 1 || (!m.rules.is_empty() && rng.one_in(3))).then(|| m.rules.remove(0).id);
                 if let Some(id) = old.as_ref().filter(|_| rng.one_in(3)) {
-                    let input = json!({ "repo": repo, "id": id });
+                    let input = json!({ "repo": repo, "id": id, "reason": "We agreed on it." });
                     ask(&servers[s], &boss, "code.remove_rule", input, &key, now).unwrap();
                 } else {
                     let agents = [json!("never"), json!("always"), json!({ "within": ["f0", "f1"] })][r.agents].clone();
-                    let input = json!({ "repo": repo, "id": old, "rule": {
+                    let input = json!({ "repo": repo, "id": old, "reason": "We agreed on it.", "rule": {
                         "pattern": "main", "report_only": r.report_only, "approvals": r.approvals,
                         "review": { "agents": agents, "same_sponsor": r.same_sponsor,
                             "not_by_askers": r.not_by_askers, "keep": r.keep },

@@ -2,11 +2,12 @@
 // (WF-1, WF-4). `WorkflowBuilder` can stand on any page that knows which workflow it is about.
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import type { Scope, WorkflowDefinition, WorkflowProblem } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
 import { Act, Form, Loaded, Notice, Page, StatusMark } from "../../ui";
 import { Canvas } from "./Canvas";
+import { Describe } from "./Describe";
 import { Choose } from "./fields";
 
 type Props = {
@@ -60,9 +61,19 @@ export function WorkflowBuilder(p: Props) {
     setAsked(draft);
     setWanted(by);
   };
+  // Written from what someone said, it is shown the way they were looking at it.
+  const take = (text: string) => {
+    const by = draft.by;
+    const next: Draft = { by: "text", text };
+    setDraft(next);
+    setAsked(next);
+    setWanted(by);
+  };
+  const isBlank = draft.by === "drawing" ? !draft.definition.steps?.length && !draft.definition.on?.length : !draft.text.trim();
   const unreadable = draft.by === "text" && current !== undefined && !current.definition;
   return (
     <div className="making">
+      <Describe what="workflow" place={p.place} isNew={isBlank} text={draft.by === "text" ? draft.text : (current?.text ?? draft.from)} onText={take} />
       <div className="making-head">
         <div className="switch" role="group" aria-busy={!current} aria-label={t("How to edit")}>
           <button type="button" className="button" aria-pressed={draft.by === "drawing"} disabled={unreadable} onClick={() => show("drawing")}>
@@ -127,7 +138,7 @@ export function WorkflowBuilder(p: Props) {
 
 export function NewWorkflow() {
   const go = useNavigate();
-  const teams = useRead("access.teams", {});
+  const teams = useAll("access.teams", {});
   const [place, setPlace] = useState<Scope>();
   return (
     <Page title={t("New workflow")} wide crumbs={[{ name: t("Agents"), to: "/agents" }]}>

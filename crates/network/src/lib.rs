@@ -5,12 +5,15 @@
 //! such as the database or the cloud provider's own service for machines. Names of your own
 //! services inside the network are allowed one by one with `REACH_INSIDE`.
 
+pub mod lines;
+
 use std::collections::BTreeSet;
 use std::io::Read;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
 use ureq::config::Config;
 use ureq::http::{Request, Response, Uri};
+use ureq::tls::{RootCerts, TlsConfig};
 use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
 use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 use ureq::{Agent, Body, Error, SendBody, Timeout};
@@ -33,7 +36,12 @@ impl Internet {
 }
 /// A client that reaches the internet, and in this network only the names in `inside`.
 pub fn guarded(inside: BTreeSet<String>, patience: Duration, only_sealed: bool) -> Agent {
+    // Where a network looks into what leaves it, with a certificate of its own, whoever runs the
+    // server names that certificate as they do for other programs.
+    let own = std::env::var_os("SSL_CERT_FILE").is_some_and(|f| !f.is_empty());
+    let roots = if own { RootCerts::PlatformVerifier } else { RootCerts::WebPki };
     let config = Config::builder()
+        .tls_config(TlsConfig::builder().root_certs(roots).build())
         .https_only(only_sealed)
         .max_redirects(0)
         .max_redirects_will_error(false)

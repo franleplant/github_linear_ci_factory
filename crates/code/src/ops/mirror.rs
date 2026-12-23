@@ -31,7 +31,7 @@ pub struct MirrorView {
     /// Milliseconds since 1970, as are the other times.
     pub tried_at: Option<u64>,
     pub good_at: Option<u64>,
-    pub set_by: String,
+    pub set_by: kernel::Author,
     /// What went wrong, and what to do. For those who can write.
     pub problem: Option<String>,
     /// The whole address, for those who manage the repository.
@@ -92,7 +92,7 @@ operation!(SetMirror: SetMirrorIn => MirrorView, "code.set_mirror", "Set mirror"
 impl Command for SetMirror {
     fn run(tx: &mut Tx, i: SetMirrorIn) -> Result<MirrorView, Fault> {
         let r = to_change(tx, &i.repo, Level::Manage)?;
-        tx.allow(Action::ChangePolicy, &r.scope())?;
+        tx.allow(Action::ChangeAccess, &r.scope())?;
         let url = i.url.trim().trim_end_matches('/').to_owned();
         let local = tx.service::<Mirroring>()?.local;
         let own = Some(&url).filter(|u| local && u.starts_with("http://localhost:"));
@@ -135,7 +135,7 @@ operation!(StopMirror: WhichMirror => Vec<MirrorView>, "code.stop_mirror", "Stop
 impl Command for StopMirror {
     fn run(tx: &mut Tx, i: WhichMirror) -> Result<Vec<MirrorView>, Fault> {
         let m = there(tx, &i, Level::Manage)?;
-        tx.allow(Action::ChangePolicy, &m.scope())?;
+        tx.allow(Action::ChangeAccess, &m.scope())?;
         tx.remove(&m)?;
         let e = crate::model::MirrorStopped { repo: m.repo.clone(), direction: i.direction };
         tx.emit(&m.scope(), &format!("repo:{}", m.repo), &e)?;

@@ -1,9 +1,9 @@
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
-import { useRead, useAct } from "../../api/client";
+import { useAct, useAll, useRead } from "../../api/client";
 import type { Decision, DecisionOut, MessageShown, Silence } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { Act, CheckField, Form, Loaded, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, Who, useNames } from "../../ui";
+import { Act, By, CheckField, Dialog, Form, Loaded, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, useNames } from "../../ui";
 
 function silence(s: Silence, options: Decision["options"]): string {
   if (s === "wait") return t("If nobody answers in time, it stays open.");
@@ -35,6 +35,7 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
   const { decision: d, can_answer, closed_by, asked_by } = p.out;
   const answer = useAct("decisions.answer");
   const [comment, setComment] = useState("");
+  const [again, setAgain] = useState(false);
   const me = useRead("access.me", {}).data?.id;
   const name = useNames();
   const open = d.state === "open";
@@ -84,6 +85,23 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
           ))}
         </p>
       )}
+      {d.instead_of && (
+        <p className="small became">
+          <span className="muted">{t("Asked again, instead of")}</span>
+          <Reference subject={`decision:${d.instead_of}`} />
+        </p>
+      )}
+      {/* An answer stays as it was given. Whoever thinks better of it asks a new question that leads to it. */}
+      {!open && (
+        <p>
+          <button type="button" className="button quiet" aria-haspopup="dialog" onClick={() => setAgain(true)}>
+            {t("Ask again")}
+          </button>
+        </p>
+      )}
+      <Dialog open={again} label={t("Ask again")} onClose={() => setAgain(false)} wide>
+        <AskDecision conversation={d.conversation} instead={d} onClose={() => setAgain(false)} />
+      </Dialog>
       {open && asked_by.id === me && <Act op="decisions.withdraw" input={{ decision: d.id }} />}
     </div>
   );
@@ -108,9 +126,10 @@ export function DecisionCard(p: { id: string }) {
 }
 
 const HOUR = 3_600_000;
-export function AskDecision(p: { conversation: string; from?: MessageShown; onClose: () => void }) {
-  const [rows, setRows] = useState([0, 1]);
-  const members = useRead("access.members", {});
+export function AskDecision(p: { conversation: string; from?: MessageShown; instead?: Decision; onClose: () => void }) {
+  const before = p.instead;
+  const [rows, setRows] = useState(before ? before.options.map((_, i) => i) : [0, 1]);
+  const members = useAll("access.members", {});
   const people = members.data?.items.filter((m) => m.active) ?? [];
   return (
     <Form
@@ -133,19 +152,20 @@ export function AskDecision(p: { conversation: string; from?: MessageShown; onCl
           ...(hours ? { deadline: Date.now() + hours * HOUR } : {}),
           on_silence: quiet === "take" ? { take: Math.max(best, 0) } : (quiet as "wait" | "stop"),
           ...(p.from ? { from_message: p.from.id } : {}),
+          ...(before ? { instead_of: before.id, about: before.about } : {}),
         };
       }}
     >
-      <TextField name="question" label={t("Question")} required rows={2} autoFocus defaultValue={p.from?.text ?? ""} />
+      <TextField name="question" label={t("Question")} required rows={2} autoFocus defaultValue={before?.question ?? p.from?.text ?? ""} />
       <fieldset className="asking">
         <legend>{t("Options")}</legend>
         {rows.map((r, i) => (
           <div key={r} className="asking-row">
             <input type="radio" name="recommended" value={r} aria-label={t("Recommend option {n}", { n: i + 1 })} title={t("Recommend this one")} />
-            <input type="text" name={`label${r}`} aria-label={t("Option {n}", { n: i + 1 })} placeholder={t("Option {n}", { n: i + 1 })} required={i < 2} dir="auto" />
-            <input type="text" name={`then${r}`} aria-label={t("What happens with option {n}", { n: i + 1 })} placeholder={t("What happens then")} dir="auto" />
+            <input type="text" name={`label${r}`} aria-label={t("Option {n}", { n: i + 1 })} placeholder={t("Option {n}", { n: i + 1 })} required={i < 2} dir="auto" defaultValue={before?.options[r]?.label} />
+            <input type="text" name={`then${r}`} aria-label={t("What happens with option {n}", { n: i + 1 })} placeholder={t("What happens then")} dir="auto" defaultValue={before?.options[r]?.consequence} />
             <label className="small">
-              <input type="checkbox" name={`approves${r}`} /> {t("Approves")}
+              <input type="checkbox" name={`approves${r}`} defaultChecked={before?.options[r]?.approves ?? false} /> {t("Approves")}
             </label>
             <button type="button" className="icon-button" aria-label={t("Remove option {n}", { n: i + 1 })} disabled={rows.length <= 2} onClick={() => setRows(rows.filter((x) => x !== r))}>
               <X aria-hidden="true" />
@@ -175,7 +195,7 @@ export function AskDecision(p: { conversation: string; from?: MessageShown; onCl
           { value: "stop", name: t("Stop what waits for it") },
         ]}
       />
-      <CheckField name="person" label={t("Only a person may answer")} hint={t("With their own sign-in, and not through an agent.")} />
+      <CheckField name="person" defaultChecked={before?.needs_person ?? false} label={t("Only a person may answer")} hint={t("With their own sign-in, and not through an agent.")} />
     </Form>
   );
 }
@@ -186,7 +206,7 @@ export function DecisionRow(p: { out: DecisionOut }) {
   return (
     <li className="decision-row">
       <p className="byline small muted">
-        <Who id={d.asked_by} />
+        <By of={d.asked_by} />
         <Time at={d.asked_at} />
       </p>
       <DecisionBody out={p.out} />

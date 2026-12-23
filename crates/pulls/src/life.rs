@@ -2,7 +2,7 @@
 
 use crate::change;
 use crate::model::*;
-use crate::others::others;
+use crate::others::{About, others};
 use crate::ready::{self, Asking, Standing};
 use code::Repo;
 use code::gate::{self, Move, Through};
@@ -220,6 +220,7 @@ pub(crate) fn merge(tx: &mut Tx, p: &mut Pull, asking: &Asking, bypass: Option<B
     })?;
     let landed = Landed {
         commit: l.commit,
+        tested: None,
         before: t.onto,
         method: l.method,
         by: p.auto.as_ref().filter(|_| automatic).map_or_else(|| tx.actor().author(), |a| a.by.author()),
@@ -242,7 +243,13 @@ pub fn accept_by_policy(tx: &mut Tx, p: &Pull, rules: &[code::model::Rule]) -> R
     if tx.is_trusted(&p.scope(), &p.content)? {
         return Ok(());
     }
-    let set_by = rules.iter().find(|r| r.rule.review.allow_untrusted && !r.rule.report_only).map(|r| r.set_by.clone());
+    if let Some(under) = p.auto.as_ref().and_then(|a| a.under.as_ref()) {
+        let l = tx.as_system("whose policy it is", |tx| crate::unattended::still(tx, p, under, About::Merge))?.ok();
+        let set_by = l.filter(|l| l.limits.allow_untrusted).map(|l| l.set_by.member);
+        return tx.accept_by_policy(&p.scope(), &p.content, set_by.is_some(), &set_by.unwrap_or_default());
+    }
+    let set_by =
+        rules.iter().find(|r| r.rule.review.allow_untrusted && !r.rule.report_only).map(|r| r.set_by.member.clone());
     tx.accept_by_policy(&p.scope(), &p.content, set_by.is_some(), &set_by.unwrap_or_default())
 }
 
@@ -299,6 +306,18 @@ pub fn touched(tx: &mut Tx, id: u64) -> Result<(), Fault> {
     let Some(mut p) = tx.get::<Pull>(&id)?.filter(|p| matches!(p.state, State::Draft | State::Open)) else {
         return Ok(());
     };
+    if p.state == State::Open && p.auto.as_ref().is_none_or(|a| a.under.is_some()) {
+        let covers = crate::unattended::that_covers(tx, &p)?;
+        let auto = covers.map(|l| {
+            let at = p.auto.as_ref().map_or(tx.now(), |a| a.at);
+            let under = Some(Under { id: l.id, version: l.version });
+            Auto { by: Actor::member(&l.set_by.member, "policy"), at, under }
+        });
+        if auto != p.auto {
+            p.auto = auto;
+            tx.put(&p)?;
+        }
+    }
     let auto = p.auto.clone();
     if auto.is_some() {
         // Checks have to run on what will land, and nobody is there to ask for that.
@@ -385,7 +404,7 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
                 touch_soon(tx, &p)?;
             }
         }
-        "branch_rule.changed" => {
+        "branch_rule.changed" | "unattended_policy.changed" => {
             for p in tx.by::<Pull>("repo", &(text("repo"), false), None, usize::MAX)?.items {
                 touch_soon(tx, &p)?;
             }
@@ -425,6 +444,9 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         | "pull.review_asked"
         | "pull.auto_merge" => {
             if let Some(id) = e.data["pull"].as_u64() {
+                if matches!(e.kind.as_str(), "pull.created" | "pull.updated" | "pull.moved" | "pull.retargeted") {
+                    crate::reviewers::ask_owners(tx, id)?;
+                }
                 touched(tx, id)?;
             }
         }

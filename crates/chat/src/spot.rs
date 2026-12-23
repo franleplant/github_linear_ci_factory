@@ -175,7 +175,16 @@ pub fn was_here(v: &View, c: &Channel, at: u64) -> Result<bool, Fault> {
     }
     let key = (c.id.clone(), v.actor().member.clone());
     let arrived = v.as_system("deciding what they may see", |v| v.get::<Arrived>(&key))?;
+    if v.actor().audience.as_ref() == Some(&c.place()) && at <= all_here_since(v, c)? {
+        return Ok(false);
+    }
     Ok(arrived.is_none_or(|a| at > a.at))
+}
+/// Since when everyone who reads a conversation now could read it. An agent that answers there says
+/// nothing from before (CHAT-8).
+pub fn all_here_since(v: &View, c: &Channel) -> Result<u64, Fault> {
+    let all = v.as_system("deciding what an answer may say", |v| v.list::<Arrived>(&(&c.id,), None, usize::MAX))?;
+    Ok(all.items.into_iter().map(|a| a.at).max().unwrap_or(0))
 }
 /// A decision that the actor can read.
 pub fn decision(v: &View, id: &str) -> Result<Option<Decision>, Fault> {

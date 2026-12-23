@@ -18,7 +18,7 @@ function Moments(p: { pull: number; before: number | undefined; onMore: ((n: num
         return (
           said && (
             <li key={`${h.seq}:${i}`}>
-              <span className="sentence">{said}</span>
+              <span className="pulls-sentence">{said}</span>
               <Time at={h.at} />
             </li>
           )

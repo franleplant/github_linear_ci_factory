@@ -45,7 +45,7 @@ pub struct Mirror {
     /// Patterns for the branches it is for. All branches, and tags as well, if empty.
     pub branches: Vec<String>,
     /// It works with their access, and stops when they lose it.
-    pub set_by: String,
+    pub set_by: kernel::Author,
     pub set_at: u64,
     /// Which of the times it was asked for counts. Earlier ones do nothing.
     pub turn: u64,
@@ -164,7 +164,7 @@ pub fn job(v: &View, payload: &Value) -> Result<Option<Result<Job, String>>, Fau
     let Some(repo) = found.filter(|r| r.state == RepoState::Active) else {
         return Ok(Some(Err("This repository is archived or deleted.".into())));
     };
-    if v.level_for(&Actor::member(&mirror.set_by, "mirror"), &repo.scope())? < Level::Manage {
+    if v.level_for(&Actor::member(&mirror.set_by.member, "mirror"), &repo.scope())? < Level::Manage {
         let why = "Whoever set this up no longer manages this repository. Someone who does has to set it up again.";
         return Ok(Some(Err(why.into())));
     }
@@ -265,7 +265,7 @@ pub(crate) fn set(tx: &mut Tx, repo: &Repo, new: NewMirror) -> Result<Mirror, Fa
         direction,
         sealed,
         branches,
-        set_by: tx.actor().member.clone(),
+        set_by: tx.actor().author(),
         set_at: tx.now(),
         turn: old.as_ref().map_or(0, |o| o.turn),
         wanted: 0,

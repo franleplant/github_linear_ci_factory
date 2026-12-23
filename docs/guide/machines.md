@@ -47,10 +47,12 @@ secrets = ["SHOP_KEY"]
 cache = [{ name = "objects", paths = ["objects"] }]
 ```
 
+It uses a secret, so a person has to turn it on, signed in to Plumbline. An access token cannot.
+
 ```sh
 openssl rand -hex 32 | plumbline secrets set team:core SHOP_KEY --value -
 FLOW=$(plumbline workflows save --place team:core - --only id < build.toml)
-plumbline workflows turn-on $FLOW
+plumbline workflows turn-on $FLOW   # refused, so do it on its page
 plumbline workflows start $FLOW
 ```
 
@@ -73,6 +75,13 @@ While it runs, send what it writes, and renew before `hold_until`. Stop at once 
 ```sh
 plumbline machines say $MACHINE $KEY "$ATTEMPT" 0 "Compiling"
 plumbline machines renew $MACHINE $KEY "$ATTEMPT"
+```
+
+An agent's step has no command of its own. The agent thinks elsewhere and asks for one errand after another, such as reading a file or running a program. Ask what is next, do it in the step's container, and say what came of it. This step has a command, so it is refused here:
+
+```sh
+plumbline machines errand $MACHINE $KEY "$ATTEMPT"   # refused
+plumbline machines errand-done $MACHINE $KEY "$ATTEMPT" 0 "All tests passed"   # refused
 ```
 
 Say how it went. If the step was given to another machine in the meantime, `counted` is false and nothing changes.

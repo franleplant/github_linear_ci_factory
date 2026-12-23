@@ -51,6 +51,7 @@ covers = "code"
 file = "crates/rules/src/tickets.rs"
 check = "ready_means_every_condition_holds"
 limits = "All inputs. That these inputs are kept current is tested, in the simulation."
+completes = true
 
 [[claim]]
 supports = ["LIFE-3"]
@@ -60,6 +61,7 @@ covers = "code"
 file = "crates/rules/src/tickets.rs"
 check = "events_only_make_listed_moves"
 limits = "All inputs, for one event. Moves that people make by hand are held to the same table when they are saved."
+completes = true
 
 [[claim]]
 supports = ["PLAN-10", "TKT-3"]
@@ -96,6 +98,7 @@ covers = "code"
 file = "crates/store-pg/tests/postgres.rs"
 check = "a_thousand_agents_claim_at_once_and_none_collide"
 limits = "Real threads and Postgres on one machine of 4 cores, one round, 1,000 tickets. Not run at the size in QUAL-2."
+completes = true
 
 [[claim]]
 supports = ["QUAL-3"]
@@ -223,7 +226,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/ticket_tools.rs"
 check = "a_starting_context_keeps_to_its_limit_and_says_what_is_missing"
-limits = "One ticket at six sizes. Decisions are not in it, because chat does not report them yet."
+limits = "One ticket at six sizes. Decisions have a claim of their own."
 
 [[claim]]
 supports = ["TKT-15", "ACC-14"]
@@ -411,6 +414,7 @@ covers = "code"
 file = "web/e2e/work-plans.spec.ts"
 check = "a project shows how far it has come and what holds it up"
 limits = "One script, in one browser. No forecast is in it, because that needs weeks of finished work."
+completes = true
 
 [[claim]]
 supports = ["PLAN-12"]
@@ -419,7 +423,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/upkeep.rs"
 check = "a_ticket_is_flagged_before_it_misses_a_target_and_once_when_it_does"
-limits = "Two tickets, looked at each hour. Flags are shown on the team's list and as events. Telling people about them is the notifications' part."
+limits = "Two tickets, looked at each hour. Flags are shown on the team's list and as events. Who is told has a claim of its own."
 completes = true
 
 [[claim]]
@@ -429,7 +433,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/upkeep.rs"
 check = "a_pull_request_that_waits_on_others_for_too_long_is_flagged"
-limits = "One pull request. The team sees the flag. Those it waits on are not told yet."
+limits = "One pull request. Who is told has a claim of its own."
 
 [[claim]]
 supports = ["PLAN-4"]
@@ -541,7 +545,8 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/upkeep.rs"
 check = "a_fact_is_shown_only_to_those_who_can_read_everything_it_came_from"
-limits = "The places are those named when it is saved. Places that were removed since hide the fact from everyone."
+limits = "The places are those named when it is saved. Once one of them is removed nobody can read it any more, so the fact is hidden from everyone."
+completes = true
 
 [[claim]]
 supports = ["PLAN-12"]
@@ -595,7 +600,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/documents.rs"
 check = "a_comment_stays_on_its_words_and_can_be_settled"
-limits = "One document. Nobody is told about a reply yet."
+limits = "One document. Who is told about an answer is checked with the inbox."
 
 [[claim]]
 supports = ["PLAN-11", "PLAN-6"]
@@ -679,7 +684,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/ticket_basics.rs"
 check = "a_ticket_waits_on_dates_changes_runs_decisions_and_other_teams"
-limits = "The test plays the areas of pull requests, runs and decisions. Real runs have a claim of their own."
+limits = "The test plays the areas of pull requests, runs and decisions. Real runs and decisions have claims of their own."
 
 [[claim]]
 supports = ["TKT-6"]
@@ -790,13 +795,87 @@ limits = "One ticket, five members. A branch belongs to a ticket if its open pul
 completes = true
 
 [[claim]]
+supports = ["TKT-6", "TKT-15", "CHAT-9"]
+claim = "A ticket that waits on a decision is ready by itself once it is made, and whoever starts on a ticket is given the decisions about it and their answers."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_talk.rs"
+check = "a_ticket_waits_until_a_decision_is_made_and_starts_with_the_answer"
+limits = "Two tickets and one decision. At most 50 decisions about a ticket are given. An agent is not told when a decision changes after it started."
+completes = true
+
+[[claim]]
+supports = ["TKT-6", "FAC-8"]
+claim = "A decision that was withdrawn, or that nobody made in time, sets nothing free. What waited on it waits on the decision that replaces it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_talk.rs"
+check = "a_decision_nobody_made_holds_its_tickets_until_one_replaces_it"
+limits = "One replacement each. If nobody asks again, the ticket waits until someone removes the link."
+
+[[claim]]
+supports = ["TKT-6", "ACC-13"]
+claim = "Whoever can see a ticket and not the decision it waits on never sees the question or the answer, and cannot link to it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_talk.rs"
+check = "whoever_cannot_see_a_decision_learns_only_that_there_is_one"
+limits = "A decision in a private channel, and four ways to read a ticket."
+
+[[claim]]
+supports = ["PLAN-12"]
+claim = "A comment by someone else of the team counts as an answer to a ticket. One by its author or by a reader does not."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_talk.rs"
+check = "a_comment_from_the_team_answers_a_ticket"
+limits = "Any comment counts, whatever it says. Reports that programs post do not."
+
+[[claim]]
+supports = ["CHAT-5", "CHAT-6", "PLAN-6"]
+claim = "Projects and documents in a message are shown with their title and state to those who can see them, and projects have a discussion that only those can read."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_talk.rs"
+check = "plans_and_documents_can_be_shown_in_messages_and_plans_talked_about"
+limits = "One project and one document. Initiatives and cycles work in the same way and are not in the test."
+
+[[claim]]
+supports = ["TKT-6", "TKT-15", "CHAT-5"]
+claim = "On its page, a ticket is made to wait on a decision, the answer is given beside it, and the ticket goes on by itself."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-waits.spec.ts"
+check = "a ticket waits for a decision, and goes on by itself once it is made"
+limits = "One decision. A script plays the agent that asks."
+
+[[claim]]
 supports = ["PLAN-13"]
 claim = "A repeating ticket that can no longer be created, such as one for someone who has left, is skipped, its schedule says why, and it comes again once that is put right."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/upkeep.rs"
 check = "a_repeating_ticket_that_can_no_longer_be_created_says_why_and_comes_back_when_it_is_put_right"
-limits = "An assignee who left. Projects, cycles and types that are gone go the same way and are not in the test. The team sees it where schedules are listed, and nobody is sent a message."
+limits = "An assignee who left. Projects, cycles and types that are gone go the same way and are not in the test."
+
+[[claim]]
+supports = ["PLAN-12", "NAV-3"]
+claim = "Whoever has a ticket is told that it is about to miss a target, or those who manage the team while nobody has it, and that clears itself once it is met or no longer wanted."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_talk.rs"
+check = "whoever_can_do_something_about_a_missed_target_is_told_until_it_is_met"
+limits = "One ticket and two targets. The rest of the team sees it at the top of their list and gets no message."
+
+[[claim]]
+supports = ["TKT-24", "PLAN-12"]
+claim = "When a pull request has waited on others for too long, those asked to review it are told, and those who manage the ticket's team, until they answer."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_talk.rs"
+check = "those_a_review_waits_on_for_too_long_are_told"
+limits = "One reviewer. If it waits on something other than a review, such as a check that never ends, only those who manage the team are told."
+completes = true
 
 [[claim]]
 supports = ["PLAN-10", "TKT-3", "LIFE-3"]
@@ -825,3 +904,41 @@ covers = "code"
 file = "web/e2e/work-evidence.spec.ts"
 check = "a merge does not finish a ticket until someone accepted what shows that it works"
 limits = "The outputs of the tools were recorded before and are handed in by a script that plays the agent."
+
+[[claim]]
+supports = ["TKT-7", "G5"]
+claim = "A stack of pull requests and the tickets they close cannot be made to wait for each other in a circle, whichever of the link and the pull requests comes last."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "a_stack_and_its_tickets_never_wait_for_each_other_in_a_circle"
+limits = "A stack of two in one repository, with one link between the two tickets."
+completes = true
+
+[[claim]]
+supports = ["PLAN-13", "NAV-3"]
+claim = "When a repeating ticket no longer comes, whoever set it up and those who manage the team get one notice, however many days go by, and it clears itself once the schedule is changed. One that is skipped because the last is still open tells nobody."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_talk.rs"
+check = "whoever_set_up_a_repeating_ticket_hears_that_it_no_longer_comes"
+limits = "One schedule, whose assignee left. That its owner lost access is told the same way and is not in the test."
+
+[[claim]]
+supports = ["TKT-1", "PLAN-11", "NAV-8"]
+claim = "A ticket's page has what it asks for, what it waited on, its pull request, the runs it started, its evidence, conversation and history. A document shows the pull request and the ticket it names by where they stand now, and follows them."
+level = "tested"
+covers = "code"
+file = "web/e2e/work-evidence.spec.ts"
+check = "a ticket shows all that came of it, and a document follows the pull request it names"
+limits = "One ticket and one document. It looks for each part once and not at every state a part can be in."
+completes = true
+
+[[claim]]
+supports = ["TKT-1"]
+claim = "A team adds typed fields of its own on screen. Its people fill them in when they add or edit a ticket, and the ticket shows them. An edit changes only the fields that were touched."
+level = "tested"
+covers = "code"
+file = "web/e2e/work-evidence.spec.ts"
+check = "a team adds fields of its own, and its tickets have them from then on"
+limits = "A choice, a number, a yes or no and a member. Text and dates use the same parts and are not in the script."

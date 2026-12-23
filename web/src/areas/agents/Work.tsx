@@ -1,11 +1,12 @@
 // An agent at work: its plan, what it is doing, what it cost, its record, and how to steer it
 // (FAC-6, FAC-7, FAC-11, FAC-13). `AgentStep` is also part of the page of a run.
+import { useLocation } from "react-router";
 import { ArrowRight, Wrench } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, Suspense, useState } from "react";
 import { titleOf, useRead } from "../../api/client";
 import { type AgentOutcome, type AgentWork, type OpName, type StepRun, type ToolResult, type TranscriptEntry, ops } from "../../api/ops.gen";
 import { duration, fromServer, number, plural, t } from "../../text";
-import { Act, Facts, Form, FormButton, Loaded, Reference, Said, StatusMark, Tag, TextField, Time, Who, useNow } from "../../ui";
+import { Act, By, Facts, Form, FormButton, Loaded, Reference, Said, StatusMark, Tag, TextField, Time, Who, useAreas, useNow } from "../../ui";
 import { RunMark, StepMark, dollars } from "./parts";
 
 type Which = { run: string; at: number; item: number };
@@ -15,7 +16,7 @@ function Milestones(p: { work: AgentWork; working: boolean }) {
   const at = p.work.plan.findIndex((m) => !m.done);
   if (p.work.plan.length === 0) return p.working ? <p className="muted">{t("It has not said yet what it is going to do.")}</p> : null;
   return (
-    <ol className="milestones" aria-label={t("Its plan")}>
+    <ol className="agents-milestones" aria-label={t("Its plan")}>
       {p.work.plan.map((m, i) => (
         <li key={i} aria-current={p.working && i === at ? "step" : undefined}>
           {m.done ? (
@@ -94,7 +95,7 @@ function Result(p: { result: ToolResult }) {
     </div>
   );
 }
-const own: Record<string, string> = { helper: t("Asked another agent for help"), plan: t("Said how far it is"), find: t("Looked for what it can do"), finish: t("Reported how it went") };
+const own: Record<string, string> = { ask: t("Asked people to decide"), helper: t("Asked another agent for help"), plan: t("Said how far it is"), find: t("Looked for what it can do"), finish: t("Reported how it went") };
 /** What it asked for, by the names people know. */
 function didWhat(use: { name: string; input: unknown }): string {
   const op = (use.input as { operation?: string } | null)?.operation ?? "";
@@ -120,7 +121,7 @@ function Details(p: { use: { name: string; input: unknown } }) {
   if (p.use.name === "run" && typeof command === "string") return <pre dir="ltr" className="command">{command}</pre>;
   if (p.use.name === "edit" && typeof old === "string" && typeof next === "string")
     return (
-      <div className="change" dir="ltr">
+      <div className="agents-change" dir="ltr">
         <pre className="went" aria-label={t("Before")}>{old}</pre>
         <pre className="came" aria-label={t("After")}>{next}</pre>
       </div>
@@ -157,7 +158,7 @@ function Line(p: { entry: TranscriptEntry }) {
               <Said text={b.thought} />
             </div>
           ) : (
-            <div key={i} className="asked">
+            <div key={i} className="agents-asked">
               <Wrench aria-hidden="true" />
               <span>{didWhat(b.use)}</span>
               <Details use={b.use} />
@@ -171,7 +172,7 @@ function Line(p: { entry: TranscriptEntry }) {
   if ("told" in part)
     return (
       <>
-        {part.told.by ? <Who id={part.told.by} /> : <strong>{t("Plumbline told it")}</strong>}
+        {part.told.by ? <By of={part.told.by} /> : <strong>{t("Plumbline told it")}</strong>}
         <Said text={part.told.text} />
       </>
     );
@@ -179,9 +180,16 @@ function Line(p: { entry: TranscriptEntry }) {
   return <OutcomeOf outcome={part.ended} />;
 }
 
+/** The line of the record that the address points at, as in `#line-12`. */
+function useLine(): number | undefined {
+  const n = /^#line-(\d+)$/.exec(useLocation().hash)?.[1];
+  return n === undefined ? undefined : Number(n);
+}
+
 /** Everything it was told, said, did and got back (FAC-13). */
 function Transcript(p: { which: Which }) {
-  const [from, setFrom] = useState(0);
+  const line = useLine();
+  const [from, setFrom] = useState(Math.max(0, (line ?? 0) - 1));
   const [search, setSearch] = useState("");
   const read = useRead("agents.transcript", { ...p.which, from, ...(search ? { search } : {}) });
   return (
@@ -204,7 +212,7 @@ function Transcript(p: { which: Which }) {
             {page.items.length === 0 && <p className="muted">{t("Nothing in its record has these words.")}</p>}
             <ol className="record">
               {page.items.map((e) => (
-                <li key={e.number}>
+                <li key={e.number} id={`line-${e.number}`} {...(e.number === line && { "data-here": true })}>
                   <Time at={e.time} style="clock" />
                   <div>
                     <Line entry={e} />
@@ -278,7 +286,8 @@ function Helpers(p: { all: AgentWork["helpers"] }) {
 export function AgentStep(p: Which) {
   // It moves with the clock of the page, and with everything new that the agent does.
   const now = Math.max(useNow(), Date.now());
-  const [open, setOpen] = useState(false);
+  const line = useLine();
+  const [open, setOpen] = useState(line !== undefined);
   const which = { run: p.run, at: p.at, item: p.item };
   const read = useRead("agents.work", which);
   return (
@@ -304,7 +313,7 @@ export function AgentStep(p: Which) {
               facts={[
                 [
                   t("Cost"),
-                  <span key="cost" className="share">
+                  <span key="cost" className="agents-share">
                     {t("{cost} of at most {limit}", { cost: dollars(work.cost), limit: dollars(work.limit) })}
                     <progress value={share} max={1} aria-label={t("Part of its limit used")} />
                   </span>,
@@ -341,6 +350,8 @@ export function AgentStep(p: Which) {
 
 const kinds: Record<StepRun["kind"], string> = {
   command: t("Command"),
+  deploy: t("Deployment"),
+  preview: t("Preview"),
   agent: t("Agent"),
   ask: t("Question"),
   act: t("Action in Plumbline"),
@@ -348,6 +359,20 @@ const kinds: Record<StepRun["kind"], string> = {
   wait: t("Wait"),
   workflow: t("Another workflow"),
 };
+
+/** What people and the agents of this run say to each other, with the questions that wait for an answer (FAC-8). */
+function Talk(p: { run: string }) {
+  const Discussion = useAreas().find((a) => a.discusses?.includes("run"))?.discussion;
+  if (!Discussion) return null;
+  return (
+    <section>
+      <h4>{t("Questions and discussion")}</h4>
+      <Suspense>
+        <Discussion subject={`run:${p.run}`} />
+      </Suspense>
+    </section>
+  );
+}
 
 /** A run, opened where it was seen. */
 export function RunInPlace(p: { run: string }) {
@@ -368,6 +393,7 @@ export function RunInPlace(p: { run: string }) {
               {run.untrusted && <Tag tone="wait">{t("Read something from outside")}</Tag>}
             </div>
             {run.note && <p className="muted">{fromServer(run.note)}</p>}
+            {run.state === "waiting" && <Talk run={run.id} />}
             <ol className="run-steps">
               {steps.map((s) => (
                 <li key={`${s.at}:${s.item}`} data-kind={s.kind}>
@@ -381,6 +407,7 @@ export function RunInPlace(p: { run: string }) {
                 </li>
               ))}
             </ol>
+            {run.state !== "waiting" && <Talk run={run.id} />}
             <div className="actions">
               {run.state === "paused" && <Act op="runs.resume" input={{ run: run.id }} primary />}
               {!over && <Act op="runs.cancel" input={{ run: run.id }} />}

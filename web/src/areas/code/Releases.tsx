@@ -1,11 +1,11 @@
 // Versions of a repository that were released, with notes, files, and what is in them.
 import { Download, PackagePlus, Paperclip, X } from "lucide-react";
-import { useRef, useState } from "react";
-import { Link } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation } from "react-router";
 import { Refused, call, fileUrl, upload, useRead } from "../../api/client";
 import type { File as Kept, Release, RepoView } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Act, By, CheckField, FormButton, Loaded, Notice, Reference, RefusalText, Said, Tag, TextField, Time } from "../../ui";
+import { Act, By, CheckField, EvidenceOf, FormButton, Loaded, Notice, Reference, RefusalText, Said, Tag, TextField, Time } from "../../ui";
 import { size } from "./Files";
 import { RepoPage, short } from "./parts";
 import * as links from "./links";
@@ -106,8 +106,16 @@ function OneRelease(p: { repo: RepoView; release: Release; latest: boolean }) {
   const { repo, release: r } = p;
   const writes = repo.access === "write" || repo.access === "manage";
   const which = { repo: repo.id, release: r.id };
+  // Someone came for exactly this one, before the list was there.
+  const { hash } = useLocation();
+  const section = useRef<HTMLElement>(null);
+  // Judging every pull request of every release takes long, so only when someone looks.
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (hash.slice(1) === r.id) section.current?.scrollIntoView();
+  }, [hash, r.id]);
   return (
-    <section id={r.id} className="release">
+    <section ref={section} id={r.id} className="release">
       <header>
         <h2>
           <span dir="auto">{r.title}</span> {!r.published_at && <Tag tone="wait">{t("Draft")}</Tag>} {r.early && <Tag>{t("Early version")}</Tag>} {p.latest && <Tag tone="good">{t("Latest")}</Tag>}
@@ -138,7 +146,7 @@ function OneRelease(p: { repo: RepoView; release: Release; latest: boolean }) {
       </p>
       {r.notes && <Said text={r.notes} />}
       {r.pulls.length > 0 && (
-        <details>
+        <details onToggle={(e) => setOpen(e.currentTarget.open)}>
           <summary>{plural(r.pulls.length, { one: "{n} pull request, with its evidence", other: "{n} pull requests, each with its evidence" })}</summary>
           <ul className="release-pulls">
             {r.pulls.map((x) => (
@@ -150,6 +158,7 @@ function OneRelease(p: { repo: RepoView; release: Release; latest: boolean }) {
               </li>
             ))}
           </ul>
+          {open && <EvidenceOf subject={`release:${repo.id}/${r.id}`} />}
         </details>
       )}
       {r.files.length > 0 && (

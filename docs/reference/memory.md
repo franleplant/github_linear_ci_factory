@@ -208,6 +208,7 @@ It answers:
 
 ```sh
 FACT=$(plumbline memory save team:core "The test database must be reset by hand before each run." --only id)
+FACT=$(plumbline memory save team:core "The price list never changes by day" --only id)
 ```
 
 ## Memory

@@ -4,7 +4,11 @@
 //! `triggers` what starts them. Other areas use [`checks`], [`start`], [`stop`], [`decided`] and
 //! the events in `model`.
 
+pub mod authors;
+pub mod components;
 pub mod definition;
+pub mod deploy;
+pub mod doors;
 pub mod engine;
 pub mod explain;
 pub mod expr;
@@ -15,14 +19,22 @@ pub mod kept;
 pub mod logs;
 pub mod model;
 pub mod ops;
+pub mod origin;
 pub mod outside;
+pub mod person;
+mod publishing;
+pub mod quick;
+pub mod reported;
 pub mod results;
 mod reuse;
 pub mod rewrite;
 pub mod runners;
 pub mod schedule;
 pub mod secrets;
+pub mod trial;
 pub mod triggers;
+pub mod trouble;
+pub mod usage;
 pub mod vault;
 pub mod worker;
 
@@ -38,12 +50,23 @@ pub fn register(r: Registry) -> Registry {
     let r = kept::register(r);
     let r = in_code::register(r);
     let r = results::register(r);
+    let r = deploy::register(r);
+    let r = doors::register(r);
     let r = explain::register(r);
+    let r = usage::register(r);
+    let r = trial::register(r);
+    let r = origin::register(r);
+    let r = quick::register(r);
+    let r = reported::register(r);
+    let r = components::register(r);
+    let r = trouble::register(r);
     let r = hands::register(r);
+    let r = publishing::register(r);
     runners::register(r)
         .command::<triggers::Receive>()
         .reaction(triggers::on_event)
         .reaction(engine::on_leaving)
+        .reaction(authors::on_people)
         .timer(engine::QUEUE, engine::on_queue)
         .timer(engine::ALARM, engine::on_alarm)
         .timer(triggers::SCHEDULE, triggers::on_due)

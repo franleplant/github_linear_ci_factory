@@ -7,6 +7,8 @@ Everything that can be done with providers. [The guide](../guide/providers.md) e
 
 Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives what agents that use it read and write, and nothing else.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `providers_connect` |
@@ -34,7 +36,7 @@ It answers:
 | `address` | text | Where it is reached. |
 | `models` | list of {name, title, context, output, costs, long, sees} |  |
 | `has_key` | yes or no |  |
-| `connected_by` | text |  |
+| `connected_by` | {member, client, run} |  |
 | `since` | number | The position in the log at which it was connected. Earlier ones are preferred. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it answers again. |
 
@@ -49,6 +51,8 @@ CLAUDE=$(plumbline providers connect anthropic --name "Claude" --key an-api-key 
 Removes a provider and its key. Agents that use its models go on with their fallback, or stop and say what is missing.
 
 Has consequences that are hard to undo. Preview it first.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -72,7 +76,7 @@ It answers:
 | `address` | text | Where it is reached. |
 | `models` | list of {name, title, context, output, costs, long, sees} |  |
 | `has_key` | yes or no |  |
-| `connected_by` | text |  |
+| `connected_by` | {member, client, run} |  |
 | `since` | number | The position in the log at which it was connected. Earlier ones are preferred. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it answers again. |
 
@@ -85,6 +89,8 @@ plumbline providers disconnect $OWN
 The services whose models agents think with: which models each has, what they cost, and whether it answers. Each receives what the agents that use it read and write. Never their keys.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

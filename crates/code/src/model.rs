@@ -249,6 +249,7 @@ pub struct ReviewRules {
     #[serde(default)]
     pub agents: AgentApprovals,
     /// Agents with the same sponsor count as independent of each other and of their sponsor.
+    /// Agents are never independent of one that added or changed them, or of others it did that to.
     #[serde(default)]
     pub same_sponsor: bool,
     /// Approvals by those who asked for the work or sponsor it do not count.
@@ -295,6 +296,9 @@ pub struct BranchRule {
     /// Checks that have to pass on exactly the contents the branch would have.
     #[serde(default)]
     pub checks: Vec<String>,
+    /// Checks that another service runs and reports, which have to pass on exactly those contents too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reported: Vec<OutsideCheck>,
     #[serde(default)]
     pub evidence: Vec<EvidenceDemand>,
     /// How many approvals a pull request needs.
@@ -326,6 +330,14 @@ pub struct BranchRule {
     pub bypass: Vec<Subject>,
 }
 
+/// A check that counts only as one member reports it (CI-19).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct OutsideCheck {
+    pub check: String,
+    /// The member that the service signs in as. What anyone else reports under this name does not count.
+    pub by: String,
+}
+
 impl BranchRule {
     /// How many approvals a change needs, by whether it touches critical code.
     pub fn approvals_for(&self, critical: bool) -> u32 {
@@ -348,7 +360,7 @@ pub struct Rule {
     pub version: u64,
     #[serde(flatten)]
     pub rule: BranchRule,
-    pub set_by: String,
+    pub set_by: kernel::Author,
     /// Milliseconds since 1970.
     pub set_at: u64,
     /// This version ended the rule.

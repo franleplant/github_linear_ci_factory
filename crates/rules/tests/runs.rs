@@ -1,6 +1,7 @@
-//! LIFE-4 and LIFE-5, written out again from PRODUCT.md as plain lists and compared with the rule
+//! LIFE-4, LIFE-5 and LIFE-7, written out again from PRODUCT.md as plain lists and compared with the rule
 //! for every combination there is.
 
+use rules::deploy::{DeployFacts, DeployMove, Deployment, deployment};
 use rules::runs::{Run, RunFacts, RunMove, Step, StepFacts, StepMove, run, step};
 use std::collections::BTreeSet;
 
@@ -110,6 +111,66 @@ fn steps_move_exactly_as_listed() {
                 let on = |i: u8| bits & (1 << i) != 0;
                 let facts = StepFacts { repeatable: on(0), retry_unknown: on(1), retries_left: on(2), cleanup: on(3) };
                 if let Some(to) = step(from, by, facts) {
+                    found.insert((format!("{from:?}"), format!("{to:?}")));
+                }
+            }
+        }
+    }
+    assert_eq!(found, listed);
+}
+
+#[test]
+fn deployments_move_exactly_as_listed() {
+    use Deployment::{Approval, Failed, InProgress, Live, Paused, Rejected, Replaced, RolledBack, RollingBack};
+    let states = [
+        Deployment::Waiting,
+        Approval,
+        InProgress,
+        Paused,
+        Live,
+        RollingBack,
+        RolledBack,
+        Failed,
+        Replaced,
+        Rejected,
+        Deployment::Withdrawn,
+    ];
+    let listed = pairs(&[
+        ("Waiting", "Approval, InProgress"),
+        ("Approval", "InProgress, Rejected"),
+        ("Approval", "Waiting"),
+        ("InProgress", "Paused"),
+        ("Paused", "InProgress"),
+        ("InProgress", "Live"),
+        ("InProgress, Paused, Live", "RollingBack"),
+        ("RollingBack", "RolledBack, Failed"),
+        ("InProgress, Paused", "Failed"),
+        ("Replaced", "Live"),
+        ("Live", "Replaced"),
+        ("Waiting, Approval", "Withdrawn"),
+    ]);
+    let moves = [
+        DeployMove::Begin,
+        DeployMove::Approve,
+        DeployMove::Refuse,
+        DeployMove::GiveWay,
+        DeployMove::Pause,
+        DeployMove::Resume,
+        DeployMove::Finish,
+        DeployMove::RollBack,
+        DeployMove::WentBack { ok: true },
+        DeployMove::WentBack { ok: false },
+        DeployMove::Replace,
+        DeployMove::Return,
+        DeployMove::Withdraw,
+    ];
+    let mut found = BTreeSet::new();
+    for from in states {
+        for by in moves {
+            for bits in 0..8_u8 {
+                let on = |i: u8| bits & (1 << i) != 0;
+                let facts = DeployFacts { free: on(0), needs_approval: on(1), can_return: on(2) };
+                if let Some(to) = deployment(from, by, facts) {
                     found.insert((format!("{from:?}"), format!("{to:?}")));
                 }
             }

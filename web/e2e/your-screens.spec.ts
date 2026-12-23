@@ -1,5 +1,5 @@
 import { expect, say, test } from "./film";
-import { Agent, open, signIn } from "./product";
+import { Agent, open, signIn, signInToEmpty } from "./product";
 
 const PLACES = ["Now", "Work", "Agents", "Talk"];
 
@@ -39,4 +39,19 @@ test("the main screens are on every page, also on a narrow phone", async ({ page
     for (const name of [...PLACES, "More"]) await expect.soft(bar.getByRole("link", { name }), path).toBeInViewport({ ratio: 1 });
     await expect.soft(bar.getByRole("button", { name: "Find" }), path).toBeInViewport({ ratio: 1 });
   }
+});
+
+test("without a model the box still finds pages, and says that it cannot answer", async ({ page }) => {
+  // Nobody connected a model in this organization.
+  await signInToEmpty(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".bar").getByRole("button", { name: "Find" }).click();
+  const box = page.getByRole("combobox", { name: "Find, do or ask" });
+  await box.fill("Who feeds the parrot?");
+  await expect(page.getByText("To ask or tell in your own words, an administrator has to connect a model.")).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Ask/ })).toHaveCount(0);
+  await expect(page.getByRole("option", { name: /^Do/ })).toHaveCount(0);
+  await box.fill("members");
+  await box.press("Enter");
+  await expect(page.getByRole("heading", { name: "Members", exact: true })).toBeVisible();
 });

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Every check, or only the ones named: rust postgres kani web e2e spec runner evidence.
 # e2e-1 and e2e-2 are the halves of e2e.
-# There is also speed, only when named, because a busy machine can fail it.
+# There is also speed, only when named, because a busy machine can fail it, and install, which needs
+# Docker and tries the images and instructions of docs/OPERATE.md. systems tries the command line
+# program for Windows and macOS.
 # scripts/land.sh runs some of them before a merge. All of them run on main again and again.
 #
 # Checks run side by side, except postgres and e2e, which measure time and so run alone afterwards.
@@ -19,8 +21,17 @@ rust() {
   # Everything that fails, and not only the first, because main is looked at once an hour or so.
   cargo test -q --no-fail-fast --workspace --exclude store-pg
 }
-postgres() { scripts/with-postgres.sh cargo test -q --release -p store-pg -- --nocapture; }
+postgres() {
+  scripts/with-postgres.sh cargo test -q --release -p store-pg -- --nocapture
+  # The program itself, started and stopped the way an operator does.
+  scripts/with-postgres.sh cargo test -q --release -p server --test operate -- --ignored
+}
+install() {
+  python3 scripts/try_install.py
+  python3 scripts/try_loss.py
+}
 speed() { scripts/with-postgres.sh cargo test -q --release -p store-pg -- --ignored --nocapture; }
+systems() { scripts/other_systems.sh; }
 kani() {
   local version=0.69.0
   if [[ "$(cargo kani --version 2>/dev/null)" != *"Verifier $version "* ]]; then
@@ -124,11 +135,13 @@ together=() alone=()
 for stage in "$@"; do
   case "$stage" in
     rust | kani | web | spec | runner | evidence) together+=("$stage") ;;
-    postgres | e2e | e2e-1 | e2e-2 | speed) alone+=("$stage") ;;
+    postgres | e2e | e2e-1 | e2e-2 | speed | install | systems) alone+=("$stage") ;;
     *) echo "No check called $stage" >&2; exit 2 ;;
   esac
 done
 if [ ${#together[@]} = 1 ]; then alone=("${together[@]}" "${alone[@]}") together=(); fi
+# Rustup fetches a missing toolchain at its first use, and two uses at once break each other.
+rustc --version >/dev/null
 for stage in "${together[@]}"; do
   echo "== $stage started"
   (run "$stage") >"$logs/$stage" 2>&1 &

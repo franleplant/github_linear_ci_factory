@@ -11,14 +11,15 @@ import { verbOf, verbs } from "./verbs";
 
 type FieldProps = {
   name: string;
-  label: string;
+  /** What someone else wrote goes in `bdi`. */
+  label: ReactNode;
   /** Shown under the label: what it is for, or the form it takes. */
-  hint?: string;
+  hint?: ReactNode;
   required?: boolean;
   autoFocus?: boolean;
 };
 
-function Labelled(p: { label: string; hint?: string | undefined; id: string; required?: boolean | undefined; children: ReactNode }) {
+function Labelled(p: { label: ReactNode; hint?: ReactNode; id: string; required?: boolean | undefined; children: ReactNode }) {
   return (
     <div className="field">
       <label htmlFor={p.id}>
@@ -39,7 +40,7 @@ const LAST_DAY = "9999-12-31";
 
 /** One line of text, or several with `rows`. */
 export function TextField(
-  p: FieldProps & { defaultValue?: string; rows?: number; maxLength?: number; type?: "text" | "search" | "password" | "email" | "url" | "number" | "date" | "datetime-local"; autoComplete?: string; mono?: boolean; pattern?: string; placeholder?: string; onChange?: (value: string) => void },
+  p: FieldProps & { defaultValue?: string; rows?: number; maxLength?: number; type?: "text" | "search" | "password" | "email" | "url" | "number" | "date" | "datetime-local"; autoComplete?: string; mono?: boolean; pattern?: string; fractions?: boolean; placeholder?: string; onChange?: (value: string) => void },
 ) {
   const id = useId();
   const shared = {
@@ -59,7 +60,7 @@ export function TextField(
   };
   return (
     <Labelled label={p.label} hint={p.hint} id={id} required={p.required}>
-      {p.rows ? <textarea {...shared} rows={p.rows} /> : <input {...shared} type={p.type ?? "text"} pattern={p.pattern} max={p.type === "date" ? LAST_DAY : undefined} />}
+      {p.rows ? <textarea {...shared} rows={p.rows} /> : <input {...shared} type={p.type ?? "text"} pattern={p.pattern} max={p.type === "date" ? LAST_DAY : undefined} step={p.fractions ? "any" : undefined} />}
     </Labelled>
   );
 }
@@ -82,7 +83,7 @@ export function SelectField(p: FieldProps & { options: Option[]; defaultValue?: 
   );
 }
 
-export function CheckField(p: { name: string; label: string; hint?: string; defaultChecked?: boolean; onChange?: (checked: boolean) => void }) {
+export function CheckField(p: { name: string; label: ReactNode; hint?: ReactNode; defaultChecked?: boolean; onChange?: (checked: boolean) => void }) {
   const id = useId();
   return (
     <div className="check">
@@ -165,6 +166,8 @@ type FormProps<O extends OpName> = {
   onCancel?: () => void;
   /** For what cannot simply be undone: what remains possible, if anything does. */
   lasting?: string;
+  /** What the button for `onCancel` says, where leaving is an answer of its own. */
+  cancel?: string;
   children: ReactNode;
 };
 
@@ -329,7 +332,7 @@ export function Form<O extends OpName>(p: FormProps<O>) {
       <div className="end">
         {p.onCancel && (
           <button type="button" className="button" onClick={p.onCancel}>
-            {t("Close")}
+            {p.cancel ?? t("Close")}
           </button>
         )}
         <button type="submit" className="button primary" disabled={clashes.length > 0} aria-busy={act.isPending}>

@@ -46,6 +46,31 @@ impl Budget {
     }
 }
 
+/// How much may be spent, and how often that starts again. Without a period it never does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub struct Allowance {
+    pub limit: u64,
+    pub period: Option<u64>,
+}
+impl Allowance {
+    /// Whether this can allow more than `before` did, at once or over time.
+    pub fn is_more_than(self, before: Allowance) -> bool {
+        let sooner = match (self.period, before.period) {
+            (None, _) => false,
+            (Some(_), None) => true,
+            (Some(now), Some(then)) => now < then,
+        };
+        self.limit > before.limit || sooner
+    }
+}
+/// Whether someone with manage access may change a budget. An agent never raises one that its own
+/// work, or the work of an agent it made, may count against (ACC-12). It may always lower it, and
+/// where there was no limit, any limit is lower.
+pub fn may_change(by_agent: bool, holds_it: bool, before: Option<Allowance>, after: Allowance) -> bool {
+    !(by_agent && holds_it && before.is_some_and(|b| after.is_more_than(b)))
+}
+
 /// The most that `millis` of work can cost at `per_minute`, rounded up, so that what is set aside
 /// is never too little.
 pub fn cost(millis: u64, per_minute: u64) -> u64 {
@@ -94,6 +119,28 @@ mod proofs {
         let b = sound();
         let most: u64 = kani::any();
         assert!(b.set_aside(most).is_some() == (most <= b.limit - b.spent - b.aside));
+    }
+
+    /// ACC-12. Limits: any amounts, and periods with up to 1,000 turns in the time looked at.
+    #[kani::proof]
+    fn an_agent_never_gets_more_from_its_own_budget() {
+        let (before, after): (Allowance, Allowance) = (kani::any(), kani::any());
+        kani::assume(may_change(true, true, Some(before), after));
+        assert!(after.limit <= before.limit);
+        // However often each has started again by some moment, the new one did so no more often.
+        let turns = |a: Allowance, n: u64| a.period.is_some_and(|p| u128::from(p) * u128::from(n) <= 31_622_400_000);
+        let n: u64 = kani::any();
+        kani::assume(n > 0 && n <= 1_000);
+        assert!(!turns(after, n) || turns(before, n));
+    }
+    /// ACC-12. Limits: none, all inputs of the rule.
+    #[kani::proof]
+    fn a_person_changes_a_budget_and_an_agent_lowers_it() {
+        let (holds, before): (bool, Option<Allowance>) = (kani::any(), kani::any());
+        let after: Allowance = kani::any();
+        assert!(may_change(false, holds, before, after));
+        let lower = before.is_none_or(|b| after.limit <= b.limit && after.period == b.period);
+        assert!(!lower || may_change(true, holds, before, after));
     }
 }
 

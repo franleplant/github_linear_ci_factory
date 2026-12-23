@@ -3,7 +3,7 @@ import { type ReactNode, createContext, useContext, useMemo } from "react";
 import Markdown, { type Components } from "react-markdown";
 import { Link } from "react-router";
 import remarkGfm from "remark-gfm";
-import { org, useRead } from "../api/client";
+import { org, useAll } from "../api/client";
 import { t } from "../text";
 import { CodeSnippet, Diagram } from "./code";
 import { type Kind, Reference, useKinds } from "./things";
@@ -93,7 +93,7 @@ function pasted(href: string, kinds: Kind[]): string | undefined {
 
 /** The organization's own emoji, by name (CHAT-2). */
 export function useEmoji(): Map<string, string> {
-  const mine = useRead("chat.emoji", {});
+  const mine = useAll("chat.emoji", {});
   return new Map(mine.data?.items.map((e) => [e.name, e.image]));
 }
 /** An emoji as it is kept: a character, or `:shipit:` for one of the organization's own. */
@@ -175,13 +175,15 @@ export function Said(p: {
   text: string;
   /** Where addresses in it lead, for text that is a file next to other files. */
   resolve?: Resolve;
+  /** Each line stays a line, for messages and comments: people write them as they should look. */
+  lines?: boolean;
 }) {
   const kinds = useKinds();
   const pictures = [...useEmoji().keys()];
   const plugins = useMemo(() => [remarkGfm, headings, linkReferences(kinds, new Set(pictures))], [kinds.map((k) => k.kind).join(), pictures.join()]);
   return (
     <Around value={p.resolve ? { kinds, resolve: p.resolve } : { kinds }}>
-      <div className="said">
+      <div className="said" data-lines={p.lines}>
         <Markdown remarkPlugins={plugins} components={components}>
           {p.text}
         </Markdown>

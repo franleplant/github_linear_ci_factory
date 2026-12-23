@@ -1,9 +1,9 @@
 import { BellOff, Smile } from "lucide-react";
 import { useRef, useState } from "react";
-import { type Refused, useAct, useRead } from "../../api/client";
+import { type Refused, useAct, useAll, useRead } from "../../api/client";
 import type { WorkingHours } from "../../api/ops.gen";
-import { fullTime, language, plural, t } from "../../text";
-import { Act, Avatar, CheckField, Dialog, Emoji, Form, FormButton, Loaded, Notice, Page, Picker, RefusalText, Section, SelectField, TextField, toast, useMembers, useNames, useNow } from "../../ui";
+import { fullTime, language, plural, rich, t } from "../../text";
+import { Act, Avatar, By, CheckField, Dialog, Emoji, Form, FormButton, Loaded, Notice, Page, Picker, RefusalText, Section, SelectField, TextField, toast, useMembers, useNames, useNow } from "../../ui";
 import { EmojiPicker } from "./Message";
 import { SharedChannels } from "./Sharing";
 import { useMe } from "./talk";
@@ -117,7 +117,7 @@ function Quiet() {
               }}
             >
               <CheckField name="use" label={t("Only during my working hours")} hint={t("What is sent at other times waits until you are back.")} defaultChecked={Boolean(s.hours)} />
-              <fieldset className="days">
+              <fieldset className="chat-days">
                 <legend>{t("Days")}</legend>
                 {days().map((name, i) => (
                   <label key={i}>
@@ -160,10 +160,9 @@ async function base64(file: File): Promise<string> {
   return btoa(s);
 }
 function OwnEmoji() {
-  const read = useRead("chat.emoji", {});
+  const read = useAll("chat.emoji", {});
   const add = useAct("chat.add_emoji");
   const file = useRef<HTMLInputElement>(null);
-  const name = useNames();
   const [problem, setProblem] = useState<Refused | null>(null);
   return (
     <Section title={t("The organization's own emoji")}>
@@ -174,7 +173,7 @@ function OwnEmoji() {
               <li key={e.name}>
                 <img src={e.image} alt="" />
                 <span className="mono">{`:${e.name}:`}</span>
-                <span className="muted small">{t("added by {name}", { name: name(e.by) })}</span>
+                <span className="muted small">{rich("added by {who}", { who: <By of={e.by} /> })}</span>
                 <Act op="chat.remove_emoji" input={{ name: e.name }} label={t("Remove")} />
               </li>
             ))}
@@ -216,7 +215,7 @@ function GroupFields(p: { members: string[]; set: (m: string[]) => void; handle?
       <TextField name="name" label={t("Name")} required autoFocus={!p.handle} defaultValue={p.name ?? ""} />
       {!p.handle && <TextField name="handle" label={t("Written as @")} hint={t("Lower case, with dashes: on-call")} required mono />}
       <Picker label={t("Add a member")} options={[...all.values()].filter((m) => m.active && !p.members.includes(m.id)).map((m) => ({ value: m.id, name: m.name }))} onPick={(id) => p.set([...p.members, id])} />
-      <ul className="chosen">
+      <ul className="chat-chosen">
         {p.members.map((id) => (
           <li key={id}>
             <Avatar member={all.get(id)} />
@@ -231,7 +230,7 @@ function GroupFields(p: { members: string[]; set: (m: string[]) => void; handle?
   );
 }
 function Groups() {
-  const read = useRead("chat.groups", {});
+  const read = useAll("chat.groups", {});
   const name = useNames();
   const [members, setMembers] = useState<string[]>([]);
   const [editing, setEditing] = useState<string | null>(null);

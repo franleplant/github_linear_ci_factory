@@ -6,7 +6,7 @@ use kernel::access::{Place, Reason, TeamMember};
 use kernel::op::RefusalCode;
 use kernel::store::MemStore;
 use kernel::*;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 fn place(name: &str) -> Scope {
@@ -73,8 +73,11 @@ fn every_cell_of_the_table_in_the_requirements() {
         ("Accept untrusted", Action::AcceptUntrusted),
         ("Turn on or change a workflow", Action::ChangeWorkflow),
         ("Store a secret", Action::ManageSecrets),
+        ("Let a workflow use a secret", Action::AllowSecret),
         ("Open a terminal", Action::ControlRuns),
-        ("Change policy", Action::ChangePolicy),
+        ("Change access", Action::ChangeAccess),
+        ("Change policy, critical markings", Action::ChangeRules),
+        ("Close a flag", Action::CloseFlag),
         ("Accept a change to its own rules", Action::AcceptRuleChange),
     ];
     let text = std::fs::read_to_string("../../PRODUCT.md").unwrap();
@@ -183,4 +186,73 @@ fn a_limit_on_operations_names_them_or_their_area() {
     assert!(!caps(&["tickets.*"]).allows("ticketsandmore.claim"));
     assert!(caps(&["tickets.get"]).allows("tickets.get") && !caps(&["tickets.get"]).allows("tickets.claim"));
     assert!(!caps(&[]).allows("tickets.get") && Caps::only(Level::Read).allows("tickets.get"));
+}
+
+/// CHAT-8: an agent that answers in a place sees only what everyone who reads the answer may see.
+#[test]
+fn an_answer_holds_nothing_that_someone_who_reads_it_may_not_see() {
+    let e = engine();
+    e.system("r", "more places", 1, |tx| {
+        for (name, visibility) in [
+            ("all", Visibility::Organization),
+            ("team", Visibility::Private),
+            ("few", Visibility::Sealed),
+            ("same few", Visibility::Sealed),
+            ("one", Visibility::Sealed),
+        ] {
+            tx.put(&Place { scope: place(name), name: name.into(), visibility })?;
+        }
+        tx.put(&TeamMember { team: "ops".into(), member: "writer".into() })?;
+        for (p, subject) in [
+            ("team", Subject::Team("ops".into())),
+            ("team", Subject::Member("manager".into())),
+            ("few", Subject::Member("manager".into())),
+            ("few", Subject::Team("ops".into())),
+            ("same few", Subject::Member("manager".into())),
+            ("same few", Subject::Member("writer".into())),
+            ("same few", Subject::Member("guest".into())),
+            ("all", Subject::Member("guest".into())),
+            ("one", Subject::Member("writer".into())),
+        ] {
+            tx.put(&Grant { scope: place(p), subject, level: Level::Read })?;
+        }
+        Ok(Value::Null)
+    })
+    .unwrap();
+    let mut places: Vec<Scope> =
+        ["open", "closed", "sealed", "all", "team", "few", "same few", "one"].into_iter().map(place).collect();
+    places.extend([Scope::org(), Scope::member("manager"), place("nowhere")]);
+    let people = ["owner", "outsider", "reader", "writer", "manager", "member", "guest", ""];
+    let level = |who: &str, audience: Option<&Scope>, at: &Scope| {
+        let actor = Actor { audience: audience.cloned(), ..Actor::member(who, "run") };
+        e.look("r", actor.clone(), 1, |v| v.explain(&actor, at)).unwrap().0.standing.level
+    };
+    let (mut hidden, mut seen) = (0, 0);
+    for audience in &places {
+        let readers: Vec<&str> = people.into_iter().filter(|p| level(p, None, audience) > Level::None).collect();
+        for at in &places {
+            // What a whole organization reads is never taken from a private place, even if everyone in
+            // it was given that.
+            let shared = |p: &Scope| [Scope::org(), place("all")].contains(p);
+            let never = shared(audience) && !shared(at) && *at != place("open");
+            let all = audience == at || !never && readers.iter().all(|p| level(p, None, at) > Level::None);
+            for who in people.into_iter().chain(["ada", "bo"]) {
+                let without = level(who, None, at);
+                let expected = if all { without } else { Level::None };
+                assert_eq!(level(who, Some(audience), at), expected, "{who} at {at:?}, answering in {audience:?}");
+                if without > Level::None {
+                    *(if all { &mut seen } else { &mut hidden }) += 1;
+                }
+            }
+        }
+    }
+    assert!(hidden > 50 && seen > 50, "both happen often: {hidden}, {seen}");
+}
+
+#[test]
+fn a_record_from_before_programs_were_shown_can_still_be_read() {
+    let read = |v: Value| serde_json::from_value::<kernel::Author>(v).unwrap();
+    assert_eq!(read(json!("ann")), Actor::member("ann", "web").author());
+    let whole = kernel::Author { member: "ann".into(), client: Some("tool".into()), run: Some("7".into()) };
+    assert_eq!(read(serde_json::to_value(&whole).unwrap()), whole);
 }

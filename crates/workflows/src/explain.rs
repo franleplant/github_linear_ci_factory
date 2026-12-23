@@ -1,18 +1,21 @@
 //! Why a run probably failed (CI-9). This looks for signs that common tools leave, and says which
 //! lines, tests and changed files it goes by, so that a reader can see at once whether it is right.
 
+use crate::definition::Definition;
 use crate::in_code::Repositories;
 use crate::logs;
 use crate::model::*;
 use crate::ops::operation;
 use crate::results::{Suite, TestOutcome, Unsteady};
+use kernel::tx::Page;
 use kernel::*;
+use rules::access::Level;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn register(r: Registry) -> Registry {
-    r.query::<Explain>()
+    r.query::<Explain>().query::<Repairs>()
 }
 
 operation!(Explain: ExplainIn => Explanation, "runs.explain", "Why it failed", "The likely cause of each failed step, with the log lines, tests and changed files that support it. It is a suggestion and can be wrong.");
@@ -263,6 +266,35 @@ fn step(v: &View, run: &Run, s: &StepRun, changed: &BTreeSet<String>) -> Result<
     }
     found.lines = lines;
     Ok(found)
+}
+
+/// Whether a workflow is for asking an agent to look at a run that failed: someone starts it, it asks
+/// for a run, and it has a step for an agent.
+pub fn repairs(d: &Definition) -> bool {
+    d.on.iter().any(|t| t.by_hand)
+        && d.inputs.iter().any(|i| i.name == "run")
+        && d.steps.iter().any(|s| s.agent.is_some())
+}
+operation!(Repairs: RepairsIn => Page<Workflow>, "runs.helpers", "Who can fix it", "The workflows that let an agent look at a run that failed. Start one with workflows.start, and give it the run's identifier as the input called run.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "RunHelpersIn")]
+pub struct RepairsIn {
+    pub run: String,
+}
+impl Query for Repairs {
+    fn run(v: &View, i: RepairsIn) -> Result<Page<Workflow>, Fault> {
+        let run = crate::ops::run(v, &i.run)?;
+        let mut page = v.by::<Workflow>("repairs", &(), None, 200)?;
+        // Those that can be started by whoever asks, the ones that belong where it failed first.
+        let mut items = Vec::new();
+        for w in std::mem::take(&mut page.items) {
+            if w.status == Status::On && v.level(&w.place)? >= Level::Write {
+                items.push(w);
+            }
+        }
+        items.sort_by_key(|w| w.place != run.place);
+        Ok(Page { items, next: None })
+    }
 }
 
 #[cfg(test)]

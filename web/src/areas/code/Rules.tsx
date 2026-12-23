@@ -3,11 +3,12 @@ import { useState } from "react";
 import type { AgentApprovals, BranchRule, ChangeKind, MayPush, Method, RepoView, Rule, Strength, Subject } from "../../api/ops.gen";
 import { useRead } from "../../api/client";
 import { list, plural, t } from "../../text";
-import { Act, CheckField, FormButton, Loaded, Notice, Picker, SelectField, StatusMark, Tag, TextField, keyOf, SubjectName, subjectFrom, useNames, useSubjects, useTeams } from "../../ui";
+import { CheckField, FormButton, Loaded, Notice, Picker, SelectField, StatusMark, Tag, TextField, keyOf, SubjectName, subjectFrom, useNames, useSubjects, useTeams } from "../../ui";
 import { CriticalOf, OwnersOf } from "./Owned";
 import { RepoPage } from "./parts";
+import { Unattended } from "./Unattended";
 
-const strengths: [Strength, string][] = [
+export const strengths: [Strength, string][] = [
   ["proved", t("Proved")],
   ["checked_within_limits", t("Checked within limits")],
   ["tested", t("Tested")],
@@ -80,7 +81,7 @@ function useSentences(): (r: BranchRule) => string[] {
   };
 }
 
-const words = (x: FormDataEntryValue | null): string[] =>
+export const words = (x: FormDataEntryValue | null): string[] =>
   String(x ?? "")
     .split(/[\n,]/)
     .map((s) => s.trim())
@@ -164,6 +165,7 @@ function RuleForm(p: { repo: RepoView; rule?: Rule }) {
             allow_delete: form.get("allow_delete") === "on",
             bypass: chosenIn(form, "bypass"),
           },
+          reason: String(form.get("reason")),
         };
       }}
     >
@@ -209,6 +211,7 @@ function RuleForm(p: { repo: RepoView; rule?: Rule }) {
       <CheckField name="allow_delete" label={t("The branch can be deleted")} defaultChecked={r?.allow_delete ?? false} />
       <SubjectsField into="bypass" label={t("Can merge without approvals or evidence")} hint={t("They give a reason, which is recorded. Nobody can merge without the checks.")} now={r?.bypass ?? []} />
       <CheckField name="report_only" label={t("Only report")} hint={t("Try the rule first: it says what it would have refused, and refuses nothing.")} defaultChecked={r?.report_only ?? false} />
+      <TextField name="reason" label={t("Why")} hint={t("Whoever this stops reads it, so that they can tell what it is for.")} rows={2} required />
     </FormButton>
   );
 }
@@ -241,7 +244,9 @@ export function Rules(p: { repo: RepoView }) {
                   {manages && (
                     <span className="actions">
                       <RuleForm repo={repo} rule={x} />
-                      <Act op="code.remove_rule" input={{ repo: repo.id, id: x.id }} label={t("Remove")} />
+                      <FormButton op="code.remove_rule" label={t("Remove")} submit={t("Remove")} input={(form) => ({ repo: repo.id, id: x.id, reason: String(form.get("reason")) })}>
+                        <TextField name="reason" label={t("Why is it not needed any more?")} rows={2} required autoFocus />
+                      </FormButton>
                     </span>
                   )}
                 </header>
@@ -263,6 +268,7 @@ export function Rules(p: { repo: RepoView }) {
           <CriticalOf repo={repo} />
         </div>
       )}
+      <Unattended repo={repo} />
     </RepoPage>
   );
 }

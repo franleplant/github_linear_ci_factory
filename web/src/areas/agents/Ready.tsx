@@ -1,10 +1,10 @@
 // Workflows that come with the product, to add in a few clicks (FAC-20).
 import { Plus } from "lucide-react";
 import { Link, useNavigate } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import type { ReadyMadeAsks, ReadyMadeGroup, ReadyMadeWorkflow, Scope } from "../../api/ops.gen";
 import { fromServer, t } from "../../text";
-import { FormButton, Loaded, Section, SelectField, TextField, CheckField } from "../../ui";
+import { FormButton, Loaded, Section, SelectField, CheckField } from "../../ui";
 import { AreaPage } from "./Agents";
 
 const groups: Record<ReadyMadeGroup, string> = {
@@ -21,8 +21,9 @@ function Add(p: { r: ReadyMadeWorkflow }) {
   const go = useNavigate();
   const { r } = p;
   const asks = (what: ReadyMadeAsks) => r.asks.includes(what);
-  const teams = useRead("access.teams", {}).data?.items ?? [];
-  const repos = useRead("code.repositories", {}).data?.items ?? [];
+  const teams = useAll("access.teams", {}).data?.items ?? [];
+  const repos = useAll("code.repositories", {}).data?.items ?? [];
+  const channels = useAll("chat.channels", {}).data?.items ?? [];
   return (
     <FormButton
       op="agents.add_ready_made"
@@ -37,7 +38,7 @@ function Add(p: { r: ReadyMadeWorkflow }) {
     >
       {asks("team") && <SelectField name="team" label={t("Team")} options={teams.map((x) => ({ value: x.scope, name: x.name }))} />}
       {asks("repo") && <SelectField name="repo" label={t("Repository")} options={repos.map((x) => ({ value: `repo:${x.id}`, name: x.name }))} />}
-      {asks("channel") && <TextField name="channel" label={t("Channel")} required />}
+      {asks("channel") && <SelectField name="channel" label={t("Channel")} options={channels.map((x) => ({ value: `channel:${x.id}`, name: x.name }))} />}
       <CheckField name="turn_on" label={t("Turn it on now")} hint={t("If not, you can look at it and change it first.")} />
     </FormButton>
   );

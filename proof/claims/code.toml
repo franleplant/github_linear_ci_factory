@@ -104,7 +104,7 @@ level = "demonstrated"
 covers = "code"
 file = "web/e2e/code.spec.ts"
 check = "a project is pushed with git, then read, explained and compared on screen"
-limits = "One small project. HTML inside Markdown and notebooks is shown as text. The pull request behind a line is shown by its number until pull requests have pages."
+limits = "One small project. HTML inside Markdown and notebooks is shown as text."
 
 [[claim]]
 supports = ["CODE-8", "G1", "CODE-3", "CODE-4"]
@@ -153,12 +153,13 @@ limits = "Two keys made by one version of gpg. A key revoked elsewhere counts un
 
 [[claim]]
 supports = ["CODE-6", "CODE-11"]
-claim = "A person fixes a file, moves one, writes one, deletes one and uploads one without a copy of the project, and sees each as a signed commit in their name."
+claim = "A person fixes a file, moves one, writes one, deletes one and uploads one without a copy of the project, sees each as a signed commit in their name, and proposes one as a pull request that starts from what they said."
 level = "demonstrated"
 covers = "code"
 file = "web/e2e/code.spec.ts"
 check = "files are changed on screen, and each change is a signed commit"
-limits = "Proposing the result as a pull request belongs to the pull request area."
+limits = "Chosen changes by one person, in Chromium. What becomes of a pull request has claims of its own."
+completes = true
 
 [[claim]]
 supports = ["CODE-9", "CODE-10", "CODE-17"]
@@ -167,7 +168,7 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/git.rs"
 check = "owners_and_critical_code_come_from_files_in_the_repository"
-limits = "One small repository. Asking owners for a review belongs to the pull request area, and showing critical changes first to the evidence area."
+limits = "One small repository. Asking owners for a review and showing critical changes first have claims of their own."
 
 [[claim]]
 supports = ["CODE-10"]
@@ -258,7 +259,7 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/git.rs"
 check = "a_release_has_a_signed_tag_notes_from_what_changed_and_files"
-limits = "Notes from pull requests and tickets, and links to their evidence, start once the pull request area is connected."
+limits = "Notes from commits alone. Pull requests and tickets in them have a claim of their own."
 
 [[claim]]
 supports = ["CODE-12"]
@@ -358,7 +359,7 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/git.rs"
 check = "a_fork_is_its_owners_and_keeps_up_with_the_original"
-limits = "Where both changed the same lines, it has to be settled with Git. Proposing the change back is part of pull requests."
+limits = "Where both changed the same lines, it has to be settled with Git. Proposing the change back has a claim of its own."
 
 [[claim]]
 supports = ["CODE-16"]
@@ -487,6 +488,7 @@ covers = "code"
 file = "crates/sim/tests/pulls.rs"
 check = "a_line_leads_to_the_pull_request_and_tickets_behind_it"
 limits = "One pull request merged with a merge commit. Beyond 5,000 commits in one pull request, the older ones are not noted. The evidence is on the page of the pull request, which has its own checks."
+completes = true
 
 [[claim]]
 supports = ["CODE-10", "CODE-17"]
@@ -495,7 +497,8 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/pulls.rs"
 check = "critical_code_needs_the_approvals_that_its_rule_asks_for"
-limits = "One rule, one mark on a folder, and two pull requests. Merges in general are compared with a model in the simulation."
+limits = "One rule, one mark on a folder, and two pull requests. Merges in general are compared with a model in the simulation. That marked code is shown first with its evidence has a claim of its own."
+completes = true
 
 [[claim]]
 supports = ["FAC-5", "TKT-15"]
@@ -608,3 +611,33 @@ covers = "code"
 file = "crates/store-pg/tests/operation.rs"
 check = "only_what_no_record_of_any_organization_names_is_cleared_up"
 limits = "1,202 small files in two organizations on Postgres, with one server. Two servers that keep and clear up the same contents in the same moment are not tried."
+
+[[claim]]
+supports = ["CODE-9"]
+claim = "The owners of the files that a pull request changes are asked to review it once it is not a draft, people, agents and teams alike, by what the branch it goes into says. Each is asked once, and not for their own work."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "owners_are_asked_to_review_changes_to_their_files_and_each_only_once"
+limits = "One chosen story with two members, an agent and two teams. A pull request that changes very many paths asks every one of their owners."
+completes = true
+
+[[claim]]
+supports = ["CODE-7", "CODE-4"]
+claim = "Someone who can only read a repository is offered a copy where they wanted to edit, changes it on screen, and proposes the change to the original. Once someone there has read and merged it, the changed line leads to the pull request."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/code.spec.ts"
+check = "someone who can only read changes a copy on screen, and the change comes back"
+limits = "One line in one file, two people, in Chromium. The pull request shows its tickets and evidence, which have claims of their own."
+completes = true
+
+[[claim]]
+supports = ["CODE-11"]
+claim = "Every commit that merging makes is signed, whichever way of merging the branch uses, so a branch that takes only signed commits takes them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "whatever_a_merge_makes_is_signed"
+limits = "Each way of merging once. The commit that checks run on before a merge is not signed, as it never reaches a branch."
+completes = true

@@ -261,10 +261,7 @@ pub struct CreateIn {
 impl Command for Create {
     fn run(tx: &mut Tx, i: CreateIn) -> Result<Ticket, Fault> {
         let place = Scope::team(&i.team);
-        tx.require(&place, Level::Read)?;
-        if tx.actor().member.is_empty() {
-            return Err(Fault::refuse(kernel::op::RefusalCode::SignIn, "Sign in to open a ticket."));
-        }
+        tx.allow(kernel::Action::Comment, &place)?;
         let inside = tx.level(&place)? >= Level::Write;
         let given =
             !i.blocked_by.is_empty() || i.parent.is_some() || i.set.assignee.is_some() || i.temporary_hours.is_some();

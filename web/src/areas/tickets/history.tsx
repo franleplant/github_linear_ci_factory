@@ -1,21 +1,21 @@
 import type { ReactNode } from "react";
 import { type Category, type Happened, events } from "../../api/ops.gen";
 import { list, rich, t } from "../../text";
-import { Reference, Who } from "../../ui";
+import { By, Reference, Who } from "../../ui";
 import { categories } from "./state";
 
 type Data = Record<string, string | number | boolean | string[] | null | undefined>;
 /** What happened, in a sentence that calls the ticket "it". `undefined` where another line already says it. */
 export function sentence(h: Happened, ticket: string): ReactNode | undefined {
   const d = h.event.data as Data;
-  const by = h.actor.route === "system" ? null : <Who id={h.actor.member} client={h.actor.client} />;
+  const by = h.actor.route === "system" ? null : <By of={h.actor} />;
   const other = d.other && (d.ticket === ticket ? d.other : d.ticket);
   const link = other ? <Reference subject={`${d.kind === "pull_request" ? "pull" : d.kind === "run" || d.kind === "decision" ? d.kind : "ticket"}:${other}`} plain /> : null;
   switch (h.event.kind) {
     case "ticket.created":
       return rich("{who} added it", { who: by });
     case "ticket.changed":
-      return rich("{who} edited the {fields}", { who: by, fields: list((d.fields as string[]).map((f) => fieldNames[f] ?? f)) });
+      return rich("{who} edited the {fields}", { who: by, fields: list((d.fields as string[]).map(fieldName)) });
     case "ticket.assigned":
       return d.member ? rich("{who} assigned it to {member}", { who: by, member: <Who id={String(d.member)} /> }) : rich("{who} assigned it to nobody", { who: by });
     case "ticket.moved": {
@@ -28,7 +28,7 @@ export function sentence(h: Happened, ticket: string): ReactNode | undefined {
     case "ticket.closed":
       return undefined;
     case "ticket.claimed":
-      return rich("{who} claimed it", { who: <Who id={String(d.holder)} client={h.actor.member === d.holder ? h.actor.client : null} /> });
+      return rich("{who} claimed it", { who: h.actor.member === d.holder ? by : <Who id={String(d.holder)} /> });
     case "ticket.taken_over":
       return rich("{who} took it over from {holder}", { who: by, holder: <Who id={String(d.from)} /> });
     case "ticket.released":
@@ -49,7 +49,9 @@ export function sentence(h: Happened, ticket: string): ReactNode | undefined {
       return t(events[h.event.kind] ?? h.event.kind);
   }
 }
-export const fieldNames: Record<string, string> = {
+/** The team's own fields are known by an identifier made from their name. */
+export const fieldName = (f: string): string => fieldNames[f] ?? f.replace(/^fields\./, "").replaceAll("_", " ");
+const fieldNames: Record<string, string> = {
   title: t("title"),
   description: t("description"),
   priority: t("priority"),

@@ -9,6 +9,8 @@ Says that agents may rely on what an import brought, which otherwise counts as w
 
 A person has to confirm it with their own sign-in.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `imports_accept` |
@@ -55,6 +57,8 @@ plumbline imports accept $IMPORT --only-members # refused: a person confirms thi
 ## Import
 
 Writes what an import found, or goes on with one that was stopped. Work goes on meanwhile, and nobody is notified of what arrives.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -105,6 +109,8 @@ Fields that were changed both here and there since the last import. They stay as
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `imports_conflicts` |
@@ -134,6 +140,8 @@ plumbline imports conflicts $IMPORT
 How far an import is: what it found, what it made and changed here, and what it left out.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -183,6 +191,8 @@ Everything an import found, to look at before it is written: tickets first, then
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `imports_items` |
@@ -213,6 +223,8 @@ What was imported or is being imported, newest first.
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `imports_list` |
@@ -239,6 +251,8 @@ plumbline imports list
 ## Match person
 
 Says which member someone in the other service is, or that they are none. If their things are already here, repeat the import to put the member's name on them.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -274,6 +288,8 @@ What an import could not bring along, or not in full, each with the reason and w
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `imports_missed` |
@@ -304,6 +320,8 @@ Where something was imported from, for anyone who can read it. Empty if it was m
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `imports_of` |
@@ -332,6 +350,8 @@ Who wrote what an import found, and which members they are here.
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `imports_people` |
@@ -359,6 +379,8 @@ plumbline imports people $IMPORT
 ## Repeat import
 
 Reads the other service again, to bring in what is new or changed. Nothing is added twice, and what was changed here stays.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -409,6 +431,8 @@ plumbline imports repeat $IMPORT
 
 Decides whether a field that changed on both sides stays as it is here or becomes what it is there.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `imports_settle_conflict` |
@@ -434,6 +458,8 @@ Services that Plumbline can import from, what it brings from each, and how to st
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `imports_sources` |
@@ -453,6 +479,8 @@ plumbline imports sources
 ## Read import
 
 Reads everything there is in another service, for you to look at. Nothing is written until imports.begin.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -506,6 +534,8 @@ IMPORT=$(plumbline imports start beads core --file $FILE --only id)
 ## Stop import
 
 Stops an import where it is. What it wrote stays, and imports.begin goes on from there.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
