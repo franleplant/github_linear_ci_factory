@@ -1,3 +1,5 @@
+# The same bytes on every system, because guides are read by programs too.
+* text=auto eol=lf
 # Lists that every area adds a line to. When two add at the same place, both lines are kept.
 .gitattributes merge=union
 Cargo.toml merge=union

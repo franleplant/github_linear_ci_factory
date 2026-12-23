@@ -19,5 +19,7 @@ pub fn catalog(r: &Registry) -> Value {
         .collect();
     let events: Vec<Value> =
         r.events.values().map(|e| json!({ "kind": e.kind, "about": e.about, "data": e.data })).collect();
-    json!({ "ops": ops, "events": events })
+    let doors: Vec<Value> =
+        crate::http::doors().iter().map(|d| json!({ "path": d.path, "what": d.what, "instead": d.instead })).collect();
+    json!({ "ops": ops, "events": events, "doors": doors })
 }

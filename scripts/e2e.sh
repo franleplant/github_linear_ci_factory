@@ -5,7 +5,7 @@ set -euo pipefail
 . "$(dirname "$0")/env.sh"
 cd "$(dirname "$0")/.."
 if [ -z "${DATABASE_URL:-}" ]; then exec scripts/with-postgres.sh "$0" "$@"; fi
-cargo build -q --release -p server
+cargo build -q --release -p server -p cli
 scripts/packages.sh
 (cd web && npm run -s build)
 # Below the ports that systems hand out by themselves, so that it is free.
@@ -16,7 +16,8 @@ files=$(mktemp -d)
 E2E_TOKEN=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
 # Mail is written there, for the scripts to read as a person would.
 export E2E_TOKEN PUBLIC_URL="$E2E_URL" MAIL_DIR="$files/mail"
-target/release/server serve --listen "127.0.0.1:${E2E_URL##*:}" --web web/dist --files "$files" --copies "$files/copies" &
+# The receiver of outgoing web requests is on this machine too.
+ALLOW_PRIVATE_ADDRESSES=1 target/release/server serve --listen "127.0.0.1:${E2E_URL##*:}" --web web/dist --files "$files" --copies "$files/copies" &
 server=$!
 trap 'kill $server; rm -rf "$files"' EXIT
 for _ in $(seq 50); do curl -sf "$E2E_URL/api/catalog" >/dev/null && break; sleep 0.1; done

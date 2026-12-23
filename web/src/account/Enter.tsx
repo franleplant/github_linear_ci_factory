@@ -109,6 +109,7 @@ function Ways(p: Parameters<typeof Enter>[0] & { at: At; go: (at: At) => void; s
                 <button type="button" className="link" onClick={() => go({ step: "email", why: "lost" })}>
                   {t("I cannot sign in")}
                 </button>
+                <a className="link" href="/help/">{t("Read the documentation")}</a>
               </p>
             </>
           }

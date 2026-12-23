@@ -122,7 +122,7 @@ impl Browser {
         (status, v["message"].as_str().unwrap_or_default().into())
     }
     async fn op(&mut self, org: &str, op: &str, input: Value) -> Value {
-        self.ok(&format!("/api/{org}/{op}"), input).await["output"].take()
+        self.ok(&format!("/api/v1/{org}/{op}"), input).await["output"].take()
     }
 
     async fn show_address(&mut self, email: &str) -> Value {
@@ -185,7 +185,7 @@ async fn whoever_comes_first_to_a_new_plumbline_owns_what_they_create_and_nobody
     assert!(!stranger.is_new().await);
     // Being second gives nothing in what the first one owns.
     let (mut ben, _) = Browser::sign_up(&site, "Ben", "ben@example.com").await;
-    assert_eq!(ben.no("/api/red/access.me", json!({})).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(ben.no("/api/v1/red/access.me", json!({})).await.0, StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -202,7 +202,7 @@ async fn one_sign_in_opens_all_organizations_of_a_person_and_no_others() {
     // Without signing in again, and as a member of each.
     for org in ["red", "green"] {
         assert_eq!(ana.op(org, "access.me", json!({})).await["role"], "owner");
-        assert_eq!(ben.no(&format!("/api/{org}/access.me"), json!({})).await.0, StatusCode::UNAUTHORIZED);
+        assert_eq!(ben.no(&format!("/api/v1/{org}/access.me"), json!({})).await.0, StatusCode::UNAUTHORIZED);
         assert_eq!(ben.op(org, "access.members", json!({})).await["items"], json!([]));
     }
     // The same handle again, and what no organization can be called.
@@ -211,12 +211,12 @@ async fn one_sign_in_opens_all_organizations_of_a_person_and_no_others() {
     let waiting = ben.op("-", "account.organizations", json!({})).await["waiting"].take();
     assert!(waiting[0]["refused"].as_str().unwrap().contains("taken"), "{waiting}");
     for handle in ["accounts", "auth", "Red", ""] {
-        ben.no("/api/-/account.create_organization", json!({ "name": "X", "handle": handle })).await;
+        ben.no("/api/v1/-/account.create_organization", json!({ "name": "X", "handle": handle })).await;
     }
     // The log of accounts is not an organization.
-    let (status, _) = ana.no("/api/accounts/access.members", json!({})).await;
+    let (status, _) = ana.no("/api/v1/accounts/access.members", json!({})).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    ana.no("/api/red/account.nothing", json!({})).await;
+    ana.no("/api/v1/red/account.nothing", json!({})).await;
 
     // An invitation by email, through its link, opens for its address only.
     ana.op("red", "access.invite", json!({ "email": "ben@example.com" })).await;
@@ -235,7 +235,7 @@ async fn one_sign_in_opens_all_organizations_of_a_person_and_no_others() {
     ana.op("green", "access.create_team", json!({ "name": "Open", "handle": "open", "visibility": "public" })).await;
     let member = |v: Value| v["items"].as_array().unwrap().iter().filter(|m| m["name"] == "Eve").count();
     ana.op("green", "access.members", json!({})).await;
-    eve.post("/api/green/access.set_profile", json!({ "about": "hi" })).await;
+    eve.post("/api/v1/green/access.set_profile", json!({ "about": "hi" })).await;
     assert_eq!(member(ana.op("green", "access.members", json!({})).await), 0);
     assert!(!eve.organizations().await.contains(&"green".to_owned()));
 }
@@ -266,7 +266,7 @@ async fn a_password_needs_its_code_and_guessing_stops() {
     // The code alone, before the password, is worth nothing.
     other.no("/auth/password/code", json!({ "code": code(1) })).await;
     other.ok("/auth/password", with("Ana@Example.com", "correct horse battery")).await;
-    other.no("/api/-/account.me", json!({})).await;
+    other.no("/api/v1/-/account.me", json!({})).await;
     let again = other.no("/auth/password/code", json!({ "code": used })).await.1;
     assert!(again.contains("not the code"), "used before");
     other.ok("/auth/password/code", json!({ "code": code(1) })).await;
@@ -300,9 +300,9 @@ async fn devices_are_signed_out_at_once_and_a_token_is_never_the_person() {
     assert_eq!(devices[1]["name"], "Test browser");
     let stolen = laptop.cookies.clone();
     phone.op("-", "account.sign_out", json!({ "device": devices[1]["device"] })).await;
-    assert_eq!(laptop.no("/api/red/access.me", json!({})).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(laptop.no("/api/v1/red/access.me", json!({})).await.0, StatusCode::UNAUTHORIZED);
     laptop.cookies = stolen;
-    assert_eq!(laptop.no("/api/-/account.me", json!({})).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(laptop.no("/api/v1/-/account.me", json!({})).await.0, StatusCode::UNAUTHORIZED);
 
     // A program with everything a token can have sees the account, and cannot confirm as a person.
     let secret = "s".repeat(40);
@@ -316,7 +316,7 @@ async fn devices_are_signed_out_at_once_and_a_token_is_never_the_person() {
         ("account.set_recovery_code", json!({ "hash": hash })),
         ("access.set_provisioning", json!({ "hash": hash })),
     ] {
-        let (status, why) = tool.no(&format!("/api/red/{op}"), input).await;
+        let (status, why) = tool.no(&format!("/api/v1/red/{op}"), input).await;
         assert_eq!((status, why.contains("person has to confirm")), (StatusCode::FORBIDDEN, true), "{op}: {why}");
     }
     // Nor can it add a way in.
@@ -333,14 +333,14 @@ async fn devices_are_signed_out_at_once_and_a_token_is_never_the_person() {
     assert_eq!(new.ok("/auth/recover", json!({ "code": code.to_lowercase().replace('-', " ") })).await["ready"], true);
     let (_, v) = new.add_passkey("").await;
     assert_ne!(v["recovery_code"], json!(code));
-    assert_eq!(phone.no("/api/-/account.me", json!({})).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(phone.no("/api/v1/-/account.me", json!({})).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(phone.use_passkey().await.0, StatusCode::UNAUTHORIZED);
 
     // Deleting it leaves the organization's records without the name.
     new.op("-", "account.delete", json!({})).await;
     site.settle();
-    assert_eq!(new.no("/api/-/account.me", json!({})).await.0, StatusCode::UNAUTHORIZED);
-    assert_eq!(tool.no("/api/red/access.me", json!({})).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(new.no("/api/v1/-/account.me", json!({})).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(tool.no("/api/v1/red/access.me", json!({})).await.0, StatusCode::UNAUTHORIZED);
     assert!(site.mail("ana@example.com").0.contains("deleted"));
 }
 
@@ -484,7 +484,7 @@ async fn an_identity_provider_opens_its_own_organization_and_nothing_else() {
     assert_eq!(new.op("red", "access.me", json!({})).await["name"], "Ana Provided");
     // The provider said ana@example.com, which opens nothing of the person who has that address.
     assert_ne!(new.op("-", "account.me", json!({})).await["emails"], json!(["ana@example.com"]));
-    assert_eq!(new.no("/api/home/access.me", json!({})).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(new.no("/api/v1/home/access.me", json!({})).await.0, StatusCode::UNAUTHORIZED);
     site.settle();
     assert_eq!(new.organizations().await, ["red"]);
 
@@ -504,7 +504,7 @@ async fn an_identity_provider_opens_its_own_organization_and_nothing_else() {
     site.settle();
     assert_eq!(ana.op("red", "access.me", json!({})).await["name"], "Ana");
     boss.op("red", "access.set_single_sign_on", set(true, true)).await;
-    let (_, v) = ana.post("/api/red/access.me", json!({})).await;
+    let (_, v) = ana.post("/api/v1/red/access.me", json!({})).await;
     assert_eq!(v["detail"]["single_sign_on"], format!("{ORIGIN}/auth/sso/red"));
     boss.op("red", "access.me", json!({})).await;
     p.is("ana-at-provider", "ana@example.com");
@@ -516,7 +516,7 @@ async fn an_identity_provider_opens_its_own_organization_and_nothing_else() {
     let mut elsewhere = Browser::new(&site);
     elsewhere.through(&p, "red").await;
     assert_eq!(elsewhere.op("red", "access.me", json!({})).await["name"], "Ana");
-    for path in ["/api/home/access.me", "/api/-/account.me", "/api/-/account.organizations"] {
+    for path in ["/api/v1/home/access.me", "/api/v1/-/account.me", "/api/v1/-/account.organizations"] {
         elsewhere.no(path, json!({})).await;
     }
     let (status, _) = elsewhere.add_passkey("").await;
@@ -642,7 +642,7 @@ async fn a_provider_adds_people_lets_them_in_with_saml_and_removes_them() {
     let off = json!({ "Operations": [{ "op": "Replace", "path": "active", "value": "False" }] });
     let (status, now_) = scim("PATCH", format!("Users/{id}"), "scim", off).await;
     assert_eq!((status, now_["active"].clone()), (StatusCode::OK, json!(false)));
-    assert_eq!(b.no("/api/red/access.me", json!({})).await.0, StatusCode::UNAUTHORIZED);
+    assert_eq!(b.no("/api/v1/red/access.me", json!({})).await.0, StatusCode::UNAUTHORIZED);
     let asked = query(&b.leave("red").await)["RelayState"].clone();
     let (status, _, _) = b.come_back(&form(&asked, &saml(&p, &asked, "red", "ana@corp.example"))).await;
     assert_eq!(status, StatusCode::FORBIDDEN);

@@ -1,0 +1,218 @@
+# Claims about MCP, the API, and the command line. The format is in docs/PROOF.md.
+
+[[claim]]
+supports = ["G15", "MCP-1"]
+claim = "Every operation is an MCP tool, under a name and schema that common clients accept."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/parity.rs"
+check = "every_operation_is_a_tool"
+limits = "Operations are all the web app can use: only one file may talk to the server, the page may contact no other server, and every other route is on the published list with what an agent uses in its place. Whether that list tells the truth needs a reader."
+
+[[claim]]
+supports = ["G15", "G8", "MCP-1"]
+claim = "The same requests give the same answers, refusals, and history over the API, the browser's sign-in, and both versions of MCP."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/parity.rs"
+check = "every_route_gives_the_same_results"
+limits = "48 seeds of 80 random requests to any registered operation, by an owner, an agent, and a guest. Some operations are only ever refused, because random inputs do not reach a success."
+
+[[claim]]
+supports = ["G15"]
+claim = "No input built from a few values for each field tells the routes apart, for any operation."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/server/tests/parity.rs"
+check = "no_input_within_limits_tells_the_routes_apart"
+limits = "Three texts, two numbers, and every choice, for each field, by an owner and a guest, in one state with one ticket. 10,248 requests today. An operation with more than 1,500 such inputs is sampled, and the check prints its name."
+
+[[claim]]
+supports = ["MCP-9", "MCP-10"]
+claim = "For any change, a preview changes nothing and says what then happens, and a repeat with the same key changes nothing more."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/parity.rs"
+check = "a_preview_changes_nothing_and_a_repeat_changes_nothing_more"
+limits = "50 random requests for each operation that changes something, one at a time. Repeats at the same moment and after failures are covered by the ticket simulation."
+
+[[claim]]
+supports = ["MCP-10"]
+claim = "Operations that delete, merge, deploy, or change access are marked, so clients offer a preview first."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/parity.rs"
+check = "actions_with_consequences_say_so"
+limits = "Goes by the words in an operation's name."
+
+[[claim]]
+supports = ["MCP-14"]
+claim = "Both supported protocol versions are answered and others are refused."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/parity.rs"
+check = "both_supported_versions_work_and_others_are_refused"
+limits = "Not yet tried with the common clients."
+
+[[claim]]
+supports = ["MCP-17", "G15", "MCP-1"]
+claim = "The command line program gives the same answers, refusals, and history as the API, for any operation."
+level = "tested"
+covers = "code"
+file = "crates/cli/tests/program.rs"
+check = "the_program_gives_the_same_results_as_the_api"
+limits = "600 random requests from one seed, against a real server on a real port with a store in memory."
+
+[[claim]]
+supports = ["MCP-17"]
+claim = "Answers are laid out for people unless a program asks for JSON or one field, and exit codes tell a refusal from a mistake and from no connection."
+level = "tested"
+covers = "code"
+file = "crates/cli/tests/program.rs"
+check = "mistakes_are_explained_and_told_apart"
+limits = "Chosen examples. The workflow runs these on Linux, macOS, and Windows for each pull request, but landing waits only for Linux."
+
+[[claim]]
+supports = ["MCP-4"]
+claim = "The command shown for any request asks for exactly that request."
+level = "tested"
+covers = "code"
+file = "crates/cli/tests/program.rs"
+check = "a_command_says_exactly_what_its_request_says"
+limits = "300 random inputs for each operation. Quoting is for POSIX shells and not for cmd.exe. The web app writes commands with its own function, which check.sh compares with this one for 40 inputs of each operation."
+
+[[claim]]
+supports = ["MCP-4"]
+claim = "In every area on screen, a person can copy what the page shows and offers as an MCP request, a command, or an API request."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/parity.spec.ts"
+check = "whatever is on screen can be copied as a call, and the call gives the same"
+limits = "Opens each area's first page. Runs one copied command."
+completes = true
+
+[[claim]]
+supports = ["MCP-2", "QUAL-13"]
+claim = "Anyone can read the parity page and the documentation without signing in."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/parity.spec.ts"
+check = "anyone can read the documentation and see what agents can do, without signing in"
+limits = "The page is generated, and the web stage of check.sh fails when it is out of date. It finds uses on screen by an operation's name in the source."
+
+[[claim]]
+supports = ["QUAL-13"]
+claim = "Every operation has an example in a guide except those listed as owed, and every example works in the current version."
+level = "tested"
+covers = "code"
+file = "crates/cli/tests/guides.rs"
+check = "every_example_in_the_guides_works"
+limits = "Operations that arrived before their guide are listed in OWED in the test, and have none yet. Checks that each works or is refused as the guide says, and not what the answer contains. Requests shown for the HTTP API are not run."
+
+[[claim]]
+supports = ["QUAL-13"]
+claim = "Every area has a reference, and a guide unless it is listed as owed."
+level = "tested"
+covers = "code"
+file = "crates/cli/tests/guides.rs"
+check = "every_area_has_a_guide_that_starts_by_saying_what_it_is"
+limits = "Whether a guide is good needs a reader. Areas in OWED in the test have no guide yet."
+
+[[claim]]
+supports = ["MCP-11"]
+claim = "A client that follows views is told about every one that changed, and after a break hears what it missed."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/mcp.rs"
+check = "nothing_that_changes_a_view_goes_untold"
+limits = "Random changes to any registered operation by one member, checked for views that name an object. A view whose answer changes only because time passes is not told about."
+
+[[claim]]
+supports = ["MCP-11", "G8"]
+claim = "Following stops telling about what a member can no longer see."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/mcp.rs"
+check = "following_ends_with_access"
+limits = "One case: access to a team ends while its ticket is followed."
+
+[[claim]]
+supports = ["MCP-11", "MCP-5"]
+claim = "Reading the history in pages, from either end and with any filter, gives everything once and in order."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/activity.rs"
+check = "every_page_together_is_the_whole_history_from_either_end"
+limits = "One history of about 480 changes, seven filters, and three page sizes, while nothing else happens."
+
+[[claim]]
+supports = ["MCP-7"]
+claim = "A long answer over MCP is cut to fit, says where it was cut, and gives the request that gets the rest."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/mcp.rs"
+check = "a_long_answer_is_cut_and_says_how_to_get_the_rest"
+limits = "Chosen long answers. Whether names and descriptions are clear needs a reader."
+
+[[claim]]
+supports = ["MCP-14"]
+claim = "Requests that break the MCP specification are refused in the way it says."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/mcp.rs"
+check = "requests_that_break_the_standard_are_refused_as_it_says"
+limits = "Cases chosen by reading the two supported versions. The official conformance suite and common clients are not run yet."
+
+[[claim]]
+supports = ["MCP-5"]
+claim = "What an agent does over MCP appears on screen by itself, with its author and that it came over MCP."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/watching.spec.ts"
+check = "a person watches agents work, with who did what and how, and never presses reload"
+limits = "On the Activity page and the page of a ticket. Other areas say it on their own pages as they are built."
+
+[[claim]]
+supports = ["MCP-16"]
+claim = "Everything that happens in a chosen place arrives at an outside address, signed, once it accepts it, and is not sent again after that."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/outgoing.rs"
+check = "all_that_happens_arrives_signed_however_badly_the_receiver_behaves"
+limits = "Six histories with a real receiver that fails most of the time, with people sending again by hand in between. If Plumbline stops between sending a request and noting the answer, it is sent again with the same id."
+
+[[claim]]
+supports = ["MCP-16", "G8"]
+claim = "An outside address is sent only what the member who set it up can see."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/outgoing.rs"
+check = "an_address_gets_only_what_its_owner_can_see"
+limits = "Chosen cases of teams, roles, and access that ends."
+
+[[claim]]
+supports = ["MCP-16"]
+claim = "A person can see that a request did not arrive and why, and send it again."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/watching.spec.ts"
+check = "a person connects another service, and sees a request that did not arrive and sends it again"
+limits = "A receiver on the same machine, in Chrome."
+
+[[claim]]
+supports = ["TKT-21"]
+claim = "What two people change in their offline copies is combined, and exactly the edits to a field that someone else changed meanwhile become conflicts, also when answers get lost and people go on working before they try again."
+level = "tested"
+covers = "code"
+file = "crates/cli/tests/offline.rs"
+check = "nothing_typed_offline_is_lost_and_only_true_conflicts_are_shown"
+limits = "12 random histories of 60 steps, with three tickets and three fields, compared with a small model. A machine that stops while the copy is being written is not simulated. The copy is written beside the old one and then takes its place."
+
+[[claim]]
+supports = ["TKT-21"]
+claim = "Tickets made and linked offline arrive with their links, and a link that would close a circle once combined is held back."
+level = "tested"
+covers = "code"
+file = "crates/cli/tests/offline.rs"
+check = "tickets_made_and_linked_offline_arrive_and_a_circle_is_held_back"
+limits = "Chosen cases."

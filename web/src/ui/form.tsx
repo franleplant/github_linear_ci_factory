@@ -336,6 +336,9 @@ export function Form<O extends OpName>(p: FormProps<O>) {
   );
 }
 
+/** What has to be filled in, by name, for showing an agent the request before there is one. */
+const blank = (op: OpName) => Object.fromEntries(ops[op].needs.map((f) => [f, f.toUpperCase()]));
+
 /** A button that opens a form in a dialog. It has the operation's name and key, like `Act`. */
 export function FormButton<O extends OpName>(p: Omit<FormProps<O>, "onCancel"> & { label?: string; primary?: boolean; icon?: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -343,7 +346,7 @@ export function FormButton<O extends OpName>(p: Omit<FormProps<O>, "onCancel"> &
   const name = label ?? titleOf(p.op);
   const verb = verbOf(p.op);
   const keys = verb && verbs[verb].key;
-  useCommand({ id: `form:${p.op}:${name}`, name, keys, icon, run: () => setOpen(true) });
+  useCommand({ id: `form:${p.op}:${name}`, name, keys, icon, request: { op: p.op, input: blank(p.op) }, run: () => setOpen(true) });
   return (
     <>
       <button type="button" className={primary ? "button primary" : "button"} aria-keyshortcuts={keys} aria-haspopup="dialog" onClick={() => setOpen(true)}>

@@ -3,9 +3,10 @@
 import { type QueryKey, hashKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { fromServer, t } from "../text";
+import { asMcp as mcp } from "./command";
 import { type OpName, type Ops, ops } from "./ops.gen";
 
-export type Refusal = { code: string; message: string; detail?: unknown };
+export type Refusal = { code: string; message: string; try_again?: string; detail?: unknown };
 
 export class Refused extends Error {
   readonly refusal: Refusal;
@@ -86,7 +87,7 @@ async function ask(op: OpName, input: unknown, asking: Asking & { preview?: bool
   if (asking.expect) headers["expect-version"] = `${asking.expect.subject}@${asking.expect.version}`;
   if (asking.preview) headers.preview = "true";
   // What is about one's own account is in no organization.
-  const path = `/api/${org() || "-"}/${op}`;
+  const path = `/api/v1/${org() || "-"}/${op}`;
   try {
     return (await send(path, input, headers)) as Reply;
   } catch (e) {
@@ -105,9 +106,12 @@ const again = (e: unknown) => e instanceof Refused && ["offline", "unavailable"]
 const PERSONAL = ["account", "join"];
 /** The organization on screen. It is the first part of every address, so a link says where it leads. */
 export const org = (): string => {
+  if (onHelp()) return lastOrg() || "public";
   const first = decodeURIComponent(location.pathname.split("/")[1] ?? "");
   return PERSONAL.includes(first) ? "" : first;
 };
+/** The documentation is not in an organization, and can be read without signing in to one. */
+export const onHelp = (): boolean => /^\/help(\/|$)/.test(location.pathname);
 /** The one used last in this browser, for an address that names none. */
 export const lastOrg = (): string => localStorage.getItem("org") ?? "";
 export const rememberOrg = (): void => localStorage.setItem("org", org());
@@ -115,8 +119,11 @@ export const rememberOrg = (): void => localStorage.setItem("org", org());
 /** The position of the log at which each read was last made. */
 const readAt = new Map<string, number>();
 
-/** What a view shows. It stays current by itself while `useLive` is mounted. */
-export function useRead<O extends OpName>(op: O, input: Ops[O]["input"], enabled = true) {
+/**
+ * What a view shows. It stays current by itself while `useLive` is mounted. Progress is not told
+ * as something that happened, so for that say with `going` while it should be asked for again.
+ */
+export function useRead<O extends OpName>(op: O, input: Ops[O]["input"], enabled = true, going?: (now: Ops[O]["output"]) => boolean) {
   return useQuery<Ops[O]["output"], Refused>({
     queryKey: [op, input] as QueryKey,
     queryFn: async ({ queryKey }) => {
@@ -129,6 +136,7 @@ export function useRead<O extends OpName>(op: O, input: Ops[O]["input"], enabled
     retryDelay: (n) => Math.min(500 * 2 ** n, 5000),
     networkMode: "always",
     enabled,
+    refetchInterval: (q) => (going && q.state.data !== undefined && going(q.state.data) ? 1000 : false),
   });
 }
 
@@ -235,7 +243,7 @@ export function useLive(): boolean {
     let source: EventSource | undefined;
     const connect = () => {
       source?.close();
-      source = new EventSource(`/api/${org()}/follow`);
+      source = new EventSource(`/api/v1/${org()}/follow`);
       source.onmessage = refresh;
       source.onopen = () => {
         setLive(true);
@@ -306,8 +314,5 @@ export async function keepProviderSecret(secret: string): Promise<void> {
 }
 
 /** The same request for an agent (MCP-4). */
-export function asMcp(op: OpName, input: unknown): string {
-  const params = { name: op.replaceAll(".", "_"), arguments: input };
-  return JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params }, null, 2);
-}
+export const asMcp = (op: OpName, input: unknown): string => mcp(op, input as object);
 export const titleOf = (op: OpName): string => t(ops[op].title);

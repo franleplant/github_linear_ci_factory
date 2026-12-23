@@ -13,12 +13,9 @@ test("whoever installs Plumbline creates an account and an organization, and own
   await signUp(page, "Sam", "sam@example.com");
 
   await say(page, "Then their organization.");
-  for (const name of [org, EMPTY]) {
-    await page.getByRole("button", { name: "New organization" }).click();
-    await page.getByRole("textbox", { name: "Name", exact: true }).fill(name);
-    await page.getByRole("button", { name: "Create organization" }).click();
-    await expect(page.getByRole("link", { name })).toBeVisible();
-  }
+  await page.getByRole("button", { name: "New organization" }).click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill(org);
+  await page.getByRole("button", { name: "Create organization" }).click();
   await page.getByRole("link", { name: org }).click();
   await page.getByRole("link", { name: "Members" }).first().click();
   await expect(page.locator(".row").filter({ hasText: "Sam" })).toContainText("Owner");
@@ -28,9 +25,12 @@ test("whoever installs Plumbline creates an account and an organization, and own
   const next = await page.request.post("/auth/start", { data: {} });
   expect(await next.json()).toMatchObject({ new: false });
 
+  // For the check of what a new organization shows.
+  const empty = await page.request.post("/api/v1/-/account.create_organization", { data: { name: EMPTY, handle: EMPTY } });
+  expect(empty.ok(), await empty.text()).toBe(true);
   // For the scripts that act as programs.
   const hash = createHash("sha256").update(process.env.E2E_TOKEN ?? "").digest("hex");
-  const made = await page.request.post(`/api/${org}/access.add_token`, { data: { name: "Scripts", hash } });
+  const made = await page.request.post(`/api/v1/${org}/access.add_token`, { data: { name: "Scripts", hash } });
   expect(made.ok(), await made.text()).toBe(true);
   await keepOwner(page);
 });
