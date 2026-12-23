@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { fileUrl, useRead } from "../../api/client";
 import type { Artifact, LikelyCause, Ops, Run, RunPauseCause, StepRun } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, shortDate, t } from "../../text";
-import { Act, By, Facts, Loaded, More, ObjectPage, Reference, Section, Side, StatusMark, Tag, Time, Who, useNow } from "../../ui";
+import { Act, By, EvidenceOf, Facts, Loaded, More, ObjectPage, Reference, Section, Side, StatusMark, Tag, Time, Who, useNow } from "../../ui";
 import { Cause, Commit, Lasted, PlaceName, PlainLink, Told, Took, Untrusted, dollars, eventOf, itemName, inPlace, size } from "./common";
 import { Log, lineAddress } from "./Log";
 import { RunMark, StepMark } from "./marks";
@@ -416,6 +416,7 @@ export function OneRun() {
             )}
             <Steps detail={d} files={files.data?.items ?? []} />
             <TestResults run={run.id} workflow={run.workflow} parts={d.steps} />
+            <EvidenceOf subject={`run:${run.id}`} />
             <AllFiles run={run.id} />
           </ObjectPage>
         );
