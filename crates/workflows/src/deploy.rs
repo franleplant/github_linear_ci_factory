@@ -10,7 +10,7 @@
 
 use crate::definition::{Deploy, IfUnhealthy, Step};
 use crate::engine::{self, Doing, Start};
-use crate::in_code::Repositories;
+use crate::in_code::{Brought, Repositories};
 use crate::model::*;
 use crate::ops::operation;
 use access::{Member, MemberKind};
@@ -826,6 +826,8 @@ pub struct Detail {
     /// The commits that it brings, newest first, since the version that was live before. Empty for
     /// those who cannot read the code.
     pub commits: Vec<String>,
+    /// The pull requests those commits came from, and the tickets that they closed (CI-13).
+    pub brings: Vec<Brought>,
     /// Commits of the live version that it does not have, so that it would undo them.
     pub undoes: Vec<String>,
     pub approvals_needed: u64,
@@ -838,13 +840,14 @@ impl Query for Get {
         // Before it began, what it would replace is what is live now.
         let before = if d.began_at.is_some() { d.previous.clone() } else { t.as_ref().and_then(|t| t.live.clone()) };
         let previous = before.map(|p| v.get::<Deployment>(&p)).transpose()?.flatten();
-        let (mut commits, mut undoes) = (Vec::new(), Vec::new());
+        let (mut commits, mut brings, mut undoes) = (Vec::new(), Vec::new(), Vec::new());
         let c = &d.contents;
         if v.level(&Scope::repo(&c.repo))? >= Level::Read
             && let Ok(code) = v.service::<Repositories>()
         {
             let old = previous.as_ref().map(|p| &p.contents).filter(|p| p.repo == c.repo).map(|p| p.commit.as_str());
             commits = code.0.between(v, &c.repo, old, &c.commit)?;
+            brings = code.0.brought(v, &c.repo, &commits)?;
             if let Some(old) = old {
                 undoes = code.0.between(v, &c.repo, Some(&c.commit), old)?;
             }
@@ -855,6 +858,7 @@ impl Query for Get {
             deployment: d,
             previous,
             commits,
+            brings,
             undoes,
             can_approve,
         })

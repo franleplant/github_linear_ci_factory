@@ -4,6 +4,8 @@
 .run-meta > span { display: inline-flex; align-items: center; gap: 0.35em; white-space: pre-wrap; }
 .run-meta .about { display: block; min-inline-size: 0; max-inline-size: min(48ch, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rows > .row > .status:first-child { min-inline-size: 104px; }
+.brings { list-style: none; padding: 0; display: grid; gap: var(--s2); }
+.brings > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s3); overflow-wrap: anywhere; }
 .plain, .steps, .files, .tests, .causes, .signs, .earlier, .approvals, .secrets, .budgets, .considered-list, .test-history { list-style: none; padding: 0; }
 .causes, .signs, .files, .earlier, .approvals, .test-history { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
 .fact-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }

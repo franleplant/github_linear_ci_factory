@@ -62,6 +62,18 @@ pub trait Code: Send + Sync {
     fn cases(&self, _: &View, _workflow: &str, _: &Contents) -> Result<Vec<FailedCase>, Fault> {
         Ok(Vec::new())
     }
+    /// The pull requests that these commits came from, with the tickets each closed.
+    fn brought(&self, _: &View, _repo: &str, _commits: &[String]) -> Result<Vec<Brought>, Fault> {
+        Ok(Vec::new())
+    }
+}
+/// A pull request that a version contains, named as events name it. Only what the reader can see.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "DeploymentPull")]
+pub struct Brought {
+    pub pull: String,
+    /// The tickets that it closed.
+    pub tickets: Vec<String>,
 }
 #[derive(Clone)]
 pub struct Repositories(pub Arc<dyn Code>);

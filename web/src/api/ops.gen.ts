@@ -646,6 +646,12 @@ export type DeploymentApproval = {
   why?: string;
 };
 export type DeploymentPhase = "part" | "health" | "back";
+/** A pull request that a version contains, named as events name it. Only what the reader can see. */
+export type DeploymentPull = {
+  pull: string;
+  /** The tickets that it closed. */
+  tickets: (string)[];
+};
 export type DeploymentRun = {
   percent: number;
   phase: DeploymentPhase;
@@ -4184,6 +4190,8 @@ export interface Ops {
   deployment: string;
 }; output: {
   approvals_needed: number;
+  /** The pull requests those commits came from, and the tickets that they closed (CI-13). */
+  brings: (DeploymentPull)[];
   can_approve: boolean;
   /** The commits that it brings, newest first, since the version that was live before. Empty for those who cannot read the code. */
   commits: (string)[];

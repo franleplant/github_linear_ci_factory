@@ -1176,3 +1176,12 @@ covers = "code"
 file = "crates/server/tests/workflows.rs"
 check = "what_a_program_did_for_someone_names_the_program"
 limits = "Four records of the ten that keep an author. The others get it from the same function. It does not check the screens."
+
+[[claim]]
+supports = ["CI-13"]
+claim = "A deployment names the pull requests that it brings since the version that was live, and the tickets that they closed."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy"
+limits = "One pull request with one ticket. Links to evidence are not there yet. At most a few hundred commits are looked at, so a very large deployment can leave out the oldest."

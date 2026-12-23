@@ -302,7 +302,7 @@ export function OneDeployment(): ReactNode {
   return (
     <Loaded read={read}>
       {(detail) => {
-        const { deployment: d, previous, commits, undoes } = detail;
+        const { deployment: d, previous, commits, brings, undoes } = detail;
         const facts: [string, ReactNode][] = [
           [t("Target"), <bdi key="t">{d.target}</bdi>],
           [t("Where"), <PlaceName key="p" scope={d.place} />],
@@ -364,6 +364,22 @@ export function OneDeployment(): ReactNode {
             )}
             <Parts deployment={d} />
             <Approvals detail={detail} />
+            {brings.length > 0 && (
+              <Section title={plural(brings.length, { one: "Brings {n} pull request", other: "Brings {n} pull requests" })}>
+                <ul className="brings">
+                  {brings.map((b) => (
+                    <li key={b.pull}>
+                      <Reference subject={b.pull} />
+                      {b.tickets.map((ticket) => (
+                        <span key={ticket} className="muted">
+                          {rich("closes {ticket}", { ticket: <Reference subject={ticket} /> })}
+                        </span>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            )}
             {commits.length > 0 && (
               <Section title={plural(commits.length, { one: "Brings {n} commit", other: "Brings {n} commits" })}>
                 <p className="commits">

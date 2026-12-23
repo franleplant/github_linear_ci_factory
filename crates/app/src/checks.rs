@@ -1,12 +1,14 @@
 //! Connects code with workflows: the workflows that a repository keeps, whether its code can be
 //! relied on, and the results of checks about it.
 
+use ::pulls::Pull;
 use code::model::{BranchDeleted, BranchMoved, HEADS, Ref, Repo};
 use kernel::{Event, EventType, Fault, Scope, Tx, View};
 use objects::object::Mode;
 use objects::{Oid, Source, walk};
+use tickets::model::Ticket;
 use workflows::expr::fits;
-use workflows::in_code::{self, Code, CodeFile, FOLDER};
+use workflows::in_code::{self, Brought, Code, CodeFile, FOLDER};
 use workflows::model::{Check, CheckEnded, CheckReceived, CheckState, Contents, FailedCase};
 
 /// The most files, and bytes in one, that are looked at.
@@ -111,6 +113,19 @@ pub fn on_reported(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
 /// How workflows know whether code can be relied on.
 pub struct Trust;
 impl Code for Trust {
+    fn brought(&self, v: &View, repo: &str, commits: &[String]) -> Result<Vec<Brought>, Fault> {
+        let mut all = Vec::new();
+        for c in commits {
+            for p in v.by::<Pull>("landed", &(repo, c), None, usize::MAX)?.items {
+                let mut tickets = Vec::new();
+                for id in &p.closes {
+                    tickets.extend(v.get::<Ticket>(id)?.map(|t| t.subject()));
+                }
+                all.push(Brought { pull: p.subject(), tickets });
+            }
+        }
+        Ok(all)
+    }
     fn files(&self, v: &View, repo: &str, commit: &str) -> Result<Vec<String>, Fault> {
         let (Some(r), Ok(id)) = (v.get::<Repo>(&repo.to_owned())?, commit.parse::<Oid>()) else {
             return Ok(Vec::new());

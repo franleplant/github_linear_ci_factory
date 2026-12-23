@@ -799,6 +799,25 @@ fn a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy() {
     let t = now();
     assert_eq!((&t["live"]["contents"]["commit"], &t["live"]["state"]), (&json!(first), &json!("live")), "{t}");
 
+    // It names the pull requests and tickets that it brings (CI-13), to those who can see them.
+    let ticket =
+        ask("tickets.create", json!({ "team": "core", "title": "Prices are too high" }))["id"].clone();
+    l.commit("a", "3b");
+    push("cheaper");
+    work("make - -", true);
+    let pull = ask(
+        "pulls.create",
+        json!({ "repo": repo, "branch": "cheaper", "title": "Lower the prices", "description": "As asked.", "closes": [ticket] }),
+    )["pull"]["id"].clone();
+    ask("pulls.merge", json!({ "pull": pull, "head": head() }));
+    ring();
+    work("make - -", true);
+    let brings = |d: Value| d["brings"].clone();
+    let it = json!({ "deployment": now()["busy"]["id"] });
+    let expected =
+        json!([{ "pull": format!("pull:{pull}"), "tickets": [format!("ticket:{}", ticket.as_str().unwrap())] }]);
+    assert_eq!(brings(ask("deployments.get", it)), expected);
+
     // Another branch cannot deploy.
     l.commit("a", "4");
     push("try");
