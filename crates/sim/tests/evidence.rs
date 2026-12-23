@@ -178,7 +178,7 @@ fn shared_evidence_is_shown_only_to_those_who_may_see_it() {
     let who = l.ask(&boss, "access.add_member", json!({ "name": "Cal", "kind": "agent" })).unwrap();
     let cal = Actor::member(who["id"].as_str().unwrap(), "api");
     let repo = l.repo.clone();
-    l.ask(&boss, "code.set_visibility", json!({ "repo": repo, "visibility": "private" })).unwrap();
+    l.ask(&boss, "code.set_visibility", json!({ "repo": repo, "visibility": "private", "confirm": "shop" })).unwrap();
     let cards = l.ask(&cal, "chat.previews", shared).unwrap()["cards"].clone();
     assert_eq!(cards, json!([null, null, null, null]));
 }
