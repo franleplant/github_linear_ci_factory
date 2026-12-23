@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Every check, or only the ones named: rust postgres kani web e2e spec evidence.
+# There is also speed, which only main runs, after landing, because a busy machine can fail it.
 # CI and scripts/land.sh run this same file, so passing here is passing there.
 #
 # Checks run side by side, except postgres and e2e, which measure time and so run alone afterwards.
@@ -15,6 +16,7 @@ rust() {
   cargo test -q --workspace --exclude store-pg
 }
 postgres() { scripts/with-postgres.sh cargo test -q --release -p store-pg -- --nocapture; }
+speed() { scripts/with-postgres.sh cargo test -q --release -p store-pg -- --ignored --nocapture; }
 kani() {
   local version=0.69.0
   if [[ "$(cargo kani --version 2>/dev/null)" != *"Verifier $version "* ]]; then
@@ -56,7 +58,10 @@ spec() {
   # The product answers the way the proved ticket rules do.
   ORACLE="$PWD/spec/lean/.lake/build/bin/oracle" cargo test -q -p sim --test oracle -- --ignored
 }
-evidence() { cargo xtask evidence; }
+evidence() {
+  cargo xtask evidence
+  python3 scripts/land_test.py
+}
 
 # What the slow checks read. The others may read anything, and so may the rest of spec.
 reads() {
@@ -97,7 +102,7 @@ together=() alone=()
 for stage in "$@"; do
   case "$stage" in
     rust | kani | web | spec | evidence) together+=("$stage") ;;
-    postgres | e2e) alone+=("$stage") ;;
+    postgres | e2e | speed) alone+=("$stage") ;;
     *) echo "No check called $stage" >&2; exit 2 ;;
   esac
 done
@@ -116,5 +121,8 @@ running=()
 if [ ${#failed[@]} -gt 0 ]; then echo "Failed: ${failed[*]}" >&2; exit 1; fi
 for stage in "${alone[@]}"; do
   echo "== $stage"
-  run "$stage"
+  (run "$stage") &
+  running=($!)
+  wait $! || { echo "Failed: $stage" >&2; exit 1; }
+  running=()
 done
