@@ -22,9 +22,9 @@ test("a person plans work, and an agent claims and finishes it over MCP while th
 
   await say(page, "The receipt can only change once retries exist, so this ticket has to wait.");
   // The second waits on the first, so only the first is ready.
-  await page.getByRole("combobox", { name: "Wait on another ticket" }).fill("Retry");
+  await page.getByRole("combobox", { name: "Other ticket" }).fill("Retry");
   await page.getByRole("option", { name: /Retry failed payments once/ }).click();
-  await expect(page.getByRole("heading", { name: "Waits on" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Why it is not ready" })).toBeVisible();
   await say(page, "Sam tries to start it anyway.");
   await page.getByRole("button", { name: "Claim" }).click();
   await expect(page.getByRole("alert")).toContainText("waits on other work");
@@ -63,17 +63,84 @@ test("a circle of waits is refused, and work can be found from the keyboard", as
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Members" })).toBeVisible();
 
-  await open(page, "tickets/finished");
+  await open(page, "tickets/core/closed");
   await page.getByText("Retry failed payments once").click();
   await page.getByRole("button", { name: "Reopen" }).click();
-  await page.getByRole("combobox", { name: "Wait on another ticket" }).press("ArrowDown");
+  await page.getByRole("combobox", { name: "Other ticket" }).press("ArrowDown");
   await page.getByRole("option", { name: /Show the retry on the receipt/ }).click();
   await expect(page.getByRole("alert")).toContainText("in a circle");
+  await expect(page.getByRole("list", { name: "The circle" }).getByRole("listitem")).toHaveText([/Retry|Show/, /Retry|Show/]);
   await page.screenshot({ path: "../evidence-out/tickets-circle.png" });
   await page.emulateMedia({ colorScheme: "dark" });
   await page.screenshot({ path: "../evidence-out/tickets-dark.png" });
   await page.setViewportSize({ width: 390, height: 800 });
-  await open(page, "tickets/open");
+  await open(page, "tickets/core/open");
   await expect(page.locator(".row").first()).toBeVisible();
   await page.screenshot({ path: "../evidence-out/tickets-phone.png" });
+});
+
+test("an agent hands a ticket over with a note, and it is done only once its criteria are supported", { tag: "@film" }, async ({ page, request }) => {
+  await signIn(page);
+  await open(page, "tickets");
+  await say(page, "A ticket can say what must be true before it is done.");
+  await page.getByRole("button", { name: "New ticket" }).click();
+  await page.getByRole("textbox", { name: "Title" }).fill("Reset the test database by itself");
+  await page.getByRole("textbox", { name: "Description" }).fill("Someone has to do this by hand before every run.");
+  await page.getByRole("textbox", { name: "Acceptance criteria" }).fill("A run starts with an empty database.\nA failed reset stops the run.");
+  await page.getByRole("combobox", { name: "Priority" }).selectOption("High");
+  await page.getByRole("textbox", { name: "Labels" }).fill("tests, database");
+  await page.getByRole("button", { name: "Create ticket" }).click();
+  await expect(page.getByText("Ready to start")).toBeVisible();
+  const id = page.url().split("/").pop() ?? "";
+
+  // The person watches. One agent starts, says how far it came, and gives the ticket back.
+  const grace = await Agent.join(request, "Grace", "core");
+  await say(page, "Grace, an agent, claims it over MCP. Sam only watches.");
+  const held = await grace.use("tickets_claim", { ticket: id });
+  await expect(page.getByText("In progress, Grace")).toBeVisible();
+  await say(page, "Grace writes down how far the work came, for whoever comes next.");
+  await grace.use("tickets_note", {
+    ticket: id,
+    epoch: held.hold.epoch,
+    progress: "The reset itself works.",
+    findings: "Truncating is ten times faster than dropping the schema.",
+    next: "Stop the run when it fails.",
+  });
+  await expect(page.getByText("Truncating is ten times faster")).toBeVisible();
+  await look(page);
+  await say(page, "Then Grace gives the ticket back, unfinished. It is ready again.");
+  await grace.use("tickets_release", { ticket: id, epoch: held.hold.epoch });
+  await expect(page.getByText("Ready to start")).toBeVisible();
+
+  // Another takes it and starts from the note.
+  const alan = await Agent.join(request, "Alan", "core");
+  await say(page, "Alan, another agent, takes it and starts from that note.");
+  const next = await alan.use("tickets_claim", { ticket: id });
+  await expect(page.getByText("In progress, Alan")).toBeVisible();
+  // The first one's hold is worth nothing now.
+  await expect(grace.use("tickets_note", { ticket: id, epoch: held.hold.epoch, progress: "Late." })).rejects.toThrow(/Alan|hold/);
+
+  // The person asks for evidence. Now the agent cannot call it done.
+  await page.screenshot({ path: "../evidence-out/tickets-one.png", fullPage: true });
+  const boss = Agent.owner(request);
+  await say(page, "Now this ticket is set to need evidence for each criterion.");
+  await boss.use("tickets_update", { ticket: id, proof: "supported" });
+  await expect(page.getByText("It can be done once evidence supports each of these.")).toBeVisible();
+  await expect(alan.use("tickets_finish", { ticket: id, epoch: next.hold.epoch })).rejects.toThrow(/evidence|support/);
+  await say(page, "Alan tries to finish without evidence, and is refused.");
+
+  // The person decides it is not needed after all, says why, and changes their mind.
+  await say(page, "Sam can take the ticket from an agent, and has to say why.");
+  await page.getByRole("button", { name: "Take over" }).click();
+  await page.getByRole("textbox", { name: "Why you are taking it" }).fill("The database is going away.");
+  await page.getByRole("dialog").getByRole("button", { name: "Take over" }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await say(page, "Sam decides it is not needed at all.");
+  await page.getByRole("button", { name: "Cancel ticket" }).click();
+  await page.getByRole("textbox", { name: "Why it is not needed" }).fill("The database is going away.");
+  await page.getByRole("dialog").getByRole("button", { name: "Cancel ticket" }).click();
+  await expect(page.getByRole("button", { name: "Reopen" })).toBeVisible();
+  await say(page, "Then Sam changes their mind. Nothing was lost.");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("Ready to start")).toBeVisible();
 });

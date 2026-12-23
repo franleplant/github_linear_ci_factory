@@ -117,12 +117,14 @@ pub fn facts(v: &View, p: &Pull, r: &Review) -> Result<Facts, Fault> {
     Ok(Facts { approval, behind, is_agent })
 }
 
+/// An approval, and whether it counts.
+pub type Judged<'a> = (&'a Review, Result<(), Discounted>);
 /// Each reviewer's approval, and whether it counts for one rule.
 pub fn approvals<'a>(
     known: &'a [(&'a Review, Facts)],
     rule: &BranchRule,
     paths: &dyn Fn() -> Result<Vec<String>, Fault>,
-) -> Result<Vec<(&'a Review, Result<(), Discounted>)>, Fault> {
+) -> Result<Vec<Judged<'a>>, Fault> {
     let agents = match &rule.review.agents {
         AgentApprovals::Never => false,
         AgentApprovals::Always => true,

@@ -1492,6 +1492,7 @@ dependencies = [
  "schemars",
  "serde",
  "serde_json",
+ "tickets",
 ]
 
 [[package]]
