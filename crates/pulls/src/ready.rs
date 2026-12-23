@@ -4,7 +4,7 @@
 use crate::change::{self, Landing};
 use crate::count::{self, Discounted};
 use crate::model::*;
-use crate::others::{Unmet, others};
+use crate::others::{About, Unmet, others};
 use code::Repo;
 use code::checks::CheckResult;
 use code::gate::{self, Merge, Need, Through};
@@ -135,6 +135,8 @@ pub struct Asking {
     /// The merge queue asks, or someone who puts it in the queue. The queue tests what lands and
     /// gives its own commit to the gate.
     pub queue: bool,
+    /// The commit that the queue tested. What a run can repeat has to be shown about that one.
+    pub tested: Option<objects::Oid>,
 }
 
 fn item(what: What, waits: Waits, text: impl Into<String>) -> Item {
@@ -319,7 +321,12 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
     }
 
     // Evidence.
-    let evidence = (others(v)?.evidence)(v, p, &rules)?;
+    let about = match asking.tested {
+        Some(c) => About::Tested(c),
+        None if needs_queue || asking.queue => About::Queue,
+        None => About::Merge,
+    };
+    let evidence = (others(v)?.evidence)(v, p, &rules, about)?;
     for r in &rules {
         let unmet = evidence.unmet.get(&r.id).filter(|u| !u.is_empty());
         if unmet.is_none() {
@@ -342,7 +349,7 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
 
     // The policy it merges under, if no person asked for that.
     let under = p.auto.as_ref().and_then(|a| a.under.as_ref()).filter(|_| asking.unattended);
-    let policy = under.map(|u| crate::unattended::still(v, p, u)).transpose()?;
+    let policy = under.map(|u| crate::unattended::still(v, p, u, about)).transpose()?;
     match &policy {
         Some(Ok(l)) => {
             let what = Condition::Unattended { policy: l.id.clone(), version: l.version, set_by: l.set_by.clone() };
