@@ -10,6 +10,11 @@ import { StartingContext } from "./Context";
 import { Looking, SavedLook } from "./Look";
 import { Memory, Remember } from "./Memory";
 import { AskForTickets, OneProposal, Proposals } from "./Proposals";
+import { Flagged } from "./Flagged";
+import { Repeat, Repeating } from "./Recurring";
+import { Selecting } from "./Select";
+import { TeamSettings } from "./Settings";
+import { Triage, useTriage } from "./Triage";
 import { NewTemplate, OneTemplate, Templates } from "./Templates";
 import { One } from "./Ticket";
 import { TicketFields, fieldsOf } from "./fields";
@@ -49,14 +54,19 @@ function TeamPage(p: Showing & { actions?: ReactNode; children: ReactNode }) {
   const go = useNavigate();
   const here = teams.find((x) => idOf(x) === team);
   const waiting = useRead("tickets.conflicts", { team }).data?.items.length ?? 0;
+  const toDecide = useTriage(team).data?.groups.reduce((n, g) => n + g.tickets.length, 0) ?? 0;
+  const counts: Record<string, number> = { conflicts: waiting, ...(toDecide ? { triage: toDecide } : {}) };
   const tabs: [string, string][] = [
     ["ready", t("Ready")],
     ["open", t("Open")],
     ["closed", t("Closed")],
+    ["triage", t("Triage")],
     ["views", t("Views")],
     ["proposals", t("Proposals")],
     ["templates", t("Templates")],
+    ["repeating", t("Repeating")],
     ["memory", t("Memory")],
+    ["workflow", t("Workflow")],
     ...(waiting > 0 || view === "conflicts" ? [["conflicts", t("Edits to decide on")] as [string, string]] : []),
   ];
   return (
@@ -83,7 +93,7 @@ function TeamPage(p: Showing & { actions?: ReactNode; children: ReactNode }) {
         <Tabs
           label={t("Which tickets")}
           at={`/tickets/${team}/${view}`}
-          tabs={tabs.map(([path, name]) => ({ to: `/tickets/${team}/${path}`, name, ...(path === "conflicts" ? { count: waiting } : {}) }))}
+          tabs={tabs.map(([path, name]) => ({ to: `/tickets/${team}/${path}`, name, ...(path in counts ? { count: counts[path] } : {}) }))}
         />
       }
     >
@@ -102,7 +112,16 @@ const shown = (tickets: Brief[], view: string): ReactNode =>
   );
 function Ready(p: { team: string }) {
   const read = useRead("tickets.ready", { team: p.team, limit: 100 });
-  return <Loaded read={read}>{(r) => shown(r.tickets, "ready")}</Loaded>;
+  return (
+    <Loaded read={read}>
+      {(r) => (
+        <Selecting team={p.team} tickets={r.tickets}>
+          <Flagged team={p.team} />
+          {shown(r.tickets, "ready")}
+        </Selecting>
+      )}
+    </Loaded>
+  );
 }
 function Listed(p: { team: string; view: string }) {
   const [limit, setLimit] = useState(100);
@@ -111,7 +130,13 @@ function Listed(p: { team: string; view: string }) {
     <Loaded read={read}>
       {(r) => (
         <>
-          {shown(r.items, p.view)}
+          {p.view === "open" ? (
+            <Selecting team={p.team} tickets={r.items}>
+              {shown(r.items, p.view)}
+            </Selecting>
+          ) : (
+            shown(r.items, p.view)
+          )}
           <More next={limit < 500 ? r.next : null} busy={read.isFetching} onMore={() => setLimit(Math.min(500, limit + 100))} />
         </>
       )}
@@ -139,6 +164,12 @@ function Team(p: { teams: Place[]; team?: string; view?: string }) {
       );
     case "memory":
       return page(<Memory team={team} />, <Remember team={team} />);
+    case "triage":
+      return page(<Triage team={team} />);
+    case "repeating":
+      return page(<Repeating team={team} />, <Repeat team={team} primary />);
+    case "workflow":
+      return page(<TeamSettings team={team} />, null);
     case "conflicts":
       return page(<Conflicts team={team} />);
     case "views":
