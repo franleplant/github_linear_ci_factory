@@ -1,6 +1,7 @@
 // Every way in: signing in, signing up, and getting an account back.
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { type Refusal, auth, lastOrg, org, signIn, singleSignOn } from "../api/client";
+import { type Refusal, auth, lastOrg, org, singleSignOn } from "../api/client";
 import { PlumbMark } from "../shell/Mark";
 import { fullTime, rich, t } from "../text";
 import { TextField } from "../ui";
@@ -10,7 +11,7 @@ import { makePasskey } from "./passkeys";
 import { PasskeyStep, Step, keyIcon } from "./Step";
 
 type At =
-  | { step: "start" | "password" | "provider" | "token" }
+  | { step: "start" | "password" | "provider" }
   /** `why` they show their address: to begin, or because they lost their way in. */
   | { step: "email"; why: "new" | "lost" }
   | { step: "code"; why: "new" | "lost"; email: string }
@@ -53,6 +54,7 @@ const here = (): string => location.pathname + location.search + location.hash;
 
 function Ways(p: Parameters<typeof Enter>[0] & { at: At; go: (at: At) => void; start: () => void }) {
   const { at, go, start, onDone } = p;
+  const plumbline = useQuery({ queryKey: ["start"], queryFn: () => auth("start", {}), retry: false });
   const made = (code: string | undefined) => (code ? go({ step: "kept", code }) : onDone());
   switch (at.step) {
     case "start":
@@ -65,6 +67,17 @@ function Ways(p: Parameters<typeof Enter>[0] & { at: At; go: (at: At) => void; s
               {t("Continue to the provider")}
             </a>
             <p className="muted small">{t("You come back here afterwards.")}</p>
+          </div>
+        );
+      if (plumbline.isPending) return null;
+      if (plumbline.data?.new)
+        return (
+          <div className="step">
+            <h1>{t("Set up Plumbline")}</h1>
+            <p className="muted">{t("Nobody uses this Plumbline yet. Create your account, and then your organization. You own it, and can invite others.")}</p>
+            <button type="button" className="button primary" onClick={() => go({ step: "email", why: "new" })}>
+              {t("Create your account")}
+            </button>
           </div>
         );
       return (
@@ -96,9 +109,6 @@ function Ways(p: Parameters<typeof Enter>[0] & { at: At; go: (at: At) => void; s
                 <button type="button" className="link" onClick={() => go({ step: "email", why: "lost" })}>
                   {t("I cannot sign in")}
                 </button>
-                <button type="button" className="link" onClick={() => go({ step: "token" })}>
-                  {t("Use an access token")}
-                </button>
               </p>
             </>
           }
@@ -123,26 +133,6 @@ function Ways(p: Parameters<typeof Enter>[0] & { at: At; go: (at: At) => void; s
           <TextField name="org" label={t("Organization")} hint={t("As in its address: acme in plumbline.example/acme.")} required autoFocus defaultValue={org() || lastOrg()} />
         </Step>
       );
-    case "token":
-      return (
-        <Step
-          key="token"
-          title={t("Use an access token")}
-          about={t("For whoever set up this Plumbline, and for trying what a token can do. A token never counts as you confirming something in person.")}
-          submit={t("Sign in")}
-          onSubmit={async (form) => {
-            const name = String(form.get("org")).trim();
-            await signIn(name, String(form.get("token")).trim());
-            // Back to the address they came for, if it was in this organization.
-            if (name === org()) location.reload();
-            else location.assign(`/${encodeURIComponent(name)}/`);
-          }}
-          onBack={start}
-        >
-          <TextField name="org" label={t("Organization")} required autoComplete="organization" defaultValue={org() || lastOrg()} />
-          <TextField name="token" label={t("Access token")} type="password" required autoComplete="off" />
-        </Step>
-      );
     case "email":
       return (
         <Step
@@ -164,8 +154,12 @@ function Ways(p: Parameters<typeof Enter>[0] & { at: At; go: (at: At) => void; s
       return (
         <Step
           key="code"
-          title={t("Look at your email")}
-          about={rich("Six digits are on their way to {email}.", { email: <bdi key="email">{at.email}</bdi> })}
+          title={plumbline.data?.prints_mail ? t("Look where Plumbline runs") : t("Look at your email")}
+          about={
+            plumbline.data?.prints_mail
+              ? t("This Plumbline has no mail server yet, so it prints its emails in the terminal or log it runs in. The code is there.")
+              : rich("Six digits are on their way to {email}.", { email: <bdi key="email">{at.email}</bdi> })
+          }
           submit={t("Continue")}
           onSubmit={async (form) => {
             const { account } = await auth("email/check", { code: String(form.get("code")) });

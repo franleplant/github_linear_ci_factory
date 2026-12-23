@@ -8,7 +8,7 @@
 use crate::front::{Front, random, secret};
 use crate::http::{Shared, fault, text, work};
 use crate::now;
-use access::account::model::Session;
+use access::account::model::{Account, Session};
 use access::account::ways::{self, Browser, Got, Made, Recovery, Shown, Signed, Site, Starting};
 use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
@@ -29,6 +29,7 @@ const FLOW: &str = "flow";
 
 pub fn routes() -> Router<Shared> {
     Router::new()
+        .route("/auth/start", post(start))
         .route("/auth/email", post(email))
         .route("/auth/email/check", post(email_check))
         .route("/auth/email/add", post(email_add))
@@ -150,6 +151,16 @@ fn answer(v: Value) -> Response {
 
 /// Checking a password takes 19 MiB, so only a few are checked at once.
 static CHECKING: Semaphore = Semaphore::const_new(8);
+
+/// Whether nobody has begun to use this Plumbline yet. Says nothing about anyone.
+pub fn is_new(e: &Engine) -> Result<bool, Fault> {
+    Ok(e.realms()?.iter().all(|r| r == ACCOUNTS) && look(e, |v| v.list::<Account>(&(), None, 1))?.items.is_empty())
+}
+/// What the first screen has to know before anyone is signed in.
+async fn start(State(e): State<Shared>) -> Response {
+    let known = move || Ok(json!({ "new": is_new(&e)?, "prints_mail": front(&e, |f| Ok(f.prints_mail))? }));
+    work(known).await.map_or_else(fault, answer)
+}
 
 #[derive(Deserialize)]
 struct Email {

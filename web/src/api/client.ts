@@ -121,7 +121,8 @@ export function useRead<O extends OpName>(op: O, input: Ops[O]["input"], enabled
     queryKey: [op, input] as QueryKey,
     queryFn: async ({ queryKey }) => {
       const reply = await ask(op, input, {});
-      readAt.set(hashKey(queryKey), reply.seq);
+      // One's own account is in another log, whose positions say nothing about this one.
+      if (!op.startsWith("account.")) readAt.set(hashKey(queryKey), reply.seq);
       return reply.output as Ops[O]["output"];
     },
     retry: (_, e) => again(e),
@@ -263,10 +264,6 @@ export function useLive(): boolean {
   return live;
 }
 
-export async function signIn(name: string, token: string): Promise<void> {
-  await send(`/sign-in/${name}`, { token });
-  localStorage.setItem("org", name);
-}
 export async function signOut(): Promise<void> {
   await send("/sign-out", {});
   await send("/auth/sign-out", {});
@@ -274,6 +271,7 @@ export async function signOut(): Promise<void> {
 
 /** The steps by which a person shows that it is them. Nobody can do these for them (MCP-3). */
 type Steps = {
+  start: object;
   email: { email: string };
   "email/check": { code: string };
   "email/add": object;
@@ -287,6 +285,8 @@ type Steps = {
   recover: { code?: string };
 };
 type Answers = {
+  /** Whether nobody uses this Plumbline yet, and whether its mail is only printed where it runs. */
+  start: { new: boolean; prints_mail: boolean };
   "email/check": { account: boolean };
   passkey: { challenge: string; site: string; user: string };
   "passkey/add": { recovery_code?: string };

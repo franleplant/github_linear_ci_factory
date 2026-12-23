@@ -150,6 +150,9 @@ impl Browser {
             json!({ "id": id, "client": base64url(&c), "authenticator": base64url(&d), "signature": base64url(&s) });
         self.post("/auth/passkey/check", got).await
     }
+    async fn is_new(&mut self) -> bool {
+        self.ok("/auth/start", json!({})).await["new"].as_bool().unwrap()
+    }
     async fn sign_up(site: &Arc<Site>, name: &str, email: &str) -> (Self, String) {
         let mut b = Browser::new(site);
         assert_eq!(b.show_address(email).await["account"], false);
@@ -165,6 +168,24 @@ impl Browser {
         let v = self.op("-", "account.organizations", json!({})).await;
         v["organizations"].as_array().unwrap().iter().map(|o| o["org"].as_str().unwrap().into()).collect()
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_comes_first_to_a_new_plumbline_owns_what_they_create_and_nobody_is_told_so_again() {
+    let site = Site::new("first");
+    let mut stranger = Browser::new(&site);
+    assert!(stranger.is_new().await);
+    // Asking for a code is not yet having an account.
+    stranger.ok("/auth/email", json!({ "email": "stranger@example.com" })).await;
+    assert!(stranger.is_new().await);
+    let (mut ana, _) = Browser::sign_up(&site, "Ana", "ana@example.com").await;
+    assert!(!stranger.is_new().await);
+    ana.create("red").await;
+    assert_eq!(ana.op("red", "access.me", json!({})).await["role"], "owner");
+    assert!(!stranger.is_new().await);
+    // Being second gives nothing in what the first one owns.
+    let (mut ben, _) = Browser::sign_up(&site, "Ben", "ben@example.com").await;
+    assert_eq!(ben.no("/api/red/access.me", json!({})).await.0, StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test(flavor = "multi_thread")]
