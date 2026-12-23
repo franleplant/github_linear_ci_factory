@@ -25,15 +25,15 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `about` | text |  |
-| `changed_at` | number |  |
-| `changed_by` | text |  |
-| `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} |  |
 | `id` | text |  |
-| `name` | text |  |
-| `origin` | {hash, untrusted} |  |
-| `parameters` | list of {about, default, name} |  |
 | `team` | text |  |
+| `name` | text |  |
+| `about` | text |  |
+| `parameters` | list of {name, about, default} |  |
+| `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} |  |
+| `changed_by` | text |  |
+| `changed_at` | number |  |
+| `origin` | {hash, untrusted} |  |
 | `version` | number |  |
 
 ```sh
@@ -56,14 +56,14 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `after` | text | Optional. |
 | `team` | text |  |
+| `after` | text | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {about, changed_at, changed_by, changes, id, name, origin, parameters, team} |  |
+| `items` | list of {id, team, name, about, parameters, changes, changed_by, changed_at, origin} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -106,26 +106,26 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `about` | text | Optional. |
-| `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} | Only new tickets and links between them. |
-| `name` | text |  |
-| `parameters` | list of {about, default, name} | Optional. |
-| `team` | text |  |
 | `template` | text | Optional. Changes this one. Leave it out for a new template. |
+| `team` | text |  |
+| `name` | text |  |
+| `about` | text | Optional. |
+| `parameters` | list of {name, about, default} | Optional. |
+| `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} | Only new tickets and links between them. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `about` | text |  |
-| `changed_at` | number |  |
-| `changed_by` | text |  |
-| `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} |  |
 | `id` | text |  |
-| `name` | text |  |
-| `origin` | {hash, untrusted} |  |
-| `parameters` | list of {about, default, name} |  |
 | `team` | text |  |
+| `name` | text |  |
+| `about` | text |  |
+| `parameters` | list of {name, about, default} |  |
+| `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} |  |
+| `changed_by` | text |  |
+| `changed_at` | number |  |
+| `origin` | {hash, untrusted} |  |
 
 ```sh
 RELEASE=$(plumbline templates save core "Release" '[{"create": {"name": "prepare", "title": "Prepare {{version}}"}}, {"create": {"title": "Ship {{version}}", "blocked_by": ["$prepare"]}}]' --parameters '[{"name": "version"}]' --only id)
@@ -145,23 +145,23 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `about` | text | Optional. |
-| `name` | text |  |
 | `ticket` | text |  |
+| `name` | text |  |
+| `about` | text | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `about` | text |  |
-| `changed_at` | number |  |
-| `changed_by` | text |  |
-| `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} |  |
 | `id` | text |  |
-| `name` | text |  |
-| `origin` | {hash, untrusted} |  |
-| `parameters` | list of {about, default, name} |  |
 | `team` | text |  |
+| `name` | text |  |
+| `about` | text |  |
+| `parameters` | list of {name, about, default} |  |
+| `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} |  |
+| `changed_by` | text |  |
+| `changed_at` | number |  |
+| `origin` | {hash, untrusted} |  |
 
 ```sh
 plumbline templates save-ticket $MOVE "Move"
@@ -181,16 +181,16 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `parent` | text | Optional. Makes everything in it part of this ticket. |
 | `template` | text |  |
 | `values` | JSON | Optional. What to fill in, by the name of the parameter. |
+| `parent` | text | Optional. Makes everything in it part of this ticket. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
+| `tickets` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, created_at, updated_at, closed_at, fields} | Every ticket that was created or changed, as it is now, in the order of the changes. |
 | `names` | JSON | The identifiers of the tickets that were given a name. |
-| `tickets` | list of {assignee, category, closed_at, created_at, criteria, cycle, due, estimate, fields, holder, id, labels, milestone, parent, priority, project, put_off, ready, rolled_over, start, status, supported, team, title, type, updated_at, waiting} | Every ticket that was created or changed, as it is now, in the order of the changes. |
 
 ```sh
 plumbline templates use $RELEASE --values '{"version": "2.0"}'

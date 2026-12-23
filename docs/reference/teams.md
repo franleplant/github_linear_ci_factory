@@ -17,41 +17,41 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
+| `team` | text | Optional. |
+| `statuses` | list of {id, name, category} | Optional. In the order they are shown. Each category has at least one, and Plumbline uses the first. |
+| `types` | list of {id, name} | Optional. |
+| `fields` | list of {id, name, type, options} | Optional. |
 | `agent_minutes` | number | Optional. How long an agent's hold lasts without a sign of life. |
-| `compact_days` | number | Optional. Summarize tickets closed this many days ago. Absent to keep them as they are. |
-| `complete_on_merge` | yes or no | Optional. A ticket completes by itself once its pull requests merged and nothing is missing. |
-| `cycles` | {capacity, first_day, weeks} | Optional. |
-| `fields` | list of {id, name, options, type} | Optional. |
-| `intake` | {email, form, introduction} | Optional. |
 | `person_minutes` | number | Optional. The same for people. Absent, as it is at first, if theirs do not run out. |
 | `proof` | none\|supported\|accepted | Optional. What new tickets ask of their acceptance criteria. |
+| `review_on_open` | yes or no | Optional. Opening a pull request that closes a ticket puts it in review. |
+| `complete_on_merge` | yes or no | Optional. A ticket completes by itself once its pull requests merged and nothing is missing. |
 | `reopen_on_revert` | yes or no | Optional. Reverting a change reopens the tickets it closed. |
 | `review_hours` | number | Optional. Flag a ticket whose pull request waited on others for longer than this. |
-| `review_on_open` | yes or no | Optional. Opening a pull request that closes a ticket puts it in review. |
-| `statuses` | list of {category, id, name} | Optional. In the order they are shown. Each category has at least one, and Plumbline uses the first. |
-| `targets` | list of {answer_hours, kind, label, name, priority, resolve_hours} | Optional. |
-| `team` | text | Optional. |
-| `types` | list of {id, name} | Optional. |
+| `compact_days` | number | Optional. Summarize tickets closed this many days ago. Absent to keep them as they are. |
+| `targets` | list of {name, priority, kind, label, answer_hours, resolve_hours} | Optional. |
+| `cycles` | {first_day, weeks, capacity} | Optional. |
+| `intake` | {introduction, form, email} | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
+| `team` | text | Optional. |
+| `statuses` | list of {id, name, category} | Optional. In the order they are shown. Each category has at least one, and Plumbline uses the first. |
+| `types` | list of {id, name} | Optional. |
+| `fields` | list of {id, name, type, options} | Optional. |
 | `agent_minutes` | number | Optional. How long an agent's hold lasts without a sign of life. |
-| `compact_days` | number | Optional. Summarize tickets closed this many days ago. Absent to keep them as they are. |
-| `complete_on_merge` | yes or no | Optional. A ticket completes by itself once its pull requests merged and nothing is missing. |
-| `cycles` | {capacity, first_day, weeks} | Optional. |
-| `fields` | list of {id, name, options, type} | Optional. |
-| `intake` | {email, form, introduction} | Optional. |
 | `person_minutes` | number | Optional. The same for people. Absent, as it is at first, if theirs do not run out. |
 | `proof` | none\|supported\|accepted | Optional. What new tickets ask of their acceptance criteria. |
+| `review_on_open` | yes or no | Optional. Opening a pull request that closes a ticket puts it in review. |
+| `complete_on_merge` | yes or no | Optional. A ticket completes by itself once its pull requests merged and nothing is missing. |
 | `reopen_on_revert` | yes or no | Optional. Reverting a change reopens the tickets it closed. |
 | `review_hours` | number | Optional. Flag a ticket whose pull request waited on others for longer than this. |
-| `review_on_open` | yes or no | Optional. Opening a pull request that closes a ticket puts it in review. |
-| `statuses` | list of {category, id, name} | Optional. In the order they are shown. Each category has at least one, and Plumbline uses the first. |
-| `targets` | list of {answer_hours, kind, label, name, priority, resolve_hours} | Optional. |
-| `team` | text | Optional. |
-| `types` | list of {id, name} | Optional. |
+| `compact_days` | number | Optional. Summarize tickets closed this many days ago. Absent to keep them as they are. |
+| `targets` | list of {name, priority, kind, label, answer_hours, resolve_hours} | Optional. |
+| `cycles` | {first_day, weeks, capacity} | Optional. |
+| `intake` | {introduction, form, email} | Optional. |
 
 ```sh
 plumbline teams set-workflow --team core --agent-minutes 45 --proof supported
@@ -79,21 +79,21 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
+| `team` | text | Optional. |
+| `statuses` | list of {id, name, category} | Optional. In the order they are shown. Each category has at least one, and Plumbline uses the first. |
+| `types` | list of {id, name} | Optional. |
+| `fields` | list of {id, name, type, options} | Optional. |
 | `agent_minutes` | number | Optional. How long an agent's hold lasts without a sign of life. |
-| `compact_days` | number | Optional. Summarize tickets closed this many days ago. Absent to keep them as they are. |
-| `complete_on_merge` | yes or no | Optional. A ticket completes by itself once its pull requests merged and nothing is missing. |
-| `cycles` | {capacity, first_day, weeks} | Optional. |
-| `fields` | list of {id, name, options, type} | Optional. |
-| `intake` | {email, form, introduction} | Optional. |
 | `person_minutes` | number | Optional. The same for people. Absent, as it is at first, if theirs do not run out. |
 | `proof` | none\|supported\|accepted | Optional. What new tickets ask of their acceptance criteria. |
+| `review_on_open` | yes or no | Optional. Opening a pull request that closes a ticket puts it in review. |
+| `complete_on_merge` | yes or no | Optional. A ticket completes by itself once its pull requests merged and nothing is missing. |
 | `reopen_on_revert` | yes or no | Optional. Reverting a change reopens the tickets it closed. |
 | `review_hours` | number | Optional. Flag a ticket whose pull request waited on others for longer than this. |
-| `review_on_open` | yes or no | Optional. Opening a pull request that closes a ticket puts it in review. |
-| `statuses` | list of {category, id, name} | Optional. In the order they are shown. Each category has at least one, and Plumbline uses the first. |
-| `targets` | list of {answer_hours, kind, label, name, priority, resolve_hours} | Optional. |
-| `team` | text | Optional. |
-| `types` | list of {id, name} | Optional. |
+| `compact_days` | number | Optional. Summarize tickets closed this many days ago. Absent to keep them as they are. |
+| `targets` | list of {name, priority, kind, label, answer_hours, resolve_hours} | Optional. |
+| `cycles` | {first_day, weeks, capacity} | Optional. |
+| `intake` | {introduction, form, email} | Optional. |
 | `version` | number |  |
 
 ```sh

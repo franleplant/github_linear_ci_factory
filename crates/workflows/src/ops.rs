@@ -737,17 +737,19 @@ impl Query for Checks {
 fn budget_place(v: &View, id: &str) -> Result<Scope, Fault> {
     match id.split_once(':') {
         None if id == "org" => Ok(Scope::org()),
+        // An agent is a member, and members are the organization's.
+        Some(("agent", _)) => Ok(Scope::org()),
         Some(("team" | "repo", _)) => Ok(Scope(id.to_owned())),
         Some(("workflow", w)) => Ok(workflow(v, w)?.place),
         Some(("run", r)) => Ok(run(v, r)?.place),
-        _ => Err(Fault::invalid("A budget belongs to `org`, team:…, repo:…, workflow:… or run:….")),
+        _ => Err(Fault::invalid("A budget belongs to `org`, team:…, repo:…, workflow:…, agent:… or run:….")),
     }
 }
 
-operation!(Budgets: BudgetIn => BudgetOut, "budgets.get", "Budget", "What a team, repository, workflow, run or the organization may spend, and has spent. Amounts are in millionths of a dollar.");
+operation!(Budgets: BudgetIn => BudgetOut, "budgets.get", "Budget", "What a team, repository, workflow, agent, run or the organization may spend, and has spent. Amounts are in millionths of a dollar.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct BudgetIn {
-    /// `org`, `team:…`, `repo:…`, `workflow:…` or `run:…`.
+    /// `org`, `team:…`, `repo:…`, `workflow:…`, `agent:…` or `run:…`.
     pub budget: String,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -762,10 +764,10 @@ impl Query for Budgets {
     }
 }
 
-operation!(SetBudget: SetBudgetIn => Money, "budgets.set", "Set budget", "Limits what a team, repository, workflow, run or the organization may spend. Work that does not fit is paused, not lost.");
+operation!(SetBudget: SetBudgetIn => Money, "budgets.set", "Set budget", "Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct SetBudgetIn {
-    /// `org`, `team:…`, `repo:…`, `workflow:…` or `run:…`.
+    /// `org`, `team:…`, `repo:…`, `workflow:…`, `agent:…` or `run:…`.
     pub budget: String,
     pub dollars: f64,
     /// Start again from nothing after this many days. 30 if left out. A run's budget never starts again.

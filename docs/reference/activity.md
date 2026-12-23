@@ -21,20 +21,20 @@ It takes:
 |---|---|---|
 | `after` | number | Optional. Changes after this position, oldest first. Left out, it answers the most recent ones, newest first. |
 | `before` | number | Optional. Changes before this position, newest first. Pass `earlier` of the page before. |
-| `by` | text | Optional. Only what this member did. |
-| `kinds` | list of text | Optional. Only these kinds, such as `ticket.claimed`. A kind that ends in a dot stands for all that start with it. |
-| `limit` | number | Optional. 50 if left out, 200 at most. |
 | `subject` | text | Optional. Only changes to this object, such as `ticket:k3f9`. |
+| `kinds` | list of text | Optional. Only these kinds, such as `ticket.claimed`. A kind that ends in a dot stands for all that start with it. |
+| `by` | text | Optional. Only what this member did. |
 | `whose` | people\|agents\|plumbline | Optional. Only what people did, or agents, or Plumbline by itself. |
+| `limit` | number | Optional. 50 if left out, 200 at most. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `changes` | list of {asked_by, at, by, client, data, kind, place, route, run, seq, subject, untrusted} |  |
-| `earlier` | number | Optional. Pass it as `before` to look further back. Absent at the beginning, and when reading forwards. |
-| `more` | yes or no | There is more after `reached` already. |
+| `changes` | list of {seq, at, kind, subject, place, by, asked_by, client, route, run, untrusted, data} |  |
 | `reached` | number | Everything up to here was looked at. Pass it as `after` to go on from here, now or later. |
+| `more` | yes or no | There is more after `reached` already. |
+| `earlier` | number | Optional. Pass it as `before` to look further back. Absent at the beginning, and when reading forwards. |
 
 ```sh
 plumbline activity list --after $SEEN

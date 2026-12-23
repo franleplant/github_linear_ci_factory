@@ -1,0 +1,177 @@
+"""Lands pull requests with line.py in a practice repository, with a stand-in for GitHub.
+
+Run it as python3 scripts/line_test.py. The practice checks fail when any area says "broken", or when
+x and y are both there. What this does not cover is .github/workflows/land.yml itself.
+"""
+
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+work = Path(tempfile.mkdtemp(prefix="line-"))
+os.environ |= {f"GIT_{a}_{b}": "practice@example.com" for a in ("AUTHOR", "COMMITTER") for b in ("NAME", "EMAIL")}
+os.environ |= {"GITHUB_REPOSITORY": "o/r", "GITHUB_OUTPUT": str(work / "output"), "PATH": f"{work}/bin:{os.environ['PATH']}"}
+
+
+def sh(*args, at=None):
+    return subprocess.run(args, cwd=at or work / "runner", check=True, text=True, capture_output=True).stdout.strip()
+
+
+(work / "bin").mkdir()
+(work / "bin/cargo").write_text("""#!/usr/bin/env bash
+if [ "$1 $2" = "xtask generate" ]; then mkdir -p docs/reference; ls areas | sort >docs/reference/index; fi
+""")
+(work / "bin/cargo").chmod(0o755)
+sh("git", "init", "-q", "--bare", "-b", "main", "origin.git", at=work)
+sh("git", "clone", "-q", "origin.git", "runner", at=work)
+sh("git", "clone", "-q", "origin.git", "author", at=work)
+os.chdir(work / "runner")
+sys.path.insert(0, str(HERE))
+import line  # noqa: E402, because it works on the directory it starts in
+
+
+class Hub:
+    """What line.py asks of GitHub, and what it told it."""
+
+    def __init__(self):
+        self.pulls, self.comments, self.asked, self.red = {}, {}, [], set()
+
+    def open(self, number, files, labels=("land",), fork=False, red=False):
+        author = work / "author"
+        sh("git", "checkout", "-q", "-B", f"b{number}", "origin/main", at=author)
+        write(author, files)
+        sh("git", "push", "-q", "-f", "origin", f"b{number}", at=author)
+        sha = sh("git", "rev-parse", "HEAD", at=author)
+        if red:
+            self.red.add(sha)
+        self.pulls[number] = {"number": number, "title": f"Add {number}", "draft": False, "labels": [{"name": x} for x in labels],
+                              "head": {"sha": sha, "repo": {"full_name": "someone/r" if fork else "o/r"}}}
+
+    def labels(self, number):
+        return {x["name"] for x in self.pulls[number]["labels"]}
+
+    def api(self, path, *args):
+        new = args[-1].split("=", 1)[1] if "-f" in args else None
+        if path.startswith("pulls?"):
+            merged = sh("git", "rev-list", "main", at=work / "origin.git").split()
+            return [p for p in self.pulls.values() if p["head"]["sha"] not in merged]
+        if m := re.match(r"commits/(\w+)/check-runs", path):
+            return {"check_runs": [{"id": 1, "app": {"slug": "github-actions"}, "conclusion": "failure" if m[1] in self.red else "success"}]}
+        if path.startswith("actions/"):
+            self.asked.append(path.split("/")[2])
+            return None
+        number, what = re.match(r"issues/(\d+)/(.+)", path).groups()
+        pull = self.pulls[int(number)]
+        if what == "comments":
+            self.comments[int(number)] = new
+        elif new:
+            pull["labels"].append({"name": new})
+        elif "DELETE" in args:
+            pull["labels"] = [x for x in pull["labels"] if x["name"] != what.split("/")[1]]
+        else:
+            return pull["labels"]
+
+
+def write(where, files):
+    for name, text in files.items():
+        (where / name).parent.mkdir(parents=True, exist_ok=True)
+        (where / name).write_text(text)
+    sh("cargo", "xtask", "generate", at=where)
+    sh("git", "add", "-A", at=where)
+    sh("git", "commit", "-q", "-m", "work", at=where)
+
+
+def on_main(path="areas"):
+    return sh("git", "ls-tree", "-r", "--name-only", "main", path, at=work / "origin.git").split()
+
+
+def turn(hub, meanwhile=None):
+    """One run of the workflow. Returns who was tested together."""
+    line.api = hub.api
+    sh("git", "fetch", "-q", "origin")
+    sh("git", "checkout", "-q", "--detach", "origin/main")
+    (work / "output").write_text("")
+    line.pick()
+    out = dict(x.split("=", 1) for x in (work / "output").read_text().splitlines())
+    if out["numbers"]:
+        tested = sh("git", "ls-tree", "-r", "--name-only", out["top"], "areas").split()
+        content = "".join(sh("git", "show", f"{out['top']}:{f}") for f in tested)
+        good = "broken" not in content and not {"areas/x", "areas/y"} <= set(tested)
+        index = sh("git", "show", f"{out['top']}:docs/reference/index").split()
+        assert index == sorted(Path(f).name for f in tested), index
+    else:
+        good = None
+    if meanwhile:
+        meanwhile()
+    if out["numbers"] or out["conflicts"]:
+        os.environ |= {"NUMBERS": out["numbers"], "CONFLICTS": out["conflicts"], "MAIN": out["main"], "TOP": out["top"],
+                       "RESULT": {True: "success", False: "failure", None: "skipped"}[good], "LINK": "https://example.com/run"}
+        line.finish()
+    Path("landing.bundle").unlink(missing_ok=True)
+    return [int(n) for n in out["numbers"].split()]
+
+
+def those_ready_land_in_one_step(hub):
+    hub.open(1, {"areas/a1": ""})
+    hub.open(2, {"areas/a2": ""})
+    hub.open(3, {"areas/a3": ""}, labels=())
+    hub.open(4, {"areas/a4": ""}, fork=True)
+    hub.open(5, {"areas/a5": ""}, red=True)
+    hub.open(6, {".github/workflows/x.yml": ""})
+    assert turn(hub) == [1, 2]
+    assert on_main() == ["areas/a1", "areas/a2", "areas/base"]
+    log = sh("git", "log", "--first-parent", "--format=%s", "main", at=work / "origin.git").splitlines()
+    assert log[:2] == ["Add 2 (#2)", "Add 1 (#1)"], log
+    assert hub.asked == ["check.yml", "land.yml"]
+    assert turn(hub) == []
+
+
+def the_one_at_fault_is_found_and_the_others_land(hub):
+    for n in range(11, 16):
+        hub.open(n, {f"areas/b{n}": "broken" if n == 14 else ""})
+    turns = [turn(hub) for _ in range(6)]
+    assert turns == [[11, 12, 13, 14, 15], [11, 12], [13, 14, 15], [13], [14, 15], [14]], turns
+    assert "fail on main with only this pull request" in hub.comments[14] and not hub.labels(14)
+    assert turn(hub) == [15]
+    assert "areas/b14" not in on_main() and "areas/b15" in on_main()
+
+
+def two_that_clash_land_one(hub):
+    hub.open(21, {"areas/x": ""})
+    hub.open(22, {"areas/y": ""})
+    assert [turn(hub) for _ in range(3)] == [[21, 22], [21], [22]]
+    assert list(hub.comments) == [22] and "areas/x" in on_main() and "areas/y" not in on_main()
+
+
+def a_conflict_waits_for_the_one_before_and_is_told_later(hub):
+    hub.open(31, {"shared": "A\n"})
+    hub.open(32, {"shared": "B\n"})
+    assert turn(hub) == [31] and not hub.comments
+    assert turn(hub) == [] and "conflicts with main" in hub.comments[32] and not hub.labels(32)
+
+
+def nothing_lands_when_main_moved_meanwhile(hub):
+    hub.open(41, {"areas/c1": ""})
+
+    def move():
+        sh("git", "checkout", "-q", "--detach", "origin/main", at=work / "author")
+        write(work / "author", {"areas/direct": ""})
+        sh("git", "push", "-q", "origin", "HEAD:main", at=work / "author")
+
+    assert turn(hub, move) == [41]
+    assert "areas/direct" in on_main() and "areas/c1" not in on_main()
+    assert turn(hub) == [41] and "areas/c1" in on_main()
+
+
+write(work / "author", {"areas/base": "", "shared": "1\n"})
+sh("git", "push", "-q", "origin", "HEAD:main", at=work / "author")
+sh("git", "fetch", "-q", "origin", at=work / "author")
+for test in (those_ready_land_in_one_step, the_one_at_fault_is_found_and_the_others_land, two_that_clash_land_one,
+             a_conflict_waits_for_the_one_before_and_is_told_later, nothing_lands_when_main_moved_meanwhile):
+    sh("git", "fetch", "-q", "origin", at=work / "author")
+    test(Hub())
+    print("PASS ", test.__name__)

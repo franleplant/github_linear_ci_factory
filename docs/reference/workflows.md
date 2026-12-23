@@ -17,26 +17,26 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `version` | number | Exactly the version you looked at. |
 | `workflow` | text |  |
+| `version` | number | Exactly the version you looked at. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `about` | text |  |
-| `created_at` | number |  |
-| `created_by` | text |  |
 | `id` | text |  |
-| `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
-| `listens` | list of list | The event kinds it listens to, and where. |
-| `missed` | number | Events that matched while it was paused. |
-| `name` | text |  |
-| `owner` | text | Accountable for what it does. It can never do more than they can. |
-| `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `place` | text | The team, repository or organization it belongs to. |
+| `owner` | text | Accountable for what it does. It can never do more than they can. |
+| `name` | text |  |
+| `about` | text |  |
 | `status` | on\|draft\|paused\|removed |  |
 | `version` | number | The version that runs. Versions count from 1. |
+| `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
+| `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
+| `listens` | list of list | The event kinds it listens to, and where. |
+| `missed` | number | Events that matched while it was paused. |
+| `created_at` | number |  |
+| `created_by` | text |  |
 
 
 ## Check a workflow
@@ -62,9 +62,9 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
+| `problems` | list of {line, step, field, message} |  |
+| `definition` | {name, about, on, when, inputs, subject, limits, may, steps, outputs} | Optional. The same workflow as data, if the text could be read. |
 | `abilities` | list of text | What it could do if it were turned on. |
-| `definition` | {about, inputs, limits, may, name, on, outputs, steps, subject, when} | Optional. The same workflow as data, if the text could be read. |
-| `problems` | list of {field, line, message, step} |  |
 
 ```sh
 plumbline workflows check team:core - < follow-up.toml
@@ -86,17 +86,17 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `version` | number | Optional. The current one if left out. |
 | `workflow` | text |  |
+| `version` | number | Optional. The current one if left out. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
+| `workflow` | {id, place, owner, name, about, status, version, latest, path, listens, missed, created_at, created_by} |  |
+| `version` | {workflow, number, place, text, definition, by, at} |  |
 | `abilities` | list of text |  |
 | `next_at` | number | Optional. When its next schedule is due, if it has one and is on. |
-| `version` | {at, by, definition, number, place, text, workflow} |  |
-| `workflow` | {about, created_at, created_by, id, latest, listens, missed, name, owner, path, place, status, version} |  |
 
 ```sh
 plumbline workflows get $FLOW --version 1
@@ -118,15 +118,15 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `after` | text | Optional. |
-| `missed` | yes or no | Optional. Only events missed while it was paused and not replayed yet, oldest first. |
 | `workflow` | text |  |
+| `missed` | yes or no | Optional. Only events missed while it was paused and not replayed yet, oldest first. |
+| `after` | text | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {at, event, id, outcome, place, replayed, seq, workflow} |  |
+| `items` | list of {id, workflow, place, seq, at, event, outcome, replayed} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -150,15 +150,15 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `branch` | text | Optional. Also what this branch says differently. |
 | `repo` | text |  |
+| `branch` | text | Optional. Also what this branch says differently. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `files` | list of {path, problem, repo, waits, workflow} |  |
-| `on_branch` | list of {branch, by, path, repo, version, widens, workflow} |  |
+| `files` | list of {repo, path, workflow, problem, waits} |  |
+| `on_branch` | list of {repo, branch, path, workflow, version, widens, by} |  |
 
 
 ## Workflows
@@ -177,14 +177,14 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `after` | text | Optional. |
 | `place` | text |  |
+| `after` | text | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {about, created_at, created_by, id, latest, listens, missed, name, owner, path, place, status, version} |  |
+| `items` | list of {id, place, owner, name, about, status, version, latest, path, listens, missed, created_at, created_by} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -211,19 +211,19 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `about` | text |  |
-| `created_at` | number |  |
-| `created_by` | text |  |
 | `id` | text |  |
-| `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
-| `listens` | list of list | The event kinds it listens to, and where. |
-| `missed` | number | Events that matched while it was paused. |
-| `name` | text |  |
-| `owner` | text | Accountable for what it does. It can never do more than they can. |
-| `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `place` | text | The team, repository or organization it belongs to. |
+| `owner` | text | Accountable for what it does. It can never do more than they can. |
+| `name` | text |  |
+| `about` | text |  |
 | `status` | on\|draft\|paused\|removed |  |
 | `version` | number | The version that runs. Versions count from 1. |
+| `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
+| `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
+| `listens` | list of list | The event kinds it listens to, and where. |
+| `missed` | number | Events that matched while it was paused. |
+| `created_at` | number |  |
+| `created_by` | text |  |
 
 ```sh
 plumbline workflows pause $FLOW
@@ -243,10 +243,10 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `body` | text | The request's body, exactly as it was signed. At most 64 KB. |
-| `name` | text | The name of the request in the workflow. |
-| `signature` | text | HMAC-SHA256 of the body with the shared secret, in hexadecimal, with or without `sha256=`. |
 | `workflow` | text |  |
+| `name` | text | The name of the request in the workflow. |
+| `body` | text | The request's body, exactly as it was signed. At most 64 KB. |
+| `signature` | text | HMAC-SHA256 of the body with the shared secret, in hexadecimal, with or without `sha256=`. |
 
 It answers:
 
@@ -300,36 +300,36 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
+| `id` | text |  |
+| `cases` | list of {step, test, seed} | Optional. Failures of earlier runs that this one has to try again. |
+| `workflow` | text |  |
+| `version` | number |  |
+| `place` | text |  |
+| `name` | text |  |
+| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
+| `note` | text | In words, why it is where it is: what it waits for, or how it ended. |
+| `cause` | {by, event, member, run, repeats, replays} |  |
 | `about` | text | Runs about the same subject take turns. |
-| `alarm` | number | Optional. When it next looks at its own time limits. |
+| `contents` | {repo, commit} | Optional. The contents its checks speak about. |
+| `inputs` | JSON |  |
+| `output` | JSON | Optional. What it gives back to a run that started it. |
+| `depth` | number | How many runs led to this one. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
-| `cases` | list of {seed, step, test} | Optional. Failures of earlier runs that this one has to try again. |
-| `cause` | {by, event, member, repeats, replays, run} |  |
-| `cleanup_aside` | number | Set aside for cleanup and not used yet, in millionths of a dollar. |
-| `contents` | {commit, repo} | Optional. The contents its checks speak about. |
+| `untrusted` | yes or no | It has executed or read untrusted content. |
+| `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
+| `started` | yes or no | Any step was started, so stopping it cleans up. |
+| `pause` | {cause, by, at, until, was_cancelling} | Optional. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
-| `depth` | number | How many runs led to this one. |
-| `draws` | list of text | The budgets it draws on, its own first. |
-| `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
-| `ended_at` | number | Optional. |
-| `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
-| `id` | text |  |
-| `inputs` | JSON |  |
-| `limits` | {at_once, dollars, minutes, overlap, paused_hours, per_hour} |  |
-| `name` | text |  |
-| `note` | text | In words, why it is where it is: what it waits for, or how it ended. |
-| `output` | JSON | Optional. What it gives back to a run that started it. |
-| `pause` | {at, by, cause, until, was_cancelling} | Optional. |
-| `place` | text |  |
-| `since` | number | Optional. |
-| `started` | yes or no | Any step was started, so stopping it cleans up. |
 | `started_at` | number | Optional. |
-| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
-| `untrusted` | yes or no | It has executed or read untrusted content. |
-| `version` | number |  |
+| `ended_at` | number | Optional. |
 | `worked` | number | Milliseconds spent running, up to `since`. Waiting and pauses do not count. |
-| `workflow` | text |  |
+| `since` | number | Optional. |
+| `limits` | {minutes, dollars, at_once, per_hour, overlap, paused_hours} |  |
+| `draws` | list of text | The budgets it draws on, its own first. |
+| `cleanup_aside` | number | Set aside for cleanup and not used yet, in millionths of a dollar. |
+| `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
+| `alarm` | number | Optional. When it next looks at its own time limits. |
 
 ```sh
 plumbline workflows replay $MISSED
@@ -349,27 +349,27 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
+| `workflow` | text | Optional. Leave out to create one. |
 | `place` | text | Optional. Where to create it, such as `team:core`. It cannot be moved later. |
 | `text` | text | The workflow in TOML. `workflows.check` says what is wrong with it, if anything. |
-| `workflow` | text | Optional. Leave out to create one. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `about` | text |  |
-| `created_at` | number |  |
-| `created_by` | text |  |
 | `id` | text |  |
-| `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
-| `listens` | list of list | The event kinds it listens to, and where. |
-| `missed` | number | Events that matched while it was paused. |
-| `name` | text |  |
-| `owner` | text | Accountable for what it does. It can never do more than they can. |
-| `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `place` | text | The team, repository or organization it belongs to. |
+| `owner` | text | Accountable for what it does. It can never do more than they can. |
+| `name` | text |  |
+| `about` | text |  |
 | `status` | on\|draft\|paused\|removed |  |
 | `version` | number | The version that runs. Versions count from 1. |
+| `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
+| `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
+| `listens` | list of list | The event kinds it listens to, and where. |
+| `missed` | number | Events that matched while it was paused. |
+| `created_at` | number |  |
+| `created_by` | text |  |
 
 ```sh
 HOOK=$(plumbline workflows save --place team:core - --only id < deployed.toml)
@@ -391,44 +391,44 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `contents` | {commit, repo} | Optional. The exact version its checks are about, if it has any. |
-| `inputs` | JSON | Optional. |
 | `workflow` | text |  |
+| `inputs` | JSON | Optional. |
+| `contents` | {repo, commit} | Optional. The exact version its checks are about, if it has any. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
+| `id` | text |  |
+| `cases` | list of {step, test, seed} | Optional. Failures of earlier runs that this one has to try again. |
+| `workflow` | text |  |
+| `version` | number |  |
+| `place` | text |  |
+| `name` | text |  |
+| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
+| `note` | text | In words, why it is where it is: what it waits for, or how it ended. |
+| `cause` | {by, event, member, run, repeats, replays} |  |
 | `about` | text | Runs about the same subject take turns. |
-| `alarm` | number | Optional. When it next looks at its own time limits. |
+| `contents` | {repo, commit} | Optional. The contents its checks speak about. |
+| `inputs` | JSON |  |
+| `output` | JSON | Optional. What it gives back to a run that started it. |
+| `depth` | number | How many runs led to this one. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
-| `cases` | list of {seed, step, test} | Optional. Failures of earlier runs that this one has to try again. |
-| `cause` | {by, event, member, repeats, replays, run} |  |
-| `cleanup_aside` | number | Set aside for cleanup and not used yet, in millionths of a dollar. |
-| `contents` | {commit, repo} | Optional. The contents its checks speak about. |
+| `untrusted` | yes or no | It has executed or read untrusted content. |
+| `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
+| `started` | yes or no | Any step was started, so stopping it cleans up. |
+| `pause` | {cause, by, at, until, was_cancelling} | Optional. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
-| `depth` | number | How many runs led to this one. |
-| `draws` | list of text | The budgets it draws on, its own first. |
-| `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
-| `ended_at` | number | Optional. |
-| `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
-| `id` | text |  |
-| `inputs` | JSON |  |
-| `limits` | {at_once, dollars, minutes, overlap, paused_hours, per_hour} |  |
-| `name` | text |  |
-| `note` | text | In words, why it is where it is: what it waits for, or how it ended. |
-| `output` | JSON | Optional. What it gives back to a run that started it. |
-| `pause` | {at, by, cause, until, was_cancelling} | Optional. |
-| `place` | text |  |
-| `since` | number | Optional. |
-| `started` | yes or no | Any step was started, so stopping it cleans up. |
 | `started_at` | number | Optional. |
-| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
-| `untrusted` | yes or no | It has executed or read untrusted content. |
-| `version` | number |  |
+| `ended_at` | number | Optional. |
 | `worked` | number | Milliseconds spent running, up to `since`. Waiting and pauses do not count. |
-| `workflow` | text |  |
+| `since` | number | Optional. |
+| `limits` | {minutes, dollars, at_once, per_hour, overlap, paused_hours} |  |
+| `draws` | list of text | The budgets it draws on, its own first. |
+| `cleanup_aside` | number | Set aside for cleanup and not used yet, in millionths of a dollar. |
+| `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
+| `alarm` | number | Optional. When it next looks at its own time limits. |
 
 ```sh
 RUN=$(plumbline workflows start $FLOW --inputs '{"what": "the new checkout"}' --only id)
@@ -456,19 +456,19 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `about` | text |  |
-| `created_at` | number |  |
-| `created_by` | text |  |
 | `id` | text |  |
-| `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
-| `listens` | list of list | The event kinds it listens to, and where. |
-| `missed` | number | Events that matched while it was paused. |
-| `name` | text |  |
-| `owner` | text | Accountable for what it does. It can never do more than they can. |
-| `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `place` | text | The team, repository or organization it belongs to. |
+| `owner` | text | Accountable for what it does. It can never do more than they can. |
+| `name` | text |  |
+| `about` | text |  |
 | `status` | on\|draft\|paused\|removed |  |
 | `version` | number | The version that runs. Versions count from 1. |
+| `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
+| `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
+| `listens` | list of list | The event kinds it listens to, and where. |
+| `missed` | number | Events that matched while it was paused. |
+| `created_at` | number |  |
+| `created_by` | text |  |
 
 ```sh
 plumbline workflows take-over $FLOW
@@ -494,19 +494,19 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `about` | text |  |
-| `created_at` | number |  |
-| `created_by` | text |  |
 | `id` | text |  |
-| `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
-| `listens` | list of list | The event kinds it listens to, and where. |
-| `missed` | number | Events that matched while it was paused. |
-| `name` | text |  |
-| `owner` | text | Accountable for what it does. It can never do more than they can. |
-| `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
 | `place` | text | The team, repository or organization it belongs to. |
+| `owner` | text | Accountable for what it does. It can never do more than they can. |
+| `name` | text |  |
+| `about` | text |  |
 | `status` | on\|draft\|paused\|removed |  |
 | `version` | number | The version that runs. Versions count from 1. |
+| `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
+| `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
+| `listens` | list of list | The event kinds it listens to, and where. |
+| `missed` | number | Events that matched while it was paused. |
+| `created_at` | number |  |
+| `created_by` | text |  |
 
 ```sh
 plumbline workflows turn-on $HOOK
@@ -530,14 +530,14 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `after` | text | Optional. |
 | `workflow` | text |  |
+| `after` | text | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {at, by, number} |  |
+| `items` | list of {number, by, at} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -566,7 +566,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `considered` | list of {at, event, id, outcome, place, replayed, seq, workflow} |  |
+| `considered` | list of {id, workflow, place, seq, at, event, outcome, replayed} |  |
 
 ```sh
 plumbline workflows why 12

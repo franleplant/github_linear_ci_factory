@@ -23,36 +23,36 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
+| `id` | text |  |
+| `cases` | list of {step, test, seed} | Optional. Failures of earlier runs that this one has to try again. |
+| `workflow` | text |  |
+| `version` | number |  |
+| `place` | text |  |
+| `name` | text |  |
+| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
+| `note` | text | In words, why it is where it is: what it waits for, or how it ended. |
+| `cause` | {by, event, member, run, repeats, replays} |  |
 | `about` | text | Runs about the same subject take turns. |
-| `alarm` | number | Optional. When it next looks at its own time limits. |
+| `contents` | {repo, commit} | Optional. The contents its checks speak about. |
+| `inputs` | JSON |  |
+| `output` | JSON | Optional. What it gives back to a run that started it. |
+| `depth` | number | How many runs led to this one. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
-| `cases` | list of {seed, step, test} | Optional. Failures of earlier runs that this one has to try again. |
-| `cause` | {by, event, member, repeats, replays, run} |  |
-| `cleanup_aside` | number | Set aside for cleanup and not used yet, in millionths of a dollar. |
-| `contents` | {commit, repo} | Optional. The contents its checks speak about. |
+| `untrusted` | yes or no | It has executed or read untrusted content. |
+| `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
+| `started` | yes or no | Any step was started, so stopping it cleans up. |
+| `pause` | {cause, by, at, until, was_cancelling} | Optional. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
-| `depth` | number | How many runs led to this one. |
-| `draws` | list of text | The budgets it draws on, its own first. |
-| `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
-| `ended_at` | number | Optional. |
-| `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
-| `id` | text |  |
-| `inputs` | JSON |  |
-| `limits` | {at_once, dollars, minutes, overlap, paused_hours, per_hour} |  |
-| `name` | text |  |
-| `note` | text | In words, why it is where it is: what it waits for, or how it ended. |
-| `output` | JSON | Optional. What it gives back to a run that started it. |
-| `pause` | {at, by, cause, until, was_cancelling} | Optional. |
-| `place` | text |  |
-| `since` | number | Optional. |
-| `started` | yes or no | Any step was started, so stopping it cleans up. |
 | `started_at` | number | Optional. |
-| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
-| `untrusted` | yes or no | It has executed or read untrusted content. |
-| `version` | number |  |
+| `ended_at` | number | Optional. |
 | `worked` | number | Milliseconds spent running, up to `since`. Waiting and pauses do not count. |
-| `workflow` | text |  |
+| `since` | number | Optional. |
+| `limits` | {minutes, dollars, at_once, per_hour, overlap, paused_hours} |  |
+| `draws` | list of text | The budgets it draws on, its own first. |
+| `cleanup_aside` | number | Set aside for cleanup and not used yet, in millionths of a dollar. |
+| `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
+| `alarm` | number | Optional. When it next looks at its own time limits. |
 
 ```sh
 plumbline runs cancel $RUN
@@ -74,15 +74,15 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `base` | text | Optional. The version to look for changes since, such as where the branch began. The one before the run's own, if left out. |
 | `run` | text |  |
+| `base` | text | Optional. The version to look for changes since, such as where the branch began. The one before the run's own, if left out. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `causes` | list of {at, attempt, files, item, kind, lines, step, tests, text} |  |
 | `suggestion` | yes or no | Always true: this was worked out from signs, and nobody has confirmed it. |
+| `causes` | list of {at, item, attempt, step, kind, text, lines, files, tests} |  |
 
 
 ## Files of a run
@@ -101,14 +101,14 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `after` | text | Optional. |
 | `run` | text |  |
+| `after` | text | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {about, at, attempt, file, format, hash, item, media, name, place, run, size, step, until} |  |
+| `items` | list of {file, run, at, item, attempt, step, place, name, media, size, hash, format, about, until} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -137,12 +137,12 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
+| `run` | {id, cases, workflow, version, place, name, state, note, cause, about, contents, inputs, output, depth, asked_by, untrusted, edited, started, pause, created_at, created_seq, started_at, ended_at, worked, since, limits, draws, cleanup_aside, has_agent, alarm} |  |
+| `steps` | list of {run, at, item, place, id, name, kind, state, note, each, items, attempt, failures, offered, machines, hold, runner, started_at, ended_at, until, output, awaits, child, decision, aside, cost, reused_from} |  |
+| `definition` | {name, about, on, when, inputs, subject, limits, may, steps, outputs} |  |
+| `money` | {id, place, limit, spent, aside, period, since} | Optional. What it spent and what is set aside, in millionths of a dollar. |
+| `led_to` | list of {id, cases, workflow, version, place, name, state, note, cause, about, contents, inputs, output, depth, asked_by, untrusted, edited, started, pause, created_at, created_seq, started_at, ended_at, worked, since, limits, draws, cleanup_aside, has_agent, alarm} |  |
 | `at` | number | Pass as `expect` when changing the run. |
-| `definition` | {about, inputs, limits, may, name, on, outputs, steps, subject, when} |  |
-| `led_to` | list of {about, alarm, asked_by, cases, cause, cleanup_aside, contents, created_at, created_seq, depth, draws, edited, ended_at, has_agent, id, inputs, limits, name, note, output, pause, place, since, started, started_at, state, untrusted, version, worked, workflow} |  |
-| `money` | {aside, id, limit, period, place, since, spent} | Optional. What it spent and what is set aside, in millionths of a dollar. |
-| `run` | {about, alarm, asked_by, cases, cause, cleanup_aside, contents, created_at, created_seq, depth, draws, edited, ended_at, has_agent, id, inputs, limits, name, note, output, pause, place, since, started, started_at, state, untrusted, version, worked, workflow} |  |
-| `steps` | list of {aside, at, attempt, awaits, child, cost, decision, each, ended_at, failures, hold, id, item, items, kind, machines, name, note, offered, output, place, reused_from, run, runner, started_at, state, until} |  |
 
 ```sh
 plumbline runs get $DOUBT --only run.note
@@ -166,16 +166,16 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `after` | text | Optional. |
-| `open` | yes or no | Optional. Only those that have not ended, oldest first. |
-| `place` | text | Optional. |
 | `workflow` | text | Optional. |
+| `place` | text | Optional. |
+| `open` | yes or no | Optional. Only those that have not ended, oldest first. |
+| `after` | text | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {about, alarm, asked_by, cases, cause, cleanup_aside, contents, created_at, created_seq, depth, draws, edited, ended_at, has_agent, id, inputs, limits, name, note, output, pause, place, since, started, started_at, state, untrusted, version, worked, workflow} |  |
+| `items` | list of {id, cases, workflow, version, place, name, state, note, cause, about, contents, inputs, output, depth, asked_by, untrusted, edited, started, pause, created_at, created_seq, started_at, ended_at, worked, since, limits, draws, cleanup_aside, has_agent, alarm} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -198,24 +198,24 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
+| `run` | text |  |
 | `at` | number | The step's position, from `runs.get`. |
-| `at_error` | yes or no | Optional. Start a little before the first error instead, if there is one. |
+| `item` | number | Optional. |
 | `attempt` | number | Optional. The newest attempt if left out. |
 | `from` | number | Optional. The first line to show, counted from 1. |
-| `item` | number | Optional. |
-| `limit` | number | Optional. At most 5000 lines. 1000 if left out. |
-| `run` | text |  |
+| `at_error` | yes or no | Optional. Start a little before the first error instead, if there is one. |
 | `search` | text | Optional. Only lines with this text, or that fit it as a pattern with `*`. Capitals do not matter. |
+| `limit` | number | Optional. At most 5000 lines. 1000 if left out. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `cut` | yes or no |  |
-| `first_error` | number | Optional. |
-| `lines` | list of {error, n, text} |  |
-| `next` | number | Optional. Ask again from here for more. Absent when the step has ended and this was all of it. |
+| `lines` | list of {n, text, error} |  |
 | `total` | number |  |
+| `first_error` | number | Optional. |
+| `next` | number | Optional. Ask again from here for more. Absent when the step has ended and this was all of it. |
+| `cut` | yes or no |  |
 
 ```sh
 plumbline runs log $RUN 0 --search "warning*"
@@ -242,36 +242,36 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
+| `id` | text |  |
+| `cases` | list of {step, test, seed} | Optional. Failures of earlier runs that this one has to try again. |
+| `workflow` | text |  |
+| `version` | number |  |
+| `place` | text |  |
+| `name` | text |  |
+| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
+| `note` | text | In words, why it is where it is: what it waits for, or how it ended. |
+| `cause` | {by, event, member, run, repeats, replays} |  |
 | `about` | text | Runs about the same subject take turns. |
-| `alarm` | number | Optional. When it next looks at its own time limits. |
+| `contents` | {repo, commit} | Optional. The contents its checks speak about. |
+| `inputs` | JSON |  |
+| `output` | JSON | Optional. What it gives back to a run that started it. |
+| `depth` | number | How many runs led to this one. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
-| `cases` | list of {seed, step, test} | Optional. Failures of earlier runs that this one has to try again. |
-| `cause` | {by, event, member, repeats, replays, run} |  |
-| `cleanup_aside` | number | Set aside for cleanup and not used yet, in millionths of a dollar. |
-| `contents` | {commit, repo} | Optional. The contents its checks speak about. |
+| `untrusted` | yes or no | It has executed or read untrusted content. |
+| `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
+| `started` | yes or no | Any step was started, so stopping it cleans up. |
+| `pause` | {cause, by, at, until, was_cancelling} | Optional. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
-| `depth` | number | How many runs led to this one. |
-| `draws` | list of text | The budgets it draws on, its own first. |
-| `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
-| `ended_at` | number | Optional. |
-| `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
-| `id` | text |  |
-| `inputs` | JSON |  |
-| `limits` | {at_once, dollars, minutes, overlap, paused_hours, per_hour} |  |
-| `name` | text |  |
-| `note` | text | In words, why it is where it is: what it waits for, or how it ended. |
-| `output` | JSON | Optional. What it gives back to a run that started it. |
-| `pause` | {at, by, cause, until, was_cancelling} | Optional. |
-| `place` | text |  |
-| `since` | number | Optional. |
-| `started` | yes or no | Any step was started, so stopping it cleans up. |
 | `started_at` | number | Optional. |
-| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
-| `untrusted` | yes or no | It has executed or read untrusted content. |
-| `version` | number |  |
+| `ended_at` | number | Optional. |
 | `worked` | number | Milliseconds spent running, up to `since`. Waiting and pauses do not count. |
-| `workflow` | text |  |
+| `since` | number | Optional. |
+| `limits` | {minutes, dollars, at_once, per_hour, overlap, paused_hours} |  |
+| `draws` | list of text | The budgets it draws on, its own first. |
+| `cleanup_aside` | number | Set aside for cleanup and not used yet, in millionths of a dollar. |
+| `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
+| `alarm` | number | Optional. When it next looks at its own time limits. |
 
 ```sh
 plumbline runs pause $RUN
@@ -291,45 +291,45 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `at` | number | The step's position, from `runs.get`. |
-| `done` | yes or no |  |
-| `item` | number | Optional. |
 | `run` | text |  |
+| `at` | number | The step's position, from `runs.get`. |
+| `item` | number | Optional. |
+| `done` | yes or no |  |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
+| `id` | text |  |
+| `cases` | list of {step, test, seed} | Optional. Failures of earlier runs that this one has to try again. |
+| `workflow` | text |  |
+| `version` | number |  |
+| `place` | text |  |
+| `name` | text |  |
+| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
+| `note` | text | In words, why it is where it is: what it waits for, or how it ended. |
+| `cause` | {by, event, member, run, repeats, replays} |  |
 | `about` | text | Runs about the same subject take turns. |
-| `alarm` | number | Optional. When it next looks at its own time limits. |
+| `contents` | {repo, commit} | Optional. The contents its checks speak about. |
+| `inputs` | JSON |  |
+| `output` | JSON | Optional. What it gives back to a run that started it. |
+| `depth` | number | How many runs led to this one. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
-| `cases` | list of {seed, step, test} | Optional. Failures of earlier runs that this one has to try again. |
-| `cause` | {by, event, member, repeats, replays, run} |  |
-| `cleanup_aside` | number | Set aside for cleanup and not used yet, in millionths of a dollar. |
-| `contents` | {commit, repo} | Optional. The contents its checks speak about. |
+| `untrusted` | yes or no | It has executed or read untrusted content. |
+| `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
+| `started` | yes or no | Any step was started, so stopping it cleans up. |
+| `pause` | {cause, by, at, until, was_cancelling} | Optional. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
-| `depth` | number | How many runs led to this one. |
-| `draws` | list of text | The budgets it draws on, its own first. |
-| `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
-| `ended_at` | number | Optional. |
-| `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
-| `id` | text |  |
-| `inputs` | JSON |  |
-| `limits` | {at_once, dollars, minutes, overlap, paused_hours, per_hour} |  |
-| `name` | text |  |
-| `note` | text | In words, why it is where it is: what it waits for, or how it ended. |
-| `output` | JSON | Optional. What it gives back to a run that started it. |
-| `pause` | {at, by, cause, until, was_cancelling} | Optional. |
-| `place` | text |  |
-| `since` | number | Optional. |
-| `started` | yes or no | Any step was started, so stopping it cleans up. |
 | `started_at` | number | Optional. |
-| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
-| `untrusted` | yes or no | It has executed or read untrusted content. |
-| `version` | number |  |
+| `ended_at` | number | Optional. |
 | `worked` | number | Milliseconds spent running, up to `since`. Waiting and pauses do not count. |
-| `workflow` | text |  |
+| `since` | number | Optional. |
+| `limits` | {minutes, dollars, at_once, per_hour, overlap, paused_hours} |  |
+| `draws` | list of text | The budgets it draws on, its own first. |
+| `cleanup_aside` | number | Set aside for cleanup and not used yet, in millionths of a dollar. |
+| `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
+| `alarm` | number | Optional. When it next looks at its own time limits. |
 
 ```sh
 plumbline runs record-step $DOUBT 0 true
@@ -349,43 +349,43 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `from_failed` | yes or no | Optional. Keep the results of the steps that succeeded. |
 | `run` | text |  |
+| `from_failed` | yes or no | Optional. Keep the results of the steps that succeeded. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
+| `id` | text |  |
+| `cases` | list of {step, test, seed} | Optional. Failures of earlier runs that this one has to try again. |
+| `workflow` | text |  |
+| `version` | number |  |
+| `place` | text |  |
+| `name` | text |  |
+| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
+| `note` | text | In words, why it is where it is: what it waits for, or how it ended. |
+| `cause` | {by, event, member, run, repeats, replays} |  |
 | `about` | text | Runs about the same subject take turns. |
-| `alarm` | number | Optional. When it next looks at its own time limits. |
+| `contents` | {repo, commit} | Optional. The contents its checks speak about. |
+| `inputs` | JSON |  |
+| `output` | JSON | Optional. What it gives back to a run that started it. |
+| `depth` | number | How many runs led to this one. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
-| `cases` | list of {seed, step, test} | Optional. Failures of earlier runs that this one has to try again. |
-| `cause` | {by, event, member, repeats, replays, run} |  |
-| `cleanup_aside` | number | Set aside for cleanup and not used yet, in millionths of a dollar. |
-| `contents` | {commit, repo} | Optional. The contents its checks speak about. |
+| `untrusted` | yes or no | It has executed or read untrusted content. |
+| `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
+| `started` | yes or no | Any step was started, so stopping it cleans up. |
+| `pause` | {cause, by, at, until, was_cancelling} | Optional. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
-| `depth` | number | How many runs led to this one. |
-| `draws` | list of text | The budgets it draws on, its own first. |
-| `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
-| `ended_at` | number | Optional. |
-| `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
-| `id` | text |  |
-| `inputs` | JSON |  |
-| `limits` | {at_once, dollars, minutes, overlap, paused_hours, per_hour} |  |
-| `name` | text |  |
-| `note` | text | In words, why it is where it is: what it waits for, or how it ended. |
-| `output` | JSON | Optional. What it gives back to a run that started it. |
-| `pause` | {at, by, cause, until, was_cancelling} | Optional. |
-| `place` | text |  |
-| `since` | number | Optional. |
-| `started` | yes or no | Any step was started, so stopping it cleans up. |
 | `started_at` | number | Optional. |
-| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
-| `untrusted` | yes or no | It has executed or read untrusted content. |
-| `version` | number |  |
+| `ended_at` | number | Optional. |
 | `worked` | number | Milliseconds spent running, up to `since`. Waiting and pauses do not count. |
-| `workflow` | text |  |
+| `since` | number | Optional. |
+| `limits` | {minutes, dollars, at_once, per_hour, overlap, paused_hours} |  |
+| `draws` | list of text | The budgets it draws on, its own first. |
+| `cleanup_aside` | number | Set aside for cleanup and not used yet, in millionths of a dollar. |
+| `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
+| `alarm` | number | Optional. When it next looks at its own time limits. |
 
 ```sh
 AGAIN=$(plumbline runs rerun $RUN --from-failed --only id)
@@ -411,36 +411,36 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
+| `id` | text |  |
+| `cases` | list of {step, test, seed} | Optional. Failures of earlier runs that this one has to try again. |
+| `workflow` | text |  |
+| `version` | number |  |
+| `place` | text |  |
+| `name` | text |  |
+| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
+| `note` | text | In words, why it is where it is: what it waits for, or how it ended. |
+| `cause` | {by, event, member, run, repeats, replays} |  |
 | `about` | text | Runs about the same subject take turns. |
-| `alarm` | number | Optional. When it next looks at its own time limits. |
+| `contents` | {repo, commit} | Optional. The contents its checks speak about. |
+| `inputs` | JSON |  |
+| `output` | JSON | Optional. What it gives back to a run that started it. |
+| `depth` | number | How many runs led to this one. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
-| `cases` | list of {seed, step, test} | Optional. Failures of earlier runs that this one has to try again. |
-| `cause` | {by, event, member, repeats, replays, run} |  |
-| `cleanup_aside` | number | Set aside for cleanup and not used yet, in millionths of a dollar. |
-| `contents` | {commit, repo} | Optional. The contents its checks speak about. |
+| `untrusted` | yes or no | It has executed or read untrusted content. |
+| `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
+| `started` | yes or no | Any step was started, so stopping it cleans up. |
+| `pause` | {cause, by, at, until, was_cancelling} | Optional. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
-| `depth` | number | How many runs led to this one. |
-| `draws` | list of text | The budgets it draws on, its own first. |
-| `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
-| `ended_at` | number | Optional. |
-| `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
-| `id` | text |  |
-| `inputs` | JSON |  |
-| `limits` | {at_once, dollars, minutes, overlap, paused_hours, per_hour} |  |
-| `name` | text |  |
-| `note` | text | In words, why it is where it is: what it waits for, or how it ended. |
-| `output` | JSON | Optional. What it gives back to a run that started it. |
-| `pause` | {at, by, cause, until, was_cancelling} | Optional. |
-| `place` | text |  |
-| `since` | number | Optional. |
-| `started` | yes or no | Any step was started, so stopping it cleans up. |
 | `started_at` | number | Optional. |
-| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
-| `untrusted` | yes or no | It has executed or read untrusted content. |
-| `version` | number |  |
+| `ended_at` | number | Optional. |
 | `worked` | number | Milliseconds spent running, up to `since`. Waiting and pauses do not count. |
-| `workflow` | text |  |
+| `since` | number | Optional. |
+| `limits` | {minutes, dollars, at_once, per_hour, overlap, paused_hours} |  |
+| `draws` | list of text | The budgets it draws on, its own first. |
+| `cleanup_aside` | number | Set aside for cleanup and not used yet, in millionths of a dollar. |
+| `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
+| `alarm` | number | Optional. When it next looks at its own time limits. |
 
 ```sh
 plumbline runs resume $RUN

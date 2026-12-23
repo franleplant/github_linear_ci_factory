@@ -23,17 +23,17 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `by` | text | Who started it. |
-| `done` | number | How many of `of` are done. |
-| `ended` | number | Optional. Milliseconds since 1970. Absent while it goes on. |
 | `id` | text |  |
-| `of` | number | Optional. Absent while it is not known. |
 | `operation` | text | The operation that started it. |
+| `subject` | text | What it works on, such as `outgoing_address:k3f9`. |
 | `place` | text |  |
+| `by` | text | Who started it. |
+| `state` | going\|finished\|cancelled\|failed |  |
+| `done` | number | How many of `of` are done. |
+| `of` | number | Optional. Absent while it is not known. |
 | `problem` | text | Optional. Why it failed, and what to do. |
 | `started` | number | Milliseconds since 1970. |
-| `state` | going\|finished\|cancelled\|failed |  |
-| `subject` | text | What it works on, such as `outgoing_address:k3f9`. |
+| `ended` | number | Optional. Milliseconds since 1970. Absent while it goes on. |
 
 ```sh
 plumbline work cancel $WORK
@@ -61,17 +61,17 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `by` | text | Who started it. |
-| `done` | number | How many of `of` are done. |
-| `ended` | number | Optional. Milliseconds since 1970. Absent while it goes on. |
 | `id` | text |  |
-| `of` | number | Optional. Absent while it is not known. |
 | `operation` | text | The operation that started it. |
+| `subject` | text | What it works on, such as `outgoing_address:k3f9`. |
 | `place` | text |  |
+| `by` | text | Who started it. |
+| `state` | going\|finished\|cancelled\|failed |  |
+| `done` | number | How many of `of` are done. |
+| `of` | number | Optional. Absent while it is not known. |
 | `problem` | text | Optional. Why it failed, and what to do. |
 | `started` | number | Milliseconds since 1970. |
-| `state` | going\|finished\|cancelled\|failed |  |
-| `subject` | text | What it works on, such as `outgoing_address:k3f9`. |
+| `ended` | number | Optional. Milliseconds since 1970. Absent while it goes on. |
 
 ```sh
 plumbline work get $WORK
@@ -99,7 +99,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {by, done, ended, id, of, operation, place, problem, started, state, subject} |  |
+| `items` | list of {id, operation, subject, place, by, state, done, of, problem, started, ended} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh

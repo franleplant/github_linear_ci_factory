@@ -17,23 +17,23 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `goal` | text | Optional. |
 | `name` | text |  |
-| `target` | text | Optional. `YYYY-MM-DD`. |
+| `goal` | text | Optional. |
 | `teams` | list of text | Teams that can change it. The first one leads. |
+| `target` | text | Optional. `YYYY-MM-DD`. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `created_at` | number |  |
-| `goal` | text |  |
 | `id` | text |  |
 | `name` | text |  |
-| `origin` | {hash, untrusted} |  |
-| `over` | yes or no |  |
+| `goal` | text |  |
 | `owner` | text |  |
 | `target` | text | Optional. |
+| `over` | yes or no |  |
+| `created_at` | number |  |
+| `origin` | {hash, untrusted} |  |
 
 
 ## Edit initiative
@@ -50,24 +50,24 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `goal` | text | Optional. |
 | `initiative` | text |  |
 | `name` | text | Optional. |
-| `over` | yes or no | Optional. It is reached or given up. |
+| `goal` | text | Optional. |
 | `target` | text | Optional. `YYYY-MM-DD`, or empty for none. |
+| `over` | yes or no | Optional. It is reached or given up. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `created_at` | number |  |
-| `goal` | text |  |
 | `id` | text |  |
 | `name` | text |  |
-| `origin` | {hash, untrusted} |  |
-| `over` | yes or no |  |
+| `goal` | text |  |
 | `owner` | text |  |
 | `target` | text | Optional. |
+| `over` | yes or no |  |
+| `created_at` | number |  |
+| `origin` | {hash, untrusted} |  |
 
 
 ## Initiative
@@ -92,9 +92,9 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `initiative` | {created_at, goal, id, name, origin, over, owner, target} | Optional. Absent for projects that serve no larger goal. |
+| `initiative` | {id, name, goal, owner, target, over, created_at, origin} | Optional. Absent for projects that serve no larger goal. |
 | `percent` | number | The average of its projects, by how many tickets they have. |
-| `projects` | list of {forecast, likely_late, percent, project, tickets} |  |
+| `projects` | list of {project, percent, tickets, forecast, likely_late} |  |
 | `version` | number |  |
 
 

@@ -17,29 +17,29 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `owner` | text | Optional. A member's identifier. |
+| `workflow` | text |  |
 | `step` | text |  |
 | `test` | text |  |
+| `owner` | text | Optional. A member's identifier. |
 | `ticket` | text | Optional. |
-| `workflow` | text |  |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `aside` | {at, by, reason, until} | Optional. |
-| `contents` | {commit, repo} | The latest of them, with a run in which it failed and one in which it passed. |
-| `failed_in` | text |  |
-| `first_at` | number |  |
-| `last_at` | number |  |
-| `owner` | text | Who looks after it. |
-| `passed_in` | text |  |
-| `place` | text |  |
+| `workflow` | text |  |
 | `step` | text |  |
 | `test` | text |  |
-| `ticket` | text | Optional. The ticket about it, once there is one. |
+| `place` | text |  |
+| `first_at` | number |  |
+| `last_at` | number |  |
 | `times` | number | On how many versions it did both. |
-| `workflow` | text |  |
+| `contents` | {repo, commit} | The latest of them, with a run in which it failed and one in which it passed. |
+| `failed_in` | text |  |
+| `passed_in` | text |  |
+| `owner` | text | Who looks after it. |
+| `ticket` | text | Optional. The ticket about it, once there is one. |
+| `aside` | {reason, until, by, at} | Optional. |
 
 
 ## History of a test
@@ -58,16 +58,16 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
+| `workflow` | text |  |
 | `step` | text |  |
 | `test` | text |  |
-| `workflow` | text |  |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `results` | list of {attempt, commit, item, message, millis, outcome, run, when} |  |
-| `unreliable` | {aside, contents, failed_in, first_at, last_at, owner, passed_in, place, step, test, ticket, times, workflow} | Optional. |
+| `results` | list of {run, item, attempt, commit, when, outcome, millis, message} |  |
+| `unreliable` | {workflow, step, test, place, first_at, last_at, times, contents, failed_in, passed_in, owner, ticket, aside} | Optional. |
 
 
 ## Test results
@@ -86,25 +86,25 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
+| `run` | text |  |
 | `at` | number | Optional. The step's position, from `runs.get`. All steps if left out. |
 | `base` | text | Optional. The commit to compare with, such as where the branch began. The run of the same step before this one, if left out or if that commit has no results. |
-| `limit` | number | Optional. At most this many. 200 if left out. |
-| `run` | text |  |
 | `search` | text | Optional. Only tests with this in their name. |
 | `slowest` | yes or no | Optional. The slowest first, instead of the failures. |
+| `limit` | number | Optional. At most this many. 200 if left out. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `compared_with` | text | Optional. The run it was compared with. |
-| `failed` | number |  |
-| `gone` | list of text | Tests that the base had and this run does not. |
-| `matching` | number | How many match, of which `tests` shows the first. |
-| `millis` | number |  |
 | `passed` | number |  |
+| `failed` | number |  |
 | `skipped` | number |  |
-| `tests` | list of {at, change, file, item, message, millis, outcome, seed, set_aside_until, step, test, unreliable} |  |
+| `millis` | number |  |
+| `gone` | list of text | Tests that the base had and this run does not. |
+| `compared_with` | text | Optional. The run it was compared with. |
+| `tests` | list of {test, file, outcome, millis, seed, message, step, at, item, change, unreliable, set_aside_until} |  |
+| `matching` | number | How many match, of which `tests` shows the first. |
 
 
 ## Set test aside
@@ -121,29 +121,29 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `reason` | text |  |
+| `workflow` | text |  |
 | `step` | text |  |
 | `test` | text |  |
+| `reason` | text |  |
 | `until` | number | Milliseconds since 1970, at most 90 days from now. |
-| `workflow` | text |  |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `aside` | {at, by, reason, until} | Optional. |
-| `contents` | {commit, repo} | The latest of them, with a run in which it failed and one in which it passed. |
-| `failed_in` | text |  |
-| `first_at` | number |  |
-| `last_at` | number |  |
-| `owner` | text | Who looks after it. |
-| `passed_in` | text |  |
-| `place` | text |  |
+| `workflow` | text |  |
 | `step` | text |  |
 | `test` | text |  |
-| `ticket` | text | Optional. The ticket about it, once there is one. |
+| `place` | text |  |
+| `first_at` | number |  |
+| `last_at` | number |  |
 | `times` | number | On how many versions it did both. |
-| `workflow` | text |  |
+| `contents` | {repo, commit} | The latest of them, with a run in which it failed and one in which it passed. |
+| `failed_in` | text |  |
+| `passed_in` | text |  |
+| `owner` | text | Who looks after it. |
+| `ticket` | text | Optional. The ticket about it, once there is one. |
+| `aside` | {reason, until, by, at} | Optional. |
 
 
 ## Count test again
@@ -160,27 +160,27 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
+| `workflow` | text |  |
 | `step` | text |  |
 | `test` | text |  |
-| `workflow` | text |  |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `aside` | {at, by, reason, until} | Optional. |
-| `contents` | {commit, repo} | The latest of them, with a run in which it failed and one in which it passed. |
-| `failed_in` | text |  |
-| `first_at` | number |  |
-| `last_at` | number |  |
-| `owner` | text | Who looks after it. |
-| `passed_in` | text |  |
-| `place` | text |  |
+| `workflow` | text |  |
 | `step` | text |  |
 | `test` | text |  |
-| `ticket` | text | Optional. The ticket about it, once there is one. |
+| `place` | text |  |
+| `first_at` | number |  |
+| `last_at` | number |  |
 | `times` | number | On how many versions it did both. |
-| `workflow` | text |  |
+| `contents` | {repo, commit} | The latest of them, with a run in which it failed and one in which it passed. |
+| `failed_in` | text |  |
+| `passed_in` | text |  |
+| `owner` | text | Who looks after it. |
+| `ticket` | text | Optional. The ticket about it, once there is one. |
+| `aside` | {reason, until, by, at} | Optional. |
 
 
 ## Unreliable tests
@@ -199,12 +199,12 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `after` | text | Optional. |
 | `place` | text |  |
+| `after` | text | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {aside, contents, failed_in, first_at, last_at, owner, passed_in, place, step, test, ticket, times, workflow} |  |
+| `items` | list of {workflow, step, test, place, first_at, last_at, times, contents, failed_in, passed_in, owner, ticket, aside} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |

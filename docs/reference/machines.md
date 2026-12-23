@@ -17,21 +17,21 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
+| `place` | text | `org` to work for everyone, or a team or repository to work only for that. |
+| `name` | text |  |
 | `group` | text | Optional. The group that steps ask for with `machines`. Empty if left out, for steps that do not ask. |
 | `hash` | text | SHA-256, in lower-case hexadecimal, of a random key of at least 32 bytes. Plumbline never sees the key itself. |
-| `name` | text |  |
-| `place` | text | `org` to work for everyone, or a team or repository to work only for that. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `added_at` | number |  |
-| `added_by` | text |  |
-| `group` | text | The group that steps can ask for with `machines`. |
 | `id` | text |  |
-| `name` | text |  |
 | `place` | text | It does work only for this team or repository, or for all if this is `org`. |
+| `name` | text |  |
+| `group` | text | The group that steps can ask for with `machines`. |
+| `added_by` | text |  |
+| `added_at` | number |  |
 | `seen_at` | number | When it last took, reported or asked for work. |
 
 ```sh
@@ -55,9 +55,9 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `attempt` | {at, attempt, item, run} |  |
-| `key` | text | The key its hash was given for. |
 | `machine` | text |  |
+| `key` | text | The key its hash was given for. |
+| `attempt` | {run, at, item, attempt} |  |
 | `name` | text |  |
 | `wanted` | text | The key of the cache it would like. `key` is the machine's own. |
 
@@ -65,8 +65,8 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `exact` | yes or no | Not made again if so. |
 | `file` | text | Optional. To download with the machine's key. |
+| `exact` | yes or no | Not made again if so. |
 
 ```sh
 plumbline machines cache $MACHINE $KEY "$ATTEMPT" objects 5f2c
@@ -86,13 +86,13 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `attempt` | {at, attempt, item, run} |  |
-| `by_command` | yes or no | Optional. It failed because the command said so, after it ran to its end. |
-| `key` | text | The key its hash was given for. |
 | `machine` | text |  |
-| `note` | text | Optional. Why it failed, in a sentence. |
+| `key` | text | The key its hash was given for. |
+| `attempt` | {run, at, item, attempt} |  |
 | `ok` | yes or no |  |
 | `output` | JSON | Optional. Read by later steps as `steps.id.output`. At most 64 KB. |
+| `note` | text | Optional. Why it failed, in a sentence. |
+| `by_command` | yes or no | Optional. It failed because the command said so, after it ran to its end. |
 
 It answers:
 
@@ -120,14 +120,14 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `after` | text | Optional. |
 | `place` | text |  |
+| `after` | text | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {answering, doing, machine} |  |
+| `items` | list of {machine, answering, doing} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -170,9 +170,9 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `attempt` | {at, attempt, item, run} |  |
-| `key` | text | The key its hash was given for. |
 | `machine` | text |  |
+| `key` | text | The key its hash was given for. |
+| `attempt` | {run, at, item, attempt} |  |
 
 It answers:
 
@@ -199,9 +199,9 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `attempt` | {at, attempt, item, run} |  |
-| `key` | text | The key its hash was given for. |
 | `machine` | text |  |
+| `key` | text | The key its hash was given for. |
+| `attempt` | {run, at, item, attempt} |  |
 | `part` | number | How many parts came before this one. A part that is already there is not added again. |
 | `text` | text | Ends with a line break, unless it is the last. At most 512 KB. |
 
@@ -231,9 +231,9 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `attempt` | {at, attempt, item, run} |  |
-| `key` | text | The key its hash was given for. |
 | `machine` | text |  |
+| `key` | text | The key its hash was given for. |
+| `attempt` | {run, at, item, attempt} |  |
 
 It answers:
 
@@ -259,16 +259,16 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `doing` | list of {at, attempt, item, run} | Optional. What it is already doing. A step it holds and does not list here is given to it again, because the answer that gave it was lost. |
-| `key` | text | The key its hash was given for. |
 | `machine` | text |  |
+| `key` | text | The key its hash was given for. |
+| `doing` | list of {run, at, item, attempt} | Optional. What it is already doing. A step it holds and does not list here is given to it again, because the answer that gave it was lost. |
 | `token_hash` | text | Optional. SHA-256, in lower-case hexadecimal, of a new random token. With it the step can fetch code and use Plumbline as its run, until it ends. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `work` | {agent, attempt, cache, cases, command, contents, env, hold_until, image, keep, kind, name, reach, secrets, services, size, split, take, until, workflow} | Optional. |
+| `work` | {attempt, workflow, name, kind, command, agent, env, image, size, services, keep, take, cache, split, cases, secrets, reach, contents, until, hold_until} | Optional. |
 
 ```sh
 ATTEMPT=$(plumbline machines take $MACHINE $KEY --only work.attempt)
@@ -290,8 +290,8 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `key` | text | The key its hash was given for. |
 | `machine` | text |  |
+| `key` | text | The key its hash was given for. |
 
 It answers:
 

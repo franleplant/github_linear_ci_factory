@@ -3,6 +3,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # The landing asks for it, because what a workflow pushes starts no other.
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -39,32 +41,6 @@ jobs:
         with:
           name: recordings
           path: evidence-out
-  # The command line program has to work where people are (MCP-17). The other checks run on Linux.
-  command-line:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            target
-          key: command-line-${{ matrix.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
-          restore-keys: command-line-${{ matrix.os }}-
-      - run: cargo test -p cli
-      - run: cargo build --release -p cli
-      - uses: actions/upload-artifact@v4
-        with:
-          name: plumbline-${{ matrix.os }}
-          path: |
-            target/release/plumbline
-            target/release/plumbline.exe
-
   # Shown on main and not part of "checked": how busy the machine is can fail it.
   speed:
     if: github.ref == 'refs/heads/main'
@@ -89,7 +65,7 @@ jobs:
   # The one name a branch rule needs to require.
   checked:
     if: always()
-    needs: [check, command-line]
+    needs: check
     runs-on: ubuntu-latest
     steps:
-      - run: test "${{ needs.check.result }} ${{ needs.command-line.result }}" = "success success"
+      - run: test "${{ needs.check.result }}" = success

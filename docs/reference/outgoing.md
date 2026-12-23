@@ -25,16 +25,16 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
+| `id` | text |  |
+| `name` | text |  |
+| `url` | text |  |
+| `place` | text |  |
+| `kinds` | list of text | The kinds of event it is sent. Empty for all. |
 | `active` | yes or no |  |
+| `problem` | text | Optional. Why it is not active, if Plumbline stopped it. |
 | `by` | text | Whoever set it up. It is sent only what they can see. |
 | `created` | number | Milliseconds since 1970. |
-| `id` | text |  |
-| `kinds` | list of text | The kinds of event it is sent. Empty for all. |
-| `name` | text |  |
-| `place` | text |  |
-| `problem` | text | Optional. Why it is not active, if Plumbline stopped it. |
 | `public_key` | text | Checks the signature on what arrives. |
-| `url` | text |  |
 
 ```sh
 plumbline outgoing address $SITE
@@ -56,25 +56,25 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `kinds` | list of text | Optional. The kinds of event to send, such as `ticket.closed`, or `ticket.` for all about tickets. All kinds, if left out. |
 | `name` | text |  |
-| `place` | text | Optional. Only what happens here, such as `team:core`. The whole organization, if left out. |
 | `url` | text | Such as `https://example.com/plumbline`. |
+| `kinds` | list of text | Optional. The kinds of event to send, such as `ticket.closed`, or `ticket.` for all about tickets. All kinds, if left out. |
+| `place` | text | Optional. Only what happens here, such as `team:core`. The whole organization, if left out. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
+| `id` | text |  |
+| `name` | text |  |
+| `url` | text |  |
+| `place` | text |  |
+| `kinds` | list of text | The kinds of event it is sent. Empty for all. |
 | `active` | yes or no |  |
+| `problem` | text | Optional. Why it is not active, if Plumbline stopped it. |
 | `by` | text | Whoever set it up. It is sent only what they can see. |
 | `created` | number | Milliseconds since 1970. |
-| `id` | text |  |
-| `kinds` | list of text | The kinds of event it is sent. Empty for all. |
-| `name` | text |  |
-| `place` | text |  |
-| `problem` | text | Optional. Why it is not active, if Plumbline stopped it. |
 | `public_key` | text | Checks the signature on what arrives. |
-| `url` | text |  |
 
 ```sh
 SITE=$(plumbline outgoing create "Our site" https://example.com/plumbline --kinds ticket.closed --kinds team. --only id)
@@ -98,14 +98,14 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `address` | text |  |
-| `after` | text | Optional. |
 | `failed` | yes or no | Optional. Only those whose every attempt failed. |
+| `after` | text | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {address, attempts, body, created, failures, id, kind, next, place, state} |  |
+| `items` | list of {id, address, kind, place, body, state, created, next, attempts, failures} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -134,16 +134,16 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `address` | text |  |
-| `attempts` | list of {at, milliseconds, problem, status} | The latest 20. |
-| `body` | text | Exactly what is sent. |
-| `created` | number | Milliseconds since 1970. |
-| `failures` | number | How often it has failed since it was made or last repeated. |
 | `id` | text | Sent as `webhook-id`, and the same each time this is sent. |
+| `address` | text |  |
 | `kind` | text | The kind of event, such as `ticket.closed`. |
-| `next` | number | Optional. When it is sent next, if it is. Milliseconds since 1970. |
 | `place` | text |  |
+| `body` | text | Exactly what is sent. |
 | `state` | delivered\|waiting\|failed |  |
+| `created` | number | Milliseconds since 1970. |
+| `next` | number | Optional. When it is sent next, if it is. Milliseconds since 1970. |
+| `attempts` | list of {at, status, problem, milliseconds} | The latest 20. |
+| `failures` | number | How often it has failed since it was made or last repeated. |
 
 ```sh
 plumbline outgoing delivery $TEST
@@ -165,27 +165,27 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `active` | yes or no | Optional. Stops and starts it. What happens while it is stopped is not sent later. |
 | `address` | text |  |
-| `kinds` | list of text | Optional. |
 | `name` | text | Optional. |
-| `new_key` | yes or no | Optional. Make a new signing key. What is sent from then on is signed with it. |
 | `url` | text | Optional. |
+| `kinds` | list of text | Optional. |
+| `active` | yes or no | Optional. Stops and starts it. What happens while it is stopped is not sent later. |
+| `new_key` | yes or no | Optional. Make a new signing key. What is sent from then on is signed with it. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
+| `id` | text |  |
+| `name` | text |  |
+| `url` | text |  |
+| `place` | text |  |
+| `kinds` | list of text | The kinds of event it is sent. Empty for all. |
 | `active` | yes or no |  |
+| `problem` | text | Optional. Why it is not active, if Plumbline stopped it. |
 | `by` | text | Whoever set it up. It is sent only what they can see. |
 | `created` | number | Milliseconds since 1970. |
-| `id` | text |  |
-| `kinds` | list of text | The kinds of event it is sent. Empty for all. |
-| `name` | text |  |
-| `place` | text |  |
-| `problem` | text | Optional. Why it is not active, if Plumbline stopped it. |
 | `public_key` | text | Checks the signature on what arrives. |
-| `url` | text |  |
 
 ```sh
 plumbline outgoing edit $SITE --active=false
@@ -208,7 +208,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `addresses` | list of {active, by, created, id, kinds, name, place, problem, public_key, url} |  |
+| `addresses` | list of {id, name, url, place, kinds, active, problem, by, created, public_key} |  |
 
 ```sh
 plumbline outgoing list
@@ -256,16 +256,16 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `address` | text |  |
-| `attempts` | list of {at, milliseconds, problem, status} | The latest 20. |
-| `body` | text | Exactly what is sent. |
-| `created` | number | Milliseconds since 1970. |
-| `failures` | number | How often it has failed since it was made or last repeated. |
 | `id` | text | Sent as `webhook-id`, and the same each time this is sent. |
+| `address` | text |  |
 | `kind` | text | The kind of event, such as `ticket.closed`. |
-| `next` | number | Optional. When it is sent next, if it is. Milliseconds since 1970. |
 | `place` | text |  |
+| `body` | text | Exactly what is sent. |
 | `state` | delivered\|waiting\|failed |  |
+| `created` | number | Milliseconds since 1970. |
+| `next` | number | Optional. When it is sent next, if it is. Milliseconds since 1970. |
+| `attempts` | list of {at, status, problem, milliseconds} | The latest 20. |
+| `failures` | number | How often it has failed since it was made or last repeated. |
 
 ```sh
 plumbline outgoing repeat $TEST
@@ -291,17 +291,17 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `by` | text | Who started it. |
-| `done` | number | How many of `of` are done. |
-| `ended` | number | Optional. Milliseconds since 1970. Absent while it goes on. |
 | `id` | text |  |
-| `of` | number | Optional. Absent while it is not known. |
 | `operation` | text | The operation that started it. |
+| `subject` | text | What it works on, such as `outgoing_address:k3f9`. |
 | `place` | text |  |
+| `by` | text | Who started it. |
+| `state` | going\|finished\|cancelled\|failed |  |
+| `done` | number | How many of `of` are done. |
+| `of` | number | Optional. Absent while it is not known. |
 | `problem` | text | Optional. Why it failed, and what to do. |
 | `started` | number | Milliseconds since 1970. |
-| `state` | going\|finished\|cancelled\|failed |  |
-| `subject` | text | What it works on, such as `outgoing_address:k3f9`. |
+| `ended` | number | Optional. Milliseconds since 1970. Absent while it goes on. |
 
 ```sh
 plumbline outgoing repeat-failed $SITE
@@ -328,16 +328,16 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `address` | text |  |
-| `attempts` | list of {at, milliseconds, problem, status} | The latest 20. |
-| `body` | text | Exactly what is sent. |
-| `created` | number | Milliseconds since 1970. |
-| `failures` | number | How often it has failed since it was made or last repeated. |
 | `id` | text | Sent as `webhook-id`, and the same each time this is sent. |
+| `address` | text |  |
 | `kind` | text | The kind of event, such as `ticket.closed`. |
-| `next` | number | Optional. When it is sent next, if it is. Milliseconds since 1970. |
 | `place` | text |  |
+| `body` | text | Exactly what is sent. |
 | `state` | delivered\|waiting\|failed |  |
+| `created` | number | Milliseconds since 1970. |
+| `next` | number | Optional. When it is sent next, if it is. Milliseconds since 1970. |
+| `attempts` | list of {at, status, problem, milliseconds} | The latest 20. |
+| `failures` | number | How often it has failed since it was made or last repeated. |
 
 ```sh
 TEST=$(plumbline outgoing try $SITE --only id)

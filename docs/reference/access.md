@@ -17,24 +17,24 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `about` | text | Optional. What the agent is for. |
-| `kind` | person\|agent |  |
 | `name` | text |  |
+| `kind` | person\|agent |  |
 | `role` | owner\|admin\|member\|guest\|outsider | Optional. `member` if left out. Only an owner can appoint owners and administrators. |
 | `sponsor` | {member}\|{team} | Optional. The person or team accountable for an agent. You, if left out. |
+| `about` | text | Optional. What the agent is for. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
-| `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
-| `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
 | `id` | text |  |
-| `kind` | person\|agent |  |
 | `name` | text |  |
+| `kind` | person\|agent |  |
 | `role` | owner\|admin\|member\|guest\|outsider |  |
 | `sponsor` | {member}\|{team} | Optional. The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing. |
+| `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
+| `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
+| `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
 
 ```sh
 GRACE=$(plumbline access add-member "Grace" person --only id)
@@ -57,15 +57,15 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `member` | text |  |
 | `team` | text |  |
+| `member` | text |  |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `member` | text |  |
 | `team` | text |  |
+| `member` | text |  |
 
 ```sh
 plumbline access add-to-team payments $GRACE
@@ -85,23 +85,23 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `caps` | {elsewhere, operations, places} | Optional. What it is limited to. Everything the member can do, if left out. |
-| `expires` | number | Optional. Milliseconds since 1970. |
+| `name` | text |  |
 | `hash` | text | SHA-256, in lower-case hexadecimal, of a random secret of at least 32 bytes. Whoever makes the token keeps the secret. Plumbline never sees it. |
 | `member` | text | Optional. The member it signs in as: you, or an agent you answer for. You, if left out. |
-| `name` | text |  |
+| `caps` | {elsewhere, places, operations} | Optional. What it is limited to. Everything the member can do, if left out. |
+| `expires` | number | Optional. Milliseconds since 1970. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `caps` | list of {elsewhere, operations, places} |  |
 | `client` | text | Names the token, here and beside everything done with it. |
-| `created` | number |  |
-| `expires` | number | Optional. Milliseconds since 1970, as are the others. |
-| `last_used` | number | Optional. To within five minutes. |
-| `member` | text | Whom it signs in as. |
 | `name` | text |  |
+| `member` | text | Whom it signs in as. |
+| `caps` | list of {elsewhere, places, operations} |  |
+| `expires` | number | Optional. Milliseconds since 1970, as are the others. |
+| `created` | number |  |
+| `last_used` | number | Optional. To within five minutes. |
 
 ```sh
 TOKEN=$(plumbline access add-token "Ada's laptop" $HASH --member $ADA --only client)
@@ -123,22 +123,22 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `before` | number | Optional. The `next` value of the page before. |
-| `event` | text | Optional. The start of the event's name, such as `access.` or `token.revoked`. |
-| `everything` | yes or no | Optional. Include ordinary work as well, where you can see it. |
-| `limit` | number | Optional. 100 if left out, 1,000 at most. |
 | `member` | text | Optional. A person or agent who did it, or for whom it was done. |
 | `object` | text | Optional. What it was done to, such as `team:core` or `member:k3f9`. |
+| `event` | text | Optional. The start of the event's name, such as `access.` or `token.revoked`. |
 | `since` | number | Optional. Milliseconds since 1970. From this time on. |
 | `until` | number | Optional. Milliseconds since 1970. Before this time. |
+| `everything` | yes or no | Optional. Include ordinary work as well, where you can see it. |
+| `before` | number | Optional. The `next` value of the page before. |
+| `limit` | number | Optional. 100 if left out, 1,000 at most. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `entries` | list of {at, by, events, hash, hidden, operation, previous, route, seq} | Newest first. |
-| `intact` | yes or no | Every record read for this page is unaltered and follows the one before it. |
+| `entries` | list of {seq, at, operation, by, route, events, hidden, hash, previous} | Newest first. |
 | `next` | number | Optional. Pass as `before` to continue. There can be more even when this page has few or none. |
+| `intact` | yes or no | Every record read for this page is unaltered and follows the one before it. |
 
 ```sh
 plumbline access audit --object team:payments --event access.
@@ -191,16 +191,16 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `name` | text | Optional. |
 | `team` | text |  |
+| `name` | text | Optional. |
 | `visibility` | public\|organization\|private\|sealed | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `name` | text |  |
 | `scope` | text |  |
+| `name` | text |  |
 | `visibility` | public\|organization\|private\|sealed |  |
 
 ```sh
@@ -222,16 +222,16 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `handle` | text | Short lower-case name used in addresses, such as `core`. Cannot be changed. |
 | `name` | text |  |
+| `handle` | text | Short lower-case name used in addresses, such as `core`. Cannot be changed. |
 | `visibility` | public\|organization\|private\|sealed | Optional. Who can read it without being invited. `organization` if left out. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `name` | text |  |
 | `scope` | text |  |
+| `name` | text |  |
 | `visibility` | public\|organization\|private\|sealed |  |
 
 ```sh
@@ -255,9 +255,9 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `action` | view\|comment\|view_transcript\|edit\|approve\|start_workflow\|answer_decision\|accept_untrusted\|change_workflow\|manage_secrets\|control_runs\|change_policy\|accept_rule_change | Optional. What they would do there. `view` if left out. |
 | `member` | text |  |
 | `object` | text | A place such as `repo:web`, or an object in one such as `ticket:k3f9`. |
+| `action` | view\|comment\|view_transcript\|edit\|approve\|start_workflow\|answer_decision\|accept_untrusted\|change_workflow\|manage_secrets\|control_runs\|change_policy\|accept_rule_change | Optional. What they would do there. `view` if left out. |
 
 It answers:
 
@@ -265,9 +265,9 @@ It answers:
 |---|---|---|
 | `allowed` | yes or no |  |
 | `because` | text | The answer in one sentence, with the rule that decided it. |
-| `level` | none\|read\|write\|manage |  |
 | `place` | text |  |
-| `steps` | list of {level, reason, through} | What gives them access, and then everything that limits it. |
+| `level` | none\|read\|write\|manage |  |
+| `steps` | list of {reason, level, through} | What gives them access, and then everything that limits it. |
 
 ```sh
 plumbline access explain $ADA team:payments --action edit
@@ -289,17 +289,17 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `level` | none\|read\|write\|manage | `none` takes access away. |
 | `place` | text |  |
 | `to` | {member}\|{team} |  |
+| `level` | none\|read\|write\|manage | `none` takes access away. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `level` | none\|read\|write\|manage |  |
 | `scope` | text |  |
 | `subject` | {member}\|{team} |  |
+| `level` | none\|read\|write\|manage |  |
 
 ```sh
 plumbline access give team:payments "{\"member\": \"$ADA\"}" write
@@ -328,7 +328,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {by, email, expires, hash, id, level, place, role} |  |
+| `items` | list of {id, email, hash, role, place, level, by, expires} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -349,25 +349,25 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `days` | number | Optional. How long it stays open. 7 if left out, 30 at most. |
 | `email` | text | Optional. Only someone who has shown that this address is theirs can accept. |
 | `hash` | text | Optional. To make a link that works for whoever has it: the SHA-256, in lower-case hexadecimal, of a random secret of at least 32 bytes that goes in the link. |
-| `level` | none\|read\|write\|manage | Optional. What they can do there. `read` if left out. |
-| `place` | text | Optional. A team, repository or channel they can use once they join. |
 | `role` | owner\|admin\|member\|guest\|outsider | Optional. `member` if left out. A guest sees only what they are invited to. |
+| `place` | text | Optional. A team, repository or channel they can use once they join. |
+| `level` | none\|read\|write\|manage | Optional. What they can do there. `read` if left out. |
+| `days` | number | Optional. How long it stays open. 7 if left out, 30 at most. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `by` | text |  |
-| `email` | text | Optional. |
-| `expires` | number | Milliseconds since 1970. |
-| `hash` | text | Optional. SHA-256 of the secret in its link. |
 | `id` | text |  |
-| `level` | none\|read\|write\|manage |  |
-| `place` | text | Optional. What they can also do once they join. |
+| `email` | text | Optional. |
+| `hash` | text | Optional. SHA-256 of the secret in its link. |
 | `role` | owner\|admin\|member\|guest\|outsider |  |
+| `place` | text | Optional. What they can also do once they join. |
+| `level` | none\|read\|write\|manage |  |
+| `by` | text |  |
+| `expires` | number | Milliseconds since 1970. |
 
 ```sh
 INVITED=$(plumbline access invite --email kim@example.com --role guest --place team:payments --days 3 --only id)
@@ -390,14 +390,14 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
-| `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
-| `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
 | `id` | text |  |
-| `kind` | person\|agent |  |
 | `name` | text |  |
+| `kind` | person\|agent |  |
 | `role` | owner\|admin\|member\|guest\|outsider |  |
 | `sponsor` | {member}\|{team} | Optional. The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing. |
+| `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
+| `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
+| `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
 
 ```sh
 PLUMBLINE_TOKEN=$SECRET plumbline access me   # refused
@@ -426,13 +426,13 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
+| `member` | {id, name, kind, role, sponsor, created_by, account, active} |  |
 | `about` | text |  |
-| `access` | list of {level, scope, subject} | What they were given, where you can see it. |
-| `can` | {change_role, edit, remove, sponsor} | What you can do here. |
-| `member` | {account, active, created_by, id, kind, name, role, sponsor} |  |
 | `paused` | yes or no | The agent can do nothing until someone becomes its sponsor. |
-| `sponsors` | list of {account, active, created_by, id, kind, name, role, sponsor} | The agents they answer for. |
 | `teams` | list of text | The teams they are in that you can see. |
+| `access` | list of {scope, subject, level} | What they were given, where you can see it. |
+| `sponsors` | list of {id, name, kind, role, sponsor, created_by, account, active} | The agents they answer for. |
+| `can` | {edit, change_role, remove, sponsor} | What you can do here. |
 
 ```sh
 plumbline access member $GRACE
@@ -461,7 +461,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {account, active, created_by, id, kind, name, role, sponsor} |  |
+| `items` | list of {id, name, kind, role, sponsor, created_by, account, active} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -563,9 +563,9 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
+| `place` | {scope, name, visibility} |  |
+| `given` | list of {scope, subject, level} |  |
 | `can_manage` | yes or no |  |
-| `given` | list of {level, scope, subject} |  |
-| `place` | {name, scope, visibility} |  |
 
 ```sh
 plumbline access place team:payments
@@ -587,8 +587,8 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `member` | text |  |
 | `team` | text |  |
+| `member` | text |  |
 
 ```sh
 plumbline access remove-from-team payments $GRACE
@@ -616,7 +616,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `paused` | list of {account, active, created_by, id, kind, name, role, sponsor} | The agents they answered for, which can do nothing until someone takes them over. |
+| `paused` | list of {id, name, kind, role, sponsor, created_by, account, active} | The agents they answered for, which can do nothing until someone takes them over. |
 
 ```sh
 plumbline access remove-member $GRACE
@@ -659,23 +659,23 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `about` | text | Optional. |
 | `member` | text |  |
 | `name` | text | Optional. |
+| `about` | text | Optional. |
 | `picture` | text | Optional. A PNG, JPEG or WebP image of up to 100 KB as a `data:` address. Empty to remove it. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
-| `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
-| `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
 | `id` | text |  |
-| `kind` | person\|agent |  |
 | `name` | text |  |
+| `kind` | person\|agent |  |
 | `role` | owner\|admin\|member\|guest\|outsider |  |
 | `sponsor` | {member}\|{team} | Optional. The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing. |
+| `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
+| `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
+| `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
 
 ```sh
 plumbline access set-profile $GRACE --about "Looks after payments"
@@ -728,14 +728,14 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
-| `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
-| `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
 | `id` | text |  |
-| `kind` | person\|agent |  |
 | `name` | text |  |
+| `kind` | person\|agent |  |
 | `role` | owner\|admin\|member\|guest\|outsider |  |
 | `sponsor` | {member}\|{team} | Optional. The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing. |
+| `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
+| `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
+| `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
 
 ```sh
 plumbline access set-role $GRACE admin
@@ -759,19 +759,19 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `joins` | yes or no | Optional. Whoever the provider knows becomes a member by signing in. Otherwise they have to be invited, or added by the provider. |
 | `provider` | {oidc}\|{saml} | Optional. Turns single sign-on off, if left out. |
 | `required` | yes or no | Optional. Members can get in no other way. Owners still can, so that a broken provider locks nobody out for good. Access tokens go on working. |
+| `joins` | yes or no | Optional. Whoever the provider knows becomes a member by signing in. Otherwise they have to be invited, or added by the provider. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `has_secret` | yes or no | Whether the secret the provider gave for Plumbline is set. Only some providers need one. |
-| `joins` | yes or no |  |
 | `provider` | {oidc}\|{saml} | Optional. None is set up, if left out. |
-| `provisioning` | yes or no | Whether the provider can add and remove members by itself. |
+| `has_secret` | yes or no | Whether the secret the provider gave for Plumbline is set. Only some providers need one. |
 | `required` | yes or no |  |
+| `joins` | yes or no |  |
+| `provisioning` | yes or no | Whether the provider can add and remove members by itself. |
 
 ```sh
 plumbline access set-single-sign-on --joins --provider '{"oidc": {"issuer": "https://login.example.com", "client": "plumbline"}}'   # refused
@@ -800,14 +800,14 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
-| `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
-| `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
 | `id` | text |  |
-| `kind` | person\|agent |  |
 | `name` | text |  |
+| `kind` | person\|agent |  |
 | `role` | owner\|admin\|member\|guest\|outsider |  |
 | `sponsor` | {member}\|{team} | Optional. The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing. |
+| `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
+| `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
+| `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
 
 ```sh
 plumbline access set-sponsor $ADA
@@ -830,11 +830,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `has_secret` | yes or no | Whether the secret the provider gave for Plumbline is set. Only some providers need one. |
-| `joins` | yes or no |  |
 | `provider` | {oidc}\|{saml} | Optional. None is set up, if left out. |
-| `provisioning` | yes or no | Whether the provider can add and remove members by itself. |
+| `has_secret` | yes or no | Whether the secret the provider gave for Plumbline is set. Only some providers need one. |
 | `required` | yes or no |  |
+| `joins` | yes or no |  |
+| `provisioning` | yes or no | Whether the provider can add and remove members by itself. |
 
 ```sh
 plumbline access single-sign-on
@@ -862,10 +862,10 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `access` | list of {level, scope, subject} | What the team was given elsewhere, where you can see it. |
-| `can_manage` | yes or no |  |
+| `place` | {scope, name, visibility} |  |
 | `members` | list of text | Who is in it, by member identifier. |
-| `place` | {name, scope, visibility} |  |
+| `access` | list of {scope, subject, level} | What the team was given elsewhere, where you can see it. |
+| `can_manage` | yes or no |  |
 
 ```sh
 plumbline access team payments
@@ -893,7 +893,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {name, scope, visibility} |  |
+| `items` | list of {scope, name, visibility} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -938,20 +938,20 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `client` | text | Optional. The program that did it for them. It is then shown as done by that program, and never as written by the person. |
 | `member` | text |  |
+| `client` | text | Optional. The program that did it for them. It is then shown as done by that program, and never as written by the person. |
 | `run` | text | Optional. The run it came from. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `active` | yes or no |  |
-| `client` | text | Optional. The program that acted for them. |
-| `has_picture` | yes or no |  |
-| `kind` | person\|agent |  |
 | `name` | text |  |
+| `kind` | person\|agent |  |
+| `active` | yes or no |  |
+| `has_picture` | yes or no |  |
 | `sponsor` | text | Optional. Who answers for the agent. |
+| `client` | text | Optional. The program that acted for them. |
 
 ```sh
 plumbline access who $ADA

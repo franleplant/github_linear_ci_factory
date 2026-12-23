@@ -19,14 +19,14 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `after` | text | Optional. |
 | `place` | text |  |
+| `after` | text | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {branches, id, name, only_for, place, set_at, set_by, used_at} |  |
+| `items` | list of {id, place, name, branches, only_for, set_by, set_at, used_at} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -49,8 +49,8 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `name` | text |  |
 | `place` | text |  |
+| `name` | text |  |
 
 ```sh
 plumbline secrets remove team:core SHOP_KEY
@@ -70,23 +70,23 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `branches` | list of text | Optional. |
-| `name` | text | In capitals, such as `NPM_TOKEN`. A step reads it from the environment variable of this name. |
-| `only_for` | list of text | Optional. |
 | `place` | text | `org`, or the team or repository whose workflows use it. |
+| `name` | text | In capitals, such as `NPM_TOKEN`. A step reads it from the environment variable of this name. |
 | `value` | text | Optional. At least 8 characters. Leave out to change only the limits. |
+| `branches` | list of text | Optional. |
+| `only_for` | list of text | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `branches` | list of text | Only runs for these branches are given it, such as `main` or `release/*`. Any, if empty. |
 | `id` | text |  |
-| `name` | text |  |
-| `only_for` | list of text | For a secret of the organization: the only teams and repositories whose workflows are given it. All of them, if empty. |
 | `place` | text |  |
-| `set_at` | number |  |
+| `name` | text |  |
+| `branches` | list of text | Only runs for these branches are given it, such as `main` or `release/*`. Any, if empty. |
+| `only_for` | list of text | For a secret of the organization: the only teams and repositories whose workflows are given it. All of them, if empty. |
 | `set_by` | text |  |
+| `set_at` | number |  |
 | `used_at` | number | Optional. |
 
 ```sh

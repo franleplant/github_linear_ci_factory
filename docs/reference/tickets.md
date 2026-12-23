@@ -23,48 +23,48 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `assignee` | text | Optional. |
-| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
-| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
-| `claims` | number | How many times it has been claimed. |
-| `closed_at` | number | Optional. |
-| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `created_at` | number |  |
-| `created_by` | text |  |
-| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
-| `criteria` | list of {accepted, id, supported, text} |  |
-| `cycle` | text | Optional. |
-| `description` | text |  |
-| `due` | text | Optional. `YYYY-MM-DD`. |
-| `duplicate_of` | text | Optional. |
-| `estimate` | number | Optional. In whatever unit the team uses. |
-| `fields` | JSON | The team's own fields. |
-| `hold` | {epoch, holder, length, until} | Optional. |
-| `home` | text | Optional. The status to go back to when a hold ends. |
 | `id` | text |  |
-| `labels` | list of text |  |
-| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
-| `milestone` | text | Optional. |
-| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
-| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
-| `parent` | text | Optional. |
-| `priority` | number | 0 is urgent, 4 is lowest. |
-| `project` | text | Optional. |
-| `proof` | none\|supported\|accepted |  |
-| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
-| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
-| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
-| `repositories` | list of text | Repositories the work is in. |
-| `rolled_over` | number | Optional. How many cycles it was left over from. |
-| `start` | text | Optional. `YYYY-MM-DD`. |
-| `status` | text | One of the team's statuses, within the category. |
-| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `team` | text |  |
-| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
+| `description` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
+| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `status` | text | One of the team's statuses, within the category. |
+| `priority` | number | 0 is urgent, 4 is lowest. |
+| `assignee` | text | Optional. |
+| `labels` | list of text |  |
+| `estimate` | number | Optional. In whatever unit the team uses. |
+| `start` | text | Optional. `YYYY-MM-DD`. |
+| `due` | text | Optional. `YYYY-MM-DD`. |
+| `project` | text | Optional. |
+| `milestone` | text | Optional. |
+| `cycle` | text | Optional. |
+| `rolled_over` | number | Optional. How many cycles it was left over from. |
+| `repositories` | list of text | Repositories the work is in. |
+| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `fields` | JSON | The team's own fields. |
+| `criteria` | list of {id, text, supported, accepted} |  |
+| `proof` | none\|supported\|accepted |  |
+| `created_by` | text |  |
+| `created_at` | number |  |
+| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
+| `closed_at` | number | Optional. |
+| `parent` | text | Optional. |
+| `duplicate_of` | text | Optional. |
+| `hold` | {holder, epoch, until, length} | Optional. |
+| `claims` | number | How many times it has been claimed. |
+| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
+| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
+| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
+| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
+| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
+| `home` | text | Optional. The status to go back to when a hold ends. |
+| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
 
 ```sh
 plumbline tickets accept $SECOND
@@ -84,15 +84,15 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} | In order. A change can name tickets that those before it create. |
 | `team` | text | Optional. Where new tickets go that do not say otherwise. |
+| `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} | In order. A change can name tickets that those before it create. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
+| `tickets` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, created_at, updated_at, closed_at, fields} | Every ticket that was created or changed, as it is now, in the order of the changes. |
 | `names` | JSON | The identifiers of the tickets that were given a name. |
-| `tickets` | list of {assignee, category, closed_at, created_at, criteria, cycle, due, estimate, fields, holder, id, labels, milestone, parent, priority, project, put_off, ready, rolled_over, start, status, supported, team, title, type, updated_at, waiting} | Every ticket that was created or changed, as it is now, in the order of the changes. |
 
 ```sh
 plumbline tickets apply '[{"create": {"name": "form", "title": "Change the form"}}, {"create": {"title": "Announce it", "blocked_by": ["$form"]}}]' --team core
@@ -112,56 +112,56 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `epoch` | number | Optional. Needed when you hold it. |
-| `reason` | text |  |
 | `ticket` | text |  |
+| `reason` | text |  |
+| `epoch` | number | Optional. Needed when you hold it. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `assignee` | text | Optional. |
-| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
-| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
-| `claims` | number | How many times it has been claimed. |
-| `closed_at` | number | Optional. |
-| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `created_at` | number |  |
-| `created_by` | text |  |
-| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
-| `criteria` | list of {accepted, id, supported, text} |  |
-| `cycle` | text | Optional. |
-| `description` | text |  |
-| `due` | text | Optional. `YYYY-MM-DD`. |
-| `duplicate_of` | text | Optional. |
-| `estimate` | number | Optional. In whatever unit the team uses. |
-| `fields` | JSON | The team's own fields. |
-| `hold` | {epoch, holder, length, until} | Optional. |
-| `home` | text | Optional. The status to go back to when a hold ends. |
 | `id` | text |  |
-| `labels` | list of text |  |
-| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
-| `milestone` | text | Optional. |
-| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
-| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
-| `parent` | text | Optional. |
-| `priority` | number | 0 is urgent, 4 is lowest. |
-| `project` | text | Optional. |
-| `proof` | none\|supported\|accepted |  |
-| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
-| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
-| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
-| `repositories` | list of text | Repositories the work is in. |
-| `rolled_over` | number | Optional. How many cycles it was left over from. |
-| `start` | text | Optional. `YYYY-MM-DD`. |
-| `status` | text | One of the team's statuses, within the category. |
-| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `team` | text |  |
-| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
+| `description` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
+| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `status` | text | One of the team's statuses, within the category. |
+| `priority` | number | 0 is urgent, 4 is lowest. |
+| `assignee` | text | Optional. |
+| `labels` | list of text |  |
+| `estimate` | number | Optional. In whatever unit the team uses. |
+| `start` | text | Optional. `YYYY-MM-DD`. |
+| `due` | text | Optional. `YYYY-MM-DD`. |
+| `project` | text | Optional. |
+| `milestone` | text | Optional. |
+| `cycle` | text | Optional. |
+| `rolled_over` | number | Optional. How many cycles it was left over from. |
+| `repositories` | list of text | Repositories the work is in. |
+| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `fields` | JSON | The team's own fields. |
+| `criteria` | list of {id, text, supported, accepted} |  |
+| `proof` | none\|supported\|accepted |  |
+| `created_by` | text |  |
+| `created_at` | number |  |
+| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
+| `closed_at` | number | Optional. |
+| `parent` | text | Optional. |
+| `duplicate_of` | text | Optional. |
+| `hold` | {holder, epoch, until, length} | Optional. |
+| `claims` | number | How many times it has been claimed. |
+| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
+| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
+| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
+| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
+| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
+| `home` | text | Optional. The status to go back to when a hold ends. |
+| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
 
 ```sh
 plumbline tickets cancel $OTHER "The release was called off"
@@ -183,55 +183,55 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `minutes` | number | Optional. How long to hold it without a sign of life. Left out, it is what the team set: at first 30 for agents, and no limit for people. |
 | `ticket` | text |  |
+| `minutes` | number | Optional. How long to hold it without a sign of life. Left out, it is what the team set: at first 30 for agents, and no limit for people. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `assignee` | text | Optional. |
-| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
-| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
-| `claims` | number | How many times it has been claimed. |
-| `closed_at` | number | Optional. |
-| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `created_at` | number |  |
-| `created_by` | text |  |
-| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
-| `criteria` | list of {accepted, id, supported, text} |  |
-| `cycle` | text | Optional. |
-| `description` | text |  |
-| `due` | text | Optional. `YYYY-MM-DD`. |
-| `duplicate_of` | text | Optional. |
-| `estimate` | number | Optional. In whatever unit the team uses. |
-| `fields` | JSON | The team's own fields. |
-| `hold` | {epoch, holder, length, until} | Optional. |
-| `home` | text | Optional. The status to go back to when a hold ends. |
 | `id` | text |  |
-| `labels` | list of text |  |
-| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
-| `milestone` | text | Optional. |
-| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
-| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
-| `parent` | text | Optional. |
-| `priority` | number | 0 is urgent, 4 is lowest. |
-| `project` | text | Optional. |
-| `proof` | none\|supported\|accepted |  |
-| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
-| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
-| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
-| `repositories` | list of text | Repositories the work is in. |
-| `rolled_over` | number | Optional. How many cycles it was left over from. |
-| `start` | text | Optional. `YYYY-MM-DD`. |
-| `status` | text | One of the team's statuses, within the category. |
-| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `team` | text |  |
-| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
+| `description` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
+| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `status` | text | One of the team's statuses, within the category. |
+| `priority` | number | 0 is urgent, 4 is lowest. |
+| `assignee` | text | Optional. |
+| `labels` | list of text |  |
+| `estimate` | number | Optional. In whatever unit the team uses. |
+| `start` | text | Optional. `YYYY-MM-DD`. |
+| `due` | text | Optional. `YYYY-MM-DD`. |
+| `project` | text | Optional. |
+| `milestone` | text | Optional. |
+| `cycle` | text | Optional. |
+| `rolled_over` | number | Optional. How many cycles it was left over from. |
+| `repositories` | list of text | Repositories the work is in. |
+| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `fields` | JSON | The team's own fields. |
+| `criteria` | list of {id, text, supported, accepted} |  |
+| `proof` | none\|supported\|accepted |  |
+| `created_by` | text |  |
+| `created_at` | number |  |
+| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
+| `closed_at` | number | Optional. |
+| `parent` | text | Optional. |
+| `duplicate_of` | text | Optional. |
+| `hold` | {holder, epoch, until, length} | Optional. |
+| `claims` | number | How many times it has been claimed. |
+| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
+| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
+| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
+| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
+| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
+| `home` | text | Optional. The status to go back to when a hold ends. |
+| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
 
 ```sh
 plumbline tickets claim $OTHER
@@ -253,17 +253,17 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `abilities` | list of text | Optional. What you can do, such as `rust`. Work that needs anything else is left out. If this is left out, so is no work. |
-| `labels` | list of text | Optional. All of these labels. |
-| `minutes` | number | Optional. How long to hold it without a sign of life. |
-| `repository` | text | Optional. Only work in this repository. |
 | `team` | text |  |
+| `repository` | text | Optional. Only work in this repository. |
+| `labels` | list of text | Optional. All of these labels. |
+| `abilities` | list of text | Optional. What you can do, such as `rust`. Work that needs anything else is left out. If this is left out, so is no work. |
+| `minutes` | number | Optional. How long to hold it without a sign of life. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `ticket` | {assignee, category, changed, claims, closed_at, completed_anyway, created_at, created_by, created_seq, criteria, cycle, description, due, duplicate_of, estimate, fields, hold, home, id, labels, later, milestone, needs, origin, parent, priority, project, proof, put_off, reason, reopened, repositories, rolled_over, start, status, summary, team, temporary_until, title, type, updated_at, waiting} | Optional. |
+| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, reopened, reason, completed_anyway, temporary_until, summary, origin, home, changed} | Optional. |
 
 ```sh
 plumbline tickets claim-next core
@@ -285,15 +285,15 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `after` | text | Optional. |
 | `team` | text | Optional. |
 | `ticket` | text | Optional. |
+| `after` | text | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {at, by, field, id, origin, team, theirs, ticket, why} |  |
+| `items` | list of {id, ticket, team, field, theirs, by, at, why, origin} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -316,17 +316,17 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `limit` | number | Optional. The most characters of text to return, from 1,000 to 400,000. 24,000 if left out. A model token is about four characters. |
 | `ticket` | text |  |
+| `limit` | number | Optional. The most characters of text to return, from 1,000 to 400,000. 24,000 if left out. A model token is about four characters. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `left_out` | list of {input, operation, size, what} |  |
-| `limit` | number |  |
-| `sections` | list of {from, text, title} | The most important first. |
+| `sections` | list of {title, text, from} | The most important first. |
+| `left_out` | list of {what, size, operation, input} |  |
 | `size` | number | How many characters of text the sections have. |
+| `limit` | number |  |
 
 ```sh
 plumbline tickets context $SECOND --limit 8000
@@ -346,77 +346,77 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
+| `team` | text |  |
+| `title` | text |  |
+| `description` | text | Optional. |
+| `type` | text | Optional. `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
+| `priority` | number | Optional. 0 is urgent, 4 is lowest. |
 | `assignee` | text | Optional. A member's identifier. Someone who only assigns a ticket does not hold it. |
+| `labels` | list of text | Optional. All of its labels. |
+| `estimate` | number | Optional. |
+| `start` | text | Optional. `YYYY-MM-DD`. |
+| `due` | text | Optional. `YYYY-MM-DD`. |
+| `project` | text | Optional. |
+| `milestone` | text | Optional. |
+| `cycle` | text | Optional. |
+| `repositories` | list of text | Optional. Repositories the work is in. |
+| `needs` | list of text | Optional. What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `fields` | JSON | Optional. The team's own fields. `null` clears one. |
+| `criteria` | list of text | Optional. All of its acceptance criteria, one sentence each. Those whose words do not change keep their evidence. |
+| `proof` | none\|supported\|accepted | Optional. What the ticket asks of its criteria before it is done. |
 | `backlog` | yes or no | Optional. Accepted but not wanted yet, so not ready. |
 | `blocked_by` | list of text | Optional. Tickets that have to finish before this one can start. |
-| `criteria` | list of text | Optional. All of its acceptance criteria, one sentence each. Those whose words do not change keep their evidence. |
-| `cycle` | text | Optional. |
-| `description` | text | Optional. |
-| `due` | text | Optional. `YYYY-MM-DD`. |
-| `estimate` | number | Optional. |
-| `fields` | JSON | Optional. The team's own fields. `null` clears one. |
-| `found_while` | text | Optional. The ticket someone was working on when they found this. Worked out from what you hold if left out. |
-| `labels` | list of text | Optional. All of its labels. |
-| `milestone` | text | Optional. |
-| `needs` | list of text | Optional. What someone needs to be able to do to take it, such as `rust` or `design`. |
 | `parent` | text | Optional. The ticket this is a part of. |
-| `priority` | number | Optional. 0 is urgent, 4 is lowest. |
-| `project` | text | Optional. |
-| `proof` | none\|supported\|accepted | Optional. What the ticket asks of its criteria before it is done. |
-| `repositories` | list of text | Optional. Repositories the work is in. |
-| `start` | text | Optional. `YYYY-MM-DD`. |
-| `team` | text |  |
-| `temporary_hours` | number | Optional. Yours alone for this many hours, then removed, leaving a line on the parent, which it needs. For an agent's own steps. |
-| `title` | text |  |
-| `type` | text | Optional. `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
+| `found_while` | text | Optional. The ticket someone was working on when they found this. Worked out from what you hold if left out. |
 | `unrelated` | yes or no | Optional. It has nothing to do with the ticket you hold. |
+| `temporary_hours` | number | Optional. Yours alone for this many hours, then removed, leaving a line on the parent, which it needs. For an agent's own steps. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `assignee` | text | Optional. |
-| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
-| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
-| `claims` | number | How many times it has been claimed. |
-| `closed_at` | number | Optional. |
-| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `created_at` | number |  |
-| `created_by` | text |  |
-| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
-| `criteria` | list of {accepted, id, supported, text} |  |
-| `cycle` | text | Optional. |
-| `description` | text |  |
-| `due` | text | Optional. `YYYY-MM-DD`. |
-| `duplicate_of` | text | Optional. |
-| `estimate` | number | Optional. In whatever unit the team uses. |
-| `fields` | JSON | The team's own fields. |
-| `hold` | {epoch, holder, length, until} | Optional. |
-| `home` | text | Optional. The status to go back to when a hold ends. |
 | `id` | text |  |
-| `labels` | list of text |  |
-| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
-| `milestone` | text | Optional. |
-| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
-| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
-| `parent` | text | Optional. |
-| `priority` | number | 0 is urgent, 4 is lowest. |
-| `project` | text | Optional. |
-| `proof` | none\|supported\|accepted |  |
-| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
-| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
-| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
-| `repositories` | list of text | Repositories the work is in. |
-| `rolled_over` | number | Optional. How many cycles it was left over from. |
-| `start` | text | Optional. `YYYY-MM-DD`. |
-| `status` | text | One of the team's statuses, within the category. |
-| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `team` | text |  |
-| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
+| `description` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
+| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `status` | text | One of the team's statuses, within the category. |
+| `priority` | number | 0 is urgent, 4 is lowest. |
+| `assignee` | text | Optional. |
+| `labels` | list of text |  |
+| `estimate` | number | Optional. In whatever unit the team uses. |
+| `start` | text | Optional. `YYYY-MM-DD`. |
+| `due` | text | Optional. `YYYY-MM-DD`. |
+| `project` | text | Optional. |
+| `milestone` | text | Optional. |
+| `cycle` | text | Optional. |
+| `rolled_over` | number | Optional. How many cycles it was left over from. |
+| `repositories` | list of text | Repositories the work is in. |
+| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `fields` | JSON | The team's own fields. |
+| `criteria` | list of {id, text, supported, accepted} |  |
+| `proof` | none\|supported\|accepted |  |
+| `created_by` | text |  |
+| `created_at` | number |  |
+| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
+| `closed_at` | number | Optional. |
+| `parent` | text | Optional. |
+| `duplicate_of` | text | Optional. |
+| `hold` | {holder, epoch, until, length} | Optional. |
+| `claims` | number | How many times it has been claimed. |
+| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
+| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
+| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
+| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
+| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
+| `home` | text | Optional. The status to go back to when a hold ends. |
+| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
 
 ```sh
 plumbline --offline tickets create core "Explain the retry in the documentation" --blocked-by $FIRST
@@ -438,56 +438,56 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `anyway` | text | Optional. Why it is done although something is missing. Stays visible. Needs manage access. |
-| `epoch` | number | Optional. From when you claimed it. Not needed to complete it anyway. |
 | `ticket` | text |  |
+| `epoch` | number | Optional. From when you claimed it. Not needed to complete it anyway. |
+| `anyway` | text | Optional. Why it is done although something is missing. Stays visible. Needs manage access. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `assignee` | text | Optional. |
-| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
-| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
-| `claims` | number | How many times it has been claimed. |
-| `closed_at` | number | Optional. |
-| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `created_at` | number |  |
-| `created_by` | text |  |
-| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
-| `criteria` | list of {accepted, id, supported, text} |  |
-| `cycle` | text | Optional. |
-| `description` | text |  |
-| `due` | text | Optional. `YYYY-MM-DD`. |
-| `duplicate_of` | text | Optional. |
-| `estimate` | number | Optional. In whatever unit the team uses. |
-| `fields` | JSON | The team's own fields. |
-| `hold` | {epoch, holder, length, until} | Optional. |
-| `home` | text | Optional. The status to go back to when a hold ends. |
 | `id` | text |  |
-| `labels` | list of text |  |
-| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
-| `milestone` | text | Optional. |
-| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
-| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
-| `parent` | text | Optional. |
-| `priority` | number | 0 is urgent, 4 is lowest. |
-| `project` | text | Optional. |
-| `proof` | none\|supported\|accepted |  |
-| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
-| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
-| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
-| `repositories` | list of text | Repositories the work is in. |
-| `rolled_over` | number | Optional. How many cycles it was left over from. |
-| `start` | text | Optional. `YYYY-MM-DD`. |
-| `status` | text | One of the team's statuses, within the category. |
-| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `team` | text |  |
-| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
+| `description` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
+| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `status` | text | One of the team's statuses, within the category. |
+| `priority` | number | 0 is urgent, 4 is lowest. |
+| `assignee` | text | Optional. |
+| `labels` | list of text |  |
+| `estimate` | number | Optional. In whatever unit the team uses. |
+| `start` | text | Optional. `YYYY-MM-DD`. |
+| `due` | text | Optional. `YYYY-MM-DD`. |
+| `project` | text | Optional. |
+| `milestone` | text | Optional. |
+| `cycle` | text | Optional. |
+| `rolled_over` | number | Optional. How many cycles it was left over from. |
+| `repositories` | list of text | Repositories the work is in. |
+| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `fields` | JSON | The team's own fields. |
+| `criteria` | list of {id, text, supported, accepted} |  |
+| `proof` | none\|supported\|accepted |  |
+| `created_by` | text |  |
+| `created_at` | number |  |
+| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
+| `closed_at` | number | Optional. |
+| `parent` | text | Optional. |
+| `duplicate_of` | text | Optional. |
+| `hold` | {holder, epoch, until, length} | Optional. |
+| `claims` | number | How many times it has been claimed. |
+| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
+| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
+| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
+| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
+| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
+| `home` | text | Optional. The status to go back to when a hold ends. |
+| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
 
 ```sh
 plumbline tickets finish $FIRST --epoch $MINE
@@ -509,28 +509,28 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `full` | yes or no | Optional. The original text of a ticket that was summarized, which is left out otherwise. |
 | `ticket` | text |  |
+| `full` | yes or no | Optional. The original text of a ticket that was summarized, which is left out otherwise. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `blocked_by` | list of {assignee, category, closed_at, created_at, criteria, cycle, due, estimate, fields, holder, id, labels, milestone, parent, priority, project, put_off, ready, rolled_over, start, status, supported, team, title, type, updated_at, waiting} |  |
-| `blocks` | list of {assignee, category, closed_at, created_at, criteria, cycle, due, estimate, fields, holder, id, labels, milestone, parent, priority, project, put_off, ready, rolled_over, start, status, supported, team, title, type, updated_at, waiting} |  |
-| `children` | list of {assignee, category, closed_at, created_at, criteria, cycle, due, estimate, fields, holder, id, labels, milestone, parent, priority, project, put_off, ready, rolled_over, start, status, supported, team, title, type, updated_at, waiting} |  |
+| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, reopened, reason, completed_anyway, temporary_until, summary, origin, home, changed} |  |
+| `ready` | yes or no | It can be started now. |
+| `parent` | {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, created_at, updated_at, closed_at, fields} | Optional. |
+| `blocked_by` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, created_at, updated_at, closed_at, fields} |  |
+| `blocks` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, created_at, updated_at, closed_at, fields} |  |
+| `children` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, created_at, updated_at, closed_at, fields} |  |
+| `relations` | list of {kind, outgoing, ticket} | Links that carry information and hold nothing up, from this ticket and to it. |
+| `waits_on` | list of {kind, id, title, through} | Pull requests, runs, and decisions it was told to wait on. |
+| `pulls` | list of {id, scope, title, branch, state, needs_work, counts, closes, after, waiting_since, merged} | Pull requests that close it. |
+| `steps` | list of {parent, team, ticket, title, category, outcome, removed_at} | What is left of temporary tickets that were removed. |
+| `note` | {ticket, team, seq, at, author, progress, findings, next, origin} | Optional. The latest note for whoever works on it next. |
 | `compact` | yes or no | It was closed long ago, and only its summary is here. Ask with `full` for the original. |
 | `done_without_support` | yes or no | Done, although not all of its criteria are supported by evidence. |
-| `note` | {at, author, findings, next, origin, progress, seq, team, ticket} | Optional. The latest note for whoever works on it next. |
-| `parent` | {assignee, category, closed_at, created_at, criteria, cycle, due, estimate, fields, holder, id, labels, milestone, parent, priority, project, put_off, ready, rolled_over, start, status, supported, team, title, type, updated_at, waiting} | Optional. |
-| `pulls` | list of {after, branch, closes, counts, id, merged, needs_work, scope, state, title, waiting_since} | Pull requests that close it. |
-| `ready` | yes or no | It can be started now. |
-| `relations` | list of {kind, outgoing, ticket} | Links that carry information and hold nothing up, from this ticket and to it. |
-| `steps` | list of {category, outcome, parent, removed_at, team, ticket, title} | What is left of temporary tickets that were removed. |
-| `ticket` | {assignee, category, changed, claims, closed_at, completed_anyway, created_at, created_by, created_seq, criteria, cycle, description, due, duplicate_of, estimate, fields, hold, home, id, labels, later, milestone, needs, origin, parent, priority, project, proof, put_off, reason, reopened, repositories, rolled_over, start, status, summary, team, temporary_until, title, type, updated_at, waiting} |  |
 | `untrusted` | yes or no | Its text is from outside the team, or from a run that read such text, and nobody here has accepted it. |
 | `version` | number | Pass as `expect` when changing the ticket, to be refused if it changed in between. |
-| `waits_on` | list of {id, kind, through, title} | Pull requests, runs, and decisions it was told to wait on. |
 
 ```sh
 MINE=$(plumbline tickets get $FIRST --only ticket.hold.epoch)
@@ -553,17 +553,17 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `path` | text |  |
 | `repository` | text |  |
+| `path` | text |  |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `origin` | {hash, untrusted} |  |
-| `path` | text |  |
 | `place` | text | The repository. |
+| `path` | text |  |
 | `text` | text |  |
+| `origin` | {hash, untrusted} |  |
 
 ```sh
 plumbline tickets guidance web AGENTS.md   # refused, there is no such file yet
@@ -583,55 +583,55 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `epoch` | number | From when you claimed it. |
 | `ticket` | text |  |
+| `epoch` | number | From when you claimed it. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `assignee` | text | Optional. |
-| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
-| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
-| `claims` | number | How many times it has been claimed. |
-| `closed_at` | number | Optional. |
-| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `created_at` | number |  |
-| `created_by` | text |  |
-| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
-| `criteria` | list of {accepted, id, supported, text} |  |
-| `cycle` | text | Optional. |
-| `description` | text |  |
-| `due` | text | Optional. `YYYY-MM-DD`. |
-| `duplicate_of` | text | Optional. |
-| `estimate` | number | Optional. In whatever unit the team uses. |
-| `fields` | JSON | The team's own fields. |
-| `hold` | {epoch, holder, length, until} | Optional. |
-| `home` | text | Optional. The status to go back to when a hold ends. |
 | `id` | text |  |
-| `labels` | list of text |  |
-| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
-| `milestone` | text | Optional. |
-| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
-| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
-| `parent` | text | Optional. |
-| `priority` | number | 0 is urgent, 4 is lowest. |
-| `project` | text | Optional. |
-| `proof` | none\|supported\|accepted |  |
-| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
-| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
-| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
-| `repositories` | list of text | Repositories the work is in. |
-| `rolled_over` | number | Optional. How many cycles it was left over from. |
-| `start` | text | Optional. `YYYY-MM-DD`. |
-| `status` | text | One of the team's statuses, within the category. |
-| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `team` | text |  |
-| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
+| `description` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
+| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `status` | text | One of the team's statuses, within the category. |
+| `priority` | number | 0 is urgent, 4 is lowest. |
+| `assignee` | text | Optional. |
+| `labels` | list of text |  |
+| `estimate` | number | Optional. In whatever unit the team uses. |
+| `start` | text | Optional. `YYYY-MM-DD`. |
+| `due` | text | Optional. `YYYY-MM-DD`. |
+| `project` | text | Optional. |
+| `milestone` | text | Optional. |
+| `cycle` | text | Optional. |
+| `rolled_over` | number | Optional. How many cycles it was left over from. |
+| `repositories` | list of text | Repositories the work is in. |
+| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `fields` | JSON | The team's own fields. |
+| `criteria` | list of {id, text, supported, accepted} |  |
+| `proof` | none\|supported\|accepted |  |
+| `created_by` | text |  |
+| `created_at` | number |  |
+| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
+| `closed_at` | number | Optional. |
+| `parent` | text | Optional. |
+| `duplicate_of` | text | Optional. |
+| `hold` | {holder, epoch, until, length} | Optional. |
+| `claims` | number | How many times it has been claimed. |
+| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
+| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
+| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
+| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
+| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
+| `home` | text | Optional. The status to go back to when a hold ends. |
+| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
 
 ```sh
 plumbline tickets hand-back $OTHER 1   # refused
@@ -653,8 +653,8 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `before` | number | Optional. Continue after this log position, from the last one you saw. |
 | `ticket` | text |  |
+| `before` | number | Optional. Continue after this log position, from the last one you saw. |
 
 ```sh
 plumbline tickets history $FIRST
@@ -674,10 +674,10 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `epoch` | number | Optional. Needed to close a ticket you hold as a duplicate. |
+| `ticket` | text |  |
 | `kind` | blocked_by\|child_of\|duplicate_of\|found_while\|related_to\|replaces\|pull_request\|run\|decision |  |
 | `other` | text |  |
-| `ticket` | text |  |
+| `epoch` | number | Optional. Needed to close a ticket you hold as a duplicate. |
 
 ```sh
 plumbline tickets link $FIRST blocked_by $SECOND   # refused
@@ -701,18 +701,18 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `after` | text | Optional. |
-| `closed` | yes or no | Optional. Closed tickets instead of open ones. |
-| `filter` | {assignee, categories, cycle, labels, parent, priority, project, ready, repository, statuses, text, types, unassigned, waiting} | Optional. |
-| `limit` | number | Optional. About how many to return. 100 if left out, 500 at most. |
 | `team` | text | Optional. Look in this team. It can be left out if `filter` names a project, cycle, parent, or assignee. |
+| `closed` | yes or no | Optional. Closed tickets instead of open ones. |
+| `filter` | {categories, statuses, types, labels, assignee, unassigned, repository, project, cycle, parent, priority, text, ready, waiting} | Optional. |
 | `temporary` | yes or no | Optional. Temporary tickets, which agents make for their own steps, instead of the others. |
+| `limit` | number | Optional. About how many to return. 100 if left out, 500 at most. |
+| `after` | text | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {assignee, category, closed_at, created_at, criteria, cycle, due, estimate, fields, holder, id, labels, milestone, parent, priority, project, put_off, ready, rolled_over, start, status, supported, team, title, type, updated_at, waiting} |  |
+| `items` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, created_at, updated_at, closed_at, fields} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -733,56 +733,56 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `epoch` | number | Optional. Needed when you hold it. |
-| `team` | text |  |
 | `ticket` | text |  |
+| `team` | text |  |
+| `epoch` | number | Optional. Needed when you hold it. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `assignee` | text | Optional. |
-| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
-| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
-| `claims` | number | How many times it has been claimed. |
-| `closed_at` | number | Optional. |
-| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `created_at` | number |  |
-| `created_by` | text |  |
-| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
-| `criteria` | list of {accepted, id, supported, text} |  |
-| `cycle` | text | Optional. |
-| `description` | text |  |
-| `due` | text | Optional. `YYYY-MM-DD`. |
-| `duplicate_of` | text | Optional. |
-| `estimate` | number | Optional. In whatever unit the team uses. |
-| `fields` | JSON | The team's own fields. |
-| `hold` | {epoch, holder, length, until} | Optional. |
-| `home` | text | Optional. The status to go back to when a hold ends. |
 | `id` | text |  |
-| `labels` | list of text |  |
-| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
-| `milestone` | text | Optional. |
-| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
-| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
-| `parent` | text | Optional. |
-| `priority` | number | 0 is urgent, 4 is lowest. |
-| `project` | text | Optional. |
-| `proof` | none\|supported\|accepted |  |
-| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
-| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
-| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
-| `repositories` | list of text | Repositories the work is in. |
-| `rolled_over` | number | Optional. How many cycles it was left over from. |
-| `start` | text | Optional. `YYYY-MM-DD`. |
-| `status` | text | One of the team's statuses, within the category. |
-| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `team` | text |  |
-| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
+| `description` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
+| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `status` | text | One of the team's statuses, within the category. |
+| `priority` | number | 0 is urgent, 4 is lowest. |
+| `assignee` | text | Optional. |
+| `labels` | list of text |  |
+| `estimate` | number | Optional. In whatever unit the team uses. |
+| `start` | text | Optional. `YYYY-MM-DD`. |
+| `due` | text | Optional. `YYYY-MM-DD`. |
+| `project` | text | Optional. |
+| `milestone` | text | Optional. |
+| `cycle` | text | Optional. |
+| `rolled_over` | number | Optional. How many cycles it was left over from. |
+| `repositories` | list of text | Repositories the work is in. |
+| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `fields` | JSON | The team's own fields. |
+| `criteria` | list of {id, text, supported, accepted} |  |
+| `proof` | none\|supported\|accepted |  |
+| `created_by` | text |  |
+| `created_at` | number |  |
+| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
+| `closed_at` | number | Optional. |
+| `parent` | text | Optional. |
+| `duplicate_of` | text | Optional. |
+| `hold` | {holder, epoch, until, length} | Optional. |
+| `claims` | number | How many times it has been claimed. |
+| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
+| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
+| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
+| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
+| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
+| `home` | text | Optional. The status to go back to when a hold ends. |
+| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
 
 ```sh
 plumbline tickets move $LATER refunds
@@ -802,25 +802,25 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
+| `ticket` | text |  |
 | `epoch` | number |  |
+| `progress` | text | Optional. What has been done. |
 | `findings` | text | Optional. What was learned, including what did not work. |
 | `next` | text | Optional. What to do next. |
-| `progress` | text | Optional. What has been done. |
-| `ticket` | text |  |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
+| `ticket` | text |  |
+| `team` | text |  |
+| `seq` | number |  |
 | `at` | number |  |
 | `author` | text |  |
+| `progress` | text | What has been done. |
 | `findings` | text | What was learned, including what did not work. |
 | `next` | text | What to do next. |
 | `origin` | {hash, untrusted} |  |
-| `progress` | text | What has been done. |
-| `seq` | number |  |
-| `team` | text |  |
-| `ticket` | text |  |
 
 ```sh
 plumbline tickets note $OTHER $EPOCH --progress "The list of changes is done." --next "Write the introduction."
@@ -842,14 +842,14 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `after` | text | Optional. |
 | `ticket` | text |  |
+| `after` | text | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {at, author, findings, next, origin, progress, seq, team, ticket} |  |
+| `items` | list of {ticket, team, seq, at, author, progress, findings, next, origin} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -872,19 +872,19 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `after` | text | Optional. From the last answer, if it said that there is more. |
+| `team` | text |  |
 | `repository` | text | Optional. Only tickets for this repository. |
 | `since` | number | Optional. From the last answer. Leave it out to get everything. |
-| `team` | text |  |
+| `after` | text | Optional. From the last answer, if it said that there is more. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
+| `tickets` | list of {ticket, blocked_by, relations} |  |
 | `gone` | list of text | Tickets to forget: removed, moved to another team, or no longer yours to see. |
-| `next` | text | Optional. There is more. Ask again with this as `after`, or if it is `now`, with `position` as `since`. |
 | `position` | number | Send this as `since` next time. When fetching in pages, keep the one from the first page. |
-| `tickets` | list of {blocked_by, relations, ticket} |  |
+| `next` | text | Optional. There is more. Ask again with this as `after`, or if it is `now`, with `position` as `since`. |
 
 ```sh
 POSITION=$(plumbline tickets pull core --only position)
@@ -911,48 +911,48 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `assignee` | text | Optional. |
-| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
-| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
-| `claims` | number | How many times it has been claimed. |
-| `closed_at` | number | Optional. |
-| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `created_at` | number |  |
-| `created_by` | text |  |
-| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
-| `criteria` | list of {accepted, id, supported, text} |  |
-| `cycle` | text | Optional. |
-| `description` | text |  |
-| `due` | text | Optional. `YYYY-MM-DD`. |
-| `duplicate_of` | text | Optional. |
-| `estimate` | number | Optional. In whatever unit the team uses. |
-| `fields` | JSON | The team's own fields. |
-| `hold` | {epoch, holder, length, until} | Optional. |
-| `home` | text | Optional. The status to go back to when a hold ends. |
 | `id` | text |  |
-| `labels` | list of text |  |
-| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
-| `milestone` | text | Optional. |
-| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
-| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
-| `parent` | text | Optional. |
-| `priority` | number | 0 is urgent, 4 is lowest. |
-| `project` | text | Optional. |
-| `proof` | none\|supported\|accepted |  |
-| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
-| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
-| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
-| `repositories` | list of text | Repositories the work is in. |
-| `rolled_over` | number | Optional. How many cycles it was left over from. |
-| `start` | text | Optional. `YYYY-MM-DD`. |
-| `status` | text | One of the team's statuses, within the category. |
-| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `team` | text |  |
-| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
+| `description` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
+| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `status` | text | One of the team's statuses, within the category. |
+| `priority` | number | 0 is urgent, 4 is lowest. |
+| `assignee` | text | Optional. |
+| `labels` | list of text |  |
+| `estimate` | number | Optional. In whatever unit the team uses. |
+| `start` | text | Optional. `YYYY-MM-DD`. |
+| `due` | text | Optional. `YYYY-MM-DD`. |
+| `project` | text | Optional. |
+| `milestone` | text | Optional. |
+| `cycle` | text | Optional. |
+| `rolled_over` | number | Optional. How many cycles it was left over from. |
+| `repositories` | list of text | Repositories the work is in. |
+| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `fields` | JSON | The team's own fields. |
+| `criteria` | list of {id, text, supported, accepted} |  |
+| `proof` | none\|supported\|accepted |  |
+| `created_by` | text |  |
+| `created_at` | number |  |
+| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
+| `closed_at` | number | Optional. |
+| `parent` | text | Optional. |
+| `duplicate_of` | text | Optional. |
+| `hold` | {holder, epoch, until, length} | Optional. |
+| `claims` | number | How many times it has been claimed. |
+| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
+| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
+| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
+| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
+| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
+| `home` | text | Optional. The status to go back to when a hold ends. |
+| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
 
 ```sh
 plumbline tickets put-off $LATER
@@ -975,19 +975,19 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `abilities` | list of text | Optional. What you can do, such as `rust`. Work that needs anything else is left out. If this is left out, so is no work. |
-| `labels` | list of text | Optional. All of these labels. |
-| `limit` | number | Optional. 20 if left out, 100 at most. |
-| `member` | text | Optional. Show what is ready for this member. You, if left out. |
-| `repository` | text | Optional. Only work in this repository. |
 | `team` | text |  |
+| `repository` | text | Optional. Only work in this repository. |
+| `labels` | list of text | Optional. All of these labels. |
+| `abilities` | list of text | Optional. What you can do, such as `rust`. Work that needs anything else is left out. If this is left out, so is no work. |
+| `member` | text | Optional. Show what is ready for this member. You, if left out. |
+| `limit` | number | Optional. 20 if left out, 100 at most. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
+| `tickets` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, created_at, updated_at, closed_at, fields} |  |
 | `order` | text | How they are ordered, and what is left out. |
-| `tickets` | list of {assignee, category, closed_at, created_at, criteria, cycle, due, estimate, fields, holder, id, labels, milestone, parent, priority, project, put_off, ready, rolled_over, start, status, supported, team, title, type, updated_at, waiting} |  |
 
 ```sh
 plumbline --offline tickets ready
@@ -1009,55 +1009,55 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `epoch` | number | From when you claimed it. |
 | `ticket` | text |  |
+| `epoch` | number | From when you claimed it. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `assignee` | text | Optional. |
-| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
-| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
-| `claims` | number | How many times it has been claimed. |
-| `closed_at` | number | Optional. |
-| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `created_at` | number |  |
-| `created_by` | text |  |
-| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
-| `criteria` | list of {accepted, id, supported, text} |  |
-| `cycle` | text | Optional. |
-| `description` | text |  |
-| `due` | text | Optional. `YYYY-MM-DD`. |
-| `duplicate_of` | text | Optional. |
-| `estimate` | number | Optional. In whatever unit the team uses. |
-| `fields` | JSON | The team's own fields. |
-| `hold` | {epoch, holder, length, until} | Optional. |
-| `home` | text | Optional. The status to go back to when a hold ends. |
 | `id` | text |  |
-| `labels` | list of text |  |
-| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
-| `milestone` | text | Optional. |
-| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
-| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
-| `parent` | text | Optional. |
-| `priority` | number | 0 is urgent, 4 is lowest. |
-| `project` | text | Optional. |
-| `proof` | none\|supported\|accepted |  |
-| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
-| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
-| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
-| `repositories` | list of text | Repositories the work is in. |
-| `rolled_over` | number | Optional. How many cycles it was left over from. |
-| `start` | text | Optional. `YYYY-MM-DD`. |
-| `status` | text | One of the team's statuses, within the category. |
-| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `team` | text |  |
-| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
+| `description` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
+| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `status` | text | One of the team's statuses, within the category. |
+| `priority` | number | 0 is urgent, 4 is lowest. |
+| `assignee` | text | Optional. |
+| `labels` | list of text |  |
+| `estimate` | number | Optional. In whatever unit the team uses. |
+| `start` | text | Optional. `YYYY-MM-DD`. |
+| `due` | text | Optional. `YYYY-MM-DD`. |
+| `project` | text | Optional. |
+| `milestone` | text | Optional. |
+| `cycle` | text | Optional. |
+| `rolled_over` | number | Optional. How many cycles it was left over from. |
+| `repositories` | list of text | Repositories the work is in. |
+| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `fields` | JSON | The team's own fields. |
+| `criteria` | list of {id, text, supported, accepted} |  |
+| `proof` | none\|supported\|accepted |  |
+| `created_by` | text |  |
+| `created_at` | number |  |
+| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
+| `closed_at` | number | Optional. |
+| `parent` | text | Optional. |
+| `duplicate_of` | text | Optional. |
+| `hold` | {holder, epoch, until, length} | Optional. |
+| `claims` | number | How many times it has been claimed. |
+| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
+| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
+| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
+| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
+| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
+| `home` | text | Optional. The status to go back to when a hold ends. |
+| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
 
 ```sh
 plumbline tickets release $OTHER $EPOCH
@@ -1077,56 +1077,56 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
+| `ticket` | text |  |
 | `epoch` | number |  |
 | `minutes` | number | Optional. |
-| `ticket` | text |  |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `assignee` | text | Optional. |
-| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
-| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
-| `claims` | number | How many times it has been claimed. |
-| `closed_at` | number | Optional. |
-| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `created_at` | number |  |
-| `created_by` | text |  |
-| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
-| `criteria` | list of {accepted, id, supported, text} |  |
-| `cycle` | text | Optional. |
-| `description` | text |  |
-| `due` | text | Optional. `YYYY-MM-DD`. |
-| `duplicate_of` | text | Optional. |
-| `estimate` | number | Optional. In whatever unit the team uses. |
-| `fields` | JSON | The team's own fields. |
-| `hold` | {epoch, holder, length, until} | Optional. |
-| `home` | text | Optional. The status to go back to when a hold ends. |
 | `id` | text |  |
-| `labels` | list of text |  |
-| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
-| `milestone` | text | Optional. |
-| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
-| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
-| `parent` | text | Optional. |
-| `priority` | number | 0 is urgent, 4 is lowest. |
-| `project` | text | Optional. |
-| `proof` | none\|supported\|accepted |  |
-| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
-| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
-| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
-| `repositories` | list of text | Repositories the work is in. |
-| `rolled_over` | number | Optional. How many cycles it was left over from. |
-| `start` | text | Optional. `YYYY-MM-DD`. |
-| `status` | text | One of the team's statuses, within the category. |
-| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `team` | text |  |
-| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
+| `description` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
+| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `status` | text | One of the team's statuses, within the category. |
+| `priority` | number | 0 is urgent, 4 is lowest. |
+| `assignee` | text | Optional. |
+| `labels` | list of text |  |
+| `estimate` | number | Optional. In whatever unit the team uses. |
+| `start` | text | Optional. `YYYY-MM-DD`. |
+| `due` | text | Optional. `YYYY-MM-DD`. |
+| `project` | text | Optional. |
+| `milestone` | text | Optional. |
+| `cycle` | text | Optional. |
+| `rolled_over` | number | Optional. How many cycles it was left over from. |
+| `repositories` | list of text | Repositories the work is in. |
+| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `fields` | JSON | The team's own fields. |
+| `criteria` | list of {id, text, supported, accepted} |  |
+| `proof` | none\|supported\|accepted |  |
+| `created_by` | text |  |
+| `created_at` | number |  |
+| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
+| `closed_at` | number | Optional. |
+| `parent` | text | Optional. |
+| `duplicate_of` | text | Optional. |
+| `hold` | {holder, epoch, until, length} | Optional. |
+| `claims` | number | How many times it has been claimed. |
+| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
+| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
+| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
+| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
+| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
+| `home` | text | Optional. The status to go back to when a hold ends. |
+| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
 
 ```sh
 plumbline tickets renew $OTHER $EPOCH --minutes 60
@@ -1152,48 +1152,48 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `assignee` | text | Optional. |
-| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
-| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
-| `claims` | number | How many times it has been claimed. |
-| `closed_at` | number | Optional. |
-| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `created_at` | number |  |
-| `created_by` | text |  |
-| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
-| `criteria` | list of {accepted, id, supported, text} |  |
-| `cycle` | text | Optional. |
-| `description` | text |  |
-| `due` | text | Optional. `YYYY-MM-DD`. |
-| `duplicate_of` | text | Optional. |
-| `estimate` | number | Optional. In whatever unit the team uses. |
-| `fields` | JSON | The team's own fields. |
-| `hold` | {epoch, holder, length, until} | Optional. |
-| `home` | text | Optional. The status to go back to when a hold ends. |
 | `id` | text |  |
-| `labels` | list of text |  |
-| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
-| `milestone` | text | Optional. |
-| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
-| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
-| `parent` | text | Optional. |
-| `priority` | number | 0 is urgent, 4 is lowest. |
-| `project` | text | Optional. |
-| `proof` | none\|supported\|accepted |  |
-| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
-| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
-| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
-| `repositories` | list of text | Repositories the work is in. |
-| `rolled_over` | number | Optional. How many cycles it was left over from. |
-| `start` | text | Optional. `YYYY-MM-DD`. |
-| `status` | text | One of the team's statuses, within the category. |
-| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `team` | text |  |
-| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
+| `description` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
+| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `status` | text | One of the team's statuses, within the category. |
+| `priority` | number | 0 is urgent, 4 is lowest. |
+| `assignee` | text | Optional. |
+| `labels` | list of text |  |
+| `estimate` | number | Optional. In whatever unit the team uses. |
+| `start` | text | Optional. `YYYY-MM-DD`. |
+| `due` | text | Optional. `YYYY-MM-DD`. |
+| `project` | text | Optional. |
+| `milestone` | text | Optional. |
+| `cycle` | text | Optional. |
+| `rolled_over` | number | Optional. How many cycles it was left over from. |
+| `repositories` | list of text | Repositories the work is in. |
+| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `fields` | JSON | The team's own fields. |
+| `criteria` | list of {id, text, supported, accepted} |  |
+| `proof` | none\|supported\|accepted |  |
+| `created_by` | text |  |
+| `created_at` | number |  |
+| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
+| `closed_at` | number | Optional. |
+| `parent` | text | Optional. |
+| `duplicate_of` | text | Optional. |
+| `hold` | {holder, epoch, until, length} | Optional. |
+| `claims` | number | How many times it has been claimed. |
+| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
+| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
+| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
+| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
+| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
+| `home` | text | Optional. The status to go back to when a hold ends. |
+| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
 
 ```sh
 plumbline tickets reopen $OTHER
@@ -1214,57 +1214,57 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
+| `ticket` | text |  |
+| `status` | text |  |
 | `epoch` | number | Optional. Needed when you hold it. |
 | `reason` | text | Optional. Needed to set it to done while something is missing. |
-| `status` | text |  |
-| `ticket` | text |  |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `assignee` | text | Optional. |
-| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
-| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
-| `claims` | number | How many times it has been claimed. |
-| `closed_at` | number | Optional. |
-| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `created_at` | number |  |
-| `created_by` | text |  |
-| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
-| `criteria` | list of {accepted, id, supported, text} |  |
-| `cycle` | text | Optional. |
-| `description` | text |  |
-| `due` | text | Optional. `YYYY-MM-DD`. |
-| `duplicate_of` | text | Optional. |
-| `estimate` | number | Optional. In whatever unit the team uses. |
-| `fields` | JSON | The team's own fields. |
-| `hold` | {epoch, holder, length, until} | Optional. |
-| `home` | text | Optional. The status to go back to when a hold ends. |
 | `id` | text |  |
-| `labels` | list of text |  |
-| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
-| `milestone` | text | Optional. |
-| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
-| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
-| `parent` | text | Optional. |
-| `priority` | number | 0 is urgent, 4 is lowest. |
-| `project` | text | Optional. |
-| `proof` | none\|supported\|accepted |  |
-| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
-| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
-| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
-| `repositories` | list of text | Repositories the work is in. |
-| `rolled_over` | number | Optional. How many cycles it was left over from. |
-| `start` | text | Optional. `YYYY-MM-DD`. |
-| `status` | text | One of the team's statuses, within the category. |
-| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `team` | text |  |
-| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
+| `description` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
+| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `status` | text | One of the team's statuses, within the category. |
+| `priority` | number | 0 is urgent, 4 is lowest. |
+| `assignee` | text | Optional. |
+| `labels` | list of text |  |
+| `estimate` | number | Optional. In whatever unit the team uses. |
+| `start` | text | Optional. `YYYY-MM-DD`. |
+| `due` | text | Optional. `YYYY-MM-DD`. |
+| `project` | text | Optional. |
+| `milestone` | text | Optional. |
+| `cycle` | text | Optional. |
+| `rolled_over` | number | Optional. How many cycles it was left over from. |
+| `repositories` | list of text | Repositories the work is in. |
+| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `fields` | JSON | The team's own fields. |
+| `criteria` | list of {id, text, supported, accepted} |  |
+| `proof` | none\|supported\|accepted |  |
+| `created_by` | text |  |
+| `created_at` | number |  |
+| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
+| `closed_at` | number | Optional. |
+| `parent` | text | Optional. |
+| `duplicate_of` | text | Optional. |
+| `hold` | {holder, epoch, until, length} | Optional. |
+| `claims` | number | How many times it has been claimed. |
+| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
+| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
+| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
+| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
+| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
+| `home` | text | Optional. The status to go back to when a hold ends. |
+| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
 
 ```sh
 plumbline tickets set-status $LATER not_started
@@ -1305,55 +1305,55 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `summary` | text |  |
 | `ticket` | text |  |
+| `summary` | text |  |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `assignee` | text | Optional. |
-| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
-| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
-| `claims` | number | How many times it has been claimed. |
-| `closed_at` | number | Optional. |
-| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `created_at` | number |  |
-| `created_by` | text |  |
-| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
-| `criteria` | list of {accepted, id, supported, text} |  |
-| `cycle` | text | Optional. |
-| `description` | text |  |
-| `due` | text | Optional. `YYYY-MM-DD`. |
-| `duplicate_of` | text | Optional. |
-| `estimate` | number | Optional. In whatever unit the team uses. |
-| `fields` | JSON | The team's own fields. |
-| `hold` | {epoch, holder, length, until} | Optional. |
-| `home` | text | Optional. The status to go back to when a hold ends. |
 | `id` | text |  |
-| `labels` | list of text |  |
-| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
-| `milestone` | text | Optional. |
-| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
-| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
-| `parent` | text | Optional. |
-| `priority` | number | 0 is urgent, 4 is lowest. |
-| `project` | text | Optional. |
-| `proof` | none\|supported\|accepted |  |
-| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
-| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
-| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
-| `repositories` | list of text | Repositories the work is in. |
-| `rolled_over` | number | Optional. How many cycles it was left over from. |
-| `start` | text | Optional. `YYYY-MM-DD`. |
-| `status` | text | One of the team's statuses, within the category. |
-| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `team` | text |  |
-| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
+| `description` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
+| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `status` | text | One of the team's statuses, within the category. |
+| `priority` | number | 0 is urgent, 4 is lowest. |
+| `assignee` | text | Optional. |
+| `labels` | list of text |  |
+| `estimate` | number | Optional. In whatever unit the team uses. |
+| `start` | text | Optional. `YYYY-MM-DD`. |
+| `due` | text | Optional. `YYYY-MM-DD`. |
+| `project` | text | Optional. |
+| `milestone` | text | Optional. |
+| `cycle` | text | Optional. |
+| `rolled_over` | number | Optional. How many cycles it was left over from. |
+| `repositories` | list of text | Repositories the work is in. |
+| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `fields` | JSON | The team's own fields. |
+| `criteria` | list of {id, text, supported, accepted} |  |
+| `proof` | none\|supported\|accepted |  |
+| `created_by` | text |  |
+| `created_at` | number |  |
+| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
+| `closed_at` | number | Optional. |
+| `parent` | text | Optional. |
+| `duplicate_of` | text | Optional. |
+| `hold` | {holder, epoch, until, length} | Optional. |
+| `claims` | number | How many times it has been claimed. |
+| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
+| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
+| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
+| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
+| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
+| `home` | text | Optional. The status to go back to when a hold ends. |
+| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
 
 ```sh
 plumbline tickets summarize $FIRST "Failed payments are tried once more with the same key."
@@ -1373,17 +1373,17 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `edits` | list of {create}\|{update}\|{link}\|{unlink} | In the order they were made. 500 at most. |
-| `own` | list of number | Optional. Log positions of your own earlier syncs since then, so that they do not count as changes by someone else. |
 | `position` | number | The log position the copy was up to when the edits were made. |
+| `own` | list of number | Optional. Log positions of your own earlier syncs since then, so that they do not count as changes by someone else. |
+| `edits` | list of {create}\|{update}\|{link}\|{unlink} | In the order they were made. 500 at most. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `conflicts` | list of {at, by, field, id, origin, team, theirs, ticket, why} |  |
-| `refused` | list of list | Edits that were refused for another reason, such as a ticket that is gone. The number of the edit, from 1, and why. |
 | `taken` | number | How many edits were taken in full. |
+| `conflicts` | list of {id, ticket, team, field, theirs, by, at, why, origin} |  |
+| `refused` | list of list | Edits that were refused for another reason, such as a ticket that is gone. The number of the edit, from 1, and why. |
 
 ```sh
 plumbline tickets sync $POSITION "[{\"update\": {\"change\": {\"ticket\": \"$SECOND\", \"title\": \"Show retries on receipts\"}}}]"
@@ -1403,57 +1403,57 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `minutes` | number | Optional. |
-| `reason` | text |  |
 | `ticket` | text |  |
+| `reason` | text |  |
 | `to` | text | Optional. Who gets it. You, if left out. |
+| `minutes` | number | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `assignee` | text | Optional. |
-| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
-| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
-| `claims` | number | How many times it has been claimed. |
-| `closed_at` | number | Optional. |
-| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `created_at` | number |  |
-| `created_by` | text |  |
-| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
-| `criteria` | list of {accepted, id, supported, text} |  |
-| `cycle` | text | Optional. |
-| `description` | text |  |
-| `due` | text | Optional. `YYYY-MM-DD`. |
-| `duplicate_of` | text | Optional. |
-| `estimate` | number | Optional. In whatever unit the team uses. |
-| `fields` | JSON | The team's own fields. |
-| `hold` | {epoch, holder, length, until} | Optional. |
-| `home` | text | Optional. The status to go back to when a hold ends. |
 | `id` | text |  |
-| `labels` | list of text |  |
-| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
-| `milestone` | text | Optional. |
-| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
-| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
-| `parent` | text | Optional. |
-| `priority` | number | 0 is urgent, 4 is lowest. |
-| `project` | text | Optional. |
-| `proof` | none\|supported\|accepted |  |
-| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
-| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
-| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
-| `repositories` | list of text | Repositories the work is in. |
-| `rolled_over` | number | Optional. How many cycles it was left over from. |
-| `start` | text | Optional. `YYYY-MM-DD`. |
-| `status` | text | One of the team's statuses, within the category. |
-| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `team` | text |  |
-| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
+| `description` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
+| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `status` | text | One of the team's statuses, within the category. |
+| `priority` | number | 0 is urgent, 4 is lowest. |
+| `assignee` | text | Optional. |
+| `labels` | list of text |  |
+| `estimate` | number | Optional. In whatever unit the team uses. |
+| `start` | text | Optional. `YYYY-MM-DD`. |
+| `due` | text | Optional. `YYYY-MM-DD`. |
+| `project` | text | Optional. |
+| `milestone` | text | Optional. |
+| `cycle` | text | Optional. |
+| `rolled_over` | number | Optional. How many cycles it was left over from. |
+| `repositories` | list of text | Repositories the work is in. |
+| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `fields` | JSON | The team's own fields. |
+| `criteria` | list of {id, text, supported, accepted} |  |
+| `proof` | none\|supported\|accepted |  |
+| `created_by` | text |  |
+| `created_at` | number |  |
+| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
+| `closed_at` | number | Optional. |
+| `parent` | text | Optional. |
+| `duplicate_of` | text | Optional. |
+| `hold` | {holder, epoch, until, length} | Optional. |
+| `claims` | number | How many times it has been claimed. |
+| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
+| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
+| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
+| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
+| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
+| `home` | text | Optional. The status to go back to when a hold ends. |
+| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
 
 ```sh
 EPOCH=$(plumbline tickets take-over $OTHER "It is needed today" --only hold.epoch)
@@ -1473,10 +1473,10 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `epoch` | number | Optional. Needed to close a ticket you hold as a duplicate. |
+| `ticket` | text |  |
 | `kind` | blocked_by\|child_of\|duplicate_of\|found_while\|related_to\|replaces\|pull_request\|run\|decision |  |
 | `other` | text |  |
-| `ticket` | text |  |
+| `epoch` | number | Optional. Needed to close a ticket you hold as a duplicate. |
 
 ```sh
 plumbline tickets unlink $LATER child_of $FIRST
@@ -1496,72 +1496,72 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `assignee` | text | Optional. A member's identifier. Someone who only assigns a ticket does not hold it. |
-| `clear` | list of text | Optional. Fields to empty: `assignee`, `estimate`, `start`, `due`, `project`, `milestone`, or `cycle`. |
-| `criteria` | list of text | Optional. All of its acceptance criteria, one sentence each. Those whose words do not change keep their evidence. |
-| `cycle` | text | Optional. |
-| `description` | text | Optional. |
-| `due` | text | Optional. `YYYY-MM-DD`. |
-| `estimate` | number | Optional. |
-| `fields` | JSON | Optional. The team's own fields. `null` clears one. |
-| `labels` | list of text | Optional. All of its labels. |
-| `milestone` | text | Optional. |
-| `needs` | list of text | Optional. What someone needs to be able to do to take it, such as `rust` or `design`. |
-| `priority` | number | Optional. 0 is urgent, 4 is lowest. |
-| `project` | text | Optional. |
-| `proof` | none\|supported\|accepted | Optional. What the ticket asks of its criteria before it is done. |
-| `repositories` | list of text | Optional. Repositories the work is in. |
-| `start` | text | Optional. `YYYY-MM-DD`. |
 | `ticket` | text |  |
 | `title` | text | Optional. |
+| `description` | text | Optional. |
 | `type` | text | Optional. `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
+| `priority` | number | Optional. 0 is urgent, 4 is lowest. |
+| `assignee` | text | Optional. A member's identifier. Someone who only assigns a ticket does not hold it. |
+| `labels` | list of text | Optional. All of its labels. |
+| `estimate` | number | Optional. |
+| `start` | text | Optional. `YYYY-MM-DD`. |
+| `due` | text | Optional. `YYYY-MM-DD`. |
+| `project` | text | Optional. |
+| `milestone` | text | Optional. |
+| `cycle` | text | Optional. |
+| `repositories` | list of text | Optional. Repositories the work is in. |
+| `needs` | list of text | Optional. What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `fields` | JSON | Optional. The team's own fields. `null` clears one. |
+| `criteria` | list of text | Optional. All of its acceptance criteria, one sentence each. Those whose words do not change keep their evidence. |
+| `proof` | none\|supported\|accepted | Optional. What the ticket asks of its criteria before it is done. |
+| `clear` | list of text | Optional. Fields to empty: `assignee`, `estimate`, `start`, `due`, `project`, `milestone`, or `cycle`. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `assignee` | text | Optional. |
-| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
-| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
-| `claims` | number | How many times it has been claimed. |
-| `closed_at` | number | Optional. |
-| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
-| `created_at` | number |  |
-| `created_by` | text |  |
-| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
-| `criteria` | list of {accepted, id, supported, text} |  |
-| `cycle` | text | Optional. |
-| `description` | text |  |
-| `due` | text | Optional. `YYYY-MM-DD`. |
-| `duplicate_of` | text | Optional. |
-| `estimate` | number | Optional. In whatever unit the team uses. |
-| `fields` | JSON | The team's own fields. |
-| `hold` | {epoch, holder, length, until} | Optional. |
-| `home` | text | Optional. The status to go back to when a hold ends. |
 | `id` | text |  |
-| `labels` | list of text |  |
-| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
-| `milestone` | text | Optional. |
-| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
-| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
-| `parent` | text | Optional. |
-| `priority` | number | 0 is urgent, 4 is lowest. |
-| `project` | text | Optional. |
-| `proof` | none\|supported\|accepted |  |
-| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
-| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
-| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
-| `repositories` | list of text | Repositories the work is in. |
-| `rolled_over` | number | Optional. How many cycles it was left over from. |
-| `start` | text | Optional. `YYYY-MM-DD`. |
-| `status` | text | One of the team's statuses, within the category. |
-| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
 | `team` | text |  |
-| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
 | `title` | text |  |
+| `description` | text |  |
 | `type` | text | `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. |
+| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `status` | text | One of the team's statuses, within the category. |
+| `priority` | number | 0 is urgent, 4 is lowest. |
+| `assignee` | text | Optional. |
+| `labels` | list of text |  |
+| `estimate` | number | Optional. In whatever unit the team uses. |
+| `start` | text | Optional. `YYYY-MM-DD`. |
+| `due` | text | Optional. `YYYY-MM-DD`. |
+| `project` | text | Optional. |
+| `milestone` | text | Optional. |
+| `cycle` | text | Optional. |
+| `rolled_over` | number | Optional. How many cycles it was left over from. |
+| `repositories` | list of text | Repositories the work is in. |
+| `needs` | list of text | What someone needs to be able to do to take it, such as `rust` or `design`. |
+| `fields` | JSON | The team's own fields. |
+| `criteria` | list of {id, text, supported, accepted} |  |
+| `proof` | none\|supported\|accepted |  |
+| `created_by` | text |  |
+| `created_at` | number |  |
+| `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
+| `closed_at` | number | Optional. |
+| `parent` | text | Optional. |
+| `duplicate_of` | text | Optional. |
+| `hold` | {holder, epoch, until, length} | Optional. |
+| `claims` | number | How many times it has been claimed. |
+| `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
+| `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
+| `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
+| `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
+| `temporary_until` | number | Optional. Removed at this time, leaving a line on its parent. |
+| `summary` | text | Optional. A short account of an old closed ticket. The ticket itself is kept. |
+| `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
+| `home` | text | Optional. The status to go back to when a hold ends. |
+| `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
 
 ```sh
 plumbline tickets update $SECOND --title "Say on the receipt that it was retried"
@@ -1590,11 +1590,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `hidden` | number | How many of either are in places you cannot see. |
 | `ready` | yes or no | It can be started now. |
 | `reasons` | list of text | Each reason, in words. |
-| `roots` | list of {id, kind, through, title} | The work at the bottom of it all, which waits on nothing itself. Start here. |
-| `waits_on` | list of {id, kind, through, title} | What it waits on directly. |
+| `waits_on` | list of {kind, id, title, through} | What it waits on directly. |
+| `roots` | list of {kind, id, title, through} | The work at the bottom of it all, which waits on nothing itself. Start here. |
+| `hidden` | number | How many of either are in places you cannot see. |
 
 ```sh
 plumbline tickets why $SECOND

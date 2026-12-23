@@ -103,7 +103,7 @@ fn people_can_read_the_answers() {
     assert_eq!(
         list,
         format!(
-            "ID     TITLE                  STATUS       PRIORITY  CATEGORY     CREATED AT            CRITERIA\n{id}  Retry failed payments  not_started  1         not_started  2027-01-15 08:00 UTC  0\n"
+            "ID     TITLE                  STATUS       PRIORITY  TEAM  TYPE  CATEGORY\n{id}  Retry failed payments  not_started  1         core  task  not_started\n"
         )
     );
     assert_eq!(s.run(&["tickets", "list", "--team", "core", "--closed"]).out, "Nothing here.\n");

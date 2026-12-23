@@ -45,8 +45,8 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
+| `file` | {id, place, name, media, size, hash, by, at} |  |
 | `base64` | text | Optional. The contents, in base64, up to 2 MB. Get a larger file from `GET /files/{organization}/{file}`. |
-| `file` | {at, by, hash, id, media, name, place, size} |  |
 
 ```sh
 plumbline files get $FILE
@@ -66,21 +66,21 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `base64` | text | The contents, in base64. At most 2 MB; send a larger file to `POST /files/{organization}?name=…`. |
 | `name` | text | Such as `before.png`. |
+| `base64` | text | The contents, in base64. At most 2 MB; send a larger file to `POST /files/{organization}?name=…`. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `at` | number |  |
-| `by` | text |  |
-| `hash` | text | SHA-256 of the contents. |
 | `id` | text |  |
-| `media` | text | Such as `image/png`. Worked out from the contents, never taken from whoever uploaded it. |
-| `name` | text |  |
 | `place` | text | Whoever can read this place can read the file. Its uploader's own until it is used. |
+| `name` | text |  |
+| `media` | text | Such as `image/png`. Worked out from the contents, never taken from whoever uploaded it. |
 | `size` | number |  |
+| `hash` | text | SHA-256 of the contents. |
+| `by` | text |  |
+| `at` | number |  |
 
 ```sh
 FILE=$(plumbline files put note.txt aGVsbG8K --only id)

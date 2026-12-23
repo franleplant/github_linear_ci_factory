@@ -9,8 +9,8 @@ A member or team was given a new access level to a place, higher or lower.
 
 | Field | Value | |
 |---|---|---|
-| `level` | none\|read\|write\|manage |  |
 | `to` | {member}\|{team} |  |
+| `level` | none\|read\|write\|manage |  |
 
 
 ## account.created
@@ -78,6 +78,16 @@ A passkey, password or email address was removed from an account.
 | `what` | text |  |
 
 
+## agent.saved
+
+An agent was described, or its description was changed.
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `version` | number |  |
+
+
 ## agent.sponsor_changed
 
 Someone else became accountable for an agent.
@@ -88,15 +98,38 @@ Someone else became accountable for an agent.
 | `sponsor` | {member}\|{team} |  |
 
 
+## agent.steered
+
+Someone told a working agent something, or changed what it may spend.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `at` | number |  |
+| `item` | number |  |
+
+
+## agent.worked
+
+An agent went a step further in a run.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `at` | number |  |
+| `item` | number |  |
+| `entry` | number |  |
+
+
 ## branch.deleted
 
 A branch was deleted.
 
 | Field | Value | |
 |---|---|---|
+| `repo` | text |  |
 | `branch` | text |  |
 | `from` | text |  |
-| `repo` | text |  |
 
 
 ## branch.moved
@@ -105,11 +138,11 @@ Commits were pushed or merged to a branch, or a branch was created.
 
 | Field | Value | |
 |---|---|---|
+| `repo` | text |  |
 | `branch` | text |  |
 | `from` | text | Optional. Absent when the branch is new. |
-| `repo` | text |  |
-| `rewritten` | yes or no | Commits that were on the branch no longer are. |
 | `to` | text |  |
+| `rewritten` | yes or no | Commits that were on the branch no longer are. |
 
 
 ## branch_rule.changed
@@ -118,10 +151,10 @@ A rule for branches was added, changed or removed.
 
 | Field | Value | |
 |---|---|---|
-| `checks_removed` | list of text | Checks that were required before and are not any more. |
 | `repo` | text |  |
 | `rule` | text |  |
 | `version` | number |  |
+| `checks_removed` | list of text | Checks that were required before and are not any more. |
 
 
 ## branch_rule.would_refuse
@@ -130,10 +163,10 @@ A rule that only reports would have refused a change to a branch.
 
 | Field | Value | |
 |---|---|---|
-| `branch` | text |  |
-| `missing` | list of queue\|evidence\|{checks}\|{approvals}\|permission_to_push\|{no_merge_commit}\|history\|permission_to_delete\|{accepted_rules} |  |
 | `repo` | text |  |
+| `branch` | text |  |
 | `rule` | text |  |
+| `missing` | list of queue\|evidence\|{checks}\|{approvals}\|permission_to_push\|{no_merge_commit}\|history\|permission_to_delete\|{accepted_rules} |  |
 
 
 ## budget.set
@@ -151,10 +184,10 @@ A check gave a result about an exact version.
 
 | Field | Value | |
 |---|---|---|
+| `repo` | text |  |
 | `commit` | text |  |
 | `name` | text |  |
 | `passed` | yes or no |  |
-| `repo` | text |  |
 | `run` | text | Optional. |
 
 
@@ -164,10 +197,10 @@ A check passed or failed on an exact version of the code.
 
 | Field | Value | |
 |---|---|---|
-| `check` | text |  |
-| `passed` | yes or no |  |
 | `repo` | text |  |
+| `check` | text |  |
 | `tree` | text |  |
+| `passed` | yes or no |  |
 
 
 ## cycle.ended
@@ -315,8 +348,8 @@ A member was given another role in the organization.
 
 | Field | Value | |
 |---|---|---|
-| `from` | owner\|admin\|member\|guest\|outsider |  |
 | `member` | text |  |
+| `from` | owner\|admin\|member\|guest\|outsider |  |
 | `to` | owner\|admin\|member\|guest\|outsider |  |
 
 
@@ -427,8 +460,8 @@ A project was edited.
 
 | Field | Value | |
 |---|---|---|
-| `fields` | list of text |  |
 | `project` | text |  |
+| `fields` | list of text |  |
 
 
 ## project.created
@@ -456,8 +489,8 @@ Someone said how a project is going.
 
 | Field | Value | |
 |---|---|---|
-| `health` | on_track\|at_risk\|off_track |  |
 | `project` | text |  |
+| `health` | on_track\|at_risk\|off_track |  |
 
 
 ## proposal.asked
@@ -499,6 +532,24 @@ Tickets were proposed for a goal, or the proposal was edited.
 | `proposal` | text |  |
 
 
+## provider.connected
+
+A model provider was connected, or its settings were changed.
+
+| Field | Value | |
+|---|---|---|
+| `provider` | text |  |
+
+
+## provider.disconnected
+
+A model provider was disconnected.
+
+| Field | Value | |
+|---|---|---|
+| `provider` | text |  |
+
+
 ## repository.changed
 
 A repository was renamed, or its settings changed.
@@ -524,8 +575,8 @@ A run was queued, started, or is waiting, paused or stopping.
 | Field | Value | |
 |---|---|---|
 | `run` | text |  |
-| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
 | `workflow` | text |  |
+| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
 
 
 ## run.finished
@@ -535,8 +586,8 @@ A run succeeded, failed, or was cancelled.
 | Field | Value | |
 |---|---|---|
 | `run` | text |  |
-| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
 | `workflow` | text |  |
+| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
 
 
 ## secret.removed
@@ -563,9 +614,21 @@ A step of a run was given a secret.
 
 | Field | Value | |
 |---|---|---|
-| `run` | text |  |
 | `secret` | text |  |
+| `run` | text |  |
 | `step` | text |  |
+
+
+## step.agent
+
+A run handed a step to an agent, or handed it back after a pause.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `at` | number |  |
+| `item` | number |  |
+| `attempt` | number |  |
 
 
 ## step.asks
@@ -574,10 +637,10 @@ A run asked for a decision and waits for it.
 
 | Field | Value | |
 |---|---|---|
-| `at` | number |  |
-| `attempt` | number |  |
-| `item` | number |  |
 | `run` | text |  |
+| `at` | number |  |
+| `item` | number |  |
+| `attempt` | number |  |
 
 
 ## step.changed
@@ -586,10 +649,10 @@ A step of a run started, ended, or is waiting.
 
 | Field | Value | |
 |---|---|---|
-| `item` | number |  |
 | `run` | text |  |
-| `state` | pending\|running\|waiting\|succeeded\|failed\|skipped\|cancelled\|unknown |  |
 | `step` | text |  |
+| `item` | number |  |
+| `state` | pending\|running\|waiting\|succeeded\|failed\|skipped\|cancelled\|unknown |  |
 
 
 ## tag.deleted
@@ -598,9 +661,9 @@ A tag was deleted.
 
 | Field | Value | |
 |---|---|---|
-| `from` | text |  |
 | `repo` | text |  |
 | `tag` | text |  |
+| `from` | text |  |
 
 
 ## tag.moved
@@ -609,9 +672,9 @@ A tag was created or moved.
 
 | Field | Value | |
 |---|---|---|
-| `from` | text | Optional. |
 | `repo` | text |  |
 | `tag` | text |  |
+| `from` | text | Optional. |
 | `to` | text |  |
 
 
@@ -640,8 +703,8 @@ A member was added to a team.
 
 | Field | Value | |
 |---|---|---|
-| `member` | text |  |
 | `team` | text |  |
+| `member` | text |  |
 
 
 ## team.left
@@ -650,8 +713,8 @@ A member left a team or was taken out of it.
 
 | Field | Value | |
 |---|---|---|
-| `member` | text |  |
 | `team` | text |  |
+| `member` | text |  |
 
 
 ## team.workflow_changed
@@ -697,8 +760,8 @@ Someone decided that a test's failures do not count for a while.
 
 | Field | Value | |
 |---|---|---|
-| `step` | text |  |
 | `workflow` | text |  |
+| `step` | text |  |
 
 
 ## test.taken_back
@@ -707,8 +770,8 @@ A test's failures count again.
 
 | Field | Value | |
 |---|---|---|
-| `step` | text |  |
 | `workflow` | text |  |
+| `step` | text |  |
 
 
 ## test.unreliable
@@ -717,9 +780,9 @@ A test passed and failed on the same contents for the first time.
 
 | Field | Value | |
 |---|---|---|
-| `run` | text |  |
-| `step` | text |  |
 | `workflow` | text |  |
+| `step` | text |  |
+| `run` | text |  |
 
 
 ## ticket.accepted
@@ -737,8 +800,8 @@ A ticket was assigned to someone, or to no one.
 
 | Field | Value | |
 |---|---|---|
-| `member` | text | Optional. |
 | `ticket` | text |  |
+| `member` | text | Optional. |
 
 
 ## ticket.blocker_cancelled
@@ -747,8 +810,8 @@ Something a ticket waited on was cancelled and will not be done.
 
 | Field | Value | |
 |---|---|---|
-| `other` | text |  |
 | `ticket` | text |  |
+| `other` | text |  |
 
 
 ## ticket.changed
@@ -757,8 +820,8 @@ Someone edited a ticket.
 
 | Field | Value | |
 |---|---|---|
-| `fields` | list of text |  |
 | `ticket` | text |  |
+| `fields` | list of text |  |
 
 
 ## ticket.claimed
@@ -767,9 +830,9 @@ Someone claimed a ticket and holds it.
 
 | Field | Value | |
 |---|---|---|
-| `epoch` | number |  |
-| `holder` | text |  |
 | `ticket` | text |  |
+| `holder` | text |  |
+| `epoch` | number |  |
 
 
 ## ticket.closed
@@ -778,8 +841,8 @@ A ticket was finished, cancelled, or closed as a duplicate.
 
 | Field | Value | |
 |---|---|---|
-| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
 | `ticket` | text |  |
+| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
 
 
 ## ticket.conflict
@@ -788,9 +851,9 @@ An edit made offline could not be combined with what others did.
 
 | Field | Value | |
 |---|---|---|
+| `ticket` | text |  |
 | `conflict` | text |  |
 | `field` | text |  |
-| `ticket` | text |  |
 
 
 ## ticket.conflict_settled
@@ -799,10 +862,10 @@ Someone decided what to do with an edit made offline.
 
 | Field | Value | |
 |---|---|---|
+| `ticket` | text |  |
 | `conflict` | text |  |
 | `field` | text |  |
 | `taken` | yes or no |  |
-| `ticket` | text |  |
 
 
 ## ticket.created
@@ -820,8 +883,8 @@ A hold on a ticket ran out, so others can take it.
 
 | Field | Value | |
 |---|---|---|
-| `holder` | text |  |
 | `ticket` | text |  |
+| `holder` | text |  |
 
 
 ## ticket.linked
@@ -830,9 +893,9 @@ A ticket was linked to another, or to something it waits on.
 
 | Field | Value | |
 |---|---|---|
-| `kind` | text |  |
-| `other` | text |  |
 | `ticket` | text |  |
+| `other` | text |  |
+| `kind` | text |  |
 
 
 ## ticket.moved
@@ -841,11 +904,11 @@ A ticket changed status.
 
 | Field | Value | |
 |---|---|---|
-| `cause` | planned\|claimed\|hold_ended\|taken_over\|review_started\|review_ended\|completed\|finished\|cancelled\|marked_duplicate\|reopened\|by_hand |  |
-| `from` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
-| `status` | text |  |
 | `ticket` | text |  |
+| `from` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
 | `to` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `status` | text |  |
+| `cause` | planned\|claimed\|hold_ended\|taken_over\|review_started\|review_ended\|completed\|finished\|cancelled\|marked_duplicate\|reopened\|by_hand |  |
 
 
 ## ticket.moved_team
@@ -854,8 +917,8 @@ A ticket moved from one team to another.
 
 | Field | Value | |
 |---|---|---|
-| `from` | text |  |
 | `ticket` | text |  |
+| `from` | text |  |
 | `to` | text |  |
 
 
@@ -865,8 +928,8 @@ A ticket that someone holds waits on something again.
 
 | Field | Value | |
 |---|---|---|
-| `holder` | text |  |
 | `ticket` | text |  |
+| `holder` | text |  |
 
 
 ## ticket.noted
@@ -893,8 +956,8 @@ The holder gave a ticket back.
 
 | Field | Value | |
 |---|---|---|
-| `holder` | text |  |
 | `ticket` | text |  |
+| `holder` | text |  |
 
 
 ## ticket.reopened
@@ -912,8 +975,8 @@ A temporary ticket was removed, leaving a line on its parent.
 
 | Field | Value | |
 |---|---|---|
-| `step` | text |  |
 | `ticket` | text |  |
+| `step` | text |  |
 
 
 ## ticket.summarized
@@ -931,10 +994,10 @@ The evidence for an acceptance criterion changed.
 
 | Field | Value | |
 |---|---|---|
-| `accepted` | yes or no |  |
+| `ticket` | text |  |
 | `criterion` | text |  |
 | `supported` | yes or no |  |
-| `ticket` | text |  |
+| `accepted` | yes or no |  |
 
 
 ## ticket.taken_over
@@ -943,10 +1006,10 @@ Someone with manage access took a ticket over from its holder.
 
 | Field | Value | |
 |---|---|---|
-| `epoch` | number |  |
+| `ticket` | text |  |
 | `from` | text |  |
 | `holder` | text |  |
-| `ticket` | text |  |
+| `epoch` | number |  |
 
 
 ## ticket.unlinked
@@ -955,9 +1018,9 @@ A link of a ticket was removed.
 
 | Field | Value | |
 |---|---|---|
-| `kind` | text |  |
-| `other` | text |  |
 | `ticket` | text |  |
+| `other` | text |  |
+| `kind` | text |  |
 
 
 ## token.added
@@ -984,8 +1047,8 @@ Someone pinned or unpinned a view.
 
 | Field | Value | |
 |---|---|---|
-| `pinned` | yes or no |  |
 | `view` | text |  |
+| `pinned` | yes or no |  |
 
 
 ## view.removed
@@ -1012,8 +1075,8 @@ Something that takes a while finished, failed or was cancelled.
 
 | Field | Value | |
 |---|---|---|
-| `state` | going\|finished\|cancelled\|failed |  |
 | `work` | text |  |
+| `state` | going\|finished\|cancelled\|failed |  |
 
 
 ## work.started
@@ -1031,8 +1094,8 @@ Someone accepted that a workflow can do more than before.
 
 | Field | Value | |
 |---|---|---|
-| `version` | number |  |
 | `workflow` | text |  |
+| `version` | number |  |
 
 
 ## workflow.paused
@@ -1059,8 +1122,8 @@ A workflow was created, or a new version of it was saved.
 
 | Field | Value | |
 |---|---|---|
-| `version` | number |  |
 | `workflow` | text |  |
+| `version` | number |  |
 
 
 ## workflow.taken_over
@@ -1069,8 +1132,8 @@ Someone else became accountable for a workflow.
 
 | Field | Value | |
 |---|---|---|
-| `owner` | text |  |
 | `workflow` | text |  |
+| `owner` | text |  |
 
 
 ## workflow.turned_on
@@ -1079,8 +1142,8 @@ A workflow was turned on, or resumed after a pause.
 
 | Field | Value | |
 |---|---|---|
-| `version` | number |  |
 | `workflow` | text |  |
+| `version` | number |  |
 
 
 ## workflow.waiting
@@ -1089,5 +1152,5 @@ A workflow in a repository was changed to do more than before. Someone who manag
 
 | Field | Value | |
 |---|---|---|
-| `version` | number |  |
 | `workflow` | text |  |
+| `version` | number |  |

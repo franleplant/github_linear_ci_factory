@@ -31,8 +31,8 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `handle` | text | Short lower-case name used in addresses, such as `acme`. Cannot be changed. |
 | `name` | text |  |
+| `handle` | text | Short lower-case name used in addresses, such as `acme`. Cannot be changed. |
 
 ```sh
 plumbline account create-organization "Harbour Lights" harbour
@@ -106,9 +106,9 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `invitation` | text | Optional. The invitation you were sent by email. It is for one of your own addresses. |
 | `org` | text |  |
 | `secret` | text | Optional. The secret in the link you were given. |
+| `invitation` | text | Optional. The invitation you were sent by email. It is for one of your own addresses. |
 
 ```sh
 plumbline account join green --secret 5f1c0b7e9a
@@ -130,15 +130,15 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `deletion` | started\|{needs_owner} | Optional. |
-| `emails` | list of text |  |
 | `id` | text |  |
-| `made_by` | text | Optional. The organization whose single sign-on made this account. |
 | `name` | text |  |
-| `passkeys` | list of {created, id, last_used, name} |  |
+| `emails` | list of text |  |
+| `passkeys` | list of {id, name, created, last_used} |  |
 | `password` | yes or no |  |
-| `recovering` | number | Optional. Someone who has only the email address gets the account at this time, unless you stop it. |
 | `recovery_code` | yes or no |  |
+| `recovering` | number | Optional. Someone who has only the email address gets the account at this time, unless you stop it. |
+| `made_by` | text | Optional. The organization whose single sign-on made this account. |
+| `deletion` | started\|{needs_owner} | Optional. |
 
 ```sh
 plumbline account me
@@ -160,7 +160,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `organizations` | list of {member, name, org} |  |
+| `organizations` | list of {org, name, member} |  |
 | `waiting` | list of {org, refused} | Those you are creating or joining. |
 
 ```sh

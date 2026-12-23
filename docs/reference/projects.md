@@ -17,38 +17,38 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `after` | list of text | Optional. All the projects that have to be done before this one can be. |
-| `goal` | text | Optional. |
-| `initiative` | text | Optional. |
-| `lead` | text | Optional. The person who leads it. |
-| `milestones` | list of {date, id, name} | Optional. All of its milestones. Those with a known identifier keep their tickets. |
 | `name` | text |  |
-| `start` | text | Optional. `YYYY-MM-DD`. |
-| `state` | active\|paused\|done\|cancelled\|planned | Optional. |
-| `target` | text | Optional. `YYYY-MM-DD`. |
 | `teams` | list of text | The team that leads it first, then others that work on it. |
+| `goal` | text | Optional. |
+| `lead` | text | Optional. The person who leads it. |
+| `state` | active\|paused\|done\|cancelled\|planned | Optional. |
+| `start` | text | Optional. `YYYY-MM-DD`. |
+| `target` | text | Optional. `YYYY-MM-DD`. |
+| `milestones` | list of {id, name, date} | Optional. All of its milestones. Those with a known identifier keep their tickets. |
+| `initiative` | text | Optional. |
+| `after` | list of text | Optional. All the projects that have to be done before this one can be. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `after` | list of text | Projects that have to be done before this one can be. |
-| `changed_at` | number |  |
-| `created_at` | number |  |
-| `created_by` | text |  |
-| `ended_at` | number | Optional. |
-| `goal` | text | What should be true when it is done. |
-| `health` | on_track\|at_risk\|off_track | Optional. From the latest update. |
 | `id` | text |  |
-| `initiative` | text | Optional. The larger goal it serves. |
-| `lead` | text | Optional. |
-| `milestones` | list of {date, id, name} |  |
 | `name` | text |  |
-| `origin` | {hash, untrusted} |  |
-| `start` | text | Optional. |
-| `state` | active\|paused\|done\|cancelled\|planned |  |
-| `target` | text | Optional. |
+| `goal` | text | What should be true when it is done. |
 | `teams` | list of text | The teams that work on it, the one that leads it first. |
+| `lead` | text | Optional. |
+| `state` | active\|paused\|done\|cancelled\|planned |  |
+| `start` | text | Optional. |
+| `target` | text | Optional. |
+| `milestones` | list of {id, name, date} |  |
+| `initiative` | text | Optional. The larger goal it serves. |
+| `after` | list of text | Projects that have to be done before this one can be. |
+| `health` | on_track\|at_risk\|off_track | Optional. From the latest update. |
+| `created_by` | text |  |
+| `created_at` | number |  |
+| `changed_at` | number |  |
+| `ended_at` | number | Optional. |
+| `origin` | {hash, untrusted} |  |
 
 
 ## Edit project
@@ -65,40 +65,40 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
+| `project` | text |  |
+| `name` | text | Optional. |
+| `teams` | list of text | Optional. All of its teams, the one that leads it first. |
+| `goal` | text | Optional. |
+| `lead` | text | Optional. The person who leads it. |
+| `state` | active\|paused\|done\|cancelled\|planned | Optional. |
+| `start` | text | Optional. `YYYY-MM-DD`. |
+| `target` | text | Optional. `YYYY-MM-DD`. |
+| `milestones` | list of {id, name, date} | Optional. All of its milestones. Those with a known identifier keep their tickets. |
+| `initiative` | text | Optional. |
 | `after` | list of text | Optional. All the projects that have to be done before this one can be. |
 | `clear` | list of text | Optional. Fields to empty: `lead`, `start`, `target`, `initiative`. |
-| `goal` | text | Optional. |
-| `initiative` | text | Optional. |
-| `lead` | text | Optional. The person who leads it. |
-| `milestones` | list of {date, id, name} | Optional. All of its milestones. Those with a known identifier keep their tickets. |
-| `name` | text | Optional. |
-| `project` | text |  |
-| `start` | text | Optional. `YYYY-MM-DD`. |
-| `state` | active\|paused\|done\|cancelled\|planned | Optional. |
-| `target` | text | Optional. `YYYY-MM-DD`. |
-| `teams` | list of text | Optional. All of its teams, the one that leads it first. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `after` | list of text | Projects that have to be done before this one can be. |
-| `changed_at` | number |  |
-| `created_at` | number |  |
-| `created_by` | text |  |
-| `ended_at` | number | Optional. |
-| `goal` | text | What should be true when it is done. |
-| `health` | on_track\|at_risk\|off_track | Optional. From the latest update. |
 | `id` | text |  |
-| `initiative` | text | Optional. The larger goal it serves. |
-| `lead` | text | Optional. |
-| `milestones` | list of {date, id, name} |  |
 | `name` | text |  |
-| `origin` | {hash, untrusted} |  |
-| `start` | text | Optional. |
-| `state` | active\|paused\|done\|cancelled\|planned |  |
-| `target` | text | Optional. |
+| `goal` | text | What should be true when it is done. |
 | `teams` | list of text | The teams that work on it, the one that leads it first. |
+| `lead` | text | Optional. |
+| `state` | active\|paused\|done\|cancelled\|planned |  |
+| `start` | text | Optional. |
+| `target` | text | Optional. |
+| `milestones` | list of {id, name, date} |  |
+| `initiative` | text | Optional. The larger goal it serves. |
+| `after` | list of text | Projects that have to be done before this one can be. |
+| `health` | on_track\|at_risk\|off_track | Optional. From the latest update. |
+| `created_by` | text |  |
+| `created_at` | number |  |
+| `changed_at` | number |  |
+| `ended_at` | number | Optional. |
+| `origin` | {hash, untrusted} |  |
 
 
 ## Project
@@ -123,14 +123,14 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `delays` | list of {cause, subject, title, why} | What is most likely to delay it, first. |
-| `forecast` | {because, early, late, left, of_teams, once, weeks} | Optional. Absent where too little has been finished to say. |
+| `project` | {id, name, goal, teams, lead, state, start, target, milestones, initiative, after, health, created_by, created_at, changed_at, ended_at, origin} |  |
+| `progress` | {percent, tickets, done, done_without_support, criteria, supported, changes, merged, hidden} |  |
+| `forecast` | {early, late, because, left, weeks, of_teams, once} | Optional. Absent where too little has been finished to say. |
 | `likely_late` | yes or no | It is likely to be later than its target date. |
-| `milestones` | list of {date, id, name, progress} |  |
-| `progress` | {changes, criteria, done, done_without_support, hidden, merged, percent, supported, tickets} |  |
-| `project` | {after, changed_at, created_at, created_by, ended_at, goal, health, id, initiative, lead, milestones, name, origin, start, state, target, teams} |  |
+| `delays` | list of {subject, title, why, cause} | What is most likely to delay it, first. |
+| `milestones` | list of {id, name, date, progress} |  |
+| `updates` | list of {project, seq, at, by, health, text, origin} | The latest first. |
 | `untrusted` | yes or no | Its text came from outside, and nobody here has accepted it. |
-| `updates` | list of {at, by, health, origin, project, seq, text} | The latest first. |
 | `version` | number |  |
 
 
@@ -150,15 +150,15 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `after` | text | Optional. |
-| `over` | yes or no | Optional. Done and cancelled ones, instead. |
 | `team` | text | Optional. Only those this team works on. |
+| `over` | yes or no | Optional. Done and cancelled ones, instead. |
+| `after` | text | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {forecast, likely_late, percent, project, tickets} |  |
+| `items` | list of {project, percent, tickets, forecast, likely_late} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 
@@ -176,21 +176,21 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `health` | on_track\|at_risk\|off_track |  |
 | `project` | text |  |
+| `health` | on_track\|at_risk\|off_track |  |
 | `text` | text |  |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
+| `project` | text |  |
+| `seq` | number |  |
 | `at` | number |  |
 | `by` | text |  |
 | `health` | on_track\|at_risk\|off_track |  |
-| `origin` | {hash, untrusted} |  |
-| `project` | text |  |
-| `seq` | number |  |
 | `text` | text |  |
+| `origin` | {hash, untrusted} |  |
 
 
 ## Tickets of project

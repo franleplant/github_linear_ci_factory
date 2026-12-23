@@ -17,8 +17,8 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `goal` | text | What should be true when all of it is done. |
 | `team` | text | Optional. The team the tickets are for. Taken from `ticket` if left out. |
+| `goal` | text | What should be true when all of it is done. |
 | `ticket` | text | Optional. A ticket to break up. |
 | `writer` | text | Optional. The agent or person who should write it. |
 
@@ -26,20 +26,20 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `asked_at` | number |  |
-| `asked_by` | text |  |
-| `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} |  |
-| `goal` | text |  |
 | `id` | text |  |
-| `origin` | {hash, untrusted} |  |
-| `remarks` | text | What to know when judging it, such as what was left out and why. |
-| `state` | created\|dropped\|asked\|written |  |
 | `team` | text |  |
+| `goal` | text |  |
 | `ticket` | text | Optional. The ticket to break up. What is created becomes part of it. |
-| `tickets` | list of text | The tickets it became. |
+| `state` | created\|dropped\|asked\|written |  |
+| `asked_by` | text |  |
+| `asked_at` | number |  |
 | `writer` | text | Optional. Who should write it. Anyone can, if left out. |
-| `written_at` | number | Optional. |
 | `written_by` | text | Optional. Who wrote or edited it last. |
+| `written_at` | number | Optional. |
+| `remarks` | text | What to know when judging it, such as what was left out and why. |
+| `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} |  |
+| `tickets` | list of text | The tickets it became. |
+| `origin` | {hash, untrusted} |  |
 
 ```sh
 OTHER=$(plumbline proposals ask "Everything is faster" --team core --only id)
@@ -66,8 +66,8 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
+| `tickets` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, created_at, updated_at, closed_at, fields} | Every ticket that was created or changed, as it is now, in the order of the changes. |
 | `names` | JSON | The identifiers of the tickets that were given a name. |
-| `tickets` | list of {assignee, category, closed_at, created_at, criteria, cycle, due, estimate, fields, holder, id, labels, milestone, parent, priority, project, put_off, ready, rolled_over, start, status, supported, team, title, type, updated_at, waiting} | Every ticket that was created or changed, as it is now, in the order of the changes. |
 
 ```sh
 plumbline proposals create $PLAN
@@ -115,20 +115,20 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `asked_at` | number |  |
-| `asked_by` | text |  |
-| `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} |  |
-| `goal` | text |  |
 | `id` | text |  |
-| `origin` | {hash, untrusted} |  |
-| `remarks` | text | What to know when judging it, such as what was left out and why. |
-| `state` | created\|dropped\|asked\|written |  |
 | `team` | text |  |
+| `goal` | text |  |
 | `ticket` | text | Optional. The ticket to break up. What is created becomes part of it. |
-| `tickets` | list of text | The tickets it became. |
+| `state` | created\|dropped\|asked\|written |  |
+| `asked_by` | text |  |
+| `asked_at` | number |  |
 | `writer` | text | Optional. Who should write it. Anyone can, if left out. |
-| `written_at` | number | Optional. |
 | `written_by` | text | Optional. Who wrote or edited it last. |
+| `written_at` | number | Optional. |
+| `remarks` | text | What to know when judging it, such as what was left out and why. |
+| `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} |  |
+| `tickets` | list of text | The tickets it became. |
+| `origin` | {hash, untrusted} |  |
 
 ```sh
 plumbline proposals get $PLAN
@@ -150,15 +150,15 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `after` | text | Optional. |
-| `over` | yes or no | Optional. Those that were created or dropped, instead. |
 | `team` | text |  |
+| `over` | yes or no | Optional. Those that were created or dropped, instead. |
+| `after` | text | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {asked_at, asked_by, changes, goal, id, origin, remarks, state, team, ticket, tickets, writer, written_at, written_by} |  |
+| `items` | list of {id, team, goal, ticket, state, asked_by, asked_at, writer, written_by, written_at, remarks, changes, tickets, origin} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -179,28 +179,28 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} |  |
 | `proposal` | text |  |
+| `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} |  |
 | `remarks` | text | Optional. What to know when judging it, such as what you left out and why. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `asked_at` | number |  |
-| `asked_by` | text |  |
-| `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} |  |
-| `goal` | text |  |
 | `id` | text |  |
-| `origin` | {hash, untrusted} |  |
-| `remarks` | text | What to know when judging it, such as what was left out and why. |
-| `state` | created\|dropped\|asked\|written |  |
 | `team` | text |  |
+| `goal` | text |  |
 | `ticket` | text | Optional. The ticket to break up. What is created becomes part of it. |
-| `tickets` | list of text | The tickets it became. |
+| `state` | created\|dropped\|asked\|written |  |
+| `asked_by` | text |  |
+| `asked_at` | number |  |
 | `writer` | text | Optional. Who should write it. Anyone can, if left out. |
-| `written_at` | number | Optional. |
 | `written_by` | text | Optional. Who wrote or edited it last. |
+| `written_at` | number | Optional. |
+| `remarks` | text | What to know when judging it, such as what was left out and why. |
+| `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} |  |
+| `tickets` | list of text | The tickets it became. |
+| `origin` | {hash, untrusted} |  |
 
 ```sh
 plumbline proposals write $PLAN '[{"create": {"name": "store", "title": "Store the currency"}}, {"create": {"title": "Show it", "blocked_by": ["$store"]}}]' --remarks "Refunds are left out. They need a decision first."

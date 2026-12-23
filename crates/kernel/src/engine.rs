@@ -264,8 +264,9 @@ impl Engine {
                     });
                 }
                 let client = Some(t.client());
-                let (run, asked_by) = t.for_run.map_or((None, None), |r| (Some(r.run), r.asked_by));
-                Ok(Actor { client, caps: t.caps, run, asked_by, ..Actor::member(&t.member, route) })
+                let (run, asked_by, owner) =
+                    t.for_run.map_or((None, None, None), |r| (Some(r.run), r.asked_by, r.owner));
+                Ok(Actor { client, caps: t.caps, run, asked_by, owner, ..Actor::member(&t.member, route) })
             }
             None => Err(Fault::refuse(
                 RefusalCode::SignIn,
@@ -462,7 +463,7 @@ impl Engine {
             return Err(Fault::needs_person());
         }
         access::may_run(state, &actor, op.name)?;
-        let asked = sha256_hex(&serde_json::to_vec(&(op.name, &input))?);
+        let asked = sha256_hex(&serde_json::to_vec(&(op.name, in_order(&input)))?);
         let done_key = key.map(|k| encode(&("done", &actor.member, k)));
         if let Some(done) = done_key.as_ref().map(|k| state.get_raw(k)).transpose()?.flatten() {
             let done: Done = serde_json::from_slice(&done)?;
@@ -553,5 +554,17 @@ impl Engine {
         state.accept();
         log.push(record);
         Ok(Reply { seq, output, events, repeated: false })
+    }
+}
+
+/// The same request, however whoever sent it ordered its fields.
+fn in_order(v: &Value) -> Value {
+    match v {
+        Value::Object(o) => {
+            let all: BTreeMap<&String, Value> = o.iter().map(|(k, v)| (k, in_order(v))).collect();
+            all.into_iter().map(|(k, v)| (k.clone(), v)).collect()
+        }
+        Value::Array(a) => a.iter().map(in_order).collect(),
+        other => other.clone(),
     }
 }

@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-197 views and actions. 126 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+209 views and actions. 126 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -70,8 +70,17 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| Check an agent | Not on screen | `agents_check` | `plumbline agents check` |
+| Agent | Not on screen | `agents_get` | `plumbline agents get` |
 | Lift emergency stop | Not on screen | `agents_lift_stop` | `plumbline agents lift-stop` |
+| Agents | Not on screen | `agents_list` | `plumbline agents list` |
+| Save agent | Not on screen | `agents_save` | `plumbline agents save` |
+| Change an agent's limit | Not on screen | `agents_set_limit` | `plumbline agents set-limit` |
 | Stop all agents | Not on screen | `agents_stop_all` | `plumbline agents stop-all` |
+| Tell a working agent | Not on screen | `agents_tell` | `plumbline agents tell` |
+| Record of an agent | Not on screen | `agents_transcript` | `plumbline agents transcript` |
+| Versions of an agent | Not on screen | `agents_versions` | `plumbline agents versions` |
+| Agent at work | Not on screen | `agents_work` | `plumbline agents work` |
 
 ## budgets
 
@@ -196,6 +205,14 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Proposal | tickets | `proposals_get` | `plumbline proposals get` |
 | Proposals | tickets | `proposals_list` | `plumbline proposals list` |
 | Write proposal | tickets | `proposals_write` | `plumbline proposals write` |
+
+## providers
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Connect model provider | Not on screen | `providers_connect` | `plumbline providers connect` |
+| Disconnect model provider | Not on screen | `providers_disconnect` | `plumbline providers disconnect` |
+| Model providers | Not on screen | `providers_list` | `plumbline providers list` |
 
 ## runs
 

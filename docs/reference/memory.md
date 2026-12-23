@@ -43,16 +43,16 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `at` | number |  |
-| `by` | text |  |
-| `confirmed_at` | number | When someone last said that it still holds, or corrected it. |
-| `earlier` | list of {at, by, text} | What it said before, latest first. |
 | `id` | text |  |
-| `origin` | {hash, untrusted} |  |
 | `place` | text | The team or repository it is about. |
-| `retired` | {at, by, reason} | Optional. |
-| `source` | text | Optional. Where it was learned, such as `ticket:k3f9` or `run:12`. |
 | `text` | text |  |
+| `source` | text | Optional. Where it was learned, such as `ticket:k3f9` or `run:12`. |
+| `by` | text |  |
+| `at` | number |  |
+| `confirmed_at` | number | When someone last said that it still holds, or corrected it. |
+| `earlier` | list of {text, by, at} | What it said before, latest first. |
+| `retired` | {by, at, reason} | Optional. |
+| `origin` | {hash, untrusted} |  |
 
 ```sh
 plumbline memory confirm $FACT
@@ -73,23 +73,23 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `fact` | text |  |
-| `source` | text | Optional. |
 | `text` | text |  |
+| `source` | text | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `at` | number |  |
-| `by` | text |  |
-| `confirmed_at` | number | When someone last said that it still holds, or corrected it. |
-| `earlier` | list of {at, by, text} | What it said before, latest first. |
 | `id` | text |  |
-| `origin` | {hash, untrusted} |  |
 | `place` | text | The team or repository it is about. |
-| `retired` | {at, by, reason} | Optional. |
-| `source` | text | Optional. Where it was learned, such as `ticket:k3f9` or `run:12`. |
 | `text` | text |  |
+| `source` | text | Optional. Where it was learned, such as `ticket:k3f9` or `run:12`. |
+| `by` | text |  |
+| `at` | number |  |
+| `confirmed_at` | number | When someone last said that it still holds, or corrected it. |
+| `earlier` | list of {text, by, at} | What it said before, latest first. |
+| `retired` | {by, at, reason} | Optional. |
+| `origin` | {hash, untrusted} |  |
 
 ```sh
 plumbline memory correct $FACT "The test database resets itself since version 2."
@@ -115,16 +115,16 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `at` | number |  |
-| `by` | text |  |
-| `confirmed_at` | number | When someone last said that it still holds, or corrected it. |
-| `earlier` | list of {at, by, text} | What it said before, latest first. |
 | `id` | text |  |
-| `origin` | {hash, untrusted} |  |
 | `place` | text | The team or repository it is about. |
-| `retired` | {at, by, reason} | Optional. |
-| `source` | text | Optional. Where it was learned, such as `ticket:k3f9` or `run:12`. |
 | `text` | text |  |
+| `source` | text | Optional. Where it was learned, such as `ticket:k3f9` or `run:12`. |
+| `by` | text |  |
+| `at` | number |  |
+| `confirmed_at` | number | When someone last said that it still holds, or corrected it. |
+| `earlier` | list of {text, by, at} | What it said before, latest first. |
+| `retired` | {by, at, reason} | Optional. |
+| `origin` | {hash, untrusted} |  |
 
 ```sh
 plumbline memory restore $FACT
@@ -151,16 +151,16 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `at` | number |  |
-| `by` | text |  |
-| `confirmed_at` | number | When someone last said that it still holds, or corrected it. |
-| `earlier` | list of {at, by, text} | What it said before, latest first. |
 | `id` | text |  |
-| `origin` | {hash, untrusted} |  |
 | `place` | text | The team or repository it is about. |
-| `retired` | {at, by, reason} | Optional. |
-| `source` | text | Optional. Where it was learned, such as `ticket:k3f9` or `run:12`. |
 | `text` | text |  |
+| `source` | text | Optional. Where it was learned, such as `ticket:k3f9` or `run:12`. |
+| `by` | text |  |
+| `at` | number |  |
+| `confirmed_at` | number | When someone last said that it still holds, or corrected it. |
+| `earlier` | list of {text, by, at} | What it said before, latest first. |
+| `retired` | {by, at, reason} | Optional. |
+| `origin` | {hash, untrusted} |  |
 
 ```sh
 plumbline memory retire $FACT "There is no test database any more."
@@ -181,23 +181,23 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `place` | text | `team:…` or `repo:…`. |
-| `source` | text | Optional. Where you learned it, such as `ticket:k3f9`. The run is noted by itself. |
 | `text` | text |  |
+| `source` | text | Optional. Where you learned it, such as `ticket:k3f9`. The run is noted by itself. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `at` | number |  |
-| `by` | text |  |
-| `confirmed_at` | number | When someone last said that it still holds, or corrected it. |
-| `earlier` | list of {at, by, text} | What it said before, latest first. |
 | `id` | text |  |
-| `origin` | {hash, untrusted} |  |
 | `place` | text | The team or repository it is about. |
-| `retired` | {at, by, reason} | Optional. |
-| `source` | text | Optional. Where it was learned, such as `ticket:k3f9` or `run:12`. |
 | `text` | text |  |
+| `source` | text | Optional. Where it was learned, such as `ticket:k3f9` or `run:12`. |
+| `by` | text |  |
+| `at` | number |  |
+| `confirmed_at` | number | When someone last said that it still holds, or corrected it. |
+| `earlier` | list of {text, by, at} | What it said before, latest first. |
+| `retired` | {by, at, reason} | Optional. |
+| `origin` | {hash, untrusted} |  |
 
 ```sh
 FACT=$(plumbline memory save team:core "The test database must be reset by hand before each run." --only id)
@@ -219,17 +219,17 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `limit` | number | Optional. 20 if left out, 200 at most. |
 | `places` | list of text |  |
-| `retired` | yes or no | Optional. Facts that no longer hold, instead. |
 | `text` | text | Optional. |
+| `retired` | yes or no | Optional. Facts that no longer hold, instead. |
 | `untrusted` | yes or no | Optional. Also those from outside that nobody accepted. A run that reads them becomes untrusted. |
+| `limit` | number | Optional. 20 if left out, 200 at most. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `facts` | list of {at, by, confirmed_at, earlier, id, origin, place, retired, source, text, untrusted} | The best match first, or the most recently confirmed first if no words were given. |
+| `facts` | list of {id, place, text, source, by, at, confirmed_at, earlier, retired, origin, untrusted} | The best match first, or the most recently confirmed first if no words were given. |
 | `held_back` | number | Matches left out because they came from outside and nobody has accepted them. Reading them would make this run untrusted. Ask for them with `untrusted`. |
 
 ```sh

@@ -19,15 +19,15 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `after` | text | Optional. |
 | `repo` | text |  |
 | `starting` | text | Optional. Only names that start with this. |
+| `after` | text | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {commit, default, moved_at, moved_by, name, protected} |  |
+| `items` | list of {name, commit, default, protected, moved_by, moved_at} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -49,25 +49,25 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `default_branch` | text | Optional. `main` if left out. |
-| `description` | text | Optional. |
 | `name` | text | Such as `payments`. Used in its address. |
+| `description` | text | Optional. |
 | `visibility` | public\|organization\|private\|sealed | Optional. Who can read it without being invited. `organization` if left out. |
+| `default_branch` | text | Optional. `main` if left out. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
-| `created_at` | number | Milliseconds since 1970. |
-| `created_by` | text |  |
-| `default_branch` | text |  |
-| `description` | text |  |
-| `empty` | yes or no | Whether anything has been pushed yet. |
 | `id` | text | Never changes, unlike the name. |
 | `name` | text |  |
+| `description` | text |  |
+| `default_branch` | text |  |
 | `state` | active\|archived\|deleted |  |
+| `created_by` | text |  |
+| `created_at` | number | Milliseconds since 1970. |
 | `visibility` | public\|organization\|private\|sealed |  |
+| `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
+| `empty` | yes or no | Whether anything has been pushed yet. |
 
 ```sh
 plumbline code create web --description "The shop's website" --visibility private
@@ -91,10 +91,10 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `all_or_nothing` | yes or no | Optional. Make all of the moves or none. Otherwise each one is made or refused by itself. |
-| `moves` | list of {from, name, to} | At most 1,000. |
-| `received` | text | Optional. New commits that a `git push` just brought. Leave it out. |
 | `repo` | text |  |
+| `moves` | list of {name, from, to} | At most 1,000. |
+| `all_or_nothing` | yes or no | Optional. Make all of the moves or none. Otherwise each one is made or refused by itself. |
+| `received` | text | Optional. New commits that a `git push` just brought. Leave it out. |
 
 It answers:
 
@@ -123,8 +123,8 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `id` | text |  |
 | `repo` | text |  |
+| `id` | text |  |
 
 ```sh
 plumbline code remove-rule web $RULE
@@ -152,7 +152,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {access, created_at, created_by, default_branch, description, empty, id, name, state, visibility} |  |
+| `items` | list of {id, name, description, default_branch, state, created_by, created_at, visibility, access, empty} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -181,16 +181,16 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
-| `created_at` | number | Milliseconds since 1970. |
-| `created_by` | text |  |
-| `default_branch` | text |  |
-| `description` | text |  |
-| `empty` | yes or no | Whether anything has been pushed yet. |
 | `id` | text | Never changes, unlike the name. |
 | `name` | text |  |
+| `description` | text |  |
+| `default_branch` | text |  |
 | `state` | active\|archived\|deleted |  |
+| `created_by` | text |  |
+| `created_at` | number | Milliseconds since 1970. |
 | `visibility` | public\|organization\|private\|sealed |  |
+| `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
+| `empty` | yes or no | Whether anything has been pushed yet. |
 
 ```sh
 plumbline code repository web
@@ -212,14 +212,14 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `id` | text |  |
 | `repo` | text |  |
+| `id` | text |  |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `rules` | list of {allow_delete, allow_rewrite, approvals, bypass, checks, evidence, id, linear, pattern, push, queue, removed, repo, report_only, set_at, set_by, version} |  |
+| `rules` | list of {id, repo, version, pattern, report_only, push, queue, checks, evidence, approvals, linear, allow_rewrite, allow_delete, bypass, set_by, set_at, removed} |  |
 
 ```sh
 plumbline code rule-history web $RULE
@@ -241,14 +241,14 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `branch` | text | Optional. Only the rules that cover this branch. |
 | `repo` | text |  |
+| `branch` | text | Optional. Only the rules that cover this branch. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `rules` | list of {allow_delete, allow_rewrite, approvals, bypass, checks, evidence, id, linear, pattern, push, queue, removed, repo, report_only, set_at, set_by, version} |  |
+| `rules` | list of {id, repo, version, pattern, report_only, push, queue, checks, evidence, approvals, linear, allow_rewrite, allow_delete, bypass, set_by, set_at, removed} |  |
 
 ```sh
 plumbline code rules web --branch main
@@ -270,31 +270,31 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `id` | text | Optional. The rule to change. A new one, if left out. |
 | `repo` | text |  |
-| `rule` | {allow_delete, allow_rewrite, approvals, bypass, checks, evidence, linear, pattern, push, queue, report_only} |  |
+| `id` | text | Optional. The rule to change. A new one, if left out. |
+| `rule` | {pattern, report_only, push, queue, checks, evidence, approvals, linear, allow_rewrite, allow_delete, bypass} |  |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `allow_delete` | yes or no | Optional. |
-| `allow_rewrite` | yes or no | Optional. Let a push take commits off the branch. |
-| `approvals` | number | Optional. How many approvals a pull request needs. |
-| `bypass` | list of {member}\|{team} | Optional. Who may merge without the approvals or evidence, or ahead of others in the queue, giving a reason. Nobody can merge without the checks. |
-| `checks` | list of text | Optional. Checks that have to pass on exactly the contents the branch would have. |
-| `evidence` | list of {at_least, paths} | Optional. |
 | `id` | text |  |
-| `linear` | yes or no | Optional. No merge commits. |
+| `repo` | text |  |
+| `version` | number | Goes up by one with each change. |
 | `pattern` | text | The branches it covers: a name, or a pattern such as `release/*`. |
+| `report_only` | yes or no | Optional. Say what it would have refused, and refuse nothing. |
 | `push` | managers\|writers\|{only}\|nobody | Optional. |
 | `queue` | yes or no | Optional. The merge queue is the only way in. |
-| `removed` | yes or no | Optional. This version ended the rule. |
-| `repo` | text |  |
-| `report_only` | yes or no | Optional. Say what it would have refused, and refuse nothing. |
-| `set_at` | number | Milliseconds since 1970. |
+| `checks` | list of text | Optional. Checks that have to pass on exactly the contents the branch would have. |
+| `evidence` | list of {paths, at_least} | Optional. |
+| `approvals` | number | Optional. How many approvals a pull request needs. |
+| `linear` | yes or no | Optional. No merge commits. |
+| `allow_rewrite` | yes or no | Optional. Let a push take commits off the branch. |
+| `allow_delete` | yes or no | Optional. |
+| `bypass` | list of {member}\|{team} | Optional. Who may merge without the approvals or evidence, or ahead of others in the queue, giving a reason. Nobody can merge without the checks. |
 | `set_by` | text |  |
-| `version` | number | Goes up by one with each change. |
+| `set_at` | number | Milliseconds since 1970. |
+| `removed` | yes or no | Optional. This version ended the rule. |
 
 ```sh
 plumbline code set-rule web '{"pattern": "main", "checks": ["test"], "approvals": 2, "report_only": true}' --id $RULE
@@ -317,15 +317,15 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `after` | text | Optional. |
 | `repo` | text |  |
 | `starting` | text | Optional. Only names that start with this. |
+| `after` | text | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {moved_at, moved_by, name, target} |  |
+| `items` | list of {name, target, moved_by, moved_at} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh

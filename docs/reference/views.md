@@ -25,12 +25,12 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `changed_at` | number |  |
 | `id` | text |  |
-| `look` | {closed_days, fields, filter, group, layout, reverse, sort, teams} |  |
 | `name` | text |  |
-| `owner` | text |  |
 | `place` | text | The team it is shared with, or the member it belongs to alone. |
+| `owner` | text |  |
+| `look` | {teams, filter, closed_days, layout, group, sort, reverse, fields} |  |
+| `changed_at` | number |  |
 
 
 ## Graph of tickets
@@ -49,18 +49,18 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `limit` | number | Optional. At most this many tickets in each group. 100 if left out, 500 at most. |
-| `look` | {closed_days, fields, filter, group, layout, reverse, sort, teams} | Optional. |
 | `view` | text | Optional. A saved view. What `look` says is then not used. |
+| `look` | {teams, filter, closed_days, layout, group, sort, reverse, fields} | Optional. |
+| `limit` | number | Optional. At most this many tickets in each group. 100 if left out, 500 at most. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
+| `nodes` | list of {ticket, waits_on, elsewhere, unblocks} |  |
 | `chain` | list of text | The longest chain of work that is left, the one to start with first. Estimates count, and a ticket without one counts as 1. |
-| `cut` | yes or no |  |
 | `length` | number | How much work the chain is. |
-| `nodes` | list of {elsewhere, ticket, unblocks, waits_on} |  |
+| `cut` | yes or no |  |
 
 
 ## Views
@@ -96,8 +96,8 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `pinned` | yes or no |  |
 | `view` | text |  |
+| `pinned` | yes or no |  |
 
 
 ## Remove view
@@ -133,21 +133,21 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `look` | {closed_days, fields, filter, group, layout, reverse, sort, teams} |  |
+| `view` | text | Optional. Changes this one. Leave it out for a new view. |
 | `name` | text |  |
 | `share_with` | text | Optional. Share it with this team. Otherwise only you see it. |
-| `view` | text | Optional. Changes this one. Leave it out for a new view. |
+| `look` | {teams, filter, closed_days, layout, group, sort, reverse, fields} |  |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `changed_at` | number |  |
 | `id` | text |  |
-| `look` | {closed_days, fields, filter, group, layout, reverse, sort, teams} |  |
 | `name` | text |  |
-| `owner` | text |  |
 | `place` | text | The team it is shared with, or the member it belongs to alone. |
+| `owner` | text |  |
+| `look` | {teams, filter, closed_days, layout, group, sort, reverse, fields} |  |
+| `changed_at` | number |  |
 
 
 ## Look at tickets
@@ -166,13 +166,13 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `limit` | number | Optional. At most this many tickets in each group. 100 if left out, 500 at most. |
-| `look` | {closed_days, fields, filter, group, layout, reverse, sort, teams} | Optional. |
 | `view` | text | Optional. A saved view. What `look` says is then not used. |
+| `look` | {teams, filter, closed_days, layout, group, sort, reverse, fields} | Optional. |
+| `limit` | number | Optional. At most this many tickets in each group. 100 if left out, 500 at most. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
+| `groups` | list of {key, count, estimate, tickets} | In the order to show them. One group without a key if nothing was asked to group by. |
 | `cut` | yes or no | There was too much to look at everything. Narrow it down. |
-| `groups` | list of {count, estimate, key, tickets} | In the order to show them. One group without a key if nothing was asked to group by. |

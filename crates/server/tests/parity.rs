@@ -235,7 +235,8 @@ async fn a_preview_changes_nothing_and_a_repeat_changes_nothing_more() {
         assert_eq!(preview, first, "{}: the preview said something else", op.name);
         let after = s.history();
         if let Ok(v) = &first {
-            let again = s.ask(Way::Mcp, "owner", op.name, &input, &how).await;
+            // Whoever repeats it may write the same fields in another order.
+            let again = s.ask(Way::Mcp, "owner", op.name, &backwards(&input), &how).await;
             // They revoked the access token they were using.
             if again.as_ref().is_err_and(|e| e["code"] == "sign_in") {
                 (s, seen) = (Side::new().await, Seen::first());
@@ -251,6 +252,14 @@ async fn a_preview_changes_nothing_and_a_repeat_changes_nothing_more() {
     let never: Vec<_> = ops.iter().map(|o| o.name).filter(|o| !done.contains_key(o)).collect();
     println!("carried out: {done:?}\nalways refused: {never:?}");
     assert!(done.len() * 2 > ops.len());
+}
+
+fn backwards(v: &Value) -> Value {
+    match v {
+        Value::Object(o) => o.iter().rev().map(|(k, v)| (k.clone(), backwards(v))).collect(),
+        Value::Array(a) => a.iter().map(backwards).collect(),
+        other => other.clone(),
+    }
 }
 
 #[tokio::test]

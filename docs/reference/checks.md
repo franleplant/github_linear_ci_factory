@@ -19,14 +19,14 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `commit` | text |  |
 | `repo` | text |  |
+| `commit` | text |  |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `checks` | list of {contents, name, reported_by, results, run, state, workflow} |  |
+| `checks` | list of {contents, name, state, results, workflow, run, reported_by} |  |
 
 ```sh
 plumbline checks list $REPO 1111111111111111111111111111111111111111

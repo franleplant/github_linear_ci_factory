@@ -19,7 +19,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pages` | list of {about, page, title} |  |
+| `pages` | list of {page, title, about} |  |
 
 ```sh
 plumbline docs list
@@ -48,8 +48,8 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `page` | text |  |
-| `text` | text | In Markdown. |
 | `title` | text |  |
+| `text` | text | In Markdown. |
 
 ```sh
 plumbline docs read guide/tickets --only text
@@ -77,7 +77,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `hits` | list of {line, page, section, title} | 30 at most, guides first. |
+| `hits` | list of {page, title, section, line} | 30 at most, guides first. |
 | `more` | number | How many more there are. Use more words to see fewer. |
 
 ```sh

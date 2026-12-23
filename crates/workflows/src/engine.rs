@@ -105,6 +105,42 @@ fn settle(tx: &mut Tx, draws: &[String], most: u64, cost: u64) -> Result<(), Fau
     Ok(())
 }
 
+/// What each budget that a run draws on still has, at the least. `more` are budgets that only this
+/// piece of work draws on, such as an agent's.
+pub fn left(v: &View, run: &Run, more: &[String]) -> Result<u64, Fault> {
+    let mut least = u64::MAX;
+    for id in run.draws.iter().chain(more) {
+        if let Some(m) = v.get::<Money>(id)? {
+            least = least.min(m.at(v.now()).budget().left());
+        }
+    }
+    Ok(least)
+}
+/// Sets money aside for something inside a step, such as one request to a model (G16). Answers
+/// with the budgets it came from, or with the one that cannot cover it.
+pub fn reserve(tx: &mut Tx, run: &Run, more: &[String], most: u64) -> Result<Result<Vec<String>, String>, Fault> {
+    let draws: Vec<String> = run.draws.iter().chain(more).cloned().collect();
+    Ok(set_aside(tx, &draws, most)?.map(|()| draws))
+}
+/// Takes back what [`reserve`] set aside, less what it came to, which is added to the step.
+pub fn spend(tx: &mut Tx, a: &Attempt, draws: &[String], most: u64, cost: u64) -> Result<(), Fault> {
+    settle(tx, draws, most, cost)?;
+    if let Some(mut s) = tx.get::<StepRun>(&(a.run.clone(), a.at, a.item))?.filter(|_| cost > 0) {
+        s.cost += cost.min(most);
+        tx.put(&s)?;
+    }
+    Ok(())
+}
+/// A budget cannot cover what a step has to do next, so its run pauses.
+pub fn short_of_money(tx: &mut Tx, a: &Attempt, budget: &str) -> Result<(), Fault> {
+    if Doing::load(tx, &a.run)?.live(a).is_some() && pause(tx, &a.run, PauseCause::Budget, None)? {
+        let mut doing = Doing::load(tx, &a.run)?;
+        doing.run.note = format!("Paused, because {} cannot cover the next step.", budget_name(budget));
+        doing.save(tx)?;
+    }
+    Ok(())
+}
+
 /// Everything that decides what a new run is.
 pub struct Start {
     pub cause: Cause,
@@ -554,6 +590,13 @@ impl Doing {
     }
     pub fn actor(&self) -> Actor {
         actor_of(&self.workflow, &self.d, &self.run)
+    }
+    /// Who an agent's step acts as: the agent, limited by everything that limits the run and by
+    /// what the agent itself was given.
+    pub fn agent(&self, member: &str, own: kernel::Caps) -> Actor {
+        let mut me = self.actor();
+        me.caps.push(own);
+        Actor { owner: Some(me.member), member: member.into(), ..me }
     }
     pub fn step(&self, i: usize) -> Result<&Step, Fault> {
         let at = usize::try_from(self.steps[i].at).unwrap_or(usize::MAX);
@@ -1148,7 +1191,7 @@ impl Doing {
     fn offer(&mut self, tx: &mut Tx, i: usize, step: &Step, short: &mut Option<String>) -> Result<bool, Fault> {
         let most = if step.cleanup {
             // Already set aside when the run started.
-            let most = step.most(0);
+            let most = step.most();
             let Some(rest) = self.run.cleanup_aside.checked_sub(most) else {
                 // Only after its machines were lost more often than it may be retried.
                 self.launch(tx, i)?;
@@ -1158,7 +1201,7 @@ impl Doing {
             self.run.cleanup_aside = rest;
             most
         } else {
-            let most = step.most(self.run.limits.cost());
+            let most = step.most();
             if let Err(budget) = set_aside(tx, &self.run.draws, most)? {
                 *short = Some(budget);
                 return Ok(false);
@@ -1195,7 +1238,7 @@ impl Doing {
             created: tx.now(),
             last_used: None,
             made_by: None,
-            for_run: Some(ForRun { run: self.run.id.clone(), asked_by: me.asked_by }),
+            for_run: Some(ForRun { run: self.run.id.clone(), asked_by: me.asked_by, owner: me.owner }),
         };
         hold.client = Some(t.client());
         tx.put(&t)
@@ -1226,6 +1269,12 @@ impl Doing {
         let me = Attempt { run: s.run.clone(), at: s.at, item: s.item, attempt: s.attempt };
         if step.act.is_some() {
             tx.effect(ACT, &self.run.place, serde_json::to_value(&me)?, tx.now())?;
+            return Ok(Ok(()));
+        }
+        if step.agent.is_some() {
+            // The agent hears this once the step is saved, and ends the step with `finish_step`.
+            let Attempt { run, at, item, attempt } = me;
+            tx.emit(&self.run.place, &run_subject(&self.run.id), &StepWorks { run, at, item, attempt })?;
             return Ok(Ok(()));
         }
         if let Some(w) = &step.wait {
@@ -1386,6 +1435,8 @@ fn budget_name(id: &str) -> String {
     match id.split_once(':') {
         Some(("run", _)) => "the run's own budget".into(),
         Some(("workflow", _)) => "the workflow's budget".into(),
+        Some(("step", _)) => "the limit of this step".into(),
+        Some(("agent", _)) => "the agent's budget".into(),
         Some((_, name)) => format!("the budget of {name}"),
         None => "the organization's budget".into(),
     }

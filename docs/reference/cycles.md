@@ -25,18 +25,18 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `capacity` | number | Optional. How much fits, in estimates, or in tickets where they have none. |
-| `end` | text | The last day. |
-| `ended` | {finished, rolled_over} | Optional. |
-| `finished` | number |  |
-| `finished_work` | number |  |
 | `id` | text | Such as `core-12`. |
-| `is_current` | yes or no |  |
-| `number` | number |  |
-| `planned` | number | The work in it, in estimates, where a ticket without one counts as 1. |
-| `start` | text | The first day, `YYYY-MM-DD`. |
 | `team` | text |  |
+| `number` | number |  |
+| `start` | text | The first day, `YYYY-MM-DD`. |
+| `end` | text | The last day. |
+| `capacity` | number | Optional. How much fits, in estimates, or in tickets where they have none. |
+| `ended` | {finished, rolled_over} | Optional. |
+| `is_current` | yes or no |  |
 | `tickets` | number | Tickets in it, without cancelled ones and duplicates. |
+| `finished` | number |  |
+| `planned` | number | The work in it, in estimates, where a ticket without one counts as 1. |
+| `finished_work` | number |  |
 
 
 ## Cycles
