@@ -46,6 +46,9 @@ const empty: Record<string, string> = {
   closed: t("Nothing has been closed yet. Tickets come here when they are done or cancelled."),
 };
 
+/** What is set up once, or read now and then. */
+const rare = new Set(["proposals", "templates", "repeating", "memory", "workflow"]);
+
 type Showing = { team: string; view: string; teams: Place[] };
 
 /** What the pages of one team have in common: which team, and which of its lists. */
@@ -93,7 +96,7 @@ function TeamPage(p: Showing & { actions?: ReactNode; children: ReactNode }) {
         <Tabs
           label={t("Which tickets")}
           at={`/tickets/${team}/${view}`}
-          tabs={tabs.map(([path, name]) => ({ to: `/tickets/${team}/${path}`, name, ...(path in counts ? { count: counts[path] } : {}) }))}
+          tabs={tabs.map(([path, name]) => ({ to: `/tickets/${team}/${path}`, name, rare: rare.has(path), ...(path in counts ? { count: counts[path] } : {}) }))}
         />
       }
     >
