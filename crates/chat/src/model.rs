@@ -556,7 +556,7 @@ impl Record for Cleared {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct Choice {
+pub struct PollChoice {
     pub label: String,
     /// What happens if it is chosen.
     #[serde(default)]
@@ -589,7 +589,7 @@ pub enum Outcome {
 pub struct Decision {
     pub id: String,
     pub question: String,
-    pub options: Vec<Choice>,
+    pub options: Vec<PollChoice>,
     /// The option that whoever asks would take, counted from 0.
     pub recommended: Option<usize>,
     /// Who should answer. With nobody named, anyone with write access.
