@@ -1,6 +1,7 @@
 //! The whole product as one registry. Adding an area is one line here and one in `Cargo.toml`.
 
 mod checks;
+pub mod objects;
 
 use files::store::Files;
 use kernel::Engine;
@@ -28,8 +29,6 @@ pub fn registry() -> Registry {
     let r = workflows::register(r);
     agents::register(r)
 }
-
-mod objects;
 
 #[cfg(test)]
 mod tests {

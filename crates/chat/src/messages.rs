@@ -113,7 +113,10 @@ fn reach(tx: &View, who: &Actor, s: &Spot, refs: &References, tell: &[String]) -
     if s.channel.as_ref().is_some_and(|c| c.kind == ChannelKind::Direct) {
         here.into_iter().for_each(|m| want(m, Why::Direct));
     }
-    wanted.remove(&who.member);
+    // A run writes in the name of whoever answers for its workflow, who may be the one to ask.
+    if who.run.is_none() || !tell.contains(&who.member) {
+        wanted.remove(&who.member);
+    }
     for (m, why) in wanted {
         if tx.level_for(&Actor::member(&m, "system"), &s.place)? >= Level::Read {
             out.to.insert(m, why);
@@ -136,7 +139,7 @@ fn alert(tx: &mut Tx, s: &Spot, m: &Message, to: &BTreeMap<String, Why>) -> Resu
             && matches!(why, Why::Group | Why::Everyone | Why::Direct)
         {
             let j = tx.as_system("what they chose to hear", |tx| tx.get::<Joined>(&(c.id.clone(), member.clone())))?;
-            if j.is_some_and(|j| j.muted || (j.bots_muted && m.automatic)) {
+            if is_quiet(c, j.as_ref()) || j.is_some_and(|j| j.bots_muted && m.automatic) {
                 continue;
             }
         }

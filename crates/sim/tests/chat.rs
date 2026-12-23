@@ -171,16 +171,144 @@ fn an_agent_in_a_direct_conversation_brings_its_sponsor() {
     let (ada, ben) = (o.person("Ada"), o.person("Ben"));
     let bot = o.agent("Scout", &ben);
     let d = o.ask(&ada, "chat.open_direct", json!({ "members": [bot] }));
-    assert_eq!(d["between"].as_array().unwrap().len(), 3);
     let c = format!("channel:{}", id(&d));
+    // Everyone is told before the first message who answers for the agent, and so reads it too.
+    for who in [&ada, &ben, &bot] {
+        let page = o.ask(who, "chat.channel", json!({ "channel": bare(&c) }));
+        assert_eq!(page["sponsors"][0]["sponsor"], "Ben");
+        assert_eq!(page["sponsors"][0]["agent"]["name"], "Scout");
+        assert_eq!(page["members"].as_array().unwrap().len(), 3);
+    }
     o.post(&bot, &c, "Ready");
     assert_eq!(o.texts(&ben, &c), ["Ready"]);
+    // Ben is only told of each message if he asks for it, or is meant by name.
+    let unread = |who: &str| o.ask(who, "chat.overview", json!({}))["direct"][0]["unread"].clone();
+    assert_eq!((unread(&ada), unread(&ben)), (json!(1), json!(0)));
+    assert_eq!((o.alerts(&ada).len(), o.alerts(&ben).len()), (1, 0));
+    o.post(&ada, &c, "@Ben do you agree?");
+    assert_eq!(o.alerts(&ben).len(), 1);
+    o.ask(&ben, "chat.mute_channel", json!({ "channel": bare(&c), "muted": false, "bots_muted": false }));
+    o.post(&ada, &c, "Go on");
+    assert_eq!(o.alerts(&ben).len(), 2);
+    // Ben chosen as one of those talking gets a conversation of the same people, so the same one.
+    assert_eq!(id(&d), id(&o.ask(&ada, "chat.open_direct", json!({ "members": [bot, ben] }))));
     // The same in a private channel, where the sponsor has to be first.
     let p = o.private(&ada, "secret", &[]);
     let why = o.refused(&ada, "chat.add_members", json!({ "channel": bare(&p), "members": [bot] }));
     assert!(why.contains("sponsor"), "{why}");
     o.ask(&ada, "chat.add_members", json!({ "channel": bare(&p), "members": [bot, ben] }));
     o.post(&bot, &p, "Here");
+}
+
+#[test]
+fn an_agent_added_to_a_conversation_starts_a_new_one() {
+    let o = Org::new();
+    let (ada, ben, eve) = (o.person("Ada"), o.person("Ben"), o.person("Eve"));
+    let bot = o.agent("Scout", &eve);
+    let before = format!("channel:{}", id(&o.ask(&ada, "chat.open_direct", json!({ "members": [ben] }))));
+    o.post(&ada, &before, "Only for you");
+    o.refused(&ada, "chat.add_members", json!({ "channel": bare(&before), "members": [bot] }));
+    let with = format!("channel:{}", id(&o.ask(&ada, "chat.open_direct", json!({ "members": [ben, bot] }))));
+    assert_ne!(before, with);
+    for who in [&bot, &eve] {
+        assert!(o.texts(who, &with).is_empty());
+        o.refused(who, "chat.read", json!({ "conversation": before }));
+    }
+}
+
+/// Someone else answers for an agent: neither they nor the agent read what was said before.
+#[test]
+fn a_new_sponsor_starts_a_new_conversation_and_reads_nothing_of_the_old_one() {
+    let o = Org::new();
+    let (ada, ben, eve) = (o.person("Ada"), o.person("Ben"), o.person("Eve"));
+    let bot = o.agent("Scout", &ben);
+    let open = |who: &str| format!("channel:{}", id(&o.ask(who, "chat.open_direct", json!({ "members": [bot] }))));
+    let old = open(&ada);
+    let said = o.post(&ada, &old, "Between us");
+    let thread = format!("thread:{}", id(&said));
+    o.post(&bot, &thread, "Understood");
+    let team = o.private(&ada, "secret", &[&ben, &bot]);
+
+    o.ask(&o.owner, "access.set_sponsor", json!({ "agent": bot, "sponsor": { "member": eve } }));
+    for who in [&eve, &bot] {
+        for place in [&old, &thread, &team] {
+            o.refused(who, "chat.read", json!({ "conversation": place }));
+        }
+        o.refused(who, "chat.get", json!({ "message": id(&said) }));
+        assert!(o.ask(who, "chat.overview", json!({}))["direct"].as_array().unwrap().is_empty());
+    }
+    // Those who took part still read it, and are told where to go on.
+    assert_eq!(o.texts(&ben, &old), ["Between us"]);
+    assert_eq!(o.texts(&ada, &old), ["Between us"]);
+    for place in [&old, &thread] {
+        let why = o.refused(&ada, "chat.post", json!({ "conversation": place, "text": "More" }));
+        assert!(why.contains("new sponsor"), "{why}");
+        assert_eq!(o.ask(&ada, "chat.read", json!({ "conversation": place }))["about"]["can_write"], false);
+    }
+    let new = open(&ada);
+    assert_ne!(old, new);
+    assert_eq!(new, open(&ada));
+    o.post(&bot, &new, "Hello again");
+    assert_eq!(o.texts(&eve, &new), ["Hello again"]);
+    o.refused(&ben, "chat.read", json!({ "conversation": new }));
+    // In a private channel, the agent waits for its new sponsor.
+    o.ask(&ada, "chat.add_members", json!({ "channel": bare(&team), "members": [eve] }));
+    o.post(&bot, &team, "Here again");
+    // With the first sponsor back, it still goes on in a new one.
+    o.ask(&o.owner, "access.set_sponsor", json!({ "agent": bot, "sponsor": { "member": ben } }));
+    let third = open(&ada);
+    assert!(third != old && third != new);
+    o.refused(&bot, "chat.read", json!({ "conversation": old }));
+}
+
+/// A team that answers for an agent reads its conversations as the team it is now.
+#[test]
+fn a_team_that_sponsors_an_agent_reads_its_conversations() {
+    let o = Org::new();
+    let (ada, ben, eve) = (o.person("Ada"), o.person("Ben"), o.person("Eve"));
+    let team = o.ask(&o.owner, "access.create_team", json!({ "name": "Tools", "handle": "tools" }))["scope"]
+        .as_str()
+        .unwrap()[5..]
+        .to_owned();
+    o.ask(&o.owner, "access.add_to_team", json!({ "team": team, "member": ben }));
+    let bot = o.agent("Scout", &ben);
+    o.ask(&o.owner, "access.set_sponsor", json!({ "agent": bot, "sponsor": { "team": team } }));
+    let c = format!("channel:{}", id(&o.ask(&ada, "chat.open_direct", json!({ "members": [bot] }))));
+    let page = o.ask(&ada, "chat.channel", json!({ "channel": bare(&c) }));
+    assert_eq!((&page["sponsors"][0]["sponsor"], &page["sponsors"][0]["by_team"]), (&json!("Tools"), &json!(true)));
+    o.post(&ada, &c, "Hello");
+    assert_eq!(o.texts(&ben, &c), ["Hello"]);
+    assert_eq!(o.alerts(&ben).len(), 0);
+    o.refused(&eve, "chat.read", json!({ "conversation": c }));
+    assert_eq!(page["sponsors"][0]["people"], 2);
+    // Whoever joins the team reads what is written from then on, and nothing from before.
+    let said = o.post(&ada, &c, "Before Eve");
+    let thread = format!("thread:{}", id(&said));
+    o.post(&bot, &thread, "Also before");
+    let choices = json!([{ "label": "Yes" }, { "label": "No" }]);
+    let asked = json!({ "conversation": c, "question": "Go on?", "options": choices, "ask": [ada] });
+    let decision = id(&o.ask(&bot, "decisions.ask", asked));
+    o.now.set(o.now.get() + 1000);
+    o.ask(&o.owner, "access.add_to_team", json!({ "team": team, "member": eve }));
+    o.now.set(o.now.get() + 1000);
+    assert!(o.texts(&eve, &c).is_empty());
+    o.refused(&eve, "chat.read", json!({ "conversation": thread }));
+    o.refused(&eve, "chat.get", json!({ "message": id(&said) }));
+    o.refused(&eve, "decisions.get", json!({ "decision": decision }));
+    for closed in [false, true] {
+        assert!(o.ask(&eve, "decisions.list", json!({ "closed": closed }))["items"].as_array().unwrap().is_empty());
+    }
+    assert!(o.ask(&eve, "chat.search", json!({ "text": "before" }))["items"].as_array().unwrap().is_empty());
+    let changes = o.ask(&eve, "chat.changes", json!({ "conversation": c, "after": 0 }));
+    assert!(changes["messages"].as_array().unwrap().is_empty());
+    o.post(&ada, &c, "Welcome");
+    o.post(&bot, &thread, "After");
+    assert_eq!(o.texts(&eve, &c), ["Welcome"]);
+    assert_eq!(o.texts(&eve, &thread), ["After"]);
+    assert_eq!(o.texts(&ben, &c), ["Hello", "Before Eve", "Go on?", "Welcome"]);
+    assert_eq!(c, format!("channel:{}", id(&o.ask(&ada, "chat.open_direct", json!({ "members": [bot] })))));
+    o.ask(&o.owner, "access.remove_from_team", json!({ "team": team, "member": eve }));
+    o.refused(&eve, "chat.read", json!({ "conversation": c }));
 }
 
 #[test]
@@ -731,7 +859,9 @@ fn nothing_tells_what_is_in_a_private_place() {
     o.post(&ada, &ticket, "Discussed");
     let options = json!([{ "label": "A" }, { "label": "B" }]);
     let d = o.ask(&ada, "decisions.ask", json!({ "conversation": c, "question": "Q", "options": options }));
-    let inputs = |c: &str, m: &str, d: &str, object: &str| {
+    let hash = "a".repeat(64);
+    let share = id(&o.ask(&ada, "chat.share_channel", json!({ "channel": bare(&c), "hash": hash })));
+    let inputs = |c: &str, m: &str, d: &str, object: &str, share: &str| {
         let mut all = vec![
             ("chat.get", json!({ "message": m })),
             ("chat.edit", json!({ "message": m, "text": "x" })),
@@ -753,6 +883,8 @@ fn nothing_tells_what_is_in_a_private_place() {
             ("chat.add_members", json!({ "channel": c, "members": [ben] })),
             ("chat.remove_member", json!({ "channel": c, "who": { "member": ada } })),
             ("chat.mute_channel", json!({ "channel": c, "muted": true, "bots_muted": true })),
+            ("chat.share_channel", json!({ "channel": c, "hash": hash })),
+            ("chat.stop_sharing", json!({ "share": share })),
             ("chat.search", json!({ "text": "hidden", "channel": c })),
             ("decisions.get", json!({ "decision": d })),
             ("decisions.answer", json!({ "decision": d, "option": 0 })),
@@ -775,8 +907,8 @@ fn nothing_tells_what_is_in_a_private_place() {
         }
         all
     };
-    let real = inputs(bare(&c), m["id"].as_str().unwrap(), d["id"].as_str().unwrap(), &ticket);
-    let made_up = inputs("none", "none", "none", "ticket:none");
+    let real = inputs(bare(&c), m["id"].as_str().unwrap(), d["id"].as_str().unwrap(), &ticket, &share);
+    let made_up = inputs("none", "none", "none", "ticket:none", "none");
     for ((op, there), (_, not_there)) in real.iter().zip(made_up) {
         // Both are asked at the same time, so that only what they name can differ.
         let ask = |input: &Value| {
@@ -812,6 +944,11 @@ fn nothing_tells_what_is_in_a_private_place() {
         "chat.remove_emoji",
         "chat.retention",
         "chat.set_retention",
+        // About channels of other organizations, for those who manage this one, whichever it is.
+        "chat.shared",
+        "chat.connect_channel",
+        "chat.set_shared_members",
+        "chat.disconnect_channel",
     ];
     for op in app::registry().ops.keys().filter(|op| op.starts_with("chat.") || op.starts_with("decisions.")) {
         assert!(names.contains(op) || takes_none.contains(op), "{op} is not checked");
@@ -820,17 +957,22 @@ fn nothing_tells_what_is_in_a_private_place() {
 
 /// Every kind of page has a discussion, for those who can see the page.
 #[test]
-fn proposals_and_templates_can_be_discussed_too() {
+fn proposals_projects_and_initiatives_can_be_discussed_too() {
     let o = Org::new();
     let (ada, out) = (o.person("Ada"), o.guest("Out"));
     o.ask(&o.owner, "access.add_to_team", json!({ "team": "core", "member": ada }));
-    let proposal = id(&o.ask(&ada, "proposals.ask", json!({ "team": "core", "goal": "Faster invoices" })));
-    let subject = format!("proposal:{proposal}");
-    assert!(o.texts(&ada, &subject).is_empty());
-    o.post(&ada, &subject, "Start with the slow ones");
-    assert_eq!(o.texts(&o.owner, &subject), ["Start with the slow ones"]);
-    o.refused(&out, "chat.read", json!({ "conversation": subject }));
-    let cards = o.ask(&ada, "chat.previews", json!({ "objects": [subject] }));
-    assert_eq!(cards["cards"][0]["title"], "Faster invoices");
-    assert!(o.ask(&out, "chat.previews", json!({ "objects": [subject] }))["cards"][0].is_null());
+    for (kind, op, about) in [
+        ("proposal", "proposals.ask", json!({ "team": "core", "goal": "Faster invoices" })),
+        ("project", "projects.create", json!({ "teams": ["core"], "name": "Faster invoices" })),
+        ("initiative", "initiatives.create", json!({ "teams": ["core"], "name": "Faster invoices" })),
+    ] {
+        let subject = format!("{kind}:{}", id(&o.ask(&ada, op, about)));
+        assert!(o.texts(&ada, &subject).is_empty(), "{kind}");
+        o.post(&ada, &subject, "Start with the slow ones");
+        assert_eq!(o.texts(&o.owner, &subject), ["Start with the slow ones"]);
+        o.refused(&out, "chat.read", json!({ "conversation": subject }));
+        let cards = o.ask(&ada, "chat.previews", json!({ "objects": [subject] }));
+        assert_eq!(cards["cards"][0]["title"], "Faster invoices", "{kind}");
+        assert!(o.ask(&out, "chat.previews", json!({ "objects": [subject] }))["cards"][0].is_null(), "{kind}");
+    }
 }

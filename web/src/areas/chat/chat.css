@@ -220,3 +220,14 @@ div.choice { border-color: transparent; padding-inline: 0; min-block-size: 0; pa
   .leaving { animation: fade var(--quick) linear; }
   @keyframes snap { from { transform: scaleX(0); } }
 }
+
+.shares { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
+.shares li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
+.shares li > .lucide, .shared-mark .lucide { flex: none; inline-size: 16px; block-size: 16px; color: var(--muted); }
+.shares li > div { flex: 1 1 160px; min-inline-size: 0; overflow-wrap: anywhere; }
+.answered-for { display: grid; gap: var(--s1); margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: var(--small); }
+.answered-for li { display: flex; align-items: flex-start; gap: var(--s1); }
+.answered-for .lucide { flex: none; inline-size: 14px; block-size: 14px; margin-block-start: 3px; }
+.shared-mark { display: flex; align-items: center; gap: var(--s1); font-weight: 560; }
+.sharing { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
+.code-once { padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--sunk); overflow-wrap: anywhere; user-select: all; }

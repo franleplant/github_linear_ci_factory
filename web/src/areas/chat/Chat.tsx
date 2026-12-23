@@ -1,12 +1,14 @@
-import { Archive, ArrowLeft, AtSign, CalendarClock, Hash, Inbox, Lock, MessagesSquare, Plus, Search, Settings2, Vote, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { Archive, ArrowLeft, AtSign, CalendarClock, Hash, Inbox, Lock, MessagesSquare, Plus, Search, Settings2, Users, Vote, X } from "lucide-react";
+import type { ReactNode } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
-import { useAct, useRead } from "../../api/client";
+import { useRead } from "../../api/client";
 import type { ChannelLine } from "../../api/ops.gen";
 import { fullTime, plural, t } from "../../text";
-import { Act, Avatar, CheckField, Dialog, FormButton, Loaded, Notice, Picker, RefusalText, TextField, Waiting, useCommand, useMembers, useNow } from "../../ui";
+import { Act, Avatar, CheckField, FormButton, Loaded, Notice, TextField, Waiting, useNow } from "../../ui";
+import { Elsewhere, SharedMark } from "./Sharing";
 import { ChannelDetails } from "./Channel";
 import { Conversation } from "./Conversation";
+import { AnsweredFor, NewDirect, Over } from "./Direct";
 import { ChatSettings, MyStatus } from "./Settings";
 import { Browse, CatchUp, DecisionPage, Decisions, Mentions, Pinned, Scheduled, SearchMessages, Threads, Unread } from "./Views";
 import { useNarrow, useSnug } from "./parts";
@@ -15,12 +17,12 @@ import "./chat.css";
 
 function Line(p: { line: ChannelLine }) {
   const { line: l } = p;
-  const other = l.with[0];
   const [one, two] = l.with;
   return (
     <NavLink to={`/chat/c/${l.channel.id}`} data-unread={l.unread > 0} data-muted={l.muted}>
-      {l.channel.kind === "direct" ? <Avatar member={two ? undefined : (other ?? one)} /> : l.channel.kind === "private" ? <Lock aria-hidden="true" /> : <Hash aria-hidden="true" />}
+      {l.channel.kind === "direct" ? two ? <Users aria-hidden="true" /> : <Avatar member={one} /> : l.channel.kind === "private" ? <Lock aria-hidden="true" /> : <Hash aria-hidden="true" />}
       <bdi>{l.name}</bdi>
+      {l.channel.over && <span className="muted small">{t("Ended")}</span>}
       {l.mentions > 0 ? (
         <span className="badge tabular" aria-hidden="true">
           {l.mentions}
@@ -34,65 +36,6 @@ function Line(p: { line: ChannelLine }) {
       )}
       {l.unread > 0 && <span className="unseen">{plural(l.unread, { one: "{n} new message", other: "{n} new messages" })}</span>}
     </NavLink>
-  );
-}
-
-function NewDirect() {
-  const [open, setOpen] = useState(false);
-  const [who, setWho] = useState<string[]>([]);
-  const act = useAct("chat.open_direct");
-  const go = useNavigate();
-  const members = useMembers();
-  const me = useRead("access.me", {}).data?.id;
-  const show = () => {
-    setWho([]);
-    act.reset();
-    setOpen(true);
-  };
-  useCommand({ id: "chat:direct", name: t("New direct message"), icon: <Plus aria-hidden="true" />, run: show });
-  const others = [...members.values()].filter((m) => m.active && m.id !== me && !who.includes(m.id));
-  return (
-    <>
-      <button type="button" className="icon-button" aria-label={t("New direct message")} title={t("New direct message")} onClick={show}>
-        <Plus aria-hidden="true" />
-      </button>
-      <Dialog open={open} label={t("New direct message")} onClose={() => setOpen(false)}>
-        <div className="dialog-body">
-          {who.length > 0 && (
-            <ul className="chosen">
-              {who.map((id) => (
-                <li key={id}>
-                  <Avatar member={members.get(id)} />
-                  <bdi>{members.get(id)?.name}</bdi>
-                  <button type="button" className="icon-button" aria-label={t("Remove {name}", { name: members.get(id)?.name ?? "" })} onClick={() => setWho(who.filter((x) => x !== id))}>
-                    <X aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <Picker label={t("People and agents")} options={others.map((m) => ({ value: m.id, name: m.name, note: m.kind === "agent" ? t("Agent") : "" }))} onPick={(id) => setWho([...who, id])} />
-          <RefusalText error={act.error} />
-          <div className="end">
-            <button
-              type="button"
-              className="button primary"
-              disabled={who.length === 0}
-              onClick={() =>
-                act.mutate({ members: who }, {
-                  onSuccess: (c) => {
-                    setOpen(false);
-                    void go(`/chat/c/${c.id}`);
-                  },
-                })
-              }
-            >
-              {t("Open")}
-            </button>
-          </div>
-        </div>
-      </Dialog>
-    </>
   );
 }
 
@@ -153,6 +96,7 @@ function Sidebar(p: { narrow: boolean }) {
                 <span>{t("All channels")}</span>
               </NavLink>
             </nav>
+            <Elsewhere />
             <nav aria-label={t("Direct messages")}>
               <header>
                 <h2>{t("Direct messages")}</h2>
@@ -221,7 +165,9 @@ function Channel() {
                   {c.channel.topic || c.channel.purpose}
                 </p>
               )}
+              <SharedMark shared={c.shared} />
               <Presences id={id} />
+              <AnsweredFor sponsors={c.sponsors} />
             </div>
             <nav className="pane-tools" aria-label={t("About this conversation")}>
               <Link className="button quiet" to={`${back}?show=catch-up`} aria-current={panel === "catch-up" ? "page" : undefined}>
@@ -239,6 +185,7 @@ function Channel() {
             key={id}
             conversation={`channel:${id}`}
             at={message ? null : n}
+            {...(c.channel.over ? { join: <Over channel={c.channel} /> } : {})}
             {...(!c.joined && c.channel.kind === "public" && !c.channel.archived
               ? {
                   join: (
@@ -251,7 +198,7 @@ function Channel() {
               : {})}
             empty={
               <Notice title={c.channel.kind === "direct" ? t("Only you can see this") : t("The beginning of {channel}", { channel: `#${c.name}` })}>
-                <p>{c.channel.kind === "direct" ? t("What is written here is seen by the people in it and nobody else.") : c.channel.purpose ? <bdi>{c.channel.purpose}</bdi> : t("Write the first message below.")}</p>
+                <p>{c.channel.kind === "direct" ? (c.sponsors.length > 0 ? t("What is written here is seen by those in it, and by whoever answers for the agents.") : t("What is written here is seen by the people in it and nobody else.")) : c.channel.purpose ? <bdi>{c.channel.purpose}</bdi> : t("Write the first message below.")}</p>
               </Notice>
             }
           />

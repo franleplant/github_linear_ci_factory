@@ -52,7 +52,7 @@ level = "checked_within_limits"
 covers = "code"
 file = "crates/rules/src/chat.rs"
 check = "the_shortest_setting_wins"
-limits = "Up to four settings. Sharing a channel between organizations is not built yet."
+limits = "Up to four settings."
 
 [[claim]]
 supports = ["CHAT-11"]
@@ -188,6 +188,15 @@ covers = "code"
 file = "crates/sim/tests/chat.rs"
 check = "the_discussion_of_an_object_is_one_conversation_wherever_it_is_read"
 limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
+supports = ["CHAT-6"]
+claim = "Proposals, projects and initiatives have a discussion too, for those who can see them and nobody else."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "proposals_projects_and_initiatives_can_be_discussed_too"
+limits = "One example of each. Templates, cycles and runs go the same way and are not tried here."
 
 [[claim]]
 supports = ["CHAT-7"]
@@ -334,6 +343,33 @@ check = "a ticket's discussion is one conversation, on its page and in a channel
 limits = "One ticket and one channel. Pull requests and runs are not connected yet."
 
 [[claim]]
+supports = ["CHAT-13", "G8"]
+claim = "Two organizations share a channel. The host decides whether, the partner decides who of its members is in it, and they see nothing else."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/sharing.rs"
+check = "two_organizations_share_a_channel_and_each_controls_its_own"
+limits = "One example through the operations. The screens are not covered. Agents of the partner cannot take part."
+
+[[claim]]
+supports = ["CHAT-13"]
+claim = "Once everything has been carried over, exactly those are in a shared channel whom the partner last chose and still has, whatever workers did twice, late or in another order."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/sharing.rs"
+check = "both_organizations_agree_in_the_end"
+limits = "400 histories of up to 40 steps, with two organizations, two channels and four people. The store does not fail in it."
+
+[[claim]]
+supports = ["CHAT-13", "CHAT-15"]
+claim = "A shared channel keeps messages for the shorter time of the two organizations, and both are shown the same."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/sharing.rs"
+check = "a_shared_channel_keeps_messages_for_the_shorter_time_of_the_two"
+limits = "One example with changes on both sides. The other organization is shown a change when a worker has carried it over, usually within a second."
+
+[[claim]]
 supports = ["ACC-14", "CHAT-7"]
 claim = "What someone from outside a team wrote stays untrusted when the message is made into a ticket of that team, whoever does it."
 level = "tested"
@@ -341,3 +377,48 @@ covers = "code"
 file = "crates/sim/tests/chat.rs"
 check = "copying_a_message_into_a_ticket_does_not_make_it_trusted"
 limits = "One example with a guest, for a message and for its thread. Text that someone copies by hand counts as theirs."
+
+[[claim]]
+supports = ["CHAT-17", "G9"]
+claim = "Everyone in a direct conversation with an agent is told who answers for it and so reads it too. That person is not told of each message unless they ask to be."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "an_agent_in_a_direct_conversation_brings_its_sponsor"
+limits = "One agent and one sponsor."
+
+[[claim]]
+supports = ["CHAT-17", "G9"]
+claim = "Adding an agent to a direct conversation starts a new one, and neither the agent nor its sponsor reads the first."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "an_agent_added_to_a_conversation_starts_a_new_one"
+limits = "One example."
+
+[[claim]]
+supports = ["CHAT-17", "G9"]
+claim = "With a new sponsor, an agent's direct conversations go on in new ones. Neither the agent nor the new sponsor reads the old ones, their threads or their messages, and nothing is added to them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "a_new_sponsor_starts_a_new_conversation_and_reads_nothing_of_the_old_one"
+limits = "Two changes of sponsor, among people. What an agent wrote down elsewhere, such as in a ticket, is not taken from it."
+
+[[claim]]
+supports = ["CHAT-17"]
+claim = "Where a team answers for an agent, its direct conversations say so and how many people that is. Whoever joins the team reads what is written from then on, and whoever leaves it reads nothing any more."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "a_team_that_sponsors_an_agent_reads_its_conversations"
+limits = "One team. The number of messages written before is not hidden, and a file would open for someone who was given its identifier."
+
+[[claim]]
+supports = ["CHAT-17"]
+claim = "In the browser, people see who can read a conversation with an agent before they write, and are taken to a new one after a change of sponsor."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-chat.spec.ts"
+check = "everyone sees who can read a conversation with an agent, and a new sponsor starts a new one"
+limits = "One story, seen by one of the members."

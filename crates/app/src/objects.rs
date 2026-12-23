@@ -1,12 +1,15 @@
 //! What chat is told about the rest of the product. An area whose objects people talk about adds
 //! its kind here.
 
+use access::model::MemberAdded;
 use chat::{Card, CardAction, Objects, Tone};
-use kernel::{Command, Fault, Level, Record, Scope, Tx, View};
+use kernel::{Command, Fault, Level, Member, MemberKind, Record, Role, Scope, Tx, View};
 use serde_json::json;
+use tickets::cycles::Cycle;
 use tickets::flow::Flow;
 use tickets::model::{Category, Ticket};
 use tickets::ops::{Create, CreateIn, Fields};
+use tickets::projects::{Initiative, Project, ProjectState};
 use tickets::proposals::{Proposal, ProposalState};
 use tickets::templates::Template;
 
@@ -21,45 +24,67 @@ fn is_short_id(s: &str) -> bool {
         && s.bytes().any(|b| b.is_ascii_lowercase())
 }
 
-fn proposal_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
-    let Some(p) = v.get::<Proposal>(&id.to_owned())? else { return Ok(None) };
-    let (state, tone) = match p.state {
-        ProposalState::Asked => ("Asked for", Tone::Waiting),
-        ProposalState::Written => ("Ready to read", Tone::Active),
-        ProposalState::Created => ("Created", Tone::Done),
-        ProposalState::Dropped => ("Dropped", Tone::Off),
-    };
-    Ok(Some(Card {
-        object: format!("proposal:{id}"),
-        kind: "Proposal".into(),
-        title: chat::text::excerpt(&p.goal, 140),
+/// The card of something with a page and a state, and nothing to do to it from elsewhere.
+fn plain(object: &str, kind: &str, title: &str, state: &str, tone: Tone, path: &str) -> Card {
+    let id = object.split_once(':').map_or(object, |(_, id)| id);
+    Card {
+        object: object.into(),
+        kind: kind.into(),
+        title: chat::text::excerpt(title, 140),
         state: state.into(),
         tone,
-        path: format!("/tickets/proposal/{id}"),
+        path: format!("{path}/{id}"),
         actions: Vec::new(),
-    }))
+    }
 }
-fn template_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
-    let Some(t) = v.get::<Template>(&id.to_owned())? else { return Ok(None) };
-    Ok(Some(Card {
-        object: format!("template:{id}"),
-        kind: "Template".into(),
-        title: t.name,
-        state: "Ready to use".into(),
-        tone: Tone::Off,
-        path: format!("/tickets/template/{id}"),
-        actions: Vec::new(),
-    }))
+fn plan_card(v: &View, object: &str, kind: &str, id: &str) -> Result<Option<Card>, Fault> {
+    let id = id.to_owned();
+    Ok(match kind {
+        "proposal" => v.get::<Proposal>(&id)?.map(|p| {
+            let (state, tone) = match p.state {
+                ProposalState::Asked => ("Asked for", Tone::Waiting),
+                ProposalState::Written => ("Ready to read", Tone::Active),
+                ProposalState::Created => ("Created", Tone::Done),
+                ProposalState::Dropped => ("Dropped", Tone::Off),
+            };
+            plain(object, "Proposal", &p.goal, state, tone, "/tickets/proposal")
+        }),
+        "template" => v
+            .get::<Template>(&id)?
+            .map(|t| plain(object, "Template", &t.name, "Ready to use", Tone::Off, "/tickets/template")),
+        "project" => v.get::<Project>(&id)?.map(|p| {
+            let (state, tone) = match p.state {
+                ProjectState::Planned => ("Planned", Tone::Off),
+                ProjectState::Active => ("Active", Tone::Active),
+                ProjectState::Paused => ("Paused", Tone::Waiting),
+                ProjectState::Done => ("Done", Tone::Done),
+                ProjectState::Cancelled => ("Cancelled", Tone::Off),
+            };
+            plain(object, "Project", &p.name, state, tone, "/plans/p")
+        }),
+        "initiative" => v.get::<Initiative>(&id)?.map(|i| {
+            let (state, tone) = if i.over { ("Done", Tone::Done) } else { ("Open", Tone::Active) };
+            plain(object, "Initiative", &i.name, state, tone, "/plans/i")
+        }),
+        "cycle" => v.get::<Cycle>(&id)?.map(|c| {
+            let (state, tone) = if c.ended.is_some() { ("Ended", Tone::Done) } else { ("Open", Tone::Active) };
+            plain(object, "Cycle", &format!("Cycle {} of {}", c.number, c.team), state, tone, "/plans/c")
+        }),
+        _ => None,
+    })
 }
 
 impl Objects for Product {
-    const KINDS: &'static [&'static str] = &["ticket", "proposal", "template"];
+    const KINDS: &'static [&'static str] = &["ticket", "proposal", "template", "project", "initiative", "cycle"];
 
     fn place(v: &View, object: &str) -> Result<Option<Scope>, Fault> {
         match object.split_once(':') {
             Some(("ticket", id)) => Ok(v.get::<Ticket>(&id.to_owned())?.map(|t| t.scope())),
             Some(("proposal", id)) => Ok(v.get::<Proposal>(&id.to_owned())?.map(|p| p.scope())),
             Some(("template", id)) => Ok(v.get::<Template>(&id.to_owned())?.map(|t| t.scope())),
+            Some(("project", id)) => Ok(v.get::<Project>(&id.to_owned())?.map(|p| p.scope())),
+            Some(("initiative", id)) => Ok(v.get::<Initiative>(&id.to_owned())?.map(|i| i.scope())),
+            Some(("cycle", id)) => Ok(v.get::<Cycle>(&id.to_owned())?.map(|c| c.scope())),
             _ => Ok(None),
         }
     }
@@ -67,9 +92,8 @@ impl Objects for Product {
     fn card(v: &View, object: &str) -> Result<Option<Card>, Fault> {
         let id = match object.split_once(':') {
             Some(("ticket", id)) => id,
-            Some(("proposal", id)) => return proposal_card(v, id),
-            Some(("template", id)) => return template_card(v, id),
-            _ => return Ok(None),
+            Some((kind, id)) => return plan_card(v, object, kind, id),
+            None => return Ok(None),
         };
         let Some(t) = v.get::<Ticket>(&id.to_owned())?.map(|t| t.at(v.now())) else { return Ok(None) };
         let tone = match t.category {
@@ -96,6 +120,25 @@ impl Objects for Product {
             path: format!("/tickets/t/{}", t.id),
             actions,
         }))
+    }
+
+    fn welcome(tx: &mut Tx, account: &str, name: &str) -> Result<Member, Fault> {
+        let before = tx.by::<Member>("account", &(account,), None, 1)?.items.into_iter().next();
+        let m = match before {
+            Some(m) if m.active && m.role != Role::Outsider => return Ok(m),
+            Some(m) => Member { role: Role::Guest, active: true, name: name.into(), ..m },
+            None => {
+                let m = Member::new(tx.new_id(), name.into(), MemberKind::Person, Role::Guest);
+                Member { account: Some(account.into()), ..m }
+            }
+        };
+        tx.put(&m)?;
+        tx.emit(&Scope::org(), &format!("member:{}", m.id), &MemberAdded { member: m.id.clone() })?;
+        Ok(m)
+    }
+
+    fn part(tx: &mut Tx, guest: Member) -> Result<(), Fault> {
+        access::members::remove(tx, guest).map(|_| ())
     }
 
     fn written(word: &str) -> Option<String> {

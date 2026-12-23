@@ -1,6 +1,6 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, look, say, test } from "./film";
-import { Agent, open, signIn } from "./product";
+import { Agent, open, signIn, signInToEmpty } from "./product";
 
 /** The team these scripts use, whether or not another script made it before. */
 async function core(request: APIRequestContext): Promise<Agent> {
@@ -255,4 +255,90 @@ test("a ticket's discussion is one conversation, on its page and in a channel", 
   await shown.getByRole("link", { name: "2 replies" }).click();
   await expect(says(page, "Spanish and Portuguese")).toBeVisible();
   await say(page, "And it is all on the ticket, where the next person will look.");
+});
+
+test("everyone sees who can read a conversation with an agent, and a new sponsor starts a new one", { tag: "@film" }, async ({ page, request }) => {
+  const sam = await core(request);
+  const { id: dana } = await sam.use("access_add_member", { name: "Dana", kind: "person" });
+  const { id: scout } = await sam.use("access_add_member", { name: "Scout", kind: "agent", sponsor: { member: dana } });
+  await sam.use("access_add_member", { name: "Mika", kind: "person" });
+  await signIn(page);
+  await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Chat" }).click();
+  await say(page, "Sam wants to ask Scout something. Scout is an agent, and Dana answers for it.");
+  await page.getByRole("button", { name: "New direct message" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: "People and agents" }).fill("Scout");
+  await page.getByRole("option", { name: "Scout" }).click();
+  await expect(dialog.getByText("Dana answers for Scout, and can read this.")).toBeVisible();
+  await say(page, "Before writing anything, Sam sees that Dana can read it too.");
+  await dialog.getByRole("button", { name: "Open" }).click();
+  await expect(page.getByText("Dana answers for Scout, and can read this.")).toBeVisible();
+  await write(page, "Write to Scout", "Which customers did we lose last month?");
+  await expect(says(page, "Which customers")).toBeVisible();
+  const first = channelOf(page);
+
+  await say(page, "Adding someone starts a new conversation, so they do not see what was said here.");
+  await page.getByRole("link", { name: "Details" }).click();
+  await page.getByRole("button", { name: "Add someone" }).click();
+  await dialog.getByRole("combobox", { name: "People and agents" }).fill("Mika");
+  await page.getByRole("option", { name: "Mika" }).click();
+  await dialog.getByRole("button", { name: "Open" }).click();
+  await expect(page.getByRole("heading", { name: "Mika" })).toBeVisible();
+  await expect(says(page, "Which customers")).toHaveCount(0);
+  await page.getByRole("navigation", { name: "Direct messages" }).getByRole("link", { name: "Scout", exact: true }).click();
+  await expect(says(page, "Which customers")).toBeVisible();
+
+  await say(page, "Mentioning someone who is not here tells them nothing. Sam can start a new conversation.");
+  await write(page, "Write to Scout", "@mika should know this too.");
+  await expect(page.getByText("Mika cannot read this place, so they were not told.")).toBeVisible();
+  await page.getByRole("button", { name: "Start a conversation with them" }).click();
+  await expect(dialog.getByRole("button", { name: "Remove Mika" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+
+  await say(page, "Now Sam takes over Scout from Dana.");
+  await sam.use("access_set_sponsor", { agent: scout });
+  await expect(page.getByText("An agent here has a new sponsor")).toBeVisible();
+  await say(page, "What was said stays with those who said it. Scout cannot read it any more.");
+  await page.getByRole("button", { name: "Go on in a new conversation" }).click();
+  await expect(page.getByRole("link", { name: "Scout Ended", exact: true })).toBeVisible();
+  await expect(page.getByText("Sam answers for Scout, and can read this.")).toBeVisible();
+  await expect(says(page, "Which customers")).toHaveCount(0);
+  expect(channelOf(page)).not.toBe(first);
+  await write(page, "Write to Scout", "Hello again, Scout.");
+  await expect(says(page, "Hello again")).toBeVisible();
+});
+
+test("a channel is shared with another organization, which decides who joins", async ({ browser, page, request }) => {
+  const sam = await core(request);
+  const { id: channel } = await sam.use("chat_create_channel", { name: "joint-launch", purpose: "What both companies launch together" });
+  await signIn(page);
+  await open(page, `chat/c/${channel}?show=details`);
+  await page.getByRole("button", { name: "Share with another organization" }).click();
+  await page.getByRole("button", { name: "Make a code" }).click();
+  const code = (await page.getByLabel("Code", { exact: true }).textContent()) ?? "";
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).last().click();
+  await expect(page.getByText("not taken up yet")).toBeVisible();
+
+  // Someone who administers the other organization enters it there.
+  const theirs = await browser.newContext();
+  const there = await theirs.newPage();
+  await signInToEmpty(there);
+  await there.goto("/empty/chat/settings");
+  await there.getByRole("button", { name: "Enter a code" }).click();
+  const field = there.getByRole("textbox", { name: "Code from the other organization" });
+  await field.fill(code.slice(0, -1));
+  await there.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(there.getByRole("alert")).toContainText("not a whole code");
+  await field.fill(code);
+  await there.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(there.getByText("joint-launch")).toBeVisible();
+  await expect(there.getByText("0 of you are in it.")).toBeVisible();
+
+  // Both see it without reloading, and either can end it.
+  await expect(page.locator(".shared-mark")).toContainText("Shared with");
+  await there.getByRole("button", { name: "Leave channel" }).click();
+  await there.getByRole("alertdialog").getByRole("button", { name: "Leave channel" }).click();
+  await expect(there.getByText("Not shared any more")).toBeVisible();
+  await expect(page.locator(".shared-mark")).toHaveCount(0);
+  await theirs.close();
 });

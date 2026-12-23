@@ -176,6 +176,14 @@ export type Alerted = {
   alert: Alert;
   found: MessageFound;
 };
+export type AnsweringFor = {
+  agent: Writer;
+  by_team: boolean;
+  /** How many people that is. */
+  people: number;
+  /** The name of the person or team. */
+  sponsor: string;
+};
 /** A file that a step left behind. */
 export type Artifact = {
   /** Whether that says something about the `code` or only about a `model` of it. */
@@ -387,7 +395,7 @@ export type Change = {
 export type Channel = {
   /** Nothing can be added while it is archived. */
   archived: boolean;
-  /** For direct messages: who is in it. */
+  /** For direct messages: whom it was opened for, with whoever opened it. */
   between?: (string)[];
   created_at: number;
   created_by: string;
@@ -397,8 +405,14 @@ export type Channel = {
   kind: ChannelKind;
   /** Empty for direct messages, which are called after who is in them. */
   name: string;
+  /** An agent in it got another sponsor, so it goes on in a new conversation. This one can only be read, and not by the agent. */
+  over?: boolean;
+  /** The shortest time of the organizations it is shared with. */
+  partner_days?: number | null;
   /** What it is for. */
   purpose: string;
+  /** For direct messages: who answers for the agents in it, and so reads it too (CHAT-17). */
+  sponsors?: (SponsorHere)[];
   /** What is going on now. */
   topic: string;
 };
@@ -599,6 +613,8 @@ export type Decision = {
   run?: string | null;
   state: Outcome;
   step?: string | null;
+  /** Whom it waits on although anyone who can write may answer. */
+  told?: (string)[];
 };
 export type DecisionOut = {
   asked_by: Writer;
@@ -954,6 +970,20 @@ export type LinkIn = {
   ticket: string;
 };
 export type LinkKind = "blocked_by" | "child_of" | "duplicate_of" | "found_while" | "related_to" | "replaces" | "pull_request" | "run" | "decision";
+/** A channel of another organization, for the members who are in it and those who decide that. */
+export type LinkOut = {
+  /** The address of the organization the channel belongs to. */
+  host: string;
+  id: string;
+  /** Who of this organization is in it. */
+  members: (Writer)[];
+  /** Absent until the other organization answered. */
+  now?: There | null;
+  /** Where it opens, if you are in it. */
+  path?: string | null;
+  state: LinkState;
+};
+export type LinkState = "open" | "asking" | "refused" | "ended";
 /** A way of looking at tickets that someone keeps. */
 export type ListedView = {
   changed_at: number;
@@ -1698,6 +1728,21 @@ export type SetStatusIn = {
   status: string;
   ticket: string;
 };
+/** A channel's sharing, as anyone in the channel may see it. */
+export type ShareOut = {
+  by: Writer;
+  channel: string;
+  id: string;
+  /** How long messages are kept now. */
+  keep_days?: number | null;
+  /** Who of theirs is in the channel. */
+  members: (Writer)[];
+  name: string;
+  /** The other organization's own setting. The shortest one counts. */
+  their_days?: number | null;
+  /** The address of the organization it is shared with. Absent while nobody took up the offer. */
+  with?: string | null;
+};
 /** A wait, as shown to someone. */
 export type Shown = {
   id: string;
@@ -1712,6 +1757,11 @@ export type Silence = "stop" | "wait" | {
   take: number;
 };
 export type SortBy = "priority" | "created" | "updated" | "due" | "title" | "estimate";
+/** Who answered for an agent when a direct conversation began. */
+export type SponsorHere = {
+  agent: string;
+  sponsor: Subject;
+};
 export type StatusDef = {
   category: Category;
   /** Lower case, such as `ready_for_design`. Permanent, unlike the name. */
@@ -1916,6 +1966,17 @@ export type TestSetAside = {
   by: string;
   reason: string;
   until: number;
+};
+/** The channel as its host has it. */
+export type There = {
+  archived: boolean;
+  channel: string;
+  /** How long messages are kept: the shorter time of the two organizations. */
+  keep_days?: number | null;
+  name: string;
+  /** The name of the organization it belongs to. */
+  organization: string;
+  purpose: string;
 };
 export type ThreadInfo = {
   /** Read it with `chat.read`. */
@@ -3032,7 +3093,7 @@ export interface Ops {
 }; output: {
   /** Nothing can be added while it is archived. */
   archived: boolean;
-  /** For direct messages: who is in it. */
+  /** For direct messages: whom it was opened for, with whoever opened it. */
   between?: (string)[];
   created_at: number;
   created_by: string;
@@ -3042,8 +3103,14 @@ export interface Ops {
   kind: ChannelKind;
   /** Empty for direct messages, which are called after who is in them. */
   name: string;
+  /** An agent in it got another sponsor, so it goes on in a new conversation. This one can only be read, and not by the agent. */
+  over?: boolean;
+  /** The shortest time of the organizations it is shared with. */
+  partner_days?: number | null;
   /** What it is for. */
   purpose: string;
+  /** For direct messages: who answers for the agents in it, and so reads it too (CHAT-17). */
+  sponsors?: (SponsorHere)[];
   /** What is going on now. */
   topic: string;
 } };
@@ -3100,6 +3167,10 @@ export interface Ops {
   members: (ChannelMember)[];
   muted: boolean;
   name: string;
+  /** The organizations it is shared with. Their members read everything here. */
+  shared: (ShareOut)[];
+  /** For a direct conversation: who answers for the agents in it, and reads it for that reason. */
+  sponsors: (AnsweringFor)[];
   teams: (string)[];
   /** Pass as `expect` when changing the channel, to be refused if it changed in between. */
   version: number;
@@ -3112,6 +3183,27 @@ export interface Ops {
   items: (Channel)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** Takes up another organization's offer to share a channel, from the link they sent. Then choose who of this organization is in it. */
+  "chat.connect_channel": { input: {
+  /** SHA-256, in lower-case hexadecimal, of the secret in the link. */
+  hash: string;
+  /** The address of the organization that offers it, from the link. */
+  host: string;
+  /** Who of this organization is in it. */
+  members?: (string)[];
+  share: string;
+}; output: {
+  /** The address of the organization the channel belongs to. */
+  host: string;
+  id: string;
+  /** Who of this organization is in it. */
+  members: (Writer)[];
+  /** Absent until the other organization answered. */
+  now?: There | null;
+  /** Where it opens, if you are in it. */
+  path?: string | null;
+  state: LinkState;
 } };
   /** Creates a channel, with you managing it. Anyone in the organization can find and join it, unless it is private. */
   "chat.create_channel": { input: {
@@ -3126,7 +3218,7 @@ export interface Ops {
 }; output: {
   /** Nothing can be added while it is archived. */
   archived: boolean;
-  /** For direct messages: who is in it. */
+  /** For direct messages: whom it was opened for, with whoever opened it. */
   between?: (string)[];
   created_at: number;
   created_by: string;
@@ -3136,8 +3228,14 @@ export interface Ops {
   kind: ChannelKind;
   /** Empty for direct messages, which are called after who is in them. */
   name: string;
+  /** An agent in it got another sponsor, so it goes on in a new conversation. This one can only be read, and not by the agent. */
+  over?: boolean;
+  /** The shortest time of the organizations it is shared with. */
+  partner_days?: number | null;
   /** What it is for. */
   purpose: string;
+  /** For direct messages: who answers for the agents in it, and so reads it too (CHAT-17). */
+  sponsors?: (SponsorHere)[];
   /** What is going on now. */
   topic: string;
 } };
@@ -3148,6 +3246,10 @@ export interface Ops {
   /** Deletes a group. Messages that mentioned it stay as they are. */
   "chat.delete_group": { input: {
   handle: string;
+}; output: Record<string, never> };
+  /** Ends this organization's part in a channel that another one shares. Its members lose access to it. What they wrote stays there. */
+  "chat.disconnect_channel": { input: {
+  share: string;
 }; output: Record<string, never> };
   /** Messages you began and have not sent. */
   "chat.drafts": { input: Record<string, never>; output: {
@@ -3178,7 +3280,7 @@ export interface Ops {
 }; output: {
   /** Nothing can be added while it is archived. */
   archived: boolean;
-  /** For direct messages: who is in it. */
+  /** For direct messages: whom it was opened for, with whoever opened it. */
   between?: (string)[];
   created_at: number;
   created_by: string;
@@ -3188,8 +3290,14 @@ export interface Ops {
   kind: ChannelKind;
   /** Empty for direct messages, which are called after who is in them. */
   name: string;
+  /** An agent in it got another sponsor, so it goes on in a new conversation. This one can only be read, and not by the agent. */
+  over?: boolean;
+  /** The shortest time of the organizations it is shared with. */
+  partner_days?: number | null;
   /** What it is for. */
   purpose: string;
+  /** For direct messages: who answers for the agents in it, and so reads it too (CHAT-17). */
+  sponsors?: (SponsorHere)[];
   /** What is going on now. */
   topic: string;
 } };
@@ -3228,7 +3336,7 @@ export interface Ops {
 }; output: {
   /** Nothing can be added while it is archived. */
   archived: boolean;
-  /** For direct messages: who is in it. */
+  /** For direct messages: whom it was opened for, with whoever opened it. */
   between?: (string)[];
   created_at: number;
   created_by: string;
@@ -3238,8 +3346,14 @@ export interface Ops {
   kind: ChannelKind;
   /** Empty for direct messages, which are called after who is in them. */
   name: string;
+  /** An agent in it got another sponsor, so it goes on in a new conversation. This one can only be read, and not by the agent. */
+  over?: boolean;
+  /** The shortest time of the organizations it is shared with. */
+  partner_days?: number | null;
   /** What it is for. */
   purpose: string;
+  /** For direct messages: who answers for the agents in it, and so reads it too (CHAT-17). */
+  sponsors?: (SponsorHere)[];
   /** What is going on now. */
   topic: string;
 } };
@@ -3346,7 +3460,7 @@ export interface Ops {
 }; output: {
   /** Nothing can be added while it is archived. */
   archived: boolean;
-  /** For direct messages: who is in it. */
+  /** For direct messages: whom it was opened for, with whoever opened it. */
   between?: (string)[];
   created_at: number;
   created_by: string;
@@ -3356,8 +3470,14 @@ export interface Ops {
   kind: ChannelKind;
   /** Empty for direct messages, which are called after who is in them. */
   name: string;
+  /** An agent in it got another sponsor, so it goes on in a new conversation. This one can only be read, and not by the agent. */
+  over?: boolean;
+  /** The shortest time of the organizations it is shared with. */
+  partner_days?: number | null;
   /** What it is for. */
   purpose: string;
+  /** For direct messages: who answers for the agents in it, and so reads it too (CHAT-17). */
+  sponsors?: (SponsorHere)[];
   /** What is going on now. */
   topic: string;
 } };
@@ -3536,6 +3656,23 @@ export interface Ops {
   private?: number | null;
   public?: number | null;
 } };
+  /** Sets who of this organization is in a channel that another organization shares. Those left out lose access. */
+  "chat.set_shared_members": { input: {
+  /** All of them. */
+  members: (string)[];
+  share: string;
+}; output: {
+  /** The address of the organization the channel belongs to. */
+  host: string;
+  id: string;
+  /** Who of this organization is in it. */
+  members: (Writer)[];
+  /** Absent until the other organization answered. */
+  now?: There | null;
+  /** Where it opens, if you are in it. */
+  path?: string | null;
+  state: LinkState;
+} };
   /** Tells others what you are doing, until a time you choose. */
   "chat.set_status": { input: {
   emoji?: string;
@@ -3555,6 +3692,27 @@ export interface Ops {
   /** Whose urgent messages reach them all the same. */
   urgent_from?: UrgentFrom;
 } };
+  /** Offers a channel to another organization, through a link that works once. Its administrators choose who of their members joins. They see everything in the channel, also what was written before, and messages are kept for the shorter time of the two organizations. */
+  "chat.share_channel": { input: {
+  channel: string;
+  /** SHA-256, in lower-case hexadecimal, of a random secret of at least 32 bytes that goes into the link. Plumbline never sees the secret. */
+  hash: string;
+}; output: {
+  by: Writer;
+  channel: string;
+  id: string;
+  /** How long messages are kept now. */
+  keep_days?: number | null;
+  /** Who of theirs is in the channel. */
+  members: (Writer)[];
+  name: string;
+  /** The other organization's own setting. The shortest one counts. */
+  their_days?: number | null;
+  /** The address of the organization it is shared with. Absent while nobody took up the offer. */
+  with?: string | null;
+} };
+  /** Channels that other organizations share with this one: those you are in, or all of them if you manage the organization. */
+  "chat.shared": { input: Record<string, never>; output: (LinkOut)[] };
   /** Shows the discussion of a ticket, pull request or run as a thread in a channel. Replies in either place are the same messages. Only those with access to the object can read them. */
   "chat.show_discussion": { input: {
   channel: string;
@@ -3621,6 +3779,10 @@ export interface Ops {
   /** Whose urgent messages reach them all the same. */
   urgent_from?: UrgentFrom;
 } };
+  /** Ends the sharing of a channel with another organization, or takes back the offer. Its members lose access at once. What they wrote stays. */
+  "chat.stop_sharing": { input: {
+  share: string;
+}; output: Record<string, never> };
   /** Everything you have not read, in one place, by conversation. */
   "chat.unread": { input: {
   /** Only threads and discussions you follow. */
@@ -3855,6 +4017,8 @@ export interface Ops {
   run?: string | null;
   state: Outcome;
   step?: string | null;
+  /** Whom it waits on although anyone who can write may answer. */
+  told?: (string)[];
 } };
   /** Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time. */
   "decisions.ask": { input: {
@@ -3909,6 +4073,8 @@ export interface Ops {
   run?: string | null;
   state: Outcome;
   step?: string | null;
+  /** Whom it waits on although anyone who can write may answer. */
+  told?: (string)[];
 } };
   /** A decision, its options, and how it ended. */
   "decisions.get": { input: {
@@ -3969,6 +4135,8 @@ export interface Ops {
   run?: string | null;
   state: Outcome;
   step?: string | null;
+  /** Whom it waits on although anyone who can write may answer. */
+  told?: (string)[];
 } };
   /** Removes a file you uploaded and have not used anywhere. */
   "files.discard": { input: {
@@ -7075,9 +7243,11 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "chat.changes": { title: "Changes in a conversation", about: "What was posted, edited, deleted or reacted to since you last looked. Ask again from the position you get, and nothing is missed or repeated, however long you were away.", query: true, destructive: false },
   "chat.channel": { title: "Channel details", about: "A channel, who is in it, and how long its messages are kept.", query: true, destructive: false },
   "chat.channels": { title: "Channels", about: "Channels you can see, by name, whether or not you are in them.", query: true, destructive: false },
+  "chat.connect_channel": { title: "Connect a shared channel", about: "Takes up another organization's offer to share a channel, from the link they sent. Then choose who of this organization is in it.", query: false, destructive: false },
   "chat.create_channel": { title: "New channel", about: "Creates a channel, with you managing it. Anyone in the organization can find and join it, unless it is private.", query: false, destructive: false },
   "chat.delete": { title: "Delete message", about: "Deletes a message you wrote, or any message in a place you manage. Its text and files are gone for good, and a mark says that it was there.", query: false, destructive: true },
   "chat.delete_group": { title: "Delete group", about: "Deletes a group. Messages that mentioned it stay as they are.", query: false, destructive: true },
+  "chat.disconnect_channel": { title: "Leave a shared channel", about: "Ends this organization's part in a channel that another one shares. Its members lose access to it. What they wrote stays there.", query: false, destructive: true },
   "chat.drafts": { title: "Drafts", about: "Messages you began and have not sent.", query: true, destructive: false },
   "chat.edit": { title: "Edit message", about: "Changes a message you wrote. It is marked as edited. An agent also uses this to move its progress on, which is not marked.", query: false, destructive: false },
   "chat.edit_channel": { title: "Edit channel", about: "Changes a channel's name, purpose, topic, or how long its messages are kept. What you leave out stays as it is. Anyone who can write can set the topic.", query: false, destructive: false },
@@ -7111,9 +7281,13 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "chat.search": { title: "Search messages", about: "Messages you can read that have all of the words, newest first. Narrow it down by who wrote them, where, when, and what they have attached.", query: true, destructive: false },
   "chat.set_quiet": { title: "Set quiet times", about: "Sets your working hours, do not disturb, and whose urgent messages reach you all the same. What is held back arrives when you are back.", query: false, destructive: false },
   "chat.set_retention": { title: "Set how long messages are kept", about: "Sets how many days messages are kept in public channels, private channels and direct messages. Older ones are removed for good. Discussions of tickets, pull requests and runs are kept as long as those are.", query: false, destructive: true },
+  "chat.set_shared_members": { title: "Choose who is in a shared channel", about: "Sets who of this organization is in a channel that another organization shares. Those left out lose access.", query: false, destructive: false },
   "chat.set_status": { title: "Set status", about: "Tells others what you are doing, until a time you choose.", query: false, destructive: false },
+  "chat.share_channel": { title: "Share with another organization", about: "Offers a channel to another organization, through a link that works once. Its administrators choose who of their members joins. They see everything in the channel, also what was written before, and messages are kept for the shorter time of the two organizations.", query: false, destructive: false },
+  "chat.shared": { title: "Channels of other organizations", about: "Channels that other organizations share with this one: those you are in, or all of them if you manage the organization.", query: true, destructive: false },
   "chat.show_discussion": { title: "Follow in channel", about: "Shows the discussion of a ticket, pull request or run as a thread in a channel. Replies in either place are the same messages. Only those with access to the object can read them.", query: false, destructive: false },
   "chat.status": { title: "Your status", about: "Your own status, working hours, and do not disturb.", query: true, destructive: false },
+  "chat.stop_sharing": { title: "Stop sharing", about: "Ends the sharing of a channel with another organization, or takes back the offer. Its members lose access at once. What they wrote stays.", query: false, destructive: true },
   "chat.unread": { title: "Unread", about: "Everything you have not read, in one place, by conversation.", query: true, destructive: false },
   "chat.unschedule": { title: "Do not send", about: "Takes back a message that waits for its time. You get its text back.", query: false, destructive: false },
   "checks.list": { title: "Checks", about: "Every check on one exact version of a repository, with all of its results.", query: true, destructive: false },
@@ -7280,9 +7454,11 @@ export const events: Record<string, string> = {
   "budget.set": "Someone changed how much may be spent.",
   "channel.archived": "A channel was archived, or opened again.",
   "channel.changed": "A channel's name, topic, purpose or settings changed.",
+  "channel.connected": "A channel of another organization was connected, or something about it changed.",
   "channel.created": "A channel or direct conversation was created.",
   "channel.joined": "Someone joined a channel or was added to it.",
   "channel.left": "Someone left a channel or was removed from it.",
+  "channel.shared": "A channel was offered to another organization, or how it is shared changed.",
   "chat.draft": "A draft or scheduled message of yours changed. Only you see this.",
   "chat.read": "You read a conversation, or changed whether you follow it. Only you see this.",
   "chat.retention": "How long messages are kept changed.",

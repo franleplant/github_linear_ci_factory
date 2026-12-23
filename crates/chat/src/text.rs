@@ -115,7 +115,7 @@ pub fn excerpt(text: &str, most: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kernel::{Fault, Scope, Tx, View};
+    use kernel::{Fault, Member, Scope, Tx, View};
     use proptest::prelude::*;
 
     struct Few;
@@ -129,6 +129,12 @@ mod tests {
         }
         fn written(word: &str) -> Option<String> {
             word.strip_prefix('#').map(|id| format!("ticket:{id}"))
+        }
+        fn welcome(_: &mut Tx, _: &str, _: &str) -> Result<Member, Fault> {
+            unreachable!()
+        }
+        fn part(_: &mut Tx, _: Member) -> Result<(), Fault> {
+            unreachable!()
         }
         fn make_ticket(_: &mut Tx, _: &str, _: &str, _: &str) -> Result<String, Fault> {
             Err(Fault::invalid("Not here."))

@@ -13,6 +13,7 @@ pub mod objects;
 pub mod people;
 pub mod reading;
 pub mod search;
+pub mod sharing;
 pub mod spot;
 pub mod text;
 
@@ -54,6 +55,15 @@ pub fn register<O: Objects>(r: Registry) -> Registry {
         .command::<channels::RemoveMember>()
         .command::<channels::OpenDirect>()
         .command::<channels::MuteChannel>()
+        .command::<sharing::Share>()
+        .command::<sharing::StopSharing>()
+        .query::<sharing::ListShared>()
+        .command::<sharing::Connect>()
+        .command::<sharing::SetShared>()
+        .command::<sharing::Disconnect>()
+        .effect(sharing::CARRY, |_, _, _| Ok(()))
+        .worker("shared channels", sharing::work::<O>)
+        .reaction(sharing::on_change)
         .query::<people::Status>()
         .command::<people::SetStatus>()
         .command::<people::SetQuiet>()

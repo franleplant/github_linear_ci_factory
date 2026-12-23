@@ -2276,6 +2276,7 @@ dependencies = [
  "access",
  "agents",
  "app",
+ "chat",
  "code",
  "files",
  "identity",

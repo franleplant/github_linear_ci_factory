@@ -14,7 +14,7 @@ export const chat: Area = {
   page: lazy(() => import("./Chat").then((m) => ({ default: m.Chat }))),
   discussion: lazy(() => import("./Conversation").then((m) => ({ default: m.Discussion }))),
   // The same as in `crates/app/src/objects.rs`, which says who can read each.
-  discusses: ["ticket", "proposal", "template"],
+  discusses: ["ticket", "proposal", "template", "project", "initiative", "cycle", "run"],
   kinds: [
     {
       kind: "channel",

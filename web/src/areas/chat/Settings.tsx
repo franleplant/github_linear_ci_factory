@@ -5,6 +5,7 @@ import type { WorkingHours } from "../../api/ops.gen";
 import { fullTime, language, plural, t } from "../../text";
 import { Act, Avatar, CheckField, Dialog, Emoji, Form, FormButton, Loaded, Notice, Page, Picker, RefusalText, Section, SelectField, TextField, toast, useMembers, useNames, useNow } from "../../ui";
 import { EmojiPicker } from "./Message";
+import { SharedChannels } from "./Sharing";
 
 const HOUR = 3_600_000;
 const until = (choice: string): number | null => {
@@ -337,6 +338,7 @@ export function ChatSettings() {
       <Quiet />
       <Groups />
       <OwnEmoji />
+      <SharedChannels />
       <Retention />
       <Notice title={t("Channels have their own settings")}>
         <p>{t("Open a channel and choose its number of members to change its name, who is in it, and what you hear from it.")}</p>
