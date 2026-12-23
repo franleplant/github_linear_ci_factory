@@ -1428,6 +1428,16 @@ export type Provider = {
 };
 /** The kind of service a model is reached through. */
 export type ProviderKind = "anthropic" | "compatible";
+export type PublishingItem = {
+  at: number;
+  by: string;
+  to: Scope;
+  /** Left out if you cannot see the place, and for services outside Plumbline. */
+  to_name?: string | null;
+  workflow: string;
+  /** Left out if you cannot see the workflow. */
+  workflow_name?: string | null;
+};
 /** What tickets need to know about a pull request, reported by its area like [`Outside`]. */
 export type Pull = {
   /** Pull requests it comes after, including those below it in a stack. */
@@ -6422,6 +6432,19 @@ export interface Ops {
   /** The version that runs. Versions count from 1. */
   version: number;
 } };
+  /** Lets one workflow put what it reads in a restricted place where people can see it who cannot read that place, or stops letting it. For whoever manages the restricted place. */
+  "workflows.allow_publishing": { input: {
+  /** Leave it out to allow it, and give false to stop allowing it. */
+  allowed?: boolean;
+  /** The restricted place it reads, such as `repo:web` or `team:core`. */
+  from: Scope;
+  /** The place it may publish to. Write `outside` for services outside Plumbline. */
+  to: Scope;
+  workflow: string;
+}; output: {
+  /** The workflows that may publish what they read here, and where. */
+  items: (PublishingItem)[];
+} };
   /** Finds the mistakes in a workflow's text without saving it, and says in words what it could do. */
   "workflows.check": { input: {
   place: Scope;
@@ -6503,6 +6526,14 @@ export interface Ops {
   status: WorkflowStatus;
   /** The version that runs. Versions count from 1. */
   version: number;
+} };
+  /** The workflows that may put what they read in a place where people can see it who cannot read that place. */
+  "workflows.publishing": { input: {
+  /** The place they read, such as `repo:web` or `team:core`. */
+  from: Scope;
+}; output: {
+  /** The workflows that may publish what they read here, and where. */
+  items: (PublishingItem)[];
 } };
   /** For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account. */
   "workflows.receive": { input: {
@@ -6949,12 +6980,14 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "views.save": { title: "Save view", about: "Keeps a way of looking at tickets, for yourself or for a team.", query: false, destructive: false },
   "views.show": { title: "Look at tickets", about: "Tickets of one or more teams, filtered, grouped and sorted as you say. Give the identifier of a saved view, or say what you want to see.", query: true, destructive: false },
   "workflows.accept": { title: "Accept workflow", about: "Accepts a change to a workflow in a repository that lets it do more than before. Until then the earlier version runs.", query: false, destructive: false },
+  "workflows.allow_publishing": { title: "Allow publishing", about: "Lets one workflow put what it reads in a restricted place where people can see it who cannot read that place, or stops letting it. For whoever manages the restricted place.", query: false, destructive: true },
   "workflows.check": { title: "Check a workflow", about: "Finds the mistakes in a workflow's text without saving it, and says in words what it could do.", query: true, destructive: false },
   "workflows.get": { title: "Workflow", about: "One workflow: its text, the same as data, what it may do, and what it may do in words.", query: true, destructive: false },
   "workflows.history": { title: "What it considered", about: "The events a workflow looked at, newest first, with the run each started or the reason it did not.", query: true, destructive: false },
   "workflows.in_code": { title: "Workflows in code", about: "The workflows that a repository keeps in its code: which wait to be accepted, which cannot be used and why, and what a branch says differently.", query: true, destructive: false },
   "workflows.list": { title: "Workflows", about: "The workflows of a team, a repository or the organization, by name.", query: true, destructive: false },
   "workflows.pause": { title: "Pause workflow", about: "Stops a workflow from starting runs. Runs already started go on. Events it misses are kept, and can be replayed.", query: false, destructive: false },
+  "workflows.publishing": { title: "Allowed publishing", about: "The workflows that may put what they read in a place where people can see it who cannot read that place.", query: true, destructive: false },
   "workflows.receive": { title: "Receive a web request", about: "For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account.", query: false, destructive: false },
   "workflows.remove": { title: "Remove workflow", about: "Removes a workflow and stops its runs. The record of its runs is kept.", query: false, destructive: true },
   "workflows.replay": { title: "Replay event", about: "Starts a workflow on purpose from an event it considered before, such as one it missed while paused.", query: false, destructive: false },
@@ -7030,6 +7063,7 @@ export const events: Record<string, string> = {
   "proposal.written": "Tickets were proposed for a goal, or the proposal was edited.",
   "provider.connected": "A model provider was connected, or its settings were changed.",
   "provider.disconnected": "A model provider was disconnected.",
+  "publishing.changed": "Someone allowed a workflow to publish what it reads in a place, or stopped that.",
   "repository.changed": "A repository was renamed, or its settings changed.",
   "repository.created": "A repository was created.",
   "run.changed": "A run was queued, started, or is waiting, paused or stopping.",

@@ -478,6 +478,64 @@ fn a_record_is_for_those_who_can_read_what_the_run_read() {
     o.ok(&bo, "agents.transcript", work(&secret));
 }
 
+/// FAC-27: whoever manages a restricted place, and no run, lets one workflow publish from it to one place.
+#[test]
+fn a_workflow_publishes_only_where_a_manager_of_the_source_allowed_it() {
+    let o = Org::new().with_a_model();
+    let ana = o.person("Ana", Some("manage"));
+    let bo = o.person("Bo", None);
+    o.ok(&o.owner, "access.change_team", json!({ "team": "core", "visibility": "private" }));
+    for team in ["open", "wide"] {
+        o.ok(&o.owner, "access.create_team", json!({ "handle": team, "name": team }));
+        for who in [&ana, &bo] {
+            let to = json!({ "member": who });
+            o.ok(&o.owner, "access.give", json!({ "place": format!("team:{team}"), "to": to, "level": "manage" }));
+        }
+    }
+    let text = "name = 'Helper'\ninstructions = 'Help.'\ntools = ['tickets.*', 'workflows.*']\nmay = { manage = ['team:core'], write = ['team:open', 'team:wide'] }";
+    let agent = o.ok(&ana, "agents.save", json!({ "text": text }))["agent"]["id"].as_str().unwrap().to_owned();
+    for (place, level) in [("team:core", "manage"), ("team:open", "write"), ("team:wide", "write")] {
+        o.ok(&ana, "access.give", json!({ "place": place, "to": { "member": agent }, "level": level }));
+    }
+    o.ok(&o.owner, "tickets.create", json!({ "team": "core", "title": "Secret plan" }));
+    let uses = |operation: &str, input: Value| ("use", json!({ "operation": operation, "input": input }));
+    // It reads the core team, tries to allow itself, and writes a ticket for each of the others.
+    let go = |workflow: &str| -> Vec<bool> {
+        let allow = json!({ "from": "team:core", "workflow": workflow, "to": "team:wide" });
+        o.says(vec![
+            vec![uses("tickets.list", json!({ "team": "core" }))],
+            vec![
+                uses("workflows.allow_publishing", allow),
+                uses("tickets.create", json!({ "team": "open", "title": "One" })),
+                uses("tickets.create", json!({ "team": "wide", "title": "Two" })),
+            ],
+            finish(),
+        ]);
+        o.ok(&ana, "agents.assign", json!({ "agent": agent, "task": "Go.", "place": "team:open" }));
+        o.settle();
+        let heard: Vec<Ask> = o.script.heard.lock().unwrap().drain(..).collect();
+        let Some(Turn::Results(all)) = heard[2].turns.last() else { panic!() };
+        all.iter().map(|d| !d.failed).collect()
+    };
+    assert_eq!(go("none"), [false, false, false]);
+    let runs = o.ok(&ana, "runs.list", json!({ "place": "team:open" }));
+    let workflow = runs["items"][0]["workflow"].as_str().unwrap().to_owned();
+    assert_eq!(go(&workflow), [false, false, false]);
+
+    let allow =
+        |to: &str, allowed: bool| json!({ "from": "team:core", "workflow": workflow, "to": to, "allowed": allowed });
+    // Managing the place it would go to is not enough.
+    o.no(&bo, "workflows.allow_publishing", allow("team:open", true));
+    o.no(&bo, "workflows.publishing", json!({ "from": "team:core" }));
+    o.no(&ana, "workflows.allow_publishing", allow("team:core", true));
+    o.no(&ana, "workflows.allow_publishing", allow("team:none", true));
+    let now = o.ok(&ana, "workflows.allow_publishing", allow("team:open", true));
+    assert_eq!((&now["items"][0]["to_name"], &now["items"][0]["by"]), (&json!("open"), &json!(ana)), "{now}");
+    assert_eq!(go(&workflow), [false, true, false]);
+    assert_eq!(o.ok(&ana, "workflows.allow_publishing", allow("team:open", false))["items"], json!([]));
+    assert_eq!(go(&workflow), [false, false, false]);
+}
+
 /// FAC-20: each one is added and turned on as it is, and what it adds can be changed like any other.
 #[test]
 fn ready_made_workflows_work_as_they_are() {

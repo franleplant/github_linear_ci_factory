@@ -66,11 +66,11 @@ export function TextField(
 export type Option = { value: string; name: string; note?: string };
 
 /** One of a few. For many, or ones that need finding, use `Picker`. */
-export function SelectField(p: FieldProps & { options: Option[]; defaultValue?: string }) {
+export function SelectField(p: FieldProps & { options: Option[]; defaultValue?: string; onChange?: (value: string) => void }) {
   const id = useId();
   return (
     <Labelled label={p.label} hint={p.hint} id={id} required>
-      <select id={id} name={p.name} defaultValue={p.defaultValue} data-now={p.defaultValue ?? p.options[0]?.value} aria-describedby={p.hint ? `${id}-hint` : undefined}>
+      <select id={id} name={p.name} defaultValue={p.defaultValue} data-now={p.defaultValue ?? p.options[0]?.value} onChange={(e) => p.onChange?.(e.target.value)} aria-describedby={p.hint ? `${id}-hint` : undefined}>
         {p.options.map((o) => (
           <option key={o.value} value={o.value}>
             {o.name}

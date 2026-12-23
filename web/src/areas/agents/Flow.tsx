@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FlowDay, FlowItem, FlowLane, FlowStage, Ops } from "../../api/ops.gen";
 import { duration, fullTime, number, plural, shortDate, t } from "../../text";
-import { Act, Dialog, Loaded, Menu, Notice, Reference, Time, Who } from "../../ui";
+import { Act, Dialog, FormButton, Loaded, Menu, Notice, Reference, SelectField, Time, Who, usePlaces } from "../../ui";
 import { AreaPage } from "./Agents";
 import { RunMark, dollars } from "./parts";
 import { RunInPlace } from "./Work";
@@ -151,13 +151,25 @@ function Stopped(p: { flow: FlowOut }) {
   ));
 }
 
+/** Stops them everywhere, or in one team or repository (FAC-17). */
+function StopAgents(p: { everywhere: boolean; stops: FlowOut["stops"] }) {
+  const all = [...(p.everywhere ? [{ value: "org", name: t("Everywhere") }] : []), ...usePlaces()];
+  const places = all.filter((x) => !p.stops.some((s) => s.place === x.value || s.place === "org"));
+  if (places.length === 0) return null;
+  return (
+    <FormButton op="agents.stop_all" icon={<OctagonX aria-hidden="true" />} submit={t("Stop them now")} input={(form) => ({ place: String(form.get("place")) })}>
+      <p className="muted">{t("Every agent run there pauses at once, and no new one starts until this is lifted. Nothing is cleaned up.")}</p>
+      <SelectField name="place" label={t("Where")} options={places} />
+    </FormButton>
+  );
+}
+
 export function Flow() {
   const [days, setDays] = useState(7);
   const { run } = useParams();
   const go = useNavigate();
   const read = useRead("agents.flow", { days });
   const me = useRead("access.me", {}).data;
-  const stopped = read.data?.stops.some((s) => s.place === "org");
   return (
     <AreaPage
       at="/agents"
@@ -176,7 +188,7 @@ export function Flow() {
             }
             choices={periods.map((d) => ({ name: periodName(d), chosen: d === days, run: () => setDays(d) }))}
           />
-          {(me?.role === "owner" || me?.role === "admin") && !stopped && <Act op="agents.stop_all" input={{ place: "org" }} icon={OctagonX} />}
+          <StopAgents everywhere={me?.role === "owner" || me?.role === "admin"} stops={read.data?.stops ?? []} />
         </>
       }
     >
