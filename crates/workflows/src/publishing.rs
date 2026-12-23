@@ -46,7 +46,7 @@ pub struct PublishingItem {
     pub to: Scope,
     /// Left out if you cannot see the place, and for services outside Plumbline.
     pub to_name: Option<String>,
-    pub by: String,
+    pub by: kernel::Author,
     pub at: u64,
 }
 fn of(v: &View, from: &Scope) -> Result<PublishingOut, Fault> {
@@ -87,7 +87,7 @@ impl Command for Allow {
                 if i.to.0 != OUTSIDE && tx.get::<Place>(&i.to.0)?.is_none() {
                     return Err(Fault::not_found("such place to publish to"));
                 }
-                let by = tx.actor().member.clone();
+                let by = tx.actor().author();
                 tx.put(&Publishing { from: i.from.clone(), workflow: w.id, to: i.to.clone(), by, at: tx.now() })?;
             }
             _ => return of(tx, &i.from),

@@ -111,6 +111,8 @@ export type AddressView = {
   problem?: string | null;
   /** Whoever set it up. It is sent only what they can see. */
   by: string;
+  /** The program that did it for them, if one did. */
+  client?: string | null;
   /** Milliseconds since 1970. */
   created: number;
   /** Checks the signature on what arrives. */
@@ -276,7 +278,7 @@ export type AgentStop = {
 export type AgentTests = "not_run" | "passed" | "failed";
 export type AgentVersionLine = {
   number: number;
-  by: string;
+  by: Author;
   at: number;
 };
 export type AgentWork = {
@@ -799,7 +801,7 @@ export type Channel = {
   purpose: string;
   /** What is going on now. */
   topic: string;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   /** Nothing can be added while it is archived. */
   archived: boolean;
@@ -1125,7 +1127,7 @@ export type ComparisonLine = {
   first: number;
   second: number;
   tasks: number;
-  by: string;
+  by: Author;
   at: number;
 };
 /** How the versions compare at one thing, task by task. */
@@ -1220,7 +1222,7 @@ export type Connection = {
   has_key: boolean;
   /** Only those who can read the connection can read what is in the service. Agents may then tell it what all of them can read. If not, a run that read something that is not public can tell it nothing. */
   inside: boolean;
-  connected_by: string;
+  connected_by: Author;
   at: number;
   /** The last time it sent something, if it ever did. */
   heard_at?: number | null;
@@ -1455,7 +1457,7 @@ export type Decision = {
   needs_person: boolean;
   deadline?: number | null;
   on_silence: Silence;
-  asked_by: string;
+  asked_by: Author;
   asked_at: number;
   conversation: string;
   message: string;
@@ -1470,7 +1472,7 @@ export type Decision = {
   state: Outcome;
   /** The option that was chosen, or taken when nobody answered. */
   chosen?: number | null;
-  closed_by?: string | null;
+  closed_by?: Author | null;
   closed_at?: number | null;
   comment?: string;
 };
@@ -1753,7 +1755,7 @@ export type Door = {
   run: string;
   /** Where the step serves, for a preview. */
   port: number;
-  opened_by: string;
+  opened_by: Author;
   created_at: number;
   created_seq: number;
   /** When it was last started. Of the same, the one that was started last stays. */
@@ -1812,7 +1814,7 @@ export type Emoji = {
   name: string;
   /** The picture as a data address: `data:image/png;base64,…`. */
   image: string;
-  by: string;
+  by: Author;
 };
 /** How a cycle ended. */
 export type Ended = {
@@ -2077,7 +2079,7 @@ export type File = {
   size: number;
   /** SHA-256 of the contents. */
   hash: string;
-  by: string;
+  by: Author;
   at: number;
 };
 /** A file that differs between two versions. */
@@ -2162,7 +2164,7 @@ export type FlagAccepted = {
   version: string;
 };
 export type FlagDecision = {
-  by: string;
+  by: Author;
   at: number;
   /** Nothing was wrong. Otherwise it was a problem. */
   harmless: boolean;
@@ -2203,7 +2205,7 @@ export type FlagPolicy = {
 };
 export type FlagPolicyChange = {
   policy: FlagPolicy;
-  by: string;
+  by: Author;
   at: number;
   reason: string;
 };
@@ -2346,7 +2348,7 @@ export type Group = {
   handle: string;
   name: string;
   members: (string)[];
-  created_by: string;
+  created_by: Author;
 };
 export type GroupBy = "status" | "assignee" | "priority" | "type" | "label" | "project" | "milestone" | "cycle" | "parent" | "team" | {
   field: string;
@@ -2474,7 +2476,7 @@ export type Included = {
   /** Such as `pull:12`. Its page has the evidence for it. */
   subject: string;
   title: string;
-  by: string;
+  by: Author;
   /** The tickets it finished, such as `ticket:k3f9`. */
   tickets: (string)[];
 };
@@ -2508,7 +2510,7 @@ export type Invitation = {
   /** What they can also do once they join. */
   place?: Scope | null;
   level: LevelName;
-  by: string;
+  by: Author;
   /** Milliseconds since 1970. */
   expires: number;
 };
@@ -2549,7 +2551,7 @@ export type JudgedClaim = {
 export type JudgedStage = "proposed" | "entering" | "tested";
 export type Judgement = {
   better: Better;
-  by: string;
+  by: Author;
 };
 /** What a change does, for rules that ask for evidence of some changes only. */
 export type KindOfChange = "public_interface" | "stored_data" | "permissions" | "dependencies" | "configuration" | "cost" | "critical_code";
@@ -2862,6 +2864,8 @@ export type MachineWork = {
   reach: (string)[];
   /** The contents to work on. */
   contents?: RepoContents | null;
+  /** The only files of those contents that the command is given, because its result is used again while they stay the same. All of them, if empty. */
+  only?: (string)[];
   /** When it has to have ended, in milliseconds since 1970. */
   until: number;
   /** Say something before this, or the step is given to another machine. */
@@ -3002,7 +3006,7 @@ export type MergeCondition = {
   unattended: {
   policy: string;
   version: number;
-  set_by: string;
+  set_by: Author;
 };
 };
 /** How a condition for merging was met (PR-17). */
@@ -3041,6 +3045,8 @@ export type Message = {
   text: string;
   /** It was written by an agent, a workflow or a connected program, not by a person on screen. */
   automatic: boolean;
+  /** A step of a workflow posted it, in the name of whoever owns the workflow. */
+  workflow?: boolean;
   /** How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. */
   route?: string | null;
   /** The program that wrote it for them. It is shown as posted by that program (ACC-11). */
@@ -3102,6 +3108,8 @@ export type MessageShown = {
   text: string;
   /** It was written by an agent, a workflow or a connected program, not by a person on screen. */
   automatic: boolean;
+  /** A step of a workflow posted it, in the name of whoever owns the workflow. */
+  workflow?: boolean;
   /** How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. */
   route?: string | null;
   /** The program that wrote it for them. It is shown as posted by that program (ACC-11). */
@@ -3184,7 +3192,7 @@ export type MirrorView = {
   /** Milliseconds since 1970, as are the other times. */
   tried_at?: number | null;
   good_at?: number | null;
-  set_by: string;
+  set_by: Author;
   /** What went wrong, and what to do. For those who can write. */
   problem?: string | null;
   /** The whole address, for those who manage the repository. */
@@ -3233,7 +3241,7 @@ export type ModelProvider = {
   address: string;
   models: (Model)[];
   has_key: boolean;
-  connected_by: string;
+  connected_by: Author;
   /** The position in the log at which it was connected. Earlier ones are preferred. */
   since: number;
   /** The last thing that went wrong with it, in words, until it answers again. */
@@ -3802,7 +3810,7 @@ export type PublishingItem = {
   to: Scope;
   /** Left out if you cannot see the place, and for services outside Plumbline. */
   to_name?: string | null;
-  by: string;
+  by: Author;
   at: number;
 };
 /** What tickets need to know about a pull request, reported by its area like [`Outside`]. */
@@ -3886,6 +3894,8 @@ export type PullRequest = {
   /** Pull requests that have to merge first. */
   after: (number)[];
   reviewers: (ReviewAsked)[];
+  /** Owners of changed files who were asked because of that. Each is asked once, so taking a request back lasts. */
+  owners_asked?: (Subject)[];
   auto?: Auto | null;
   /** Someone wants a person to merge it, so no policy does. */
   by_hand?: boolean;
@@ -4386,7 +4396,7 @@ export type Remembered = {
   /** The run it was learned in. */
   run: string;
   /** The person who last changed what it says, if one did. */
-  corrected_by?: string | null;
+  corrected_by?: Author | null;
   at: number;
   seq: number;
   /** Trusted runs do not use it until a person accepts it. */
@@ -4538,7 +4548,7 @@ export type Rule = {
   allow_delete?: boolean;
   /** Who may merge without the approvals or evidence, or ahead of others in the queue, giving a reason. Nobody can merge without the checks. */
   bypass?: (Subject)[];
-  set_by: string;
+  set_by: Author;
   /** Milliseconds since 1970. */
   set_at: number;
   /** This version ended the rule. */
@@ -4559,7 +4569,7 @@ export type RuleOut = {
   questions: (RuleQuestion)[];
 };
 export type RuleProposalClosed = {
-  by: string;
+  by: Author;
   at: number;
   reason: string;
 };
@@ -4715,7 +4725,7 @@ export type RunStartedBy = "event" | "schedule" | "request" | "hand" | "workflow
 export type RunState = "running" | "paused" | "succeeded" | "failed" | "cancelled" | "queued" | "waiting" | "cancelling";
 /** What makes a run a test. */
 export type RunTrial = {
-  by: string;
+  by: Author;
   /** The text is not that of a saved version. */
   changed: boolean;
   /** Why this event would not have started the workflow. The test went on all the same. */
@@ -4907,7 +4917,7 @@ export type SigningKey = {
   names: (string)[];
   /** Milliseconds since 1970, as is the other. */
   added_at: number;
-  added_by: string;
+  added_by: Author;
   /** Absent while it counts. */
   removed_at?: number | null;
   /** When someone last connected to Git with it, to within an hour. */
@@ -5503,7 +5513,7 @@ export type TranscriptPart = {
   results: (ToolResult)[];
 } | {
   told: {
-  by?: string | null;
+  by?: Author | null;
   text: string;
 };
 } | {
@@ -5585,7 +5595,7 @@ export type UnattendedPolicy = {
   /** It may contain what nobody with write access accepted. That then runs with the secrets of this branch (ACC-14). */
   allow_untrusted?: boolean;
   /** It counts only while they manage the repository. */
-  set_by: string;
+  set_by: Author;
   /** Milliseconds since 1970. */
   set_at: number;
   removed?: boolean;
@@ -5855,6 +5865,10 @@ export type Work = {
   place: Scope;
   /** Who started it. */
   by: string;
+  /** The program that did it for them, if one did. */
+  client?: string | null;
+  /** The run it came from, if it came from one. */
+  run?: string | null;
   state: WorkState;
   /** How many of `of` are done. */
   done: number;
@@ -6046,7 +6060,7 @@ export type WorkflowStep = {
   deploy?: StepDeploy | null;
   /** Keeps the command running for people to try, such as the shop as a pull request changes it. The step ends once the port answers. The copy is closed when a newer one is ready, and when the pull request or branch is. */
   preview?: StepPreview | null;
-  /** Files in the repository that the command depends on, such as `src/**`. If they and everything else it is given are as in an earlier run, that result is used again. Name all of them: the command can read others, but a change to those is not noticed. */
+  /** Files in the repository that the command depends on, such as `src/**`. If they and everything else it is given are as in an earlier run, that result is used again. Name all of them: the command is given these files and no others, and no Git history. Evidence that it makes stays current while they are the same. */
   reuse?: (string)[];
   /** A step that is shared: `NAME@VERSION` from the catalog, such as `node-test@1`. It takes the place of what this step does. What it needs has to be in `may`. */
   uses?: string | null;
@@ -6356,7 +6370,7 @@ export interface Ops {
   /** What they can also do once they join. */
   place?: Scope | null;
   level: LevelName;
-  by: string;
+  by: Author;
   /** Milliseconds since 1970. */
   expires: number;
 } };
@@ -6699,7 +6713,7 @@ export interface Ops {
   /** The run it was learned in. */
   run: string;
   /** The person who last changed what it says, if one did. */
-  corrected_by?: string | null;
+  corrected_by?: Author | null;
   at: number;
   seq: number;
 } };
@@ -6828,7 +6842,7 @@ export interface Ops {
   /** The versions that are compared. */
   first: number;
   second: number;
-  by: string;
+  by: Author;
   at: number;
   tasks: (ComparisonPair)[];
 } };
@@ -6840,7 +6854,7 @@ export interface Ops {
   agent: string;
   first: number;
   second: number;
-  by: string;
+  by: Author;
   at: number;
   /** How many tasks both versions finished. Only these count. */
   counted: number;
@@ -6880,7 +6894,7 @@ export interface Ops {
   /** The run it was learned in. */
   run: string;
   /** The person who last changed what it says, if one did. */
-  corrected_by?: string | null;
+  corrected_by?: Author | null;
   at: number;
   seq: number;
 } };
@@ -6974,7 +6988,7 @@ export interface Ops {
   /** The versions that are compared. */
   first: number;
   second: number;
-  by: string;
+  by: Author;
   at: number;
   tasks: (ComparisonPair)[];
 } };
@@ -7153,7 +7167,7 @@ export interface Ops {
   name: string;
   /** The picture as a data address: `data:image/png;base64,…`. */
   image: string;
-  by: string;
+  by: Author;
 } };
   /** Adds members or whole teams to a channel. In a private channel, or for a guest or a team, this needs manage access. */
   "chat.add_members": { input: {
@@ -7175,7 +7189,7 @@ export interface Ops {
   purpose: string;
   /** What is going on now. */
   topic: string;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   /** Nothing can be added while it is archived. */
   archived: boolean;
@@ -7300,7 +7314,7 @@ export interface Ops {
   purpose: string;
   /** What is going on now. */
   topic: string;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   /** Nothing can be added while it is archived. */
   archived: boolean;
@@ -7362,7 +7376,7 @@ export interface Ops {
   purpose: string;
   /** What is going on now. */
   topic: string;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   /** Nothing can be added while it is archived. */
   archived: boolean;
@@ -7418,7 +7432,7 @@ export interface Ops {
   purpose: string;
   /** What is going on now. */
   topic: string;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   /** Nothing can be added while it is archived. */
   archived: boolean;
@@ -7469,6 +7483,8 @@ export interface Ops {
   text: string;
   /** It was written by an agent, a workflow or a connected program, not by a person on screen. */
   automatic: boolean;
+  /** A step of a workflow posted it, in the name of whoever owns the workflow. */
+  workflow?: boolean;
   /** How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. */
   route?: string | null;
   /** The program that wrote it for them. It is shown as posted by that program (ACC-11). */
@@ -7525,6 +7541,8 @@ export interface Ops {
   text: string;
   /** It was written by an agent, a workflow or a connected program, not by a person on screen. */
   automatic: boolean;
+  /** A step of a workflow posted it, in the name of whoever owns the workflow. */
+  workflow?: boolean;
   /** How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. */
   route?: string | null;
   /** The program that wrote it for them. It is shown as posted by that program (ACC-11). */
@@ -7598,7 +7616,7 @@ export interface Ops {
   purpose: string;
   /** What is going on now. */
   topic: string;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   /** Nothing can be added while it is archived. */
   archived: boolean;
@@ -7718,7 +7736,7 @@ export interface Ops {
   handle: string;
   name: string;
   members: (string)[];
-  created_by: string;
+  created_by: Author;
 } };
   /** Sends a message at a time you choose. Whether you may write there is checked again then, and you are told if it could not be sent. */
   "chat.schedule": { input: {
@@ -7864,6 +7882,8 @@ export interface Ops {
   text: string;
   /** It was written by an agent, a workflow or a connected program, not by a person on screen. */
   automatic: boolean;
+  /** A step of a workflow posted it, in the name of whoever owns the workflow. */
+  workflow?: boolean;
   /** How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. */
   route?: string | null;
   /** The program that wrote it for them. It is shown as posted by that program (ACC-11). */
@@ -8016,7 +8036,7 @@ export interface Ops {
   names: (string)[];
   /** Milliseconds since 1970, as is the other. */
   added_at: number;
-  added_by: string;
+  added_by: Author;
   /** Absent while it counts. */
   removed_at?: number | null;
   /** When someone last connected to Git with it, to within an hour. */
@@ -8652,7 +8672,7 @@ export interface Ops {
   /** Milliseconds since 1970, as are the other times. */
   tried_at?: number | null;
   good_at?: number | null;
-  set_by: string;
+  set_by: Author;
   /** What went wrong, and what to do. For those who can write. */
   problem?: string | null;
   /** The whole address, for those who manage the repository. */
@@ -8731,7 +8751,7 @@ export interface Ops {
   names: (string)[];
   /** Milliseconds since 1970, as is the other. */
   added_at: number;
-  added_by: string;
+  added_by: Author;
   /** Absent while it counts. */
   removed_at?: number | null;
   /** When someone last connected to Git with it, to within an hour. */
@@ -8864,7 +8884,7 @@ export interface Ops {
   /** Milliseconds since 1970, as are the other times. */
   tried_at?: number | null;
   good_at?: number | null;
-  set_by: string;
+  set_by: Author;
   /** What went wrong, and what to do. For those who can write. */
   problem?: string | null;
   /** The whole address, for those who manage the repository. */
@@ -8912,7 +8932,7 @@ export interface Ops {
   allow_delete?: boolean;
   /** Who may merge without the approvals or evidence, or ahead of others in the queue, giving a reason. Nobody can merge without the checks. */
   bypass?: (Subject)[];
-  set_by: string;
+  set_by: Author;
   /** Milliseconds since 1970. */
   set_at: number;
   /** This version ended the rule. */
@@ -9109,7 +9129,7 @@ export interface Ops {
   has_key: boolean;
   /** Only those who can read the connection can read what is in the service. Agents may then tell it what all of them can read. If not, a run that read something that is not public can tell it nothing. */
   inside: boolean;
-  connected_by: string;
+  connected_by: Author;
   at: number;
   /** The last time it sent something, if it ever did. */
   heard_at?: number | null;
@@ -9149,7 +9169,7 @@ export interface Ops {
   has_key: boolean;
   /** Only those who can read the connection can read what is in the service. Agents may then tell it what all of them can read. If not, a run that read something that is not public can tell it nothing. */
   inside: boolean;
-  connected_by: string;
+  connected_by: Author;
   at: number;
   /** The last time it sent something, if it ever did. */
   heard_at?: number | null;
@@ -9171,7 +9191,7 @@ export interface Ops {
   has_key: boolean;
   /** Only those who can read the connection can read what is in the service. Agents may then tell it what all of them can read. If not, a run that read something that is not public can tell it nothing. */
   inside: boolean;
-  connected_by: string;
+  connected_by: Author;
   at: number;
   /** The last time it sent something, if it ever did. */
   heard_at?: number | null;
@@ -9193,7 +9213,7 @@ export interface Ops {
   has_key: boolean;
   /** Only those who can read the connection can read what is in the service. Agents may then tell it what all of them can read. If not, a run that read something that is not public can tell it nothing. */
   inside: boolean;
-  connected_by: string;
+  connected_by: Author;
   at: number;
   /** The last time it sent something, if it ever did. */
   heard_at?: number | null;
@@ -9282,7 +9302,7 @@ export interface Ops {
   needs_person: boolean;
   deadline?: number | null;
   on_silence: Silence;
-  asked_by: string;
+  asked_by: Author;
   asked_at: number;
   conversation: string;
   message: string;
@@ -9297,7 +9317,7 @@ export interface Ops {
   state: Outcome;
   /** The option that was chosen, or taken when nobody answered. */
   chosen?: number | null;
-  closed_by?: string | null;
+  closed_by?: Author | null;
   closed_at?: number | null;
   comment?: string;
 } };
@@ -9338,7 +9358,7 @@ export interface Ops {
   needs_person: boolean;
   deadline?: number | null;
   on_silence: Silence;
-  asked_by: string;
+  asked_by: Author;
   asked_at: number;
   conversation: string;
   message: string;
@@ -9353,7 +9373,7 @@ export interface Ops {
   state: Outcome;
   /** The option that was chosen, or taken when nobody answered. */
   chosen?: number | null;
-  closed_by?: string | null;
+  closed_by?: Author | null;
   closed_at?: number | null;
   comment?: string;
 } };
@@ -9400,7 +9420,7 @@ export interface Ops {
   needs_person: boolean;
   deadline?: number | null;
   on_silence: Silence;
-  asked_by: string;
+  asked_by: Author;
   asked_at: number;
   conversation: string;
   message: string;
@@ -9415,7 +9435,7 @@ export interface Ops {
   state: Outcome;
   /** The option that was chosen, or taken when nobody answered. */
   chosen?: number | null;
-  closed_by?: string | null;
+  closed_by?: Author | null;
   closed_at?: number | null;
   comment?: string;
 } };
@@ -10588,7 +10608,7 @@ export interface Ops {
   size: number;
   /** SHA-256 of the contents. */
   hash: string;
-  by: string;
+  by: Author;
   at: number;
 } };
   /** After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. Any other version stays held. */
@@ -10694,7 +10714,7 @@ export interface Ops {
   reason: string;
 }; output: {
   policy: FlagPolicy;
-  by: string;
+  by: Author;
   at: number;
   reason: string;
 } };
@@ -11099,7 +11119,7 @@ export interface Ops {
   run: string;
   /** Where the step serves, for a preview. */
   port: number;
-  opened_by: string;
+  opened_by: Author;
   created_at: number;
   created_seq: number;
   /** When it was last started. Of the same, the one that was started last stays. */
@@ -11352,6 +11372,8 @@ export interface Ops {
   problem?: string | null;
   /** Whoever set it up. It is sent only what they can see. */
   by: string;
+  /** The program that did it for them, if one did. */
+  client?: string | null;
   /** Milliseconds since 1970. */
   created: number;
   /** Checks the signature on what arrives. */
@@ -11378,6 +11400,8 @@ export interface Ops {
   problem?: string | null;
   /** Whoever set it up. It is sent only what they can see. */
   by: string;
+  /** The program that did it for them, if one did. */
+  client?: string | null;
   /** Milliseconds since 1970. */
   created: number;
   /** Checks the signature on what arrives. */
@@ -11438,6 +11462,8 @@ export interface Ops {
   problem?: string | null;
   /** Whoever set it up. It is sent only what they can see. */
   by: string;
+  /** The program that did it for them, if one did. */
+  client?: string | null;
   /** Milliseconds since 1970. */
   created: number;
   /** Checks the signature on what arrives. */
@@ -11485,6 +11511,10 @@ export interface Ops {
   place: Scope;
   /** Who started it. */
   by: string;
+  /** The program that did it for them, if one did. */
+  client?: string | null;
+  /** The run it came from, if it came from one. */
+  run?: string | null;
   state: WorkState;
   /** How many of `of` are done. */
   done: number;
@@ -11545,7 +11575,7 @@ export interface Ops {
   run: string;
   /** Where the step serves, for a preview. */
   port: number;
-  opened_by: string;
+  opened_by: Author;
   created_at: number;
   created_seq: number;
   /** When it was last started. Of the same, the one that was started last stays. */
@@ -11586,7 +11616,7 @@ export interface Ops {
   run: string;
   /** Where the step serves, for a preview. */
   port: number;
-  opened_by: string;
+  opened_by: Author;
   created_at: number;
   created_seq: number;
   /** When it was last started. Of the same, the one that was started last stays. */
@@ -11627,7 +11657,7 @@ export interface Ops {
   run: string;
   /** Where the step serves, for a preview. */
   port: number;
-  opened_by: string;
+  opened_by: Author;
   created_at: number;
   created_seq: number;
   /** When it was last started. Of the same, the one that was started last stays. */
@@ -11679,7 +11709,7 @@ export interface Ops {
   run: string;
   /** Where the step serves, for a preview. */
   port: number;
-  opened_by: string;
+  opened_by: Author;
   created_at: number;
   created_seq: number;
   /** When it was last started. Of the same, the one that was started last stays. */
@@ -12034,7 +12064,7 @@ export interface Ops {
   address: string;
   models: (Model)[];
   has_key: boolean;
-  connected_by: string;
+  connected_by: Author;
   /** The position in the log at which it was connected. Earlier ones are preferred. */
   since: number;
   /** The last thing that went wrong with it, in words, until it answers again. */
@@ -12051,7 +12081,7 @@ export interface Ops {
   address: string;
   models: (Model)[];
   has_key: boolean;
-  connected_by: string;
+  connected_by: Author;
   /** The position in the log at which it was connected. Earlier ones are preferred. */
   since: number;
   /** The last thing that went wrong with it, in words, until it answers again. */
@@ -13467,6 +13497,29 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
+  /** One ticket that a team creates on a schedule: what it says, its days, the tickets it made, and why none came the last time if something has to be changed. */
+  "recurring.get": { input: {
+  schedule: string;
+}; output: {
+  id: string;
+  team: string;
+  title: string;
+  set: unknown;
+  rhythm: Rhythm;
+  /** The first day, from which the rhythm is counted. */
+  from: string;
+  /** The next day on which a ticket is created. Days begin at midnight UTC. */
+  next: string;
+  /** Skip a time while the ticket before is still open. */
+  wait: boolean;
+  paused: boolean;
+  owner: string;
+  /** The tickets it made, latest first, 20 at most. */
+  made: (string)[];
+  /** Why no ticket came the last time, if something has to be changed first. */
+  problem?: string | null;
+  origin: Origin;
+} };
   /** The tickets a team creates on a schedule, by when the next one comes. */
   "recurring.list": { input: {
   team: string;
@@ -13872,7 +13925,7 @@ export interface Ops {
   run: string;
   /** Where the step serves, for a preview. */
   port: number;
-  opened_by: string;
+  opened_by: Author;
   created_at: number;
   created_seq: number;
   /** When it was last started. Of the same, the one that was started last stays. */
@@ -16150,6 +16203,10 @@ export interface Ops {
   place: Scope;
   /** Who started it. */
   by: string;
+  /** The program that did it for them, if one did. */
+  client?: string | null;
+  /** The run it came from, if it came from one. */
+  run?: string | null;
   state: WorkState;
   /** How many of `of` are done. */
   done: number;
@@ -16174,6 +16231,10 @@ export interface Ops {
   place: Scope;
   /** Who started it. */
   by: string;
+  /** The program that did it for them, if one did. */
+  client?: string | null;
+  /** The run it came from, if it came from one. */
+  run?: string | null;
   state: WorkState;
   /** How many of `of` are done. */
   done: number;
@@ -17275,6 +17336,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "queue.resume": { title: "Resume merge queue", about: "Lets a paused queue go on where it was.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
   "queue.set": { title: "Change queue settings", about: "Sets how many entries are tested together, how long they wait for company, how often a failed check is tried again, and the other limits. Leave out what stays.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text","most":"json","least":"json","wait_minutes":"json","at_once":"json","retries":"json","overtakes":"json","failures":"json","test_minutes":"json"} },
   "queue.thaw": { title: "End freeze", about: "Lets the queue merge again before the freeze would have ended.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
+  "recurring.get": { title: "Repeating ticket", about: "One ticket that a team creates on a schedule: what it says, its days, the tickets it made, and why none came the last time if something has to be changed.", query: true, destructive: false, needs: ["schedule"], fields: {"schedule":"text"} },
   "recurring.list": { title: "Repeating tickets", about: "The tickets a team creates on a schedule, by when the next one comes.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "recurring.remove": { title: "Stop repeating", about: "Removes a schedule. The tickets it created stay.", query: false, destructive: true, needs: ["schedule"], fields: {"schedule":"text"} },
   "recurring.save": { title: "Repeat a ticket", about: "Creates a ticket like this one again and again, on the days you say. Give the identifier of a schedule to change it.", query: false, destructive: false, needs: ["team","title","rhythm"], fields: {"schedule":"text","team":"text","title":"text","set":"json","rhythm":"json","from":"text","wait":"flag","paused":"flag"} },

@@ -317,6 +317,70 @@ fn authors_cannot_remove_what_others_ask() {
     assert!(l.view(&ben, "pull:1")["claims"].as_array().unwrap().is_empty());
 }
 
+/// G6, EV-9: evidence never counts as current because of a file that its command was given and that
+/// was not compared.
+#[test]
+fn what_a_command_is_given_is_what_is_compared() {
+    let parts = ["a", "b", "*", "**", "a*", "?", ".", ""];
+    let names = ["a", "b", "ab", ".a"];
+    let mut patterns: Vec<String> = parts.iter().map(|p| (*p).to_owned()).collect();
+    let mut paths: Vec<String> = names.iter().map(|p| (*p).to_owned()).collect();
+    for a in parts {
+        for b in parts {
+            patterns.extend([format!("{a}/{b}"), format!("{a}/{b}/a")]);
+        }
+    }
+    for a in names {
+        for b in names {
+            paths.extend([format!("{a}/{b}"), format!("{a}/{b}/a")]);
+        }
+    }
+    let mut both = 0;
+    for p in &patterns {
+        for path in &paths {
+            let given = workflows::expr::fits(p, path);
+            let compared = evidence::intake::is_input(std::slice::from_ref(p), path);
+            assert!(!given || compared, "{p} gives {path}, which is not compared");
+            both += u32::from(given);
+        }
+    }
+    assert!(both > 100);
+}
+
+/// EV-3: a property of the repository is the same claim on every change, with one history, and the
+/// author of a change cannot take it away. What the author claimed, the author can.
+#[test]
+fn a_claim_keeps_its_source_and_its_name_across_changes() {
+    let (mut l, main, _) = lab();
+    let (boss, ada, repo) = (l.boss.clone(), l.ada.clone(), l.repo.clone());
+    let always = json!({ "repo": repo, "text": "A cap holds", "paths": ["src/**"] });
+    let always = l.ask(&boss, "evidence.add_claim", always).unwrap()["id"].as_str().unwrap().to_owned();
+    let own = claim(&mut l, &ada, "This cap is new");
+    l.push(&ada, "pr-2", &[main], &[("README.md", "Shop\n"), ("src/other.rs", CODE)]);
+    let ids = |l: &mut Lab, on: &str| -> Vec<(String, bool)> {
+        let page = l.view(&ada, on);
+        let all = page["claims"].as_array().unwrap().clone();
+        let one = |c: &Value| (c["claim"]["id"].as_str().unwrap().to_owned(), c["state"]["disputed"].is_object());
+        all.iter().map(one).collect()
+    };
+    let why = |c: &str| json!({ "repo": repo, "claim": c, "why": "It is not so" });
+    assert!(refused(l.ask(&ada, "evidence.withdraw_claim", why(&always))).contains("manage"));
+    l.ask(&ada, "evidence.dispute_claim", why(&always)).unwrap();
+    // Disputed on both, and still asked for on both. The author's own is on one.
+    let mut on_first = ids(&mut l, "pull:1");
+    on_first.sort_by_key(|(id, _)| *id != always);
+    assert_eq!(on_first, [(always.clone(), true), (own.clone(), false)]);
+    assert_eq!(ids(&mut l, "pull:2"), [(always.clone(), true)]);
+    l.ask(&ada, "evidence.withdraw_claim", why(&own)).unwrap();
+    assert_eq!(ids(&mut l, "pull:1"), [(always.clone(), true)]);
+    l.ask(&boss, "evidence.withdraw_claim", why(&always)).unwrap();
+    assert!(ids(&mut l, "pull:1").is_empty() && ids(&mut l, "pull:2").is_empty());
+    let h = l.ask(&ada, "evidence.claim_history", json!({ "repo": repo, "claim": always })).unwrap();
+    let kinds: Vec<&str> =
+        h["events"].as_array().unwrap().iter().map(|e| e["event"]["kind"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["claim.withdrawn", "claim.disputed", "claim.standing_changed", "claim.added"]);
+}
+
 fn waits(l: &mut Lab, who: &Actor) -> Vec<Value> {
     while world::follow(&l.engine, sim::lab::REALM, l.now).unwrap() {}
     let all = l.ask(who, "inbox.list", json!({})).unwrap();
@@ -814,6 +878,53 @@ fn what_was_made_from_changes_shows_their_evidence() {
         assert!(about(&mut l, &cal, of).is_err(), "{of}");
     }
     assert!(refused(about(&mut l, &ada, "message:x")).contains("with its kind"));
+}
+
+/// EV-18: what runs the code is named, to those who may see it, and only if what runs can change.
+#[test]
+fn services_that_run_the_code_are_named_as_affected() {
+    let (mut l, main, _) = lab();
+    let (boss, ada, repo) = (l.boss.clone(), l.ada.clone(), l.repo.clone());
+    let other = l.ask(&boss, "code.create", json!({ "name": "other" })).unwrap()["id"].clone();
+    let by = json!({ "member": ada.member });
+    let place = format!("repo:{repo}");
+    let made = |id: &str, repo: &Value, target: &str, place: &str| {
+        let d = json!({
+            "id": id, "place": place, "target": target, "state": "live", "run": "run1", "at": 0, "step": "s",
+            "workflow": "w", "version": 1, "name": "Release", "contents": { "repo": repo, "commit": main }, "asked_by": by,
+            "parts": [100], "done": 1, "next": "part", "urgent": false, "created_at": 1, "created_seq": 1, "given": null,
+        });
+        let t = json!({ "place": place, "name": target, "policy": {}, "live": id });
+        (d, t)
+    };
+    let mine = json!(repo);
+    l.ask(&boss, "access.create_team", json!({ "handle": "ops", "name": "Ops" })).unwrap();
+    l.ask(&boss, "access.change_team", json!({ "team": "ops", "visibility": "private" })).unwrap();
+    let all = [
+        made("dep1", &mine, "production", &place),
+        made("dep2", &other, "elsewhere", &place),
+        made("dep3", &mine, "secret", "team:ops"),
+    ];
+    l.system(move |tx| {
+        for (d, t) in &all {
+            tx.put(&serde_json::from_value::<workflows::deploy::Deployment>(d.clone())?)?;
+            tx.put(&serde_json::from_value::<workflows::deploy::Target>(t.clone())?)?;
+        }
+        // One that nothing went to yet.
+        let empty = json!({ "place": place, "name": "staging", "policy": {} });
+        tx.put(&serde_json::from_value::<workflows::deploy::Target>(empty)?)?;
+        Ok(Value::Null)
+    })
+    .unwrap();
+    let names = |l: &mut Lab, on: &str| -> Vec<String> {
+        let page = l.view(&ada, on);
+        let all = page["impact"]["affected"].as_array().unwrap().clone();
+        let runs = all.iter().filter(|a| a["why"].as_str().unwrap().starts_with("Runs"));
+        runs.map(|a| a["name"].as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!(names(&mut l, "pull:1"), ["production"]);
+    l.push(&ada, "pr-2", &[main], &[("README.md", "Shop, in other words\n")]);
+    assert!(names(&mut l, "pull:2").is_empty());
 }
 
 /// CI-6, EV-9: a run that a push starts is about the version that was pushed.

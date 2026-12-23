@@ -27,7 +27,7 @@ pub(crate) fn register(r: Registry) -> Registry {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "RunTrial")]
 pub struct Trial {
-    pub by: String,
+    pub by: kernel::Author,
     /// The text is not that of a saved version.
     pub changed: bool,
     /// Why this event would not have started the workflow. The test went on all the same.
@@ -374,9 +374,9 @@ impl Command for Try {
             tx.require(&Scope::repo(&c.repo), Level::Read)?;
         }
         s.parent = me.run.as_ref().map(|r| tx.get::<Run>(r)).transpose()?.flatten();
-        s.asked_by = me.asked_by;
+        s.asked_by = me.asked_by.clone();
         let (conditions, would_not) = conditions(&w, &d, by, &event);
-        s.trial = Some((Trial { by: me.member, changed, would_not, conditions, steps: i.steps }, d));
+        s.trial = Some((Trial { by: me.author(), changed, would_not, conditions, steps: i.steps }, d));
         crate::ops::started(tx, &w, w.version, s)
     }
 }

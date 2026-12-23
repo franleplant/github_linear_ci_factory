@@ -245,10 +245,11 @@ pub fn accept_by_policy(tx: &mut Tx, p: &Pull, rules: &[code::model::Rule]) -> R
     }
     if let Some(under) = p.auto.as_ref().and_then(|a| a.under.as_ref()) {
         let l = tx.as_system("whose policy it is", |tx| crate::unattended::still(tx, p, under, About::Merge))?.ok();
-        let set_by = l.filter(|l| l.limits.allow_untrusted).map(|l| l.set_by);
+        let set_by = l.filter(|l| l.limits.allow_untrusted).map(|l| l.set_by.member);
         return tx.accept_by_policy(&p.scope(), &p.content, set_by.is_some(), &set_by.unwrap_or_default());
     }
-    let set_by = rules.iter().find(|r| r.rule.review.allow_untrusted && !r.rule.report_only).map(|r| r.set_by.clone());
+    let set_by =
+        rules.iter().find(|r| r.rule.review.allow_untrusted && !r.rule.report_only).map(|r| r.set_by.member.clone());
     tx.accept_by_policy(&p.scope(), &p.content, set_by.is_some(), &set_by.unwrap_or_default())
 }
 
@@ -310,7 +311,7 @@ pub fn touched(tx: &mut Tx, id: u64) -> Result<(), Fault> {
         let auto = covers.map(|l| {
             let at = p.auto.as_ref().map_or(tx.now(), |a| a.at);
             let under = Some(Under { id: l.id, version: l.version });
-            Auto { by: Actor::member(&l.set_by, "policy"), at, under }
+            Auto { by: Actor::member(&l.set_by.member, "policy"), at, under }
         });
         if auto != p.auto {
             p.auto = auto;
@@ -443,6 +444,9 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         | "pull.review_asked"
         | "pull.auto_merge" => {
             if let Some(id) = e.data["pull"].as_u64() {
+                if matches!(e.kind.as_str(), "pull.created" | "pull.updated" | "pull.moved" | "pull.retargeted") {
+                    crate::reviewers::ask_owners(tx, id)?;
+                }
                 touched(tx, id)?;
             }
         }

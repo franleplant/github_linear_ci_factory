@@ -250,7 +250,7 @@ impl Command for Tell {
         if s.told.len() >= 50 {
             return Err(Fault::conflict("It has not read your last 50 messages yet. Wait until it does."));
         }
-        s.told.push(Told { by: tx.actor().member.clone(), text: text.to_owned() });
+        s.told.push(Told { by: tx.actor().author(), text: text.to_owned() });
         steered(tx, &run, &s)?;
         Ok(SteeredOut {})
     }

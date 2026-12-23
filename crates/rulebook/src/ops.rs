@@ -277,7 +277,7 @@ impl Command for Agree {
 }
 fn close(tx: &mut Tx, p: &mut Proposal, state: ProposalState, reason: String) -> Result<(), Fault> {
     p.state = state;
-    p.closed = Some(Closed { by: tx.actor().member.clone(), at: tx.now(), reason });
+    p.closed = Some(Closed { by: tx.actor().author(), at: tx.now(), reason });
     put(tx, p, &ProposalClosed { proposal: p.id.clone(), agreed: state == ProposalState::Agreed })
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -378,7 +378,7 @@ impl Command for Answer {
         tx.require(&r.place, Level::Manage)?;
         let q = tx.get::<Question>(&(r.id.clone(), i.question))?;
         let mut q = q.ok_or_else(|| Fault::not_found("such question"))?;
-        q.answer = Some(Closed { by: tx.actor().member.clone(), at: tx.now(), reason: words(&i.text)? });
+        q.answer = Some(Closed { by: tx.actor().author(), at: tx.now(), reason: words(&i.text)? });
         tx.put(&q)?;
         tx.emit(
             &r.place,

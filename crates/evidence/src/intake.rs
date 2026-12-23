@@ -60,7 +60,7 @@ pub fn produced(tx: &mut Tx, p: Produced) -> Result<Batch, Fault> {
                 media: k.media,
                 size: k.size,
                 hash: k.hash,
-                by: p.by.member.clone(),
+                by: p.by.clone(),
                 at: tx.now(),
             };
             tx.put(&f)?;
@@ -184,16 +184,19 @@ pub fn load(v: &View, b: &Batch) -> Result<Report, Fault> {
     Ok(serde_json::from_slice(&v.service::<Files>()?.read(&b.report)?)?)
 }
 
+/// Whether one of these patterns stands for a file. One that fits a folder stands for everything in it.
+pub fn is_input(patterns: &[String], path: &str) -> bool {
+    let above = path.char_indices().filter(|(_, c)| *c == '/').map(|(n, _)| &path[..n]);
+    let at: Vec<&str> = above.chain([path]).collect();
+    patterns.iter().any(|p| {
+        let parts: Vec<&str> = p.split('/').filter(|part| !part.is_empty() && *part != ".").collect();
+        parts.is_empty() || at.iter().any(|at| names::matches(&parts.join("/"), at))
+    })
+}
 /// Identifies the contents of some files of a version, and that there are no others.
 pub fn inputs_hash(s: &impl Source, tree: Oid, patterns: &[String]) -> objects::Result<String> {
     let mut found: Vec<String> = Vec::new();
     let mut open = vec![(String::new(), tree)];
-    let covers = |path: &str| {
-        patterns.iter().any(|p| {
-            let folder = p.trim_end_matches('/');
-            names::matches(p, path) || path.strip_prefix(folder).is_some_and(|r| r.starts_with('/'))
-        })
-    };
     while let Some((at, id)) = open.pop() {
         for e in s.tree(id)? {
             // Names that are not text are kept apart, whatever they would be shown as.
@@ -204,7 +207,7 @@ pub fn inputs_hash(s: &impl Source, tree: Oid, patterns: &[String]) -> objects::
             let path = format!("{at}{raw}");
             if e.mode == Mode::Folder {
                 open.push((format!("{path}/"), e.id));
-            } else if covers(&path) {
+            } else if is_input(patterns, &path) {
                 found.push(format!("{path}\0{:?}\0{}", e.mode, e.id));
             }
         }

@@ -15,7 +15,7 @@ pub struct Included {
     /// Such as `pull:12`. Its page has the evidence for it.
     pub subject: String,
     pub title: String,
-    pub by: String,
+    pub by: kernel::Author,
     /// The tickets it finished, such as `ticket:k3f9`.
     pub tickets: Vec<String>,
 }

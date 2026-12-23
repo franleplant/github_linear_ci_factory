@@ -61,7 +61,7 @@ pub fn actor_of(w: &Workflow, d: &Definition, run: &Run) -> Actor {
         run: Some(run.id.clone()),
         untrusted: run.untrusted,
         when_untrusted: Some(when_untrusted),
-        ..Actor::member(run.trial.as_ref().map_or(&w.owner, |t| &t.by), "run")
+        ..Actor::member(run.trial.as_ref().map_or(&w.owner, |t| &t.by.member), "run")
     }
 }
 pub fn version(v: &View, workflow: &str, number: u64) -> Result<Version, Fault> {
@@ -1577,6 +1577,8 @@ impl Doing {
                 )?;
                 let first = tx.get::<StepRun>(&(from.clone(), at, item))?.and_then(|s| s.reused_from);
                 self.steps[i].reused_from = Some(first.unwrap_or(from));
+                // The steps after it look there for its files, and may start before the run is saved.
+                tx.put(&self.steps[i])?;
                 return Ok(true);
             }
             return self.offer(tx, i, &step, short);
