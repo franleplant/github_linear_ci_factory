@@ -426,10 +426,9 @@ class Landing:
         if os.environ.get("LAND_HERE") or git("diff", "--name-only", f"{main}...HEAD", "--", ".github/workflows"):
             return False
         git("push", "-q", "origin", f"HEAD:refs/heads/{self.branch}")
-        # Again, because only a label that is new starts anything.
-        issue = f"repos/{self.github.repo}/issues/{self.github.number}/labels"
-        run("gh", "api", "-X", "DELETE", f"{issue}/land", ok=True)
-        self.github.api("-X", "POST", issue, "-f", "labels[]=land")
+        self.github.api("-X", "POST", f"repos/{self.github.repo}/issues/{self.github.number}/labels", "-f", "labels[]=land")
+        # For when its checks have passed already. If not, their end starts it.
+        run("gh", "api", "-X", "POST", f"repos/{self.github.repo}/actions/workflows/land.yml/dispatches", "-f", "ref=main", ok=True)
         say("Labelled. GitHub lands it when its checks there have passed, with this machine on or off. "
             "If it can not, it says why in a comment. What you push until then lands too.")
         return True
