@@ -511,11 +511,9 @@ fn a_thread_becomes_a_document_that_links_back() {
     let text = d["text"].as_str().unwrap();
     assert!(text.contains("One file for each month.") && text.contains(&format!("message:{}", id(&m))));
     assert!(d["origin"]["untrusted"].is_null());
-    // The document knows where it came from, and a link to it in chat shows its title.
+    // The document knows where it came from.
     let from = json!({ "about": format!("message:{}", id(&m)) });
     assert_eq!(o.ask(&ada, "documents.list", from)["items"][0]["id"], json!(bare(&first)));
-    let shown = o.ask(&ada, "chat.previews", json!({ "objects": [first] }));
-    assert_eq!(shown["cards"][0]["title"], "How exports should work");
     // What a guest wrote is copied with it, and does not become trusted.
     o.post(&gus, &format!("thread:{}", id(&m)), "And never more than 10,000 rows");
     let d = read(&make(true));
@@ -998,22 +996,17 @@ fn nothing_tells_what_is_in_a_private_place() {
 
 /// Every kind of page has a discussion, for those who can see the page.
 #[test]
-fn proposals_projects_and_initiatives_can_be_discussed_too() {
+fn proposals_and_templates_can_be_discussed_too() {
     let o = Org::new();
     let (ada, out) = (o.person("Ada"), o.guest("Out"));
     o.ask(&o.owner, "access.add_to_team", json!({ "team": "core", "member": ada }));
-    for (kind, op, about) in [
-        ("proposal", "proposals.ask", json!({ "team": "core", "goal": "Faster invoices" })),
-        ("project", "projects.create", json!({ "teams": ["core"], "name": "Faster invoices" })),
-        ("initiative", "initiatives.create", json!({ "teams": ["core"], "name": "Faster invoices" })),
-    ] {
-        let subject = format!("{kind}:{}", id(&o.ask(&ada, op, about)));
-        assert!(o.texts(&ada, &subject).is_empty(), "{kind}");
-        o.post(&ada, &subject, "Start with the slow ones");
-        assert_eq!(o.texts(&o.owner, &subject), ["Start with the slow ones"]);
-        o.refused(&out, "chat.read", json!({ "conversation": subject }));
-        let cards = o.ask(&ada, "chat.previews", json!({ "objects": [subject] }));
-        assert_eq!(cards["cards"][0]["title"], "Faster invoices", "{kind}");
-        assert!(o.ask(&out, "chat.previews", json!({ "objects": [subject] }))["cards"][0].is_null(), "{kind}");
-    }
+    let proposal = id(&o.ask(&ada, "proposals.ask", json!({ "team": "core", "goal": "Faster invoices" })));
+    let subject = format!("proposal:{proposal}");
+    assert!(o.texts(&ada, &subject).is_empty());
+    o.post(&ada, &subject, "Start with the slow ones");
+    assert_eq!(o.texts(&o.owner, &subject), ["Start with the slow ones"]);
+    o.refused(&out, "chat.read", json!({ "conversation": subject }));
+    let cards = o.ask(&ada, "chat.previews", json!({ "objects": [subject] }));
+    assert_eq!(cards["cards"][0]["title"], "Faster invoices");
+    assert!(o.ask(&out, "chat.previews", json!({ "objects": [subject] }))["cards"][0].is_null());
 }

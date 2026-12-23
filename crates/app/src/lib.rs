@@ -1,7 +1,6 @@
 //! The whole product as one registry. Adding an area is one line here and one in `Cargo.toml`.
 
 mod checks;
-pub mod objects;
 mod evidence;
 mod guidance;
 mod guides;
@@ -68,6 +67,8 @@ pub fn registry() -> Registry {
     let r = agents::register(r);
     r
 }
+
+pub mod objects;
 
 #[cfg(test)]
 mod tests {

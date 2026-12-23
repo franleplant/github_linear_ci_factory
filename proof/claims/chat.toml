@@ -190,15 +190,6 @@ check = "the_discussion_of_an_object_is_one_conversation_wherever_it_is_read"
 limits = "One example through the operations. The screens are not covered."
 
 [[claim]]
-supports = ["CHAT-6"]
-claim = "Proposals, projects and initiatives have a discussion too, for those who can see them and nobody else."
-level = "tested"
-covers = "code"
-file = "crates/sim/tests/chat.rs"
-check = "proposals_projects_and_initiatives_can_be_discussed_too"
-limits = "One example of each. Templates, cycles and runs go the same way and are not tried here."
-
-[[claim]]
 supports = ["CHAT-7"]
 claim = "A message with its thread becomes a ticket, and each links to the other."
 level = "tested"
