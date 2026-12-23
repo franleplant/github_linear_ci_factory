@@ -129,6 +129,12 @@ impl Schedule {
     }
 }
 
+/// The day of a moment in UTC, such as `2026-12-23`.
+pub fn day(at: u64) -> String {
+    let at = i64::try_from(at).ok().and_then(|at| jiff::Timestamp::from_millisecond(at).ok()).unwrap_or_default();
+    at.strftime("%Y-%m-%d").to_string()
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]

@@ -10,6 +10,12 @@ const owner = process.env.E2E_TOKEN ?? "";
 /** Opens an address inside the organization, such as `tickets/open`. */
 export const open = (page: Page, path: string) => page.goto(`/${org}/${path}`);
 
+/** Goes to an area the way a person finds one that the menu does not show: through the page More. */
+export async function goTo(page: Page, name: string): Promise<void> {
+  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "More" }).click();
+  await page.locator("#main .everything").getByRole("link", { name, exact: true }).click();
+}
+
 export const signIn = (page: Page) => signInTo(page, org, owner);
 /** An organization that nobody has put anything in. */
 export const signInToEmpty = (page: Page) => signInTo(page, "empty", process.env.E2E_EMPTY_TOKEN ?? "");
@@ -21,7 +27,7 @@ async function signInTo(page: Page, name: string, token: string): Promise<void> 
   await page.getByLabel("Organization").fill(name);
   await page.getByLabel("Access token").fill(token);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Areas" }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true })).toBeVisible();
 }
 
 export class Agent {
@@ -97,7 +103,7 @@ export async function joinAs(page: Page, request: APIRequestContext, name: strin
   await page.goto(link);
   await signUp(page, name, email);
   await page.getByRole("button", { name: `Join ${org}` }).click();
-  await expect(page.getByRole("navigation", { name: "Areas" }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true })).toBeVisible();
   const { items } = await boss.use("access_members", {});
   const member = items.find((m: { name: string }) => m.name === name);
   await boss.use("access_give", { place: `team:${team}`, to: { member: member.id }, level: "write" });

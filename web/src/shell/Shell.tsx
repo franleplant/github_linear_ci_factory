@@ -1,18 +1,20 @@
 import { Bot, CircleHelp, CloudOff, Contrast, Keyboard, LogOut, Menu as MenuIcon, Search, UserRound } from "lucide-react";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 import { org, rememberOrg, signOut, useLive, useRead } from "../api/client";
 import type { Member } from "../api/ops.gen";
 import { ConfirmPerson } from "../account/ConfirmPerson";
 import { NoWayIn } from "../account/NoWayIn";
 import { Personal } from "../account/Personal";
 import { areas } from "../areas";
+import { type Place, placeOf, places } from "../places";
 import { t } from "../text";
-import { Avatar, Dialog, Keys, Loaded, Menu, Notice, useCommand } from "../ui";
+import { Avatar, Keys, Loaded, Menu, Notice, useCommand } from "../ui";
 import { useKeys } from "../ui/commands";
 import { Waiting } from "../ui/states";
 import { type Area, Areas, At } from "../ui/things";
 import { Toasts } from "../ui/toast";
+import { Everything } from "./Everything";
 import { CommandMenu } from "./CommandMenu";
 import { Confirm } from "./Confirm";
 import { PlumbMark } from "./Mark";
@@ -21,14 +23,43 @@ import { Standing } from "./Standing";
 import { Appearance, ForAgents, Shortcuts } from "./dialogs";
 import "./shell.css";
 
-function AreaLink(p: { area: Area; onGo?: () => void }) {
+/** Every area has its key and is in the command menu, whether or not the menu shows it. */
+function AreaKey(p: { area: Area }) {
   const { area } = p;
   const go = useNavigate();
   useCommand({ id: `go:${area.path}`, name: area.name, keys: `g ${area.key}`, icon: <area.icon aria-hidden="true" />, run: () => void go(`/${area.path}`) });
+  return null;
+}
+
+function PlaceLink(p: { place: Place; here: boolean }) {
+  const { place } = p;
   return (
-    <NavLink to={`/${area.path}`} {...(p.onGo ? { onClick: p.onGo } : {})}>
-      <area.icon aria-hidden="true" />
-      <span>{area.name}</span>
+    <Link to={`/${place.leads.path}`} className={p.here ? "active" : undefined} aria-current={p.here ? "true" : undefined}>
+      <place.icon aria-hidden="true" />
+      <span>{place.name}</span>
+    </Link>
+  );
+}
+
+/** The pages of the place someone is in, one step away while they are there. */
+function Inside(p: { place: Place | undefined; className: string }) {
+  if (!p.place?.holds.length) return null;
+  return (
+    <nav className={p.className} aria-label={p.place.name}>
+      {[p.place.leads, ...p.place.holds].map((a) => (
+        <NavLink key={a.path} to={`/${a.path}`}>
+          <span>{a.name}</span>
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
+
+function MoreLink() {
+  return (
+    <NavLink to="/more">
+      <MenuIcon aria-hidden="true" />
+      <span>{t("More")}</span>
     </NavLink>
   );
 }
@@ -51,13 +82,12 @@ function useArrival(): React.RefObject<HTMLElement | null> {
   return main;
 }
 
-const TABS = 4;
-
 function SignedIn(p: { me: Member }) {
   const live = useLive();
   const main = useArrival();
   const area = useLocation().pathname;
-  const [open, setOpen] = useState<"find" | "keys" | "look" | "agents" | "more" | null>(null);
+  const here = placeOf(area);
+  const [open, setOpen] = useState<"find" | "keys" | "look" | "agents" | null>(null);
   const close = () => setOpen(null);
   useKeys();
   const settings = [
@@ -76,6 +106,9 @@ function SignedIn(p: { me: Member }) {
   useCommand(settings[4] ?? null);
   return (
     <div className="shell">
+      {areas.map((a) => (
+        <AreaKey key={a.path} area={a} />
+      ))}
       <a className="skip button" href="#main">
         {t("Skip to the content")}
       </a>
@@ -89,11 +122,13 @@ function SignedIn(p: { me: Member }) {
           {t("Find")}
           <Keys keys="mod+k" />
         </button>
-        <nav aria-label={t("Areas")}>
-          {areas.map((a) => (
-            <AreaLink key={a.path} area={a} />
+        <nav aria-label={t("Main screens")}>
+          {places.map((l) => (
+            <PlaceLink key={l.id} place={l} here={l === here} />
           ))}
+          <MoreLink />
         </nav>
+        <Inside place={here} className="inside" />
         <footer>
           <Menu
             label={t("You and settings")}
@@ -115,12 +150,14 @@ function SignedIn(p: { me: Member }) {
             {t("Not connected. What you see may be out of date. It is tried again by itself.")}
           </p>
         )}
+        <Inside place={here} className="inside-top" />
         <Standing key={area.split("/")[1]}>
           <Suspense fallback={<Waiting />}>
             <Routes>
               {areas.map((a) => (
                 <Route key={a.path} path={`/${a.path}/*`} element={<a.page />} />
               ))}
+              <Route path="/more" element={<Everything settings={settings} />} />
               <Route path="/at/*" element={<At />} />
               <Route path="/confirm/:op" element={<Confirm />} />
               <Route path="/" element={<Navigate to={`/${areas[0]?.path}`} replace />} />
@@ -141,39 +178,16 @@ function SignedIn(p: { me: Member }) {
           </Suspense>
         </Standing>
       </main>
-      <nav className="bar" aria-label={t("Areas")}>
-        {areas.slice(0, TABS).map((a) => (
-          <NavLink key={a.path} to={`/${a.path}`}>
-            <a.icon aria-hidden="true" />
-            <span>{a.short ?? a.name}</span>
-          </NavLink>
+      <nav className="bar" aria-label={t("Main screens")}>
+        {places.map((l) => (
+          <PlaceLink key={l.id} place={l} here={l === here} />
         ))}
         <button type="button" onClick={() => setOpen("find")}>
           <Search aria-hidden="true" />
           <span>{t("Find")}</span>
         </button>
-        <button type="button" onClick={() => setOpen("more")}>
-          <MenuIcon aria-hidden="true" />
-          <span>{t("More")}</span>
-        </button>
+        <MoreLink />
       </nav>
-      <Dialog open={open === "more"} label={t("More")} onClose={close}>
-        <div className="more">
-          {areas.map((a) => (
-            <NavLink key={a.path} className="option" to={`/${a.path}`} onClick={close}>
-              <a.icon aria-hidden="true" />
-              {a.name}
-            </NavLink>
-          ))}
-          <hr />
-          {settings.map((s) => (
-            <button key={s.id} type="button" className="option" onClick={s.run}>
-              {s.icon}
-              {s.name}
-            </button>
-          ))}
-        </div>
-      </Dialog>
       <CommandMenu open={open === "find"} onClose={() => setOpen((o) => (o === "find" ? null : o))} />
       <Shortcuts open={open === "keys"} onClose={close} />
       <Appearance open={open === "look"} onClose={close} />

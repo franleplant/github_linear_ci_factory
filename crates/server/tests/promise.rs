@@ -240,3 +240,22 @@ fn dates_in_headers_are_right() {
         assert_eq!(http_date(at), says);
     }
 }
+
+#[test]
+fn a_form_of_an_answer_is_compared_with_the_form_of_the_same_name() {
+    let form = |name: &str, key: Option<&str>| {
+        let mut f = json!({ "type": "object", "required": ["state"], "properties": { "state": { "const": name } } });
+        if let Some(kind) = key {
+            f["properties"]["key"] = json!({ "type": kind });
+            f["required"] = json!(["state", "key"]);
+        }
+        f
+    };
+    let op = |forms: Vec<Value>| json!({ "input": {}, "output": { "oneOf": forms } });
+    let old = op(vec![form("no", None), form("by", Some("string"))]);
+    let changed = op(vec![form("no", None), form("by", Some("integer"))]);
+    assert_eq!(breaks(&old, &changed), ["output.key was string and is integer"]);
+    // Programs are told to pass over what they do not know.
+    let more = op(vec![form("no", None), form("by", Some("string")), form("lost", Some("integer"))]);
+    assert_eq!(breaks(&old, &more), Vec::<String>::new());
+}

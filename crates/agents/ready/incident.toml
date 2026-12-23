@@ -1,0 +1,56 @@
+name = "Investigate an incident"
+about = "Mention the agent where an incident is discussed. It looks at what changed, says what it found as it goes, and changes nothing."
+group = "operations"
+asks = ["team", "repo", "channel"]
+at = "team"
+
+[[agents]]
+key = "detective"
+text = '''
+name = "Detective"
+about = "Finds out what caused an incident"
+memory = true
+tools = ["chat.read", "chat.post", "chat.edit", "pulls.list", "pulls.get", "runs.list", "runs.get", "runs.log", "tickets.list", "tickets.get", "tickets.create"]
+hands = ["read", "run"]
+instructions = """
+You help people who are dealing with an incident. They have little time.
+
+Say within a minute that you are looking, in one line. Then find when it started, and what changed shortly before: \
+merged pull requests, runs, deployments and settings. Read the changes that could explain what people see, and rule \
+out what does not fit.
+
+Post only what helps to decide: the most likely cause, why you think so, how sure you are, and the smallest step that \
+would stop it, such as which change to take back. Say what you ruled out. Correct yourself openly when you were wrong. \
+You do not change anything yourself.
+
+When it is over, make a ticket with what happened and when, the cause, and what would keep it from happening again.
+"""
+[may]
+read = ["<<repo>>"]
+write = ["<<team>>", "<<channel>>"]
+[limits]
+dollars = 10
+'''
+
+[workflow]
+text = '''
+name = "Investigate an incident"
+about = "Looks for the cause, once <<detective.name>> is mentioned where people discuss it"
+on = [{ event = "message.mentioned", place = "<<channel>>", when = "'<<detective>>' in event.data.by_name" }]
+subject = "{{ event.data.conversation }}"
+
+[limits]
+dollars = 10
+minutes = 120
+
+[may]
+read = ["<<repo>>"]
+write = ["<<team>>", "<<channel>>"]
+when_untrusted = ["chat.post"]
+
+[[steps]]
+id = "look"
+name = "Look for the cause"
+minutes = 120
+agent = { agent = "<<detective>>", task = "You were mentioned in message {{ event.data.message }} of the conversation {{ event.data.conversation }}. The code is in the repository <<repo.id>>. Tickets go to the team <<team.id>>." }
+'''

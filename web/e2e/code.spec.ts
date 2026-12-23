@@ -6,7 +6,7 @@ import type { Page } from "@playwright/test";
 import { expect, look, say, test } from "./film";
 import { Project } from "./git";
 import { Keys, signUp } from "./person";
-import { open, org, signIn } from "./product";
+import { open, org, signIn, goTo } from "./product";
 
 const pay = (tries: number) => `//! Payments, and what happens when one fails.
 
@@ -44,7 +44,7 @@ const shot = (page: Page, name: string) => page.screenshot({ path: `../evidence-
 test("a project is pushed with git, then read, explained and compared on screen", { tag: "@film" }, async ({ page }) => {
   await signIn(page);
   await say(page, "Sam makes a repository for the team's payments code.");
-  await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Code" }).click();
+  await goTo(page, "Code");
   await page.getByRole("button", { name: "New repository" }).click();
   await page.getByRole("textbox", { name: "Name" }).fill("payments");
   await page.getByRole("textbox", { name: "Description" }).fill("Takes card payments");

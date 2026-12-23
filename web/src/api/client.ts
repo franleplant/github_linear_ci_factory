@@ -349,3 +349,14 @@ export function useGathered<O extends OpName, T>(op: O, input: Ops[O]["input"], 
     enabled,
   });
 }
+/** The shape of an input or of an event, as JSON Schema. Only the parts that forms use. */
+export type Shape = { type?: string | string[]; description?: string; properties?: Record<string, Shape>; required?: string[] };
+export type Catalog = { ops: { name: OpName; input: Shape }[]; events: { kind: string; about: string; data: Shape }[] };
+/** What can happen in Plumbline, and what each operation asks for. It changes only with the server. */
+export function useCatalog() {
+  return useQuery<Catalog, Error>({
+    queryKey: ["catalog"] as QueryKey,
+    queryFn: async () => (await fetch("/api/catalog")).json() as Promise<Catalog>,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+}

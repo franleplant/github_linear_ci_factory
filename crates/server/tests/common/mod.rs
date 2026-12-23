@@ -95,8 +95,11 @@ impl Side {
         let flow = json!({ "place": "team:core", "text": sim::inputs::WORKFLOW });
         let secret = json!({ "place": "team:core", "name": "NPM_TOKEN", "value": "npm_0123456789" });
         let site = json!({ "name": "Site", "url": "https://example.com/plumbline" });
+        let agent = json!({ "text": sim::inputs::AGENT });
         let mut made = Vec::new();
-        for (op, input) in [("secrets.set", secret), ("workflows.save", flow), ("outgoing.create", site)] {
+        let first =
+            [("secrets.set", secret), ("workflows.save", flow), ("outgoing.create", site), ("agents.save", agent)];
+        for (op, input) in first {
             made.push((op, self.must(op, input).await));
         }
         let flow = json!({ "workflow": made[1].1["id"] });
@@ -107,9 +110,24 @@ impl Side {
             let ticket = json!({ "team": "core", "title": title });
             made.push(("tickets.create", self.must("tickets.create", ticket).await));
         }
+        let place = json!({ "team": "core", "title": "Plan", "text": "First this, then that." });
+        made.push(("documents.create", self.must("documents.create", place).await));
+        // A repository with something in it, and changes that wait to go in.
+        made.push(("code.create", self.must("code.create", json!({ "name": "web" })).await));
+        let edit = |way: &str, text: &str| json!([{ "do": way, "path": "a.txt", "text": text }]);
+        let first = json!({ "repo": "web", "message": "Begin", "changes": edit("add", "one\n") });
+        let first = self.must("code.edit", first).await;
+        for branch in ["next", "later"] {
+            let change = json!({ "repo": "web", "from": first["commit"], "new_branch": branch, "message": "Go on", "changes": edit("write", branch) });
+            made.push(("code.edit", self.must("code.edit", change).await));
+            let ask = json!({ "repo": "web", "branch": branch, "title": "Go on", "description": "To see it move" });
+            made.push(("pulls.create", self.must("pulls.create", ask).await));
+        }
         for (op, answer) in made {
             seen.learn_from(op, &Value::from(self.engine.registry().ops[op].output.clone()), &answer);
         }
+        seen.add("repo", "web");
+        seen.stay();
     }
     async fn must(&self, op: &str, input: Value) -> Value {
         self.ask(Way::Api, "owner", op, &input, &How::default()).await.unwrap()

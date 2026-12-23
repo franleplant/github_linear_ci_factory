@@ -1,0 +1,43 @@
+name = "Sentry"
+about = "Errors that Sentry recorded in your applications"
+address = "https://sentry.io"
+own = "For a Sentry of your own or in another region, such as https://de.sentry.io."
+key = "An auth token of an internal integration, made in Sentry under Settings, Custom Integrations, with permission to read issues and events, and to write them if agents should resolve issues."
+auth = ["authorization", "Bearer {key}"]
+
+[events]
+setup = "In Sentry, open the internal integration, give this address as its webhook URL, and choose what to be told about. The secret is the integration's client secret."
+theirs = true
+signature = "sentry-hook-signature"
+how = "hmac"
+kind = ["header:sentry-hook-resource", "body:action"]
+delivery = "header:request-id"
+examples = ["issue.created", "issue.unresolved", "event_alert.triggered"]
+
+[[tools]]
+name = "list_issues"
+about = "Finds issues, such as is:unresolved with the most frequent first."
+path = "/api/0/organizations/{{ organization }}/issues/?limit=20&sort=freq&query={{ query }}"
+input = { organization = "The organization's short name in Sentry.", query = "Sentry's own search, such as is:unresolved level:error." }
+keep = ["id", "shortId", "title", "culprit", "level", "status", "count", "userCount", "firstSeen", "lastSeen", "permalink", "project", "slug"]
+[[tools]]
+name = "get_issue"
+about = "Shows an issue: where it happens, how often, and since when."
+path = "/api/0/organizations/{{ organization }}/issues/{{ issue }}/"
+input = { organization = "The organization's short name in Sentry.", issue = "The issue's identifier, a number." }
+keep = ["id", "shortId", "title", "culprit", "level", "status", "count", "userCount", "firstSeen", "lastSeen", "permalink", "project", "slug", "firstRelease", "lastRelease", "version", "metadata", "type", "value"]
+[[tools]]
+name = "latest_event"
+about = "Shows the latest time an issue happened, with the stack trace."
+path = "/api/0/organizations/{{ organization }}/issues/{{ issue }}/events/latest/"
+input = { organization = "The organization's short name in Sentry.", issue = "The issue's identifier, a number." }
+keep = ["eventID", "message", "dateCreated", "entries", "data", "values", "type", "value", "stacktrace", "frames", "filename", "function", "lineNo", "context", "inApp", "release", "version", "tags", "key"]
+[[tools]]
+name = "resolve_issue"
+about = "Marks an issue as resolved. It opens again if it happens again."
+changes = true
+method = "PUT"
+path = "/api/0/organizations/{{ organization }}/issues/{{ issue }}/"
+input = { organization = "The organization's short name in Sentry.", issue = "The issue's identifier, a number." }
+body = { status = "resolved" }
+keep = ["status"]

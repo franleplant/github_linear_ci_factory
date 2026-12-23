@@ -19,10 +19,13 @@
 .shell > main { min-inline-size: 0; outline: none; background: var(--bg); }
 .offline { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s4); background: var(--warn-soft); color: var(--text); font-size: var(--small); }
 .bar { display: none; }
-.more { display: grid; padding: var(--s2); }
-.more .option { border: 0; background: none; text-align: start; min-block-size: 44px; }
-.more .option.active { font-weight: 640; }
-.more hr { border: 0; border-block-start: 1px solid var(--line); margin: var(--s2); }
+.side .inside { padding-block-start: var(--s2); border-block-start: 1px solid var(--line); }
+.side .inside a.active { background: none; }
+.inside-top { display: none; }
+.everything { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: var(--s5) var(--s6); align-items: start; }
+.everything-list { list-style: none; padding: 0; }
+.everything-list button { border: 0; padding: 0; background: none; text-align: start; cursor: pointer; }
+.everything-find { inline-size: min(360px, 100%); }
 
 .command-menu .find { display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s4); border-block-end: 1px solid var(--line); color: var(--muted); }
 .command-menu input { flex: 1; min-inline-size: 0; min-block-size: 52px; border: 0; background: none; color: var(--text); font-size: var(--large); outline: none; }
@@ -64,6 +67,9 @@
   .bar .lucide { inline-size: 20px; block-size: 20px; }
   .bar .active { color: var(--text); }
   .bar .active .lucide { color: var(--chalk); }
+  .inside-top { display: flex; gap: var(--s4); padding: 0 var(--s4); overflow-x: auto; scrollbar-width: none; border-block-end: 1px solid var(--line); }
+  .inside-top a { flex: none; display: grid; place-items: center; min-block-size: 44px; color: var(--muted); text-decoration: none; outline-offset: -3px; }
+  .inside-top a.active { color: var(--text); font-weight: 600; box-shadow: inset 0 -2px var(--text); }
   .shortcuts { columns: 1; }
 }
 @media (prefers-reduced-motion: no-preference) {

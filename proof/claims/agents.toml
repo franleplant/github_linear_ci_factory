@@ -95,4 +95,175 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "an_agent_is_steered_by_whoever_answers_for_it_and_watched_only_with_the_right"
-limits = "Messages and limits. Taking over an environment is not built. The record follows the place of the run, not yet everything the run read."
+limits = "Messages and limits. Taking over an environment is not built."
+
+[[claim]]
+supports = ["FAC-27"]
+claim = "Nobody can read what a run made without being able to read everything the run read, unless one of the two exceptions applies."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/reads.rs"
+check = "nobody_reads_a_result_without_its_sources"
+limits = "The rule, for one source, one place and one reader. That every read is recorded and every write is asked about is up to the kernel."
+
+[[claim]]
+supports = ["FAC-27"]
+claim = "Results from a restricted source go elsewhere only where whoever manages the source allowed it, or where a person who can read it approved exactly this."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/reads.rs"
+check = "only_the_two_exceptions_pass"
+limits = "The rule only. There is no screen yet for allowing a workflow to publish, and none for approving one text."
+
+[[claim]]
+supports = ["FAC-13", "FAC-27"]
+claim = "Through failures, no member finds anything in what runs made, or in their records, that came from a place the member cannot read."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "results_do_not_leak_through_failures"
+limits = "Random histories with a planted secret in each private place, and access that changes. Text that a model turned into other words cannot be recognized, so the rule goes by what was read and not by the text."
+
+[[claim]]
+supports = ["FAC-13"]
+claim = "Someone who manages the place where an agent ran, but cannot read something private that the run read, is refused its record until they can."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_record_is_for_those_who_can_read_what_the_run_read"
+limits = "One history. The simulation of what runs read covers the rule under it, not each operation that asks it."
+
+[[claim]]
+supports = ["FAC-18"]
+claim = "A memory is used and shown only for those who can read everything it came from, and one from untrusted content is used by trusted work only after a person accepted it."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/agents.rs"
+check = "memory_does_not_leak_or_mislead"
+limits = "The rule, for any combination of its conditions."
+
+[[claim]]
+supports = ["FAC-18", "G9"]
+claim = "Through failures, changes of access, new sponsors and removed places, each member and each run sees exactly the memories that a separate model says."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "memories_stay_with_those_who_may_know"
+limits = "Random histories. Places are teams. A place that was removed counts with those who could read it then."
+
+[[claim]]
+supports = ["FAC-18"]
+claim = "An agent keeps what it learned, starts its next task with it where that may be known, and loses it when its new sponsor cannot read the source. The people of the source still see it and can remove it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_memory_is_for_those_who_can_read_what_it_came_from"
+limits = "Memories from teams. Conversations are not there yet."
+
+[[claim]]
+supports = ["FAC-10", "FAC-26"]
+claim = "An agent gets help only from agents it names, within its own permissions and what it has left to spend, and none of them can go around by helping whoever waits for it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_given_a_task_gets_help_within_what_it_may_do_itself"
+limits = "One level of helpers, with a stand-in model."
+
+[[claim]]
+supports = ["FAC-10", "LIFE-4"]
+claim = "Stopping a run stops whoever helps it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "stopping_a_run_stops_whoever_helps_it"
+limits = "One helper that was waiting for its model."
+
+[[claim]]
+supports = ["FAC-14"]
+claim = "What an agent should know is told apart from what it should do, also when it is started from elsewhere, such as by being mentioned."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "what_an_agent_should_know_is_told_apart_from_what_it_should_do"
+limits = "How the text reaches the model. Mentions themselves belong to chat."
+
+[[claim]]
+supports = ["FAC-19", "FAC-14", "WF-1"]
+claim = "A connected service starts a workflow once for each thing that happens, if its signature is right. The agent uses only tools that are allowed there and that its workflow lists, and never sees the key."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_connected_service_starts_agents_and_gives_them_only_the_tools_that_were_allowed"
+limits = "A stand-in for Sentry. None of the real services has been asked, so a mistake in how one of them is described would not show here."
+
+[[claim]]
+supports = ["FAC-19", "FAC-27"]
+claim = "An MCP server's tools are used only as a person allowed them, and have to be allowed again when the server describes them differently. A run that read something private can tell a service nothing that others there could read."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_mcp_server_gets_only_what_it_may_and_its_tools_stay_as_they_were_allowed"
+limits = "A stand-in server that offers two tools."
+
+[[claim]]
+supports = ["FAC-19"]
+claim = "MCP servers of version 2026-07-28 and of 2025-11-25 are both understood."
+level = "tested"
+covers = "code"
+file = "crates/agents/src/mcp.rs"
+check = "servers_of_both_versions_answer"
+limits = "A stand-in for each. No signing in with OAuth, only a key. Nothing that a server asks for while it works."
+
+[[claim]]
+supports = ["FAC-20"]
+claim = "Each ready-made workflow that is offered is added and turned on as it is, and can be changed like any other."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "ready_made_workflows_work_as_they_are"
+limits = "Whether they can be turned on, not how well agents do the work. Those that need chat, pull requests or evidence are offered only once these are part of Plumbline."
+
+[[claim]]
+supports = ["FAC-1", "WF-4"]
+claim = "After any change made on the drawing, the text says exactly the new workflow."
+level = "tested"
+covers = "code"
+file = "crates/workflows/src/rewrite_tests.rs"
+check = "the_new_text_says_exactly_the_new_workflow"
+limits = "Random workflows and changes. Comments beside something that was removed go with it."
+
+[[claim]]
+supports = ["WF-4"]
+claim = "Any change to a step on the drawing keeps every other step waiting for what it waited for."
+level = "tested"
+covers = "code"
+file = "web/check/graph.test.ts"
+check = "any change keeps every other step waiting for what it waited for"
+limits = "400 random graphs of up to nine steps."
+
+[[claim]]
+supports = ["FAC-3", "FAC-15"]
+claim = "An agent reads and changes files and runs commands in a container of its own, never outside its folder, and pushes only with its own access."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "an_agent_works_on_code_and_pushes_it"
+limits = "One real container image, with a stand-in model. No browser and no screen yet."
+
+[[claim]]
+supports = ["FAC-1", "FAC-6", "FAC-7", "FAC-21", "WF-4"]
+claim = "A person connects a model, describes an agent, draws a workflow, turns it on, and watches the agent work on a ticket and report."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-agents.spec.ts"
+check = "a person connects a model, describes an agent, and watches it work on a new ticket"
+limits = "A stand-in model that says what the script wants."
+
+[[claim]]
+supports = ["FAC-14", "FAC-18", "FAC-19"]
+claim = "A person connects Sentry, an error there starts an agent, a tool that was not allowed is refused, and the person accepts what the agent learned."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-with-services.spec.ts"
+check = "an error in Sentry starts an agent, which uses only what it was allowed there"
+limits = "Stand-ins for Sentry and the model."

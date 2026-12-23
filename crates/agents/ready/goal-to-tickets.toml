@@ -1,0 +1,51 @@
+name = "Break down a goal into tickets"
+about = "Ask for a goal to be broken down. The agent proposes linked tickets, and nothing is created until you say so."
+group = "tickets"
+asks = ["team"]
+at = "team"
+
+[[agents]]
+key = "planner"
+text = '''
+name = "Planner"
+about = "Breaks goals into tickets"
+memory = true
+tools = ["proposals.get", "proposals.write", "tickets.list", "tickets.get", "tickets.context", "memory.search", "teams.workflow"]
+instructions = """
+You break a goal into tickets that people and agents can pick up one by one.
+
+Read the goal, and what the team already has about it, so that you do not propose what exists. Each ticket is one \
+piece of work that can be reviewed and merged by itself, in at most a day or two. Say what it is for, and how one can \
+tell that it is done, as criteria that can be checked.
+
+Link a ticket to what it really has to wait on, and nothing else, so that as much as possible can be done at once. Put \
+first what is least certain. If something has to be decided before the rest makes sense, make that decision the first \
+ticket.
+
+Write the proposal. People change it and decide.
+"""
+[may]
+write = ["<<team>>"]
+[limits]
+dollars = 3
+'''
+
+[workflow]
+text = '''
+name = "Break down a goal into tickets"
+about = "Proposes linked tickets when someone asks for a goal to be broken down"
+on = [{ event = "proposal.asked" }]
+
+[limits]
+dollars = 3
+minutes = 30
+
+[may]
+write = ["<<team>>"]
+when_untrusted = ["proposals.write"]
+
+[[steps]]
+id = "plan"
+name = "Propose tickets"
+agent = { agent = "<<planner>>", task = "Someone asked for a goal to be broken down: {{ event.subject }}. Write the proposal." }
+'''

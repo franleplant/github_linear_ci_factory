@@ -2,7 +2,7 @@ import type { APIRequestContext, Page } from "@playwright/test";
 import { expect, look, say, test } from "./film";
 import { Project } from "./git";
 import { member } from "./person";
-import { Agent, open } from "./product";
+import { Agent, goTo, open } from "./product";
 import { claims, shop as proved } from "./shop";
 
 const shot = (page: Page, name: string) => page.screenshot({ path: `../evidence-out/pulls-${name}.png` });
@@ -113,7 +113,7 @@ test("an agent proposes a change, a person judges it, and it merges by itself", 
 
   await open(page, "tickets");
   await say(page, "Lin, an agent, proposes a change. Ana decides whether it goes in.");
-  await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Pull requests" }).click();
+  await goTo(page, "Pull requests");
   await shot(page, "list");
   await page.getByRole("link", { name: "Keep one line for each thing in the cart" }).click();
   await expect(page.getByRole("heading", { name: "Intent" })).toBeVisible();
@@ -396,10 +396,11 @@ test("the evidence a reviewer had seen is kept, and what counts since is told ap
   await made.shop.submit("second", made.shop.push("second", "refund-a-part", "Read and pay out in one step"));
   await expect(page.getByText("5 of 6 claims are supported on this version")).toBeVisible();
   await expect(review.getByText(/items count now that did not then/)).toBeVisible();
+  await review.scrollIntoViewIfNeeded();
+  await say(page, "Ana sees what counted before, and how much is new since then.");
   await review.getByText(/items of evidence counted then/).click();
   await expect(review.getByRole("link", { name: /never_more_than/ }).first()).toBeVisible();
   await review.scrollIntoViewIfNeeded();
-  await say(page, "Ana sees what counted before, and how much is new since then.");
   await look(page);
   await shot(page, "seen");
 });
