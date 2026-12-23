@@ -107,3 +107,21 @@ covers = "code"
 file = "crates/store-pg/tests/postgres.rs"
 check = "keeps_the_store_contract"
 limits = "150 random commits. Durability itself is Postgres's, and the loss of a machine is not tried."
+
+[[claim]]
+supports = ["G11", "WF-16"]
+claim = "Work outside the log is taken over when a worker dies, and its result counts once."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/kernel.rs"
+check = "work_outside_the_log_has_its_effect_once"
+limits = "One fixed history. There is no real worker yet."
+
+[[claim]]
+supports = ["MCP-9", "QUAL-10"]
+claim = "A change based on an old version of an object is refused."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/kernel.rs"
+check = "a_change_based_on_an_old_version_is_refused"
+limits = "Only when the client says which version it read. The web app does not yet."

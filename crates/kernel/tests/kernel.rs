@@ -1,0 +1,206 @@
+//! What the kernel promises every area, shown with a tiny area of its own.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods)]
+
+use kernel::store::{Decide, Look, MemStore, Store, StoreError};
+use kernel::*;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Note {
+    id: String,
+    text: String,
+}
+impl Record for Note {
+    const TABLE: &'static str = "note";
+    type Key = String;
+    fn key(&self) -> String {
+        self.id.clone()
+    }
+    fn scope(&self) -> Scope {
+        Scope::org()
+    }
+}
+#[derive(Serialize, JsonSchema)]
+struct Written {}
+impl EventType for Written {
+    const KIND: &'static str = "note.written";
+    const ABOUT: &'static str = "A note was written.";
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct WriteIn {
+    id: String,
+    /// What to do after writing: `refuse`, `stop`, `send`, or nothing.
+    then: String,
+}
+struct Write;
+impl Operation for Write {
+    const NAME: &'static str = "notes.write";
+    const TITLE: &'static str = "Write";
+    const ABOUT: &'static str = "Writes a note.";
+    type In = WriteIn;
+    type Out = Value;
+}
+impl Command for Write {
+    fn run(tx: &mut Tx, i: WriteIn) -> Result<Value, Fault> {
+        tx.put(&Note { id: i.id.clone(), text: String::new() })?;
+        tx.emit(&Scope::org(), &format!("note:{}", i.id), &Written {})?;
+        match i.then.as_str() {
+            "refuse" => Err(Fault::conflict("Changed its mind.")),
+            "stop" => panic!("a defect in an area"),
+            "send" => Ok(tx.effect("send", &Scope::org(), json!({ "note": i.id }), 0)?.into()),
+            _ => Ok(Value::Null),
+        }
+    }
+}
+struct Notes;
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct Nothing {}
+impl Operation for Notes {
+    const NAME: &'static str = "notes.list";
+    const TITLE: &'static str = "Notes";
+    const ABOUT: &'static str = "Lists notes.";
+    type In = Nothing;
+    type Out = Vec<String>;
+}
+impl Query for Notes {
+    fn run(v: &View, _: Nothing) -> Result<Vec<String>, Fault> {
+        Ok(v.list::<Note>(&(), None, 100)?.items.into_iter().map(|n| n.id + &n.text).collect())
+    }
+}
+fn sent(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), Fault> {
+    let id = payload["note"].as_str().unwrap().to_owned();
+    let mut n = tx.get::<Note>(&id)?.unwrap();
+    // Adding, so that taking the same result twice would show.
+    n.text += result.as_str().unwrap();
+    tx.put(&n)
+}
+fn refuse_cursed(_: &mut Tx, e: &Event) -> Result<(), Fault> {
+    if e.subject == "note:cursed" { Err(Fault::conflict("Another area refused.")) } else { Ok(()) }
+}
+
+/// Holds the first commit after `closed` is set until told to go on, so that others line up.
+struct Gate {
+    inner: MemStore,
+    closed: AtomicBool,
+    open: std::sync::Mutex<mpsc::Receiver<()>>,
+}
+impl Store for Gate {
+    fn transact(&self, realm: &str, decide: &mut Decide) -> Result<(), StoreError> {
+        if self.closed.swap(false, Ordering::SeqCst) {
+            self.open.lock().unwrap().recv().unwrap();
+        }
+        self.inner.transact(realm, decide)
+    }
+    fn read(&self, realm: &str, look: &mut Look) -> Result<(), StoreError> {
+        self.inner.read(realm, look)
+    }
+}
+
+struct World {
+    engine: Engine,
+    gate: Arc<Gate>,
+    open: mpsc::Sender<()>,
+}
+fn world() -> World {
+    let registry = Registry::default()
+        .command::<Write>()
+        .query::<Notes>()
+        .event::<Written>()
+        .reaction(refuse_cursed)
+        .effect("send", sent);
+    let (open, rx) = mpsc::channel();
+    let gate = Arc::new(Gate { inner: MemStore::default(), closed: AtomicBool::new(false), open: rx.into() });
+    let engine = Engine::new(registry, gate.clone());
+    engine
+        .system("r", "found", 1, |tx| {
+            let owner = Member {
+                id: "me".into(),
+                name: "Me".into(),
+                kind: MemberKind::Person,
+                role: Role::Owner,
+                sponsor: None,
+                active: true,
+            };
+            tx.put(&owner)?;
+            Ok(Value::Null)
+        })
+        .unwrap();
+    World { engine, gate, open }
+}
+impl World {
+    fn write(&self, id: &str, then: &str) -> Result<Reply, Fault> {
+        self.ask("notes.write", json!({ "id": id, "then": then }))
+    }
+    fn ask(&self, op: &str, input: Value) -> Result<Reply, Fault> {
+        let actor = Actor::member("me", "api");
+        self.engine.run("r", Request { actor, op: op.into(), input, key: None, expect: None, preview: false }, 1)
+    }
+    fn notes(&self) -> Value {
+        self.ask("notes.list", json!({})).unwrap().output
+    }
+}
+
+/// Commands that share a commit are still separate: one that is refused, or that hits a defect,
+/// leaves nothing behind for the others to pick up.
+#[test]
+fn a_command_that_fails_leaves_nothing_in_a_shared_commit() {
+    let w = world();
+    w.gate.closed.store(true, Ordering::SeqCst);
+    std::thread::scope(|s| {
+        let mut asked = Vec::new();
+        for (id, then) in [("first", ""), ("refused", "refuse"), ("broken", "stop"), ("cursed", ""), ("last", "")] {
+            asked.push(s.spawn(|| w.write(id, then).is_ok()));
+            // Long enough to be next in line.
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        w.open.send(()).unwrap();
+        let went: Vec<bool> = asked.into_iter().map(|a| a.join().unwrap()).collect();
+        assert_eq!(went, [true, false, false, false, true]);
+    });
+    assert_eq!(w.notes(), json!(["first", "last"]));
+    let (log, _) = w.engine.look("r", Actor::member("me", "api"), 1, |v| v.log(0, 100)).unwrap();
+    assert_eq!(log.len(), 3, "founding, first and last");
+    assert_eq!(kernel::log::first_tampered(&log), None);
+}
+
+/// G11: a worker that dies is replaced, and the result counts once, whoever brings it.
+#[test]
+fn work_outside_the_log_has_its_effect_once() {
+    let w = world();
+    w.write("n", "send").unwrap();
+    let take = |worker: &str, now| w.engine.take_effect("r", "send", worker, 100, now).unwrap();
+    let first = take("a", 10).unwrap();
+    assert_eq!(take("b", 50), None, "a is still working");
+    // a goes quiet, so b gets the same work, under the same identifier.
+    let second = take("b", 110).unwrap();
+    assert_eq!(first.id, second.id);
+    assert!(w.engine.finish_effect("r", &second, json!("!"), 120).unwrap());
+    assert!(!w.engine.finish_effect("r", &first, json!("!"), 130).unwrap());
+    assert_eq!(w.notes(), json!(["n!"]));
+    assert_eq!(take("c", 1000), None);
+}
+
+#[test]
+fn a_change_based_on_an_old_version_is_refused() {
+    let w = world();
+    let seq = w.write("n", "").unwrap().seq;
+    let with = |expect: u64| {
+        let r = Request {
+            actor: Actor::member("me", "api"),
+            op: "notes.write".into(),
+            input: json!({ "id": "n", "then": "" }),
+            key: None,
+            expect: Some(("note:n".into(), expect)),
+            preview: false,
+        };
+        w.engine.run("r", r, 1)
+    };
+    assert!(with(seq).is_ok());
+    assert!(matches!(with(seq), Err(Fault::Refused(r)) if r.code == kernel::op::RefusalCode::Stale));
+}
