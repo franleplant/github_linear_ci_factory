@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-559 views and actions. 519 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+574 views and actions. 533 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -38,7 +38,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Become sponsor | access | `access_set_sponsor` | `plumbline access set-sponsor` |
 | Single sign-on | access | `access_single_sign_on` | `plumbline access single-sign-on` |
 | Team | access | `access_team` | `plumbline access team` |
-| Teams | access, agents, chat, everywhere, evidence, home, outgoing, plans, programs, pulls, tickets, workflows | `access_teams` | `plumbline access teams` |
+| Teams | access, agents, chat, everywhere, evidence, home, imports, outgoing, plans, programs, pulls, tickets, workflows | `access_teams` | `plumbline access teams` |
 | Access tokens | access | `access_tokens` | `plumbline access tokens` |
 | Who did this | access, everywhere | `access_who` | `plumbline access who` |
 | Withdraw invitation | access | `access_withdraw_invitation` | `plumbline access withdraw-invitation` |
@@ -392,6 +392,26 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | How much needs you | home | `home_count` | `plumbline home count` |
 | Look at what needs you | home | `home_look` | `plumbline home look` |
 | Now | home | `home_show` | `plumbline home show` |
+
+## imports
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Accept import | imports | `imports_accept` | `plumbline imports accept` |
+| Import | imports | `imports_begin` | `plumbline imports begin` |
+| Import conflicts | imports | `imports_conflicts` | `plumbline imports conflicts` |
+| Import | imports | `imports_get` | `plumbline imports get` |
+| What was found | imports | `imports_items` | `plumbline imports items` |
+| Imports | imports | `imports_list` | `plumbline imports list` |
+| Match person | imports | `imports_match_person` | `plumbline imports match-person` |
+| Not imported | imports | `imports_missed` | `plumbline imports missed` |
+| Imported from | Not on screen | `imports_of` | `plumbline imports of` |
+| People in an import | imports | `imports_people` | `plumbline imports people` |
+| Repeat import | imports | `imports_repeat` | `plumbline imports repeat` |
+| Settle conflict | imports | `imports_settle_conflict` | `plumbline imports settle-conflict` |
+| Import sources | imports | `imports_sources` | `plumbline imports sources` |
+| Read import | imports | `imports_start` | `plumbline imports start` |
+| Stop import | imports | `imports_stop` | `plumbline imports stop` |
 
 ## inbox
 
@@ -839,6 +859,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Accept a repaired version. After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. Any other version stays held.
 - Decide about a flag. Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.
 - Change what is watched for. Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.
+- Accept import. Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.
 - Accept commits from outside. Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.
 - Accept change to rules. Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.
 - Show to everyone. Puts a comment by a program or agent among those of people, with your name on it.
