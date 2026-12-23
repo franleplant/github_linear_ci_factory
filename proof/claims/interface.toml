@@ -71,7 +71,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/work-phone.spec.ts"
 check = "a person steers and stops an agent at work from a phone"
-limits = "A stand-in for the model, in Chrome's imitation of a phone. Runs without an agent, their logs and deployments are not tried."
+limits = "A stand-in for the model, in Chrome's imitation of a phone."
 
 [[claim]]
 supports = ["QUAL-7"]
@@ -143,7 +143,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/ui.spec.ts"
 check = "a permanent address leads to its object, also through signing in"
-limits = "Tickets only. Comments, evidence items and log lines do not exist yet."
+limits = "Tickets only. Parts of objects have a claim of their own."
 
 [[claim]]
 supports = ["MCP-4"]
@@ -207,6 +207,33 @@ covers = "code"
 file = "web/e2e/your-screens.spec.ts"
 check = "the main screens are on every page, also on a narrow phone"
 limits = "The first page of each area, in one browser. Whether these are the right main screens needs a person."
+
+[[claim]]
+supports = ["QUAL-7"]
+claim = "On a phone and with a finger, a person reads the log of a failed run, runs it again, and approves and promotes a deployment."
+level = "tested"
+covers = "code"
+file = "web/e2e/work-phone.spec.ts"
+check = "a person looks into a failed run from a phone, starts it again, and lets a deployment out"
+limits = "A stand-in for the machine, in Chrome's imitation of a phone. Rolling back, terminals and writing workflows are not tried there."
+
+[[claim]]
+supports = ["NAV-9"]
+claim = "The link that a page offers for a comment, a reply, a claim, critical code, a warning, a line of a log or a message opens exactly that, unfolded, in sight and marked."
+level = "tested"
+covers = "code"
+file = "web/e2e/work-links.spec.ts"
+check = "comments, replies, evidence and lines of a log have an address that leads to exactly them"
+limits = "The last of each kind of evidence item, and one line of a log. Objects that move to another place are not tried."
+
+[[claim]]
+supports = ["NAV-1"]
+claim = "A ticket, its pull request and its run each have a direct link to the other two, and the ticket shows its discussion."
+level = "tested"
+covers = "code"
+file = "web/e2e/work-links.spec.ts"
+check = "a ticket, its pull request, its run and its discussion are one step from each other"
+limits = "One run by a push. The same shortcut and place for an action in all areas is checked elsewhere, by names only."
 
 [[claim]]
 supports = ["NAV-12"]

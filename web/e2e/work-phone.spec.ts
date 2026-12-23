@@ -4,7 +4,9 @@ import { expect, test } from "./film";
 import { Mind } from "./mind";
 import { member } from "./person";
 import { Agent, open, signIn } from "./product";
+import { Repository } from "./repository";
 import { claims, shop } from "./shop";
+import { Machine } from "./stand-in";
 import { fits } from "./views";
 
 test.use({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true, video: "off" });
@@ -194,4 +196,47 @@ test("a person steers and stops an agent at work from a phone", async ({ page, r
     await boss.use("providers_disconnect", { provider: provider.id });
     mind.stop();
   }
+});
+
+test("a person looks into a failed run from a phone, starts it again, and lets a deployment out", async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  const repo = await Repository.create(boss, "snack-bar");
+  const at = `repo:${repo.id}`;
+  const machine = await Machine.attach(request, boss, "kiosk", at);
+  const text = `name = "Test the kiosk"\non = [{ by_hand = true }]\n[[steps]]\nid = "test"\nname = "Tests"\nrun = "make test"\n`;
+  const { id: tests } = await boss.use("workflows_save", { place: at, text, on: true });
+  const { id: run } = await boss.use("workflows_start", { workflow: tests });
+  const step = await machine.take();
+  await machine.say(step, `${Array.from({ length: 60 }, (_, i) => `GET /ticket/${i}/with/a/rather/long/address/that/does/not/fit/on/a/phone 200`).join("\n")}\nerror: the printer has no paper\n1 test failed\n`);
+  await machine.finish(step, false, { note: "The command ended with 1.", by_command: true });
+
+  await signIn(page);
+  await open(page, `workflows/run/${run}`);
+  await expect(page.getByRole("button", { name: "Run again from the failure" })).toBeInViewport();
+  await page.locator('.log-line[data-error="true"]').scrollIntoViewIfNeeded();
+  await shot(page, "log");
+  await fits(page, "the run");
+  await page.getByRole("button", { name: "Run again from the failure" }).tap();
+  await expect(page).not.toHaveURL(new RegExp(run));
+  await machine.finish(await machine.take(), true);
+  await expect(page.locator(".facts").getByText("Succeeded")).toBeVisible();
+
+  await boss.use("targets_set", { place: at, name: "production", url: "https://kiosk.example", policy: { approvals: 1, own: true, branches: ["main"] } });
+  const release = `name = "Release the kiosk"\non = [{ by_hand = true }]\n[may]\ndeploy = ["production"]\n[[steps]]\nid = "out"\nname = "The kiosk"\nrun = "./deploy.sh"\ndeploy = { to = "production", parts = [10, 100], minutes = 30 }\n`;
+  repo.push("Open the kiosk", { ".forge/workflows/release.toml": release, "deploy.sh": "echo deploy" });
+  const { files } = await boss.use("workflows_in_code", { repo: repo.id });
+  const workflow = (await boss.use("workflows_list", { place: at })).items.find((w: { id: string }) => w.id !== tests).id;
+  if (files[0].waits) await boss.use("workflows_accept", { workflow, version: files[0].waits.version });
+  await open(page, `workflows/w/${workflow}`);
+  await page.getByRole("button", { name: "Start" }).tap();
+  await page.getByRole("link", { name: "The kiosk to production" }).tap();
+  await page.getByRole("button", { name: "Approve deployment" }).tap();
+  await page.getByRole("dialog").getByRole("button", { name: "Approve deployment" }).tap();
+  await machine.finish(await machine.take(), true);
+  await expect(page.locator(".facts").getByText("10% out")).toBeVisible();
+  await shot(page, "deployment");
+  await fits(page, "the deployment");
+  await page.getByRole("button", { name: "Promote deployment" }).tap();
+  await machine.finish(await machine.take(), true);
+  await expect(page.locator(".facts").getByText("Live")).toBeVisible();
 });
