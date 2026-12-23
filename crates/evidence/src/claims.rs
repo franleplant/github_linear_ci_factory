@@ -27,7 +27,7 @@ impl From<Claim> for Known {
         Known { id: c.id, text: c.text, from: c.from, by: Some(c.by) }
     }
 }
-fn of_ticket(ticket: &str, criterion: &str, text: String) -> Known {
+pub(crate) fn of_ticket(ticket: &str, criterion: &str, text: String) -> Known {
     let from = Basis::Ticket { ticket: ticket.into(), criterion: criterion.into() };
     Known { id: format!("{ticket}-{criterion}"), text, from, by: None }
 }
