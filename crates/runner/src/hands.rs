@@ -10,7 +10,7 @@ use crate::image::Image;
 use crate::job::Step;
 use crate::log::Written;
 use crate::proxy::Proxy;
-use crate::sandbox::{OURS, Pod, Program, Running, WORK};
+use crate::sandbox::{At, OURS, Pod, Program, Running, WORK};
 use crate::{Result, Trouble, While, folder};
 use base64::Engine as _;
 use serde_json::json;
@@ -44,6 +44,8 @@ const SHOWN: usize = 28_000;
 const WRITTEN: u64 = 200 << 20;
 /// The largest file that is read as text.
 const FILE: u64 = 20 << 20;
+/// Setting up an environment is held to the step's own time limit, which ends it sooner.
+const HOUR: u64 = 3600;
 /// How many lines of a file, or places where a text is, are shown at once.
 const LINES: usize = 2000;
 const PLACES: usize = 200;
@@ -78,8 +80,18 @@ impl Hands<'_> {
         let mut tell = OpenOptions::new().read(true).write(true).open(&next).while_(doing)?;
         let output = File::create(self.room.join("loop")).while_(doing)?;
         let command = vec!["sh".into(), format!("{OURS}/loop")];
-        let mut inside =
-            self.pod.start("agent", image, &Program { command, at: WORK.into(), env, folders, output: &output })?;
+        let mut inside = self.pod.start(
+            "agent",
+            image,
+            &Program { command, at: WORK.into(), env, folders, output: At::File(&output) },
+        )?;
+        if let Some(s) = &self.step.w.setup {
+            // The agent's own commands count from 1.
+            let done = self.run(&mut tell, &mut inside, 0, &format!("set -e\n{s}"), HOUR)?;
+            if done.failed {
+                return Err(Trouble::Failed("Setting up the environment failed. Its last lines say why.".into()));
+            }
+        }
         self.step.note("The machine is ready for the agent");
 
         let mut idle = Instant::now();

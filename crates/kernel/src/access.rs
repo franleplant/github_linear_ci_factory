@@ -296,7 +296,7 @@ impl Caps {
     pub fn allows(&self, operation: &str) -> bool {
         self.operations.as_ref().is_none_or(|all| lists(all, operation))
     }
-    fn at(&self, scope: &Scope) -> Level {
+    pub(crate) fn at(&self, scope: &Scope) -> Level {
         self.places.get(scope).copied().unwrap_or(self.elsewhere)
     }
 }

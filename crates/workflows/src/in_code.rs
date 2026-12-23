@@ -5,8 +5,10 @@
 //!
 //! `crates/app` reads the files and calls [`settle`] and [`on_branch`].
 
+use crate::components;
 use crate::definition::{Definition, Step};
 use crate::engine::version;
+use crate::explain;
 use crate::model::*;
 use crate::ops::{listens, may_grant, operation, sound, workflow};
 use crate::triggers;
@@ -24,7 +26,7 @@ use std::sync::Arc;
 pub const FOLDER: &str = ".forge/workflows";
 
 pub(crate) fn register(r: Registry) -> Registry {
-    r.command::<Accept>().query::<Kept>()
+    r.command::<Accept>().command::<Decline>().query::<Kept>()
 }
 
 /// One file in [`FOLDER`].
@@ -43,8 +45,18 @@ pub trait Code: Send + Sync {
     /// Stands for the names and contents of all files that fit one of these patterns. None if they
     /// cannot be compared.
     fn fingerprint(&self, v: &View, repo: &str, commit: &str, patterns: &[String]) -> Result<Option<String>, Fault>;
+    /// Whether this version is on a branch with one of these names, which can have a `*`.
+    fn is_on(&self, v: &View, repo: &str, commit: &str, branches: &[String]) -> Result<bool, Fault>;
+    /// The newest version of the default branch. None while the repository is empty.
+    fn newest(&self, v: &View, repo: &str) -> Result<Option<String>, Fault>;
+    /// The commits that `commit` has and `old` does not, newest first. At most a few hundred.
+    fn between(&self, v: &View, repo: &str, old: Option<&str>, commit: &str) -> Result<Vec<String>, Fault>;
     /// The files that differ from `base`, or from the version before if there is none.
     fn changed(&self, v: &View, repo: &str, base: Option<&str>, commit: &str) -> Result<Vec<String>, Fault>;
+    /// The paths of all files, of those nearest to the top if there are very many.
+    fn files(&self, v: &View, repo: &str, commit: &str) -> Result<Vec<String>, Fault>;
+    /// What a file says. None if there is none, or if it is not a short text.
+    fn text(&self, v: &View, repo: &str, commit: &str, path: &str) -> Result<Option<String>, Fault>;
     /// Whether nothing starts in this place for now, because it is an archived repository.
     fn is_at_rest(&self, v: &View, place: &Scope) -> Result<bool, Fault>;
     /// What failed before in this workflow and has to pass on this version, because a merge queue
@@ -52,9 +64,28 @@ pub trait Code: Send + Sync {
     fn cases(&self, _: &View, _workflow: &str, _: &Contents) -> Result<Vec<FailedCase>, Fault> {
         Ok(Vec::new())
     }
+    /// The pull requests that these commits came from, with the tickets each closed.
+    fn brought(&self, _: &View, _repo: &str, _commits: &[String]) -> Result<Vec<Brought>, Fault> {
+        Ok(Vec::new())
+    }
+}
+/// A pull request that a version contains, named as events name it. Only what the reader can see.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "DeploymentPull")]
+pub struct Brought {
+    pub pull: String,
+    /// The tickets that it closed.
+    pub tickets: Vec<String>,
 }
 #[derive(Clone)]
 pub struct Repositories(pub Arc<dyn Code>);
+impl Repositories {
+    /// The newest version on the default branch, if there is one.
+    pub fn newest(v: &View, repo: &str) -> Result<Option<Contents>, Fault> {
+        let Ok(code) = v.service::<Repositories>() else { return Ok(None) };
+        Ok(code.0.newest(v, repo)?.map(|commit| Contents { repo: repo.to_owned(), commit }))
+    }
+}
 
 /// A file of the default branch, or one that only other branches have so far.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -77,7 +108,7 @@ pub struct Waits {
     /// What it could do that the version in force cannot, in words.
     pub widens: Vec<String>,
     /// Who brought it to the default branch.
-    pub by: String,
+    pub by: Author,
 }
 impl Record for InCode {
     const TABLE: &'static str = "workflow_in_code";
@@ -105,7 +136,7 @@ pub struct OnBranch {
     /// If not empty, it does not run on the branch either, and these are the reasons.
     pub widens: Vec<String>,
     /// Who moved the branch.
-    pub by: String,
+    pub by: Author,
 }
 impl Record for OnBranch {
     const TABLE: &'static str = "workflow_on_branch";
@@ -148,6 +179,8 @@ pub fn widens(old: Option<&Definition>, new: &Definition, own: &Scope) -> Vec<St
     all.extend(new.may.reach.iter().filter(|h| !covered(h)).map(|h| format!("It could reach {h}.")));
     let secret = |s: &&String| !before.may.secrets.contains(s);
     all.extend(new.may.secrets.iter().filter(secret).map(|s| format!("It could use the secret {s}.")));
+    let target = |t: &&String| !before.may.deploy.contains(t);
+    all.extend(new.may.deploy.iter().filter(target).map(|t| format!("It could deploy to {t}.")));
     for s in &new.steps {
         let same = before.step(&s.id);
         if s.agent.is_some() && same.is_none_or(|b| b.agent.is_none()) {
@@ -179,19 +212,24 @@ fn known(tx: &mut Tx, repo: &str, path: &str) -> Result<(InCode, Workflow), Faul
     {
         return Ok((c, w));
     }
-    let me = tx.actor().member.clone();
+    let me = tx.actor().author();
     let w = Workflow {
         of_agent: None,
         id: tx.new_id(),
         place: Scope::repo(repo),
-        owner: me.clone(),
+        owner: me.member.clone(),
         name: path.rsplit('/').next().unwrap_or(path).trim_end_matches(".toml").to_owned(),
         about: String::new(),
         status: Status::Draft,
         version: 0,
         latest: 0,
+        reviewed: false,
+        waits: None,
         path: Some(path.to_owned()),
         listens: Vec::new(),
+        uses: Vec::new(),
+        shared: false,
+        repairs: false,
         missed: 0,
         created_at: tx.now(),
         created_by: me,
@@ -201,7 +239,7 @@ fn known(tx: &mut Tx, repo: &str, path: &str) -> Result<(InCode, Workflow), Faul
     tx.put(&c)?;
     Ok((c, w))
 }
-fn save(tx: &mut Tx, w: &mut Workflow, text: &str, d: &Definition) -> Result<u64, Fault> {
+pub(crate) fn save(tx: &mut Tx, w: &mut Workflow, text: &str, d: &Definition) -> Result<u64, Fault> {
     w.latest = w.latest.max(w.version) + 1;
     let v = Version {
         workflow: w.id.clone(),
@@ -209,7 +247,7 @@ fn save(tx: &mut Tx, w: &mut Workflow, text: &str, d: &Definition) -> Result<u64
         place: w.place.clone(),
         text: text.to_owned(),
         definition: d.clone(),
-        by: tx.actor().member.clone(),
+        by: tx.actor().author(),
         at: tx.now(),
     };
     tx.put(&v)?;
@@ -230,6 +268,8 @@ fn put_in_force(tx: &mut Tx, w: &mut Workflow, number: u64, owner: Option<&str>)
     w.name = d.name.trim().to_owned();
     w.about.clone_from(&d.about);
     w.listens = listens(&w.place, &d);
+    (w.uses, w.shared) = (components::used(&d), components::is_component(&d));
+    w.repairs = explain::repairs(&d);
     if first {
         w.status = Status::On;
     }
@@ -269,7 +309,7 @@ pub fn settle(tx: &mut Tx, repo: &str, files: &[CodeFile]) -> Result<(), Fault> 
                 Ok(d) => {
                     let number = save(tx, &mut w, &f.text, &d)?;
                     let widens = widens(force.as_ref().map(|v| &v.definition), &d, &w.place);
-                    let by = tx.actor().member.clone();
+                    let by = tx.actor().author();
                     match &f.accepted_by {
                         None if !widens.is_empty() => {
                             c.waits = Some(Waits { version: number, widens, by });
@@ -278,7 +318,7 @@ pub fn settle(tx: &mut Tx, repo: &str, files: &[CodeFile]) -> Result<(), Fault> 
                         }
                         // Whoever is accountable stays so, unless there is nobody yet.
                         accepted => {
-                            let new = force.is_none().then_some(by);
+                            let new = force.is_none().then_some(by.member);
                             let owner = accepted.clone().filter(|_| !widens.is_empty()).or(new);
                             put_in_force(tx, &mut w, number, owner.as_deref())?;
                         }
@@ -333,7 +373,7 @@ pub fn on_branch(tx: &mut Tx, repo: &str, branch: &str, files: &[CodeFile]) -> R
                 workflow: w.id.clone(),
                 version: number,
                 widens: widens(force.as_ref().map(|v| &v.definition), &d, &w.place),
-                by: tx.actor().member.clone(),
+                by: tx.actor().author(),
             };
             tx.put(&b)?;
         }
@@ -353,7 +393,7 @@ pub fn of_branch(v: &View, repo: &str, branch: &str) -> Result<Vec<OnBranch>, Fa
     Ok(v.list::<OnBranch>(&(repo, branch), None, usize::MAX)?.items)
 }
 
-operation!(Accept: AcceptIn => Workflow, "workflows.accept", "Accept workflow", "Accepts a change to a workflow in a repository that lets it do more than before. Until then the earlier version runs.");
+operation!(Accept: AcceptIn => Workflow, "workflows.accept", "Accept workflow", "Accepts a change to a workflow that waits: one in a repository that lets it do more than before, or any change where a second person is asked for. Until then the earlier version runs.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "WorkflowAcceptIn")]
 pub struct AcceptIn {
@@ -368,8 +408,21 @@ impl Command for Accept {
         let me = tx.actor().clone();
         let person = tx.get::<Member>(&me.member)?.is_some_and(|m| m.kind == MemberKind::Person);
         if !person || me.run.is_some() {
-            let why = "A person who manages the repository has to accept this.";
+            let why = "A person who manages the place has to accept this.";
             return Err(Fault::refuse(RefusalCode::NeedsPerson, why));
+        }
+        if let Some(q) = w.waits.take() {
+            if q.version != i.version {
+                return Err(Fault::conflict("Another version waits by now. Look at the workflow again."));
+            }
+            if q.by.member == me.member {
+                let why = "You made this change, so someone else has to accept it.";
+                return Err(Fault::refuse(RefusalCode::Forbidden, why));
+            }
+            may_grant(tx, &w.place, &version(tx, &w.id, i.version)?.definition)?;
+            put_in_force(tx, &mut w, i.version, (!q.widens.is_empty()).then_some(me.member.as_str()))?;
+            tx.emit(&w.place, &subject(&w.id), &Accepted { workflow: w.id.clone(), version: i.version })?;
+            return Ok(w);
         }
         let kept = tx.by::<InCode>("workflow", &(&w.id,), None, 1)?.items.pop();
         let Some(mut c) = kept.filter(|c| c.waits.as_ref().is_some_and(|q| q.version == i.version)) else {
@@ -381,6 +434,20 @@ impl Command for Accept {
         // Whoever lets it do more answers for it.
         put_in_force(tx, &mut w, i.version, Some(&me.member))?;
         tx.emit(&w.place, &subject(&w.id), &Accepted { workflow: w.id.clone(), version: i.version })?;
+        Ok(w)
+    }
+}
+
+operation!(Decline: AcceptIn => Workflow, "workflows.decline", "Decline change", "Turns down a change to a workflow that waits. The version in force stays, and the text of the change can still be read among the versions.");
+impl Command for Decline {
+    fn run(tx: &mut Tx, i: AcceptIn) -> Result<Workflow, Fault> {
+        let mut w = workflow(tx, &i.workflow)?;
+        tx.require(&w.place, Level::Manage)?;
+        if w.waits.take().is_none_or(|q| q.version != i.version) {
+            return Err(Fault::conflict("This version does not wait to be accepted. Look at the workflow again."));
+        }
+        tx.put(&w)?;
+        tx.emit(&w.place, &subject(&w.id), &Declined { workflow: w.id.clone(), version: i.version })?;
         Ok(w)
     }
 }

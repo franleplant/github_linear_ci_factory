@@ -5,6 +5,8 @@
 //! such as the database or the cloud provider's own service for machines. Names of your own
 //! services inside the network are allowed one by one with `REACH_INSIDE`.
 
+pub mod lines;
+
 use std::collections::BTreeSet;
 use std::io::Read;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};

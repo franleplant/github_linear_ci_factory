@@ -1,12 +1,13 @@
 //! One step, from the moment this machine takes it until the server knows how it went.
 
 use crate::client::{Server, again, call};
+use crate::door::{self, Terminal};
 use crate::hands::Hands;
 use crate::image::{Image, Images};
 use crate::limits::Limits;
 use crate::log::{self, Written};
 use crate::proxy::{HERE, Proxy, Reach, SOCKET, is_here};
-use crate::sandbox::{OURS, Pod, Program, Running, Users, WORK, confined, open_to, run, unprivileged, way_out};
+use crate::sandbox::{At, OURS, Pod, Program, Running, Users, WORK, confined, open_to, run, unprivileged, way_out};
 use crate::{Result, Trouble, While, folder};
 use base64::Engine as _;
 use serde_json::{Map, Value, json};
@@ -17,17 +18,28 @@ use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use workflows::definition::{CacheOf, Kind, Service};
+use workflows::doors::DoorKind;
 use workflows::engine::OUTPUT;
 use workflows::hide::Hider;
 use workflows::kept::Found;
 use workflows::model::FailedCase;
+use workflows::origin::UsedImage;
 use workflows::runners::{Finished, HOLD, Part, Renewed, ValuesOut, Work};
+
+/// Code that is in a folder of this machine, and not on a server.
+#[derive(Clone, Debug)]
+pub struct OnDisk {
+    pub folder: PathBuf,
+    pub commit: Option<String>,
+}
 
 /// What is the same for all steps on this machine.
 pub struct Here {
+    /// What steps work on, if not what their run is about.
+    pub code: Option<OnDisk>,
     /// This program, to be started again inside a step's network.
     pub program: PathBuf,
     pub users: Users,
@@ -57,6 +69,8 @@ impl Here {
 const RENEW: Duration = Duration::from_secs(10);
 /// The step may be given to another machine after this long without an answer.
 const LAPSE: Duration = Duration::from_millis(HOLD - 10_000);
+/// How long the command of a preview may take before it answers.
+const READY: Duration = Duration::from_secs(30 * 60);
 /// How long the server may be away when a step has ended.
 const PATIENCE: Duration = Duration::from_secs(600);
 
@@ -64,9 +78,10 @@ const PATIENCE: Duration = Duration::from_secs(600);
 pub fn work(here: &Here, s: &dyn Server, w: &Work, token: &str) {
     let stop = AtomicBool::new(false);
     let over = AtomicBool::new(false);
+    let images = Mutex::new(Vec::new());
     let result = std::thread::scope(|scope| {
         let keeper = scope.spawn(|| hold(s, w, &stop, &over));
-        let result = attempt(here, s, w, token, &|| !stop.load(Ordering::Relaxed));
+        let result = attempt(here, s, w, token, &images, &|| !stop.load(Ordering::Relaxed));
         over.store(true, Ordering::Relaxed);
         keeper.thread().unpark();
         result
@@ -78,8 +93,10 @@ pub fn work(here: &Here, s: &dyn Server, w: &Work, token: &str) {
         // It is no longer this machine's to report on.
         Err(Trouble::Stopped) => return,
     };
-    let input =
+    let images = images.into_inner().unwrap_or_default();
+    let mut input =
         json!({ "attempt": w.attempt, "ok": ok, "output": output, "note": shortened(&note), "by_command": by_command });
+    input["images"] = json!(images);
     let until = Instant::now() + PATIENCE;
     let told = call::<Finished>(s, "machines.finish", &input, || Instant::now() < until);
     if let Err(Trouble::Failed(why)) = told {
@@ -117,7 +134,14 @@ impl Drop for Room {
     }
 }
 
-fn attempt(here: &Here, s: &dyn Server, w: &Work, token: &str, go_on: &dyn Fn() -> bool) -> Result<Value> {
+fn attempt(
+    here: &Here,
+    s: &dyn Server,
+    w: &Work,
+    token: &str,
+    images: &Mutex<Vec<UsedImage>>,
+    go_on: &dyn Fn() -> bool,
+) -> Result<Value> {
     let secrets = if w.secrets.is_empty() {
         BTreeMap::new()
     } else {
@@ -132,7 +156,7 @@ fn attempt(here: &Here, s: &dyn Server, w: &Work, token: &str, go_on: &dyn Fn() 
         let until = Instant::now();
         let patient = move || go_on_for(until);
         scope.spawn(move || log::send(from, s, &w.attempt, hider, &patient));
-        let step = Step { here, s, w, token, go_on, log: to };
+        let step = Step { here, s, w, token, go_on, log: to, images };
         let result = step.run(&secrets, hidden);
         if let Err(Trouble::Failed(why) | Trouble::Command(why)) = &result {
             step.note(why);
@@ -161,6 +185,8 @@ pub struct Step<'a> {
     token: &'a str,
     pub go_on: &'a dyn Fn() -> bool,
     pub log: Sender<Written>,
+    /// What it runs in, for the record of where its files came from.
+    images: &'a Mutex<Vec<UsedImage>>,
 }
 
 /// A cache of the step: where its folders are while the step runs.
@@ -196,6 +222,11 @@ impl Step<'_> {
         self.note(&format!("Image {name}, {}", image.digest));
         let images: Vec<Image> =
             w.services.iter().map(|v| here.images.get(&v.image, self.go_on)).collect::<Result<_>>()?;
+
+        let names = std::iter::once(name).chain(w.services.iter().map(|v| v.image.as_str()));
+        let used = names.zip(std::iter::once(&image).chain(&images));
+        let used = used.map(|(n, i)| UsedImage { name: n.to_owned(), digest: i.digest.clone() });
+        self.images.lock().unwrap_or_else(PoisonError::into_inner).extend(used);
 
         self.check_out(&room.0)?;
         if let Some(s) = &w.split
@@ -282,6 +313,9 @@ impl Step<'_> {
     }
     /// Puts the commit that the run is about in the step's folder.
     fn check_out(&self, room: &Path) -> Result<()> {
+        if let Some(c) = &self.here.code {
+            return self.copy(room, c);
+        }
         let Some(c) = &self.w.contents else { return Ok(()) };
         let doing = format!("Fetching {}", c.repo);
         let work = room.join("work");
@@ -306,6 +340,60 @@ impl Step<'_> {
         git(&["checkout", "--quiet", "--detach", "FETCH_HEAD"])?;
         git(&["remote", "add", "origin", &address(&self.here.url_inside())])?;
         self.note(&format!("Checked out {}", c.commit));
+        Ok(())
+    }
+    /// Copies what Git knows or would add, as it is now, with the last commit to compare to.
+    fn copy(&self, room: &Path, c: &OnDisk) -> Result<()> {
+        let doing = format!("Copying {}", c.folder.display());
+        let ours = |program: &str, at: &Path| {
+            let mut p = std::process::Command::new(program);
+            p.current_dir(at).stdin(std::process::Stdio::null());
+            p
+        };
+        let list = ours("git", &c.folder)
+            .args(["ls-files", "--cached", "--others", "--exclude-standard", "-z"])
+            .output()
+            .while_(&doing)?;
+        if !list.status.success() {
+            return Err(Trouble::Failed(format!("{doing}: {}", String::from_utf8_lossy(&list.stderr).trim())));
+        }
+        // Git still lists what was deleted since the last commit.
+        let there = |name: &&[u8]| {
+            let name = Path::new::<std::ffi::OsStr>(std::os::unix::ffi::OsStrExt::from_bytes(name));
+            !name.as_os_str().is_empty() && c.folder.join(name).symlink_metadata().is_ok()
+        };
+        let mut names: Vec<&[u8]> = list.stdout.split(|b| *b == 0).filter(there).collect();
+        names.sort_unstable();
+        names.dedup();
+        let count = names.len();
+        let near = room.join("near");
+        fs::create_dir(&near).while_(&doing)?;
+        let (names_at, packed) = (near.join("names"), room.join("code.tar"));
+        fs::write(&names_at, names.join(&0)).while_(&doing)?;
+        let mut tar = ours("tar", &c.folder);
+        tar.args(["--create", "--no-recursion", "--null", "--verbatim-files-from", "--files-from"]).arg(&names_at);
+        run(tar.arg("--file").arg(&packed), &doing, self.go_on)?;
+        if c.commit.is_some() {
+            let copy = near.join("git");
+            let from = format!("file://{}", c.folder.display());
+            let mut git = ours("git", &near);
+            git.args(["clone", "--quiet", "--depth", "1", "--no-checkout", "--", &from]).arg(&copy);
+            run(&mut git, &doing, self.go_on)?;
+            let mut git = ours("git", &copy);
+            run(git.args(["reset", "--quiet"]), &doing, self.go_on)?;
+            let mut git = ours("git", &copy);
+            run(git.args(["remote", "remove", "origin"]), &doing, self.go_on)?;
+            let mut tar = ours("tar", &copy);
+            run(tar.arg("--append").arg("--file").arg(&packed).arg(".git"), &doing, self.go_on)?;
+        }
+        folder::own(&packed, self.here.users.root()).while_(&doing)?;
+        let work = room.join("work");
+        let mut tar = confined(self.here.users, &work);
+        tar.args(["tar", "--extract", "--no-same-owner", "--file"]).arg(&packed).arg("--directory").arg(&work);
+        run(&mut tar, &doing, self.go_on)?;
+        fs::remove_file(&packed).while_(&doing)?;
+        fs::remove_dir_all(&near).while_(&doing)?;
+        self.note(&format!("Copied {count} files from {}", c.folder.display()));
         Ok(())
     }
     /// The settings with which Git signs in to the server as this run.
@@ -464,7 +552,7 @@ impl Step<'_> {
         if command.is_empty() {
             return Err(Trouble::Failed(format!("{doing}: the image runs nothing by itself. Give it a run.")));
         }
-        let p = Program { command, at: image.at.clone(), env, folders: Vec::new(), output: &output };
+        let p = Program { command, at: image.at.clone(), env, folders: Vec::new(), output: At::File(&output) };
         let mut service = pod.start(&format!("service-{n}"), image, &p)?;
         drop(output);
         // The last it said explains why it does not start.
@@ -519,6 +607,9 @@ impl Step<'_> {
         let doing = "Preparing the step";
         let (here, w) = (self.here, self.w);
         let ours = room.join("ours");
+        if let Some(s) = &w.setup {
+            fs::write(ours.join("setup"), s).while_(doing)?;
+        }
         fs::write(ours.join("output"), "").while_(doing)?;
         // One on each line: the test, a tab, and its seed if it recorded one.
         let line = |c: &FailedCase| format!("{}\t{}\n", c.test, c.seed.as_deref().unwrap_or_default());
@@ -549,6 +640,7 @@ impl Step<'_> {
         .map(|(k, v)| (k.to_owned(), v.to_owned()));
         env.extend(set);
         env.extend(w.contents.iter().map(|c| ("COMMIT".into(), c.commit.clone())));
+        env.extend(here.code.iter().filter_map(|c| Some(("COMMIT".into(), c.commit.clone()?))));
         env.extend(w.env.clone());
         env.extend(secrets.clone());
 
@@ -567,28 +659,91 @@ impl Step<'_> {
         room: &Path,
         command: &str,
         image: &Image,
-        env: Vec<(String, String)>,
+        mut env: Vec<(String, String)>,
         folders: Vec<(PathBuf, String)>,
     ) -> Result<ExitStatus> {
         let doing = "Preparing the command";
+        let (here, w) = (self.here, self.w);
         fs::write(room.join("ours/script"), command).while_(doing)?;
         // Stops at the first command that fails, also in the middle of a pipe where the shell can.
-        let start = format!(
-            "if command -v bash >/dev/null 2>&1; then exec bash -eo pipefail {OURS}/script; fi; exec sh -e {OURS}/script"
-        );
+        let with_shell = |file: &str| {
+            format!(
+                "if command -v bash >/dev/null 2>&1; then exec bash -eo pipefail {OURS}/{file}; fi; exec sh -e {OURS}/{file}"
+            )
+        };
+        let setup = w.setup.as_ref().map_or(String::new(), |_| {
+            let run = with_shell("setup");
+            format!(
+                "({run}) || {{ code=$?; echo \"[Setting up the environment ended with code $code.]\"; exit $code; }}; "
+            )
+        });
+        let start = with_shell("script");
+        if let Some(d) = w.door.as_ref().filter(|d| d.kind == DoorKind::Terminal) {
+            env.push(("TERM".into(), "xterm-256color".into()));
+            let first = if d.command_first {
+                format!("({setup}{start}); code=$?; echo; echo \"The step's command ended with code $code.\"; ")
+            } else if w.setup.is_some() {
+                // They look into it too if it is what fails.
+                format!("({}); ", with_shell("setup"))
+            } else {
+                String::new()
+            };
+            let shell = format!(
+                "{first}echo \"The step's command is in {OURS}/script. Its secrets are not set here.\"; \
+                 if command -v bash >/dev/null 2>&1; then exec bash; fi; exec sh"
+            );
+            let command = vec!["sh".into(), "-c".into(), shell];
+            let (terminal, theirs) = Terminal::new()?;
+            folder::own_open(&theirs, here.users.root()).while_(doing)?;
+            let p = Program { command, at: WORK.into(), env, folders, output: At::Terminal(&theirs, &here.program) };
+            let mut running = pod.start("command", image, &p)?;
+            drop(theirs);
+            let reader = std::thread::spawn(terminal.show(&self.log)?);
+            let open = terminal.open(self.s, &w.attempt, self.go_on)?;
+            let status = running.wait(self.go_on);
+            drop(running);
+            let _ = reader.join();
+            drop(open);
+            // How the last thing they typed ended says nothing about the terminal.
+            return status.map(|_| ExitStatus::default());
+        }
         let (said, output) = std::io::pipe().while_(doing)?;
         let output = std::os::fd::OwnedFd::from(output).into();
-        let command = vec!["sh".into(), "-c".into(), start];
-        let p = Program { command, at: WORK.into(), env, folders, output: &output };
+        let command = vec!["sh".into(), "-c".into(), setup + &start];
+        let p = Program { command, at: WORK.into(), env, folders, output: At::File(&output) };
         let mut running = pod.start("command", image, &p)?;
         drop(output);
         let log = self.log.clone();
         let reader = std::thread::spawn(move || log::read(said, &log));
-        let status = running.wait(self.go_on);
+        let status = match &w.door {
+            Some(d) => self.preview(pod, room, d.port, &mut running),
+            None => running.wait(self.go_on),
+        };
         // Whatever it left running is ended with it.
         drop(running);
         let _ = reader.join();
         status
+    }
+
+    /// Lets visitors in once the command answers at its port, and until it ends.
+    fn preview(&self, pod: &Pod, room: &Path, port: u16, running: &mut Running) -> Result<ExitStatus> {
+        let until = Instant::now() + READY;
+        let mut answers = pod.answers(&self.here.program, port)?;
+        while !answers.ended() {
+            if running.ended() {
+                return running.wait(self.go_on);
+            } else if Instant::now() > until {
+                let minutes = READY.as_secs() / 60;
+                return Err(Trouble::Failed(format!("Nothing answered at port {port} after {minutes} minutes.")));
+            } else if !(self.go_on)() {
+                return Err(Trouble::Stopped);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        self.note(&format!("It answers at port {port}. The preview is open"));
+        let net = room.join("net");
+        let _open = door::port(self.s, &self.w.attempt, pod, &self.here.program, &net, port, self.go_on)?;
+        running.wait(self.go_on)
     }
 
     /// What the step gives to later ones.
