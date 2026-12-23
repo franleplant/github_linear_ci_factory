@@ -1,6 +1,7 @@
 //! What is stored about tickets, and the events they produce.
 
 use kernel::record::index;
+use kernel::trust::Origin;
 use kernel::{Record, Scope};
 use rules::lease::{self, Lease};
 use rules::tickets as rule;
@@ -158,9 +159,8 @@ pub struct Ticket {
     pub temporary_until: Option<u64>,
     /// A short account of an old closed ticket (TKT-17). The ticket itself is kept.
     pub summary: Option<String>,
-    /// It holds text from someone or something not trusted here (ACC-14).
-    #[serde(default)]
-    pub untrusted: bool,
+    /// Where its title, description and criteria came from (ACC-14).
+    pub origin: Origin,
     /// The status to go back to when a hold ends.
     #[serde(default)]
     pub home: String,
@@ -189,6 +189,14 @@ impl Ticket {
         self.assignee = None;
         self.category = Category::NotStarted;
         self.status = std::mem::take(&mut self.home);
+    }
+    /// The text that is trusted, or not, as one.
+    pub fn content(&self) -> Vec<&str> {
+        [self.title.as_str(), &self.description]
+            .into_iter()
+            .chain(self.criteria.iter().map(|c| c.text.as_str()))
+            .chain(self.summary.as_deref())
+            .collect()
     }
     pub fn standing(&self) -> rule::Standing {
         rule::Standing {
@@ -296,12 +304,18 @@ impl Record for Ticket {
     fn scope(&self) -> Scope {
         Scope::team(&self.team)
     }
+    fn origins(&self) -> Vec<&Origin> {
+        vec![&self.origin]
+    }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         let (priority, seq, closed) = (u64::from(self.priority), self.created_seq, self.category.is_closed());
         let kind = if self.temporary_until.is_some() { "temporary" } else { "listed" };
         // The latest closed first, the most urgent open first.
         let order = if closed { u64::MAX - self.closed_at.unwrap_or(0) } else { priority };
         let mut all = vec![index(kind, (&self.team, closed, order, seq))];
+        if let Some(at) = self.closed_at.filter(|_| self.summary.is_none()) {
+            all.push(index("whole", (&self.team, at)));
+        }
         // Ready work is found among `free`, holds that ran out, and times that have come, so that a
         // swarm asking for work does not read everything that is waiting or taken (QUAL-3).
         match &self.hold {
@@ -532,6 +546,7 @@ pub struct Note {
     pub findings: String,
     /// What to do next.
     pub next: String,
+    pub origin: Origin,
 }
 impl Record for Note {
     const TABLE: &'static str = "ticket_note";
@@ -542,6 +557,9 @@ impl Record for Note {
     }
     fn scope(&self) -> Scope {
         Scope::team(&self.team)
+    }
+    fn origins(&self) -> Vec<&Origin> {
+        vec![&self.origin]
     }
 }
 
@@ -613,6 +631,10 @@ pub mod said {
         MustWait "ticket.must_wait" "A ticket that someone holds waits on something again." { ticket: String, holder: String }
         BlockerCancelled "ticket.blocker_cancelled" "Something a ticket waited on was cancelled and will not be done." { ticket: String, other: String }
         StepRemoved "ticket.step_removed" "A temporary ticket was removed, leaving a line on its parent." { ticket: String, step: String }
+        Summarized "ticket.summarized" "A closed ticket was summarized, so that it costs less to read." { ticket: String }
+        ConflictFound "ticket.conflict" "An edit made offline could not be combined with what others did." { ticket: String, conflict: String, field: String }
+        ConflictSettled "ticket.conflict_settled" "Someone decided what to do with an edit made offline." { ticket: String, conflict: String, field: String, taken: bool }
+        Accepted "ticket.accepted" "A person said that a ticket's text can be relied on, although it came from outside." { ticket: String }
         SupportChanged "ticket.support_changed" "The evidence for an acceptance criterion changed." { ticket: String, criterion: String, supported: bool, accepted: bool }
     }
 }
