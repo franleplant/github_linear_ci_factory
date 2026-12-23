@@ -3881,6 +3881,7 @@ dependencies = [
  "agents",
  "app",
  "base64 0.22.1",
+ "chat",
  "code",
  "evidence",
  "files",

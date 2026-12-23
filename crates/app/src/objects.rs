@@ -2,9 +2,11 @@
 //! its kind here.
 
 use ::pulls::{Pull, State};
+use access::model::MemberAdded;
 use chat::{Card, CardAction, Objects, Tone};
-use kernel::{Command, Fault, Level, Record, Scope, Tx, View};
+use kernel::{Command, Fault, Level, Member, MemberKind, Record, Role, Scope, Tx, View};
 use serde_json::json;
+use tickets::documents;
 use tickets::flow::Flow;
 use tickets::model::{Category, Ticket};
 use tickets::ops::{Create, CreateIn, Fields};
@@ -128,6 +130,25 @@ impl Objects for Product {
         }))
     }
 
+    fn welcome(tx: &mut Tx, account: &str, name: &str) -> Result<Member, Fault> {
+        let before = tx.by::<Member>("account", &(account,), None, 1)?.items.into_iter().next();
+        let m = match before {
+            Some(m) if m.active && m.role != Role::Outsider => return Ok(m),
+            Some(m) => Member { role: Role::Guest, active: true, name: name.into(), ..m },
+            None => {
+                let m = Member::new(tx.new_id(), name.into(), MemberKind::Person, Role::Guest);
+                Member { account: Some(account.into()), ..m }
+            }
+        };
+        tx.put(&m)?;
+        tx.emit(&Scope::org(), &format!("member:{}", m.id), &MemberAdded { member: m.id.clone() })?;
+        Ok(m)
+    }
+
+    fn part(tx: &mut Tx, guest: Member) -> Result<(), Fault> {
+        access::members::remove(tx, guest).map(|_| ())
+    }
+
     fn written(word: &str) -> Option<String> {
         if let Some(id) = word.strip_prefix('#').filter(|id| is_short_id(id)) {
             return Some(format!("ticket:{id}"));
@@ -162,6 +183,12 @@ impl Objects for Product {
             temporary_hours: None,
         };
         Ok(Create::run(tx, input)?.subject())
+    }
+
+    fn make_document(tx: &mut Tx, team: &str, title: &str, text: &str) -> Result<String, Fault> {
+        let input =
+            documents::CreateIn { title: title.into(), team: Some(team.into()), project: None, text: text.into() };
+        Ok(documents::Create::run(tx, input)?.subject())
     }
 }
 

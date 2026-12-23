@@ -1,8 +1,9 @@
 // What a recording needs: signing in, and an agent that works only through MCP.
 import { createHash, randomBytes } from "node:crypto";
-import type { APIRequestContext, Page } from "@playwright/test";
-import { expect, say } from "./film";
-import { Keys, mail, signUp } from "./person";
+import { readFileSync, writeFileSync } from "node:fs";
+import type { APIRequestContext, Cookie, Page } from "@playwright/test";
+import { expect, say, test } from "./film";
+import { Keys, type Passkey, mail, signUp } from "./person";
 
 export const org = process.env.E2E_ORG ?? "acme";
 const owner = process.env.E2E_TOKEN ?? "";
@@ -16,17 +17,40 @@ export async function goTo(page: Page, name: string): Promise<void> {
   await page.locator("#main .everything").getByRole("link", { name, exact: true }).click();
 }
 
-export const signIn = (page: Page) => signInTo(page, org, owner);
 /** An organization that nobody has put anything in. */
-export const signInToEmpty = (page: Page) => signInTo(page, "empty", process.env.E2E_EMPTY_TOKEN ?? "");
+export const EMPTY = "empty";
 
-async function signInTo(page: Page, name: string, token: string): Promise<void> {
-  await page.goto("/");
-  await say(page, "Signing in.");
-  await page.getByRole("button", { name: "Use an access token" }).click();
-  await page.getByLabel("Organization").fill(name);
-  await page.getByLabel("Access token").fill(token);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+/** Sam, who set this Plumbline up: the passkey, when it was kept, and a browser that is signed in. */
+type Owner = { passkey: Passkey; kept: number; cookies: Cookie[] };
+const ownerAt = `${process.env.MAIL_DIR ?? ""}/../owner.json`;
+export async function keepOwner(page: Page): Promise<void> {
+  const [passkey] = await (await Keys.on(page)).all();
+  if (!passkey) throw new Error("Sam has no passkey.");
+  const sam: Owner = { passkey, kept: Date.now(), cookies: await page.context().cookies() };
+  writeFileSync(ownerAt, JSON.stringify(sam));
+}
+
+/** Signs in as Sam, the way a person does, at an address inside the organization. */
+export const signIn = (page: Page, path = "") => signInTo(page, org, path);
+export const signInToEmpty = (page: Page) => signInTo(page, EMPTY);
+
+async function signInTo(page: Page, name: string, path = ""): Promise<void> {
+  const sam = JSON.parse(readFileSync(ownerAt, "utf8")) as Owner;
+  // A passkey counts how often it was used, so scripts that run at the same time cannot share one,
+  // and only Chromium has pretend passkeys. The others get a browser where Sam is signed in already.
+  const alone = test.info().project.name === "scripts";
+  if (alone) {
+    const keys = await Keys.on(page);
+    // It was used since by other scripts. This is more often than all of them together.
+    await keys.add({ ...sam.passkey, signCount: sam.passkey.signCount + Date.now() - sam.kept });
+  } else {
+    await page.context().addCookies(sam.cookies);
+  }
+  await page.goto(`/${name}/${path}`);
+  if (alone) {
+    await say(page, "Signing in with a passkey.");
+    await page.getByRole("button", { name: "Sign in with a passkey" }).click();
+  }
   await expect(page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true })).toBeVisible();
 }
 
