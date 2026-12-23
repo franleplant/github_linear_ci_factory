@@ -189,6 +189,35 @@ fn work_outside_the_log_has_its_effect_once() {
     assert_eq!(take("c", 1000), None);
 }
 
+/// A command and the bookkeeping around it happen together or not at all, and the command itself
+/// has no more access than its actor.
+#[test]
+fn a_command_within_something_larger_shares_its_commit() {
+    let w = world();
+    let go = |member: &str, id: &str, then: &str, called_off: bool| {
+        let actor = Actor::member(member, "run");
+        let input = json!({ "id": id, "then": then });
+        let r = Request { actor, op: "notes.write".into(), input, key: None, expect: None, preview: false };
+        let note = |id: String| Note { id, text: String::new() };
+        let (before, after) = (note(format!("{id}-before")), note(format!("{id}-after")));
+        w.engine.run_within(
+            "r",
+            r,
+            1,
+            move |tx| if called_off { Err(Fault::conflict("The run was stopped.")) } else { tx.put(&before) },
+            move |tx, _| tx.put(&after),
+        )
+    };
+    let seq = go("me", "a", "", false).unwrap().seq;
+    assert!(go("me", "b", "refuse", false).is_err());
+    assert!(go("me", "c", "", true).is_err());
+    assert!(go("stranger", "d", "", false).is_err(), "bookkeeping does not lend its access");
+    assert_eq!(w.notes(), json!(["a", "a-after", "a-before"]));
+    let (log, _) = w.engine.look("r", Actor::member("me", "api"), 1, |v| v.log(seq - 1, 9)).unwrap();
+    assert_eq!(log.len(), 1);
+    assert_eq!((log[0].actor.member.as_str(), log[0].op.as_str()), ("me", "notes.write"));
+}
+
 /// A timer rings once, not early, and one that fails does not hold up the others.
 #[test]
 fn a_timer_rings_once_and_a_broken_one_is_put_off() {

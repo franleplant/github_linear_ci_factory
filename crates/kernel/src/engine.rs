@@ -95,6 +95,20 @@ fn head(state: &State) -> Result<Head, Fault> {
     Ok(state.get_raw(&encode("head"))?.map(|b| serde_json::from_slice(&b)).transpose()?.unwrap_or_default())
 }
 
+/// Runs `f`, and marks the run asking if that read untrusted content, in the same commit as what
+/// it did with it. `told` also says so when nothing is committed.
+fn noticing(tx: &mut Tx, told: &AtomicBool, f: impl FnOnce(&mut Tx) -> Result<Value, Fault>) -> Result<Value, Fault> {
+    let before = tx.in_untrusted_run();
+    let output = f(tx);
+    if tx.in_untrusted_run() && !before {
+        told.store(true, Ordering::Relaxed);
+        if let Some(run) = tx.actor().run.clone() {
+            tx.mark_untrusted(&run);
+        }
+    }
+    output
+}
+
 impl Engine {
     pub fn new(registry: Registry, store: Arc<dyn Store>) -> Self {
         Engine { registry, store, lines: Mutex::default() }
@@ -150,6 +164,51 @@ impl Engine {
         Ok(())
     }
 
+    /// Carries out one command as the last part of something larger, all in one commit: `before`
+    /// can still call it off, and `after` keeps what it answered. The log shows it as done by the
+    /// request's actor. This is how a workflow's step has its effect and is finished at the same
+    /// moment, so that it can neither happen twice nor after its run was stopped (G11, WF-15).
+    ///
+    /// `before` and `after` are Plumbline's own bookkeeping and are not checked against the actor's
+    /// access. The command is.
+    pub fn run_within(
+        &self,
+        realm: &str,
+        request: Request,
+        now: u64,
+        before: impl FnOnce(&mut Tx) -> Result<(), Fault> + Send + 'static,
+        after: impl FnOnce(&mut Tx, &Value) -> Result<(), Fault> + Send + 'static,
+    ) -> Answer {
+        let found = self.registry.ops.get(request.op.as_str()).map(|op| (op.name, op.needs_person, op.run));
+        let Some((name, needs_person, run)) = found else {
+            return Err(Fault::invalid(format!("There is no operation called {}.", request.op)));
+        };
+        let Request { actor, input, .. } = request;
+        if needs_person && !actor.in_person {
+            return Err(Fault::needs_person());
+        }
+        let (who, read_untrusted) = (actor.clone(), Arc::new(AtomicBool::new(false)));
+        let told = Arc::clone(&read_untrusted);
+        let all = move |tx: &mut Tx| {
+            access::may_run(tx.state, tx.actor(), name)?;
+            tx.as_system("keeping track of who asked for this", before)?;
+            let output = noticing(tx, &told, |tx| match run {
+                Run::Command(f) => f(tx, input),
+                Run::Query(f) => f(tx, input),
+            })?;
+            tx.as_system("keeping track of who asked for this", |tx| after(tx, &output))?;
+            Ok(output)
+        };
+        let answer = self.line_up(
+            realm,
+            Box::new(move |engine, state, head, log| engine.commit(name, actor, now, state, head, log, false, all)),
+        );
+        if read_untrusted.load(Ordering::Relaxed) {
+            self.mark_untrusted(realm, &who, now)?;
+        }
+        answer
+    }
+
     /// Reads as `actor`. Returns the log position that was read.
     pub fn look<T>(
         &self,
@@ -163,7 +222,7 @@ impl Engine {
         self.store.read(realm, &mut |snapshot| {
             let state = State::new(snapshot);
             result = head(&state).and_then(|h| {
-                let view = View::new(&state, actor.clone(), now.max(h.clock))?;
+                let view = View::new(&state, &self.registry, actor.clone(), now.max(h.clock))?;
                 let before = view.in_untrusted_run();
                 let seen = f(&view);
                 read_untrusted = view.in_untrusted_run() && !before;
@@ -385,16 +444,7 @@ impl Engine {
                     .with(serde_json::json!({ "subject": subject, "version": at })));
                 }
             }
-            let before = tx.in_untrusted_run();
-            let output = f(tx, input);
-            if tx.in_untrusted_run() && !before {
-                read_untrusted.store(true, Ordering::Relaxed);
-                // In the same commit as what the run did with it.
-                if let Some(run) = tx.actor().run.clone() {
-                    tx.mark_untrusted(&run);
-                }
-            }
-            output
+            noticing(tx, read_untrusted, |tx| f(tx, input))
         })
         .and_then(|reply| {
             if let (Some(k), false) = (done_key, preview) {
@@ -420,9 +470,8 @@ impl Engine {
     ) -> Answer {
         let next =
             Head { seq: head.seq + 1, hash: String::new(), clock: now.max(head.clock), realm: head.realm.clone() };
-        let known = |kind: &str| self.registry.events.contains_key(kind);
-        let view = View::new(state, actor.clone(), next.clock)?;
-        let mut tx = Tx::new(view, &next.realm, next.seq, &known);
+        let view = View::new(state, &self.registry, actor.clone(), next.clock)?;
+        let mut tx = Tx::new(view, &next.realm, next.seq);
         let output = f(&mut tx)?;
         let mut from = 0;
         for depth in 0.. {

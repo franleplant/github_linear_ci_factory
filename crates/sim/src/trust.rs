@@ -192,7 +192,26 @@ pub fn run(seed: u64, steps: usize) -> Tally {
         let op =
             ["posts.write", "posts.write", "posts.fetch", "posts.read", "posts.peek", "posts.accept"][rng.below(6)];
         let input = json!({ "id": id, "text": text });
-        let answer = insist(&servers[rng.below(2)], REALM, &who.actor, op, input, &format!("{step}"), 2);
+        let server = &servers[rng.below(2)];
+        let answer = if who.actor.run.is_some() && rng.one_in(2) {
+            // As the step of a workflow. Doing it again after a lost reply changes nothing here.
+            loop {
+                let r = Request {
+                    actor: who.actor.clone(),
+                    op: op.into(),
+                    input: input.clone(),
+                    key: None,
+                    expect: None,
+                    preview: false,
+                };
+                match server.run_within(REALM, r, 2, |_| Ok(()), |_, _| Ok(())) {
+                    Err(Fault::Store(_)) => {}
+                    answer => break answer,
+                }
+            }
+        } else {
+            insist(server, REALM, &who.actor, op, input, &format!("{step}"), 2)
+        };
         // Reading comes first, whatever the operation then does.
         if let Some(run) = &who.actor.run
             && bad
