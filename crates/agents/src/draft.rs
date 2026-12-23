@@ -240,7 +240,7 @@ fn ask(tx: &mut Tx, mut d: Draft, delay: u64) -> Result<Draft, Fault> {
     // A byte is at least as much as a token, so this is never too little.
     let input = turns.iter().map(size).sum::<u64>() + sent as u64 + 2_000;
     let draws = d.draws();
-    let left = engine::least_left(tx, draws.iter())?.min(COST.saturating_sub(d.cost));
+    let left = engine::left_in(tx, &draws)?.min(COST.saturating_sub(d.cost));
     let price = d.model.price(input);
     let room = rule::room(&price, input, left, d.model.output.min(WANTED), LEAST.min(d.model.output));
     let Some(room) = room else {

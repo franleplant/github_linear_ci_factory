@@ -104,7 +104,7 @@ pub fn set_aside(tx: &mut Tx, draws: &[String], most: u64) -> Result<Result<(), 
     }
     Ok(Ok(()))
 }
-/// Takes back what [`set_aside`] took, less what it came to.
+/// Takes back what was set aside, less what it came to.
 pub fn settle(tx: &mut Tx, draws: &[String], most: u64, cost: u64) -> Result<(), Fault> {
     if most == 0 {
         return Ok(());
@@ -122,12 +122,12 @@ pub fn settle(tx: &mut Tx, draws: &[String], most: u64, cost: u64) -> Result<(),
 /// What each budget that a run draws on still has, at the least. `more` are budgets that only this
 /// piece of work draws on, such as an agent's.
 pub fn left(v: &View, run: &Run, more: &[String]) -> Result<u64, Fault> {
-    least_left(v, run.draws.iter().chain(more))
+    left_in(v, &run.draws.iter().chain(more).cloned().collect::<Vec<_>>())
 }
-/// What the one of these budgets with the least in it still has.
-pub fn least_left<'a>(v: &View, budgets: impl Iterator<Item = &'a String>) -> Result<u64, Fault> {
+/// The least that any of these budgets still has.
+pub fn left_in(v: &View, draws: &[String]) -> Result<u64, Fault> {
     let mut least = u64::MAX;
-    for id in budgets {
+    for id in draws {
         if let Some(m) = v.get::<Money>(id)? {
             least = least.min(m.at(v.now()).budget().left());
         }
@@ -714,7 +714,8 @@ pub struct Doing {
 }
 impl Doing {
     pub fn load(tx: &View, run: &str) -> Result<Self, Fault> {
-        let run = tx.get::<Run>(&run.to_owned())?.ok_or_else(|| broken("a run is missing"))?;
+        // A machine can name any run, so this is not a defect.
+        let run = tx.get::<Run>(&run.to_owned())?.ok_or_else(|| Fault::not_found("such run"))?;
         let workflow = tx.get::<Workflow>(&run.workflow)?.ok_or_else(|| broken("a workflow is missing"))?;
         let d = version(tx, &run.workflow, run.version)?.definition;
         let steps = tx.list::<StepRun>(&(&run.id,), None, usize::MAX)?.items;

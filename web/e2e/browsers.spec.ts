@@ -27,6 +27,7 @@ test("a person writes a ticket, sees an agent take it, and finds it again", asyn
   const agent = await Agent.join(request, `Ada in ${info.project.name}`, "core");
   const title = `Written in ${info.project.name}`;
   await signIn(page);
+  await open(page, "tickets");
   await page.getByRole("button", { name: "New ticket" }).click();
   await page.getByRole("textbox", { name: "Title" }).fill(title);
   await page.getByRole("button", { name: "Create ticket" }).click();
@@ -34,8 +35,8 @@ test("a person writes a ticket, sees an agent take it, and finds it again", asyn
   await agent.use("tickets_claim", { ticket: page.url().split("/").pop() });
   await expect(page.locator(".facts")).toContainText(`In progress, Ada in ${info.project.name}`);
   await page.getByRole("button", { name: /^Find/ }).filter({ visible: true }).click();
-  await page.getByRole("combobox", { name: "Find a page, action or object" }).fill(title);
-  await page.getByRole("option", { name: new RegExp(title) }).click();
+  await page.getByRole("combobox", { name: "Find, do or ask" }).fill(title);
+  await page.getByRole("option", { name: new RegExp(`^${title}`) }).click();
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
   await page.screenshot({ path: `../evidence-out/${info.project.name.toLowerCase()}.png` });
 });

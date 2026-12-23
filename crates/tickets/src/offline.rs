@@ -69,7 +69,7 @@ impl Query for Pull {
             let (closed, after) = match i.after.as_deref() {
                 Some(a) => match a.strip_prefix('c') {
                     Some(rest) => (true, Some(rest).filter(|a| !a.is_empty())),
-                    None => (false, a.strip_prefix('o')),
+                    None => (false, a.strip_prefix('o').filter(|a| !a.is_empty())),
                 },
                 None => (false, None),
             };
