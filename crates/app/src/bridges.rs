@@ -2,6 +2,7 @@
 //! know each other, so they meet here.
 
 mod mentions;
+mod wanted;
 
 use crate::objects::Product;
 use chat::decisions::{self, AskIn};
@@ -12,6 +13,7 @@ use workflows::expr;
 use workflows::model::{RunState, StepState, run_subject};
 
 pub use mentions::{MENTIONED, begin};
+pub use wanted::{WANTED, begin as supply};
 
 pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let text = |name: &str| e.data[name].as_str().unwrap_or_default().to_owned();
@@ -23,6 +25,7 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             decisions::withdraw_for_run(tx, &text("run"), Some(&step))
         }
         "message.mentioned" => mentions::mentioned(tx, e),
+        "claim.evidence_wanted" => wanted::asked(tx, e),
         "agent.worked" | "run.changed" => mentions::worked(tx, &text("run")),
         "run.finished" => {
             decisions::withdraw_for_run(tx, &text("run"), None)?;
