@@ -1,7 +1,7 @@
 /* On a phone a long description is cut at the edge, and does not widen the page. */
 .meta:has(> .run-meta) { min-inline-size: 0; max-inline-size: 100%; }
 .run-meta { display: inline-flex; max-inline-size: 100%; flex-wrap: wrap; align-items: center; gap: 2px var(--s3); }
-.run-meta > span { display: inline-flex; align-items: center; gap: 0.35em; white-space: pre-wrap; }
+.run-meta > span { display: inline-flex; flex-wrap: wrap; min-inline-size: 0; max-inline-size: 100%; align-items: center; gap: 0 0.35em; white-space: pre-wrap; overflow-wrap: anywhere; }
 .run-meta .about { display: block; min-inline-size: 0; max-inline-size: min(48ch, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rows > .row > .status:first-child { min-inline-size: 104px; }
 .brings { list-style: none; padding: 0; display: grid; gap: var(--s2); }
@@ -98,7 +98,7 @@
 .test-history > li { display: grid; grid-template-columns: 80px minmax(40px, 1fr) 60px minmax(0, 1fr) auto; align-items: center; gap: var(--s3); min-block-size: 28px; }
 .unreliable { display: grid; gap: var(--s2); padding-block: var(--s4); border-block-end: 1px solid var(--line); }
 .unreliable-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4); }
-.unreliable-facts > span { display: inline-flex; gap: 0.35em; align-items: center; white-space: pre-wrap; }
+.unreliable-facts > span { display: inline-flex; flex-wrap: wrap; min-inline-size: 0; max-inline-size: 100%; overflow-wrap: anywhere; gap: 0 0.35em; align-items: center; white-space: pre-wrap; }
 
 .starters { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--s2); }
 .starter { display: grid; gap: 2px; align-content: start; padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius); background: none; text-align: start; cursor: pointer; }
