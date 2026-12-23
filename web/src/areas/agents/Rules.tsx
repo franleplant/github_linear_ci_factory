@@ -10,7 +10,7 @@ import { AreaPage } from "./Agents";
 const page = (id: string) => `/agents/rule/${encodeURIComponent(id)}`;
 
 /** What changes: the sentences that come, those that go, and how many stay as they are. */
-function Changes(p: { now?: RuleReads | null; reads: RuleReads }) {
+function Changes(p: { now?: RuleReads | null | undefined; reads: RuleReads }) {
   const before = p.now?.says ?? [];
   const come = p.reads.says.filter((x) => !before.includes(x));
   const go = before.filter((x) => !p.reads.says.includes(x));
@@ -89,7 +89,7 @@ function RuleRow(p: { of: RuleOut }) {
         x.to_confirm ? (
           <StatusMark mark="warn" tone="wait">{t("Somebody has to confirm it")}</StatusMark>
         ) : (
-          asked > 0 && <StatusMark mark="wait" tone="wait">{plural(asked, { one: "{n} question", other: "{n} questions" })}</StatusMark>
+          asked > 0 && <StatusMark mark="empty" tone="wait">{plural(asked, { one: "{n} question", other: "{n} questions" })}</StatusMark>
         )
       }
     />

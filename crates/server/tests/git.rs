@@ -637,9 +637,9 @@ fn a_reported_check_counts_only_from_the_service_that_the_rule_names() {
     a.git(&["remote", "add", "origin", &s.url("ada", "app")]);
     a.git(&["push", "-q", "origin", "main"]);
     let rule = json!({ "pattern": "main", "reported": [{ "check": "licenses", "by": scanner }] });
-    s.ask("code.set_rule", json!({ "repo": "app", "rule": rule })).unwrap();
+    s.ask("code.set_rule", json!({ "repo": "app", "rule": rule, "reason": "We agreed on it." })).unwrap();
     let unknown = json!({ "pattern": "main", "reported": [{ "check": "licenses", "by": "nobody" }] });
-    assert!(s.ask("code.set_rule", json!({ "repo": "app", "rule": unknown })).is_err());
+    assert!(s.ask("code.set_rule", json!({ "repo": "app", "rule": unknown, "reason": "We agreed on it." })).is_err());
 
     let commit = a.commit("b", "b");
     let missing = "These checks have not passed on exactly this version: licenses (reported)";
@@ -1991,7 +1991,7 @@ fn a_merge_queue_waits_for_what_another_service_reports() {
     a.git(&["remote", "add", "origin", &s.url("boss", "app")]);
     a.git(&["push", "-q", "origin", "main"]);
     let rule = json!({ "pattern": "main", "queue": true, "reported": [{ "check": "licenses", "by": scanner }] });
-    ask("code.set_rule", json!({ "repo": "app", "rule": rule }));
+    ask("code.set_rule", json!({ "repo": "app", "rule": rule, "reason": "We agreed on it." }));
     let mut tested = Vec::new();
     for (branch, state) in [("good", "passed"), ("bad", "failed")] {
         a.git(&["checkout", "-q", "-b", branch, "main"]);

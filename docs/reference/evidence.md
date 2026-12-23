@@ -584,7 +584,7 @@ It answers:
 
 ## Change evidence settings
 
-Sets whose reports count, what has to be accepted by a reviewer, and how long evidence is kept. Every version stays on record.
+Sets whose reports count, what has to be accepted by a reviewer, and how long evidence is kept. Every version stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.
 
 | Through | Call |
 |---|---|
@@ -598,6 +598,7 @@ It takes:
 |---|---|---|
 | `repo` | text |  |
 | `settings` | {trusted, retries_count, matches_accepted, warnings_accepted, keep_days} |  |
+| `reason` | text | Why, for whoever it stops. |
 
 It answers:
 

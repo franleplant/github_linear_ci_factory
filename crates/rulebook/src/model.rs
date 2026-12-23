@@ -65,6 +65,7 @@ impl Record for Rule {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "RuleProposalState")]
 #[serde(rename_all = "snake_case")]
 pub enum ProposalState {
     Open,

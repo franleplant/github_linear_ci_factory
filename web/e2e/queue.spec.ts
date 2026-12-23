@@ -315,7 +315,7 @@ test("what a machine can show is shown again for what lands, and what a person r
   expect(await s.machine.work()).toBe(true);
   // The branch moves on meanwhile, and from now on it asks for evidence.
   const [old] = (await s.boss.use("code_rules", { repo: s.code.id })).rules;
-  const rule = (more: object) => s.boss.use("code_set_rule", { repo: s.code.id, id: old.id, rule: { pattern: "main", ...more } });
+  const rule = (more: object) => asSam(request, "code_set_rule", { repo: s.code.id, id: old.id, rule: { pattern: "main", ...more }, reason: "Prices have to be proved." });
   await rule({});
   s.code.push("main", { "about.txt": "We sell lamps\n" }, "Say what the shop sells");
   await rule({ queue: true, checks: ["test"], evidence: [{ paths: [], at_least: "tested" }] });
