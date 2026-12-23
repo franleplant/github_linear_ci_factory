@@ -26,7 +26,7 @@ export function Personal() {
   return (
     <div className="personal">
       <header>
-        <a href="/account" aria-label={t("Your account")}>
+        <a href="/account">
           <PlumbMark swinging={false} />
           <strong>{t("Plumbline")}</strong>
         </a>

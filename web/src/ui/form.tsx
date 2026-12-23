@@ -36,7 +36,7 @@ function Labelled(p: { label: string; hint?: string | undefined; id: string; req
 
 /** One line of text, or several with `rows`. */
 export function TextField(
-  p: FieldProps & { defaultValue?: string; rows?: number; maxLength?: number; type?: "text" | "password" | "email" | "url" | "number" | "date" | "date"; autoComplete?: string; mono?: boolean; pattern?: string; placeholder?: string },
+  p: FieldProps & { defaultValue?: string; rows?: number; maxLength?: number; type?: "text" | "password" | "email" | "url" | "number" | "date"; autoComplete?: string; mono?: boolean; pattern?: string; placeholder?: string },
 ) {
   const id = useId();
   const shared = {

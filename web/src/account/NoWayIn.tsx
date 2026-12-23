@@ -14,7 +14,7 @@ export function NoWayIn(p: { refusal: Refusal }) {
   if (account.data && !provider)
     return (
       <main className="gate">
-        <Notice title={t("You are not in this organization")} state="no-access">
+        <Notice alone title={t("You are not in this organization")} state="no-access">
           <p>{t("You are signed in as {person}, who is not a member of {name}. Ask someone there to invite you, or use another account.", { person: account.data.name, name: org() })}</p>
           <a className="button primary" href="/account">
             {t("Your organizations")}

@@ -22,7 +22,7 @@ export function Join() {
   const refused = asked.current && join.isSuccess ? waiting?.refused : undefined;
   return (
     <div className="page">
-      <Notice title={t("You are invited to {name}", { name: org })}>
+      <Notice alone title={t("You are invited to {name}", { name: org })}>
         <p>{inside && !join.isSuccess ? t("You are already in this organization.") : t("You join with your account, and other members see your name.")}</p>
         {refused && (
           <p className="refusal" role="alert">

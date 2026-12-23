@@ -9,7 +9,6 @@ import {
   CheckField,
   Copyable,
   Facts,
-
   FormButton,
   Loaded,
   More,

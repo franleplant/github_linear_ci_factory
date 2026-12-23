@@ -1,3 +1,5 @@
+// Who is here and what they may do. Named to run after the tickets, whose recording begins in an
+// organization without a team.
 import { expect, say, test } from "./film";
 import { Agent, open, org, signIn } from "./product";
 
@@ -13,37 +15,37 @@ test("an agent is a member with a sponsor, and stops when nobody answers for it 
   await say(page, "Agents are members. Each has a sponsor, who answers for what it does.");
   await page.getByRole("link", { name: "Members" }).first().click();
   await page.getByRole("button", { name: "Add agent" }).click();
-  await page.getByLabel("Name").fill("Grace");
+  await page.getByLabel("Name").fill("Iris");
   await page.getByLabel("What it is for").fill("Keeps dependencies up to date.");
   await page.getByRole("combobox", { name: "Sponsor" }).fill("Paul");
   await page.getByRole("option", { name: "Paul Meyer" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Add member" }).click();
-  await expect(page.getByRole("heading", { name: "Grace" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Iris" })).toBeVisible();
   await expect(page.getByText("Active")).toBeVisible();
-  const grace = page.url().split("/").pop() ?? "";
+  const iris = page.url().split("/").pop() ?? "";
   await page.getByRole("button", { name: "Edit profile" }).click();
-  await page.getByLabel("Choose a picture").setInputFiles({ name: "grace.png", mimeType: "image/png", buffer: picture });
+  await page.getByLabel("Choose a picture").setInputFiles({ name: "iris.png", mimeType: "image/png", buffer: picture });
   await expect(page.getByRole("dialog").locator(".avatar img")).toBeVisible();
   await page.getByRole("button", { name: "Save" }).click();
 
   await say(page, "Access is given in one place, to a member or a team.");
   await open(page, "members/t/payments");
   await page.getByRole("button", { name: "Give access" }).click();
-  await page.getByRole("combobox", { name: "Member or team" }).fill("Grace");
-  await page.getByRole("option", { name: /Grace/ }).click();
+  await page.getByRole("combobox", { name: "Member or team" }).fill("Iris");
+  await page.getByRole("option", { name: /Iris/ }).click();
   await page.getByLabel("What they can do").selectOption("write");
   await page.getByRole("dialog").getByRole("button", { name: "Give access" }).click();
-  await expect(page.getByLabel("Access of Grace")).toHaveValue("write");
+  await expect(page.getByLabel("Access of Iris")).toHaveValue("write");
 
   await say(page, "Can she do this, and why? The answer names the rule that decides.");
-  await open(page, `members/m/${grace}`);
+  await open(page, `members/m/${iris}`);
   await page.getByLabel("Object").fill("team:payments");
   await page.getByLabel("What they would do").selectOption("edit");
   await page.getByRole("button", { name: "Ask" }).click();
   await expect(page.locator(".answer")).toContainText("Not more than the sponsor");
   await expect(page.locator(".answer")).toContainText("No");
   await page.screenshot({ path: "../evidence-out/members-explain.png" });
-  await say(page, "Paul cannot write there, so Grace cannot either. Once he can, she can.");
+  await say(page, "Paul cannot write there, so Iris cannot either. Once he can, she can.");
   await boss.use("access_give", { place: "team:payments", to: { member: paul.id }, level: "write" });
   await expect(page.locator(".answer")).toContainText("Yes");
 
@@ -51,8 +53,8 @@ test("an agent is a member with a sponsor, and stops when nobody answers for it 
   await open(page, `members/m/${paul.id}`);
   await page.getByRole("button", { name: "Remove from organization" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Remove from organization" }).click();
-  await expect(page.getByText("Has no sponsor").or(page.locator(".row").filter({ hasText: "Grace" })).first()).toBeVisible();
-  await page.getByRole("link", { name: "Grace" }).click();
+  await expect(page.getByText("Has no sponsor").or(page.locator(".row").filter({ hasText: "Iris" })).first()).toBeVisible();
+  await page.getByRole("link", { name: "Iris" }).click();
   await expect(page.getByText("This agent is paused")).toBeVisible();
   await say(page, "Someone else can answer for her from now on, and she goes on with what they can do.");
   await page.getByRole("button", { name: "Become sponsor" }).click();
