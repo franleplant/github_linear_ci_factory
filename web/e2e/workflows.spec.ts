@@ -196,7 +196,7 @@ test("a deployment waits for approval, goes out in parts, and goes back", { tag:
   await say(page, "The version before is restored, and the reason stays with the deployment.");
   await page.screenshot({ path: "../evidence-out/deployment-back.png", fullPage: true });
   await open(page, "workflows/targets");
-  await expect(page.getByRole("heading", { name: "production" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "production boutique" })).toBeVisible();
   await page.screenshot({ path: "../evidence-out/targets.png", fullPage: true });
   // Left waiting, so that there is something to look at.
   await owner.use("workflows_start", { workflow });
