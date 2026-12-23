@@ -86,7 +86,8 @@ function ChangeSponsor(p: { agent: string }) {
 /** A place they were given access to, by its name if you can see it. */
 function Reached(p: { place: string; level: string }) {
   const { data } = useGlance(p.place);
-  return <Row title={data?.title ?? p.place} to={`/at/${p.place}`} meta={p.level} />;
+  // Some places have no page of their own yet.
+  return <Row title={data?.title ?? p.place} {...(data ? { to: `/at/${p.place}` } : {})} meta={p.level} />;
 }
 
 export function OneMember() {
