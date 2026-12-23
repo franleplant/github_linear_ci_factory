@@ -15,6 +15,7 @@ macro_rules! operation {
     };
 }
 
+pub mod browse;
 pub mod push;
 pub mod refs;
 pub mod repos;
@@ -34,6 +35,16 @@ pub fn register(r: Registry) -> Registry {
         .command::<rules::SetRule>()
         .command::<rules::RemoveRule>()
         .query::<rules::History>()
+        .query::<browse::Folder>()
+        .query::<browse::File>()
+        .query::<browse::AllFiles>()
+        .query::<browse::Commits>()
+        .query::<browse::Commit>()
+        .query::<browse::Compare>()
+        .query::<browse::Diff>()
+        .query::<browse::CommitDiff>()
+        .query::<browse::Blame>()
+        .query::<browse::FindRef>()
 }
 
 /// The repository with this name, a name it used to have, or this identifier.

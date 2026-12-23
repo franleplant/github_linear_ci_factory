@@ -1,12 +1,38 @@
 // Finding every view there is, by following links as a person would.
+import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { Page, Request } from "@playwright/test";
-import { expect } from "./film";
+import { expect, test } from "./film";
 import { open, org, signIn } from "./product";
 
 /** At most this many pages of one shape, such as `tickets/t/…`, because the rest are alike. */
 const ALIKE = 4;
+/** What pages have in common that show the same thing about different parents: `code/…/files` and the kind of file. */
+export const shape = (path: string): string => {
+  const [area, , what] = path.split("/");
+  return what ? `${area}/*/${what} ${/\.\w+$/.exec(path)?.[0] ?? ""}` : path;
+};
 type View = { path: string; reads: string[] };
-let found: View[] | undefined;
+/** Goes with the run, so that each view is looked for once and not again in every browser. */
+const kept = process.env.MAIL_DIR ? `${process.env.MAIL_DIR}/../views.json` : undefined;
+
+/**
+ * Every view there is. The caller then has as long as they take, `each` milliseconds for one:
+ * more areas mean more views, and only a view that is slow by itself should fail.
+ */
+export async function views(page: Page, each = 5_000): Promise<View[]> {
+  const start = Date.now();
+  test.setTimeout(600_000);
+  await signIn(page);
+  const all = kept && existsSync(kept) ? (JSON.parse(readFileSync(kept, "utf8")) as View[]) : await crawl(page);
+  if (kept) {
+    // Others may be reading it.
+    const mine = `${kept}.${process.pid}`;
+    writeFileSync(mine, JSON.stringify(all));
+    renameSync(mine, kept);
+  }
+  test.setTimeout(Date.now() - start + 60_000 + all.length * each);
+  return all;
+}
 
 export async function settle(page: Page): Promise<void> {
   // Every view has one, and an address that leads on to another shows nothing for a moment.
@@ -15,17 +41,7 @@ export async function settle(page: Page): Promise<void> {
   await page.waitForLoadState("domcontentloaded");
 }
 
-/** Goes through every view and calls `look` on each, while it is there anyway. */
-export async function views(page: Page, look?: (path: string) => Promise<void>): Promise<View[]> {
-  await signIn(page);
-  if (found) {
-    for (const { path } of look ? found : []) {
-      await open(page, path);
-      await settle(page);
-      await look?.(path);
-    }
-    return found;
-  }
+async function crawl(page: Page): Promise<View[]> {
   const waiting = [""];
   const known = new Set(waiting);
   const alike = new Map<string, number>();
@@ -40,27 +56,31 @@ export async function views(page: Page, look?: (path: string) => Promise<void>):
     await open(page, path);
     await settle(page);
     page.off("request", listen);
-    if (path) {
-      out.push({ path, reads: [...reads] });
-      await look?.(path);
-    }
+    if (path) out.push({ path, reads: [...reads] });
     const links = await page.locator("a[href]").evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).pathname));
     for (const link of links) {
       const next = link.startsWith(`/${org}/`) ? link.slice(org.length + 2) : "";
       const parent = next.slice(0, next.lastIndexOf("/") + 1);
       const n = alike.get(parent) ?? 0;
-      if (!next || known.has(next) || (parent && n >= ALIKE)) continue;
+      const same = alike.get(shape(next)) ?? 0;
+      if (!next || known.has(next) || (parent && n >= ALIKE) || same >= ALIKE) continue;
       known.add(next);
       alike.set(parent, n + 1);
+      alike.set(shape(next), same + 1);
       waiting.push(next);
     }
   }
   expect(out.length, "the crawl found the areas").toBeGreaterThan(3);
-  found = out;
   return out;
 }
 
 export async function fits(page: Page, where: string): Promise<void> {
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect.soft(wide, `${where} scrolls sideways`).toBeLessThanOrEqual(0);
+  // What sticks out, so that nobody has to look for it.
+  const what = wide <= 0 ? "" : await page.evaluate(() => {
+    const edge = document.documentElement.clientWidth;
+    const out = [...document.querySelectorAll("#main *")].filter((x) => x.getBoundingClientRect().right > edge + 1 && ![...x.children].some((c) => c.getBoundingClientRect().right > edge + 1));
+    return out.slice(0, 3).map((x) => `${x.tagName.toLowerCase()}.${x.className} "${x.textContent?.slice(0, 40)}"`).join(", ");
+  });
+  expect.soft(wide, `${where} scrolls sideways: ${what}`).toBeLessThanOrEqual(0);
 }

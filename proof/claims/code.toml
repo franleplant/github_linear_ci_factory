@@ -87,3 +87,30 @@ covers = "code"
 file = "crates/objects/tests/git.rs"
 check = "answers_about_history_are_those_of_git"
 limits = "40 random histories of up to 25 commits, with moves, merges and wrong clocks. Every line in them is different, because git and Plumbline may differ on which of two equal lines is new."
+
+[[claim]]
+supports = ["CODE-3", "CODE-4"]
+claim = "Folders, files, history, comparisons and who wrote each line are given through operations and by address, at any branch, tag or commit, to exactly those who may read the repository."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "looking_at_code_shows_what_git_shows"
+limits = "Chosen cases on one small repository."
+
+[[claim]]
+supports = ["CODE-3", "CODE-4", "CODE-1"]
+claim = "A person pushes a project with git, then reads its files and a diagram, points at lines, sees who wrote each, and compares two branches on screen."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/code.spec.ts"
+check = "a project is pushed with git, then read, explained and compared on screen"
+limits = "One small project. HTML inside Markdown and notebooks is shown as text. Lines do not lead to a pull request, ticket or evidence yet, because those areas are not built."
+
+[[claim]]
+supports = ["CODE-8", "G1", "CODE-3", "CODE-4"]
+claim = "Someone sets a rule for the main branch on screen, and a git push without the required check is refused with what to do next. Notebooks, pictures and the history of a moved file are shown on another branch."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/code.spec.ts"
+check = "a rule keeps an unchecked change off the main branch, and other branches show notebooks, pictures and moved files"
+limits = "One rule with one check. Approvals, evidence and the queue come with their own areas."

@@ -1,0 +1,69 @@
+.where { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+.where .actions { margin-inline-start: auto; }
+.finder-button { font-weight: 500; }
+.finder { display: grid; gap: var(--s4); padding: var(--s4) var(--s5) var(--s5); max-block-size: 60dvh; overflow: auto; }
+.finder section { display: grid; gap: var(--s1); }
+.path { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1); }
+.path a { padding-block: 3px; text-decoration: none; color: var(--muted); }
+.path a:hover { text-decoration: underline; }
+.path a[aria-current] { color: var(--text); font-weight: 600; }
+.path span { color: var(--muted); }
+
+.listing { inline-size: 100%; border-collapse: collapse; border-block-start: 1px solid var(--line); table-layout: fixed; }
+.listing td { block-size: var(--row); padding: 0 var(--s2); border-block-end: 1px solid var(--line); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.listing td:nth-child(1) { inline-size: 38%; }
+.listing td:nth-child(3) { inline-size: 130px; text-align: end; font-size: var(--small); }
+.listing tr:hover td { background: var(--surface); }
+.listing td:first-child { vertical-align: middle; }
+.listing td:first-child a { vertical-align: middle; }
+.listing a { text-decoration: none; }
+.listing a:hover { text-decoration: underline; }
+.listing td:first-child a { display: inline-flex; align-items: center; gap: var(--s2); max-inline-size: 100%; font-weight: 530; }
+.listing .lucide { color: var(--muted); }
+.listing [data-what="folder"] .lucide { fill: var(--line); }
+
+.sheet { padding: var(--s5); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: auto; }
+.sheet .said h3 { font-size: var(--title); font-stretch: 88%; line-height: 1.2; margin-block-start: var(--s3); }
+.sheet .said h4 { font-size: var(--large); margin-block-start: var(--s3); }
+.sheet .said > :first-child { margin-block-start: 0; }
+.sheet > pre { font: 450 var(--small)/20px var(--mono); }
+.picture { display: grid; place-items: center; }
+.picture img { max-inline-size: 100%; max-block-size: 70dvh; }
+.notebook { display: grid; gap: var(--s4); }
+.notebook .cell { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: var(--s2); }
+
+.file > header { flex-wrap: wrap; }
+.code-beside a { display: flex; justify-content: space-between; gap: var(--s2); text-decoration: none; }
+.code-beside a > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.code-beside a > time { flex: none; }
+.code-beside a:hover > span { text-decoration: underline; }
+
+.counts { display: inline-flex; gap: var(--s2); font-size: var(--small); }
+.counts .added { color: var(--good); }
+.counts .removed { color: var(--bad); }
+.changes { min-inline-size: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
+.change { min-inline-size: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.change > summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-block-size: var(--row); padding: 0 var(--s3); cursor: pointer; }
+.change > summary::before { content: ""; inline-size: 0; block-size: 0; border-block: 4px solid transparent; border-inline-start: 5px solid var(--muted); }
+.change[open] > summary::before { transform: rotate(90deg); }
+.change > summary > .mono { overflow-wrap: anywhere; min-inline-size: 0; }
+.change > summary > .counts { margin-inline-start: auto; }
+.change .code { border: 0; border-block-start: 1px solid var(--line); border-radius: 0; }
+.open-file { display: inline-block; padding: var(--s2) var(--s3); }
+
+.choose { display: flex; gap: var(--s1); }
+.choose [aria-current="true"] { border-color: var(--chalk); background: var(--chalk-soft); }
+.tags { display: inline-flex; gap: var(--s1); }
+.rules { display: grid; gap: var(--s5); }
+.rules h2 { display: flex; align-items: center; gap: var(--s2); font-size: var(--large); }
+.rules ul { list-style: none; padding: 0; display: grid; gap: var(--s1); }
+.rules .status { white-space: normal; color: var(--text); font-size: var(--body); align-items: baseline; }
+.rules .status > svg { align-self: start; margin-block-start: 4px; color: var(--muted); }
+
+@media (max-width: 720px) {
+  .listing td:nth-child(2) { display: none; }
+  .listing td:nth-child(1) { inline-size: auto; }
+  .listing td:nth-child(3) { inline-size: 110px; }
+  .code-beside { inline-size: 120px; }
+  .sheet { padding: var(--s4); }
+}
