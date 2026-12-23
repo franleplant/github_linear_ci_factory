@@ -22,6 +22,8 @@ There is one item for each object, however much happens to it. Each line says wh
 
 What is said to you in Talk is one item for each conversation, and leaves once you have read it. A decision that names you is there until someone answers it. In your quiet times both still arrive here, but no email or browser notification calls you to them until those are over.
 
+A deployment that waits for approval is there for those who can approve it. If one that you started fails, is paused, refused or rolled back, you hear of it.
+
 ## Put off, clear, bring back
 
 Put something off until a time, in milliseconds since 1970. It comes back sooner if you are asked for something new about it.

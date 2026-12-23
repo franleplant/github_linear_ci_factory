@@ -10,7 +10,7 @@ import { useKind } from "./things";
 import { Time } from "./time";
 import { Who } from "./who";
 
-const TRACED = ["ticket", "pull", "run", "release"];
+const TRACED = ["ticket", "pull", "run", "release", "deployment"];
 export const canTrace = (subject: string): boolean => TRACED.includes(subject.split(":")[0] ?? "");
 
 const stages = (): Record<TraceStage, string> => ({
