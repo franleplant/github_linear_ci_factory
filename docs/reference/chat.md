@@ -7,8 +7,6 @@ Everything that can be done with chat. [The guide](../guide/chat.md) explains ho
 
 Adds a picture that everyone in the organization can use as an emoji.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_add_emoji` |
@@ -38,8 +36,6 @@ plumbline chat add-emoji shipit iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAA
 
 Adds members or whole teams to a channel. In a private channel, or for a guest or a team, this needs manage access.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_add_members` |
@@ -61,8 +57,6 @@ plumbline chat add-members $ROOM --members $KIM
 ## Archive channel
 
 Closes a channel to new messages, or opens it again. Everything in it stays and can be searched.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -105,8 +99,6 @@ What happened in a conversation since you last read it: who wrote, what was deci
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_catch_up` |
@@ -143,8 +135,6 @@ What was posted, edited, deleted or reacted to since you last looked. Ask again 
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_changes` |
@@ -180,8 +170,6 @@ AT=$(plumbline chat changes channel:$CHANNEL 0 --only at)
 A channel, who is in it, and how long its messages are kept.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -222,8 +210,6 @@ Channels you can see, by name, whether or not you are in them.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_channels` |
@@ -251,8 +237,6 @@ plumbline chat channels
 ## Connect a shared channel
 
 Takes up another organization's offer to share a channel, from the link they sent. Then choose who of this organization is in it.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -287,8 +271,6 @@ plumbline chat connect-channel acme $SHARE $HASH   # refused
 ## New channel
 
 Creates a channel, with you managing it. Anyone in the organization can find and join it, unless it is private.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -336,8 +318,6 @@ Deletes a message you wrote, or any message in a place you manage. Its text and 
 
 Has consequences that are hard to undo. Preview it first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_delete` |
@@ -359,8 +339,6 @@ plumbline chat delete $TYPO
 Deletes a group. Messages that mentioned it stay as they are.
 
 Has consequences that are hard to undo. Preview it first.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -384,8 +362,6 @@ Ends this organization's part in a channel that another one shares. Its members 
 
 Has consequences that are hard to undo. Preview it first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_disconnect_channel` |
@@ -408,8 +384,6 @@ Messages you began and have not sent.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_drafts` |
@@ -429,8 +403,6 @@ plumbline chat drafts
 ## Edit message
 
 Changes a message you wrote. It is marked as edited. An agent also uses this to move its progress on, which is not marked.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -463,8 +435,6 @@ plumbline chat edit $MESSAGE --text "We launch on **Friday**."
 ## Edit channel
 
 Changes a channel's name, purpose, topic, or how long its messages are kept. What you leave out stays as it is. Anyone who can write can set the topic.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -510,8 +480,6 @@ The organization's own emoji.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_emoji` |
@@ -539,8 +507,6 @@ plumbline chat emoji
 
 Follows a thread or an object's discussion, so that new replies show as unread, or stops that. Taking part follows by itself.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_follow` |
@@ -563,8 +529,6 @@ plumbline chat follow thread:$MESSAGE true
 One message and the conversation it is in.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -595,8 +559,6 @@ Groups of members that can be mentioned under one name.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_groups` |
@@ -623,8 +585,6 @@ plumbline chat groups
 ## Join channel
 
 Joins a public channel, so that you can write in it and see what is new.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -664,8 +624,6 @@ plumbline chat join-channel $OLD
 
 Leaves a channel. You can join a public one again, but have to be invited to a private one.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_leave_channel` |
@@ -687,8 +645,6 @@ plumbline chat leave-channel $OLD
 Messages you can read that link to an object, show its discussion, or that it was made from, newest first.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -717,8 +673,6 @@ plumbline chat linked ticket:$TICKET
 ## Make a document
 
 Creates a document from a message, or from its whole thread, for a team to go on writing in. The document links back, and the message links to it. What was written is copied, so everyone who can see the team can then read it.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -777,8 +731,6 @@ plumbline chat make-document $MESSAGE core --title "How we launch"
 
 Creates a ticket from a message, or from its whole thread. The ticket links back, and the message shows how the ticket is doing. What was written is copied, so everyone who can see the team can then read it.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_make_ticket` |
@@ -836,8 +788,6 @@ plumbline chat make-ticket $MESSAGE core --title "Move the launch to Friday" --w
 
 Says that you have read a conversation up to a message. It never goes backwards, so several devices can say it in any order.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_mark_read` |
@@ -858,8 +808,6 @@ plumbline chat mark-read channel:$CHANNEL
 ## Mark as unread
 
 Makes a message, and everything after it, unread for you again.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -882,8 +830,6 @@ plumbline chat mark-unread $MESSAGE
 Messages that mention you or were sent to you directly, newest first. Those held back while you are off are left out.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -912,8 +858,6 @@ plumbline chat mentions
 
 Chooses what you hear from a channel. Messages that mention you by name still reach you.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_mute_channel` |
@@ -935,8 +879,6 @@ plumbline chat mute-channel $CHANNEL --muted false --bots-muted
 ## New direct message
 
 Opens the direct conversation between you and up to 8 others, and creates it the first time. An agent's sponsor is always part of it.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -978,8 +920,6 @@ Your channels, direct messages and threads, with what you have not read.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_overview` |
@@ -1003,8 +943,6 @@ plumbline chat overview
 
 Keeps a message at hand for everyone in the conversation, or stops that.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_pin` |
@@ -1027,8 +965,6 @@ plumbline chat pin $MESSAGE --pinned
 The messages pinned in a conversation, newest first.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1055,8 +991,6 @@ plumbline chat pinned channel:$CHANNEL
 ## Send
 
 Posts a message to a channel, a thread, or the discussion of an object. Markdown works, @name mentions someone, and ticket:k3f9 links to an object.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1096,8 +1030,6 @@ The current state of linked objects, and what can be done with each from here.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_previews` |
@@ -1124,8 +1056,6 @@ plumbline chat previews ticket:$TICKET
 
 Adds your reaction to a message, or takes it back.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_react` |
@@ -1149,8 +1079,6 @@ plumbline chat react $MESSAGE 🎉
 Messages of a channel, a thread, or the discussion of an object, oldest first. Without a block you get the newest.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1186,8 +1114,6 @@ Removes one of the organization's own emoji. Where it was used, its name shows i
 
 Has consequences that are hard to undo. Preview it first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_remove_emoji` |
@@ -1207,8 +1133,6 @@ plumbline chat remove-emoji shipit
 ## Remove from channel
 
 Takes a member or a team out of a channel. What they wrote stays.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1233,8 +1157,6 @@ How many days messages are kept in each kind of channel. A channel can have a sh
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_retention` |
@@ -1257,8 +1179,6 @@ plumbline chat retention
 
 Keeps what you are writing in a conversation, on all your devices. Nobody else sees it.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_save_draft` |
@@ -1279,8 +1199,6 @@ plumbline chat save-draft channel:$CHANNEL "Thank you all for"
 ## Save group
 
 Creates a group of members to mention under one name, or changes who is in it.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1312,8 +1230,6 @@ plumbline chat save-group designers Designers $KIM
 ## Send later
 
 Sends a message at a time you choose. Whether you may write there is checked again then, and you are told if it could not be sent.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1351,8 +1267,6 @@ Your messages that wait for their time, and those that could not be sent.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_scheduled` |
@@ -1374,8 +1288,6 @@ plumbline chat scheduled
 Messages you can read that have all of the words, newest first. Narrow it down by who wrote them, where, when, and what they have attached.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1409,8 +1321,6 @@ plumbline chat search --text Friday --channel $CHANNEL
 ## Set quiet times
 
 Sets your working hours, do not disturb, and whose urgent messages reach you all the same. What is held back arrives when you are back.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1448,8 +1358,6 @@ Sets how many days messages are kept in public channels, private channels and di
 
 Has consequences that are hard to undo. Preview it first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_set_retention` |
@@ -1479,8 +1387,6 @@ plumbline chat set-retention --direct 90
 ## Choose who is in a shared channel
 
 Sets who of this organization is in a channel that another organization shares. Those left out lose access.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1513,8 +1419,6 @@ plumbline chat set-shared-members $SHARE $KIM   # refused
 ## Set status
 
 Tells others what you are doing, until a time you choose.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1549,8 +1453,6 @@ plumbline chat set-status --emoji 🌴 --text "Back on Monday"
 ## Share with another organization
 
 Offers a channel to another organization, through a link that works once. Its administrators choose who of their members joins. They see everything in the channel, also what was written before, and messages are kept for the shorter time of the two organizations.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1588,8 +1490,6 @@ Channels that other organizations share with this one: those you are in, or all 
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_shared` |
@@ -1603,8 +1503,6 @@ plumbline chat shared
 ## Follow in channel
 
 Shows the discussion of a ticket, pull request or run as a thread in a channel. Replies in either place are the same messages. Only those with access to the object can read them.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1663,8 +1561,6 @@ Your own status, working hours, and do not disturb.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_status` |
@@ -1693,8 +1589,6 @@ Ends the sharing of a channel with another organization, or takes back the offer
 
 Has consequences that are hard to undo. Preview it first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `chat_stop_sharing` |
@@ -1716,8 +1610,6 @@ plumbline chat stop-sharing $SHARE
 Everything you have not read, in one place, by conversation.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1744,8 +1636,6 @@ plumbline chat unread
 ## Do not send
 
 Takes back a message that waits for its time. You get its text back.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
