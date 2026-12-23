@@ -62,7 +62,8 @@ function RuleForm(p: { repo: RepoView; rule?: Rule }) {
     <FormButton
       op="code.set_rule"
       label={r ? t("Change") : t("Add a rule")}
-      {...(r ? { editing: { subject: `branch_rule:${r.id}`, version: r.version } } : { primary: true, icon: <Plus aria-hidden="true" /> })}
+      editing={r && `branch_rule:${r.id}`}
+      {...(r ? {} : { primary: true, icon: <Plus aria-hidden="true" /> })}
       submit={t("Save rule")}
       input={(form) => {
         const push = String(form.get("push"));

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { byShape } from "../src/sentences.ts";
-import { check, checkStyle, sentences, wordsIn } from "./text.ts";
+import { check, checkStyle, edited, sentences, wordsIn } from "./text.ts";
 
 const wrong = (code: string) => check(code, "a.tsx").problems.length;
 
@@ -34,6 +34,17 @@ test("translated text, names of fields and code are left alone", () => {
 
 test("every form of a plural is given to translators", () => {
   assert.deepEqual(check('plural(n, { one: "{n} ticket", other: "{n} tickets" })', "a.ts").texts, ["{n} ticket", "{n} tickets"]);
+});
+
+test("a form that replaces something says what it edits", () => {
+  const form = (rest: string) => check(`const a = <FormButton op="teams.change" ${rest} />;`, "a.tsx").problems.length;
+  assert.equal(form(""), 1);
+  assert.equal(form('editing="team:core"'), 0);
+  assert.equal(check('const a = <FormButton op="teams.create" />;', "a.tsx").problems.length, 0);
+});
+
+test("what a form edits is found", () => {
+  assert.deepEqual(edited('<A editing="organization" b /> <A editing={x && `template:${x.id}`} /> <A editing={place.scope} op="a.b" />'), ["organization", "template:"]);
 });
 
 test("words we do not use are found", () => {

@@ -416,7 +416,7 @@ export type CommitView = {
 export type Conflict = {
   at: number;
   /** Who made it. */
-  by: string;
+  by: Author;
   /** The field, or `link` for a link that would close a circle. */
   field: string;
   id: string;
@@ -656,7 +656,7 @@ export type DismissedAs = {
 /** What a fact said before it was corrected. */
 export type Earlier = {
   at: number;
-  by: string;
+  by: Author;
   text: string;
 };
 /** Where packages with the same kind of name and version come from. */
@@ -834,7 +834,7 @@ export type Forecast = {
 };
 export type Found = {
   at: number;
-  by: string;
+  by: Author;
   /** When someone last said that it still holds, or corrected it. */
   confirmed_at: number;
   /** What it said before, latest first. */
@@ -1441,7 +1441,7 @@ export type NotStartedReason = "condition" | "overlap" | "too_many" | "loop" | "
 /** What the holder leaves for whoever comes next (TKT-13). */
 export type Note = {
   at: number;
-  author: string;
+  author: Author;
   /** What was learned, including what did not work. */
   findings: string;
   /** What to do next. */
@@ -1540,7 +1540,7 @@ export type Project = {
   after: (string)[];
   changed_at: number;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   ended_at?: number | null;
   /** What should be true when it is done. */
   goal: string;
@@ -1570,7 +1570,7 @@ export type ProjectBrief = {
 /** What the lead tells everyone now and then. */
 export type ProjectReport = {
   at: number;
-  by: string;
+  by: Author;
   health: Health;
   origin: Origin;
   project: string;
@@ -1582,7 +1582,7 @@ export type ProjectState = "active" | "paused" | "done" | "cancelled" | "planned
 export type Proof = "none" | "supported" | "accepted";
 export type Proposal = {
   asked_at: number;
-  asked_by: string;
+  asked_by: Author;
   changes: (Change)[];
   goal: string;
   id: string;
@@ -1599,7 +1599,7 @@ export type Proposal = {
   writer?: string | null;
   written_at?: number | null;
   /** Who wrote or edited it last. */
-  written_by?: string | null;
+  written_by?: Author | null;
 };
 export type ProposalState = "created" | "dropped" | "asked" | "written";
 export type Provider = {
@@ -1786,7 +1786,7 @@ export type RepoView = {
 };
 export type Retired = {
   at: number;
-  by: string;
+  by: Author;
   /** Why it no longer holds. */
   reason: string;
 };
@@ -2235,7 +2235,7 @@ export type Target = {
 export type Template = {
   about: string;
   changed_at: number;
-  changed_by: string;
+  changed_by: Author;
   changes: (Change)[];
   id: string;
   name: string;
@@ -2293,7 +2293,7 @@ export type Ticket = {
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
   criteria: (Criterion)[];
@@ -4706,7 +4706,7 @@ export interface Ops {
   fact: string;
 }; output: {
   at: number;
-  by: string;
+  by: Author;
   /** When someone last said that it still holds, or corrected it. */
   confirmed_at: number;
   /** What it said before, latest first. */
@@ -4727,7 +4727,7 @@ export interface Ops {
   text: string;
 }; output: {
   at: number;
-  by: string;
+  by: Author;
   /** When someone last said that it still holds, or corrected it. */
   confirmed_at: number;
   /** What it said before, latest first. */
@@ -4746,7 +4746,7 @@ export interface Ops {
   fact: string;
 }; output: {
   at: number;
-  by: string;
+  by: Author;
   /** When someone last said that it still holds, or corrected it. */
   confirmed_at: number;
   /** What it said before, latest first. */
@@ -4766,7 +4766,7 @@ export interface Ops {
   reason: string;
 }; output: {
   at: number;
-  by: string;
+  by: Author;
   /** When someone last said that it still holds, or corrected it. */
   confirmed_at: number;
   /** What it said before, latest first. */
@@ -4789,7 +4789,7 @@ export interface Ops {
   text: string;
 }; output: {
   at: number;
-  by: string;
+  by: Author;
   /** When someone last said that it still holds, or corrected it. */
   confirmed_at: number;
   /** What it said before, latest first. */
@@ -4842,7 +4842,7 @@ export interface Ops {
   after: (string)[];
   changed_at: number;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   ended_at?: number | null;
   /** What should be true when it is done. */
   goal: string;
@@ -4887,7 +4887,7 @@ export interface Ops {
   after: (string)[];
   changed_at: number;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   ended_at?: number | null;
   /** What should be true when it is done. */
   goal: string;
@@ -4944,7 +4944,7 @@ export interface Ops {
   text: string;
 }; output: {
   at: number;
-  by: string;
+  by: Author;
   health: Health;
   origin: Origin;
   project: string;
@@ -4967,7 +4967,7 @@ export interface Ops {
   writer?: string | null;
 }; output: {
   asked_at: number;
-  asked_by: string;
+  asked_by: Author;
   changes: (Change)[];
   goal: string;
   id: string;
@@ -4984,7 +4984,7 @@ export interface Ops {
   writer?: string | null;
   written_at?: number | null;
   /** Who wrote or edited it last. */
-  written_by?: string | null;
+  written_by?: Author | null;
 } };
   /** Creates everything in a proposal in one step. If it was made for a ticket, what is created becomes part of that ticket. */
   "proposals.create": { input: {
@@ -5004,7 +5004,7 @@ export interface Ops {
   proposal: string;
 }; output: {
   asked_at: number;
-  asked_by: string;
+  asked_by: Author;
   changes: (Change)[];
   goal: string;
   id: string;
@@ -5021,7 +5021,7 @@ export interface Ops {
   writer?: string | null;
   written_at?: number | null;
   /** Who wrote or edited it last. */
-  written_by?: string | null;
+  written_by?: Author | null;
 } };
   /** Goals that were asked to be broken into tickets, latest first. Those still open, unless you ask for the others. */
   "proposals.list": { input: {
@@ -5042,7 +5042,7 @@ export interface Ops {
   remarks?: string | null;
 }; output: {
   asked_at: number;
-  asked_by: string;
+  asked_by: Author;
   changes: (Change)[];
   goal: string;
   id: string;
@@ -5059,7 +5059,7 @@ export interface Ops {
   writer?: string | null;
   written_at?: number | null;
   /** Who wrote or edited it last. */
-  written_by?: string | null;
+  written_by?: Author | null;
 } };
   /** Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives what agents that use it read and write, and nothing else. */
   "providers.connect": { input: {
@@ -6110,7 +6110,7 @@ export interface Ops {
 }; output: {
   about: string;
   changed_at: number;
-  changed_by: string;
+  changed_by: Author;
   changes: (Change)[];
   id: string;
   name: string;
@@ -6145,7 +6145,7 @@ export interface Ops {
 }; output: {
   about: string;
   changed_at: number;
-  changed_by: string;
+  changed_by: Author;
   changes: (Change)[];
   id: string;
   name: string;
@@ -6161,7 +6161,7 @@ export interface Ops {
 }; output: {
   about: string;
   changed_at: number;
-  changed_by: string;
+  changed_by: Author;
   changes: (Change)[];
   id: string;
   name: string;
@@ -6318,7 +6318,7 @@ export interface Ops {
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
   criteria: (Criterion)[];
@@ -6403,7 +6403,7 @@ export interface Ops {
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
   criteria: (Criterion)[];
@@ -6475,7 +6475,7 @@ export interface Ops {
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
   criteria: (Criterion)[];
@@ -6622,7 +6622,7 @@ export interface Ops {
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
   criteria: (Criterion)[];
@@ -6696,7 +6696,7 @@ export interface Ops {
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
   criteria: (Criterion)[];
@@ -6811,7 +6811,7 @@ export interface Ops {
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
   criteria: (Criterion)[];
@@ -6915,7 +6915,7 @@ export interface Ops {
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
   criteria: (Criterion)[];
@@ -6983,7 +6983,7 @@ export interface Ops {
   ticket: string;
 }; output: {
   at: number;
-  author: string;
+  author: Author;
   /** What was learned, including what did not work. */
   findings: string;
   /** What to do next. */
@@ -7038,7 +7038,7 @@ export interface Ops {
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
   criteria: (Criterion)[];
@@ -7128,7 +7128,7 @@ export interface Ops {
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
   criteria: (Criterion)[];
@@ -7200,7 +7200,7 @@ export interface Ops {
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
   criteria: (Criterion)[];
@@ -7270,7 +7270,7 @@ export interface Ops {
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
   criteria: (Criterion)[];
@@ -7345,7 +7345,7 @@ export interface Ops {
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
   criteria: (Criterion)[];
@@ -7422,7 +7422,7 @@ export interface Ops {
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
   criteria: (Criterion)[];
@@ -7509,7 +7509,7 @@ export interface Ops {
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
   criteria: (Criterion)[];
@@ -7617,7 +7617,7 @@ export interface Ops {
   /** Someone completed it although something was missing (PLAN-10). */
   completed_anyway?: boolean;
   created_at: number;
-  created_by: string;
+  created_by: Author;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
   criteria: (Criterion)[];

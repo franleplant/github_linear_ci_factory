@@ -5,7 +5,7 @@ import { useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Parameter, Template } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Act, Facts, Form, FormButton, Loaded, Notice, ObjectPage, Page, Row, Rows, Said, Section, Side, TextField, Time, Who } from "../../ui";
+import { Act, By, Facts, Form, FormButton, Loaded, Notice, ObjectPage, Page, Row, Rows, Said, Section, Side, TextField, Time } from "../../ui";
 import { PlanFields, PlanView, stepsOf, typed, usePlan } from "./plan";
 import { TicketRows } from "./state";
 import type { Ops } from "./types";
@@ -54,7 +54,7 @@ function TemplateForm(p: { team: string; template?: Ops["templates.get"]["output
   return (
     <Form
       op="templates.save"
-      {...(x ? { editing: { subject: `template:${x.id}`, version: x.version } } : {})}
+      editing={x && `template:${x.id}`}
       input={(form) => ({
         template: x?.id ?? null,
         team: p.team,
@@ -149,7 +149,7 @@ export function OneTemplate() {
               <Side title={t("Details")}>
                 <Facts
                   facts={[
-                    [t("Changed by"), <Who key="who" id={x.changed_by} />],
+                    [t("Changed by"), <By key="who" of={x.changed_by} />],
                     [t("Changed"), <Time key="at" at={x.changed_at} />],
                   ]}
                 />

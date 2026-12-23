@@ -70,7 +70,7 @@ function Confirm<O extends OpName>(p: { act: ActProps<O>; name: string; open: bo
  * agent (MCP-4).
  */
 export function Act<O extends OpName>(p: ActProps<O>) {
-  const act = useAct(p.op, p.expect ? { expect: p.expect } : {});
+  const act = useAct(p.op, () => (p.expect ? { expect: p.expect } : {}));
   const start = useStart();
   const [asking, setAsking] = useState(false);
   const [copied, setCopied] = useState(false);
