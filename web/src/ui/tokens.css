@@ -56,6 +56,7 @@
 
 * { box-sizing: border-box; margin: 0; }
 html { scroll-padding-block: 80px; }
+html { -webkit-tap-highlight-color: var(--chalk-soft); }
 body { background: var(--bg); color: var(--text); font: 450 var(--body)/1.5 var(--font); font-synthesis: none; -webkit-font-smoothing: antialiased; }
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 :focus-visible { outline: 2px solid var(--chalk); outline-offset: 2px; }

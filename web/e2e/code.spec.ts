@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, look, say, test } from "./film";
 import { Keys, signUp } from "./person";
-import { open, org, signIn } from "./product";
+import { open, org, signIn, goTo } from "./product";
 
 /** The ordinary git program, in a folder of its own. */
 class Project {
@@ -69,7 +69,7 @@ const shot = (page: Page, name: string) => page.screenshot({ path: `../evidence-
 test("a project is pushed with git, then read, explained and compared on screen", { tag: "@film" }, async ({ page }) => {
   await signIn(page);
   await say(page, "Sam makes a repository for the team's payments code.");
-  await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Code" }).click();
+  await goTo(page, "Code");
   await page.getByRole("button", { name: "New repository" }).click();
   await page.getByRole("textbox", { name: "Name" }).fill("payments");
   await page.getByRole("textbox", { name: "Description" }).fill("Takes card payments");
@@ -302,6 +302,48 @@ test("commits signed with a key that someone added are theirs", async ({ page })
   await shot(page, "keys");
   await open(page, `code/payments/commit/${commit}`);
   await expect(page.getByText("Signed by")).toContainText("Sam");
+});
+
+test("a rule says who can go past it and how reviews count, and changing one part keeps the rest", async ({ page }) => {
+  await signIn(page);
+  await open(page, "code");
+  await page.getByRole("button", { name: "New repository" }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill("harbour");
+  await page.getByRole("button", { name: "Create repository" }).click();
+  await expect(page.getByText("Nothing has been pushed yet")).toBeVisible();
+  await page.getByRole("link", { name: "Rules" }).click();
+  await page.getByRole("button", { name: "Add a rule" }).click();
+  await page.getByRole("combobox", { name: "Who can push directly" }).selectOption({ label: "Only those chosen here" });
+  await page.getByRole("combobox", { name: "Can push directly", exact: true }).fill("Sam");
+  await page.getByRole("option", { name: "Sam" }).click();
+  await page.getByRole("combobox", { name: "Approvals by agents" }).selectOption({ label: "Count for some files" });
+  await page.getByRole("textbox", { name: "Files that agents can approve" }).fill("docs/**");
+  await page.getByRole("checkbox", { name: "Conversations that people started have to be resolved" }).check();
+  await page.getByRole("combobox", { name: "How pull requests go in" }).selectOption({ label: "One commit with everything" });
+  await page.getByRole("combobox", { name: "Can merge without approvals or evidence" }).fill("Sam");
+  await page.getByRole("option", { name: "Sam" }).click();
+  await page.getByRole("button", { name: "Save rule" }).click();
+  const parts = [
+    "Only Sam can push directly.",
+    "Approvals by agents count for changes that touch nothing but docs/**.",
+    "Conversations that people started have to be resolved.",
+    "How pull requests go in: One commit with everything.",
+    "Sam can merge without the approvals or evidence, giving a reason that is recorded.",
+  ];
+  for (const part of parts) await expect(page.getByText(part)).toBeVisible();
+
+  await page.getByRole("button", { name: "Change", exact: true }).click();
+  await page.getByRole("spinbutton", { name: "Approvals optional", exact: true }).fill("2");
+  await shot(page, "rule-form");
+  await page.getByRole("button", { name: "Save rule" }).click();
+  await expect(page.getByText("2 approvals are needed.")).toBeVisible();
+  for (const part of parts) await expect(page.getByText(part)).toBeVisible();
+
+  await page.getByRole("button", { name: "Change", exact: true }).click();
+  await page.getByRole("button", { name: "Take out Sam" }).last().click();
+  await page.getByRole("button", { name: "Save rule" }).click();
+  await expect(page.getByText("Sam can merge without")).toHaveCount(0);
+  await expect(page.getByText("Only Sam can push directly.")).toBeVisible();
 });
 
 test("critical code is marked with the reason, and a rule asks more of changes to it", { tag: "@film" }, async ({ page }) => {
@@ -802,10 +844,11 @@ test("a repository goes to another organization, and its old address leads there
   await expect(page.getByText("No repositories yet")).toBeVisible();
   await look(page);
 
-  // The code is used up.
+  await say(page, "The code worked once. Nobody can use it again.");
   await page.getByRole("button", { name: "Take over" }).click();
   await page.getByRole("textbox", { name: "Code" }).fill(code);
   await page.getByRole("textbox", { name: "Name" }).fill("again");
   await page.getByRole("button", { name: "Take over repository" }).click();
   await expect(page.getByText("Could not be taken over")).toBeVisible();
+  await look(page);
 });

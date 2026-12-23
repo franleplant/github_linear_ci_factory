@@ -26,7 +26,16 @@ level = "tested"
 covers = "code"
 file = "web/e2e/every-view.spec.ts"
 check = "every view fits a phone and the narrowest screen, with room for fingers"
-limits = "Up to four pages of one kind. Shows that views fit, not that reviewing, triage and decisions are complete there. Those areas are not built yet."
+limits = "Up to four pages of one kind. Shows that views fit, not that reviewing and decisions are complete there. Those areas are not built yet."
+
+[[claim]]
+supports = ["QUAL-7"]
+claim = "On a phone and with a finger, a person can accept, put off and decline what came in."
+level = "tested"
+covers = "code"
+file = "web/e2e/work-phone.spec.ts"
+check = "a person sorts what came in from a phone"
+limits = "Only triage, in Chrome's imitation of a phone. Suggestions and duplicates are tried only on a wide screen."
 
 [[claim]]
 supports = ["QUAL-7"]
@@ -153,3 +162,12 @@ covers = "code"
 file = "web/e2e/ui.spec.ts"
 check = "forms in every area keep what others change, also where only the server can notice"
 limits = "A team and a template. That every form says what it edits is checked by the names of operations (`web/check/text.ts`), so one with an unusual name could be missed. Agents have to send `expect` themselves."
+
+[[claim]]
+supports = ["NAV-1"]
+claim = "On a phone 320 pixels wide, every page that the page More names shows the same few main screens in full."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-screens.spec.ts"
+check = "the main screens are on every page, also on a narrow phone"
+limits = "The first page of each area. The home screen and chat are not in the menu until they have landed."

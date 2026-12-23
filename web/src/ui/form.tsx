@@ -97,7 +97,7 @@ export function CheckField(p: { name: string; label: string; hint?: string; defa
   );
 }
 
-/** Finds one of many by typing. Use `name` in a form, or `onPick` to act at once. */
+/** Finds one of many by typing. Use `name` in a form, or only `onPick` to act at once. */
 export function Picker(p: { label: string; options: Option[]; name?: string; onPick?: (value: string) => void; placeholder?: string; busy?: boolean; required?: boolean }) {
   // A new, empty one after each pick, with the focus still in it.
   const [round, setRound] = useState(0);
@@ -127,7 +127,8 @@ export function Picker(p: { label: string; options: Option[]; name?: string; onP
       onSelectionChange={(key) => {
         if (key === null || !p.onPick) return;
         p.onPick(String(key));
-        setRound(round + 1);
+        // In a form the choice stays, because it is still to be sent.
+        if (!p.name) setRound(round + 1);
       }}
     >
       <span className="label" aria-hidden="true">

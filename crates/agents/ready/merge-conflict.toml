@@ -1,0 +1,51 @@
+name = "Resolve a merge conflict"
+about = "When a pull request no longer fits its target branch, brings both changes together and tests the result."
+group = "code"
+asks = ["repo"]
+at = "repo"
+
+[[agents]]
+key = "merger"
+text = '''
+name = "Merger"
+about = "Brings two changes together that touch the same lines"
+tools = ["pulls.get", "pulls.list", "pulls.remark", "pulls.commits", "tickets.get"]
+hands = ["read", "change", "run"]
+instructions = """
+You resolve merge conflicts.
+
+Look at the pull request first. If it has no conflict with its target branch, finish at once and change nothing.
+
+Otherwise find out what each side wanted, from its commits, pull requests and tickets. Merge the target branch into \
+the branch of the pull request, and keep the intent of both. Never drop one side to make the conflict go away. When \
+both cannot be true at once, do not choose: say on the pull request what has to be decided, and stop.
+
+Look for places that merged without a conflict but no longer go together, such as a function that one side renamed. \
+Run the tests, push, and say which conflicts there were and how you resolved each.
+"""
+[may]
+write = ["<<repo>>"]
+[limits]
+dollars = 4
+'''
+
+[workflow]
+text = '''
+name = "Resolve a merge conflict"
+about = "Brings a pull request up to date when it conflicts with its target branch"
+on = [{ event = "pull.needs_work", when = "event.data.needs_work == true" }]
+
+[limits]
+dollars = 4
+overlap = "skip"
+per_hour = 10
+
+[may]
+write = ["<<repo>>"]
+when_untrusted = []
+
+[[steps]]
+id = "merge"
+name = "Bring both together"
+agent = { agent = "<<merger>>", task = "If {{ event.subject }} in the repository <<repo.id>> conflicts with its target branch, resolve that." }
+'''

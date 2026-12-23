@@ -1,3 +1,4 @@
+import { goTo } from "./product";
 import { expect, say, test } from "./film";
 import { Keys, appCode, codeFor, mail, signUp } from "./person";
 import { Provider } from "./provider";
@@ -17,7 +18,7 @@ test("a person signs up with a passkey, creates an organization, and a colleague
   }
   await page.screenshot({ path: "../evidence-out/accounts-organizations.png" });
   await page.getByRole("link", { name: "Harbour Lights" }).click();
-  await expect(page.getByRole("navigation", { name: "Areas" }).first()).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
   await say(page, "She moves between them without signing in again.");
   await page.getByRole("button", { name: /Harbour Lights/ }).click();
   await page.getByRole("menuitem", { name: /Night Shift/ }).click();
@@ -35,7 +36,7 @@ test("a person signs up with a passkey, creates an organization, and a colleague
   await signUp(page, "Ben Okafor", "ben@example.com");
   await page.getByRole("button", { name: "Join harbour-lights" }).click();
   await expect(page).toHaveURL(/\/harbour-lights\//);
-  await page.getByRole("link", { name: "Members" }).first().click();
+  await goTo(page, "Members");
   await expect(page.getByText("Ben Okafor").first()).toBeVisible();
   await expect(page.getByText("Ana Ruiz").first()).toBeVisible();
   await say(page, "He is in. Ana's other organization stays closed to him.");
@@ -161,7 +162,7 @@ test("an organization brings its identity provider, and requires it", { tag: "@f
   await page.getByRole("textbox", { name: "Name", exact: true }).fill("Tidewater");
   await page.getByRole("button", { name: "Create organization" }).click();
   await page.getByRole("link", { name: "Tidewater" }).click();
-  await page.getByRole("link", { name: "Organization" }).click();
+  await goTo(page, "Organization");
   await page.getByRole("link", { name: "Signing in" }).click();
   await page.getByRole("button", { name: "Set up single sign-on" }).click();
   await page.getByLabel("Issuer").fill(provider.address);
@@ -185,7 +186,7 @@ test("an organization brings its identity provider, and requires it", { tag: "@f
   await expect(page.getByRole("heading", { name: "Company sign-in" })).toBeVisible();
   await page.getByRole("link", { name: "Continue as Mei Tan" }).click();
   await expect(page).toHaveURL(/\/tidewater\//);
-  await page.getByRole("link", { name: "Members" }).first().click();
+  await goTo(page, "Members");
   await expect(page.locator(".row").filter({ hasText: "Mei Tan" })).toBeVisible();
   await say(page, "She is a member. The company's word opens this organization, and nothing else.");
   provider.stop();

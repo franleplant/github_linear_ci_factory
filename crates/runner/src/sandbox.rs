@@ -9,6 +9,7 @@ use crate::limits::Group;
 use crate::proxy::PORT;
 use crate::{Result, Trouble, While, folder};
 use std::ffi::{OsStr, OsString};
+use std::fs::File;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::PermissionsExt;
@@ -87,6 +88,9 @@ impl Running {
             std::thread::sleep(pause);
             pause = (pause * 2).min(Duration::from_millis(100));
         }
+    }
+    pub fn process(&self) -> u32 {
+        self.0.id()
     }
     pub fn ended(&mut self) -> bool {
         !matches!(self.0.try_wait(), Ok(None))
@@ -282,7 +286,7 @@ pub struct Program<'a> {
     pub env: Vec<(String, String)>,
     /// Folders of this machine, and where the program finds them.
     pub folders: Vec<(PathBuf, String)>,
-    pub output: &'a std::io::PipeWriter,
+    pub output: &'a File,
 }
 
 /// The settings with which programs find the way out.

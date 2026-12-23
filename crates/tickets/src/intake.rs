@@ -92,7 +92,7 @@ fn open_form(v: &View, team: &str) -> Result<Form, Fault> {
         match (introduction, place) {
             (Some(introduction), Some(p)) => Ok(Form { team: team.into(), name: p.name, introduction }),
             // The same answer whether there is a team or not.
-            _ => Err(Fault::not_found("open form here")),
+            _ => Err(Fault::not_found("open form")),
         }
     })
 }
