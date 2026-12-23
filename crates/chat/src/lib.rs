@@ -44,6 +44,7 @@ pub fn register<O: Objects>(r: Registry) -> Registry {
         .command::<messages::Follow<O>>()
         .command::<messages::ShowDiscussion<O>>()
         .command::<messages::MakeTicket<O>>()
+        .command::<messages::MakeDocument<O>>()
         .query::<channels::Channels>()
         .query::<channels::GetChannel>()
         .command::<channels::CreateChannel>()

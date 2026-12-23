@@ -181,6 +181,14 @@ function SignedIn(p: { me: Member }) {
 }
 
 export function Shell() {
+  const { pathname } = useLocation();
+  const outside = areas.flatMap((a) => a.outside ?? []).find((o) => pathname.startsWith(`/${o.path}/`));
+  if (outside && org() !== "")
+    return (
+      <Suspense>
+        <outside.page />
+      </Suspense>
+    );
   return (
     <>
       {org() === "" ? <Personal /> : <Organization />}

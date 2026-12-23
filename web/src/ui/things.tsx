@@ -39,6 +39,8 @@ export type Area = {
   /** The second key of `g` and then this, which goes there. */
   key: string;
   page: ComponentType;
+  /** Pages under this address are for anyone, without signing in. */
+  outside?: { path: string; page: ComponentType };
   kinds?: Kind[];
   /** What this area knows is connected to any object, including those of other areas. */
   connected?: (subject: string) => Promise<Connection[]>;
@@ -96,11 +98,12 @@ export function At() {
   const { "*": rest = "" } = useParams();
   const { search, hash } = useLocation();
   const { kind, id } = useKind(rest);
+  // The page it goes to may have to be fetched, and until then this one is what is seen.
   if (kind)
     return (
       <>
-        <Navigate to={kind.to(id) + search + hash} replace />
         <Waiting />
+        <Navigate to={kind.to(id) + search + hash} replace />
       </>
     );
   return <Notice title={t("Not here")}>{t("This address does not name anything Plumbline knows. Check that it was copied whole.")}</Notice>;

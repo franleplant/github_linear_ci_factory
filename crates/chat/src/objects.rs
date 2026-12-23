@@ -57,4 +57,6 @@ pub trait Objects: 'static {
     fn part(tx: &mut Tx, guest: Member) -> Result<(), Fault>;
     /// Creates a ticket as the actor, and returns the object.
     fn make_ticket(tx: &mut Tx, team: &str, title: &str, description: &str) -> Result<String, Fault>;
+    /// Creates a document as the actor, and returns the object.
+    fn make_document(tx: &mut Tx, team: &str, title: &str, text: &str) -> Result<String, Fault>;
 }

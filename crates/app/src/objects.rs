@@ -6,6 +6,7 @@ use chat::{Card, CardAction, Objects, Tone};
 use kernel::{Command, Fault, Level, Member, MemberKind, Record, Role, Scope, Tx, View};
 use serde_json::json;
 use tickets::cycles::Cycle;
+use tickets::documents::{self, Doc};
 use tickets::flow::Flow;
 use tickets::model::{Category, Ticket};
 use tickets::ops::{Create, CreateIn, Fields};
@@ -70,12 +71,17 @@ fn plan_card(v: &View, object: &str, kind: &str, id: &str) -> Result<Option<Card
             let (state, tone) = if c.ended.is_some() { ("Ended", Tone::Done) } else { ("Open", Tone::Active) };
             plain(object, "Cycle", &format!("Cycle {} of {}", c.number, c.team), state, tone, "/plans/c")
         }),
+        "document" => v.get::<Doc>(&id)?.map(|d| {
+            let state = if d.archived_at.is_some() { "Put away" } else { "Open to write in" };
+            plain(object, "Document", &d.title, state, Tone::Off, "/docs/d")
+        }),
         _ => None,
     })
 }
 
 impl Objects for Product {
-    const KINDS: &'static [&'static str] = &["ticket", "proposal", "template", "project", "initiative", "cycle"];
+    const KINDS: &'static [&'static str] =
+        &["ticket", "proposal", "template", "project", "initiative", "cycle", "document"];
 
     fn place(v: &View, object: &str) -> Result<Option<Scope>, Fault> {
         match object.split_once(':') {
@@ -85,6 +91,7 @@ impl Objects for Product {
             Some(("project", id)) => Ok(v.get::<Project>(&id.to_owned())?.map(|p| p.scope())),
             Some(("initiative", id)) => Ok(v.get::<Initiative>(&id.to_owned())?.map(|i| i.scope())),
             Some(("cycle", id)) => Ok(v.get::<Cycle>(&id.to_owned())?.map(|c| c.scope())),
+            Some(("document", id)) => Ok(v.get::<Doc>(&id.to_owned())?.map(|d| d.scope())),
             _ => Ok(None),
         }
     }
@@ -168,6 +175,12 @@ impl Objects for Product {
             temporary_hours: None,
         };
         Ok(Create::run(tx, input)?.subject())
+    }
+
+    fn make_document(tx: &mut Tx, team: &str, title: &str, text: &str) -> Result<String, Fault> {
+        let input =
+            documents::CreateIn { title: title.into(), team: Some(team.into()), project: None, text: text.into() };
+        Ok(documents::Create::run(tx, input)?.subject())
     }
 }
 

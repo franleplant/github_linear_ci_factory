@@ -139,6 +139,9 @@ mod tests {
         fn make_ticket(_: &mut Tx, _: &str, _: &str, _: &str) -> Result<String, Fault> {
             Err(Fault::invalid("Not here."))
         }
+        fn make_document(_: &mut Tx, _: &str, _: &str, _: &str) -> Result<String, Fault> {
+            Err(Fault::invalid("Not here."))
+        }
     }
 
     #[test]

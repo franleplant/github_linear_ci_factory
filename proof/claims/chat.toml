@@ -208,6 +208,15 @@ check = "a_message_becomes_a_ticket_that_links_back"
 limits = "One example through the operations. The screens are not covered."
 
 [[claim]]
+supports = ["CHAT-7", "ACC-14"]
+claim = "A message with its thread becomes a document, and each links to the other. What someone from outside wrote stays untrusted in it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/chat.rs"
+check = "a_thread_becomes_a_document_that_links_back"
+limits = "One example through the operations. The screens are not covered."
+
+[[claim]]
 supports = ["CHAT-10"]
 claim = "What is unread is counted, and catching up leads to the messages that matter."
 level = "tested"
@@ -308,12 +317,12 @@ limits = "40 behaviours of three messages and two readers. Not every behaviour o
 
 [[claim]]
 supports = ["CHAT-1", "CHAT-2", "CHAT-3", "CHAT-4", "CHAT-5", "CHAT-7", "CHAT-8", "CHAT-9", "LIFE-6"]
-claim = "In the web app a team talks, turns talk into a ticket, sees its state change, and decides, with an agent beside them."
+claim = "In the web app a team talks, turns talk into a ticket and a document, sees the state of the ticket change, and decides, with an agent beside them."
 level = "demonstrated"
 covers = "code"
 file = "web/e2e/work-chat.spec.ts"
 check = "a team talks, turns talk into work, and decides, with an agent beside them"
-limits = "One story with one person and agents. The agent is a script that uses MCP, not a model. Documents from messages are not built yet."
+limits = "One story with one person and agents. The agent is a script that uses MCP, not a model."
 
 [[claim]]
 supports = ["G12", "CHAT-16"]

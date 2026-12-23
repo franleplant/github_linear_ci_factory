@@ -182,7 +182,7 @@ pub enum TaskState {
 }
 /// A lengthy task told in one message that changes, instead of many (CHAT-8).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
-pub struct Progress {
+pub struct MessageProgress {
     pub state: TaskState,
     /// What is going on now, in a few words.
     #[serde(default)]
@@ -251,7 +251,7 @@ pub struct Message {
     #[serde(default)]
     pub became: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub progress: Option<Progress>,
+    pub progress: Option<MessageProgress>,
     #[serde(default)]
     pub pinned: bool,
 }

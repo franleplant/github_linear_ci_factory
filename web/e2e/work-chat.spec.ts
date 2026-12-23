@@ -75,6 +75,14 @@ test("a team talks, turns talk into work, and decides, with an agent beside them
   await expect(says(page, "Found it.")).toContainText("In progress, Ida");
   await look(page);
 
+  await say(page, "The rule itself is worth keeping, so it becomes a document that the team goes on writing.");
+  await says(page, "Found it.").hover();
+  await says(page, "Found it.").getByRole("button", { name: "More for this message" }).click();
+  await page.getByRole("menuitem", { name: "Make a document" }).click();
+  await page.getByRole("textbox", { name: "Title" }).fill("How we pay");
+  await page.getByRole("button", { name: "Make document" }).click();
+  await expect(says(page, "Found it.").getByRole("link", { name: /How we pay/ })).toBeVisible();
+
   await say(page, "Ida cannot decide everything alone, and asks.");
   await ada.use("decisions_ask", {
     conversation: `channel:${channel}`,

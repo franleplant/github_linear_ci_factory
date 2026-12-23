@@ -485,6 +485,46 @@ fn a_message_becomes_a_ticket_that_links_back() {
     assert_eq!(read["messages"][0]["became"], json!([became]));
 }
 
+/// CHAT-7, and ACC-14 for the copy.
+#[test]
+fn a_thread_becomes_a_document_that_links_back() {
+    let o = Org::new();
+    let (ada, gus) = (o.person("Ada"), o.guest("Gus"));
+    o.ask(&o.owner, "access.give", json!({ "place": "team:core", "to": { "member": ada }, "level": "write" }));
+    let c = o.channel(&ada, "exports", &[&gus]);
+    let m = o.post(&ada, &c, "How exports should work\nOne file for each month.");
+    let make = |with_thread: bool| {
+        let input = json!({ "message": m["id"], "team": "core", "with_thread": with_thread });
+        o.ask(&ada, "chat.make_document", input)["became"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap()
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let read = |d: &str| o.ask(&ada, "documents.get", json!({ "document": bare(d) }))["document"].clone();
+    let first = make(false);
+    let d = read(&first);
+    assert_eq!(d["title"], "How exports should work");
+    let text = d["text"].as_str().unwrap();
+    assert!(text.contains("One file for each month.") && text.contains(&format!("message:{}", id(&m))));
+    assert!(d["origin"]["untrusted"].is_null());
+    // The document knows where it came from, and a link to it in chat shows its title.
+    let from = json!({ "about": format!("message:{}", id(&m)) });
+    assert_eq!(o.ask(&ada, "documents.list", from)["items"][0]["id"], json!(bare(&first)));
+    let shown = o.ask(&ada, "chat.previews", json!({ "objects": [first] }));
+    assert_eq!(shown["cards"][0]["title"], "How exports should work");
+    // What a guest wrote is copied with it, and does not become trusted.
+    o.post(&gus, &format!("thread:{}", id(&m)), "And never more than 10,000 rows");
+    let d = read(&make(true));
+    assert!(d["text"].as_str().unwrap().contains("10,000 rows"));
+    assert!(!d["origin"]["untrusted"].is_null());
+    // Whoever may not write in the team makes nothing there.
+    o.refused(&gus, "chat.make_document", json!({ "message": m["id"], "team": "core" }));
+}
+
 #[test]
 fn only_the_first_answer_counts_and_silence_approves_nothing() {
     let o = Org::new();
@@ -870,6 +910,7 @@ fn nothing_tells_what_is_in_a_private_place() {
             ("chat.pin", json!({ "message": m })),
             ("chat.mark_unread", json!({ "message": m })),
             ("chat.make_ticket", json!({ "message": m, "team": "core" })),
+            ("chat.make_document", json!({ "message": m, "team": "core" })),
             ("chat.linked", json!({ "object": object })),
             ("chat.linked", json!({ "object": format!("message:{m}") })),
             ("chat.show_discussion", json!({ "channel": c, "object": "ticket:none" })),

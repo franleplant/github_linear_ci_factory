@@ -34,7 +34,7 @@ pub struct New {
     /// The part of an object it is about, such as `pull:12#line-3`, for the area that owns it.
     pub part: Option<String>,
     pub decision: Option<String>,
-    pub progress: Option<Progress>,
+    pub progress: Option<MessageProgress>,
     /// Members to tell although the text does not name them, such as those asked to decide.
     pub tell: Vec<String>,
     /// Where the text came from, when it was not written just now.
@@ -440,7 +440,7 @@ pub struct PostIn {
     pub reaches: Option<usize>,
     /// For a lengthy task: post one message, and change it with `chat.edit` as the task goes on.
     #[serde(default)]
-    pub progress: Option<Progress>,
+    pub progress: Option<MessageProgress>,
 }
 impl<O: Objects> Command for Post<O> {
     fn run(tx: &mut Tx, i: PostIn) -> Result<Posted, Fault> {
@@ -487,7 +487,7 @@ pub struct EditIn {
     #[serde(default)]
     pub text: Option<String>,
     #[serde(default)]
-    pub progress: Option<Progress>,
+    pub progress: Option<MessageProgress>,
     #[serde(default)]
     pub reaches: Option<usize>,
 }
@@ -831,39 +831,55 @@ pub struct MakeTicketIn {
 }
 impl<O: Objects> Command for MakeTicket<O> {
     fn run(tx: &mut Tx, i: MakeTicketIn) -> Result<Message, Fault> {
-        me(tx)?;
-        let mut m = spot::message(tx, &i.message)?;
-        if m.deleted_by.is_some() || m.repeats.is_some() || m.shows.is_some() {
-            return Err(Fault::conflict(
-                "A ticket is made from what someone wrote, and this message has no text of its own.",
-            ));
-        }
-        let s = spot::spot::<O>(tx, tx.actor(), &m.conversation)?;
-        may_write(tx, tx.actor(), &s)?;
-        let title = match i.title.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty()) {
-            Some(t) => t,
-            None => text::excerpt(&m.text, 120),
-        };
-        let team = Scope::team(&i.team);
-        let mut description = quoted(tx, &m)?;
-        let mut trusted = is_trusted_at(tx, &m, &team)?;
-        if i.with_thread {
-            let thread = m.thread();
-            let last = line(tx, &thread)?.map_or(0, |c| c.last);
-            for reply in crate::reading::from_number(tx, &thread, 1, last, 200)? {
-                if reply.deleted_by.is_none() {
-                    trusted &= is_trusted_at(tx, &reply, &team)?;
-                    description.push_str(&quoted(tx, &reply)?);
-                }
+        make::<O>(tx, i, O::make_ticket)
+    }
+}
+
+operation!(MakeDocument: MakeTicketIn => Message, "chat.make_document", "Make a document", "Creates a document from a message, or from its whole thread, for a team to go on writing in. The document links back, and the message links to it. What was written is copied, so everyone who can see the team can then read it.");
+impl<O: Objects> Command for MakeDocument<O> {
+    fn run(tx: &mut Tx, i: MakeTicketIn) -> Result<Message, Fault> {
+        make::<O>(tx, i, O::make_document)
+    }
+}
+
+/// Copies what was said into something new in a team. `create` gets the team, a title and the text.
+fn make<O: Objects>(
+    tx: &mut Tx,
+    i: MakeTicketIn,
+    create: fn(&mut Tx, &str, &str, &str) -> Result<String, Fault>,
+) -> Result<Message, Fault> {
+    me(tx)?;
+    let mut m = spot::message(tx, &i.message)?;
+    if m.deleted_by.is_some() || m.repeats.is_some() || m.shows.is_some() {
+        return Err(Fault::conflict(
+            "This message has no text of its own. Choose one in which someone wrote something.",
+        ));
+    }
+    let s = spot::spot::<O>(tx, tx.actor(), &m.conversation)?;
+    may_write(tx, tx.actor(), &s)?;
+    let title = match i.title.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty()) {
+        Some(t) => t,
+        None => text::excerpt(&m.text, 120),
+    };
+    let team = Scope::team(&i.team);
+    let mut copied = quoted(tx, &m)?;
+    let mut trusted = is_trusted_at(tx, &m, &team)?;
+    if i.with_thread {
+        let thread = m.thread();
+        let last = line(tx, &thread)?.map_or(0, |c| c.last);
+        for reply in crate::reading::from_number(tx, &thread, 1, last, 200)? {
+            if reply.deleted_by.is_none() {
+                trusted &= is_trusted_at(tx, &reply, &team)?;
+                copied.push_str(&quoted(tx, &reply)?);
             }
         }
-        description.push_str(&format!("From message:{}", m.id));
-        // Copying what someone wrote does not make it trusted, whoever copies it (ACC-14).
-        let make = |tx: &mut Tx| O::make_ticket(tx, &i.team, &title, &description);
-        let object = if trusted { make(tx)? } else { tx.from_outside(make)? };
-        became(tx, &mut m, object)?;
-        Ok(m)
     }
+    copied.push_str(&format!("From message:{}", m.id));
+    // Copying what someone wrote does not make it trusted, whoever copies it (ACC-14).
+    let create = |tx: &mut Tx| create(tx, &i.team, &title, &copied);
+    let object = if trusted { create(tx)? } else { tx.from_outside(create)? };
+    became(tx, &mut m, object)?;
+    Ok(m)
 }
 /// Whether what a message says may be relied on in a team: it may where it was said, and whoever
 /// wrote it could have written it in the team too.
