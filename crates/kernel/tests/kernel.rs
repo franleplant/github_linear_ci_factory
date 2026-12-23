@@ -265,20 +265,24 @@ fn a_change_based_on_an_old_version_is_refused() {
     assert!(stale(read + 100), "nobody can have read what has not happened");
 }
 
-/// A wrong name would otherwise never be seen to change.
+/// An organization is there before anything happened to it.
 #[test]
-fn expecting_a_version_of_something_unknown_is_refused() {
+fn what_never_changed_can_be_changed_by_whoever_read_it() {
     let w = world();
-    let seq = w.write("n", "").unwrap().seq;
-    let r = Request {
-        actor: Actor::member("me", "api"),
-        op: "notes.write".into(),
-        input: json!({ "id": "n", "then": "" }),
-        key: None,
-        expect: Some(("notes:n".into(), seq)),
-        preview: false,
+    let read = w.write("other", "").unwrap().seq;
+    let write = || {
+        let r = Request {
+            actor: Actor::member("me", "api"),
+            op: "notes.write".into(),
+            input: json!({ "id": "n", "then": "" }),
+            key: None,
+            expect: Some(("note:n".into(), read)),
+            preview: false,
+        };
+        w.engine.run("r", r, 1)
     };
-    assert!(matches!(w.engine.run("r", r, 1), Err(Fault::Refused(r)) if r.code == kernel::op::RefusalCode::Stale));
+    assert!(write().is_ok());
+    assert!(matches!(write(), Err(Fault::Refused(r)) if r.code == kernel::op::RefusalCode::Stale));
 }
 
 #[test]

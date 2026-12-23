@@ -480,8 +480,7 @@ impl Engine {
             if let Some((subject, version)) = expect {
                 let at = tx.version(&subject)?;
                 // Any position of the log at which it was read will do, such as the `seq` of the answer.
-                let unknown = version > end || (at == 0 && version > 0);
-                if unknown || at > version {
+                if at > version || version > end {
                     return Err(Fault::refuse(
                         RefusalCode::Stale,
                         "This changed since you last read it. Read it again, then decide.",
