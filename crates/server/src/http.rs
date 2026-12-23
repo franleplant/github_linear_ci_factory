@@ -11,9 +11,11 @@
 //! - `/machines/{org}/files`: files of the steps that machines run. See [`crate::machines`].
 //! - `POST /sign-in/{org}` with `{"token": …}` and `POST /sign-out`: the browser's cookie.
 
+use crate::who::{who, who_runs};
 use crate::{catalog, mcp, now};
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
+use axum::http::header::CONTENT_SECURITY_POLICY;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
@@ -29,9 +31,13 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio_stream::wrappers::ReceiverStream;
 use tower_http::services::{ServeDir, ServeFile};
+use tower_http::set_header::SetResponseHeader;
 
 pub(crate) type Shared = Arc<Engine>;
-const COOKIE: &str = "session";
+pub(crate) const COOKIE: &str = "session";
+/// The web app cannot be put in a frame elsewhere. A frame inside it, such as a repository's own view
+/// of evidence, cannot go to any address, because that would carry out what it was given to show.
+const FRAMES: &str = "frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'";
 
 pub fn router(engine: Shared, web: Option<&FilePath>) -> Router {
     let r = Router::new()
@@ -44,11 +50,18 @@ pub fn router(engine: Shared, web: Option<&FilePath>) -> Router {
         .route("/sign-out", post(|| async { with_cookie(json!({}), "", 0) }))
         .layer(DefaultBodyLimit::max(4 << 20))
         .merge(crate::files::routes())
+        .merge(crate::auth::routes())
+        .merge(crate::sso::routes())
+        .merge(crate::scim::routes())
         .merge(crate::machines::routes())
         .with_state(engine);
     match web {
         // Addresses inside the web app are its own to understand.
-        Some(dir) => r.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(dir.join("index.html")))),
+        Some(dir) => {
+            let files = ServeDir::new(dir).fallback(ServeFile::new(dir.join("index.html")));
+            let limits = HeaderValue::from_static(FRAMES);
+            r.fallback_service(SetResponseHeader::overriding(files, CONTENT_SECURITY_POLICY, limits))
+        }
         None => r,
     }
 }
@@ -93,22 +106,6 @@ pub(crate) fn text<'a>(h: &'a HeaderMap, name: &str) -> Option<&'a str> {
     h.get(name).and_then(|v| v.to_str().ok())
 }
 
-pub(crate) async fn who(e: &Shared, org: &str, h: &HeaderMap, bearer_route: &'static str) -> Result<Actor, Fault> {
-    let bearer = text(h, "authorization").and_then(|v| v.strip_prefix("Bearer "));
-    let cookie = text(h, "cookie")
-        .into_iter()
-        .flat_map(|c| c.split(';'))
-        .find_map(|c| c.trim().strip_prefix(COOKIE)?.strip_prefix('=')?.split_once('.'))
-        .filter(|(o, _)| *o == org);
-    let (secret, route) = match (bearer, cookie) {
-        (Some(b), _) => (b.to_owned(), bearer_route),
-        (None, Some((_, c))) => (c.to_owned(), "web"),
-        (None, None) => return Ok(Actor::nobody(bearer_route)),
-    };
-    let (e, org) = (e.clone(), org.to_owned());
-    work(move || e.sign_in(&org, &secret, route, now())).await
-}
-
 async fn run(
     State(e): State<Shared>,
     Path((org, op)): Path<(String, String)>,
@@ -121,7 +118,7 @@ async fn run(
         Some(None) => return fault(Fault::invalid("Expect-Version is written subject@version.")),
         given => given.flatten(),
     };
-    let actor = match who(&e, &org, &h, "api").await {
+    let (org, actor) = match who_runs(&e, &org, &h, &op).await {
         Ok(a) => a,
         Err(f) => return fault(f),
     };

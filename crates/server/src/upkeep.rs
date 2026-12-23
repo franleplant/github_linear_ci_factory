@@ -3,6 +3,7 @@
 //! Every server does this for every organization. Two servers doing it at once is safe, because
 //! what is due is taken in the log.
 
+use crate::mail::{self, Post};
 use crate::now;
 use kernel::{Engine, Fault};
 use std::sync::Arc;
@@ -42,7 +43,9 @@ fn keep(engine: &Engine, name: &str, one: impl Fn(&str) -> Result<bool, Fault>) 
 
 /// Starts it in the background, for as long as the server runs. Each worker has a thread of its
 /// own, so a slow outside service holds up nothing else (QUAL-4).
-pub fn start(engine: &Arc<Engine>) {
+pub fn start(engine: &Arc<Engine>, post: Post) {
+    let e = Arc::clone(engine);
+    std::thread::spawn(move || keep(&e, "mail", |realm| mail::work(&e, realm, &post)));
     let e = Arc::clone(engine);
     std::thread::spawn(move || {
         let kinds: Vec<&str> = e.registry().timers.keys().copied().collect();

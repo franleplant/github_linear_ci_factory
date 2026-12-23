@@ -1,0 +1,79 @@
+//! Pull requests and tickets, connected. A ticket follows the pull requests that close it, and a
+//! pull request waits for what those tickets wait on.
+
+use ::pulls::others::{Others, Wait};
+use ::pulls::{Pull, State};
+use kernel::*;
+use tickets::links::On;
+use tickets::model::{Pull as Known, PullState, Ticket};
+
+pub fn others() -> Others {
+    Others { waits, evidence: crate::evidence::lacks, ..Others::default() }
+}
+
+fn waits(v: &View, p: &Pull) -> Result<Vec<Wait>, Fault> {
+    let mut out = Vec::new();
+    for on in tickets::outside::holds_up(v, &p.id.to_string())? {
+        out.extend(match on {
+            On::Ticket(id) => v.get::<Ticket>(&id)?.map(|t| Wait { on: t.subject(), scope: t.scope() }),
+            On::Outside(_, id) => {
+                let known = v.get::<Known>(&id)?;
+                known.map(|k| Wait { on: format!("pull:{id}"), scope: k.scope })
+            }
+        });
+    }
+    Ok(out)
+}
+
+pub fn connect(r: Registry) -> Registry {
+    r.reaction(react)
+}
+
+fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let pull = || e.data["pull"].as_u64().unwrap_or_default();
+    match e.kind.as_str() {
+        "pull.created" | "pull.updated" | "pull.edited" | "pull.moved" | "pull.needs_work" => {
+            let Some(p) = tx.get::<Pull>(&pull())? else { return Ok(()) };
+            let opened = e.kind == "pull.created" || (e.kind == "pull.moved" && e.data["from"] == "draft");
+            let by = tx.actor().clone();
+            tell(tx, &p, (opened && p.state == State::Open).then_some(&by))
+        }
+        "pull.reverted" => tickets::outside::pull_reverted(tx, &pull().to_string()),
+        // Those that merge by themselves may have waited for this.
+        "ticket.closed" | "ticket.unlinked" => {
+            let waiting = tx.by::<Pull>("auto", &(), None, usize::MAX)?.items;
+            for p in waiting.into_iter().filter(|p| !p.closes.is_empty()) {
+                ::pulls::life::touched(tx, p.id)?;
+            }
+            Ok(())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Tells tickets where a pull request stands. Refused if its links would make work wait in a
+/// circle, which refuses the change that made them.
+fn tell(tx: &mut Tx, p: &Pull, opened_by: Option<&Actor>) -> Result<(), Fault> {
+    let mut after = p.after.clone();
+    after.extend(::pulls::ready::below(tx, p)?.map(|b| b.id));
+    let new = Known {
+        id: p.id.to_string(),
+        scope: p.scope(),
+        title: p.title.clone(),
+        branch: p.from.branch.clone(),
+        state: match p.state {
+            State::Draft => PullState::Draft,
+            State::Open => PullState::Open,
+            State::Queued => PullState::Queued,
+            State::Merged => PullState::Merged,
+            State::Closed => PullState::Closed,
+        },
+        needs_work: p.needs_work,
+        counts: p.links_count,
+        closes: p.closes.clone(),
+        after: after.iter().map(u64::to_string).collect(),
+        waiting_since: None,
+        merged: None,
+    };
+    tickets::outside::pull_changed(tx, new, opened_by)
+}

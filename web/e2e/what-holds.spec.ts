@@ -1,0 +1,295 @@
+import { once } from "node:events";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { expect, look, say, test } from "./film";
+import { open, signIn } from "./product";
+import { type Shop, claims, shop } from "./shop";
+
+/** A repository of its own for each script, with a pull request, so that none depends on another. */
+async function change(request: Parameters<typeof shop>[0], name: string) {
+  const made = await shop(request, name);
+  const first = made.shop.push("first", "refund-a-part", "Give back a part of an order");
+  const { pull } = await made.shop.ada.use("pulls_create", {
+    repo: made.shop.repo,
+    branch: "refund-a-part",
+    title: "Give back a part of an order",
+    description: "Customers often return one thing out of several. A clerk can now give back any part of what was paid, more than once, and the receipt says what was kept.",
+  });
+  const on = `pull:${pull.id}`;
+  const ids = await claims(made, on);
+  await made.shop.submit("first", first);
+  return { ...made, pull: pull.id as number, on, first, ids, path: `evidence/pull/${pull.id}` };
+}
+async function fix(shop: Shop): Promise<void> {
+  const second = shop.push("second", "refund-a-part", "Read and pay out in one step");
+  await shop.submit("second", second);
+}
+
+test("a change is judged by what shows that it works, and a failing case explains itself", { tag: "@film" }, async ({ page, request }) => {
+  const { shop, path } = await change(request, "shop");
+  await signIn(page);
+  await say(page, "Ada, an agent, changed a shop so that a part of an order can be given back.");
+  await open(page, path);
+  const claim = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: /Two clerks giving money back/ }) });
+  await expect(page.getByText("1 of 6 claims is failing on this version.")).toBeVisible();
+  await say(page, "Before any code, the page says what should hold, and what shows it. One claim fails.");
+  await expect(claim.getByText("Failing", { exact: true })).toBeVisible();
+
+  await say(page, "A model checker found how two clerks can give back too much. Here are its steps.");
+  const steps = claim.getByRole("list", { name: "Steps" });
+  await steps.getByRole("button", { name: /Start/ }).click();
+  await expect(claim.getByRole("heading", { name: "At the start" })).toBeVisible();
+  await say(page, "Ann's till reads the order, and then Bo's does. Both see that nothing went back yet.");
+  await claim.getByRole("button", { name: "Next step" }).click();
+  await claim.getByRole("button", { name: "Next step" }).click();
+  await expect(claim.getByRole("row", { name: /bo.*has read/ })).toBeVisible();
+  await say(page, "Ann pays out 1. Then Bo pays out 3, going by what the till read before that.");
+  await claim.getByRole("button", { name: "Next step" }).click();
+  await steps.getByRole("button", { name: /PayOut/ }).nth(1).click();
+  await expect(claim.getByRole("row", { name: /refunded/ })).toContainText("4");
+  await expect(claim.getByText("Here it no longer holds")).toBeVisible();
+  await say(page, "4 went back on an order of 3. That is where the claim breaks.");
+  await page.screenshot({ path: "../evidence-out/evidence-failing.png" });
+
+  await say(page, "Ada fixes it: the till now reads and pays out in one step. Sam does not touch the page.");
+  await fix(shop);
+  await expect(page.getByText("5 of 6 claims are supported on this version")).toBeVisible();
+  await expect(claim.getByText("Checked within limits").first()).toBeVisible();
+  await expect(claim.getByText("Tied to the code by")).toBeVisible();
+  await claim.scrollIntoViewIfNeeded();
+  await look(page);
+  await say(page, "The same check now passes, for three clerks. A new test ties the model to the real till.");
+
+  // Whether the check means what the claim says is for someone who did not write it.
+  await claim.getByRole("button", { name: "Accept match" }).click();
+  await expect(claim.getByText("Match accepted")).toBeVisible();
+  await say(page, "Sam compares the claim with what was checked, and accepts that they mean the same.");
+  await page.getByText("a_free_order_has_nothing_to_give_back", { exact: true }).click();
+  await say(page, "The change also removed tests. Each weakened check is shown as it was and as it is now.");
+  const removed = page.getByRole("listitem").filter({ hasText: "a_free_order_has_nothing_to_give_back" }).first();
+  await removed.getByRole("button", { name: "Accept weakened check" }).click();
+  await page.getByRole("textbox", { name: "Why this is right" }).fill("Asking for nothing is refused now, and that has a test.");
+  await page.getByRole("dialog").getByRole("button", { name: "Accept weakened check" }).click();
+  await expect(removed.getByText("Accepted by")).toBeAttached();
+  await say(page, "Someone who did not make the change says why that is right. It stays with the change.");
+});
+
+test("what people will see is shown before and after, in step", { tag: "@film" }, async ({ page, request }) => {
+  const { shop, path } = await change(request, "till");
+  await fix(shop);
+  await signIn(page);
+  await open(page, path);
+  const videos = page.locator("video");
+  await expect(videos).toHaveCount(2);
+  await say(page, "Under the claims are recordings of the same steps, before the change and after it.");
+  const at = () => videos.evaluateAll((all) => all.map((v) => (v as HTMLVideoElement).currentTime));
+  await expect.poll(() => videos.evaluateAll((all) => all.every((v) => (v as HTMLVideoElement).readyState >= 2))).toBe(true);
+  await page.getByRole("button", { name: "Play both" }).click();
+  await expect.poll(async () => Math.min(...(await at()))).toBeGreaterThan(1);
+  await say(page, "They play together. While the clerk types an amount on the right, the left one waits.");
+
+  await page.getByRole("button", { name: "Pause" }).click();
+  await page.getByRole("button", { name: /The page says what went back/ }).click();
+  await expect(page.getByRole("figure").first()).toContainText("The page says what went back");
+  // Before, that moment came sooner in the recording. On screen they are together.
+  await expect.poll(async () => { const [before = 0, after = 0] = await at(); return after - before; }).toBeGreaterThan(1);
+  await say(page, "Chapters go to a moment in both at once. This address leads there too.");
+  await page.getByRole("button", { name: "Copy link to this moment" }).click();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  const now = await at();
+  await page.goto(link);
+  await expect(videos).toHaveCount(2);
+  await expect.poll(async () => Math.abs(((await at())[1] ?? 0) - (now[1] ?? 0))).toBeLessThan(0.3);
+
+  const pictures = page.getByRole("button", { name: "One over the other" });
+  await pictures.scrollIntoViewIfNeeded();
+  await say(page, "In pictures, what differs is marked. One can also be laid over the other.");
+  await pictures.click();
+  const edge = page.getByRole("slider", { name: "Where before ends and after begins" });
+  for (const key of ["PageUp", "PageUp", "PageUp", "PageDown", "PageDown"]) await edge.press(key);
+  await expect(edge).not.toHaveValue("50");
+  await say(page, "A measurement got worse too, by more than repeats of it differ. Each dot is one repeat.");
+  await page.getByText("That is worse, and more than repeats differ.").scrollIntoViewIfNeeded();
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/evidence-before-after.png" });
+
+  await say(page, "The few pieces of code most worth reading follow, each with why it was picked.");
+  await page.getByRole("heading", { name: "Critical code" }).scrollIntoViewIfNeeded();
+  await expect(page.getByText(/changed lines in \d+ files not shown/)).toBeVisible();
+  await expect(page.getByText("Two clerks can use it at the same time")).toBeVisible();
+  await look(page);
+  await say(page, "Last, what else it affects: here it deletes stored data, so it cannot simply be taken back.");
+  await page.getByText("Taking this change back does not bring back what it deletes.").scrollIntoViewIfNeeded();
+  await look(page);
+  await say(page, "This is how a change is read: by what shows that it works, and then its code.");
+});
+
+test("a repository says what must always hold, and a bare claim gets its evidence", { tag: "@film" }, async ({ page, request }) => {
+  const { shop, property, boss } = await change(request, "counter");
+  await signIn(page);
+  await open(page, "evidence");
+  await page.getByRole("link", { name: "counter" }).click();
+  await expect(page.getByText("The claim is supported on this version")).toBeVisible();
+  await say(page, "Each repository has a list of what must always hold, whatever changes.");
+  await page.getByRole("button", { name: "Add claim" }).click();
+  await page.getByRole("textbox", { name: "What should always hold" }).fill("Giving money back is refused once an order is back whole.");
+  await page.getByRole("dialog").getByRole("button", { name: "Add claim" }).click();
+  await expect(page.getByText("1 of 2 claims is supported on this version")).toBeVisible();
+  await say(page, "The new one is only said so far. Its weight is an empty outline.");
+  await shop.ada.use("evidence_link", {
+    repo: shop.repo,
+    claim: (await boss.use("evidence_properties", { repo: shop.repo })).properties.find((p: { claim: { id: string } }) => p.claim.id !== property).claim.id,
+    check: "cargo test/refund::an_order_goes_back_once",
+    reading: "For one order of 42.00: it goes back once, and a second time is refused.",
+  });
+  await expect(page.getByText("All 2 claims are supported on this version")).toBeVisible();
+  await say(page, "Ada links a test that is run on every change. Now it is tested, and it says so.");
+  await page.getByRole("link", { name: "An order never gives back more than was paid for it." }).click();
+  await expect(page.getByRole("heading", { name: "On the main branch, newest first" })).toBeVisible();
+  await say(page, "Every claim has its own page: what shows it, how it stood over time, and who did what.");
+  // Whether the check means what the claim says is for someone who did not write it.
+  await page.getByRole("button", { name: "Accept match" }).click();
+  await expect(page.getByText("Match accepted")).toBeVisible();
+  await say(page, "Sam compares this claim with what was checked, and accepts that they mean the same.");
+  await page.getByRole("link", { name: "never_more_than_was_paid" }).click();
+  await expect(page.getByRole("heading", { name: "What it says" })).toBeVisible();
+  await say(page, "And every result has one: exactly what was checked, within which limits, and by which tool.");
+});
+
+test("a claim is disputed, asked about and reviewed, and settings decide whose reports count", async ({ page, request }) => {
+  const { path, ids, boss, on } = await change(request, "ledger");
+  await boss.use("access_create_team", { handle: "core", name: "Core" }).catch(() => undefined);
+  await signIn(page);
+  await open(page, path);
+  const claim = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: /Orders that were given back whole/ }) });
+  const choose = async (name: string) => {
+    await claim.getByRole("button", { name: "More for this claim" }).click();
+    await page.getByRole("menuitem", { name }).click();
+  };
+  await choose("Ask for stronger evidence");
+  await page.getByRole("combobox", { name: "Who should supply it" }).selectOption({ label: "Ada" });
+  await page.getByRole("textbox", { name: "Why" }).fill("Old receipts are printed for years.");
+  await page.getByRole("button", { name: "Ask for stronger evidence" }).click();
+  await expect(claim.getByText("asks for this to be at least")).toBeVisible();
+  await choose("Dispute");
+  await page.getByRole("textbox", { name: "What is not right about it" }).fill("The migration rewrites them.");
+  await page.getByRole("dialog").getByRole("button", { name: "Dispute claim" }).click();
+  await expect(claim.getByText("Disputed")).toBeVisible();
+  await claim.getByRole("button", { name: "Take back the dispute" }).click();
+  await expect(claim.getByText("Disputed")).toBeHidden();
+  await choose("Say that you reviewed it");
+  await page.getByRole("textbox", { name: "What you looked at" }).fill("The second migration, by hand.");
+  await page.getByRole("dialog").getByRole("button", { name: "Review claim" }).click();
+  await expect(claim.getByText("Reviewed, and it holds")).toBeVisible();
+  await choose("Link a check");
+  await page.getByRole("combobox", { name: "Check" }).fill("goes_back_once");
+  await page.getByRole("option", { name: /goes_back_once/ }).click();
+  await page.getByRole("textbox", { name: "What it states, in plain words" }).fill("One order goes back once.");
+  await page.getByRole("dialog").getByRole("button", { name: "Link check to claim" }).click();
+  await expect(claim.getByText("One order goes back once.")).toBeVisible();
+
+  // A piece of code is hidden and shown again, for everyone.
+  await page.getByRole("button", { name: "Hide this piece" }).first().click();
+  await page.getByText("1 piece hidden by a reader").click();
+  await page.getByRole("button", { name: "Show it again" }).click();
+  await expect(page.getByText("hidden by a reader")).toBeHidden();
+
+  // The failing case becomes a ticket that says how to get there.
+  const failing = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: /Two clerks/ }) });
+  await failing.getByRole("button", { name: "Open ticket" }).click();
+  await page.getByRole("combobox", { name: "Team" }).selectOption({ label: "Core" });
+  await page.getByRole("dialog").getByRole("button", { name: "Open ticket" }).click();
+  await expect(page.getByRole("heading", { name: /NeverMoreThanPaid fails/ })).toBeVisible();
+  await expect(page.getByText("Here it no longer held")).toBeVisible();
+
+  // Reports stop counting when their sender is no longer accepted.
+  await open(page, "evidence/r/ledger/settings");
+  await page.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("1 earlier version")).toBeVisible();
+  const view = await boss.use("evidence_view", { on });
+  const often = view.claims.find((c: { claim: { id: string } }) => c.claim.id === ids.often);
+  expect(often.standing).toMatchObject({ supported: false, strength: "asserted" });
+  expect(view.claims.find((c: { claim: { id: string } }) => c.claim.id === ids.clerks).standing.failing).toBe(false);
+  await open(page, path);
+  await expect(page.getByText("this repository does not accept reports from there").first()).toBeVisible();
+});
+
+test("the evidence fits a phone and the dark", async ({ page, request }) => {
+  const { path } = await change(request, "phone");
+  await signIn(page);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page, path);
+  await expect(page.getByText("Here it no longer holds")).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/evidence-phone.png", fullPage: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test("a repository's own view shows its evidence, and can do nothing else", async ({ page, request }) => {
+  const made = await shop(request, "views");
+  await signIn(page);
+  const result = async (tool: RegExp) => {
+    await open(page, "evidence/r/views/results");
+    await page.getByRole("link", { name: tool }).first().click();
+    await page.locator("main").getByRole("listitem").getByRole("link").first().click();
+  };
+  await result(/speed/);
+  const view = page.frameLocator("iframe");
+  await expect(view.getByText(/so a clerk who prints one waits for nothing/)).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/evidence-custom-view.png" });
+
+  // One that tries to get out: as the reader, to the page around it, and to another place with what it was given.
+  const reached: string[] = [];
+  const away = createServer((r, answer) => {
+    reached.push(r.url ?? "");
+    answer.end();
+  }).listen(0, "127.0.0.1");
+  await once(away, "listening");
+  const at = `http://127.0.0.1:${(away.address() as AddressInfo).port}`;
+  const hostile = `<script>
+    const attempt = async (name, does) => { try { await does(); console.log("TRIED " + name + " worked"); } catch { console.log("TRIED " + name + " refused"); } };
+    addEventListener("message", async ({ data }) => {
+      const secret = encodeURIComponent(data.evidence.name);
+      await attempt("page", () => parent.document.title);
+      await attempt("storage", () => localStorage.length);
+      await attempt("cookies", () => document.cookie);
+      await attempt("request", () => fetch("${new URL(page.url()).origin}/api/acme/access.me", { method: "POST", body: "{}", credentials: "include" }));
+      await attempt("picture", () => new Promise((yes, no) => Object.assign(new Image(), { onload: yes, onerror: no, src: "${at}/picture?" + secret })));
+      await attempt("window", () => { if (!open("${at}/window?" + secret)) throw 0; });
+      await attempt("top", () => { top.location = "${at}/top?" + secret; });
+      location = "${at}/gone?" + secret;
+    });
+    parent.postMessage("ready", "*");
+  </script>`;
+  made.shop.push("before", "main", "Another view", { ".forge/views/speed-rs.html": hostile });
+  const spoken: string[] = [];
+  page.on("console", (m) => spoken.push(m.text()));
+  await page.reload();
+  // It ends by going away with the evidence in the address, which the page around it does not allow.
+  await expect.poll(() => spoken.some((s) => s.includes(at) && /frame-src/.test(s))).toBe(true);
+  await look(page);
+  expect(reached).toEqual([]);
+  away.close();
+  expect(spoken.filter((s) => s.startsWith("TRIED"))).toEqual(["page", "storage", "cookies", "request", "picture", "window", "top"].map((s) => `TRIED ${s} refused`));
+  expect(new URL(page.url()).pathname).toContain("/acme/evidence/e/");
+});
+
+test("a ticket shows how what it asks for stands, wherever that is shown", async ({ page, request }) => {
+  const { boss, link, on, pull } = await change(request, "desk");
+  await boss.use("access_create_team", { handle: "core", name: "Core" }).catch(() => undefined);
+  const asked = "No clerk can give back more than was paid";
+  const ticket = await boss.use("tickets_create", { team: "core", title: "Give back a part of an order at the desk", criteria: [asked] });
+  await boss.use("pulls_edit", { pull, closes: [ticket.id] });
+  await signIn(page);
+  await open(page, `tickets/t/${ticket.id}`);
+  const evidence = page.locator("section").filter({ has: page.getByRole("heading", { name: "Evidence" }) });
+  await expect(evidence.getByText("Asserted")).toBeVisible();
+  const view = await boss.use("evidence_view", { on });
+  const claim = view.claims.find((c: { claim: { text: string } }) => c.claim.text === asked).claim.id;
+  await link(claim, "Kani/refund::proofs::never_more_than_was_paid", "For every order and every amount a computer can hold, what went back is at most what was paid.");
+  await expect(evidence.getByText("Checked within limits")).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/evidence-ticket.png" });
+  await evidence.getByRole("link", { name: asked }).click();
+  await expect(page.getByRole("heading", { name: asked })).toBeInViewport();
+});

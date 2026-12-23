@@ -42,7 +42,8 @@ An area describes itself in `area.tsx` and is one line in `web/src/areas.ts`. Th
 
 ```tsx
 export const tickets: Area = {
-  path: "tickets", name: t("Tickets"), icon: CircleDot, key: "t", page: Tickets,
+  path: "tickets", name: t("Tickets"), icon: CircleDot, key: "t",
+  page: lazy(() => import("./Tickets").then((m) => ({ default: m.Tickets }))),
   kinds: [{
     kind: "ticket",                       // as in events: ticket:k3f9
     name: t("Ticket"), icon: CircleDot,
@@ -54,6 +55,8 @@ export const tickets: Area = {
   connected: async (subject) => …,        // what you know about anyone's object
 };
 ```
+
+`area.tsx` is loaded with the first page, so keep it small. `page` is loaded when someone goes there, so large libraries belong behind it.
 
 - **`kinds`** makes your objects known everywhere. `ticket:k3f9` in any text becomes a link with its title and state, and `/acme/at/ticket:k3f9` is its permanent address.
 - **`connected`** is how a ticket shows its pull request although neither area knows the other. You are asked about any object, and answer with what you link to it: `[{ how: t("Fixed by"), subject: "pull:12" }]`. It appears at the side of that object's page.
@@ -71,7 +74,9 @@ The first four areas are on the phone's bar. The others are under More.
 | One action | `Act`. It has the operation's name and key, is in the command menu, shows refusals, and can be copied as an MCP request. |
 | An action that needs input | `FormButton`, or `Form` on a page, with `TextField`, `SelectField`, `CheckField`, `Picker` |
 | Text people wrote | `Said`. Markdown, references, any script. Never put it on the page raw. |
-| A name, a time, a link to an object | `Who`, `Time`, `Reference` |
+| A name, a time, a link to an object | `Who`, `Time`, `Reference`. For who did something, give `Who` the `client` of the actor, so that a program never passes for the person (ACC-11). |
+| Who can reach a place: a repository, team, project, channel | `PlaceAccess`, with `LevelSelect` where only a level is chosen |
+| Something to copy: a command, an address, a secret shown once | `Copyable`. Make the secret with `useSecret`, and send only its hash. |
 | A part of an object: comment, evidence item, log line | `Anchored`, which gives it an address |
 | Lists | `Rows` and `Row`. J, K, arrows and Enter work. `More` for the next page. |
 
@@ -79,15 +84,15 @@ If you need a part that is not here and another area could need it too, add it t
 
 ### Taking things back
 
-An operation marked `DESTRUCTIVE` asks first: it shows what the server says would happen and that it cannot be undone. If it can be, give `undo`, and it happens at once with 30 seconds to take it back (QUAL-11).
+An operation marked `DESTRUCTIVE` asks first: it shows what the server says would happen and that it cannot be undone. If it can be, give `undo`, and it happens at once with 30 seconds to take it back (QUAL-11). A `Form` for one says so above its button.
 
 ### Two people, one object
 
-Give `Form` the version you are showing: `editing={{ subject: "ticket:k3f9", version }}`. If someone else changes the object meanwhile, the person is told, keeps what they typed, and decides. Without `editing`, the last to save wins silently, which QUAL-10 does not allow for editing text.
+Give `Form` the version you are showing: `editing={{ subject: "ticket:k3f9", version }}`, and give each field its saved value as `defaultValue`. If someone else changes the object meanwhile, their changes to other fields appear in the open form by themselves. Where both changed the same field, the person sees the other text and chooses. Without `editing`, the last to save wins silently, which QUAL-10 does not allow.
 
 ### Keys
 
-The verb in an operation's name gives its key and the first word of its title: `create` is C and "New", `edit` is E, `comment` and `reply` are R, `claim` is I, `approve` is P. The list is `web/src/ui/verbs.ts`, and the check holds operation titles to it. Your own keys: `useCommand`.
+The verb in an operation's name gives its key and the first word of its title: `create` is C and "New", `edit` and `update` are E and "Edit", `comment` and `reply` are R, `claim` is I, `approve` is P. The list is `web/src/ui/verbs.ts`, and the check holds operation titles to it. Your own keys: `useCommand`.
 
 ## Words
 

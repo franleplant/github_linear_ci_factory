@@ -6,6 +6,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./film";
 import { open, org, signIn, signInToEmpty } from "./product";
+import { Keys, signUp } from "./person";
 import { fits, settle, views } from "./views";
 
 async function accessible(page: Page, where: string): Promise<void> {
@@ -53,12 +54,13 @@ test("every view can be used with the keyboard alone, and shows where it is", as
     await open(page, path);
     await settle(page);
     const wanted = await page.evaluate(() => {
-      const all = [...document.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, [tabindex='0']")];
+      const all = [...document.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, summary, [tabindex='0']")];
       const seen = all.filter((e) => e.checkVisibility() && !e.matches(":disabled, [tabindex='-1']") && !e.closest("[inert], [aria-hidden=true]"));
       seen.forEach((e, i) => {
         e.dataset.stop = String(i);
       });
-      return seen.length;
+      // A date has a stop for its day, month, year and calendar.
+      return seen.length + 3 * seen.filter((e) => e.matches("[type=date]")).length;
     });
     const reached = new Set<string>();
     for (let i = 0; i < wanted + 3; i++) {
@@ -88,36 +90,46 @@ const failures = [
   { name: "a defect", state: "error", answer: refusal("broken", 500) },
   { name: "offline", state: "offline", answer: null },
 ];
-test("every view says so when it is loading, offline, broken or closed to the reader", async ({ page }) => {
-  const defects: string[] = [];
-  page.on("pageerror", (e) => defects.push(`${page.url()}: ${e.message}`));
-  for (const { path, reads } of await views(page)) {
-    const failing = async (ops: string[], answer: (typeof failures)[number]["answer"] | "never") => {
-      await page.unrouteAll({ behavior: "ignoreErrors" });
-      await page.route(new RegExp(`/api/${org}/(${ops.join("|").replaceAll(".", "\\.")})$`), async (route) => {
-        if (answer === "never") return;
-        await (answer ? route.fulfill(answer) : route.abort());
-      });
-      await open(page, path);
-    };
-    if (reads.length === 0) continue;
-    await failing(reads, "never");
-    await expect.soft(page.locator('#main [data-state="loading"]').first(), `${path} loading`).toBeVisible();
-    for (const f of failures) {
-      await failing(reads, f.answer);
-      await expect.soft(page.locator(`#main [data-state="${f.state}"]`).first(), `${path}, ${f.name}`).toBeVisible();
-      await expect.soft(page.getByRole("button", { name: "Try again" }).first(), `${path}, ${f.name}`).toBeVisible();
+// It opens each view many times, so the views are shared out.
+const parts = 3;
+for (let part = 0; part < parts; part++) {
+  test(`every view says so when it is loading, offline, broken or closed to the reader, part ${part + 1}`, async ({ page }) => {
+    const defects: string[] = [];
+    page.on("pageerror", (e) => defects.push(`${page.url()}: ${e.message}`));
+    const seen = new Set<string>();
+    for (const { path, reads } of await views(page)) {
+      // Pages of one shape that read the same differ only in what they show when nothing fails.
+      const shape = `${path.slice(0, path.lastIndexOf("/") + 1)} ${[...reads].sort().join(" ")}`;
+      if (seen.has(path.includes("/") ? shape : path)) continue;
+      seen.add(path.includes("/") ? shape : path);
+      if (seen.size % parts !== part) continue;
+      const failing = async (ops: string[], answer: (typeof failures)[number]["answer"] | "never") => {
+        await page.unrouteAll({ behavior: "ignoreErrors" });
+        await page.route(new RegExp(`/api/${org}/(${ops.join("|").replaceAll(".", "\\.")})$`), async (route) => {
+          if (answer === "never") return;
+          await (answer ? route.fulfill(answer) : route.abort());
+        });
+        await open(page, path);
+      };
+      if (reads.length === 0) continue;
+      await failing(reads, "never");
+      await expect.soft(page.locator('#main [data-state="loading"]').first(), `${path} loading`).toBeVisible();
+      for (const f of failures) {
+        await failing(reads, f.answer);
+        await expect.soft(page.locator(`#main [data-state="${f.state}"]`).first(), `${path}, ${f.name}`).toBeVisible();
+        await expect.soft(page.getByRole("button", { name: "Try again" }).first(), `${path}, ${f.name}`).toBeVisible();
+      }
+      // One part failing alone leaves the rest standing.
+      for (const op of reads) {
+        await failing([op], failures[2]?.answer ?? null);
+        await expect(page.locator("#main")).not.toBeEmpty();
+        await page.waitForTimeout(100);
+      }
+      expect.soft(defects, path).toEqual([]);
     }
-    // One part failing alone leaves the rest standing.
-    for (const op of reads) {
-      await failing([op], failures[2]?.answer ?? null);
-      await expect(page.locator("#main")).not.toBeEmpty();
-      await page.waitForTimeout(100);
-    }
-    expect.soft(defects, path).toEqual([]);
-  }
-  await page.unrouteAll({ behavior: "ignoreErrors" });
-});
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+}
 
 test("a new organization is told what to do on every view", async ({ page }) => {
   await signInToEmpty(page);
@@ -127,7 +139,7 @@ test("a new organization is told what to do on every view", async ({ page }) => 
     await settle(page);
     await accessible(page, `${path}, empty`);
     const notice = page.locator('#main [data-state="empty"]').first();
-    const something = page.locator("#main .row").first();
+    const something = page.locator("#main .row, #main dl").first();
     await expect(notice.or(something).first(), `${path} shows something`).toBeVisible();
     if (await notice.isVisible()) await expect.soft(notice.locator("p"), `${path} says what to do`).not.toHaveCount(0);
   }
@@ -179,4 +191,37 @@ test("every view works from right to left", async ({ page }) => {
     expect.soft(side?.x, path).toBeGreaterThan(main?.x ?? 0);
   }
   await page.screenshot({ path: "../evidence-out/right-to-left.png" });
+});
+
+test("the way in, and a person's own pages, are held to the same", async ({ page }) => {
+  await Keys.on(page);
+  const check = async (where: string) => {
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme });
+      await accessible(page, `${where}, ${colorScheme}`);
+    }
+    await page.setViewportSize({ width: 320, height: 640 });
+    await accessible(page, `${where}, narrow`);
+    await fits(page, `${where} at 320`);
+    await page.setViewportSize({ width: 1280, height: 800 });
+  };
+  await page.goto("/account");
+  await expect(page.getByRole("heading", { name: "Sign in to Plumbline" })).toBeVisible();
+  await check("signing in");
+  for (const other of ["Use a password", "Use single sign-on", "Create an account", "I cannot sign in", "Use an access token"]) {
+    await page.getByRole("button", { name: other }).click();
+    await check(other);
+    await page.getByRole("button", { name: "Back" }).click();
+  }
+  await signUp(page, "Vera Lind", `vera.${Date.now()}@example.com`);
+  for (const path of ["/account", "/account/you", "/account/signing-in", "/account/devices", "/join/acme/nothing"]) {
+    await page.goto(path);
+    await settle(page);
+    await expect(page.locator("#main strong, #main h1").first(), path).toBeVisible();
+    await check(path);
+  }
+  // Of an organization they are not in, they learn nothing but that.
+  await open(page, "tickets");
+  await expect(page.getByText("You are not in this organization")).toBeVisible();
+  await check("not in the organization");
 });

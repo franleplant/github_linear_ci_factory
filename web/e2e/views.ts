@@ -1,25 +1,39 @@
 // Finding every view there is, by following links as a person would.
+import { readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Page, Request } from "@playwright/test";
 import { expect } from "./film";
 import { open, org, signIn } from "./product";
 
 /** At most this many pages of one shape, such as `tickets/t/…`, because the rest are alike. */
 const ALIKE = 4;
-let found: { path: string; reads: string[] }[] | undefined;
+type View = { path: string; reads: string[] };
+/** Each run has an address of its own, so this never holds what another run found. */
+const kept = join(tmpdir(), `plumbline-views-${new URL(process.env.E2E_URL ?? "http://none:0").port}.json`);
 
 export async function settle(page: Page): Promise<void> {
-  await expect(page.locator("#main")).toBeVisible();
+  // Every view has one, and an address that leads on to another shows nothing for a moment.
+  await expect(page.locator("#main h1").first()).toBeVisible();
   await expect(page.locator('#main [data-state="loading"]')).toHaveCount(0);
+  // A page whose code is still on its way shows nothing yet, not even that it is loading.
+  await expect(page.locator("#main").locator("h1, strong, [data-state]").first()).toBeAttached();
   await page.waitForLoadState("domcontentloaded");
 }
 
-export async function views(page: Page): Promise<{ path: string; reads: string[] }[]> {
+/** Every view, as found once for all checks of them. Leaves the page signed in. */
+export async function views(page: Page): Promise<View[]> {
   await signIn(page);
-  if (found) return found;
+  return JSON.parse(readFileSync(kept, "utf8")) as View[];
+}
+
+/** Follows every link there is. The first check does this, and the others wait for it. */
+export async function crawl(page: Page): Promise<void> {
+  await signIn(page);
   const waiting = [""];
   const known = new Set(waiting);
   const alike = new Map<string, number>();
-  const out: { path: string; reads: string[] }[] = [];
+  const out: View[] = [];
   for (let path = waiting.shift(); path !== undefined; path = waiting.shift()) {
     const reads = new Set<string>();
     const listen = (r: Request) => {
@@ -43,8 +57,7 @@ export async function views(page: Page): Promise<{ path: string; reads: string[]
     }
   }
   expect(out.length, "the crawl found the areas").toBeGreaterThan(3);
-  found = out;
-  return out;
+  writeFileSync(kept, JSON.stringify(out));
 }
 
 export async function fits(page: Page, where: string): Promise<void> {

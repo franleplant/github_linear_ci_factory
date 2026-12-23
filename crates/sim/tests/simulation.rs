@@ -8,7 +8,7 @@ use kernel::store::MemStore;
 use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
-use sim::{access, code, runs, tickets, trust, world};
+use sim::{access, code, evidence, pulls, runs, tickets, trust, world};
 use std::sync::Arc;
 
 /// Runs one history for each seed. Set SIM_SEED to replay one, or SIM_SEEDS to try more. Says
@@ -90,6 +90,39 @@ fn access_agrees_with_the_model_through_failures() {
     }
 }
 
+/// ACC-1, ACC-2, ACC-9, ACC-10: who is signed in as whom, and where they belong.
+#[test]
+fn accounts_agree_with_the_model_through_failures() {
+    let mut total = sim::accounts::Tally::default();
+    let (done, enough) = histories(300, |seed| sim::accounts::run(seed, 120));
+    for t in done {
+        total.signed_up += t.signed_up;
+        total.signed_in += t.signed_in;
+        total.kept_out += t.kept_out;
+        total.needs_person += t.needs_person;
+        total.joined += t.joined;
+        total.recovered += t.recovered;
+        total.recovery_stopped += t.recovery_stopped;
+        total.deleted += t.deleted;
+        total.needs_owner += t.needs_owner;
+    }
+    println!("{total:?}");
+    if enough {
+        let least = [
+            total.signed_up,
+            total.signed_in,
+            total.kept_out,
+            total.needs_person,
+            total.joined,
+            total.recovered,
+            total.recovery_stopped,
+            total.deleted,
+            total.needs_owner * 5,
+        ];
+        assert!(least.iter().all(|n| *n > 50), "{total:?}");
+    }
+}
+
 /// ACC-14: content is untrusted, and stays so, exactly when a separately written model says.
 #[test]
 fn trust_agrees_with_the_model_through_failures() {
@@ -155,6 +188,21 @@ fn branches_move_only_as_their_rules_allow_through_failures() {
     }
 }
 
+/// G6, G7, EV-4 to EV-9, EV-11, EV-26: what the page says about a claim is what follows from what
+/// happened, and from nothing else.
+#[test]
+fn claims_stand_as_the_model_says_through_failures() {
+    let mut total = evidence::Tally::default();
+    let (done, enough) = histories(300, |seed| evidence::run(seed, 40, &mut evidence::judge));
+    for t in done {
+        total.add(t);
+    }
+    println!("{total:?}");
+    if enough {
+        assert!(total.least() > 100, "{total:?}");
+    }
+}
+
 #[test]
 fn the_reference_store_keeps_its_own_contract() {
     sim::contract::check(&MemStore::default(), "r");
@@ -187,7 +235,8 @@ fn any_change_to_history_shows() {
 #[test]
 fn an_outsider_cannot_tell_what_is_there() {
     let build = |secret: bool| {
-        let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
+        let files = Files::memory();
+        let engine = app::engine(Arc::new(MemStore::default()), files.clone());
         let w = world::found(&engine, "r");
         let boss = Actor::member(&w.owner, "api");
         let ask = |op: &str, input, now| world::ask(&engine, "r", &boss, op, input, None, now).unwrap().output;
@@ -198,7 +247,17 @@ fn an_outsider_cannot_tell_what_is_there() {
         let team = if secret { "hidden" } else { "elsewhere" };
         ask("access.create_team", json!({ "name": "H", "handle": team, "visibility": "private" }), 1);
         let repo = if secret { "secret-code" } else { "other-code" };
-        ask("code.create", json!({ "name": repo, "visibility": "private" }), 1);
+        let repo = ask("code.create", json!({ "name": repo, "visibility": "private" }), 1)["id"].clone();
+        if secret {
+            let push = |branch, parents: &[objects::Oid], text| {
+                let p =
+                    world::Pushing { repo: repo.as_str().unwrap(), branch, from: None, parents, files: &[("a", text)] };
+                world::push(&engine, &files, "r", &boss, &p, 1).unwrap()
+            };
+            let first = push("main", &[], "1");
+            push("topic", &[first], "2");
+            ask("pulls.create", json!({ "repo": repo, "branch": "topic", "title": "P", "description": "D" }), 1);
+        }
         let t = ask("tickets.create", json!({ "team": team, "title": "Secret" }), 1)["id"].as_str().unwrap().to_owned();
         let text = "name = 'Secret'\n[[on]]\nby_hand = true\n[[steps]]\nid = 'a'\nrun = 'true'\n";
         let saved = ask("workflows.save", json!({ "place": format!("team:{team}"), "text": text }), 1);
@@ -219,6 +278,7 @@ fn an_outsider_cannot_tell_what_is_there() {
                     "workflow": w, "run": r, "at": 0, "ok": true, "text": "name = 'N'",
                     "title": "T", "name": "N", "handle": "new", "hash": "a".repeat(64), "to": { "member": guest }, "level": "read",
                     "repo": "secret-code", "rule": { "pattern": "main" }, "id": "none", "moves": [{ "name": "refs/heads/x" }],
+                    "pull": 1, "branch": "topic", "review": 1, "reason": "R", "head": "0".repeat(40), "who": [], "on": true, "closes": [t],
                 })
             };
             let a = world::ask(&with, "r", &actor, op.name, input(hidden.each_ref().map(String::as_str)), None, 5);
@@ -257,5 +317,18 @@ proptest! {
         actor.caps.push(kernel::Caps::only(cap.0));
         let (got, _) = engine.look("r", actor, 1, |v| v.level(&Scope::team("h"))).unwrap();
         prop_assert_eq!(got, own.0.min(sponsor.0).min(cap.0));
+    }
+}
+
+#[test]
+fn pull_requests_merge_exactly_when_nothing_is_missing_through_failures() {
+    let (done, many) = histories(300, |seed| pulls::run(seed, 150));
+    let mut t = pulls::Tally::default();
+    done.into_iter().for_each(|d| t.add(d));
+    println!("{t:?}");
+    if many {
+        let merged = t.opened > 700 && t.merged > 100 && t.by_itself > 80 && t.waived > 8;
+        let ruled = t.held > 300 && t.discounted > 1000 && t.approved > 60 && t.checked > 50 && t.conflicts > 500;
+        assert!(merged && ruled, "{t:?}");
     }
 }

@@ -10,6 +10,7 @@ use kernel::log::sha256_hex;
 use kernel::store::MemStore;
 use kernel::{Actor, Engine, Fault};
 use serde_json::{Value, json};
+use server::mail::Post;
 use sim::world;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -56,7 +57,7 @@ impl Site {
         let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
         let at = listener.local_addr().unwrap().to_string();
         runtime.spawn(async { axum::serve(listener, app).await.unwrap() });
-        server::upkeep::start(&engine);
+        server::upkeep::start(&engine, Post::new(None, None, None).unwrap());
         let machine = json!({ "place": "org", "name": "M", "hash": sha256_hex(KEY.as_bytes()) });
         let machine = world::ask(&engine, "acme", &boss, "machines.add", machine, None, server::now()).unwrap();
         let machine = machine.output["id"].as_str().unwrap().to_owned();
@@ -146,6 +147,71 @@ fn start(at: &str, machine: &str, kept: &Path) -> Child {
 }
 fn step(r: &Value, n: usize) -> &Value {
     &r["steps"][n]
+}
+
+/// EV-6, EV-8, EV-11: what tools write in a step becomes evidence about the version it ran on.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn what_a_step_keeps_becomes_evidence() {
+    let s = Site::new("evidence");
+    const TLC: &str = include_str!("../../../web/e2e/shop/evidence/second/tlc.txt");
+    const CFG: &str = include_str!("../../../web/e2e/shop/evidence/second/Till.cfg");
+    let code = s.push("shop", &[("tlc.txt", TLC), ("Till.cfg", CFG)]);
+    let repo = code["repo"].as_str().unwrap();
+    let claim = |text: &str, check: &str| {
+        let c = s.must("evidence.add_claim", json!({ "repo": repo, "text": text }))["id"].clone();
+        s.must("evidence.link", json!({ "repo": repo, "claim": c, "check": check, "reading": "What it says." }));
+    };
+    claim("A till adds up", "JUnit/s::adds_up");
+    claim("Never more than was paid", "TLC/Till.NeverMoreThanPaid");
+    let w = s.workflow(&format!(
+        r#"
+name = "Check"
+on = [{{ by_hand = true }}]
+[[steps]]
+id = "test"
+image = "{ALPINE}"
+retries = 1
+env = {{ ATTEMPT = "{{{{ run.attempt }}}}" }}
+keep = [{{ path = "junit.xml", format = "junit" }}, {{ path = "out/*", format = "tlc", about = "model" }}]
+run = '''
+mkdir -p out && cp tlc.txt Till.cfg out/
+result=""
+test "$ATTEMPT" != 1 || result="<failure message='not yet'/>"
+echo "<testsuite name='s' tests='1'><testcase classname='s' name='adds_up'>$result</testcase></testsuite>" > junit.xml
+test "$ATTEMPT" != 1
+'''
+"#
+    ));
+    let run = s.start(&w, &code);
+    let r = s.ended(&run);
+    assert_eq!(r["run"]["state"], "succeeded", "{r}\n{}", s.log(&run, 0));
+    let batches = s.must("evidence.list", json!({ "repo": repo }))["batches"].clone();
+    let batches = batches.as_array().unwrap();
+    assert_eq!(batches.len(), 4, "two of each attempt: {batches:?}");
+    for b in batches {
+        assert_eq!((&b["source"]["run"]["run"], &b["commit"]), (&run, &code["commit"]), "{b}");
+        assert_eq!(b["source"]["run"]["environment"], ALPINE);
+    }
+    let on = json!({ "repo": repo });
+    let all = s.must("evidence.properties", on)["properties"].clone();
+    let of = |text: &str| all.as_array().unwrap().iter().find(|p| p["claim"]["text"] == text).unwrap().clone();
+    let tested = of("A till adds up");
+    assert_eq!((&tested["standing"]["supported"], &tested["standing"]["strength"]), (&json!(true), &json!("tested")));
+    // Checked, and still only asserted: it is about a model, and nothing ties that to the code.
+    let model = of("Never more than was paid");
+    assert_eq!(model["support"][0]["result"]["ended"], "passed", "{model}");
+    assert_eq!(
+        (&model["standing"]["supported"], &model["support"][0]["why_not"]),
+        (&json!(false), &json!("model_only"))
+    );
+
+    // One action makes it again.
+    let id = tested["support"][0]["result"]["id"].clone();
+    let again = s.must("evidence.repeat", json!({ "evidence": id }))["run"].clone();
+    assert_ne!(again, run);
+    s.ended(&again);
+    assert_eq!(s.must("evidence.list", json!({ "repo": repo }))["batches"].as_array().unwrap().len(), 8);
 }
 
 /// CI-1, CI-6, CI-10, WF-11: code in, output and files out, and a secret that is never shown.
@@ -408,4 +474,83 @@ fn a_stopped_step_ends_and_a_lost_one_is_taken_again() {
     let r = s.until(&run, |r| step(r, 0)["attempt"] == 2);
     assert_eq!(r["run"]["state"], "running", "{r}");
     until(&run, true);
+}
+
+/// CI-3, CI-7, CI-8: one step on several images, test files divided over machines, and results that
+/// show which test cannot be relied on.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn tests_run_in_parts_and_an_unreliable_one_is_found() {
+    let s = Site::new("tests");
+    let files: Vec<_> = (0..7).map(|n| (format!("tests/{n}.sh"), "true\n")).collect();
+    let files: Vec<_> = files.iter().map(|(p, t)| (p.as_str(), *t)).collect();
+    let code = s.push("shop", &files);
+    let w = s.workflow(&format!(
+        r#"
+name = "Test"
+on = [{{ by_hand = true }}]
+[[steps]]
+id = "images"
+matrix = {{ alpine = ["3.19", "3.20"], size = ["small", "large"] }}
+without = [{{ alpine = "3.19", size = "large" }}]
+image = "mirror.gcr.io/library/alpine:{{{{ each.alpine }}}}"
+env = {{ SIZE = "{{{{ each.size }}}}" }}
+run = 'echo "version $(cut -d. -f1,2 /etc/alpine-release) $SIZE"'
+[[steps]]
+id = "test"
+image = "{ALPINE}"
+split = {{ into = 2, files = "tests/*.sh" }}
+retries = 1
+env = {{ ATTEMPT = "{{{{ run.attempt }}}}" }}
+keep = [{{ path = "results.xml", format = "junit" }}]
+run = '''
+{{ echo "<testsuite name='shop'>"
+  while read -r f; do
+    echo "ran $f" >&2
+    test "$f" = tests/3.sh && test "$ATTEMPT" = 1 && bad="<failure message='too late'/>" || bad=
+    echo "<testcase name='$f' file='$f' time='1'>$bad</testcase>"
+  done < "$TESTS"; echo "</testsuite>"; }} > results.xml
+! grep -q failure results.xml
+'''
+"#
+    ));
+    let run = s.start(&w, &code);
+    let r = s.ended(&run);
+    assert_eq!(r["run"]["state"], "succeeded", "{r}");
+    let log = |step: &str, item: u64| {
+        let all = r["steps"].as_array().unwrap();
+        let at = all.iter().find(|s| s["id"] == step).unwrap()["at"].clone();
+        let log = s.must("runs.log", json!({ "run": run, "at": at, "item": item, "limit": 1000 }));
+        log["lines"].as_array().unwrap().iter().map(|l| l["text"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    for (n, said) in ["version 3.19 small", "version 3.20 small", "version 3.20 large"].iter().enumerate() {
+        assert!(log("images", n as u64 + 1).iter().any(|l| l == said), "{:?}", log("images", n as u64 + 1));
+    }
+    let results = s.must("tests.results", json!({ "run": run }));
+    assert_eq!((&results["passed"], &results["failed"]), (&json!(7), &json!(0)), "{results}");
+
+    let known = s.must("tests.unreliable", json!({ "place": "team:core" }));
+    let known = known["items"].as_array().unwrap();
+    assert_eq!(known.len(), 1, "{known:?}");
+    assert_eq!((&known[0]["test"], &known[0]["times"]), (&json!("shop > tests/3.sh"), &json!(1)));
+
+    // Set aside, its failure no longer fails the step, and the step says so.
+    let which = json!({ "workflow": w, "step": "test", "test": "shop > tests/3.sh" });
+    let mut aside = which.clone();
+    aside["reason"] = "It waits for a clock.".into();
+    aside["until"] = (server::now() + 60_000).into();
+    s.must("tests.set_aside", aside);
+    let run = s.start(&w, &code);
+    let r = s.ended(&run);
+    assert_eq!(r["run"]["state"], "succeeded", "{r}");
+    assert!(r.to_string().contains("without counting 1 failed tests"), "{r}");
+    let results = s.must("tests.results", json!({ "run": run }));
+    let first = &results["tests"][0];
+    assert_eq!(
+        (&first["outcome"], &first["change"], &first["unreliable"]),
+        (&json!("failed"), &json!("broken"), &json!(true))
+    );
+    assert_eq!(first["message"], "too late");
+    let history = s.must("tests.history", which);
+    assert_eq!(history["results"].as_array().unwrap().len(), 3, "{history}");
 }

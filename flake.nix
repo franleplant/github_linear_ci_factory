@@ -46,6 +46,8 @@
           __EGL_VENDOR_LIBRARY_DIRS = "${pkgs.mesa}/share/glvnd/egl_vendor.d";
           LIBGL_DRIVERS_PATH = "${pkgs.mesa}/lib/dri";
           LIBGL_ALWAYS_SOFTWARE = "1";
+          # Without these, the engine of Safari stops at any page with a video.
+          GST_PLUGIN_SYSTEM_PATH_1_0 = pkgs.lib.makeSearchPathOutput "lib" "lib/gstreamer-1.0" (with pkgs.gst_all_1; [ gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav ]);
         });
       });
     };

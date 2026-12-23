@@ -1,0 +1,9 @@
+[package]
+name = "shop"
+version = "1.4.0"
+edition = "2024"
+
+[workspace]
+
+[dev-dependencies]
+proptest = "1.12"

@@ -59,8 +59,9 @@ test("a permanent address leads to its object, also through signing in", async (
   const { boss } = await team(request);
   const ticket = await boss.use("tickets_create", { team: "core", title: "Has an address", description: "" });
   await open(page, `at/ticket:${ticket.id}`);
+  await page.getByRole("button", { name: "Use an access token" }).click();
   await page.getByLabel("Access token").fill(process.env.E2E_TOKEN ?? "");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Has an address" })).toBeVisible();
   // What the page copies is that same address.
   await page.keyboard.press("y");
@@ -148,4 +149,108 @@ test("the theme, and shortcuts of one letter, can be chosen", async ({ page, req
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.keyboard.press("Control+k");
   await expect(page.getByRole("dialog", { name: "Command menu" })).toBeVisible();
+});
+
+test("two edit one ticket at once, and nobody's change disappears", { tag: "@film" }, async ({ page, request }) => {
+  const { boss, ada } = await team(request);
+  const made = await boss.use("tickets_create", { team: "core", title: "Speed up the search", description: "It takes three seconds." });
+  const ticket = made.ticket?.id ?? made.id;
+  const now = async () => (await boss.use("tickets_get", { ticket })).ticket;
+  await signIn(page);
+  await open(page, `at/ticket:${ticket}`);
+  await say(page, "Sam starts to edit a ticket.");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const title = page.getByRole("textbox", { name: "Title" });
+  const description = page.getByRole("textbox", { name: "Description" });
+  await title.fill("Speed up the search page");
+
+  await say(page, "Meanwhile Ada, an agent, changes the description of the same ticket.");
+  await ada.use("tickets_update", { ticket, description: "It takes three seconds. The index is missing." });
+  await expect(description).toHaveValue("It takes three seconds. The index is missing.");
+  await look(page);
+  await say(page, "Ada's text appeared in Sam's form, and Sam's title is still there.");
+  await expect(title).toHaveValue("Speed up the search page");
+
+  await say(page, "Now both change the same text.");
+  await description.fill("It takes three seconds on a phone.");
+  await ada.use("tickets_update", { ticket, description: "The index is missing. I am adding it." });
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("Someone else changed this too");
+  await expect(alert).toContainText("I am adding it.");
+  await expect(alert.getByRole("button", { name: /Use theirs/ })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await page.screenshot({ path: "../evidence-out/two-edits.png" });
+  await say(page, "Sam sees both, and chooses. Nothing is overwritten in silence.");
+  await alert.getByRole("button", { name: /Use theirs/ }).click();
+  await expect(description).toHaveValue("The index is missing. I am adding it.");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Speed up the search page" })).toBeVisible();
+  expect(await now()).toMatchObject({ title: "Speed up the search page", description: "The index is missing. I am adding it." });
+
+  await say(page, "Sam's title and Ada's description are both saved.");
+});
+
+test("a change the page had not heard of is not overwritten by saving", async ({ page, request }) => {
+  const { boss, ada } = await team(request);
+  const made = await boss.use("tickets_create", { team: "core", title: "Speed up the search", description: "It takes three seconds." });
+  const ticket = made.ticket?.id ?? made.id;
+  const now = async () => (await boss.use("tickets_get", { ticket })).ticket;
+  await page.route("**/follow", (r) => r.abort());
+  await signIn(page);
+  await open(page, `at/ticket:${ticket}`);
+  const description = page.getByRole("textbox", { name: "Description" });
+  const alert = page.getByRole("alert");
+
+  // To another field: brought in, and saved together.
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("textbox", { name: "Title" }).fill("Speed up every search");
+  await ada.use("tickets_update", { ticket, description: "Added the index." });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  expect(await now()).toMatchObject({ title: "Speed up every search", description: "Added the index." });
+
+  // To the same field: asked about.
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await description.fill("Mine");
+  await ada.use("tickets_update", { ticket, description: "Theirs" });
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(alert).toContainText("Theirs");
+  expect((await now()).description).toBe("Theirs");
+  await alert.getByRole("button", { name: /Keep mine/ }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+  expect((await now()).description).toBe("Mine");
+});
+
+test("what cannot be undone says so, and what it does, before it is confirmed", async ({ page, request }) => {
+  const { boss } = await team(request);
+  const made = await boss.use("tickets_create", { team: "core", title: "Release checks" });
+  const template = await boss.use("templates_save_ticket", { ticket: made.ticket?.id ?? made.id, name: "Release" });
+  const left = async () => (await boss.use("templates_list", { team: "core" })).items.map((x: { id: string }) => x.id);
+  await signIn(page);
+  await open(page, `at/template:${template.id}`);
+  const ask = page.getByRole("alertdialog", { name: "Remove template" });
+
+  // From the button, the safe answer has focus, so Enter keeps it.
+  await page.getByRole("button", { name: "Remove template" }).click();
+  await expect(ask).toContainText("This cannot be undone.");
+  await expect(ask).toContainText("What will happen:");
+  await expect(ask.getByRole("button", { name: "Keep things as they are" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(ask).toBeHidden();
+  expect(await left()).toContain(template.id);
+
+  // The command menu asks the same.
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox").fill("Remove template");
+  await page.keyboard.press("Enter");
+  await expect(ask).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(ask).toBeHidden();
+  expect(await left()).toContain(template.id);
+
+  await page.getByRole("button", { name: "Remove template" }).click();
+  await ask.getByRole("button", { name: "Remove template" }).click();
+  await expect(page).toHaveURL(/\/tickets\/core\/templates$/);
+  expect(await left()).not.toContain(template.id);
 });

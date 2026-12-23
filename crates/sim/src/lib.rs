@@ -5,9 +5,13 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 pub mod access;
+pub mod accounts;
 pub mod code;
 pub mod contract;
+pub mod evidence;
 pub mod faults;
+pub mod lab;
+pub mod pulls;
 pub mod rng;
 pub mod runs;
 pub mod tickets;

@@ -1,0 +1,108 @@
+//! What this area needs from others. `crates/app` fills it in, so that no area depends on another.
+
+use crate::model::{Said, Strength};
+use kernel::{Fault, Tx, View};
+use objects::{Oid, Source};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+pub struct Repository {
+    pub id: String,
+    pub name: String,
+    pub default_branch: String,
+    /// What the default branch points at. Absent while nothing was pushed.
+    pub head: Option<Oid>,
+}
+
+/// Two versions of a repository to compare, usually those of a pull request.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "JudgedChange")]
+pub struct Change {
+    /// Such as `pull:12`, or `compare:…` when there is no pull request.
+    pub subject: String,
+    pub repo: String,
+    /// Where they part. Absent when everything is new.
+    pub base: Option<Oid>,
+    pub head: Oid,
+    /// What it goes into: the tip of that branch, by whose settings files it is judged (CODE-17).
+    pub target: Option<Oid>,
+    /// A commit with the files as they would be once merged, if that was tried. Checks run on it, so
+    /// what they say about it counts for this version of the change as well.
+    #[serde(default)]
+    pub together: Option<Oid>,
+    /// Everyone who contributed to it, who therefore cannot review it (PR-6).
+    pub producers: Vec<String>,
+    /// It has not been merged or closed.
+    pub open: bool,
+}
+
+/// An acceptance criterion of a ticket that a change addresses.
+pub struct Criterion {
+    pub ticket: String,
+    pub id: String,
+    pub text: String,
+}
+
+/// Evidence that a branch's rules require of a change.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "EvidenceDemanded")]
+pub struct Demand {
+    /// The rule it is in.
+    pub rule: String,
+    /// Only for changes to these paths. All changes, if empty.
+    pub paths: Vec<String>,
+    /// At least one claim supported at this level or a stronger one.
+    pub at_least: Strength,
+    /// Also a recording or picture of the same thing before and after.
+    pub before_and_after: bool,
+}
+
+/// Something that may be affected by a change, by name.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "AffectedPlace")]
+pub struct Affected {
+    /// Such as `repo:k3f9` or `team:core`.
+    pub place: String,
+    pub name: String,
+    pub why: String,
+}
+
+type Answer<T> = Result<T, Fault>;
+
+/// All of these read with the rights of whoever is asking, unless they say otherwise.
+pub struct Links {
+    /// A repository by its name or identifier.
+    pub repository: fn(&View, &str) -> Answer<Repository>,
+    /// The code in it.
+    pub code: fn(&View, &str) -> Answer<Box<dyn Source>>,
+    /// The commit that a branch, tag or the start of an identifier stands for.
+    pub resolve: fn(&View, &str, &str) -> Answer<Oid>,
+    /// A pull request by its subject.
+    pub change: fn(&View, &str) -> Answer<Option<Change>>,
+    /// The pull request that put a commit on the branch it goes into.
+    pub landed: fn(&View, &str, Oid) -> Answer<Option<String>>,
+    /// The subjects of pull requests that address a ticket and are open or merged, as far as the
+    /// reader may see them.
+    pub addressing: fn(&View, &str) -> Answer<Vec<String>>,
+    /// The subjects of open pull requests in a repository.
+    pub open: fn(&View, &str) -> Answer<Vec<String>>,
+    /// The acceptance criteria a pull request addresses.
+    pub criteria: fn(&View, &str) -> Answer<Vec<Criterion>>,
+    /// The words of one criterion of a ticket.
+    pub criterion: fn(&View, &str, &str) -> Answer<Option<String>>,
+    /// Tests of a repository whose failures do not count at present, with who decided that and why.
+    pub set_aside: fn(&View, &str) -> Answer<Vec<(String, Said)>>,
+    /// What the rules of the branch it goes into ask of its evidence (EV-21).
+    pub demands: fn(&View, &Change) -> Answer<Vec<Demand>>,
+    /// The owners of these paths, by name.
+    pub owners: fn(&View, &Change, &[String]) -> Answer<Vec<Affected>>,
+    /// What a pull request still needs may have changed.
+    pub touched: fn(&mut Tx, &str) -> Answer<()>,
+    /// A ticket's criterion is now supported or not, and its matches accepted or not.
+    pub supported: fn(&mut Tx, &str, &str, bool, bool) -> Answer<()>,
+    /// Opens a ticket in a team, about a repository, with a title and description. Returns its
+    /// identifier.
+    pub ticket: fn(&mut Tx, &str, &str, &str, &str) -> Answer<String>,
+    /// Runs one step of a run again on the same contents. Returns the new run.
+    pub repeat: fn(&mut Tx, &str, &str) -> Answer<String>,
+}
