@@ -3,6 +3,15 @@
 create table if not exists realm (
   id text primary key
 );
+-- Every commit moves an organization's state on by one version, and notes for a while which keys it
+-- changed, so that other servers know what of theirs is out of date.
+alter table realm add column if not exists version bigint not null default 0;
+create table if not exists change (
+  realm text not null,
+  version bigint not null,
+  keys bytea[] not null,
+  primary key (realm, version)
+);
 create table if not exists pair (
   realm text not null,
   key bytea not null,

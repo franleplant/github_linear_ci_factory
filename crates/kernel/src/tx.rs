@@ -131,7 +131,7 @@ impl<'a> State<'a> {
         Ok(found)
     }
     /// Reads records that an index points to, all in one trip, unless they are known already.
-    fn read_ahead(&self, keys: &mut dyn Iterator<Item = &Vec<u8>>) -> Result<(), StoreError> {
+    pub fn read_ahead(&self, keys: &mut dyn Iterator<Item = &Vec<u8>>) -> Result<(), StoreError> {
         let unknown = |k: &&Vec<u8>| {
             let layers = [&self.pending, &self.accepted, &self.read];
             !layers.iter().any(|layer| layer.borrow().contains_key(*k))

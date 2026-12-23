@@ -21,7 +21,9 @@ fn realm(name: &str) -> String {
 
 #[test]
 fn keeps_the_store_contract() {
-    sim::contract::check(&PgStore::open(&url()).unwrap(), &realm("contract"));
+    let servers = [0; 3].map(|_| PgStore::open(&url()).unwrap());
+    sim::contract::check(&[&servers[0]], &realm("one"));
+    sim::contract::check(&[&servers[0], &servers[1], &servers[2]], &realm("three"));
 }
 
 #[test]
