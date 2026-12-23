@@ -48,7 +48,7 @@ test("an agent is a member with a sponsor, and stops when nobody answers for it"
   await open(page, `members/m/${iris}`);
   await page.getByLabel("Object").fill("team:payments");
   await page.getByLabel("What they would do").selectOption("edit");
-  await page.getByRole("button", { name: "Ask" }).click();
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page.locator(".answer")).toContainText("Not more than the sponsor");
   await expect(page.locator(".answer")).toContainText("No");
   await page.screenshot({ path: "../evidence-out/members-explain.png" });
