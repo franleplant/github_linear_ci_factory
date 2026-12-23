@@ -200,7 +200,7 @@ test("an agent proposes a change, a person judges it, and it merges by itself", 
 });
 
 test("pull requests build on each other, and conflicts are settled in the browser", { tag: "@film" }, async ({ page, request }) => {
-  const { boss, lin, repo, main, own } = await shop(request, "stall");
+  const { boss, lin, repo, main, own } = await shop(request, "stall-front");
   own.git("checkout", "-q", "-b", "prices");
   own.commit("Give prices a file of their own", { "src/cart.ts": cart(false).replace("./util", "./money"), "src/money.ts": money, "src/util.ts": util });
   own.git("checkout", "-q", "-b", "receipt");
