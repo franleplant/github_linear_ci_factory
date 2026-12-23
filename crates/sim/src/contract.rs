@@ -75,6 +75,10 @@ pub fn check(store: &dyn Store, realm: &str) {
             assert_eq!(other, &seen[3], "round {round}");
         }
     }
+    // Asking about a realm, or changing one's mind, does not make it one.
+    store.transact(&format!("{realm}-other"), &mut |_| Ok(None)).unwrap();
+    let realms = store.realms().unwrap();
+    assert!(realms.contains(&realm.to_owned()) && !realms.contains(&format!("{realm}-other")));
     store
         .read(&format!("{realm}-other"), &mut |s| {
             assert_eq!(s.scan(&[], None, 10)?, vec![]);
