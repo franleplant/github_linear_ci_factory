@@ -42,7 +42,8 @@ An area describes itself in `area.tsx` and is one line in `web/src/areas.ts`. Th
 
 ```tsx
 export const tickets: Area = {
-  path: "tickets", name: t("Tickets"), icon: CircleDot, key: "t", page: Tickets,
+  path: "tickets", name: t("Tickets"), icon: CircleDot, key: "t",
+  page: lazy(() => import("./Tickets").then((m) => ({ default: m.Tickets }))),
   kinds: [{
     kind: "ticket",                       // as in events: ticket:k3f9
     name: t("Ticket"), icon: CircleDot,
@@ -54,6 +55,8 @@ export const tickets: Area = {
   connected: async (subject) => …,        // what you know about anyone's object
 };
 ```
+
+`area.tsx` is loaded with the first page, so keep it small. `page` is loaded when someone goes there, so large libraries belong behind it.
 
 - **`kinds`** makes your objects known everywhere. `ticket:k3f9` in any text becomes a link with its title and state, and `/acme/at/ticket:k3f9` is its permanent address.
 - **`connected`** is how a ticket shows its pull request although neither area knows the other. You are asked about any object, and answer with what you link to it: `[{ how: t("Fixed by"), subject: "pull:12" }]`. It appears at the side of that object's page.
@@ -79,15 +82,15 @@ If you need a part that is not here and another area could need it too, add it t
 
 ### Taking things back
 
-An operation marked `DESTRUCTIVE` asks first: it shows what the server says would happen and that it cannot be undone. If it can be, give `undo`, and it happens at once with 30 seconds to take it back (QUAL-11).
+An operation marked `DESTRUCTIVE` asks first: it shows what the server says would happen and that it cannot be undone. If it can be, give `undo`, and it happens at once with 30 seconds to take it back (QUAL-11). A `Form` for one says so above its button.
 
 ### Two people, one object
 
-Give `Form` the version you are showing: `editing={{ subject: "ticket:k3f9", version }}`. If someone else changes the object meanwhile, the person is told, keeps what they typed, and decides. Without `editing`, the last to save wins silently, which QUAL-10 does not allow for editing text.
+Give `Form` the version you are showing: `editing={{ subject: "ticket:k3f9", version }}`, and give each field its saved value as `defaultValue`. If someone else changes the object meanwhile, their changes to other fields appear in the open form by themselves. Where both changed the same field, the person sees the other text and chooses. Without `editing`, the last to save wins silently, which QUAL-10 does not allow.
 
 ### Keys
 
-The verb in an operation's name gives its key and the first word of its title: `create` is C and "New", `edit` is E, `comment` and `reply` are R, `claim` is I, `approve` is P. The list is `web/src/ui/verbs.ts`, and the check holds operation titles to it. Your own keys: `useCommand`.
+The verb in an operation's name gives its key and the first word of its title: `create` is C and "New", `edit` and `update` are E and "Edit", `comment` and `reply` are R, `claim` is I, `approve` is P. The list is `web/src/ui/verbs.ts`, and the check holds operation titles to it. Your own keys: `useCommand`.
 
 ## Words
 

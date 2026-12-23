@@ -17,7 +17,7 @@ export function Notice(p: { title: string; icon?: LucideIcon; children?: ReactNo
 }
 
 /** Lines where content will be. Nothing for a moment first, because most answers are quicker. */
-function Waiting() {
+export function Waiting() {
   const [late, setLate] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setLate(true), 120);

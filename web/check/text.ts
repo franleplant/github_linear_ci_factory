@@ -1,7 +1,8 @@
 // Checks every text and style in the web app, by reading the code:
 //
 // - Text on screen goes through `t`, `plural` or `rich`, so it can be translated (QUAL-9).
-// - Texts use the words of PRODUCT.md, section 4, and no filler (QUAL-12).
+// - Texts, and what the server says in refusals, use the words of PRODUCT.md, section 4, and no
+//   filler (QUAL-12).
 // - Styles use the visual language's names, and work from right to left (QUAL-8, QUAL-9).
 // - Operations with the same verb start with the same word (NAV-1).
 //
@@ -31,10 +32,14 @@ const WORDS: [RegExp, string][] = [
   [/\binvalid\b/i, "say what is not right about it"],
   [/\b(leverage|utili[sz]e|seamless(ly)?)\b/i, "plain words"],
   [/!$/, "a full stop"],
-  [/\.\.\.|…/, "no dots: say what is happening"],
+  [/(\.\.\.|…)$/, "no dots: say what is happening"],
 ];
+/** What is typed as it is, not read: an address, a name with a colon or a dot, or text in backticks. */
+const TYPED = /`[^`]*`|\S*\w[.:/]\S*[\w…]\S*/g;
+
 export function wordsIn(text: string): string[] {
-  return WORDS.filter(([w]) => w.test(text)).map(([w, use]) => `"${text}" has "${w.exec(text)?.[0]}". Use: ${use}.`);
+  const read = text.replace(TYPED, "0");
+  return WORDS.filter(([w]) => w.test(read)).map(([w, use]) => `"${text}" has "${w.exec(read)?.[0]}". Use: ${use}.`);
 }
 
 /** Attributes and properties that people read. */
@@ -103,6 +108,23 @@ export function check(code: string, file: string): { problems: string[]; texts: 
   return { problems, texts };
 }
 
+/** Sentences in the server's code, which are its refusals, with what is filled in as {0}, {1}. */
+export function sentences(rust: string): string[] {
+  const code = rust.replace(/#\[cfg\(test\)\][\s\S]*$/, "").replace(/^\s*\/\/.*$/gm, "");
+  const out: string[] = [];
+  for (const m of code.matchAll(/"((?:[^"\\]|\\[\s\S])*)"/g)) {
+    let n = 0;
+    const text = (m[1] ?? "")
+      .replace(/\\\n\s*/g, "")
+      .replace(/\\"/g, '"')
+      .replace(/\{[^}\s]*\}/g, () => `{${n++}}`);
+    // What is missing, which `not_found` puts in the middle of its sentence.
+    const missing = /not_found\(\s*$/.test(code.slice(0, m.index));
+    if (missing || /^[A-Z`{][^\n]* [^\n]*\.$/.test(text)) out.push(text);
+  }
+  return out;
+}
+
 const SIDES = /(?:^|[;{\s])((?:margin|padding|border)-(?:left|right)(?:-\w+)?|left|right|float)\s*:|text-align\s*:\s*(left|right)/;
 /** Shorthands with four values say left and right without naming them. */
 const FOUR = /(?:^|[;{\s])(?:margin|padding|inset)\s*:\s*((?:calc\([^;]*?\)\)?|var\([^)]*\)|\S+)(?:\s+(?:calc\([^;]*?\)\)?|var\([^)]*\)|[^\s;]+)){3})\s*[;}]/;
@@ -140,6 +162,14 @@ if (process.argv[1] === import.meta.filename) {
       for (const x of r.texts) texts.add(x);
     } else if (path.endsWith(".css")) problems.push(...checkStyle(readFileSync(path, "utf8"), file));
   }
+  const crates = join(root, "../crates");
+  // Not the simulation and the repository tasks, which nobody using Plumbline sees.
+  for (const crate of readdirSync(crates).filter((c) => c !== "sim" && c !== "xtask"))
+    for (const f of readdirSync(join(crates, crate, "src"), { recursive: true }).map(String).filter((f) => f.endsWith(".rs")))
+      for (const text of sentences(readFileSync(join(crates, crate, "src", f), "utf8"))) {
+        texts.add(text);
+        for (const w of wordsIn(text)) problems.push(`crates/${crate}/src/${f}: ${w}`);
+      }
   for (const [op, { title, about }] of Object.entries(ops)) {
     texts.add(title);
     for (const w of [...wordsIn(title), ...wordsIn(about)]) problems.push(`operation ${op}: ${w}`);
