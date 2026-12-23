@@ -13,6 +13,7 @@ A pull request is ready when it is labelled and GitHub's own checks passed on it
 
 One that lost to a conflict with main gets the label "land-first" too. Once it is solved and labelled
 again, those that would conflict with it wait while its checks run, so that it does not lose twice.
+Others that lost before do not wait for it: when most of them have lost, nobody would go at all.
 """
 
 import json
@@ -98,7 +99,7 @@ def stack(main, pulls, first=()):
         if land.bring_in(sha):
             made = land.tree("HEAD")
             git("checkout", "-q", "--detach", kept)
-            if kept != main and not land.bring_in(sha):
+            if kept != main and not {FIRST, NEXT} & labels(p) and not land.bring_in(sha):
                 print(f"#{number} waits, because it conflicts with one that goes first.")
                 continue
             top = git("commit-tree", made, "-p", top, "-p", sha, "-m", f"{p['title']} (#{number})")
