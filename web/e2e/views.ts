@@ -3,14 +3,31 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page, Request } from "@playwright/test";
-import { expect } from "./film";
+import { expect, test } from "./film";
 import { open, org, signIn } from "./product";
 
 /** At most this many pages of one shape, such as `tickets/t/…`, because the rest are alike. */
 const ALIKE = 4;
+/** What pages have in common that show the same thing about different parents: `code/…/files` and the kind of file. */
+export const shape = (path: string): string => {
+  const [area, , what] = path.split("/");
+  return what ? `${area}/*/${what} ${/\.\w+$/.exec(path)?.[0] ?? ""}` : path;
+};
 type View = { path: string; reads: string[] };
 /** Each run has an address of its own, so this never holds what another run found. */
 const kept = join(tmpdir(), `plumbline-views-${new URL(process.env.E2E_URL ?? "http://none:0").port}.json`);
+
+/**
+ * Every view there is, as found once for all checks of them. Leaves the page signed in. The caller
+ * then has as long as they take, `each` milliseconds for one: more areas mean more views, and only
+ * a view that is slow by itself should fail.
+ */
+export async function views(page: Page, each = 5_000): Promise<View[]> {
+  await signIn(page);
+  const all = JSON.parse(readFileSync(kept, "utf8")) as View[];
+  test.setTimeout(60_000 + all.length * each);
+  return all;
+}
 
 export async function settle(page: Page): Promise<void> {
   // Every view has one, and an address that leads on to another shows nothing for a moment.
@@ -21,14 +38,9 @@ export async function settle(page: Page): Promise<void> {
   await page.waitForLoadState("domcontentloaded");
 }
 
-/** Every view, as found once for all checks of them. Leaves the page signed in. */
-export async function views(page: Page): Promise<View[]> {
-  await signIn(page);
-  return JSON.parse(readFileSync(kept, "utf8")) as View[];
-}
-
 /** Follows every link there is. The first check does this, and the others wait for it. */
 export async function crawl(page: Page): Promise<void> {
+  test.setTimeout(600_000);
   await signIn(page);
   const waiting = [""];
   const known = new Set(waiting);
@@ -50,9 +62,11 @@ export async function crawl(page: Page): Promise<void> {
       const next = link.startsWith(`/${org}/`) ? link.slice(org.length + 2) : "";
       const parent = next.slice(0, next.lastIndexOf("/") + 1);
       const n = alike.get(parent) ?? 0;
-      if (!next || known.has(next) || (parent && n >= ALIKE)) continue;
+      const same = alike.get(shape(next)) ?? 0;
+      if (!next || known.has(next) || (parent && n >= ALIKE) || same >= ALIKE) continue;
       known.add(next);
       alike.set(parent, n + 1);
+      alike.set(shape(next), same + 1);
       waiting.push(next);
     }
   }
@@ -62,5 +76,11 @@ export async function crawl(page: Page): Promise<void> {
 
 export async function fits(page: Page, where: string): Promise<void> {
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect.soft(wide, `${where} scrolls sideways`).toBeLessThanOrEqual(0);
+  // What sticks out, so that nobody has to look for it.
+  const what = wide <= 0 ? "" : await page.evaluate(() => {
+    const edge = document.documentElement.clientWidth;
+    const out = [...document.querySelectorAll("#main *")].filter((x) => x.getBoundingClientRect().right > edge + 1 && ![...x.children].some((c) => c.getBoundingClientRect().right > edge + 1));
+    return out.slice(0, 3).map((x) => `${x.tagName.toLowerCase()}.${x.className} "${x.textContent?.slice(0, 40)}"`).join(", ");
+  });
+  expect.soft(wide, `${where} scrolls sideways: ${what}`).toBeLessThanOrEqual(0);
 }

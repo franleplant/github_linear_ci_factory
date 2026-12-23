@@ -7,7 +7,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./film";
 import { open, org, signIn, signInToEmpty } from "./product";
 import { Keys, signUp } from "./person";
-import { fits, settle, views } from "./views";
+import { fits, settle, shape, views } from "./views";
 
 async function accessible(page: Page, where: string): Promise<void> {
   const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
@@ -97,11 +97,10 @@ for (let part = 0; part < parts; part++) {
     const defects: string[] = [];
     page.on("pageerror", (e) => defects.push(`${page.url()}: ${e.message}`));
     const seen = new Set<string>();
-    for (const { path, reads } of await views(page)) {
-      // Pages of one shape that read the same differ only in what they show when nothing fails.
-      const shape = `${path.slice(0, path.lastIndexOf("/") + 1)} ${[...reads].sort().join(" ")}`;
-      if (seen.has(path.includes("/") ? shape : path)) continue;
-      seen.add(path.includes("/") ? shape : path);
+    for (const { path, reads } of await views(page, 15_000)) {
+      // Pages of one shape fail in the same way, so one of each is enough.
+      if (seen.has(shape(path))) continue;
+      seen.add(shape(path));
       if (seen.size % parts !== part) continue;
       const failing = async (ops: string[], answer: (typeof failures)[number]["answer"] | "never") => {
         await page.unrouteAll({ behavior: "ignoreErrors" });

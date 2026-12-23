@@ -3,6 +3,7 @@
 // `docs/INTERFACE.md` shows how they go together.
 export { LevelSelect, PlaceAccess, SubjectName, keyOf, levelOptions, levels, subjectFrom, useSubjects, useTeams, visibilities } from "./access";
 export { Act, type ActProps } from "./act";
+export { ChangedLines, type ChangedRange, Code, CodeSnippet, Diagram, type LineRange, rangeHash, rangeIn } from "./code";
 export { type Command, Keys, Repeated, useCommand } from "./commands";
 export { Dialog } from "./dialog";
 export { CheckField, Form, FormButton, type Option, Picker, SelectField, TextField } from "./form";
