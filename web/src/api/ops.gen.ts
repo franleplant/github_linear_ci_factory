@@ -689,6 +689,22 @@ export type Filter = {
   /** Only what waits on something. */
   waiting?: boolean;
 };
+/** What to do about something. */
+export type FollowChoice = "follow" | "unfollow" | "mute" | "automatic";
+/** Whether you follow something. */
+export type FollowState = {
+  /** Milliseconds since 1970. */
+  at?: number | null;
+  /** You chose it. Otherwise it came from taking part. */
+  chosen: boolean;
+  /** What counts for it. Absent if nothing was chosen for it or for what it is in. */
+  following?: Following | null;
+  subject: string;
+  /** Where that was chosen: the object itself, or what it is in. */
+  through?: string | null;
+  title?: string | null;
+};
+export type Following = "on" | "off" | "muted";
 /** When it is likely to be done (PLAN-9). */
 export type Forecast = {
   /** What this rests on, in a sentence. */
@@ -765,6 +781,25 @@ export type HowFar = {
   supported: number;
   tickets: number;
 };
+/** Everything you were told about one object. */
+export type InboxItem = {
+  /** The object, such as `pull:12`. */
+  about: string;
+  /** When it last came to the top, in milliseconds since 1970. */
+  at: number;
+  /** You cleared it. Otherwise it was dealt with elsewhere and cleared itself. */
+  by_hand: boolean;
+  /** When it was done. */
+  done?: number | null;
+  /** Newest first. */
+  notifications: (Notification)[];
+  part: InboxPart;
+  /** What the object is called now. */
+  title?: string | null;
+  /** Put off until then. */
+  until?: number | null;
+};
+export type InboxPart = "open" | "later" | "done";
 /** A larger goal that several projects serve. */
 export type Initiative = {
   created_at: number;
@@ -1251,6 +1286,31 @@ export type Note = {
   seq: number;
   team: string;
   ticket: string;
+};
+/** What it is to whoever is told. */
+export type NoticeKind = "decision" | "request" | "mention" | "outcome" | "news";
+/** Why someone was told. */
+export type NoticeReason = "asked" | {
+  team: string;
+} | "yours" | "manages" | "mentioned" | {
+  follows: string;
+};
+/** One thing that happened. */
+export type Notification = {
+  /** Milliseconds since 1970. */
+  at: number;
+  /** Whoever did it. Absent if Plumbline did it by itself. */
+  by?: Author | null;
+  kind: NoticeKind;
+  open: boolean;
+  /** How many times it happened. */
+  times: number;
+  /** It waits for something to be done, and clears itself when it is. */
+  waits: boolean;
+  /** What happened, in one sentence. */
+  what: string;
+  /** Why you were told. */
+  why: NoticeReason;
 };
 /** A Git object identifier: 40 hexadecimal digits. */
 export type Oid = string;
@@ -3671,6 +3731,102 @@ export interface Ops {
   /** Whoever can read this place can read the file. Its uploader's own until it is used. */
   place: Scope;
   size: number;
+} };
+  /** Puts items that were cleared or put off in front of you again. What was dealt with in the meantime stays done. */
+  "inbox.bring_back": { input: {
+  /** The objects of the items, such as `pull:12`. */
+  about: (string)[];
+}; output: {
+  /** The items that changed, by the objects they are about. */
+  changed: (string)[];
+} };
+  /** Takes items out of your inbox. They come back when something new happens. What you were asked to do is still yours to do. */
+  "inbox.clear": { input: {
+  /** The objects of the items, such as `pull:12`. All open ones, if left out. */
+  about?: (string)[] | null;
+  /** `seen` from the inbox as you read it. What arrived later stays. */
+  seen: number;
+}; output: {
+  /** The items that changed, by the objects they are about. */
+  changed: (string)[];
+} };
+  /** How many items are open in your inbox, and how many of them wait for you to do something. */
+  "inbox.count": { input: Record<string, never>; output: {
+  open: number;
+  /** Those with something that waits for you to do it. */
+  waiting: number;
+} };
+  /** Chooses what you hear of a ticket, project, pull request, workflow, repository, or a path in a repository. What was chosen nearest to an object counts: the object itself, then what it is in. */
+  "inbox.follow": { input: {
+  choice: FollowChoice;
+  /** As in `inbox.follows`. */
+  subject: string;
+}; output: {
+  /** Milliseconds since 1970. */
+  at?: number | null;
+  /** You chose it. Otherwise it came from taking part. */
+  chosen: boolean;
+  /** What counts for it. Absent if nothing was chosen for it or for what it is in. */
+  following?: Following | null;
+  subject: string;
+  /** Where that was chosen: the object itself, or what it is in. */
+  through?: string | null;
+  title?: string | null;
+} };
+  /** Everything you follow, muted, or chose not to follow, and what taking part made you follow. */
+  "inbox.following": { input: {
+  /** From the previous page. */
+  after?: string | null;
+  /** How many at most, up to 200. 50 if left out. */
+  limit?: number | null;
+}; output: {
+  items: (FollowState)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Whether you follow an object, a repository or a path in it, and whether you chose that for it or for something it is in. */
+  "inbox.follows": { input: {
+  /** What it is about, such as `ticket:k3f9`, `project:k3f9`, `pull:12`, `workflow:k3f9`, `repo:k3f9`, or a path in a repository, such as `repo:k3f9#src/api`. */
+  subject: string;
+}; output: {
+  /** Milliseconds since 1970. */
+  at?: number | null;
+  /** You chose it. Otherwise it came from taking part. */
+  chosen: boolean;
+  /** What counts for it. Absent if nothing was chosen for it or for what it is in. */
+  following?: Following | null;
+  subject: string;
+  /** Where that was chosen: the object itself, or what it is in. */
+  through?: string | null;
+  title?: string | null;
+} };
+  /** What needs you or happened to what you follow, one item for each object, each with why you were told. What is dealt with elsewhere clears itself. */
+  "inbox.list": { input: {
+  /** From the previous page. */
+  after?: string | null;
+  /** Only items with something of this kind. */
+  kind?: NoticeKind | null;
+  /** How many at most, up to 100. 50 if left out. */
+  limit?: number | null;
+  /** `open` if left out. */
+  part?: InboxPart;
+}; output: {
+  /** Newest first. Those put off: soonest first. */
+  items: (InboxItem)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+  /** Pass it on when clearing, so that what arrives after you read this is not cleared with it. */
+  seen: number;
+} };
+  /** Takes items out of the way until a time. They come back sooner if you are asked for something new about them. */
+  "inbox.put_off": { input: {
+  /** The objects of the items, such as `pull:12`. */
+  about: (string)[];
+  /** When they come back, in milliseconds since 1970. */
+  until: number;
+}; output: {
+  /** The items that changed, by the objects they are about. */
+  changed: (string)[];
 } };
   /** Creates a larger goal that several projects serve. */
   "initiatives.create": { input: {
@@ -7674,6 +7830,14 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "files.discard": { title: "Discard upload", about: "Removes a file you uploaded and have not used anywhere.", query: false, destructive: false },
   "files.get": { title: "File", about: "What a file is, and its contents if it is small. Larger files have an address to download from.", query: true, destructive: false },
   "files.put": { title: "Upload file", about: "Uploads a small file that only you can see, to then use in a message, comment or release. Larger files go to the upload address.", query: false, destructive: false },
+  "inbox.bring_back": { title: "Bring back", about: "Puts items that were cleared or put off in front of you again. What was dealt with in the meantime stays done.", query: false, destructive: false },
+  "inbox.clear": { title: "Clear", about: "Takes items out of your inbox. They come back when something new happens. What you were asked to do is still yours to do.", query: false, destructive: false },
+  "inbox.count": { title: "Count your inbox", about: "How many items are open in your inbox, and how many of them wait for you to do something.", query: true, destructive: false },
+  "inbox.follow": { title: "Follow or mute", about: "Chooses what you hear of a ticket, project, pull request, workflow, repository, or a path in a repository. What was chosen nearest to an object counts: the object itself, then what it is in.", query: false, destructive: false },
+  "inbox.following": { title: "What you follow", about: "Everything you follow, muted, or chose not to follow, and what taking part made you follow.", query: true, destructive: false },
+  "inbox.follows": { title: "Whether you follow it", about: "Whether you follow an object, a repository or a path in it, and whether you chose that for it or for something it is in.", query: true, destructive: false },
+  "inbox.list": { title: "Inbox", about: "What needs you or happened to what you follow, one item for each object, each with why you were told. What is dealt with elsewhere clears itself.", query: true, destructive: false },
+  "inbox.put_off": { title: "Put off", about: "Takes items out of the way until a time. They come back sooner if you are asked for something new about them.", query: false, destructive: false },
   "initiatives.create": { title: "New initiative", about: "Creates a larger goal that several projects serve.", query: false, destructive: false },
   "initiatives.edit": { title: "Edit initiative", about: "Changes what you give and leaves the rest.", query: false, destructive: false },
   "initiatives.get": { title: "Initiative", about: "A larger goal, every project that serves it, and how far they have come.", query: true, destructive: false },
@@ -7858,6 +8022,8 @@ export const events: Record<string, string> = {
   "cycle.started": "A cycle of a team began.",
   "emergency.lifted": "An emergency stop was lifted. Runs it paused can be continued.",
   "emergency.stopped": "All agent activity in a place was stopped at once.",
+  "inbox.changed": "Something arrived in an inbox, came back, or was cleared.",
+  "inbox.follow_changed": "Someone chose what they follow.",
   "initiative.changed": "A larger goal for projects was edited.",
   "initiative.created": "A larger goal for projects was created.",
   "invitation.accepted": "Someone accepted an invitation.",

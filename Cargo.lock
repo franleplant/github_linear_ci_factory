@@ -102,10 +102,12 @@ dependencies = [
  "agents",
  "code",
  "files",
+ "inbox",
  "kernel",
  "objects",
  "pulls",
  "queue",
+ "serde_json",
  "tickets",
  "workflows",
 ]
@@ -1210,6 +1212,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "inbox"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "indexmap"
 version = "2.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2292,6 +2305,7 @@ dependencies = [
  "code",
  "files",
  "identity",
+ "inbox",
  "kernel",
  "objects",
  "proptest",

@@ -8,7 +8,7 @@ use kernel::store::MemStore;
 use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
-use sim::{access, code, pulls, queue, runs, tickets, trust, world};
+use sim::{access, code, inbox, pulls, queue, runs, tickets, trust, world};
 use std::sync::Arc;
 
 /// Runs one history for each seed. Set SIM_SEED to replay one, or SIM_SEEDS to try more. Says
@@ -283,7 +283,7 @@ fn an_outsider_cannot_tell_what_is_there() {
                     "title": "T", "name": "N", "handle": "new", "hash": "a".repeat(64), "to": { "member": guest }, "level": "read",
                     "repo": "secret-code", "rule": { "pattern": "main" }, "id": "none", "moves": [{ "name": "refs/heads/x" }],
                     "pull": 1, "branch": "topic", "review": 1, "reason": "R", "head": "0".repeat(40), "who": [], "on": true, "closes": [t],
-                    "entry": e, "until": 1000, "urgent": true, "days": 7,
+                    "entry": e, "subject": format!("ticket:{t}"), "about": [format!("ticket:{t}")], "choice": "follow", "seen": 1, "until": 1000, "urgent": true, "days": 7,
                 })
             };
             let a = world::ask(&with, "r", &actor, op.name, input(hidden.each_ref().map(String::as_str)), None, 5);
@@ -350,5 +350,19 @@ fn only_what_passed_lands_and_only_the_responsible_leave_through_failures() {
         let left = t.failed > 90 && t.conflicts > 100 && t.explained > 120 && t.policy > 130 && t.changed > 200;
         let rare = t.unlucky > 4 && t.timed_out > 10 && t.worn_out > 10 && t.retested > 200 && t.overtaken > 100;
         assert!(landed && left && rare, "{t:?}");
+    }
+}
+
+/// NAV-3, NAV-11, G8 for notifications.
+#[test]
+fn everyone_is_told_what_concerns_them_once_through_failures() {
+    let (done, many) = histories(200, |seed| inbox::run(seed, 150));
+    let mut t = inbox::Tally::default();
+    done.into_iter().for_each(|d| t.add(d));
+    println!("{t:?}");
+    if many {
+        let quiet = t.muted > 300 && t.off > 300 && t.hidden > 100;
+        let moved = t.settled > 500 && t.unseen > 80 && t.cleared > 600 && t.put_off > 120 && t.came_back > 80;
+        assert!(t.told > 2000 && quiet && moved && t.brought_back > 50 && t.again > 5, "{t:?}");
     }
 }
