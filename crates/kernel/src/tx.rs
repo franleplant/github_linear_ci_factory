@@ -1,6 +1,8 @@
 //! How areas read and change state. Access is checked here, on every record, and nowhere else.
 
-use crate::access::{self, Actor, Copy, Decided, Grant, Member, Organization, Place, Scope, TeamMember};
+use crate::access::{
+    self, Actor, Client, Copy, Decided, Grant, Member, Organization, Place, Scope, Subject, Taken, TeamMember,
+};
 use crate::event::{Event, EventType};
 use crate::key::{KeyPart, encode};
 use crate::log::{LogRecord, sha256_hex};
@@ -442,6 +444,15 @@ impl<'a> View<'a> {
             Some(w) if missing != Missing::Invitation => format!("This needs {w} access to {place}. "),
             _ => format!("This needs {what} to {place}. "),
         };
+        let taken = match held_back {
+            None => self.taken_from(&self.actor.member, scope, needs)?,
+            Some(_) => None,
+        };
+        // Names of members are for those who can see the members.
+        let sees_members = self.decided(&Scope::org())?.standing.level >= Level::Read;
+        if let Some(t) = &taken {
+            message += &self.how_taken(t, sees_members)?;
+        }
         let mut people = Vec::new();
         message += &match held_back.map(|s| s.reason) {
             Some(access::Reason::Limit) => "You have it, but this access token or run is limited to less.".into(),
@@ -450,8 +461,7 @@ impl<'a> View<'a> {
             Some(access::Reason::Helps) => "This is help for someone who does not have it.".into(),
             Some(access::Reason::AskedBy) => "The person who asked for this does not have it.".into(),
             _ => {
-                // Names of members are for those who can see the members.
-                if self.decided(&Scope::org())?.standing.level >= Level::Read {
+                if sees_members {
                     people = access::who_can_give(self.state, scope)?;
                 }
                 match people.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().as_slice() {
@@ -462,7 +472,43 @@ impl<'a> View<'a> {
             }
         };
         let ask: Vec<String> = people.into_iter().map(|m| m.id).collect();
-        Ok(Fault::refuse(RefusalCode::Forbidden, message).with(json!({ "scope": scope, "needs": word, "ask": ask })))
+        Ok(Fault::refuse(RefusalCode::Forbidden, message).with(json!({ "scope": scope, "needs": word, "ask": ask,
+            "taken": taken.map(|t| json!({ "at": t.at, "why": t.why, "by": sees_members.then_some(t.by) })) })))
+    }
+    /// Who took this access away from a member, if someone did and it was not given back (FAC-28).
+    /// For themselves, and for whoever manages the place. A reason that is untrusted is left out,
+    /// so that a refusal never brings one into a run.
+    pub fn taken_from(&self, member: &str, scope: &Scope, needs: Level) -> Result<Option<Taken>, Fault> {
+        let Some(mut t) = access::taken_from(self.state, member, scope, needs)? else { return Ok(None) };
+        if !self.is_trusted(&t.scope, &t.origin)? {
+            t.why = None;
+        }
+        Ok(Some(t))
+    }
+    fn how_taken(&self, t: &Taken, sees_members: bool) -> Result<String, Fault> {
+        let who = match self.state.get::<Member>(&t.by.member)? {
+            _ if t.by.member.is_empty() => "An automatic change".into(),
+            Some(m) if sees_members => match &t.by.client {
+                Some(c) if !m.is_agent() => {
+                    let program = self.state.get::<Client>(c)?.map_or_else(|| "a program".into(), |c| c.name);
+                    format!("{}, through {program},", m.name)
+                }
+                _ => m.name,
+            },
+            _ => "Someone who manages it".into(),
+        };
+        let what = match &t.from {
+            _ if t.out_of_team => format!("took you out of {}, which has it", self.place_name(&t.scope)?),
+            Subject::Team(team) => format!("took it away from {}", self.place_name(&Scope::team(team))?),
+            Subject::Member(_) => "took it away from you".into(),
+        };
+        Ok(match &t.why {
+            Some(why) => format!("{who} {what}, with this reason: “{why}”. "),
+            None if t.origin.untrusted.is_some() => {
+                format!("{who} {what}. The reason is left out here, because it is untrusted. ")
+            }
+            None => format!("{who} {what}, without giving a reason. "),
+        })
     }
     pub(crate) fn place_name(&self, scope: &Scope) -> Result<String, Fault> {
         if *scope == Scope::org() {
