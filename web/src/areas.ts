@@ -11,6 +11,7 @@ import { code } from "./areas/code/area";
 import { plans } from "./areas/plans/area";
 import { tickets } from "./areas/tickets/area";
 import { organization } from "./areas/access/settings";
+import { chat } from "./areas/chat/area";
 import type { Area } from "./ui";
 
 export const areas: Area[] = [
@@ -25,4 +26,5 @@ export const areas: Area[] = [
   activity,
   outgoing,
   organization,
+  chat,
 ];

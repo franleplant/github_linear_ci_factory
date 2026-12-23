@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-400 views and actions. 298 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+453 views and actions. 351 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -21,9 +21,9 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | What is held up | access | `access_held_up` | `plumbline access held-up` |
 | Invitations | access | `access_invitations` | `plumbline access invitations` |
 | Invite | access | `access_invite` | `plumbline access invite` |
-| Who am I | access, agents, everywhere, tickets | `access_me` | `plumbline access me` |
+| Who am I | access, agents, chat, everywhere, tickets | `access_me` | `plumbline access me` |
 | Member | access | `access_member` | `plumbline access member` |
-| Members | access, everywhere | `access_members` | `plumbline access members` |
+| Members | access, chat, everywhere | `access_members` | `plumbline access members` |
 | Organization | access, everywhere | `access_organization` | `plumbline access organization` |
 | Picture | everywhere | `access_picture` | `plumbline access picture` |
 | Pictures | everywhere | `access_pictures` | `plumbline access pictures` |
@@ -38,7 +38,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Become sponsor | access | `access_set_sponsor` | `plumbline access set-sponsor` |
 | Single sign-on | access | `access_single_sign_on` | `plumbline access single-sign-on` |
 | Team | access | `access_team` | `plumbline access team` |
-| Teams | access, agents, everywhere, evidence, outgoing, plans, tickets | `access_teams` | `plumbline access teams` |
+| Teams | access, agents, chat, everywhere, evidence, outgoing, plans, tickets | `access_teams` | `plumbline access teams` |
 | Access tokens | access | `access_tokens` | `plumbline access tokens` |
 | Who did this | access, everywhere | `access_who` | `plumbline access who` |
 | Withdraw invitation | access | `access_withdraw_invitation` | `plumbline access withdraw-invitation` |
@@ -97,6 +97,59 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | Budget | Not on screen | `budgets_get` | `plumbline budgets get` |
 | Set budget | Not on screen | `budgets_set` | `plumbline budgets set` |
+
+## chat
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Add emoji | chat | `chat_add_emoji` | `plumbline chat add-emoji` |
+| Add to channel | chat | `chat_add_members` | `plumbline chat add-members` |
+| Archive channel | chat | `chat_archive_channel` | `plumbline chat archive-channel` |
+| Catch up | chat | `chat_catch_up` | `plumbline chat catch-up` |
+| Changes in a conversation | chat | `chat_changes` | `plumbline chat changes` |
+| Channel details | chat | `chat_channel` | `plumbline chat channel` |
+| Channels | chat | `chat_channels` | `plumbline chat channels` |
+| New channel | chat | `chat_create_channel` | `plumbline chat create-channel` |
+| Delete message | chat | `chat_delete` | `plumbline chat delete` |
+| Delete group | chat | `chat_delete_group` | `plumbline chat delete-group` |
+| Drafts | chat | `chat_drafts` | `plumbline chat drafts` |
+| Edit message | chat | `chat_edit` | `plumbline chat edit` |
+| Edit channel | chat | `chat_edit_channel` | `plumbline chat edit-channel` |
+| Emoji | chat, everywhere | `chat_emoji` | `plumbline chat emoji` |
+| Follow | chat | `chat_follow` | `plumbline chat follow` |
+| Message | chat | `chat_get` | `plumbline chat get` |
+| Groups | chat | `chat_groups` | `plumbline chat groups` |
+| Join channel | chat | `chat_join_channel` | `plumbline chat join-channel` |
+| Leave channel | chat | `chat_leave_channel` | `plumbline chat leave-channel` |
+| Mentioned in | chat | `chat_linked` | `plumbline chat linked` |
+| Make a ticket | chat | `chat_make_ticket` | `plumbline chat make-ticket` |
+| Mark as read | chat | `chat_mark_read` | `plumbline chat mark-read` |
+| Mark as unread | chat | `chat_mark_unread` | `plumbline chat mark-unread` |
+| Mentions | chat | `chat_mentions` | `plumbline chat mentions` |
+| Mute channel | chat | `chat_mute_channel` | `plumbline chat mute-channel` |
+| New direct message | chat | `chat_open_direct` | `plumbline chat open-direct` |
+| Chat | chat | `chat_overview` | `plumbline chat overview` |
+| Pin | chat | `chat_pin` | `plumbline chat pin` |
+| Pinned | chat | `chat_pinned` | `plumbline chat pinned` |
+| Send | chat | `chat_post` | `plumbline chat post` |
+| Previews | chat | `chat_previews` | `plumbline chat previews` |
+| React | chat | `chat_react` | `plumbline chat react` |
+| Conversation | chat | `chat_read` | `plumbline chat read` |
+| Remove emoji | chat | `chat_remove_emoji` | `plumbline chat remove-emoji` |
+| Remove from channel | chat | `chat_remove_member` | `plumbline chat remove-member` |
+| How long messages are kept | chat | `chat_retention` | `plumbline chat retention` |
+| Save draft | chat | `chat_save_draft` | `plumbline chat save-draft` |
+| Save group | chat | `chat_save_group` | `plumbline chat save-group` |
+| Send later | chat | `chat_schedule` | `plumbline chat schedule` |
+| Scheduled | chat | `chat_scheduled` | `plumbline chat scheduled` |
+| Search messages | chat | `chat_search` | `plumbline chat search` |
+| Set quiet times | chat | `chat_set_quiet` | `plumbline chat set-quiet` |
+| Set how long messages are kept | chat | `chat_set_retention` | `plumbline chat set-retention` |
+| Set status | chat | `chat_set_status` | `plumbline chat set-status` |
+| Follow in channel | chat | `chat_show_discussion` | `plumbline chat show-discussion` |
+| Your status | chat | `chat_status` | `plumbline chat status` |
+| Unread | chat | `chat_unread` | `plumbline chat unread` |
+| Do not send | chat | `chat_unschedule` | `plumbline chat unschedule` |
 
 ## checks
 
@@ -195,6 +248,16 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | Cycle | plans | `cycles_get` | `plumbline cycles get` |
 | Cycles | plans, tickets | `cycles_list` | `plumbline cycles list` |
+
+## decisions
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Answer | chat | `decisions_answer` | `plumbline decisions answer` |
+| Ask for a decision | chat | `decisions_ask` | `plumbline decisions ask` |
+| Decision | chat | `decisions_get` | `plumbline decisions get` |
+| Decisions | chat | `decisions_list` | `plumbline decisions list` |
+| Withdraw | chat | `decisions_withdraw` | `plumbline decisions withdraw` |
 
 ## docs
 
