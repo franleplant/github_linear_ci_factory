@@ -315,6 +315,7 @@ impl Record for Pull {
         }
         all.extend(self.after.iter().map(|a| index("after", (*a,))));
         all.extend(self.landed.iter().map(|l| index("landed", (&self.repo, l.commit.to_string()))));
+        all.extend(self.landed.iter().map(|l| index("merged", (u64::MAX - l.at, self.id))));
         all.extend(self.reverts.iter().map(|r| index("reverts", (*r,))));
         all
     }

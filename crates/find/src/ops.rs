@@ -1,17 +1,20 @@
-use crate::follow::fault;
-use crate::index::{Hit, Wanted};
+use crate::follow::{entry, fault};
+use crate::index::{Hit, Wanted, fit};
+use crate::trace::Links;
 use crate::words::{Sought, extract};
-use crate::{Indexed, Sources};
+use crate::{Indexed, Sources, Thing};
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// How long an extract is, in letters.
 const EXTRACT: usize = 180;
 /// How many are looked at for one page at most. Whoever can read little of what fits gets a
 /// shorter page, and can go on from there.
 const LOOKS: usize = 400;
+/// How many come first because they are connected to what someone is looking at.
+const NEAR: usize = 5;
 
 #[derive(Default, Serialize, Deserialize, JsonSchema)]
 pub struct FindIn {
@@ -34,7 +37,11 @@ pub struct FindIn {
     /// Only what changed since this time, in milliseconds since 1970.
     #[serde(default)]
     pub since: Option<u64>,
-    /// From the previous page.
+    /// The object you are looking at, such as `ticket:k3f9`. Up to 5 things that are directly
+    /// connected to it come first, if they fit. Everything else that fits is still found.
+    #[serde(default)]
+    pub about: Option<String>,
+    /// From the previous page. Everything else has to be the same as it was there.
     #[serde(default)]
     pub after: Option<String>,
     /// How many at most, up to 50. 20 if left out.
@@ -62,10 +69,14 @@ pub struct FoundThing {
     pub open: Option<bool>,
     /// When it last changed, in milliseconds since 1970.
     pub at: u64,
+    /// It comes first because it is connected to what you are looking at.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub near: bool,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct FindOut {
-    /// Best first: those with every word in the title, then the latest.
+    /// Best first: those with every word in the title, then the latest. Before them comes what is
+    /// connected to `about`.
     pub items: Vec<FoundThing>,
     /// Pass as `after` to go on. Absent when nothing else fits.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -98,6 +109,33 @@ impl Query for Find {
         search(v, i)
     }
 }
+fn shown(subject: String, t: Thing, sought: &Sought, near: bool) -> FoundThing {
+    let pieces = extract(&t.text, sought, EXTRACT).unwrap_or_default();
+    let extract = pieces.into_iter().map(|(text, found)| ExtractPiece { text, found }).collect();
+    FoundThing { subject, title: t.title, extract, place: t.place, open: t.open, at: t.at, near }
+}
+/// What is directly connected to an object and fits, as whoever asks sees it. It is read and not
+/// looked up, so what was written a moment ago is there too.
+fn near(v: &View, about: &str, wanted: &Wanted, most: usize) -> Result<Vec<FoundThing>, Fault> {
+    let sources = v.service::<Sources>()?;
+    let Some(around) = (v.service::<Links>()?.0)(v, about)? else { return Ok(vec![]) };
+    let mut seen = BTreeSet::from([about.to_owned()]);
+    let mut all = Vec::new();
+    for subject in around.belongs_to.into_iter().chain(around.before).chain(around.after).take(LOOKS) {
+        if !seen.insert(subject.clone()) {
+            continue;
+        }
+        let Some(t) = (sources.thing)(v, &subject)? else { continue };
+        if v.level(&t.place)? < Level::Read || !wanted.sought.has_phrases(&[&t.title, &t.text]) {
+            continue;
+        }
+        if let Some(how) = fit(&entry(&subject, &t), wanted) {
+            all.push((how, shown(subject, t, &wanted.sought, true)));
+        }
+    }
+    all.sort_by(|(a, x), (b, y)| (b, y.at, &x.subject).cmp(&(a, x.at, &y.subject)));
+    Ok(all.into_iter().take(most).map(|(_, f)| f).collect())
+}
 pub(crate) fn search(v: &View, i: FindIn) -> Result<FindOut, Fault> {
     let sources = v.service::<Sources>()?;
     if let Some(k) = i.kinds.iter().find(|k| !sources.kinds.contains(&k.as_str())) {
@@ -123,6 +161,15 @@ pub(crate) fn search(v: &View, i: FindIn) -> Result<FindOut, Fault> {
         return Ok(out);
     }
     let mut after = i.after.as_deref().map(read_cursor).transpose()?;
+    let first = match &i.about {
+        Some(about) => near(v, about, &wanted, NEAR.min(limit / 2))?,
+        None => vec![],
+    };
+    // They are in their usual place too, and are left out there.
+    let is_first: BTreeSet<String> = first.iter().map(|f| f.subject.clone()).collect();
+    if after.is_none() {
+        out.items = first;
+    }
     let mut readable = BTreeMap::new();
     let mut looked = 0;
     // Few at a time would mean many questions to the index when most of it is hidden.
@@ -156,13 +203,10 @@ pub(crate) fn search(v: &View, i: FindIn) -> Result<FindOut, Fault> {
                 continue;
             }
             may_name = true;
-            if !wanted.sought.has_phrases(&[&t.title, &t.text]) {
+            if is_first.contains(&hit.subject) || !wanted.sought.has_phrases(&[&t.title, &t.text]) {
                 continue;
             }
-            let pieces = extract(&t.text, &wanted.sought, EXTRACT).unwrap_or_default();
-            let extract = pieces.into_iter().map(|(text, found)| ExtractPiece { text, found }).collect();
-            let (title, place, open, at) = (t.title, t.place, t.open, t.at);
-            out.items.push(FoundThing { subject: hit.subject, title, extract, place, open, at });
+            out.items.push(shown(hit.subject, t, &wanted.sought, false));
             if out.items.len() == limit {
                 out.next = after.as_ref().map(cursor);
                 return Ok(out);

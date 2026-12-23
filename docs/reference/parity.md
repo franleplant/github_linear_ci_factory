@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-475 views and actions. 415 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+471 views and actions. 376 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -21,7 +21,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | What is held up | access | `access_held_up` | `plumbline access held-up` |
 | Invitations | access | `access_invitations` | `plumbline access invitations` |
 | Invite | access | `access_invite` | `plumbline access invite` |
-| Who am I | access, agents, chat, everywhere, pulls, tickets | `access_me` | `plumbline access me` |
+| Who am I | access, agents, chat, everywhere, tickets | `access_me` | `plumbline access me` |
 | Member | access | `access_member` | `plumbline access member` |
 | Members | access, chat, everywhere | `access_members` | `plumbline access members` |
 | Organization | access, everywhere | `access_organization` | `plumbline access organization` |
@@ -38,7 +38,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Become sponsor | access | `access_set_sponsor` | `plumbline access set-sponsor` |
 | Single sign-on | access | `access_single_sign_on` | `plumbline access single-sign-on` |
 | Team | access | `access_team` | `plumbline access team` |
-| Teams | access, agents, chat, everywhere, evidence, home, outgoing, plans, pulls, tickets | `access_teams` | `plumbline access teams` |
+| Teams | access, agents, chat, everywhere, evidence, home, outgoing, plans, tickets | `access_teams` | `plumbline access teams` |
 | Access tokens | access | `access_tokens` | `plumbline access tokens` |
 | Who did this | access, everywhere | `access_who` | `plumbline access who` |
 | Withdraw invitation | access | `access_withdraw_invitation` | `plumbline access withdraw-invitation` |
@@ -134,10 +134,10 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Chat | chat | `chat_overview` | `plumbline chat overview` |
 | Pin | chat | `chat_pin` | `plumbline chat pin` |
 | Pinned | chat | `chat_pinned` | `plumbline chat pinned` |
-| Send | chat, pulls | `chat_post` | `plumbline chat post` |
+| Send | chat | `chat_post` | `plumbline chat post` |
 | Previews | chat | `chat_previews` | `plumbline chat previews` |
 | React | chat | `chat_react` | `plumbline chat react` |
-| Conversation | chat, pulls | `chat_read` | `plumbline chat read` |
+| Conversation | chat | `chat_read` | `plumbline chat read` |
 | Remove emoji | chat | `chat_remove_emoji` | `plumbline chat remove-emoji` |
 | Remove from channel | chat | `chat_remove_member` | `plumbline chat remove-member` |
 | How long messages are kept | chat | `chat_retention` | `plumbline chat retention` |
@@ -180,7 +180,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Commit | code | `code_commit` | `plumbline code commit` |
 | Lines changed by a commit | code | `code_commit_diff` | `plumbline code commit-diff` |
 | Commits | code | `code_commits` | `plumbline code commits` |
-| Compare | code, pulls | `code_compare` | `plumbline code compare` |
+| Compare | code | `code_compare` | `plumbline code compare` |
 | Compare with original | code | `code_compare_fork` | `plumbline code compare-fork` |
 | New repository | code | `code_create` | `plumbline code create` |
 | New release | code | `code_create_release` | `plumbline code create-release` |
@@ -198,7 +198,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | File | code | `code_file` | `plumbline code file` |
 | Locked files | Not on screen | `code_file_locks` | `plumbline code file-locks` |
 | All files | code | `code_files` | `plumbline code files` |
-| Find a branch or tag | code, pulls | `code_find_version` | `plumbline code find-version` |
+| Find a branch or tag | code | `code_find_version` | `plumbline code find-version` |
 | Folder | code | `code_folder` | `plumbline code folder` |
 | Fork repository | code | `code_fork` | `plumbline code fork` |
 | Forks | code | `code_forks` | `plumbline code forks` |
@@ -216,8 +216,8 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Releases | code | `code_releases` | `plumbline code releases` |
 | Remove key | code | `code_remove_key` | `plumbline code remove-key` |
 | Remove branch rule | code | `code_remove_rule` | `plumbline code remove-rule` |
-| Repositories | agents, code, evidence, pulls | `code_repositories` | `plumbline code repositories` |
-| Repository | code, evidence, pulls | `code_repository` | `plumbline code repository` |
+| Repositories | agents, code, evidence | `code_repositories` | `plumbline code repositories` |
+| Repository | code, evidence | `code_repository` | `plumbline code repository` |
 | Restore repository | code | `code_restore` | `plumbline code restore` |
 | Rule history | Not on screen | `code_rule_history` | `plumbline code rule-history` |
 | Branch rules | code | `code_rules` | `plumbline code rules` |
@@ -336,7 +336,9 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Home | home | `home_show` | `plumbline home show` |
+| How much needs you | Not on screen | `home_count` | `plumbline home count` |
+| Look at what needs you | home | `home_look` | `plumbline home look` |
+| Now | home | `home_show` | `plumbline home show` |
 
 ## inbox
 
@@ -458,55 +460,49 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Accept commits from outside | pulls | `pulls_accept_content` | `plumbline pulls accept-content` |
+| Accept commits from outside | Not on screen | `pulls_accept_content` | `plumbline pulls accept-content` |
 | Accept change to rules | Not on screen | `pulls_accept_rules` | `plumbline pulls accept-rules` |
-| Apply suggestion | pulls | `pulls_apply_suggestions` | `plumbline pulls apply-suggestions` |
-| Approve | pulls | `pulls_approve` | `plumbline pulls approve` |
-| Ask for review | pulls | `pulls_ask_review` | `plumbline pulls ask-review` |
-| Merge when ready | pulls | `pulls_auto_merge` | `plumbline pulls auto-merge` |
-| Bring up to date | pulls | `pulls_catch_up` | `plumbline pulls catch-up` |
-| Changed files | pulls | `pulls_changes` | `plumbline pulls changes` |
-| Checks | pulls | `pulls_checks` | `plumbline pulls checks` |
-| Close | pulls | `pulls_close` | `plumbline pulls close` |
-| Comment | pulls | `pulls_comment` | `plumbline pulls comment` |
-| Commits | pulls | `pulls_commits` | `plumbline pulls commits` |
-| Conflicts | pulls | `pulls_conflicts` | `plumbline pulls conflicts` |
-| New pull request | pulls | `pulls_create` | `plumbline pulls create` |
-| Changed lines | pulls | `pulls_diff` | `plumbline pulls diff` |
-| Edit pull request | pulls | `pulls_edit` | `plumbline pulls edit` |
-| Pull request | pulls, queue | `pulls_get` | `plumbline pulls get` |
-| Ask an agent | pulls | `pulls_hand_over` | `plumbline pulls hand-over` |
-| History | pulls | `pulls_history` | `plumbline pulls history` |
-| Pull requests | evidence, pulls, queue | `pulls_list` | `plumbline pulls list` |
-| Mark as viewed | pulls | `pulls_mark_viewed` | `plumbline pulls mark-viewed` |
-| Merge | pulls | `pulls_merge` | `plumbline pulls merge` |
-| Show to everyone | pulls | `pulls_promote_comment` | `plumbline pulls promote-comment` |
-| Mark ready | pulls | `pulls_ready` | `plumbline pulls ready` |
-| Review without a verdict | pulls | `pulls_remark` | `plumbline pulls remark` |
-| Reopen | pulls | `pulls_reopen` | `plumbline pulls reopen` |
-| Reopen | pulls | `pulls_reopen_thread` | `plumbline pulls reopen-thread` |
-| Request changes | pulls | `pulls_request_changes` | `plumbline pulls request-changes` |
-| Requests to agents | pulls | `pulls_requests` | `plumbline pulls requests` |
-| Resolve | pulls | `pulls_resolve_thread` | `plumbline pulls resolve-thread` |
-| Revert | pulls | `pulls_revert` | `plumbline pulls revert` |
-| Set review aside | pulls | `pulls_set_aside_review` | `plumbline pulls set-aside-review` |
-| Share reviews in a team | pulls | `pulls_set_team_reviews` | `plumbline pulls set-team-reviews` |
-| Settle conflicts | pulls | `pulls_settle_conflicts` | `plumbline pulls settle-conflicts` |
-| Stack | pulls | `pulls_stack` | `plumbline pulls stack` |
-| Suggest reviewers | pulls | `pulls_suggest_reviewers` | `plumbline pulls suggest-reviewers` |
-| Take request back | pulls | `pulls_take_back` | `plumbline pulls take-back` |
-| How a team shares reviews | pulls | `pulls_team_reviews` | `plumbline pulls team-reviews` |
-| Comments | pulls | `pulls_threads` | `plumbline pulls threads` |
-| Test with the latest version | pulls | `pulls_try_merge` | `plumbline pulls try-merge` |
-| Mark as draft | pulls | `pulls_unready` | `plumbline pulls unready` |
-| Versions | pulls | `pulls_versions` | `plumbline pulls versions` |
-| Files you viewed | pulls | `pulls_viewed` | `plumbline pulls viewed` |
+| Approve | Not on screen | `pulls_approve` | `plumbline pulls approve` |
+| Ask for review | Not on screen | `pulls_ask_review` | `plumbline pulls ask-review` |
+| Merge when ready | Not on screen | `pulls_auto_merge` | `plumbline pulls auto-merge` |
+| Bring up to date | Not on screen | `pulls_catch_up` | `plumbline pulls catch-up` |
+| Changed files | Not on screen | `pulls_changes` | `plumbline pulls changes` |
+| Checks | Not on screen | `pulls_checks` | `plumbline pulls checks` |
+| Close | Not on screen | `pulls_close` | `plumbline pulls close` |
+| Commits | Not on screen | `pulls_commits` | `plumbline pulls commits` |
+| Conflicts | Not on screen | `pulls_conflicts` | `plumbline pulls conflicts` |
+| New pull request | Not on screen | `pulls_create` | `plumbline pulls create` |
+| Changed lines | Not on screen | `pulls_diff` | `plumbline pulls diff` |
+| Edit pull request | Not on screen | `pulls_edit` | `plumbline pulls edit` |
+| Pull request | evidence, queue | `pulls_get` | `plumbline pulls get` |
+| Ask an agent | Not on screen | `pulls_hand_over` | `plumbline pulls hand-over` |
+| History | Not on screen | `pulls_history` | `plumbline pulls history` |
+| Pull requests | evidence, queue | `pulls_list` | `plumbline pulls list` |
+| Mark as viewed | Not on screen | `pulls_mark_viewed` | `plumbline pulls mark-viewed` |
+| Merge | Not on screen | `pulls_merge` | `plumbline pulls merge` |
+| Mark ready | Not on screen | `pulls_ready` | `plumbline pulls ready` |
+| Review without a verdict | Not on screen | `pulls_remark` | `plumbline pulls remark` |
+| Reopen | Not on screen | `pulls_reopen` | `plumbline pulls reopen` |
+| Request changes | Not on screen | `pulls_request_changes` | `plumbline pulls request-changes` |
+| Requests to agents | Not on screen | `pulls_requests` | `plumbline pulls requests` |
+| Revert | Not on screen | `pulls_revert` | `plumbline pulls revert` |
+| Set review aside | Not on screen | `pulls_set_aside_review` | `plumbline pulls set-aside-review` |
+| Share reviews in a team | Not on screen | `pulls_set_team_reviews` | `plumbline pulls set-team-reviews` |
+| Settle conflicts | Not on screen | `pulls_settle_conflicts` | `plumbline pulls settle-conflicts` |
+| Stack | Not on screen | `pulls_stack` | `plumbline pulls stack` |
+| Suggest reviewers | Not on screen | `pulls_suggest_reviewers` | `plumbline pulls suggest-reviewers` |
+| Take request back | Not on screen | `pulls_take_back` | `plumbline pulls take-back` |
+| How a team shares reviews | Not on screen | `pulls_team_reviews` | `plumbline pulls team-reviews` |
+| Test with the latest version | Not on screen | `pulls_try_merge` | `plumbline pulls try-merge` |
+| Mark as draft | Not on screen | `pulls_unready` | `plumbline pulls unready` |
+| Versions | Not on screen | `pulls_versions` | `plumbline pulls versions` |
+| Files you viewed | Not on screen | `pulls_viewed` | `plumbline pulls viewed` |
 
 ## queue
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Add to merge queue | pulls, queue | `queue_add` | `plumbline queue add` |
+| Add to merge queue | queue | `queue_add` | `plumbline queue add` |
 | Allow one more try | queue | `queue_allow_try` | `plumbline queue allow-try` |
 | Queue entry | queue | `queue_entry` | `plumbline queue entry` |
 | Freeze merging | queue | `queue_freeze` | `plumbline queue freeze` |
@@ -553,7 +549,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Answer | search | `search_answer` | `plumbline search answer` |
 | Ask a question | search | `search_ask` | `plumbline search ask` |
 | Search everything | search | `search_find` | `plumbline search find` |
-| Your questions | search | `search_questions` | `plumbline search questions` |
+| Your questions | everywhere, search | `search_questions` | `plumbline search questions` |
 
 ## secrets
 
@@ -699,7 +695,6 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Take over repository. Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.
 - Accept commits from outside. Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.
 - Accept change to rules. Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.
-- Show to everyone. Puts a comment by a program or agent among those of people, with your name on it.
 - Confirm what a policy reserves for a person.
 
 ## Addresses that are not operations

@@ -433,6 +433,82 @@ fn home_puts_whoever_is_held_up_first_and_forgets_what_is_done() {
     assert!(!needs(&o, &ada).contains(&ticket(&secret, &[])));
 }
 
+#[test]
+fn what_landed_since_the_last_visit_is_shown_until_the_next() {
+    let o = Org::new();
+    // Only those who were given access can see it.
+    let input = json!({ "name": "closed", "visibility": "private" });
+    let repo: String = o.ok(&o.boss, "code.create", input)["id"].as_str().unwrap().into();
+    let main = o.push(&repo, &o.boss, "main", None, &[("a", "1")]);
+    let [ada, eve] = ["Ada", "Eve"].map(|n| o.add(n, "person"));
+    let [hers, other] = ["Scout", "Other"].map(|n| o.add(n, "agent"));
+    for a in [&ada, &eve, &hers, &other] {
+        o.give(&format!("repo:{repo}"), a, "write");
+    }
+    o.ok(&o.boss, "access.create_team", json!({ "name": "Web", "handle": "web" }));
+    o.ok(&o.boss, "access.add_to_team", json!({ "team": "web", "member": ada.member }));
+    o.ok(&o.boss, "access.give", json!({ "place": format!("repo:{repo}"), "to": { "team": "web" }, "level": "write" }));
+    o.ok(&o.boss, "access.set_sponsor", json!({ "agent": hers.member, "sponsor": { "team": "web" } }));
+    let land = |who: &Actor, name: &str, follower: Option<&Actor>| -> String {
+        o.now.set(o.now.get() + 1);
+        let head = o.push(&repo, who, name, Some(main), &[("a", "1"), (name, "2")]);
+        let input = json!({ "repo": repo, "branch": name, "title": name, "description": "Why." });
+        let p = o.ok(who, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
+        if let Some(f) = follower {
+            o.ok(f, "inbox.follow", json!({ "subject": format!("pull:{p}"), "choice": "follow" }));
+        }
+        o.ok(&o.boss, "pulls.merge", json!({ "pull": p, "head": head }));
+        format!("pull:{p}")
+    };
+    let landed = |who: &Actor| -> Vec<(String, String)> {
+        let home = o.ok(who, "home.show", json!({}));
+        let all = home["landed"].as_array().unwrap().iter();
+        all.map(|l| (l["about"].as_str().unwrap().into(), l["why"].as_str().unwrap().into())).collect()
+    };
+    let is = |p: &str, why: &str| (p.to_owned(), why.to_owned());
+
+    o.ok(&ada, "home.look", json!({}));
+    let own = land(&ada, "own", None);
+    let its = land(&hers, "its", None);
+    let followed = land(&other, "followed", Some(&ada));
+    land(&other, "nothing-to-her", None);
+    let all = [is(&followed, "followed"), is(&its, "your_agent"), is(&own, "yours")];
+    assert_eq!(landed(&ada), all);
+    assert!(landed(&eve).is_empty());
+
+    // It stays for as long as she keeps looking, and is gone when she comes back later.
+    o.now.set(o.now.get() + 20 * 60_000);
+    o.ok(&ada, "home.look", json!({}));
+    assert_eq!(landed(&ada), all);
+    let late = land(&ada, "late", None);
+    o.now.set(o.now.get() + 40 * 60_000);
+    o.ok(&ada, "home.look", json!({}));
+    assert_eq!(landed(&ada), [is(&late, "yours")]);
+
+    // Nor is it shown to someone who lost access (G8).
+    o.ok(&o.boss, "access.give", json!({ "place": format!("repo:{repo}"), "to": { "team": "web" }, "level": "none" }));
+    o.give(&format!("repo:{repo}"), &ada, "none");
+    assert!(landed(&ada).is_empty());
+}
+
+#[test]
+fn everything_home_offers_to_do_can_be_done_as_it_says() {
+    let o = Org::new();
+    let t = o.ticket(json!({ "assignee": o.boss.member }));
+    let about = format!("ticket:{t}");
+    // Whatever is offered first, one after the other, until nothing is left.
+    let mut done = Vec::new();
+    while let Some(n) = o.ok(&o.boss, "home.show", json!({}))["needs"].get(0).cloned() {
+        assert_eq!(n["about"], about.as_str());
+        assert_eq!(o.ok(&o.boss, "home.count", json!({})), json!({ "needs": 1 }));
+        let a = &n["actions"][0];
+        o.ok(&o.boss, a["op"].as_str().unwrap(), a["input"].clone());
+        done.push(a["op"].as_str().unwrap().to_owned());
+    }
+    assert_eq!(done, ["tickets.claim", "tickets.finish"]);
+    assert_eq!(o.ok(&o.boss, "home.count", json!({})), json!({ "needs": 0 }));
+}
+
 /// Each part of a trace: which it is, the object, and how it stands.
 fn trace(o: &Org, who: &Actor, of: &str) -> Vec<(String, String, String)> {
     let all = o.ok(who, "trace.show", json!({ "of": of }))["items"].clone();
