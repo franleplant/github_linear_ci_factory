@@ -4,6 +4,7 @@
 // This crate is a test tool: stopping loudly is what it is for.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+pub mod access;
 pub mod code;
 pub mod contract;
 pub mod faults;

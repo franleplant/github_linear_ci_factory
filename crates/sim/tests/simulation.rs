@@ -8,7 +8,7 @@ use kernel::store::MemStore;
 use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
-use sim::{code, tickets, trust, world};
+use sim::{access, code, tickets, trust, world};
 use std::sync::Arc;
 
 /// Runs one history for each seed. Set SIM_SEED to replay one, or SIM_SEEDS to try more. Says
@@ -55,6 +55,34 @@ fn tickets_agree_with_the_model_through_failures() {
             total.accepted > 1000 && total.refused > 1000 && total.repeated > 1000 && total.expired > 50,
             "{total:?}"
         );
+    }
+}
+
+/// ACC-3, ACC-5, ACC-12, G9: who may change access, and what everyone can then do.
+#[test]
+fn access_agrees_with_the_model_through_failures() {
+    let mut total = access::Tally::default();
+    let (done, enough) = histories(300, |seed| access::run(seed, 60));
+    for t in done {
+        total.changed += t.changed;
+        total.refused += t.refused;
+        total.agent_stopped_from_raising += t.agent_stopped_from_raising;
+        total.paused += t.paused;
+        total.taken_over += t.taken_over;
+        total.kept_the_last_owner += t.kept_the_last_owner;
+    }
+    println!("{total:?}");
+    if enough {
+        let least = [
+            total.changed,
+            total.refused,
+            total.agent_stopped_from_raising,
+            total.paused,
+            // Rare, because someone has to have left first.
+            total.taken_over * 4,
+            total.kept_the_last_owner,
+        ];
+        assert!(least.iter().all(|n| *n > 50), "{total:?}");
     }
 }
 
