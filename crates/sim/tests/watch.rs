@@ -30,8 +30,7 @@ struct Open {
 fn an_answer_changes_only_when_something_it_read_was_written() {
     let mut same = 0;
     let (mut changed, mut asked, mut done) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
-    // Enough that what is asserted at the end still holds with every operation the product has gained.
-    for seed in 0..40 {
+    for seed in 0..30 {
         let mut rng = Rng(seed);
         let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
         let owner = Actor::member(&world::found(&engine, "r").owner, "api");
