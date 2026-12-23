@@ -46,7 +46,8 @@ pub struct Conflict {
     pub base: Option<What>,
     pub ours: Option<What>,
     pub theirs: Option<What>,
-    /// The file piece by piece, if it is only about lines.
+    /// The file piece by piece, if it is about lines. For [`Why::Kind`], what its lines come to when
+    /// only whether it can be run is in question. For [`Why::InTheWay`], both files, if they are text.
     pub parts: Vec<Part>,
 }
 
@@ -212,7 +213,8 @@ fn descend(
     let folder = |w: Option<What>| w.filter(|w| w.0 == Mode::Folder).map(|w| w.1);
     let file = |w: Option<What>| w.filter(|w| w.0 != Mode::Folder);
     for (name, [base, ours, theirs]) in names {
-        if base == theirs || (ours == theirs && ours.is_some()) {
+        // Two folders that are the same may both lack a file that one side moved out of them.
+        if base == theirs || (ours == theirs && ours.is_some() && folder(base).is_none()) {
             continue;
         }
         let path = under(at, &name);
@@ -265,17 +267,22 @@ fn file<S: Source + ?Sized>(s: &With<S>, path: &Path, f: Three) -> Result<std::r
     let base = f.base.filter(|b| plain(*b));
     let was = base.map(|b| b.0);
     let mode = if o.0 == t.0 || Some(t.0) == was {
-        o.0
+        Some(o.0)
     } else if Some(o.0) == was {
-        t.0
+        Some(t.0)
     } else {
-        return refuse(Why::Kind, vec![]);
+        None
+    };
+    // Whether it can be run may be open while its lines are not.
+    let whole = |id: Oid| match mode {
+        Some(m) => Ok(Ok((m, id))),
+        None => refuse(Why::Kind, vec![Part::Settled(s.blob(id)?)]),
     };
     if o.1 == t.1 || base.is_some_and(|b| b.1 == t.1) {
-        return Ok(Ok((mode, o.1)));
+        return whole(o.1);
     }
     if base.is_some_and(|b| b.1 == o.1) {
-        return Ok(Ok((mode, t.1)));
+        return whole(t.1);
     }
     let mut texts = [Vec::new(), Vec::new(), Vec::new()];
     for (text, id) in texts.iter_mut().zip([base.map(|b| b.1), Some(o.1), Some(t.1)]) {
@@ -289,9 +296,11 @@ fn file<S: Source + ?Sized>(s: &With<S>, path: &Path, f: Three) -> Result<std::r
         }
     }
     let parts = lines(&texts[0], &texts[1], &texts[2]);
-    match settled(&parts) {
-        Some(text) => Ok(Ok((mode, s.make(Object::new(Kind::Blob, text))))),
-        None => refuse(Why::Lines, parts),
+    match (settled(&parts), mode) {
+        (Some(text), Some(mode)) => Ok(Ok((mode, s.make(Object::new(Kind::Blob, text))))),
+        (Some(text), None) => refuse(Why::Kind, vec![Part::Settled(text)]),
+        (None, Some(_)) => refuse(Why::Lines, parts),
+        (None, None) => refuse(Why::Kind, parts),
     }
 }
 
@@ -323,13 +332,29 @@ fn folders<S: Source + ?Sized>(s: &With<S>, base: Oid, ours: Oid, theirs: Oid) -
                 (_, Some((b, _))) => b.clone(),
                 (None, None) => continue,
             };
-            // Where only one side moved it to, the other may have put something else.
-            if open.remove(&to).is_some() && (o.is_none() || t.is_none()) {
-                conflicts.push(refuse(&to, Why::InTheWay));
+            // Where only one side moved it to, the other may have put something else. Or it moved the
+            // file too and then made a new one in its old place, which Git drops without a word. Here
+            // someone is asked.
+            let differs = open.remove(&to).is_some();
+            let there = |t: Oid| Ok::<_, crate::Damaged>(walk::at_path(s, t, &named(&to))?.map(|e| (e.mode, e.id)));
+            let other = match (o, t) {
+                (None, _) => there(ours)?,
+                (_, None) => there(theirs)?,
+                _ => None,
+            };
+            let merged = file(s, &to, now)?;
+            if let Some(other) = other.filter(|w| differs || merged != Ok(*w)) {
+                let moved = merged.ok().or(if o.is_none() { now.theirs } else { now.ours });
+                let (ours, theirs) = if o.is_none() { (Some(other), moved) } else { (moved, Some(other)) };
+                let both = match file(s, &to, Three { base: None, ours, theirs })? {
+                    Ok((_, id)) => vec![Part::Settled(s.blob(id)?)],
+                    Err(c) => c.parts,
+                };
+                conflicts.push(Conflict { ours, theirs, parts: both, ..refuse(&to, Why::InTheWay) });
                 continue;
             }
             take.insert(from, None);
-            match file(s, &to, now)? {
+            match merged {
                 Ok(w) => drop(take.insert(to, Some(w))),
                 Err(c) => conflicts.push(c),
             }
@@ -442,7 +467,7 @@ fn common<S: Source + ?Sized>(s: &With<S>, a: Oid, b: Oid) -> Result<Oid> {
         let mut marks = BTreeMap::new();
         for c in conflicts {
             let what = match (c.why, c.ours) {
-                (Why::Lines, o) => {
+                (Why::Lines | Why::Kind | Why::InTheWay, o) if !c.parts.is_empty() => {
                     let id = s.make(Object::new(Kind::Blob, marked(&c.parts, "ours", "theirs")));
                     Some((o.map_or(Mode::File, |o| o.0), id))
                 }
