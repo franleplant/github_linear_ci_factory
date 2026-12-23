@@ -182,7 +182,8 @@ async fn run(
         Some(None) => return fault(Fault::invalid("Expect-Version is written subject@version.")),
         given => given.flatten(),
     };
-    let actor = match who(&s, &org, &h, "api").await {
+    let route = if text(&h, "client") == Some("cli") { "cli" } else { "api" };
+    let actor = match who(&s, &org, &h, route).await {
         Ok(a) => a,
         Err(f) => return fault(f),
     };

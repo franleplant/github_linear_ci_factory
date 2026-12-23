@@ -1,0 +1,87 @@
+//! A real server on a real port, and the program run against it.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods, dead_code)]
+
+use kernel::log::{LogRecord, sha256_hex};
+use kernel::store::{MemStore, Store};
+use kernel::{Engine, Reply};
+use serde_json::Value;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+pub const OWNER: &str = "the-owners-secret";
+
+pub struct Server {
+    pub url: String,
+    pub engine: Arc<Engine>,
+    pub clock: Arc<AtomicU64>,
+    store: Arc<MemStore>,
+    _runtime: tokio::runtime::Runtime,
+}
+
+pub struct Said {
+    pub code: u8,
+    pub out: String,
+    pub err: String,
+}
+
+impl Server {
+    /// An organization called `acme` with an owner, Sam, and nothing else.
+    pub fn start() -> Self {
+        let store = Arc::new(MemStore::default());
+        let engine = Arc::new(Engine::new(app::registry(), store.clone()));
+        let clock = Arc::new(AtomicU64::new(1_800_000_000_000));
+        let hash = sha256_hex(OWNER.as_bytes());
+        let found = move |tx: &mut kernel::Tx| Ok(access::found(tx, "Sam", &hash)?.id.into());
+        engine.system("acme", "org.found", clock.load(Ordering::SeqCst), found).unwrap();
+        let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+        let time = clock.clone();
+        let router = server::http::router(engine.clone(), Arc::new(move || time.load(Ordering::SeqCst)), None);
+        let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        runtime.spawn(async move { axum::serve(listener, router).await.unwrap() });
+        Server { url, engine, clock, store, _runtime: runtime }
+    }
+
+    pub fn env(&self) -> BTreeMap<String, String> {
+        [("PLUMBLINE_URL", self.url.as_str()), ("PLUMBLINE_ORG", "acme"), ("PLUMBLINE_TOKEN", OWNER)]
+            .map(|(k, v)| (k.into(), v.into()))
+            .into()
+    }
+    pub fn run(&self, args: &[&str]) -> Said {
+        run(&args.iter().map(|a| (*a).to_owned()).collect::<Vec<_>>(), "", &self.env())
+    }
+
+    pub fn history(&self) -> Vec<LogRecord> {
+        let mut out = Vec::new();
+        self.store
+            .read("acme", &mut |s| {
+                out = s.log(0, usize::MAX)?;
+                Ok(())
+            })
+            .unwrap();
+        for r in &mut out {
+            r.actor.route.clear();
+            r.hash.clear();
+            r.previous.clear();
+        }
+        out
+    }
+    /// The same request without going through the program.
+    pub fn ask(&self, op: &str, input: Value, preview: bool) -> Result<Reply, kernel::Fault> {
+        let now = self.clock.load(Ordering::SeqCst);
+        let actor = self.engine.sign_in("acme", OWNER, "api", now)?;
+        let r = kernel::Request { actor, op: op.into(), input, key: None, expect: None, preview };
+        self.engine.run("acme", r, now)
+    }
+}
+
+pub fn run(args: &[String], input: &str, env: &BTreeMap<String, String>) -> Said {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = cli::run(
+        args,
+        &mut cli::Io { input: &mut input.as_bytes(), out: &mut out, err: &mut err, env: &|k| env.get(k).cloned() },
+    );
+    Said { code, out: String::from_utf8(out).unwrap(), err: String::from_utf8(err).unwrap() }
+}
