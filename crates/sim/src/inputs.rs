@@ -28,6 +28,14 @@ id = "tell"
 act = { op = "tickets.create", input = { team = "core", title = "Built" } }
 "#;
 
+/// An agent that may work in the team.
+pub const AGENT: &str = r#"
+name = "Helper"
+instructions = "Help."
+memory = true
+may = { write = ["team:core"] }
+"#;
+
 impl Seen {
     /// What a request in an organization with a team called `core` can name. Fields whose text
     /// has a form of its own would otherwise almost never be right.
@@ -40,6 +48,7 @@ impl Seen {
             ("budget", "org"),
             ("budget", "team:core"),
             ("text", WORKFLOW),
+            ("text", AGENT),
             ("url", "https://example.com/plumbline"),
             ("name", "NPM_TOKEN"),
             ("value", "npm_0123456789"),
@@ -47,8 +56,12 @@ impl Seen {
             ("key", "key"),
         ];
         known.iter().for_each(|(field, text)| seen.add(field, text));
-        seen.first = seen.seen.clone();
+        seen.stay();
         seen
+    }
+    /// Keeps what has been seen up to now likely.
+    pub fn stay(&mut self) {
+        self.first = self.seen.clone();
     }
     /// The same as [`Seen::learn`], and that what an operation answers with, such as a `Run`, is
     /// what a field called `run` asks for.
@@ -78,7 +91,13 @@ impl Seen {
                 for (k, v) in o {
                     match v {
                         Value::String(s) if s.len() <= 80 => self.add(k, s),
-                        other => self.learn(other),
+                        other => {
+                            // What is called `agent` in an answer is what a field `agent` asks for.
+                            if let Some(id) = other["id"].as_str() {
+                                self.add(k, id);
+                            }
+                            self.learn(other);
+                        }
                     }
                 }
             }
@@ -143,9 +162,18 @@ fn object(rng: &mut Rng, seen: &Seen, root: &Value, schema: &Value) -> Value {
         schema["required"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
     // Half of the time only what has to be there, because one thing that does not fit refuses it all.
     let plain = rng.one_in(2);
-    for (name, s) in schema["properties"].as_object().into_iter().flatten() {
+    let fields = schema["properties"].as_object();
+    let optional: Vec<&String> =
+        fields.into_iter().flatten().map(|(name, _)| name).filter(|n| !required.contains(n.as_str())).collect();
+    // And of those half of the time one thing more, for those that ask for one of several.
+    let one = (plain && !optional.is_empty() && rng.one_in(2)).then(|| optional[rng.below(optional.len())]);
+    for (name, s) in fields.into_iter().flatten() {
         // Now and then something required is missing, which has to be refused everywhere alike.
-        let given = if required.contains(name.as_str()) { !rng.one_in(40) } else { !plain && rng.one_in(3) };
+        let given = if required.contains(name.as_str()) {
+            !rng.one_in(40)
+        } else {
+            one == Some(name) || !plain && rng.one_in(3)
+        };
         if given {
             out.insert(name.clone(), make(rng, seen, root, s, name));
         }

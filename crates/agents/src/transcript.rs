@@ -2,13 +2,14 @@
 
 use crate::ops::answers_for;
 use crate::talk::Used;
-use crate::work::{At, Entry, Milestone, Part, Phase, Session, Told};
+use crate::work::{At, Entry, Milestone, Outcome, Part, Phase, Session, Told};
 use crate::{event, operation};
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use workflows::definition::Kind;
-use workflows::model::{Run, StepRun, StepState, run_subject};
+use workflows::model::{Money, Run, StepRun, StepState, Workflow, run_subject};
 
 pub(crate) fn register(r: Registry) -> Registry {
     r.query::<Work>().query::<Read>().command::<Tell>().command::<Limit>().event::<Steered>()
@@ -35,6 +36,7 @@ fn seen(v: &View, i: &WhichWork) -> Result<(Run, StepRun, Option<Session>), Faul
     let missing = || Fault::not_found("such run");
     let run = v.get::<Run>(&i.run)?.ok_or_else(missing)?;
     v.allow(Action::ViewTranscript, &run.place)?;
+    workflows::ops::may_know(v, &run.id)?;
     let step = v.get::<StepRun>(&i.key())?.filter(|s| s.kind == Kind::Agent);
     let step = step.ok_or_else(|| Fault::not_found("such step of an agent"))?;
     let session = v.as_system("whoever reads the run may read its record", |v| v.get::<Session>(&i.key()))?;
@@ -63,9 +65,13 @@ pub struct AgentWork {
     pub phase: Phase,
     /// Its plan, which is what to watch it by.
     pub plan: Vec<Milestone>,
+    /// The files in repositories that told it how to work there.
+    pub guidance: Vec<crate::hands::Guide>,
+    /// Other agents that it asked for help, in the order it did.
+    pub helpers: Vec<AgentHelp>,
     /// What it is doing now, in a few words.
     pub now: String,
-    /// In millionths of a dollar.
+    /// In millionths of a dollar, with what its helpers cost or may still cost.
     pub cost: u64,
     pub limit: u64,
     pub used: Used,
@@ -76,6 +82,18 @@ pub struct AgentWork {
     pub started_at: u64,
     pub ended_at: Option<u64>,
     pub can_steer: bool,
+    /// How it went, once it ended.
+    pub outcome: Option<Outcome>,
+}
+/// Another agent at work on a part of it.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct AgentHelp {
+    pub run: String,
+    pub agent: String,
+    pub task: String,
+    pub state: workflows::model::RunState,
+    /// In millionths of a dollar.
+    pub cost: u64,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct AgentWorkOut {
@@ -90,21 +108,52 @@ impl Query for Work {
         let now = match (step.state, s.phase) {
             (StepState::Running, Phase::Thinking) => "Thinking".into(),
             (StepState::Running, Phase::Acting) => {
-                let next = s.wanted.iter().find(|w| w.result.is_none()).map(|w| &w.what);
-                next.map_or(String::new(), |u| format!("Using {}", u.input["operation"].as_str().unwrap_or(&u.name)))
+                let next = s.wanted.iter().find(|w| w.result.is_none() && w.awaits.is_none()).map(|w| &w.what);
+                match next.map(|u| (u.name.as_str(), &u.input)) {
+                    None => String::new(),
+                    Some((_, _)) if step.offered.is_some() => "Waiting for a machine".into(),
+                    Some(("run", i)) => {
+                        let command = i["command"].as_str().unwrap_or_default().trim();
+                        format!("Running {}", workflows::expr::cut(command.lines().next().unwrap_or_default(), 80))
+                    }
+                    Some((name, i)) => format!("Using {}", i["operation"].as_str().unwrap_or(name)),
+                }
+            }
+            (StepState::Waiting, Phase::Acting) => {
+                let whom = s.wanted.iter().filter(|w| w.result.is_none() && w.what.name == "helper");
+                let whom: Vec<&str> = whom.filter_map(|w| w.what.input["agent"].as_str()).collect();
+                if whom.is_empty() { String::new() } else { format!("Waiting for {}", whom.join(", ")) }
             }
             _ => String::new(),
         };
+        let mut helpers = Vec::new();
+        for r in v.by::<Run>("cause", &(&s.run,), None, usize::MAX)?.items {
+            if !r.within.as_ref().is_some_and(|w| (w.at, w.item) == (s.at, s.item)) {
+                continue;
+            }
+            let of = v.get::<Workflow>(&r.workflow)?.and_then(|w| w.of_agent);
+            helpers.push(AgentHelp {
+                agent: of.unwrap_or_default(),
+                task: r.inputs.get("task").and_then(Value::as_str).unwrap_or_default().to_owned(),
+                state: r.state,
+                cost: v.get::<Money>(&format!("run:{}", r.id))?.map_or(0, |m| m.spent),
+                run: r.id,
+            });
+        }
+        helpers.sort_by(|a, b| a.run.cmp(&b.run));
         Ok(AgentWorkOut {
             work: Some(AgentWork {
                 can_steer: step.state == StepState::Running && may_steer(v, &run, &s)?,
+                outcome: if s.phase == Phase::Ended { serde_json::from_value(step.output).ok() } else { None },
                 agent: s.agent,
                 agent_version: s.version,
                 model: s.model.title().to_owned(),
                 phase: s.phase,
                 plan: s.plan,
+                guidance: s.guidance,
+                helpers,
                 now,
-                cost: s.cost,
+                cost: s.cost + s.lent,
                 limit: s.limit,
                 used: s.used,
                 requests: s.requests,

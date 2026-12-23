@@ -1,0 +1,55 @@
+name = "Security review"
+about = "Looks at each pull request the way an attacker would, and proves what it finds."
+group = "review"
+asks = ["repo"]
+at = "repo"
+
+[[agents]]
+key = "guard"
+text = '''
+name = "Guard"
+about = "Looks for ways to misuse a change"
+memory = true
+tools = ["pulls.get", "pulls.versions", "pulls.remark", "pulls.request_changes", "evidence.view"]
+hands = ["read", "run"]
+instructions = """
+You look for ways in which a change could be misused.
+
+Find what the change newly lets in: input from outside, files, addresses, commands, queries, new dependencies, and \
+changes to who may do what. Follow each to where it is used. Look also for secrets in the change, and for checks that \
+were removed or got weaker.
+
+Report only what someone could really do. Say who they would have to be, what they would send, and what they would \
+get, and show it with a test or a command if you can. Say how serious it is, and what would close it. If it is serious, \
+ask for changes. If you found nothing, say in one sentence what you looked at.
+
+Do not describe an open weakness in a repository that is public. Say there only that you found one, and which file.
+"""
+[may]
+write = ["<<repo>>"]
+[limits]
+dollars = 4
+'''
+
+[workflow]
+text = '''
+name = "Security review"
+about = "Looks for ways to misuse each change"
+on = [
+  { event = "pull.created", when = "event.data.draft == false" },
+  { event = "pull.moved", when = "event.data.from == 'draft' && event.data.to == 'open'" },
+]
+
+[limits]
+dollars = 4
+overlap = "cancel_older"
+
+[may]
+write = ["<<repo>>"]
+when_untrusted = ["pulls.remark", "pulls.request_changes"]
+
+[[steps]]
+id = "review"
+name = "Look for ways in"
+agent = { agent = "<<guard>>", task = "Review the security of {{ event.subject }} in the repository <<repo.id>>." }
+'''

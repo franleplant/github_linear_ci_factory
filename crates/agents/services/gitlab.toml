@@ -1,0 +1,60 @@
+name = "GitLab"
+about = "Issues, merge requests and pipelines of projects on GitLab"
+address = "https://gitlab.com/api/v4"
+own = "For a GitLab of your own, such as https://gitlab.example.com/api/v4."
+key = "A project or group access token, made on GitLab under Settings, Access tokens, with the scope api, or read_api if agents only read."
+auth = ["private-token", "{key}"]
+
+[events]
+setup = "On GitLab, open the project's settings, Webhooks, and add one with this address and this secret token."
+signature = "x-gitlab-token"
+how = "token"
+kind = ["body:object_kind", "body:object_attributes.action"]
+delivery = "header:x-gitlab-event-uuid"
+examples = ["issue.open", "merge_request.open", "pipeline", "push"]
+
+[[tools]]
+name = "list_issues"
+about = "Finds open issues of a project."
+path = "/projects/{{ project }}/issues?state=opened&per_page=20&search={{ words }}"
+input = { project = "Its path, such as group/project.", words = "Words in the title or text. Empty for all." }
+keep = ["iid", "title", "state", "web_url", "labels", "created_at", "author", "username"]
+[[tools]]
+name = "get_issue"
+about = "Shows an issue with its text."
+path = "/projects/{{ project }}/issues/{{ number }}"
+input = { project = "Its path, such as group/project.", number = "The issue's number in the project." }
+keep = ["iid", "title", "description", "state", "web_url", "labels", "created_at", "author", "username"]
+[[tools]]
+name = "create_issue"
+about = "Opens an issue."
+changes = true
+method = "POST"
+path = "/projects/{{ project }}/issues"
+input = { project = "Its path, such as group/project.", title = "A title.", description = "What it says, in Markdown." }
+body = { title = "{{ title }}", description = "{{ description }}" }
+keep = ["iid", "web_url"]
+[[tools]]
+name = "comment_on_issue"
+about = "Writes a comment on an issue."
+changes = true
+method = "POST"
+path = "/projects/{{ project }}/issues/{{ number }}/notes"
+input = { project = "Its path, such as group/project.", number = "The issue's number in the project.", body = "What to say, in Markdown." }
+body = { body = "{{ body }}" }
+keep = ["id", "created_at"]
+[[tools]]
+name = "get_merge_request"
+about = "Shows a merge request: what it is for, and how its last pipeline went."
+path = "/projects/{{ project }}/merge_requests/{{ number }}"
+input = { project = "Its path, such as group/project.", number = "The merge request's number in the project." }
+keep = ["iid", "title", "description", "state", "web_url", "source_branch", "target_branch", "detailed_merge_status", "head_pipeline", "status", "author", "username"]
+[[tools]]
+name = "comment_on_merge_request"
+about = "Writes a comment on a merge request."
+changes = true
+method = "POST"
+path = "/projects/{{ project }}/merge_requests/{{ number }}/notes"
+input = { project = "Its path, such as group/project.", number = "The merge request's number in the project.", body = "What to say, in Markdown." }
+body = { body = "{{ body }}" }
+keep = ["id", "created_at"]
