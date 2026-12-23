@@ -569,7 +569,7 @@ test("a failed run is handed to an agent, and a paused one says what it holds up
   await say(page, "The press failed. Nobody has set up an agent for this yet, so Plumbline offers to.");
   await page.getByRole("link", { name: "Let an agent fix failures like this" }).click();
   // It offers the first agent there is, which is another one if other scripts ran before.
-  const offered = (await owner.use("agents_list", {})).items.find((a) => !a.outside && !a.paused);
+  const offered = (await owner.use("agents_list", {})).items.find((a: { outside: boolean; paused: boolean }) => !a.outside && !a.paused);
   await expect(page.getByRole("textbox", { name: "The workflow as text" })).toContainText(offered?.member.id ?? "no agent");
   await expect(page.getByText("No mistakes found")).toBeVisible();
   await look(page);
