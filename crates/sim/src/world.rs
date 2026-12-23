@@ -1,5 +1,6 @@
 //! A small organization to act in.
 
+use access::members::Founder;
 use kernel::{Actor, Engine, Fault, Reply, Request};
 use serde_json::{Value, json};
 
@@ -45,7 +46,7 @@ pub fn found(engine: &Engine, realm: &str) -> World {
         let first = engine.system(realm, "org.found", 1, |tx| {
             Ok(match tx.list::<kernel::Member>(&(), None, 1)?.items.first() {
                 Some(m) => m.id.clone().into(),
-                None => access::found(tx, "Owner", &"0".repeat(64))?.id.into(),
+                None => access::found(tx, "Org", "Owner", Founder::Token("0".repeat(64)))?.id.into(),
             })
         });
         if let Ok(Reply { output: Value::String(id), .. }) = first {

@@ -32,6 +32,12 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Whether consecutive records, starting anywhere, are unaltered and follow one another.
+pub fn is_intact(records: &[LogRecord]) -> bool {
+    records.iter().all(|r| r.compute_hash().ok().as_ref() == Some(&r.hash))
+        && records.windows(2).all(|w| w[1].seq == w[0].seq + 1 && w[1].previous == w[0].hash)
+}
+
 /// The position of the first record that was altered, removed or put out of order, or `None`.
 pub fn first_tampered(records: &[LogRecord]) -> Option<u64> {
     let mut previous = String::new();

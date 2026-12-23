@@ -8,7 +8,7 @@ use cli::command::{self, How};
 use common::Server;
 use kernel::Fault;
 use serde_json::{Value, json};
-use sim::inputs::{self, Seen};
+use sim::inputs::{self, Seen, whatever_the_route};
 use sim::rng::Rng;
 
 /// Leaving a field out and giving null mean the same to every operation.
@@ -71,7 +71,8 @@ fn the_program_gives_the_same_results_as_the_api() {
             Ok(r) => {
                 assert_eq!(said.code, 0, "{args:?}: {}", said.err);
                 let got: Value = serde_json::from_str(&said.out).unwrap();
-                assert_eq!(if preview { &got["would_answer"] } else { &got }, &r.output, "{args:?}");
+                let got = if preview { &got["would_answer"] } else { &got };
+                assert_eq!(whatever_the_route(got), whatever_the_route(&r.output), "{args:?}");
                 seen.learn(&r.output);
                 yes += 1;
             }

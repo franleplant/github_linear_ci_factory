@@ -1,6 +1,6 @@
 //! How areas read and change state. Access is checked here, on every record, and nowhere else.
 
-use crate::access::{self, Actor, Grant, Member, Place, Scope, TeamMember};
+use crate::access::{self, Actor, Decided, Grant, Member, Organization, Place, Scope, TeamMember};
 use crate::event::{Event, EventType};
 use crate::key::{KeyPart, encode};
 use crate::log::{LogRecord, sha256_hex};
@@ -9,7 +9,9 @@ use crate::outbox::Effect;
 use crate::record::{Record, primary, primary_prefix, secondary};
 use crate::service::Services;
 use crate::store::{Pairs, Snapshot, StoreError};
-use rules::access::Level;
+use crate::trust::{Acceptance, How, Origin, Untrusted};
+use rules::access::{self as rule, Action, Level, Missing};
+use rules::trust::{self, Accepting, Writing};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
@@ -139,6 +141,10 @@ impl<'a> State<'a> {
     pub fn get<R: Record>(&self, key: &R::Key) -> Result<Option<R>, Fault> {
         self.decode(self.get_raw(&primary::<R>(key))?)
     }
+    /// Every record whose key starts with `prefix`.
+    pub fn list<R: Record>(&self, prefix: &impl KeyPart) -> Result<Vec<R>, Fault> {
+        Ok(self.pages(primary_prefix::<R>(prefix), None, usize::MAX, false, &|_| Ok(true))?.items)
+    }
     fn decode<R: Record>(&self, bytes: Option<Vec<u8>>) -> Result<Option<R>, Fault> {
         bytes.map(|b| serde_json::from_slice(&b)).transpose().map_err(|e| Fault::Broken(format!("{}: {e}", R::TABLE)))
     }
@@ -206,7 +212,14 @@ pub struct View<'a> {
     actor: Actor,
     now: u64,
     system: Cell<bool>,
-    levels: RefCell<BTreeMap<Scope, Level>>,
+    decided: RefCell<BTreeMap<Scope, Decided>>,
+    /// This run has executed or read untrusted content, before or during this request.
+    pub(crate) tainted: Cell<bool>,
+}
+
+/// Where it is kept that a run is untrusted.
+fn untrusted_run(run: &str) -> Vec<u8> {
+    encode(&("untrusted run", run))
 }
 
 /// An event with when, by whom and where in the log it happened.
@@ -219,8 +232,13 @@ pub struct Happened {
 }
 
 impl<'a> View<'a> {
-    pub(crate) fn new(state: &'a State<'a>, registry: &'a Registry, actor: Actor, now: u64) -> Self {
-        View { state, registry, actor, now, system: Cell::new(false), levels: RefCell::default() }
+    pub(crate) fn new(state: &'a State<'a>, registry: &'a Registry, actor: Actor, now: u64) -> Result<Self, Fault> {
+        let known = match &actor.run {
+            Some(run) => state.get_raw(&untrusted_run(run))?.is_some(),
+            None => false,
+        };
+        let tainted = Cell::new(actor.untrusted || known);
+        Ok(View { state, registry, actor, now, system: Cell::new(false), decided: RefCell::default(), tainted })
     }
     pub fn actor(&self) -> &Actor {
         &self.actor
@@ -234,26 +252,35 @@ impl<'a> View<'a> {
     pub fn now(&self) -> u64 {
         self.now
     }
+    /// What the actor may do at a place, and why, whether or not this is inside `as_system`.
+    fn decided(&self, scope: &Scope) -> Result<Decided, Fault> {
+        if let Some(d) = self.decided.borrow().get(scope) {
+            return Ok(d.clone());
+        }
+        let d = access::decide(self.state, &self.actor, scope)?;
+        self.decided.borrow_mut().insert(scope.clone(), d.clone());
+        Ok(d)
+    }
     /// Something outside the log that this server was given, such as the file store. What it may
     /// be used for is in [`crate::service`].
     pub fn service<S: Send + Sync + 'static>(&self) -> Result<&'a S, Fault> {
         self.state.services.get()
     }
     pub fn level(&self, scope: &Scope) -> Result<Level, Fault> {
-        if self.system.get() {
-            return Ok(Level::Manage);
+        if self.system.get() { Ok(Level::Manage) } else { Ok(self.decided(scope)?.standing.level) }
+    }
+    /// What someone else may do at a place, and why. For those who manage it, and for asking
+    /// about yourself (ACC-7).
+    pub fn explain(&self, who: &Actor, scope: &Scope) -> Result<Decided, Fault> {
+        if who.member != self.actor.member {
+            self.require(scope, Level::Manage)?;
         }
-        if let Some(l) = self.levels.borrow().get(scope) {
-            return Ok(*l);
-        }
-        let l = access::level(self.state, &self.actor, scope)?;
-        self.levels.borrow_mut().insert(scope.clone(), l);
-        Ok(l)
+        access::decide(self.state, who, scope)
     }
     /// What someone else could do in `scope`, narrowed by all their limits. For work that will run
     /// later with their authority, such as a workflow's.
     pub fn level_for(&self, actor: &Actor, scope: &Scope) -> Result<Level, Fault> {
-        access::level(self.state, actor, scope)
+        Ok(access::decide(self.state, actor, scope)?.standing.level)
     }
     /// Reads without access checks, for deciding rather than showing. Filter what you show.
     pub fn as_system<T>(&self, _why: &'static str, f: impl FnOnce(&Self) -> Result<T, Fault>) -> Result<T, Fault> {
@@ -262,28 +289,131 @@ impl<'a> View<'a> {
         self.system.set(before);
         result
     }
+    /// Refuses unless the actor may do this here, by the table in ACC-13. Prefer it to
+    /// [`View::require`]: it also knows what only a person can do, and what being public opens.
+    ///
+    /// Someone outside may comment and open tickets on public things, which is less than the
+    /// level that saves a record. After this allows it, save inside [`Tx::as_system`].
+    pub fn allow(&self, action: Action, scope: &Scope) -> Result<(), Fault> {
+        if self.system.get() {
+            return Ok(());
+        }
+        let has = self.decided(scope)?.standing;
+        match rule::allowed(action, has, !self.actor.member.is_empty(), self.actor.in_person) {
+            Ok(()) => Ok(()),
+            Err(missing) => Err(self.refusal(missing, scope)?),
+        }
+    }
     /// Refuses unless the actor has this level. Says nothing about places they cannot see.
     pub fn require(&self, scope: &Scope, level: Level) -> Result<(), Fault> {
         let has = self.level(scope)?;
         if has >= level {
-            Ok(())
-        } else if self.actor.member.is_empty() {
-            Err(Fault::refuse(RefusalCode::SignIn, "Sign in to do this."))
-        } else if has == Level::None {
-            Err(Fault::not_found("such place"))
-        } else {
-            let needs = access::names::LevelName::from(level);
-            let need = json!(needs);
-            let need = need.as_str().unwrap_or_default();
-            Err(Fault::refuse(
-                RefusalCode::Forbidden,
-                format!("This needs {need} access to {}. Someone who manages it can give it to you.", scope.0),
-            )
-            .with(json!({ "scope": scope, "needs": needs })))
+            return Ok(());
         }
+        let missing = if self.actor.member.is_empty() {
+            Missing::SignIn
+        } else if has == Level::None {
+            Missing::Hidden
+        } else {
+            Missing::Level(level)
+        };
+        Err(self.refusal(missing, scope)?)
     }
+    /// Says what is missing and who can give it, without revealing what they cannot see (ACC-7).
+    fn refusal(&self, missing: Missing, scope: &Scope) -> Result<Fault, Fault> {
+        let (needs, place) = match missing {
+            Missing::Hidden => return Ok(Fault::not_found("such place")),
+            Missing::SignIn => return Ok(Fault::refuse(RefusalCode::SignIn, "Sign in to do this.")),
+            Missing::Person => return Ok(Fault::needs_person()),
+            Missing::Invitation => (Level::Read, self.place_name(scope)?),
+            Missing::Level(l) => (l, self.place_name(scope)?),
+        };
+        let word = json!(access::names::LevelName::from(needs));
+        let steps = self.decided(scope)?.steps;
+        let own = steps.first().map_or(Level::None, |s| s.level);
+        // Being given more does not help someone who is held back by a limit.
+        let held_back = steps.iter().skip(1).find(|s| s.level < needs && own >= needs);
+        let what = if missing == Missing::Invitation { "an invitation" } else { "access" };
+        let mut message = match word.as_str() {
+            Some(w) if missing != Missing::Invitation => format!("This needs {w} access to {place}. "),
+            _ => format!("This needs {what} to {place}. "),
+        };
+        let mut people = Vec::new();
+        message += &match held_back.map(|s| s.reason) {
+            Some(access::Reason::Limit) => "You have it, but this access token or run is limited to less.".into(),
+            Some(access::Reason::Sponsor) => "This agent has it, but its sponsor does not.".into(),
+            Some(access::Reason::AskedBy) => "The person who asked for this does not have it.".into(),
+            _ => {
+                // Names of members are for those who can see the members.
+                if self.decided(&Scope::org())?.standing.level >= Level::Read {
+                    people = access::who_can_give(self.state, scope)?;
+                }
+                match people.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().as_slice() {
+                    [] => "Someone who manages it can give it to you.".into(),
+                    [one] => format!("{one} can give it to you."),
+                    [some @ .., last] => format!("{} or {last} can give it to you.", some.join(", ")),
+                }
+            }
+        };
+        let ask: Vec<String> = people.into_iter().map(|m| m.id).collect();
+        Ok(Fault::refuse(RefusalCode::Forbidden, message).with(json!({ "scope": scope, "needs": word, "ask": ask })))
+    }
+    fn place_name(&self, scope: &Scope) -> Result<String, Fault> {
+        if *scope == Scope::org() {
+            return Ok("the organization".into());
+        }
+        Ok(self.state.get::<Place>(&scope.0)?.map_or_else(|| scope.0.clone(), |p| p.name))
+    }
+
+    /// Whether the run asking has executed or read untrusted content (ACC-14).
+    pub fn in_untrusted_run(&self) -> bool {
+        self.tainted.get()
+    }
+    /// The same about any run, for deciding whether a step may have a secret (G14).
+    pub fn is_untrusted_run(&self, run: &str) -> Result<bool, Fault> {
+        Ok(self.state.get_raw(&untrusted_run(run))?.is_some())
+    }
+    /// Whether content at a place may be relied on: it was trusted from the start, or exactly
+    /// this content was accepted since.
+    pub fn is_trusted(&self, scope: &Scope, content: &Origin) -> Result<bool, Fault> {
+        Ok(content.untrusted.is_none()
+            || self.state.get::<Acceptance>(&(scope.0.clone(), content.hash.clone()))?.is_some())
+    }
+    /// Why something the actor writes here now is untrusted, if it is.
+    fn untrusted_here(&self, scope: &Scope, from_outside: bool) -> Result<Option<Untrusted>, Fault> {
+        if self.actor.member.is_empty() && self.actor.route == "system" && !from_outside {
+            return Ok(None);
+        }
+        let role = access::role_of(self.state, &self.actor.member)?;
+        let level = match self.decided(scope)?.standing.level {
+            // The organization is no repository or team. What its members say there is trusted.
+            Level::Read if *scope == Scope::org() => Level::Write,
+            l => l,
+        };
+        Ok(trust::origin(Writing {
+            level,
+            role,
+            members_trusted: self.state.get::<Organization>(&())?.is_some_and(|o| o.trusts_members),
+            untrusted_run: self.tainted.get(),
+            from_outside,
+        })
+        .map(Into::into))
+    }
+
+    /// Whether the actor can see it. Seeing untrusted content marks the run that sees it.
     fn can_see<R: Record>(&self, r: &R) -> Result<bool, Fault> {
-        Ok(self.level(&r.scope())? >= Level::Read)
+        let scope = r.scope();
+        if self.level(&scope)? < Level::Read {
+            return Ok(false);
+        }
+        if self.actor.run.is_some() && !self.system.get() && !self.tainted.get() {
+            for o in r.origins() {
+                if !self.is_trusted(&scope, o)? {
+                    self.tainted.set(true);
+                }
+            }
+        }
+        Ok(true)
     }
 
     pub fn get<R: Record>(&self, key: &R::Key) -> Result<Option<R>, Fault> {
@@ -325,6 +455,16 @@ impl<'a> View<'a> {
         }
         Ok((seen, at))
     }
+    /// Whether nobody is accountable for an agent now, so that it can do nothing (ACC-5).
+    pub fn is_paused(&self, m: &Member) -> Result<bool, Fault> {
+        access::is_paused(self.state, m)
+    }
+    /// The position of the last command, which is how long the log is.
+    pub fn position(&self) -> Result<u64, Fault> {
+        let head = self.state.get_raw(&encode("head"))?;
+        let head: Option<Value> = head.map(|b| serde_json::from_slice(&b)).transpose()?;
+        Ok(head.and_then(|h| h["seq"].as_u64()).unwrap_or(0))
+    }
     /// What happened to one object, newest first. `before` is the position of the last one already
     /// seen. Access is checked on each event, because an object can move from one place to another.
     pub fn history(&self, subject: &str, before: Option<u64>, limit: usize) -> Result<Vec<Happened>, Fault> {
@@ -356,15 +496,25 @@ impl<'a> View<'a> {
         }
         Ok(seen)
     }
-    /// The log itself, for people who manage the organization (ACC-8).
+    /// The log itself, for people who manage the organization (ACC-8). It has references to things
+    /// they may not see, so filter what is shown by [`View::level`] of each event's place.
     pub fn log(&self, after: u64, limit: usize) -> Result<Vec<LogRecord>, Fault> {
         self.require(&Scope::org(), Level::Manage)?;
         Ok(self.state.snapshot.log(after, limit)?)
     }
     /// The log position of the last change to an object, to pass back as `expect` (MCP-9).
     pub fn version(&self, subject: &str) -> Result<u64, Fault> {
+        Ok(self.last_change(subject)?.map_or(0, |(seq, _)| seq))
+    }
+    /// The place an object such as `ticket:k3f9` is in, if the actor can read it. Known for
+    /// everything that has had an event.
+    pub fn place_of(&self, subject: &str) -> Result<Option<Scope>, Fault> {
+        let Some((_, scope)) = self.last_change(subject)? else { return Ok(None) };
+        Ok((self.level(&scope)? >= Level::Read).then_some(scope))
+    }
+    fn last_change(&self, subject: &str) -> Result<Option<(u64, Scope)>, Fault> {
         let found = self.state.get_raw(&encode(&("version", subject)))?;
-        Ok(found.map(|b| serde_json::from_slice(&b)).transpose()?.unwrap_or(0))
+        Ok(found.map(|b| serde_json::from_slice(&b)).transpose()?)
     }
 }
 
@@ -375,6 +525,7 @@ pub struct Tx<'a> {
     realm: String,
     seq: u64,
     ids: u64,
+    from_outside: bool,
     pub(crate) events: Vec<Event>,
 }
 impl<'a> Deref for Tx<'a> {
@@ -386,7 +537,7 @@ impl<'a> Deref for Tx<'a> {
 
 impl<'a> Tx<'a> {
     pub(crate) fn new(view: View<'a>, realm: &str, seq: u64) -> Self {
-        Tx { view, realm: realm.to_owned(), seq, ids: 0, events: Vec::new() }
+        Tx { view, realm: realm.to_owned(), seq, ids: 0, from_outside: false, events: Vec::new() }
     }
 
     /// Runs `f` without access checks. Only for consequences the actor did not choose, such as
@@ -400,6 +551,64 @@ impl<'a> Tx<'a> {
         let result = f(self);
         self.view.system.set(before);
         result
+    }
+
+    /// Runs `f` for something that arrived from an outside service or tool, or from a web page.
+    /// Whatever is written in it is untrusted (ACC-14).
+    pub fn from_outside<T>(&mut self, f: impl FnOnce(&mut Self) -> Result<T, Fault>) -> Result<T, Fault> {
+        let before = std::mem::replace(&mut self.from_outside, true);
+        let result = f(self);
+        self.from_outside = before;
+        result
+    }
+    /// The origin of content the actor is writing at a place. Give every part of what is kept as
+    /// one, such as a title and a description, and pass the origin of what it replaces: editing
+    /// untrusted content does not make it trusted.
+    pub fn origin(&self, scope: &Scope, content: &[&str], replaces: Option<&Origin>) -> Result<Origin, Fault> {
+        let new = self.untrusted_here(scope, self.from_outside)?.map(Into::into);
+        let untrusted = match replaces {
+            Some(old) => trust::rewritten(old.untrusted.map(Into::into), self.is_trusted(scope, old)?, new),
+            None => new,
+        };
+        Ok(Origin { hash: sha256_hex(&serde_json::to_vec(content)?), untrusted: untrusted.map(Into::into) })
+    }
+    /// Accepts exact content, for the person asking (ACC-14).
+    pub fn accept(&mut self, scope: &Scope, content: &Origin, how: How) -> Result<(), Fault> {
+        self.allow(Action::AcceptUntrusted, scope)?;
+        let by = self.actor().member.clone();
+        self.put_acceptance(scope, content, by, how)
+    }
+    /// Accepts exact content because a policy for unattended merging says so. The policy has to
+    /// allow it, and `set_by` has to be a person who manages the place.
+    pub fn accept_by_policy(
+        &mut self,
+        scope: &Scope,
+        content: &Origin,
+        allows: bool,
+        set_by: &str,
+    ) -> Result<(), Fault> {
+        let person = self.state.get::<Member>(&set_by.to_owned())?.is_some_and(|m| m.is_active_person());
+        let level = access::decide(self.state, &Actor::member(set_by, "system"), scope)?.standing.level;
+        let policy = Accepting::Policy { allows_untrusted: allows, set_by_a_manager: person && level >= Level::Manage };
+        if !trust::may_accept(policy) {
+            return Err(Fault::conflict(
+                "This has content from outside that nobody accepted, and the policy does not allow that. \
+                 Someone with write access can accept it.",
+            ));
+        }
+        self.put_acceptance(scope, content, set_by.into(), How::Policy { set_by: set_by.into() })
+    }
+    fn put_acceptance(&mut self, scope: &Scope, content: &Origin, by: String, how: How) -> Result<(), Fault> {
+        let a = Acceptance { place: scope.clone(), hash: content.hash.clone(), by, at: self.now(), how };
+        self.as_system("whether it may be accepted was decided just before", |tx| tx.put(&a))
+    }
+    /// Marks a run as untrusted from now on, for content the kernel does not see it read: code it
+    /// executes, or a web page.
+    pub fn mark_untrusted(&mut self, run: &str) {
+        self.state.put_raw(untrusted_run(run), Some(b"true".to_vec()));
+        if self.actor().run.as_deref() == Some(run) {
+            self.tainted.set(true);
+        }
     }
 
     /// Saves a record and its index entries.
@@ -434,7 +643,7 @@ impl<'a> Tx<'a> {
     }
     fn forget_levels<R: Record>(&self) {
         if [Member::TABLE, Place::TABLE, Grant::TABLE, TeamMember::TABLE].contains(&R::TABLE) {
-            self.view.levels.borrow_mut().clear();
+            self.view.decided.borrow_mut().clear();
         }
     }
 
@@ -454,7 +663,7 @@ impl<'a> Tx<'a> {
         if !self.view.registry.events.contains_key(E::KIND) {
             return Err(Fault::Broken(format!("event {} is not in the registry", E::KIND)));
         }
-        self.state.put_raw(encode(&("version", subject)), Some(serde_json::to_vec(&self.seq)?));
+        self.state.put_raw(encode(&("version", subject)), Some(serde_json::to_vec(&(self.seq, scope))?));
         let place = encode(&("history", subject, u64::MAX - self.seq));
         self.state.put_raw(place, Some(serde_json::to_vec(&self.seq)?));
         self.events.push(Event {
@@ -462,7 +671,8 @@ impl<'a> Tx<'a> {
             subject: subject.into(),
             scope: scope.clone(),
             data: serde_json::to_value(e)?,
-            untrusted: self.actor().untrusted,
+            untrusted: self.untrusted_here(scope, self.from_outside)?.is_some(),
+            audited: E::AUDITED,
         });
         Ok(())
     }

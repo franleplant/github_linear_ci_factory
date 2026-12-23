@@ -17,9 +17,11 @@ for attempt in 1 2 3 4 5; do
   git fetch -q origin main
   base=$(git rev-parse origin/main)
   if ! git merge --no-edit origin/main; then
-    # Files made by `cargo xtask generate` are made again. Anything else needs a person or an agent.
-    git checkout --theirs -- docs/reference web/src/api/ops.gen.ts
-    git add docs/reference web/src/api/ops.gen.ts
+    # What tools write is written again. Anything else needs a person or an agent.
+    made=(Cargo.lock docs/reference web/src/api/ops.gen.ts)
+    git checkout --theirs -- "${made[@]}"
+    cargo metadata -q --format-version 1 >/dev/null || true
+    git add -- "${made[@]}"
     left=$(git diff --name-only --diff-filter=U)
     [ -z "$left" ] || { git merge --abort; echo "Resolve these with main first, then run this again: $left" >&2; exit 1; }
     git commit -q --no-edit

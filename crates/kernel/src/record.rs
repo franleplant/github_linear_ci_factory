@@ -1,5 +1,6 @@
 use crate::access::Scope;
 use crate::key::{self, KeyPart};
+use crate::trust::Origin;
 use rules::access::Level;
 use serde::{Serialize, de::DeserializeOwned};
 
@@ -15,6 +16,11 @@ pub trait Record: Serialize + DeserializeOwned + Clone {
     fn scope(&self) -> Scope;
     /// Named orders in which the record can also be found. See [`index`].
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        Vec::new()
+    }
+    /// Where the content it holds came from. List every [`Origin`] the record has, so that runs
+    /// that read it are marked (ACC-14).
+    fn origins(&self) -> Vec<&Origin> {
         Vec::new()
     }
 }

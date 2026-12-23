@@ -101,7 +101,7 @@ async fn one_history(seed: u64) -> BTreeMap<String, (u32, u32)> {
         let mut first: Option<Result<Value, Value>> = None;
         for (way, side) in &sides {
             side.clock.fetch_add(later, Ordering::SeqCst);
-            let answer = side.ask(*way, who, &name, &input, &how).await;
+            let answer = side.ask(*way, who, &name, &input, &how).await.map(|a| inputs::whatever_the_route(&a));
             match &first {
                 None => first = Some(answer),
                 Some(f) => assert_eq!(
@@ -118,6 +118,10 @@ async fn one_history(seed: u64) -> BTreeMap<String, (u32, u32)> {
             }
             Err(e) => {
                 m.1 += 1;
+                // They revoked the access token they were using.
+                if who == "owner" && e["code"] == "sign_in" {
+                    break;
+                }
                 assert!(e["message"].as_str().is_some_and(|m| m.ends_with('.')), "a refusal is a sentence: {e}");
                 assert!(
                     ["no", "later", "after_a_change", "with_the_same_key"].contains(&e["try_again"].as_str().unwrap())
@@ -161,7 +165,8 @@ async fn no_input_within_limits_tells_the_routes_apart() {
                     for (way, side, _) in &sides {
                         let query = side.engine.registry().ops[name].is_query();
                         let how = if query { How::default() } else { how.clone() };
-                        let answer = side.ask(*way, who, name, input, &how).await;
+                        let answer =
+                            side.ask(*way, who, name, input, &how).await.map(|a| inputs::whatever_the_route(&a));
                         asked += 1;
                         assert_eq!(*first.get_or_insert_with(|| answer.clone()), answer, "{way:?}: {name} {input}");
                     }
@@ -185,7 +190,7 @@ async fn no_input_within_limits_tells_the_routes_apart() {
 #[tokio::test]
 async fn a_preview_changes_nothing_and_a_repeat_changes_nothing_more() {
     let mut rng = Rng(7);
-    let s = Side::new().await;
+    let mut s = Side::new().await;
     let mut seen = Seen::default();
     seen.add("team", "core");
     let ops: Vec<_> = s.engine.registry().ops.values().filter(|o| !o.is_query()).cloned().collect();
@@ -202,7 +207,14 @@ async fn a_preview_changes_nothing_and_a_repeat_changes_nothing_more() {
         assert_eq!(preview, first, "{}: the preview said something else", op.name);
         let after = s.history();
         if let Ok(v) = &first {
-            assert_eq!(first, s.ask(Way::Mcp, "owner", op.name, &input, &how).await, "{}", op.name);
+            let again = s.ask(Way::Mcp, "owner", op.name, &input, &how).await;
+            // They revoked the access token they were using.
+            if again.as_ref().is_err_and(|e| e["code"] == "sign_in") {
+                (s, seen) = (Side::new().await, Seen::default());
+                seen.add("team", "core");
+                continue;
+            }
+            assert_eq!(first, again, "{}", op.name);
             assert_eq!(after, s.history(), "{}: a repeat changed something", op.name);
             seen.learn(v);
             *done.entry(op.name).or_insert(0) += 1;

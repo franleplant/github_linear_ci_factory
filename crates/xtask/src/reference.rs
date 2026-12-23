@@ -42,12 +42,33 @@ fn fields(schema: &Value, out: &mut String) {
     let needed = command::needed(schema);
     out.push_str("| Field | Value | |\n|---|---|---|\n");
     for (f, s) in all {
-        let about = cell(s["description"].as_str().unwrap_or_default());
+        let about = plain(&cell(s["description"].as_str().unwrap_or_default()));
         let optional = if needed.contains(&f.as_str()) { "" } else { "Optional. " };
         let _ =
             writeln!(out, "| `{f}` | {} | {} |", cell(&command::takes(schema, s)), format!("{optional}{about}").trim());
     }
     out.push('\n');
+}
+
+/// Without the requirement numbers that are there for whoever reads the code.
+fn plain(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once(" (") {
+        out.push_str(before);
+        let (inside, left) = after.split_once(')').unwrap_or((after, ""));
+        let number = |w: &str| {
+            let (area, n) = w.trim().split_once('-').unwrap_or(("", ""));
+            !area.is_empty() && area.bytes().all(|b| b.is_ascii_uppercase()) && n.parse::<u32>().is_ok()
+        };
+        if inside.split(',').all(number) {
+            rest = left;
+        } else {
+            out.push_str(" (");
+            rest = after;
+        }
+    }
+    out + rest
 }
 
 /// Where in `web/src` each operation is used. The name is checked by the TypeScript compiler, so
@@ -91,7 +112,8 @@ fn parity(r: &Registry) -> String {
                 write!(out, "\n## {area}\n\n| View or action | On screen | MCP | Command line |\n|---|---|---|---|\n");
         }
         let places = found.get(op.name).map_or("Not on screen".into(), |p| {
-            let named = |p: &String| if matches!(p.as_str(), "" | "ui" | "shell") { "everywhere".into() } else { p.clone() };
+            let named =
+                |p: &String| if matches!(p.as_str(), "" | "ui" | "shell") { "everywhere".into() } else { p.clone() };
             p.iter().map(named).collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>().join(", ")
         });
         let _ = writeln!(

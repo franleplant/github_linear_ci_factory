@@ -3,20 +3,40 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-27 views and actions. 17 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+47 views and actions. 17 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
 | Add member | Not on screen | `access_add_member` | `plumbline access add-member` |
+| Add to team | Not on screen | `access_add_to_team` | `plumbline access add-to-team` |
 | Create access token | Not on screen | `access_add_token` | `plumbline access add-token` |
+| Audit log | Not on screen | `access_audit` | `plumbline access audit` |
+| Change organization | Not on screen | `access_change_organization` | `plumbline access change-organization` |
+| Change team | Not on screen | `access_change_team` | `plumbline access change-team` |
 | New team | tickets | `access_create_team` | `plumbline access create-team` |
+| Why can they do this? | Not on screen | `access_explain` | `plumbline access explain` |
 | Give access | Not on screen | `access_give` | `plumbline access give` |
+| Invitations | Not on screen | `access_invitations` | `plumbline access invitations` |
+| Invite | Not on screen | `access_invite` | `plumbline access invite` |
 | Who am I | everywhere, tickets | `access_me` | `plumbline access me` |
+| Member | Not on screen | `access_member` | `plumbline access member` |
 | Members | access, everywhere | `access_members` | `plumbline access members` |
+| Organization | Not on screen | `access_organization` | `plumbline access organization` |
+| Picture | Not on screen | `access_picture` | `plumbline access picture` |
+| Who has access | Not on screen | `access_place` | `plumbline access place` |
+| Remove from team | Not on screen | `access_remove_from_team` | `plumbline access remove-from-team` |
+| Remove from organization | Not on screen | `access_remove_member` | `plumbline access remove-member` |
 | Revoke access token | Not on screen | `access_revoke_token` | `plumbline access revoke-token` |
+| Edit profile | Not on screen | `access_set_profile` | `plumbline access set-profile` |
+| Change role | Not on screen | `access_set_role` | `plumbline access set-role` |
+| Become sponsor | Not on screen | `access_set_sponsor` | `plumbline access set-sponsor` |
+| Team | Not on screen | `access_team` | `plumbline access team` |
 | Teams | tickets | `access_teams` | `plumbline access teams` |
+| Access tokens | Not on screen | `access_tokens` | `plumbline access tokens` |
+| Who did this | Not on screen | `access_who` | `plumbline access who` |
+| Withdraw invitation | Not on screen | `access_withdraw_invitation` | `plumbline access withdraw-invitation` |
 
 ## docs
 

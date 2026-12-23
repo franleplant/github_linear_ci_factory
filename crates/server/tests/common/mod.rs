@@ -56,7 +56,11 @@ impl Side {
         let time = clock.clone();
         let router = http::router_at(engine.clone(), Arc::new(move || time.load(Ordering::SeqCst)), None);
         let hash = sha256_hex(secret("owner").as_bytes());
-        engine.system("r", "org.found", 1000, move |tx| Ok(access::found(tx, "Owner", &hash)?.id.into())).unwrap();
+        engine
+            .system("r", "org.found", 1000, move |tx| {
+                Ok(access::found(tx, "r", "Owner", access::members::Founder::Token(hash))?.id.into())
+            })
+            .unwrap();
         let s = Side { engine, store, router, clock };
         s.must("access.create_team", json!({ "name": "Core", "handle": "core" })).await;
         for (name, kind, role) in [("guest", "person", "guest"), ("agent", "agent", "member")] {
@@ -70,6 +74,9 @@ impl Side {
                         name: "test".into(),
                         caps: vec![],
                         expires: None,
+                        created: 1000,
+                        last_used: None,
+                        made_by: None,
                     })?;
                     Ok(Value::Null)
                 })
@@ -151,6 +158,10 @@ impl Side {
                 let name = server::mcp::tool_name(op);
                 let answer =
                     self.mcp(who, version, "tools/call", json!({ "name": name, "arguments": arguments })).await;
+                // Without a valid token there is no answer from MCP, only from the server.
+                if answer["code"] == "sign_in" {
+                    return Err(answer);
+                }
                 let result = &answer["result"];
                 assert!(result.is_object(), "{op}: {answer}");
                 let text: Value = serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();

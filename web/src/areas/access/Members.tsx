@@ -14,8 +14,12 @@ const roles: Record<Member["role"], string> = {
 export function Members() {
   const members = useRead("access.members", {});
   const name = useNames();
-  const about = (m: Member) =>
-    m.kind === "person" ? roles[m.role] : m.sponsor ? t("Sponsored by {name}", { name: name(m.sponsor) }) : t("Has no sponsor, so it can do nothing");
+  const about = (m: Member) => {
+    if (m.kind === "person") return roles[m.role];
+    if (!m.sponsor) return t("Has no sponsor, so it can do nothing");
+    if ("member" in m.sponsor) return t("Sponsored by {name}", { name: name(m.sponsor.member) });
+    return t("Sponsored by the {team} team", { team: m.sponsor.team });
+  };
   return (
     <Page title={t("Members")}>
       <Loaded read={members}>
