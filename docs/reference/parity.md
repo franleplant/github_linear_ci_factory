@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-57 views and actions. 17 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+69 views and actions. 26 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -69,6 +69,13 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | File | Not on screen | `files_get` | `plumbline files get` |
 | Upload file | Not on screen | `files_put` | `plumbline files put` |
 
+## teams
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Change team workflow | Not on screen | `teams_set_workflow` | `plumbline teams set-workflow` |
+| Team workflow | tickets | `teams_workflow` | `plumbline teams workflow` |
+
 ## tickets
 
 | View or action | On screen | MCP | Command line |
@@ -79,13 +86,23 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | New ticket | tickets | `tickets_create` | `plumbline tickets create` |
 | Finish | tickets | `tickets_finish` | `plumbline tickets finish` |
 | Ticket | tickets | `tickets_get` | `plumbline tickets get` |
+| Hand back for review | tickets | `tickets_hand_back` | `plumbline tickets hand-back` |
+| Ticket history | tickets | `tickets_history` | `plumbline tickets history` |
 | Link tickets | tickets | `tickets_link` | `plumbline tickets link` |
 | Tickets | tickets | `tickets_list` | `plumbline tickets list` |
+| Move to another team | Not on screen | `tickets_move` | `plumbline tickets move` |
+| Write note | tickets | `tickets_note` | `plumbline tickets note` |
+| Notes | Not on screen | `tickets_notes` | `plumbline tickets notes` |
+| Put off | tickets | `tickets_put_off` | `plumbline tickets put-off` |
 | Ready work | tickets | `tickets_ready` | `plumbline tickets ready` |
 | Release | tickets | `tickets_release` | `plumbline tickets release` |
 | Renew hold | Not on screen | `tickets_renew` | `plumbline tickets renew` |
 | Reopen | tickets | `tickets_reopen` | `plumbline tickets reopen` |
+| Change status | tickets | `tickets_set_status` | `plumbline tickets set-status` |
+| Take over | tickets | `tickets_take_over` | `plumbline tickets take-over` |
 | Remove link | Not on screen | `tickets_unlink` | `plumbline tickets unlink` |
+| Edit ticket | tickets | `tickets_update` | `plumbline tickets update` |
+| Why not ready | tickets | `tickets_why` | `plumbline tickets why` |
 
 ## Left to a person
 

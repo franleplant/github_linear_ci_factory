@@ -54,14 +54,14 @@ plumbline tickets create core "Weekly review" --key review-week-52
 See what a change would do, without doing it:
 
 ```sh
-plumbline tickets cancel $ID --preview
+plumbline tickets cancel $ID "No longer wanted" --preview
 ```
 
 Refuse to change something that has moved on since you read it:
 
 ```sh
 VERSION=$(plumbline tickets get $ID --only version)
-plumbline tickets cancel $ID --expect ticket:$ID@$VERSION
+plumbline tickets cancel $ID "No longer wanted" --expect ticket:$ID@$VERSION
 plumbline tickets reopen $ID --expect ticket:$ID@$VERSION   # refused
 ```
 
