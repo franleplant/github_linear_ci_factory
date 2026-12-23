@@ -20,10 +20,11 @@ pub enum Service {
     GitLab,
     Linear,
     Jira,
+    Slack,
     Beads,
 }
 impl Service {
-    pub const ALL: [Service; 5] = [Service::GitHub, Service::GitLab, Service::Linear, Service::Jira, Service::Beads];
+    pub const ALL: [Service; 6] = [Service::GitHub, Service::GitLab, Service::Linear, Service::Jira, Service::Beads];
     pub fn name(self) -> &'static str {
         match self {
             Service::GitHub => "GitHub",

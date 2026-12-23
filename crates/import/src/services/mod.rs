@@ -7,6 +7,7 @@ pub mod github;
 pub mod gitlab;
 pub mod jira;
 pub mod linear;
+pub mod slack;
 
 use crate::item::Missed;
 use base64::Engine as _;

@@ -10,6 +10,7 @@ pub enum What {
     Repository,
     Project,
     Cycle,
+    Channel,
     Ticket,
     Pull,
     Release,
@@ -21,7 +22,7 @@ impl What {
     /// What has to be there before it. Lower ones are written first.
     pub const fn phase(self) -> u8 {
         match self {
-            What::Repository | What::Project | What::Cycle => 0,
+            What::Repository | What::Project | What::Cycle | What::Channel => 0,
             What::Ticket => 1,
             What::Pull | What::Release => 2,
             What::Comment | What::Review => 3,
@@ -56,6 +57,7 @@ impl Item {
     pub fn files(&self) -> &[Attached] {
         match &self.data {
             Data::Release(r) => &r.files,
+            Data::Comment(c) => &c.files,
             _ => &[],
         }
     }
@@ -67,6 +69,7 @@ impl Item {
             Data::Release(_) => What::Release,
             Data::Project(_) => What::Project,
             Data::Cycle(_) => What::Cycle,
+            Data::Channel(_) => What::Channel,
             Data::Ticket(_) => What::Ticket,
             Data::Comment(_) => What::Comment,
             Data::Link { .. } => What::Link,
@@ -82,7 +85,12 @@ impl Item {
             Data::Ticket(t) => t.title.clone(),
             Data::Project(p) => p.name.clone(),
             Data::Cycle(c) => format!("{}, {} to {}", self.label(), c.start, c.end),
-            Data::Comment(c) => c.text.clone(),
+            Data::Channel(c) if c.direct => format!("Between {}", self.label()),
+            Data::Channel(c) => format!("#{}", c.name),
+            Data::Comment(c) => match c.files.first() {
+                Some(f) if c.text.is_empty() => f.name.clone(),
+                _ => c.text.clone(),
+            },
             Data::Repository(r) => r.name.clone(),
             Data::Pull(p) => p.title.clone(),
             Data::Review(r) => match (r.text.is_empty(), r.verdict) {
@@ -107,6 +115,7 @@ pub enum Data {
     Release(Release),
     Project(Project),
     Cycle(Cycle),
+    Channel(Channel),
     Ticket(Box<Ticket>),
     Comment(Comment),
     Link { from: String, to: String, kind: Link },
@@ -125,6 +134,22 @@ pub struct Comment {
     pub lines: Option<Lines>,
     /// Nothing more has to be done about it.
     pub settled: bool,
+    pub files: Vec<Attached>,
+    /// An emoji, and the person who chose it.
+    pub reactions: Vec<(String, String)>,
+}
+/// Where people talk about anything.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Channel {
+    pub name: String,
+    pub purpose: String,
+    pub topic: String,
+    /// Only for those who are in it.
+    pub private: bool,
+    /// Between a few people, without a name of its own.
+    pub direct: bool,
+    pub archived: bool,
+    pub members: Vec<String>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Lines {
