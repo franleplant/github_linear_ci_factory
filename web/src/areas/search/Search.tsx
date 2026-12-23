@@ -75,7 +75,7 @@ function Found(p: { thing: FoundThing }) {
         {thing.open === false && <Tag>{t("Closed")}</Tag>}
         <span className="meta found-where">
           {!thing.subject.startsWith("repo:") && <Where place={thing.place} />}
-          {thing.at > 0 && <Time at={thing.at} />}
+          {thing.at > 0 && <Time at={thing.at} style="age" />}
         </span>
       </span>
     </li>

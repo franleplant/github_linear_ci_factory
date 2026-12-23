@@ -64,7 +64,7 @@ export function AgentList() {
                     a.paused ? (
                       <StatusMark mark="paused" tone="wait">{t("Paused, nobody answers for it")}</StatusMark>
                     ) : (
-                      a.outside && <Tag>{t("Works elsewhere")}</Tag>
+                      a.outside && <span className="muted small">{t("Works elsewhere")}</span>
                     )
                   }
                 />

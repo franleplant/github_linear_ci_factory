@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { call, useGathered, useRead } from "../../api/client";
 import type { About, Card, MessageFound, Has, MessageShown, Unread as Pile, Worth } from "../../api/ops.gen";
 import { fullTime, list, plural, rich, t } from "../../text";
-import { Act, Loaded, Notice, Page, Row, Rows, Tabs, Tag, Time, useNames, Reference } from "../../ui";
+import { Act, Loaded, Notice, Page, Row, Rows, Tabs, Tag, Time, useGlance, useNames, Reference } from "../../ui";
 import { DecisionRow } from "./Decision";
 import { Cards, Excerpt, useDo } from "./Message";
 import { excerpt } from "./parts";
@@ -24,7 +24,13 @@ export const conversationPath = (a: Pick<About, "id"> & { channel?: About["chann
   if (kind === "thread") return a.channel ? `/chat/c/${a.channel.id}/t/${id}` : `/chat/t/${id}`;
   return `/at/${a.id}`;
 };
-const placeName = (a: About): string => (a.channel && a.id.startsWith("channel:") && a.channel.kind !== "direct" ? `#${a.name}` : a.name);
+/** What a conversation is called. One about an object, such as a ticket, is called what that object is. */
+function PlaceName(p: { about: About }) {
+  const { id, channel, name } = p.about;
+  const chat = id.startsWith("channel:") || id.startsWith("thread:");
+  const object = useGlance(chat ? "" : id).data;
+  return chat && channel && id.startsWith("channel:") && channel.kind !== "direct" ? `#${name}` : (object?.title ?? name);
+}
 
 /** All pages of a list, one after another, as they are asked for. */
 function useMore<T>(op: "chat.mentions" | "chat.search" | "decisions.list" | "chat.channels", input: object, items: (after: string | null) => Promise<{ items: T[]; next?: string | null }>, enabled = true) {
@@ -62,7 +68,7 @@ function Piles(p: { piles: Pile[] }) {
           <header>
             <h2>
               <Link to={conversationPath(x.about)} dir="auto">
-                {placeName(x.about)}
+                <PlaceName about={x.about} />
               </Link>{" "}
               <span className="count">{plural(x.count, { one: "{n} new", other: "{n} new" })}</span>
             </h2>

@@ -290,29 +290,51 @@ function Agent(p: { now: AgentNow }) {
     <li className="home-agent">
       <h3>
         <Who id={p.now.agent} />
-        {p.now.work.length === 0 && <span className="muted small">{t("Doing nothing right now")}</span>}
       </h3>
-      {p.now.work.length > 0 && (
-        <Rows label={t("What it is doing")}>
-          {p.now.work.map((w) => (
-            <Line
-              key={w.about}
-              about={w.about}
-              title={w.title}
-              what={w.what}
-              since={w.since}
-              end={
-                w.stuck && (
-                  <StatusMark mark="paused" tone="wait">
-                    {t("Stuck")}
-                  </StatusMark>
-                )
-              }
-            />
-          ))}
-        </Rows>
-      )}
+      <Rows label={t("What it is doing")}>
+        {p.now.work.map((w) => (
+          <Line
+            key={w.about}
+            about={w.about}
+            title={w.title}
+            what={w.what}
+            since={w.since}
+            end={
+              w.stuck && (
+                <StatusMark mark="paused" tone="wait">
+                  {t("Stuck")}
+                </StatusMark>
+              )
+            }
+          />
+        ))}
+      </Rows>
     </li>
+  );
+}
+
+/** Those at work, each with what it does. Of the others only how many there are, because nobody has to act on them. */
+function Agents(p: { home: Now }) {
+  const working = p.home.agents.filter((a) => a.work.length > 0);
+  const others = p.home.agents.length - working.length + p.home.more_agents;
+  // They come with those at work first, so what is not shown is idle unless all that is shown works.
+  const idle = working.length < p.home.agents.length || p.home.more_agents === 0;
+  return (
+    <Section title={t("Your agents")}>
+      {working.length > 0 && (
+        <ul className="home-agents">
+          {working.map((a) => (
+            <Agent key={a.agent} now={a} />
+          ))}
+        </ul>
+      )}
+      {others > 0 && (
+        <p className="muted">
+          {idle ? plural(others, { one: "{n} agent is doing nothing right now.", other: "{n} agents are doing nothing right now." }) : plural(others, { one: "There is {n} more.", other: "There are {n} more." })}{" "}
+          <Link to="/agents/all">{t("See all agents")}</Link>
+        </p>
+      )}
+    </Section>
   );
 }
 
@@ -374,15 +396,7 @@ function Shown(p: { home: Now }) {
       <div className="home-list">
         <Needs groups={groups} more={home.more} open={need} />
         {home.landed.length > 0 && <Landed home={home} />}
-        {home.agents.length > 0 && (
-          <Section title={t("Your agents")}>
-            <ul className="home-agents">
-              {home.agents.map((a) => (
-                <Agent key={a.agent} now={a} />
-              ))}
-            </ul>
-          </Section>
-        )}
+        {home.agents.length > 0 && <Agents home={home} />}
       </div>
       {need ? (
         <NeedOpen key={keyOf(need)} need={need} />

@@ -23,6 +23,14 @@
 .field > label .muted { font-weight: 400; }
 .hint { color: var(--muted); font-size: var(--small); }
 .field input, .field textarea, .field select { inline-size: 100%; min-block-size: calc(var(--control) + 4px); padding: 6px 10px; border: 1px solid var(--edge); border-radius: var(--radius); background: var(--surface); }
+/* The browser's own arrow looks different on every system. */
+select:not([multiple], [size]) {
+  --stroke: transparent calc(50% - 0.8px), var(--muted) calc(50% - 0.8px) calc(50% + 0.6px), transparent calc(50% + 0.6px);
+  appearance: none; padding-inline-end: 26px;
+  background-image: linear-gradient(45deg, var(--stroke)), linear-gradient(-45deg, var(--stroke)); background-repeat: no-repeat;
+  background-size: 4px 4px; background-position: right 14px top calc(50% + 1px), right 10px top calc(50% + 1px);
+}
+select:not([multiple], [size]):dir(rtl) { background-position: left 10px top calc(50% + 1px), left 14px top calc(50% + 1px); }
 .field textarea { resize: vertical; line-height: 1.5; field-sizing: content; min-block-size: 6lh; max-block-size: 50vh; }
 .field ::placeholder { color: var(--muted); opacity: 1; }
 /* Its day, month, year and calendar are each a stop, and the browser shows the focus on none of them. */
@@ -136,7 +144,7 @@ a.row-main:focus-visible { outline: none; }
 .copyable { display: flex; gap: var(--s2); align-items: stretch; }
 .copyable code { flex: 1; white-space: pre-wrap; min-inline-size: 0; display: flex; align-items: center; padding: 6px 10px; border-radius: var(--radius); background: var(--sunk); font-family: var(--mono); font-size: var(--small); overflow-wrap: anywhere; user-select: all; }
 .copyable .button { inline-size: auto; }
-.inline-select { min-block-size: var(--control); padding: 0 var(--s2); border: 1px solid var(--rim); border-radius: var(--radius); background: var(--surface); cursor: pointer; }
+.inline-select { min-block-size: var(--control); padding-block: 0; padding-inline: 10px 26px; border: 1px solid var(--rim); border-radius: var(--radius); background: var(--surface); cursor: pointer; }
 .avatar img { inline-size: 100%; block-size: 100%; object-fit: cover; border-radius: inherit; }
 .tabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; }
 .tabs a { display: inline-flex; align-items: center; gap: 6px; flex: none; min-block-size: calc(var(--control) - 2px); padding-inline: 10px; border-radius: var(--radius); text-decoration: none; color: var(--muted); white-space: nowrap; outline-offset: -2px; }

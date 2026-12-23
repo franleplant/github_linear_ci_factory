@@ -64,6 +64,8 @@ export function PlaceField(p: { hint?: string }) {
 
 /** Amounts are kept in millionths of a dollar. */
 export function dollars(millionths: number): string {
+  // Nobody can use the digits of less than a tenth of a cent.
+  if (millionths > 0 && millionths < 1000) return t("under {amount}", { amount: number(0.001, { style: "currency", currency: "USD", maximumFractionDigits: 3 }) });
   const small = millionths > 0 && millionths < 995_000;
   return number(millionths / 1e6, { style: "currency", currency: "USD", ...(small ? { maximumSignificantDigits: 2 } : {}) });
 }
