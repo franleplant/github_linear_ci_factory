@@ -434,6 +434,50 @@ fn a_memory_is_for_those_who_can_read_what_it_came_from() {
     assert!(texts(&ana).is_empty());
 }
 
+/// FAC-13: a run in an open place that read something private keeps its record from those who cannot
+/// read that, whatever they may do where it ran.
+#[test]
+fn a_record_is_for_those_who_can_read_what_the_run_read() {
+    let o = Org::new().with_a_model();
+    let ana = o.person("Ana", Some("write"));
+    let bo = o.person("Bo", None);
+    o.ok(&o.owner, "access.change_team", json!({ "team": "core", "visibility": "private" }));
+    o.ok(&o.owner, "access.create_team", json!({ "handle": "open", "name": "Open" }));
+    for (who, level) in [(&ana, "write"), (&bo, "manage")] {
+        o.ok(&o.owner, "access.give", json!({ "place": "team:open", "to": { "member": who }, "level": level }));
+    }
+    let text =
+        "name = 'Helper'\ninstructions = 'Help.'\ntools = ['tickets.*']\nmay = { write = ['team:core', 'team:open'] }";
+    let agent = o.ok(&ana, "agents.save", json!({ "text": text }))["agent"]["id"].as_str().unwrap().to_owned();
+    for place in ["team:core", "team:open"] {
+        o.ok(&o.owner, "access.give", json!({ "place": place, "to": { "member": agent }, "level": "write" }));
+    }
+    o.ok(&o.owner, "tickets.create", json!({ "team": "core", "title": "Secret plan" }));
+    let ran = |team: &str| {
+        let list = ("use", json!({ "operation": "tickets.list", "input": { "team": team } }));
+        o.says(vec![vec![list], finish()]);
+        let run = o.ok(&ana, "agents.assign", json!({ "agent": agent, "task": "Look.", "place": "team:open" }));
+        o.settle();
+        run["id"].clone()
+    };
+    let (plain, secret) = (ran("open"), ran("core"));
+    let work = |run: &Value| json!({ "run": run, "at": 0 });
+    for who in [&ana, &bo] {
+        assert_eq!(o.ok(who, "runs.get", json!({ "run": plain }))["hidden"], false);
+        o.ok(who, "agents.work", work(&plain));
+    }
+    assert!(o.ok(&ana, "agents.transcript", work(&secret)).to_string().contains("Secret plan"));
+    let shown = o.ok(&bo, "runs.get", json!({ "run": secret }));
+    assert_eq!((&shown["hidden"], &shown["steps"][0]["output"]), (&json!(true), &Value::Null), "{shown}");
+    for op in ["agents.work", "agents.transcript"] {
+        let why = o.no(&bo, op, work(&secret));
+        assert!(why.contains("read something you cannot"), "{why}");
+    }
+    // It goes by what they can read now.
+    o.ok(&o.owner, "access.give", json!({ "place": "team:core", "to": { "member": bo }, "level": "read" }));
+    o.ok(&bo, "agents.transcript", work(&secret));
+}
+
 /// FAC-20: each one is added and turned on as it is, and what it adds can be changed like any other.
 #[test]
 fn ready_made_workflows_work_as_they_are() {

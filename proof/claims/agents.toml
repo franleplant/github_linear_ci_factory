@@ -125,6 +125,15 @@ check = "results_do_not_leak_through_failures"
 limits = "Random histories with a planted secret in each private place, and access that changes. Text that a model turned into other words cannot be recognized, so the rule goes by what was read and not by the text."
 
 [[claim]]
+supports = ["FAC-13"]
+claim = "Someone who manages the place where an agent ran, but cannot read something private that the run read, is refused its record until they can."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_record_is_for_those_who_can_read_what_the_run_read"
+limits = "One history. The simulation of what runs read covers the rule under it, not each operation that asks it."
+
+[[claim]]
 supports = ["FAC-18"]
 claim = "A memory is used and shown only for those who can read everything it came from, and one from untrusted content is used by trusted work only after a person accepted it."
 level = "checked_within_limits"

@@ -276,7 +276,8 @@ function Helpers(p: { all: AgentWork["helpers"] }) {
 
 /** One agent's step of a run, while it works and afterwards. */
 export function AgentStep(p: Which) {
-  const now = useNow();
+  // It moves with the clock of the page, and with everything new that the agent does.
+  const now = Math.max(useNow(), Date.now());
   const [open, setOpen] = useState(false);
   const which = { run: p.run, at: p.at, item: p.item };
   const read = useRead("agents.work", which);
@@ -308,7 +309,7 @@ export function AgentStep(p: Which) {
                     <progress value={share} max={1} aria-label={t("Part of its limit used")} />
                   </span>,
                 ],
-                [t("Time"), t("{time}", { time: duration((work.ended_at ?? now) - work.started_at) })],
+                [t("Time"), t("{time}", { time: duration(Math.max(0, (work.ended_at ?? now) - work.started_at)) })],
                 [t("Model"), t("{model}, asked {n} times", { model: work.model, n: work.requests })],
                 [t("Read and written"), t("{read} and {written} tokens", { read: number(work.used.input + work.used.cache_read + work.used.cache_write), written: number(work.used.output) })],
               ]}

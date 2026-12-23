@@ -155,10 +155,20 @@ fn results_do_not_leak_through_failures() {
         total.refused += t.refused;
         total.allowed += t.allowed;
         total.approved += t.approved;
+        total.known += t.known;
+        total.unknown += t.unknown;
     }
     println!("{total:?}");
     if enough {
-        let least = [total.written, total.written_elsewhere, total.refused, total.allowed, total.approved];
+        let least = [
+            total.written,
+            total.written_elsewhere,
+            total.refused,
+            total.allowed,
+            total.approved,
+            total.known,
+            total.unknown,
+        ];
         assert!(least.iter().all(|n| *n > 100), "{total:?}");
     }
 }

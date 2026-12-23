@@ -8,16 +8,16 @@
 .numbers [data-tone="active"] dd { color: var(--chalk); }
 .numbers [data-tone="wait"] dd { color: var(--warn); }
 .numbers [data-tone="bad"] dd { color: var(--bad); }
-.days { display: grid; gap: var(--s2); min-inline-size: 180px; flex: 0 1 420px; }
-.days ol { list-style: none; padding: 0; display: grid; justify-content: end; gap: 2px; block-size: 56px; border-block-end: 1px solid var(--edge); }
-.days li { display: flex; flex-direction: column; justify-content: end; gap: 2px; block-size: 100%; }
-.days li:hover { background: var(--sunk); }
-.days i { display: block; }
-.days i[data-of="succeeded"] { background: var(--muted); }
-.days i[data-of="failed"] { background: repeating-linear-gradient(135deg, var(--bad) 0 2px, transparent 2px 4px); outline: 1px solid var(--bad); outline-offset: -1px; }
-.days figcaption { display: flex; flex-wrap: wrap; justify-content: end; gap: var(--s1) var(--s4); }
-.days figcaption [data-of]::before { content: ""; display: inline-block; inline-size: 9px; block-size: 9px; margin-inline-end: 5px; background: var(--muted); }
-.days figcaption [data-of="failed"]::before { background: repeating-linear-gradient(135deg, var(--bad) 0 2px, transparent 2px 4px); outline: 1px solid var(--bad); outline-offset: -1px; }
+.per-day { display: grid; gap: var(--s2); min-inline-size: 180px; flex: 0 1 420px; }
+.per-day ol { list-style: none; padding: 0; display: grid; justify-content: end; gap: 2px; block-size: 56px; border-block-end: 1px solid var(--edge); }
+.per-day li { display: flex; flex-direction: column; justify-content: end; gap: 2px; block-size: 100%; }
+.per-day li:hover { background: var(--sunk); }
+.per-day i { display: block; }
+.per-day i[data-of="succeeded"] { background: var(--muted); }
+.per-day i[data-of="failed"] { background: repeating-linear-gradient(135deg, var(--bad) 0 2px, transparent 2px 4px); outline: 1px solid var(--bad); outline-offset: -1px; }
+.per-day figcaption { display: flex; flex-wrap: wrap; justify-content: end; gap: var(--s1) var(--s4); }
+.per-day figcaption [data-of]::before { content: ""; display: inline-block; inline-size: 9px; block-size: 9px; margin-inline-end: 5px; background: var(--muted); }
+.per-day figcaption [data-of="failed"]::before { background: repeating-linear-gradient(135deg, var(--bad) 0 2px, transparent 2px 4px); outline: 1px solid var(--bad); outline-offset: -1px; }
 
 .lane { display: grid; gap: var(--s3); grid-template-columns: minmax(0, 1fr); }
 .lane > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s4); }

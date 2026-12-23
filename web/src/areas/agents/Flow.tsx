@@ -25,7 +25,7 @@ const periodName = (days: number) => (days === 1 ? t("Last 24 hours") : plural(d
 function Days(p: { days: FlowDay[] }) {
   const most = Math.max(1, ...p.days.map((d) => d.ended.succeeded + d.ended.failed));
   return (
-    <figure className="days">
+    <figure className="per-day">
       <ol style={{ gridTemplateColumns: `repeat(${p.days.length}, minmax(2px, 24px))` }}>
         {p.days.map((d) => {
           const { succeeded, failed, cost } = d.ended;

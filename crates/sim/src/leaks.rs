@@ -106,6 +106,8 @@ pub struct Tally {
     pub refused: usize,
     pub allowed: usize,
     pub approved: usize,
+    pub known: usize,
+    pub unknown: usize,
 }
 
 const REALM: &str = "leaks";
@@ -289,6 +291,21 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 tally.refused += 1;
             }
             (_, Err(_)) => panic!("{why}"),
+        }
+        // Each person sees the record of exactly the runs that read nothing the person cannot read now.
+        for (who, role) in PEOPLE {
+            let name = format!("run{run}");
+            let seen = loop {
+                let name = name.clone();
+                match server.look(REALM, Actor::member(who, "session"), 2, move |v| v.may_know_run(&name)) {
+                    Ok((seen, _)) => break seen,
+                    Err(Fault::Store(_)) => {}
+                    Err(f) => panic!("{why}: {f:?}"),
+                }
+            };
+            let all = &read[&run];
+            assert_eq!(seen, all.iter().all(|f| w.reads(who, role, *f)), "{why}: whether {who} may see its record");
+            *(if seen { &mut tally.known } else { &mut tally.unknown }) += usize::from(!all.is_empty());
         }
         let names: Vec<String> = (0..6).map(|n| format!("run{n}")).collect();
         let look = move |v: &View| names.iter().map(|r| v.read_by_run(r)).collect::<Result<Vec<_>, _>>();
