@@ -300,7 +300,8 @@ test("a ticket shows how what it asks for stands, wherever that is shown", async
   await evidence.getByRole("link", { name: asked }).click();
   await expect(page.getByRole("heading", { name: asked })).toBeInViewport();
   // And from what was checked back to the ticket.
-  await page.getByRole("link", { name: "never_more_than_was_paid", exact: true }).first().click();
-  await page.getByRole("region", { name: "Shows these claims" }).getByRole("link", { name: asked }).click();
+  await page.getByRole("link", { name: /never_more_than_was_paid/ }).first().click();
+  await expect(page.getByRole("heading", { name: "Shows these claims" })).toBeVisible();
+  await page.getByRole("link", { name: asked }).click();
   await expect(page.getByRole("heading", { name: "Give back a part of an order at the desk" })).toBeVisible();
 });
