@@ -41,7 +41,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/simulation.rs"
 check = "pull_requests_merge_exactly_when_nothing_is_missing_through_failures"
-limits = "300 seeds of 150 steps, five members, four branches into one, up to 2 rules, files of one line. Queues, evidence, stacks, teams as sponsors, and content from outside are not in it. Reviews record which evidence was there, but no evidence is recorded yet."
+limits = "300 seeds of 150 steps, five members, four branches into one, up to 2 rules, files of one line. Queues, evidence, stacks, teams as sponsors, and content from outside are not in it. No evidence is recorded in it, so what a review keeps about evidence is not tried here."
 
 [[claim]]
 supports = ["PR-3", "PR-4", "PR-15", "LIFE-1"]
@@ -50,7 +50,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/simulation.rs"
 check = "pull_requests_merge_exactly_when_nothing_is_missing_through_failures"
-limits = "300 seeds of 150 steps, five members, four branches into one, up to 2 rules, files of one line. Queues, evidence, stacks, teams as sponsors, and content from outside are not in it. Reviews record which evidence was there, but no evidence is recorded yet."
+limits = "300 seeds of 150 steps, five members, four branches into one, up to 2 rules, files of one line. Queues, evidence, stacks, teams as sponsors, and content from outside are not in it. No evidence is recorded in it, so what a review keeps about evidence is not tried here."
 completes = true
 
 [[claim]]

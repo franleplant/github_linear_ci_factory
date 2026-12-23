@@ -40,7 +40,7 @@ fn kind(l: Link) -> LinkKind {
 fn writer(tx: &mut Tx, to: &Into, item: &Item) -> Result<String, Fault> {
     match &item.by {
         Some(p) => to.member(tx, p),
-        None => Ok(to.import.by.clone()),
+        None => Ok(to.import.by.member.clone()),
     }
 }
 fn id(subject: &str) -> &str {
