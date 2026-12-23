@@ -19,7 +19,8 @@ kani() {
   fi
   (cd crates/rules && CARGO_TARGET_DIR=../../target/kani cargo kani --output-format terse)
 }
-packages() { [ -d web/node_modules ] || (cd web && npm ci --silent); }
+# Installed again whenever the list of packages is newer than what is installed.
+packages() { [ web/node_modules/.package-lock.json -nt web/package-lock.json ] || (cd web && npm ci --silent); }
 web() {
   packages
   cargo xtask generate --check
