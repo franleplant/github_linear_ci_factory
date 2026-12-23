@@ -57,14 +57,28 @@ function Shown(p: { member: Pick<Member, "id" | "name" | "kind"> | undefined; na
     </span>
   );
 }
-/** A member, with picture and whether it is an agent. */
-export function Who(p: { id: string }) {
+/** The program that acted for a person, so that it never passes for them (ACC-11). */
+function Through(p: { member: string; client: string }) {
+  const who = useRead("access.who", p);
+  return <span className="tag">{who.data?.client ? t("Through {program}", { program: who.data.client }) : t("Through a program")}</span>;
+}
+/**
+ * A member, with picture and whether it is an agent. For who did something, give the `client` of the
+ * actor too.
+ */
+export function Who(p: { id: string; client?: string | null | undefined }) {
   const members = useRead("access.members", {});
   const m = members.data?.items.find((m) => m.id === p.id);
   // Someone who left, or who is not on the first page of a large organization.
   const other = useRead("access.who", { member: p.id }, members.isSuccess && !m && p.id !== "");
-  if (m || !other.data) return <Shown member={m} name={m?.name ?? t("Someone")} />;
-  return <Shown member={{ id: p.id, name: other.data.name, kind: other.data.kind }} name={other.data.name} />;
+  const member = m ?? (other.data && { id: p.id, name: other.data.name, kind: other.data.kind });
+  return (
+    <>
+      <Shown member={member} name={member?.name ?? t("Someone")} />
+      {/* What an agent does is always done by a program. */}
+      {p.client && member?.kind === "person" && <Through member={p.id} client={p.client} />}
+    </>
+  );
 }
 /** Someone mentioned by name in text. A name nobody has stays text. */
 export function WhoByName(p: { name: string }) {

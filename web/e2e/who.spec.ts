@@ -1,5 +1,6 @@
 // Who is here and what they may do. Named to run after the tickets, whose recording begins in an
 // organization without a team.
+import { createHash, randomBytes } from "node:crypto";
 import { expect, say, test } from "./film";
 import { Agent, open, org, signIn } from "./product";
 
@@ -144,4 +145,34 @@ test("an invitation by link works once, for a guest of one team", async ({ page,
   await expect(guest.locator(".row")).toContainText("Payments");
   await expect(page.locator(".row").filter({ hasText: "Whoever has the link" })).toHaveCount(0);
   await theirs.close();
+});
+
+test("what a program did for a person says so, and what the person did does not", async ({ page, request }) => {
+  const { Keys, signUp } = await import("./person");
+  await Keys.on(page);
+  await page.goto("/");
+  await signUp(page, "Ida Holm", "ida@example.com");
+  await page.getByRole("button", { name: "New organization" }).click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Quiet Works");
+  await page.getByRole("button", { name: "Create organization" }).click();
+  await page.getByRole("link", { name: "Quiet Works" }).click();
+  await page.getByRole("button", { name: "Create the Core team" }).click();
+  await page.getByRole("button", { name: "New ticket" }).click();
+  await page.getByRole("textbox", { name: "Title" }).fill("Order paper");
+  await page.getByRole("button", { name: "Create ticket" }).click();
+  await expect(page.getByRole("heading", { name: "Order paper" })).toBeVisible();
+  const ticket = page.url().split("/").pop();
+
+  // Her token, held by a script.
+  const secret = randomBytes(32).toString("hex");
+  const hash = createHash("sha256").update(secret).digest("hex");
+  expect((await page.request.post("/api/quiet-works/access.add_token", { data: { name: "Stock script", hash } })).ok()).toBe(true);
+  const data = { ticket, title: "Order paper, A4" };
+  expect((await request.post("/api/quiet-works/tickets.update", { headers: { authorization: `Bearer ${secret}` }, data })).ok()).toBe(true);
+
+  const line = (what: string) => page.getByRole("listitem").filter({ hasText: what });
+  await expect(line("edited the")).toContainText("Ida Holm");
+  await expect(line("edited the")).toContainText("Through Stock script");
+  await expect(line("added it")).toContainText("Ida Holm");
+  await expect(line("added it")).not.toContainText("Through");
 });

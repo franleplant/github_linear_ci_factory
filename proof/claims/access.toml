@@ -391,3 +391,12 @@ covers = "code"
 file = "web/e2e/every-view.spec.ts"
 check = "the way in, and a person's own pages, are held to the same"
 limits = "A program finds only part of what WCAG asks. The steps after an email code are not checked one by one."
+
+[[claim]]
+supports = ["ACC-11"]
+claim = "The history of a ticket names the program that acted for a person, and does not when the person acted themselves."
+level = "tested"
+covers = "code"
+file = "web/e2e/who.spec.ts"
+check = "what a program did for a person says so, and what the person did does not"
+limits = "Tickets only. The notes on a ticket, chat, pull requests and evidence show only the member so far."
