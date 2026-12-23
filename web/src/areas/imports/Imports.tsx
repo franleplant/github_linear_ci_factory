@@ -5,8 +5,7 @@ import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { Refused, upload, useRead } from "../../api/client";
 import type { Import, ImportAsks, ImportSource, ImportedPerson, ImportedWhat, OpName, Ops } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import {
-  Act,
+import { Act,
   Facts,
   FormButton,
   Loaded,
@@ -26,8 +25,7 @@ import {
   TextField,
   Time,
   Who,
-  useSubjects,
-} from "../../ui";
+  useSubjects, useTeams } from "../../ui";
 import { ImportState, inStep } from "./state";
 import "./imports.css";
 
@@ -102,7 +100,7 @@ function Asked(p: { what: ImportAsks; of: ImportSource }) {
 
 function NewImport() {
   const go = useNavigate();
-  const teams = useRead("access.teams", {});
+  const teams = useTeams();
   const sources = useRead("imports.sources", {});
   const all = sources.data?.sources ?? [];
   const [chosen, setChosen] = useState<string>();
@@ -128,7 +126,7 @@ function NewImport() {
       <p className="muted">{t("This only reads. You see what it found before anything is written.")}</p>
       <SelectField name="from" label={t("From")} options={all.map((s) => ({ value: s.from, name: s.name }))} onChange={setChosen} />
       {source?.asks.map((a) => <Asked key={`${source.from} ${a}`} what={a} of={source} />)}
-      {source?.brings.includes("ticket") && <SelectField name="team" label={t("Into the team")} options={teams.data?.items.map((x) => ({ value: x.scope.replace("team:", ""), name: x.name })) ?? []} />}
+      {source?.brings.includes("ticket") && <SelectField name="team" label={t("Into the team")} options={[...teams].map(([value, name]) => ({ value, name }))} />}
       <TextField name="name" label={t("Name")} hint={t("The name of the file or the service, if you leave this empty.")} maxLength={200} />
     </FormButton>
   );
