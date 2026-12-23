@@ -95,7 +95,7 @@ export function At() {
   const { hash } = useLocation();
   const { kind, id } = useKind(rest);
   if (kind) return <Navigate to={kind.to(id) + hash} replace />;
-  return <Notice title={t("Not here")}>{t("This address does not name anything Plumbline knows. Check that it was copied whole.")}</Notice>;
+  return <Notice title={t("Not here")} alone>{t("This address does not name anything Plumbline knows. Check that it was copied whole.")}</Notice>;
 }
 
 /** The permanent address of an object, or of a part of it such as a comment. */
