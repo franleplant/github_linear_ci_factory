@@ -230,6 +230,7 @@ test("a claim is disputed, asked about and reviewed, and settings decide whose r
   // Reports stop counting when their sender is no longer accepted.
   await open(page, "evidence/r/ledger/settings");
   await page.getByRole("button", { name: "Remove" }).click();
+  await page.getByLabel("Why").fill("The machine that sent them is gone");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("1 earlier version")).toBeVisible();
   const view = await boss.use("evidence_view", { on });

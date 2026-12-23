@@ -535,3 +535,24 @@ fn an_agent_says_why_it_takes_access_away_and_untrusted_reasons_go_no_further() 
     );
     assert!(!said.contains("Moved"), "{said}");
 }
+
+#[test]
+fn any_number_of_repositories_and_teams_leaves_every_team_to_be_found() {
+    let o = Org::new();
+    for i in 0..150 {
+        o.ok(&o.owner, "code.create", json!({ "name": format!("repo-{i}") }));
+        o.ok(&o.owner, "access.create_team", json!({ "name": format!("Team {i}"), "handle": format!("t{i}") }));
+    }
+    let first = o.ok(&o.owner, "access.teams", json!({}));
+    let second = o.ok(&o.owner, "access.teams", json!({ "after": first["next"] }));
+    assert_eq!(second["next"], json!(null));
+    let scopes = |page: &Value| {
+        page["items"].as_array().unwrap().iter().map(|t| t["scope"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    let (mut found, rest) = (scopes(&first), scopes(&second));
+    assert_eq!(found.len(), 100);
+    found.extend(rest);
+    let mut all: Vec<_> = (0..150).map(|i| format!("team:t{i}")).chain(["team:core".into()]).collect();
+    all.sort();
+    assert_eq!(found, all);
+}
