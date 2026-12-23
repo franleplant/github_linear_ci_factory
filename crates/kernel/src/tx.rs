@@ -380,10 +380,10 @@ impl<'a> View<'a> {
     pub fn level_for(&self, actor: &Actor, scope: &Scope) -> Result<Level, Fault> {
         Ok(access::decide(self.state, actor, scope)?.standing.level)
     }
-    /// Everything that whoever acts may do at this moment, to limit later what they leave behind, such
+    /// Everything that someone may do at this moment, to limit later what they leave behind, such
     /// as a workflow. Only for keeping: it says where they have access.
-    pub fn could(&self, also: &[Scope]) -> Result<access::Caps, Fault> {
-        access::could(self.state, &self.actor, also)
+    pub fn could(&self, who: &Actor, also: &[Scope]) -> Result<access::Caps, Fault> {
+        access::could(self.state, who, also)
     }
     /// Refuses what a member may not do now with this operation, for something that is carried out
     /// after they asked. It counts as a change, also for a run that read something from outside.

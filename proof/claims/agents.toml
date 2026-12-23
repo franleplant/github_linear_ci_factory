@@ -718,3 +718,11 @@ covers = "code"
 file = "crates/sim/tests/simulation.rs"
 check = "an_agent_does_no_more_than_whoever_added_it"
 limits = "200 random histories of 40 steps with up to eight agents, one team and one operation, with a store that fails. Agents that change an agent somebody else added are tested by one example only."
+
+supports = ["FAC-28"]
+claim = "A pull request also names the rule, with its reason, for a check that the branch itself asks for."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/rulebook.rs"
+check = "a_pull_request_says_which_rule_asks_for_a_check"
+limits = "One rule and one check. If two rules ask for exactly the same, only the first is named."

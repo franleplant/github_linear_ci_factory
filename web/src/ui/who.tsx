@@ -1,12 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { call, org, useRead } from "../api/client";
+import { call, org, useAll, useRead } from "../api/client";
 import type { Author, Member } from "../api/ops.gen";
 import { rich, t } from "../text";
 import { Reference } from "./things";
 
 /** Members by identifier. */
 export function useMembers(): Map<string, Member> {
-  const members = useRead("access.members", {});
+  const members = useAll("access.members", {});
   return new Map(members.data?.items.map((m) => [m.id, m]));
 }
 /** Member names by identifier, for sentences, where no picture tells an agent from a person (ACC-4). */
@@ -69,6 +69,7 @@ function Through(p: { member: string; client: string }) {
  * A member, with picture and whether it is an agent. For who did or wrote something, use `By`.
  */
 export function Who(p: { id: string; client?: string | null | undefined }) {
+  // The first page is on every screen anyway. Anyone else is asked for by themselves.
   const members = useRead("access.members", {});
   const m = members.data?.items.find((m) => m.id === p.id);
   // Someone who left, or who is not on the first page of a large organization.

@@ -230,3 +230,20 @@ fn what_a_rule_for_everyone_stopped_is_shown_only_to_those_who_can_read_where_th
     };
     assert_eq!((stopped(&boss), stopped(&ben)), (1, 0));
 }
+
+/// Also for what the branch itself asks for, and not only the pull request.
+#[test]
+fn a_pull_request_says_which_rule_asks_for_a_check() {
+    let mut l = Lab::new(Arc::new(MemStore::default()));
+    let (boss, repo) = (l.boss.clone(), l.repo.clone());
+    let main = l.push(&boss, "main", &[], &[("a", "1")]);
+    let i = json!({ "repo": repo, "rule": { "pattern": "main", "checks": ["test"] }, "reason": "The till broke" });
+    let id = l.ask(&boss, "code.set_rule", i).unwrap()["id"].clone();
+    let ada = person(&l.ada);
+    l.push(&ada, "pr-1", &[main], &[("a", "2")]);
+    let p = l.ask(&ada, "pulls.get", json!({ "pull": 1 })).unwrap();
+    let needed = p["needed"].as_array().unwrap();
+    let check = needed.iter().find(|n| n["what"] == "check_waiting").unwrap_or_else(|| panic!("{needed:?}"));
+    assert_eq!(check["rule"], id);
+    assert_eq!(p["behind"][0]["reason"], "The till broke");
+}

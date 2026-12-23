@@ -2,7 +2,7 @@
 // (WF-1, WF-4). `WorkflowBuilder` can stand on any page that knows which workflow it is about.
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import type { Scope, WorkflowDefinition, WorkflowProblem } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
 import { Act, Form, Loaded, Notice, Page, StatusMark } from "../../ui";
@@ -138,7 +138,7 @@ export function WorkflowBuilder(p: Props) {
 
 export function NewWorkflow() {
   const go = useNavigate();
-  const teams = useRead("access.teams", {});
+  const teams = useAll("access.teams", {});
   const [place, setPlace] = useState<Scope>();
   return (
     <Page title={t("New workflow")} wide crumbs={[{ name: t("Agents"), to: "/agents" }]}>
