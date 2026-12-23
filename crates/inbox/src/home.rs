@@ -144,6 +144,9 @@ pub struct Home {
     pub more: usize,
     /// What your agents are doing, those that are stuck first.
     pub agents: Vec<AgentNow>,
+    /// How many more agents you answer for. Those shown are the ones that do something, as far as
+    /// there are any.
+    pub more_agents: usize,
     /// What landed since your last visit and concerns you, the latest first: your work, your
     /// agents' work, and what you follow.
     pub landed: Vec<LandedThing>,
@@ -186,7 +189,7 @@ impl Query for Show {
 
         let mut agents = Vec::new();
         for (kind, id) in [("member", &me)].into_iter().chain(teams.iter().map(|t| ("team", t))) {
-            for a in v.by::<Member>("sponsor", &(kind, id), None, MOST)?.items {
+            for a in v.by::<Member>("sponsor", &(kind, id), None, usize::MAX)?.items {
                 if a.active && a.is_agent() {
                     agents.push(AgentNow { work: (desk.doing)(v, &a.id)?, agent: a.id });
                 }
@@ -214,7 +217,10 @@ impl Query for Show {
             }
             landed.push(LandedThing { about: f.about, title: f.title, by: f.by, why, at: f.at });
         }
-        Ok(Home { needs, more, agents, landed, more_landed, last_visit })
+        // Only now, because what landed can be the work of an agent that is not shown.
+        let more_agents = agents.len().saturating_sub(MOST);
+        agents.truncate(MOST);
+        Ok(Home { needs, more, agents, more_agents, landed, more_landed, last_visit })
     }
 }
 

@@ -84,7 +84,6 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await expect(wrote).toHaveCount(0);
 
   const porter = page.locator(".home-agent").filter({ hasText: "Porter" });
-  await expect(porter).toContainText("Doing nothing right now");
   await agent.use("tickets_claim", { ticket: fit });
   await expect(porter).toContainText("Fit the winch");
   await expect(porter).toContainText("It is working on this ticket.");
