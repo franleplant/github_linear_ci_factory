@@ -570,10 +570,25 @@ pub fn paths(pool: &Pool) -> Result<Vec<String>, Fault> {
 pub fn changed(tx: &mut Tx, repo: &str, tree: Option<Oid>) -> Result<(), Fault> {
     tx.as_system("consequences for work the actor may not see", |tx| {
         let l = links(tx)?;
-        for subject in (l.open)(tx, repo)? {
-            let Some(change) = (l.change)(tx, &subject)? else { continue };
-            tell_tickets(tx, &change)?;
-            (l.touched)(tx, &subject)?;
+        let open = (l.open)(tx, repo)?;
+        let mut tickets = BTreeSet::new();
+        for on in &open {
+            tickets.extend((l.criteria)(tx, on)?.into_iter().map(|c| c.ticket));
+        }
+        let merged = tx.list::<Unfinished>(&(repo,), None, usize::MAX)?.items;
+        tickets.extend(merged.iter().flat_map(|u| u.tickets.iter().cloned()));
+        tell_tickets(tx, tickets)?;
+        for u in merged {
+            let mut finished = true;
+            for t in &u.tickets {
+                finished &= (l.counting)(tx, t)?.is_none_or(|c| !c.changes.contains(&u.on));
+            }
+            if finished {
+                tx.remove(&u)?;
+            }
+        }
+        for on in open {
+            (l.touched)(tx, &on)?;
         }
         let r = (l.repository)(tx, repo)?;
         let on_main = match (r.head, tree) {
@@ -593,29 +608,52 @@ pub fn changed(tx: &mut Tx, repo: &str, tree: Option<Oid>) -> Result<(), Fault> 
         if on_main || named { main_moved(tx, repo) } else { Ok(()) }
     })
 }
-/// A pull request was opened, or has other commits, tickets or another branch to go into.
-pub fn moved(tx: &mut Tx, subject: &str) -> Result<(), Fault> {
-    match (links(tx)?.change)(tx, subject)? {
-        Some(change) if change.open => tell_tickets(tx, &change),
-        _ => Ok(()),
-    }
-}
-fn tell_tickets(tx: &mut Tx, change: &Change) -> Result<(), Fault> {
-    let l = links(tx)?;
-    if (l.criteria)(tx, &change.subject)?.is_empty() {
-        return Ok(());
-    }
-    let pool = Pool::open(tx, change)?;
-    let mut told = Vec::new();
-    for c in claims::of_change(tx, change, &[])? {
-        if let Basis::Ticket { ticket, criterion } = c.from.clone() {
-            told.push((ticket, criterion, judge(tx, &pool, c)?.standing));
-        }
-    }
-    for (ticket, criterion, s) in told {
-        (l.supported)(tx, &ticket, &criterion, s.supported, s.supported && s.matched)?;
+/// The pull request `on` changed. `tickets` are those it closes and those it closed before.
+pub fn moved(tx: &mut Tx, repo: &str, on: &str, merged: bool, tickets: BTreeSet<String>) -> Result<(), Fault> {
+    let left = tell_tickets(tx, tickets)?;
+    if merged && !left.is_empty() {
+        tx.put(&Unfinished { repo: repo.into(), on: on.into(), tickets: left })?;
     }
     Ok(())
+}
+/// What was shown before a ticket was reopened no longer counts for it.
+pub fn reopened(tx: &mut Tx, ticket: String) -> Result<(), Fault> {
+    tell_tickets(tx, BTreeSet::from([ticket])).map(|_| ())
+}
+/// Tells tickets which of their criteria are supported. One pull request that shows it is enough,
+/// whatever the others that close the same ticket say. Returns the tickets that are not finished.
+fn tell_tickets(tx: &mut Tx, tickets: BTreeSet<String>) -> Result<Vec<String>, Fault> {
+    let l = links(tx)?;
+    let mut left = Vec::new();
+    let mut said: BTreeMap<(String, String), (bool, bool)> = BTreeMap::new();
+    let mut asked: BTreeMap<String, Vec<Known>> = BTreeMap::new();
+    for ticket in tickets {
+        let Some(c) = (l.counting)(tx, &ticket)? else { continue };
+        for c in &c.criteria {
+            said.insert((ticket.clone(), c.id.clone()), (false, false));
+        }
+        if !c.criteria.is_empty() {
+            for on in c.changes {
+                let claims = c.criteria.iter().map(|c| claims::of_ticket(&c.ticket, &c.id, c.text.clone()));
+                asked.entry(on).or_default().extend(claims);
+            }
+        }
+        left.push(ticket);
+    }
+    for (on, claims) in asked {
+        let Some(change) = (l.change)(tx, &on)? else { continue };
+        let pool = Pool::open(tx, &change)?;
+        for c in claims {
+            let Basis::Ticket { ticket, criterion } = c.from.clone() else { continue };
+            let s = judge(tx, &pool, c)?.standing;
+            let one = said.entry((ticket, criterion)).or_default();
+            *one = (one.0 || s.supported, one.1 || (s.supported && s.matched));
+        }
+    }
+    for ((ticket, criterion), (supported, accepted)) in said {
+        (l.supported)(tx, &ticket, &criterion, supported, accepted)?;
+    }
+    Ok(left)
 }
 /// The version of the main branch as something to look at by itself.
 pub fn main(v: &View, repo: &str) -> Result<Option<Change>, Fault> {

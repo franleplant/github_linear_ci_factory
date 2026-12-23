@@ -11,6 +11,8 @@ import { after, whose } from "./states";
  * where it stopped being true. Opens at that point. The arrow keys go from step to step.
  */
 export function Steps(p: { found: FailingCase; claim?: string | undefined }) {
+  // Under a claim, which has a heading of its own, it is one level deeper.
+  const Title = p.claim ? "h4" : "h3";
   const { steps } = p.found;
   const last = steps.length - 1;
   const broke = p.found.broke_at ?? undefined;
@@ -58,7 +60,7 @@ export function Steps(p: { found: FailingCase; claim?: string | undefined }) {
       </div>
       <div className="state">
         <div className="state-head">
-          <h4>{at === 0 ? t("At the start") : t("After step {n}", { n: at + 1 })}</h4>
+          <Title>{at === 0 ? t("At the start") : t("After step {n}", { n: at + 1 })}</Title>
           <span className="state-go">
             <button type="button" className="icon-button" aria-label={t("Step before")} disabled={at === 0} onClick={() => setAt(at - 1)}>
               <ChevronLeft aria-hidden="true" className="flip" />
