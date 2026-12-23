@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-462 views and actions. 368 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+464 views and actions. 369 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -329,7 +329,9 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Home | home | `home_show` | `plumbline home show` |
+| How much needs you | Not on screen | `home_count` | `plumbline home count` |
+| Look at what needs you | home | `home_look` | `plumbline home look` |
+| Now | home | `home_show` | `plumbline home show` |
 
 ## inbox
 

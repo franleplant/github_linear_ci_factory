@@ -11,11 +11,23 @@ import "./search.css";
 
 type AnswerOut = Ops["search.answer"]["output"];
 
-/** Asks what was typed, and goes to the answer. `about` is the object that is on screen, if there is one. */
-export function useAsking(): { ask: (question: string, about?: string) => void; busy: boolean; error: Refused | null } {
+/** `about` is the object that is on screen, if there is one. `then` is called once the question is kept. */
+type Asked = { about?: string | undefined; then?: () => void };
+/** Asks what was typed, and goes to the answer. */
+export function useAsking(): { ask: (question: string, more?: Asked) => void; busy: boolean; error: Refused | null } {
   const act = useAct("search.ask");
   const go = useNavigate();
-  return { ask: (question, about) => act.mutate({ question, ...(about ? { about } : {}) }, { onSuccess: (a) => void go(`/search/ask/${a.id}`) }), busy: act.isPending, error: act.error };
+  const ask = (question: string, { about, then }: Asked = {}) =>
+    act.mutate(
+      { question, ...(about ? { about } : {}) },
+      {
+        onSuccess: (a) => {
+          then?.();
+          void go(`/search/ask/${a.id}`);
+        },
+      },
+    );
+  return { ask, busy: act.isPending, error: act.error };
 }
 
 function Told(p: { of: AnswerOut }) {
@@ -96,7 +108,7 @@ function State(p: { of: AnswerOut }) {
           ))}
         </p>
       )}
-      <button type="button" className="button" aria-busy={again.busy} onClick={() => again.ask(of.question, of.about ?? undefined)}>
+      <button type="button" className="button" aria-busy={again.busy} onClick={() => again.ask(of.question, { about: of.about ?? undefined })}>
         {t("Ask again")}
       </button>
       <RefusalText error={again.error} />
