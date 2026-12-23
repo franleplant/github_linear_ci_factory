@@ -40,7 +40,7 @@ test("an agent asks for what only a person may do, and the person sees it and co
 
   await page.goto(asked.said.link);
   await expect(page.getByRole("heading", { name: "Set up single sign-on" })).toBeVisible();
-  await say(page, "It decides who is let in as whom, so the agent may not do it alone. It gives Noor a link, and she sees exactly what it asks for.");
+  await say(page, "It decides who is let in as whom, so the agent may not do it alone. It gives Noor a link to a page that shows exactly what it asks for.");
   await expect(page.getByText("https://sign-in.tern.example")).toBeVisible();
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
