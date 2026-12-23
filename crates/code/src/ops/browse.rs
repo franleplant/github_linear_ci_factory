@@ -1,9 +1,13 @@
 //! Looking at code: folders, files, commits, what changed, and who wrote a line (CODE-3, CODE-4).
 
 use super::find;
+use crate::brought::{self, Included};
 use crate::gate::current;
+use crate::large::{self, Pointer};
 use crate::model::*;
 use crate::packs::{Reader, fault};
+use crate::signing::{self, Signed};
+use ::files::store::Contents;
 use kernel::tx::Page;
 use kernel::*;
 use objects::{Kind, Mode, Oid, Source, blame, diff, object, walk};
@@ -11,6 +15,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
+use std::sync::Arc;
 
 /// Larger files are downloaded instead of shown.
 const LARGEST_SHOWN: u64 = 2 << 20;
@@ -46,7 +51,7 @@ pub fn resolve(v: &View, repo: &Repo, s: &Reader, at: Option<&str>) -> Result<Oi
     }
     Err(Fault::not_found("such branch, tag or commit"))
 }
-fn peel(s: &Reader, mut id: Oid) -> Result<Oid, Fault> {
+pub(crate) fn peel(s: &Reader, mut id: Oid) -> Result<Oid, Fault> {
     // Tags of tags are rare, and never this deep.
     for _ in 0..10 {
         match s.kind(id)? {
@@ -223,6 +228,9 @@ pub struct FileView {
     pub media: String,
     /// Absent if it is not text or too large to show. It can be downloaded either way.
     pub text: Option<String>,
+    /// It is kept with Git LFS, and all this is about its real contents. False if those were never
+    /// uploaded, so there is only a pointer to them.
+    pub large: Option<bool>,
 }
 operation!(File: AtPath => FileView, "code.file", "File", "One file at a branch, tag or commit, with its text.");
 impl Query for File {
@@ -237,6 +245,7 @@ impl Query for File {
             size: 0,
             media: String::new(),
             text: None,
+            large: None,
         };
         match e.mode {
             Mode::Folder => return Err(Fault::invalid("This is a folder. List it with code.folder.")),
@@ -248,7 +257,22 @@ impl Query for File {
             view.media = "application/octet-stream".into();
             return Ok(view);
         }
-        let data = o.s.blob(e.id).map_err(fault)?;
+        let mut data = o.s.blob(e.id).map_err(fault)?;
+        if let Some(p) = Pointer::read(&data) {
+            let contents = large::find(v, &o.repo, &p)?;
+            view.large = Some(contents.is_some());
+            if let Some(c) = contents {
+                view.size = p.size;
+                let whole = p.size <= LARGEST_SHOWN;
+                data = vec![0; if whole { p.size as usize } else { files::media::LOOK }];
+                let n = c.read_at(0, &mut data).map_err(|e| Fault::Broken(e.to_string()))?;
+                data.truncate(n);
+                if !whole {
+                    view.media = media(&view.path, &data).into();
+                    return Ok(view);
+                }
+            }
+        }
         view.media = media(&view.path, &data).into();
         // Files in an old encoding are still text. What cannot be read shows as such.
         view.text = (!diff::is_binary(&data)).then(|| String::from_utf8_lossy(&data).into_owned());
@@ -271,6 +295,8 @@ pub struct Raw {
     pub name: String,
     pub media: &'static str,
     pub data: Vec<u8>,
+    /// What the file points to, if it is kept with Git LFS. Send that in place of the data.
+    pub large: Option<Arc<dyn Contents>>,
 }
 pub fn raw(v: &View, repo: &str, at: &str, path: &str) -> Result<Raw, Fault> {
     let o = open(v, repo, Some(at))?;
@@ -279,7 +305,19 @@ pub fn raw(v: &View, repo: &str, at: &str, path: &str) -> Result<Raw, Fault> {
         return Err(Fault::invalid("Only files can be downloaded."));
     }
     let data = o.s.blob(e.id).map_err(fault)?;
-    Ok(Raw { id: e.id, name: e.text(), media: media(path, &data), data })
+    let large = match Pointer::read(&data) {
+        Some(p) => large::find(v, &o.repo, &p)?,
+        None => None,
+    };
+    let mut head = vec![0; files::media::LOOK];
+    let media = match &large {
+        Some(c) => {
+            let n = c.read_at(0, &mut head).map_err(|e| Fault::Broken(e.to_string()))?;
+            media(path, &head[..n])
+        }
+        None => media(path, &data),
+    };
+    Ok(Raw { id: e.id, name: e.text(), media, data, large })
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -463,21 +501,28 @@ pub struct WhichCommit {
 pub struct OneCommit {
     #[serde(flatten)]
     pub commit: CommitView,
+    pub signed: Signed,
     /// Against its first parent.
     pub changes: Changes,
     /// Branches that are exactly here now.
     pub branches: Vec<String>,
+    /// The pull request that brought it, with its tickets.
+    pub brought: Option<Included>,
 }
-operation!(Commit: WhichCommit => OneCommit, "code.commit", "Commit", "One commit: its message, who wrote it, and which files it changed.");
+operation!(Commit: WhichCommit => OneCommit, "code.commit", "Commit", "One commit: its message, who wrote it, who signed it, and which files it changed.");
 impl Query for Commit {
     fn run(v: &View, i: WhichCommit) -> Result<OneCommit, Fault> {
         let o = open(v, &i.repo, Some(&i.commit))?;
-        let c = o.s.commit(o.commit).map_err(fault)?;
+        let object = o.s.need(o.commit).map_err(fault)?;
+        let signed = signing::signed(v, &object)?;
+        let c = object.commit().map_err(fault)?;
         let before = c.parents.first().map(|p| o.s.commit(*p)).transpose().map_err(fault)?.map(|p| p.tree);
         let changes = changes(&o.s, before, c.tree)?;
         let refs = v.list::<Ref>(&(&o.repo.id,), None, 1000)?.items;
         let here = refs.iter().filter(|r| r.target() == o.commit).filter_map(|r| r.branch().map(str::to_owned));
-        Ok(OneCommit { commit: CommitView::new(o.commit, c), changes, branches: here.collect() })
+        let brought = brought::of(v, &o.repo, &[o.commit])?.into_values().next();
+        let commit = CommitView::new(o.commit, c);
+        Ok(OneCommit { commit, signed, changes, branches: here.collect(), brought })
     }
 }
 
@@ -689,6 +734,8 @@ pub struct BlameView {
     pub commit: Oid,
     pub pieces: Vec<Piece>,
     pub commits: BTreeMap<String, CommitView>,
+    /// The pull requests that brought them, with their tickets, by commit.
+    pub brought: BTreeMap<String, Included>,
 }
 operation!(Blame: AtPath => BlameView, "code.blame", "Who wrote each line", "For each line of a file, the commit that wrote it, also where the file has moved since.");
 impl Query for Blame {
@@ -701,7 +748,9 @@ impl Query for Blame {
         }
         let pieces = blame::blame(&o.s, o.commit, path, FAR).map_err(fault)?.ok_or_else(no_path)?;
         let mut commits = BTreeMap::new();
-        for id in blame::commits(&pieces) {
+        let ids: Vec<Oid> = blame::commits(&pieces).into_iter().collect();
+        let brought = brought::of(v, &o.repo, &ids)?;
+        for id in ids {
             commits.insert(id.to_string(), CommitView::new(id, o.s.commit(id).map_err(fault)?));
         }
         let piece = |p: blame::Piece| Piece {
@@ -711,7 +760,7 @@ impl Query for Blame {
             path: p.path,
             line_then: p.line + 1,
         };
-        Ok(BlameView { commit: o.commit, pieces: pieces.into_iter().map(piece).collect(), commits })
+        Ok(BlameView { commit: o.commit, pieces: pieces.into_iter().map(piece).collect(), commits, brought })
     }
 }
 

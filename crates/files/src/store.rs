@@ -146,7 +146,7 @@ impl Measure {
     }
 }
 
-fn is_hash(h: &str) -> bool {
+pub fn is_hash(h: &str) -> bool {
     h.len() == 64 && h.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
@@ -164,6 +164,21 @@ impl Directory {
         self.at.join(&hash[..2]).join(&hash[2..])
     }
 }
+/// Copies everything, and says what it was.
+pub fn measure(from: &mut dyn Read, to: &mut dyn Write) -> io::Result<Kept> {
+    let mut measure = Measure::new();
+    let mut buffer = vec![0; 1 << 16];
+    loop {
+        let n = match from.read(&mut buffer) {
+            Ok(0) => return Ok(measure.done()),
+            Ok(n) => n,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        measure.see(&buffer[..n]);
+        to.write_all(&buffer[..n])?;
+    }
+}
 impl Shelf for Directory {
     fn put(&self, from: &mut dyn Read) -> io::Result<Kept> {
         // Several servers may share the directory, so a name is tried until it is new.
@@ -177,20 +192,8 @@ impl Shelf for Directory {
             }
         };
         let mut fill = || {
-            let mut measure = Measure::new();
-            let mut buffer = vec![0; 1 << 16];
-            loop {
-                let n = match from.read(&mut buffer) {
-                    Ok(0) => break,
-                    Ok(n) => n,
-                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                    Err(e) => return Err(e),
-                };
-                measure.see(&buffer[..n]);
-                file.write_all(&buffer[..n])?;
-            }
+            let kept = measure(from, &mut file)?;
             file.sync_all()?;
-            let kept = measure.done();
             let to = self.path(&kept.hash);
             let folder = to.parent().unwrap_or(&self.at);
             fs::create_dir_all(folder)?;

@@ -195,9 +195,15 @@ fn branches_move_only_as_their_rules_allow_through_failures() {
         total.unchecked += t.unchecked;
         total.queued += t.queued;
         total.waived += t.waived;
+        total.edited += t.edited;
+        total.overtaken += t.overtaken;
+        total.unsigned += t.unsigned;
+        total.critical += t.critical;
     }
     println!("{total:?}");
     if many {
+        let edits = total.edited > 500 && total.overtaken > 200 && total.unsigned > 200 && total.critical > 100;
+        assert!(edits, "{total:?}");
         let enough = total.moved > 3000 && total.refused > 3000 && total.checked > 300 && total.unchecked > 300;
         assert!(enough && total.queued > 200 && total.waived > 100, "{total:?}");
     }
