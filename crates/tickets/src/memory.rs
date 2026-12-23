@@ -30,6 +30,10 @@ pub struct Fact {
     pub text: String,
     /// Where it was learned, such as `ticket:k3f9` or `run:12`.
     pub source: Option<String>,
+    /// The places it was learned from, besides the one it is about. Only those who can read all of
+    /// them see it, checked each time.
+    #[serde(default)]
+    pub came_from: BTreeSet<Scope>,
     pub by: Author,
     pub at: u64,
     /// When someone last said that it still holds, or corrected it.
@@ -70,6 +74,15 @@ impl Fact {
     fn subject(&self) -> String {
         format!("memory:{}", self.id)
     }
+    /// Whether the reader can read everything it came from (TKT-16, FAC-18).
+    fn readable(&self, v: &View) -> Result<bool, Fault> {
+        for place in &self.came_from {
+            if v.level(place)? < Level::Read {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
 }
 
 /// The words a text is found by: lower case, without endings that come and go, and without the
@@ -85,7 +98,7 @@ pub fn words(text: &str) -> BTreeSet<String> {
 }
 /// `resetting` and `reset`, `databases` and `database`, or `tried` and `try` become one word. Two
 /// different words may become one too, which finds a little more.
-fn stem(word: &str) -> String {
+pub fn stem(word: &str) -> String {
     let long_enough = |s: &&str| s.chars().count() > 2;
     let cut = ["ing", "ed", "es", "s"].iter().find_map(|end| word.strip_suffix(end).filter(long_enough));
     let cut = cut.unwrap_or(word);
@@ -114,7 +127,9 @@ fn check(text: &str) -> Result<String, Fault> {
     Ok(text.into())
 }
 fn load(tx: &Tx, id: &str) -> Result<Fact, Fault> {
-    let f = tx.get::<Fact>(&id.to_owned())?.ok_or_else(|| Fault::not_found("such saved fact"))?;
+    let f = tx.get::<Fact>(&id.to_owned())?;
+    let f = f.map(|f| Ok::<_, Fault>(f.readable(tx)?.then_some(f))).transpose()?.flatten();
+    let f = f.ok_or_else(|| Fault::not_found("such saved fact"))?;
     tx.require(&f.place, Level::Write)?;
     Ok(f)
 }
@@ -128,15 +143,32 @@ pub struct SaveIn {
     /// Where you learned it, such as `ticket:k3f9`. The run is noted by itself.
     #[serde(default)]
     pub source: Option<String>,
+    /// Every other place you learned it from, such as `team:…`, `repo:…` or `channel:…`. Only
+    /// those who can read all of them will see it.
+    #[serde(default)]
+    pub came_from: BTreeSet<Scope>,
+}
+/// Whoever names a place has to see it. The place it is about says nothing new.
+fn check_places(tx: &Tx, about: &Scope, mut from: BTreeSet<Scope>) -> Result<BTreeSet<Scope>, Fault> {
+    from.remove(about);
+    if from.len() > 20 {
+        return Err(Fault::invalid("Name at most 20 places that it came from."));
+    }
+    for place in &from {
+        tx.require(place, Level::Read)?;
+    }
+    Ok(from)
 }
 impl Command for Save {
     fn run(tx: &mut Tx, i: SaveIn) -> Result<Fact, Fault> {
         tx.require(&i.place, Level::Write)?;
         let text = check(&i.text)?;
-        let same = tx.by::<Fact>("place", &(&i.place.0, false), None, 1000)?.items;
-        if let Some(f) = same.into_iter().find(|f| f.text.to_lowercase() == text.to_lowercase()) {
-            return Err(Fault::conflict("This is already saved. Confirm that it still holds, or correct it.")
-                .with(serde_json::json!({ "fact": f.id })));
+        let came_from = check_places(tx, &i.place, i.came_from)?;
+        for f in tx.by::<Fact>("place", &(&i.place.0, false), None, 1000)?.items {
+            if f.text.to_lowercase() == text.to_lowercase() && f.readable(tx)? {
+                return Err(Fault::conflict("This is already saved. Confirm that it still holds, or correct it.")
+                    .with(serde_json::json!({ "fact": f.id })));
+            }
         }
         let run = tx.actor().run.as_ref().map(|r| format!("run:{r}"));
         let f = Fact {
@@ -145,6 +177,7 @@ impl Command for Save {
             place: i.place,
             text,
             source: i.source.or(run),
+            came_from,
             by: tx.actor().author(),
             at: tx.now(),
             confirmed_at: tx.now(),
@@ -168,11 +201,17 @@ pub struct CorrectIn {
     pub text: String,
     #[serde(default)]
     pub source: Option<String>,
+    /// Places the correction was learned from. They are added to those it came from before,
+    /// because what it said before stays with it.
+    #[serde(default)]
+    pub came_from: BTreeSet<Scope>,
 }
 impl Command for Correct {
     fn run(tx: &mut Tx, i: CorrectIn) -> Result<Fact, Fault> {
         let mut f = load(tx, &i.fact)?;
         let text = check(&i.text)?;
+        let more = check_places(tx, &f.place, i.came_from)?;
+        f.came_from.extend(more);
         let who = f.earlier.first().map_or_else(|| (f.by.clone(), f.at), |_| (f.by.clone(), f.confirmed_at));
         f.origin = tx.origin(&f.place, &[&text], Some(&f.origin))?;
         let was = std::mem::replace(&mut f.text, text);
@@ -301,7 +340,7 @@ pub fn search(
                 }
             };
             if wanted.is_empty() {
-                take(v.by::<Fact>("place", &(&p.0, retired), None, limit)?.items);
+                take(v.by::<Fact>("place", &(&p.0, retired), None, LOOK)?.items);
             }
             for w in &wanted {
                 take(v.by::<Fact>("word", &(&p.0, retired, w), None, LOOK)?.items);
@@ -313,6 +352,9 @@ pub fn search(
     all.sort_by(|(a, x), (b, y)| (b, y.confirmed_at, &x.id).cmp(&(a, x.confirmed_at, &y.id)));
     let (mut facts, mut held_back) = (Vec::new(), 0);
     for (_, f) in all {
+        if !f.readable(v)? {
+            continue;
+        }
         let trusted = v.is_trusted(&f.place, &f.origin)?;
         if guarded && !trusted {
             held_back += 1;

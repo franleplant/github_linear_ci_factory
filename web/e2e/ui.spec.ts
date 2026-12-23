@@ -213,12 +213,17 @@ test("a change the page had not heard of is not overwritten by saving", async ({
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await description.fill("Mine");
   await ada.use("tickets_update", { ticket, description: "Theirs" });
+  // The rest of the page is slow, so the question is there before all of it is read again.
+  await page.route(/\/api\/\w+\/(?!tickets\.(get|update)$|follow)/, async (r) => {
+    await new Promise((done) => setTimeout(done, 1_000));
+    await r.fallback();
+  });
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(alert).toContainText("Theirs");
   expect((await now()).description).toBe("Theirs");
   await alert.getByRole("button", { name: /Keep mine/ }).click();
-  // Choosing saves nothing by itself, however fast the person was.
-  await page.waitForTimeout(300);
+  // Nothing is saved until the person says so again.
+  await page.waitForTimeout(1_500);
   expect((await now()).description).toBe("Theirs");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
