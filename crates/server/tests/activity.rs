@@ -41,6 +41,8 @@ async fn all(s: &Side, asked: &Value, forwards: bool, limit: usize) -> Vec<Value
     panic!("the pages never end");
 }
 
+type Fits<'a> = &'a dyn Fn(&Value) -> bool;
+
 /// Newest first, with what was done together in the order it was done.
 fn turned(mut v: Vec<Value>) -> Vec<Value> {
     v.sort_by_key(|c| u64::MAX - c["seq"].as_u64().unwrap());
@@ -74,7 +76,7 @@ async fn every_page_together_is_the_whole_history_from_either_end() {
     assert!(whole.windows(2).any(|w| w[0]["seq"] == w[1]["seq"]), "nothing was done together");
 
     let me = whole.iter().find(|c| c["kind"] == "team.created").unwrap()["by"].clone();
-    let asks: [(Value, &dyn Fn(&Value) -> bool); 7] = [
+    let asks: [(Value, Fits); 7] = [
         (json!({}), &|_| true),
         (json!({ "kinds": ["ticket.claimed"] }), &|c| c["kind"] == "ticket.claimed"),
         (json!({ "kinds": ["team."] }), &|c| c["kind"].as_str().unwrap().starts_with("team.")),

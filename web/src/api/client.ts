@@ -84,8 +84,11 @@ export const onHelp = (): boolean => /^\/help(\/|$)/.test(location.pathname);
 /** The one used last in this browser, for an address that names none. */
 export const lastOrg = (): string => localStorage.getItem("org") ?? "";
 
-/** What a view shows. It stays current by itself while `useLive` is mounted. */
-export function useRead<O extends OpName>(op: O, input: Ops[O]["input"], enabled = true) {
+/**
+ * What a view shows. It stays current by itself while `useLive` is mounted. Progress is not told
+ * as something that happened, so for that say with `going` while it should be asked for again.
+ */
+export function useRead<O extends OpName>(op: O, input: Ops[O]["input"], enabled = true, going?: (now: Ops[O]["output"]) => boolean) {
   return useQuery<Ops[O]["output"], Refused>({
     queryKey: [op, input] as QueryKey,
     queryFn: () => call(op, input),
@@ -93,6 +96,7 @@ export function useRead<O extends OpName>(op: O, input: Ops[O]["input"], enabled
     retryDelay: (n) => Math.min(500 * 2 ** n, 5000),
     networkMode: "always",
     enabled,
+    refetchInterval: (q) => (going && q.state.data !== undefined && going(q.state.data) ? 1000 : false),
   });
 }
 

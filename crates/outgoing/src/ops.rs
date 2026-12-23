@@ -252,12 +252,18 @@ impl Query for One {
     }
 }
 
-/// Puts one on its way.
+/// Puts one on its way. A later call takes the place of this one, so each is only ever sent once at a time.
 fn send(tx: &mut Tx, mut d: Delivery, due: u64) -> Result<Delivery, Fault> {
     (d.state, d.next) = (State::Waiting, Some(due));
     tx.put(&d)?;
-    tx.effect(SEND, &d.place, json!({ "delivery": d.id }), due)?;
+    tx.effect(SEND, &d.place, json!({ "delivery": d.id, "due": due }), due)?;
     Ok(d)
+}
+/// The one that an effect was made for, unless it has come to rest or is to be sent at another time.
+fn on_its_way(v: &View, payload: &Value) -> Result<Option<Delivery>, Fault> {
+    let id = payload["delivery"].as_str().unwrap_or_default().to_owned();
+    let due = payload["due"].as_u64();
+    Ok(v.get::<Delivery>(&id)?.filter(|d| d.state == State::Waiting && d.next == due))
 }
 fn delivery(tx: &mut Tx, a: &Address, body: &Body, place: &Scope) -> Result<Delivery, Fault> {
     Ok(Delivery {
@@ -306,7 +312,8 @@ operation!(Repeat: WhichDelivery => Delivery, "outgoing.repeat", "Send again", "
 impl Command for Repeat {
     fn run(tx: &mut Tx, i: WhichDelivery) -> Result<Delivery, Fault> {
         let (_, mut d) = find_delivery(tx, &i.delivery)?;
-        if d.state == State::Waiting {
+        // Between attempts, this is the next one.
+        if d.state == State::Waiting && d.next.is_none_or(|n| n <= tx.now()) {
             return Err(Fault::conflict("This is on its way already. Wait for what comes of it."));
         }
         d.failures = 0;
@@ -398,8 +405,7 @@ pub struct ToSend {
     pub signature: String,
 }
 pub fn to_send(v: &View, payload: &Value) -> Result<Option<ToSend>, Fault> {
-    let id = payload["delivery"].as_str().unwrap_or_default().to_owned();
-    let Some(d) = v.get::<Delivery>(&id)?.filter(|d| d.state == State::Waiting) else { return Ok(None) };
+    let Some(d) = on_its_way(v, payload)? else { return Ok(None) };
     let Some(a) = v.get::<Address>(&d.address)? else { return Ok(None) };
     // Access may have ended since it happened.
     if v.level_for(&a.authority, &d.place)? < Level::Read {
@@ -411,8 +417,7 @@ pub fn to_send(v: &View, payload: &Value) -> Result<Option<ToSend>, Fault> {
 
 /// What came of sending one: an [`Attempt`], or null if it was not to be sent any more.
 pub(crate) fn sent(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), Fault> {
-    let id = payload["delivery"].as_str().unwrap_or_default().to_owned();
-    let Some(mut d) = tx.get::<Delivery>(&id)?.filter(|d| d.state == State::Waiting) else { return Ok(()) };
+    let Some(mut d) = on_its_way(tx, payload)? else { return Ok(()) };
     let a = tx.get::<Address>(&d.address)?;
     let Some(attempt) = serde_json::from_value::<Option<Attempt>>(result.clone())? else {
         (d.state, d.next) = (State::Failed, None);

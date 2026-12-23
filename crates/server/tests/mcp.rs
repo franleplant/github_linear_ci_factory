@@ -138,7 +138,7 @@ async fn a_client_is_told_what_changed_and_catches_up_after_a_break() {
             .iter()
             .map(|c| c["kind"].clone())
             .collect();
-    assert_eq!(kinds, [json!("ticket.created"), json!("ticket.claimed"), json!("ticket.closed")]);
+    assert_eq!(kinds, ["ticket.created", "ticket.moved", "ticket.claimed", "ticket.moved", "ticket.closed"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

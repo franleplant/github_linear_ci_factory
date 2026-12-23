@@ -116,7 +116,7 @@ fn all_that_happens_arrives_signed_however_badly_the_receiver_behaves() {
         let (site, receiver) = (Site::new(), Receiver::start());
         let to = site.act("outgoing.create", json!({ "name": "Ours", "url": receiver.url, "kinds": ["ticket."] }));
         let start = site.engine.look("r", site.boss.clone(), site.now(), |v| v.position()).unwrap().0;
-        let mut rng = Rng(seed);
+        let (mut rng, mut hurried) = (Rng(seed), 0);
         // It answers with an error most of the time, and never eight times in a row to one request.
         let mut bad = Rng(seed + 100);
         let mut failed: BTreeMap<String, u32> = BTreeMap::new();
@@ -137,14 +137,22 @@ fn all_that_happens_arrives_signed_however_badly_the_receiver_behaves() {
             // Nobody asked for these.
             site.act("access.create_team", json!({ "name": "T", "handle": format!("t{n}") }));
             site.settle();
+            // Someone does not want to wait for the next attempt.
+            for d in site.act("outgoing.deliveries", json!({ "address": to["id"] }))["items"].as_array().unwrap() {
+                if d["state"] == "waiting" && rng.one_in(3) {
+                    site.act("outgoing.repeat", json!({ "delivery": d["id"] }));
+                    hurried += 1;
+                }
+            }
             site.wait(rng.below(100_000) as u64);
         }
+        assert!(hurried > 0, "seed {seed}: nobody was in a hurry");
         for _ in 0..60 {
             site.settle();
             site.wait(3 * 3_600_000);
         }
         let log = site.engine.look("r", site.boss.clone(), site.now(), |v| v.events(start, 10_000)).unwrap().0.0;
-        let happened: Vec<(u64, String, String)> = log
+        let mut happened: Vec<(u64, String, String)> = log
             .into_iter()
             .filter(|h| h.event.kind.starts_with("ticket."))
             .map(|h| (h.seq, h.event.kind, h.event.subject))
@@ -166,6 +174,7 @@ fn all_that_happens_arrives_signed_however_badly_the_receiver_behaves() {
         }
         let mut arrived: Vec<_> = arrived.into_values().collect();
         arrived.sort();
+        happened.sort();
         assert_eq!(arrived, happened, "seed {seed}");
         assert!(seen.len() > arrived.len() * 2, "the receiver was not bad enough to show anything");
         // A signature is for this content and this time only.

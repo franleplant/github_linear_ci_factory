@@ -7,7 +7,7 @@ import { AddressState } from "./state";
 
 export const outgoing: Area = {
   path: "outgoing",
-  name: t("Outgoing web requests"),
+  name: t("Outgoing requests"),
   icon: Send,
   key: "o",
   page: Outgoing,

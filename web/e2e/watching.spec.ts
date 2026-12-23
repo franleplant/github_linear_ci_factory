@@ -39,7 +39,7 @@ test("a person watches agents work, with who did what and how, and never presses
   await expect(page.getByRole("list", { name: "Activity" }).getByText(`Scout ${mark}`)).toHaveCount(0);
 });
 
-test("a person connects another service, and sees a request that did not arrive and sends it again", { tag: "@film" }, async ({ page }) => {
+test("a person connects another service, and sees a request that did not arrive and sends it again", { tag: "@film" }, async ({ page, request }) => {
   // Another service, which can be out of order.
   let works = true;
   const got: { headers: IncomingHttpHeaders; body: string }[] = [];
@@ -55,7 +55,7 @@ test("a person connects another service, and sees a request that did not arrive 
   const url = `http://127.0.0.1:${(service.address() as AddressInfo).port}/plumbline`;
   try {
     await signIn(page);
-    await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Outgoing web requests" }).click();
+    await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Outgoing requests" }).click();
     await say(page, "Sam's own website should know when a team is created.");
     await page.getByRole("button", { name: "New outgoing address" }).first().click();
     await page.getByRole("textbox", { name: "Name" }).fill("Our site");
@@ -71,22 +71,24 @@ test("a person connects another service, and sees a request that did not arrive 
     expect(got.length).toBe(1);
     expect(got[0]?.headers["webhook-signature"]).toMatch(/^v1a,/);
 
-    await say(page, "It does. Now the website breaks.");
+    await say(page, "It does. Then the website breaks, just before someone creates a team.");
     works = false;
-    await page.getByRole("button", { name: "Send a test" }).click();
+    await Agent.owner(request).use("access_create_team", { name: "Shop", handle: "shop" });
+    await expect(first).toContainText("A team was created.");
     await expect(first).toContainText("Trying again");
     await first.getByRole("link").click();
-    await expect(page.getByText("Status 503").first()).toBeVisible();
+    await expect(page.getByText("It answered with status 503.")).toBeVisible();
     await say(page, "Plumbline says what went wrong, shows exactly what it sent, and keeps trying by itself.");
     await page.screenshot({ path: "../evidence-out/outgoing.png" });
 
     works = true;
     await say(page, "The website is repaired. Sam does not want to wait for the next attempt.");
     await page.getByRole("button", { name: "Send again" }).click();
-    await expect(page.getByText("It arrived.")).toBeVisible();
+    await expect(page.getByText("It arrived.", { exact: true })).toBeVisible();
+    expect(got.length).toBe(2);
     const [one, two] = got;
     expect(two?.headers["webhook-id"]).not.toBe(one?.headers["webhook-id"]);
-    expect(JSON.parse(two?.body ?? "{}").type).toBe("outgoing.test");
+    expect(JSON.parse(two?.body ?? "{}").type).toBe("team.created");
 
     await page.getByRole("navigation", { name: "Where this is" }).getByRole("link", { name: "Our site" }).click();
     await page.getByRole("button", { name: "Stop sending" }).click();

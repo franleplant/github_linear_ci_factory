@@ -67,7 +67,7 @@ plumbline outgoing edit $SITE --new-key
 
 It is sent again after 5 seconds, then 1 minute, 5 minutes, half an hour, and so on for about three days. If nothing at all arrives in that time, or the address answers with status 410, Plumbline stops sending there and says so on the address.
 
-Every request is kept with each attempt. Send one again, or all that failed:
+Every request is kept with each attempt. Send one again, without waiting for its next attempt, or all that failed:
 
 ```sh
 plumbline outgoing deliveries $SITE --failed

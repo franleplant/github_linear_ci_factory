@@ -3,7 +3,7 @@ import { Pencil, Plus, Send } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Route, Routes, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
-import { type AddressView, type Delivery, events } from "../../api/ops.gen";
+import { type AddressView, type Attempt, type Delivery, events } from "../../api/ops.gen";
 import { list, plural, t } from "../../text";
 import { Act, Facts, FormButton, Loaded, More, Notice, ObjectPage, Page, Reference, Row, Rows, Section, SelectField, Side, Tabs, TextField, Time, Who } from "../../ui";
 import { AddressState, DeliveryState } from "./state";
@@ -12,6 +12,9 @@ import "./outgoing.css";
 const ORG = "org";
 const words = (form: FormData, name: string): string[] => String(form.get(name) ?? "").split(/[\s,]+/).filter(Boolean);
 const said = (kind: string): string => (kind === "outgoing.test" ? t("A test.") : t(events[kind] ?? kind));
+
+/** An answer is on its way, or another attempt is close. */
+const sending = (d: Delivery): boolean => d.state === "waiting" && d.failures < 3;
 
 function AddressFields(p: { address?: AddressView }) {
   const a = p.address;
@@ -83,7 +86,7 @@ function Addresses() {
 }
 
 function Stretch(p: { address: string; failed: boolean; after: string | undefined; onMore?: (next: string) => void }) {
-  const read = useRead("outgoing.deliveries", { address: p.address, failed: p.failed, ...(p.after ? { after: p.after } : {}) });
+  const read = useRead("outgoing.deliveries", { address: p.address, failed: p.failed, ...(p.after ? { after: p.after } : {}) }, true, (r) => r.items.some(sending));
   const next = read.data?.next;
   return (
     <>
@@ -181,7 +184,7 @@ function Address(p: { failed?: boolean }) {
           {a.problem && (
             <div className="notice boxed" role="status">
               <strong>{t("Plumbline stopped sending here")}</strong>
-              <p>{a.problem}</p>
+              <p>{t(a.problem)}</p>
             </div>
           )}
           <Section title={t("Requests")}>
@@ -209,6 +212,12 @@ const pretty = (body: string): string => {
   }
 };
 
+const came = (x: Attempt): string => {
+  if (!x.problem) return t("It arrived.");
+  if (x.status && x.status >= 400) return t("It answered with status {status}. Any status from 200 to 299 means that it arrived.", { status: String(x.status) });
+  return t(x.problem);
+};
+
 function Attempts(p: { delivery: Delivery }) {
   const d = p.delivery;
   return (
@@ -218,8 +227,8 @@ function Attempts(p: { delivery: Delivery }) {
         {d.attempts.map((x) => (
           <li key={x.at}>
             <Time at={x.at} style="clock" />
-            <span>{x.problem ?? t("It arrived.")}</span>
-            {x.status && <span className="muted small">{t("Status {status}", { status: String(x.status) })}</span>}
+            <span>{came(x)}</span>
+            {x.status && !x.problem && <span className="muted small">{t("Status {status}", { status: String(x.status) })}</span>}
             <span className="muted small tabular">{t("{n} ms", { n: x.milliseconds })}</span>
           </li>
         ))}
@@ -235,7 +244,7 @@ function Attempts(p: { delivery: Delivery }) {
 
 function OneDelivery() {
   const { id = "", delivery = "" } = useParams();
-  const read = useRead("outgoing.delivery", { delivery });
+  const read = useRead("outgoing.delivery", { delivery }, true, sending);
   const address = useRead("outgoing.address", { address: id });
   const again = (d: Delivery): ReactNode => (d.attempts.length > 0 ? <Act op="outgoing.repeat" input={{ delivery: d.id }} primary /> : null);
   return (

@@ -48,7 +48,7 @@ export function WorkList() {
   );
 }
 function Stretch(p: { after: string | undefined; onMore?: (next: string) => void }) {
-  const read = useRead("work.list", p.after ? { after: p.after } : {});
+  const read = useRead("work.list", p.after ? { after: p.after } : {}, true, (r) => r.items.some((w) => w.state === "going"));
   const next = read.data?.next;
   return (
     <>
@@ -66,7 +66,7 @@ function Stretch(p: { after: string | undefined; onMore?: (next: string) => void
 
 export function OneWork() {
   const { id = "" } = useParams();
-  const read = useRead("work.get", { work: id });
+  const read = useRead("work.get", { work: id }, true, (w) => w.state === "going");
   return (
     <Loaded read={read}>
       {(w) => (
@@ -95,7 +95,7 @@ export function OneWork() {
           <div className="how-far">
             <p className="tabular">{progress(w)}</p>
             {w.of ? <progress aria-label={t("How far it is")} max={w.of} value={w.done} /> : null}
-            {w.problem && <p>{w.problem}</p>}
+            {w.problem && <p>{t(w.problem)}</p>}
             {w.state === "cancelled" && <p className="muted">{t("What was done before it was cancelled stays done.")}</p>}
           </div>
         </ObjectPage>

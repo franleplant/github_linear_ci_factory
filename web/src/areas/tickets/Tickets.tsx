@@ -61,7 +61,7 @@ function List(p: { teams: Place[]; team?: string; view?: string }) {
               label={t("Choose a team")}
               button={
                 <>
-                  {here?.name ?? team} <ChevronDown aria-hidden="true" />
+                  <bdi>{here?.name ?? team}</bdi> <ChevronDown aria-hidden="true" />
                 </>
               }
               choices={p.teams.map((x) => ({ name: x.name, chosen: idOf(x) === team, run: () => void go(`/tickets/${idOf(x)}/${view}`) }))}
