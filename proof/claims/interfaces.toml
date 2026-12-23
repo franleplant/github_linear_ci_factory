@@ -72,7 +72,7 @@ level = "tested"
 covers = "code"
 file = "crates/cli/tests/program.rs"
 check = "mistakes_are_explained_and_told_apart"
-limits = "Chosen examples. Run on Linux, and as the program for Windows under Wine when named."
+limits = "Chosen examples. Run on Linux, as the program for Windows under Wine when named, and once by hand on a Mac."
 
 [[claim]]
 supports = ["MCP-4"]
@@ -441,7 +441,8 @@ level = "tested"
 covers = "code"
 file = "crates/cli/tests/program.rs"
 check = "the_program_gives_the_same_results_as_the_api"
-limits = "About 1,500 random requests from one seed. On Linux, and as the program for Windows with `scripts/check.sh systems`, which uses Wine in place of Windows and runs only when named. On macOS it is only compiled, in the same check, and nothing was run on a Mac yet, so this does not complete MCP-17. `cargo test -p cli` on a Mac would."
+limits = "About 1,500 random requests from one seed. The checks run it on Linux, and as the program for Windows with `scripts/check.sh systems`, which uses Wine in place of Windows and runs only when named. On macOS all 16 tests of the program passed once, by hand, on 2026-12-23 at e82d2946 (macOS 27.2.1, arm64). The checks only compile it for macOS, so a later break there would not be noticed by them. It was never run on a real Windows or on a Mac with an Intel processor."
+completes = true
 
 [[claim]]
 supports = ["MCP-2"]
