@@ -3,12 +3,14 @@
 use crate::front::Front;
 use crate::now;
 use access::account::model::{Change, Letter, MAIL, Mail};
-use kernel::{Engine, Fault};
+use kernel::outbox::Effect;
+use kernel::{Actor, Engine, Fault};
 use lettre::message::Mailbox;
 use lettre::{Message, SmtpTransport, Transport};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use tickets::intake::{self, Progress, Update};
 
 pub enum Post {
     /// A mail server, and whom it is from.
@@ -124,16 +126,66 @@ fn words(m: &Mail, origin: &str) -> (String, String) {
     }
 }
 
+/// The subject and the text of an update for whoever sent a ticket from outside. Their link holds
+/// a secret that Plumbline does not keep, so the email cannot repeat it.
+fn update_words(u: &Update) -> (String, String) {
+    // A subject is one line, whatever the title holds.
+    let title: String = one_line(&u.title).chars().take(200).collect();
+    let end =
+        "To follow it or to answer, open the link you got when you sent it. If you did not send it, ignore this email.";
+    if let Some(said) = &u.said {
+        return (format!("{} answered: {title}", one_line(&u.team)), format!("{said}\n\n--\n{end}"));
+    }
+    let news = match u.progress {
+        Progress::Received => "is waiting to be looked at again",
+        Progress::Planned => "was accepted. Nobody has begun on it yet",
+        Progress::Started => "is being worked on",
+        Progress::Done => "is done",
+        Progress::Closed => "was closed. It will not be worked on, or it was asked for before",
+    };
+    let team = one_line(&u.team);
+    (format!("{team} has news about: {title}"), format!("What you sent to {team} {news}.\n\n{title}\n\n--\n{end}"))
+}
+fn one_line(s: &str) -> String {
+    s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect()
+}
+
 /// Sends one letter that waits in this log, if any does.
 pub fn work(engine: &Engine, realm: &str, post: &Post) -> Result<bool, Fault> {
+    let account = send_next(engine, realm, MAIL, post, |e| {
+        let letter: Letter = serde_json::from_value(e.payload.clone())?;
+        let origin = crate::auth::front(engine, |f: &Front| Ok(f.site.origin.clone()))?;
+        let (subject, body) = words(&letter.mail, &origin);
+        Ok(Some((letter.to, subject, body)))
+    })?;
+    let ticket = send_next(engine, realm, intake::MAIL, post, |e| {
+        let (update, _) = engine.look(realm, Actor::nobody("mail"), now(), |v| intake::update(v, &e.payload))?;
+        Ok(update.map(|u| {
+            let (subject, body) = update_words(&u);
+            (u.to, subject, body)
+        }))
+    })?;
+    Ok(account || ticket)
+}
+
+/// Sends the next one of a kind. `write` gives whom it is to, the subject and the text, or
+/// nothing if there is no longer a reason to send it.
+fn send_next(
+    engine: &Engine,
+    realm: &str,
+    kind: &str,
+    post: &Post,
+    write: impl Fn(&Effect) -> Result<Option<(String, String, String)>, Fault>,
+) -> Result<bool, Fault> {
     const HOLD: u64 = 60_000;
     /// One each minute, for about as long as a code is good.
     const TRIES: u64 = 15;
-    let Some(e) = engine.take_effect(realm, MAIL, "mail", HOLD, now())? else { return Ok(false) };
-    let letter: Letter = serde_json::from_value(e.payload.clone())?;
-    let origin = crate::auth::front(engine, |f: &Front| Ok(f.site.origin.clone()))?;
-    let (subject, body) = words(&letter.mail, &origin);
-    match post.send(&e.id, &letter.to, &subject, &body) {
+    let Some(e) = engine.take_effect(realm, kind, "mail", HOLD, now())? else { return Ok(false) };
+    let sent = match write(&e)? {
+        Some((to, subject, body)) => post.send(&e.id, &to, &subject, &body),
+        None => Ok(()),
+    };
+    match sent {
         Err(why) if e.attempts < TRIES => {
             // It is held for a minute, so it is not tried again before that.
             eprintln!("mail: {why}");

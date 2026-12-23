@@ -231,6 +231,65 @@ A cycle of a team began.
 | `cycle` | text |  |
 
 
+## document.archived
+
+A document was put away, or brought back.
+
+| Field | Value | |
+|---|---|---|
+| `document` | text |  |
+| `archived` | yes or no |  |
+
+
+## document.changed
+
+The text of a document changed. While someone types, this comes several times a minute.
+
+| Field | Value | |
+|---|---|---|
+| `document` | text |  |
+| `version` | number |  |
+
+
+## document.comment_resolved
+
+A comment on a document was settled, or opened again.
+
+| Field | Value | |
+|---|---|---|
+| `document` | text |  |
+| `comment` | text |  |
+| `resolved` | yes or no |  |
+
+
+## document.commented
+
+Someone commented on a document or replied to a comment.
+
+| Field | Value | |
+|---|---|---|
+| `document` | text |  |
+| `comment` | text |  |
+
+
+## document.created
+
+A document was created.
+
+| Field | Value | |
+|---|---|---|
+| `document` | text |  |
+
+
+## document.renamed
+
+A document has a new title.
+
+| Field | Value | |
+|---|---|---|
+| `document` | text |  |
+
+
 ## emergency.lifted
 
 An emergency stop was lifted. Runs it paused can be continued.
@@ -1159,6 +1218,17 @@ A ticket was assigned to someone, or to no one.
 | `member` | text | Optional. |
 
 
+## ticket.at_risk
+
+A ticket is close to missing a target of its team.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `promise` | answer\|resolve\|review |  |
+| `due` | number |  |
+
+
 ## ticket.blocker_cancelled
 
 Something a ticket waited on was cancelled and will not be done.
@@ -1240,6 +1310,17 @@ A hold on a ticket ran out, so others can take it.
 |---|---|---|
 | `ticket` | text |  |
 | `holder` | text |  |
+
+
+## ticket.late
+
+A ticket missed a target of its team.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `promise` | answer\|resolve\|review |  |
+| `due` | number |  |
 
 
 ## ticket.linked
@@ -1324,6 +1405,54 @@ A closed ticket was opened again.
 | `ticket` | text |  |
 
 
+## ticket.repeat_skipped
+
+A ticket was not created on its schedule, and why.
+
+| Field | Value | |
+|---|---|---|
+| `schedule` | text |  |
+| `reason` | still_open\|no_access |  |
+
+
+## ticket.repeated
+
+A ticket was created on its schedule.
+
+| Field | Value | |
+|---|---|---|
+| `schedule` | text |  |
+| `ticket` | text |  |
+
+
+## ticket.review_waits
+
+The pull request of a ticket has waited on others for longer than its team wants.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `pull` | text |  |
+
+
+## ticket.schedule_removed
+
+A ticket that repeated no longer does.
+
+| Field | Value | |
+|---|---|---|
+| `schedule` | text |  |
+
+
+## ticket.schedule_saved
+
+Someone set up a ticket that repeats, or changed it.
+
+| Field | Value | |
+|---|---|---|
+| `schedule` | text |  |
+
+
 ## ticket.step_removed
 
 A temporary ticket was removed, leaving a line on its parent.
@@ -1332,6 +1461,33 @@ A temporary ticket was removed, leaving a line on its parent.
 |---|---|---|
 | `ticket` | text |  |
 | `step` | text |  |
+
+
+## ticket.submitted
+
+Someone outside the organization sent a ticket.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+
+## ticket.submitter_told
+
+The team told whoever submitted a ticket something.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+
+## ticket.submitter_wrote
+
+Whoever submitted a ticket added something.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
 
 
 ## ticket.summarized

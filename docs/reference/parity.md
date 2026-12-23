@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-262 views and actions. 170 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+289 views and actions. 197 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -135,6 +135,25 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Read documentation | help | `docs_read` | `plumbline docs read` |
 | Search documentation | help | `docs_search` | `plumbline docs search` |
 
+## documents
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Put document away | documents | `documents_archive` | `plumbline documents archive` |
+| Comment on document | documents | `documents_comment` | `plumbline documents comment` |
+| Compare versions | documents | `documents_compare` | `plumbline documents compare` |
+| New document | documents | `documents_create` | `plumbline documents create` |
+| Edit document | documents | `documents_edit` | `plumbline documents edit` |
+| Document | documents | `documents_get` | `plumbline documents get` |
+| History of document | documents | `documents_history` | `plumbline documents history` |
+| Documents | documents, plans | `documents_list` | `plumbline documents list` |
+| New ticket from passage | documents | `documents_make_ticket` | `plumbline documents make-ticket` |
+| Reply to comment | documents | `documents_reply` | `plumbline documents reply` |
+| Settle comment | documents | `documents_resolve` | `plumbline documents resolve` |
+| Go back to version | documents | `documents_restore` | `plumbline documents restore` |
+| Edits since | documents | `documents_since` | `plumbline documents since` |
+| Type in document | documents | `documents_type` | `plumbline documents type` |
+
 ## files
 
 | View or action | On screen | MCP | Command line |
@@ -151,6 +170,23 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Edit initiative | plans | `initiatives_edit` | `plumbline initiatives edit` |
 | Initiative | plans | `initiatives_get` | `plumbline initiatives get` |
 | Roadmap | plans | `initiatives_roadmap` | `plumbline initiatives roadmap` |
+
+## insights
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Insights | plans | `insights_team` | `plumbline insights team` |
+
+## intake
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Add to message | tickets | `intake_add` | `plumbline intake add` |
+| Public form | tickets | `intake_form` | `plumbline intake form` |
+| Receive email | Not on screen | `intake_receive_mail` | `plumbline intake receive-mail` |
+| How it stands | tickets | `intake_status` | `plumbline intake status` |
+| Send to team | tickets | `intake_submit` | `plumbline intake submit` |
+| Tell submitter | tickets | `intake_tell` | `plumbline intake tell` |
 
 ## machines
 
@@ -213,7 +249,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | New project | plans | `projects_create` | `plumbline projects create` |
 | Edit project | plans | `projects_edit` | `plumbline projects edit` |
 | Project | plans | `projects_get` | `plumbline projects get` |
-| Projects | plans, tickets | `projects_list` | `plumbline projects list` |
+| Projects | documents, plans, tickets | `projects_list` | `plumbline projects list` |
 | Post update | plans | `projects_post_update` | `plumbline projects post-update` |
 | Tickets of project | plans | `projects_tickets` | `plumbline projects tickets` |
 
@@ -282,6 +318,14 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Change queue settings | queue | `queue_set` | `plumbline queue set` |
 | End freeze | queue | `queue_thaw` | `plumbline queue thaw` |
 
+## recurring
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Repeating tickets | tickets | `recurring_list` | `plumbline recurring list` |
+| Stop repeating | tickets | `recurring_remove` | `plumbline recurring remove` |
+| Repeat a ticket | tickets | `recurring_save` | `plumbline recurring save` |
+
 ## runs
 
 | View or action | On screen | MCP | Command line |
@@ -309,7 +353,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Change team workflow | plans | `teams_set_workflow` | `plumbline teams set-workflow` |
+| Change team workflow | plans, tickets | `teams_set_workflow` | `plumbline teams set-workflow` |
 | Team workflow | tickets | `teams_workflow` | `plumbline teams workflow` |
 
 ## templates
@@ -339,7 +383,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
 | Accept text | tickets | `tickets_accept` | `plumbline tickets accept` |
-| Change many tickets | Not on screen | `tickets_apply` | `plumbline tickets apply` |
+| Change many tickets | tickets | `tickets_apply` | `plumbline tickets apply` |
 | Cancel ticket | tickets | `tickets_cancel` | `plumbline tickets cancel` |
 | Claim | tickets | `tickets_claim` | `plumbline tickets claim` |
 | Claim next | Not on screen | `tickets_claim_next` | `plumbline tickets claim-next` |
@@ -347,6 +391,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Starting context | tickets | `tickets_context` | `plumbline tickets context` |
 | New ticket | tickets | `tickets_create` | `plumbline tickets create` |
 | Finish | tickets | `tickets_finish` | `plumbline tickets finish` |
+| Needs someone now | tickets | `tickets_flagged` | `plumbline tickets flagged` |
 | Ticket | tickets | `tickets_get` | `plumbline tickets get` |
 | Repository guidance | Not on screen | `tickets_guidance` | `plumbline tickets guidance` |
 | Hand back for review | tickets | `tickets_hand_back` | `plumbline tickets hand-back` |
@@ -364,6 +409,8 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Reopen | tickets | `tickets_reopen` | `plumbline tickets reopen` |
 | Change status | tickets | `tickets_set_status` | `plumbline tickets set-status` |
 | Settle conflict | tickets | `tickets_settle_conflict` | `plumbline tickets settle-conflict` |
+| These tickets | plans | `tickets_some` | `plumbline tickets some` |
+| Suggestions | tickets | `tickets_suggest` | `plumbline tickets suggest` |
 | Summarize ticket | tickets | `tickets_summarize` | `plumbline tickets summarize` |
 | Send offline edits | Not on screen | `tickets_sync` | `plumbline tickets sync` |
 | Take over | tickets | `tickets_take_over` | `plumbline tickets take-over` |

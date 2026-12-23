@@ -1,0 +1,60 @@
+/* The text of a document reads the same while it is written as when it is only read. */
+.paper { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); max-inline-size: 76ch; }
+.paper .tools { position: sticky; inset-block-start: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding-block: var(--s2); border-block-end: 1px solid var(--line); background: var(--bg); }
+.paper .with-selection { display: flex; gap: 2px; margin-inline-start: var(--s2); }
+.paper .saving { margin-inline-start: auto; font-size: var(--small); }
+.paper .cm-editor { min-block-size: 45vh; }
+.paper .cm-editor.cm-focused { outline: none; }
+/* A line beside the text shows that typing goes there. A frame around a whole page would be too much. */
+.paper .cm-editor .cm-content { min-inline-size: 0; margin-inline: calc(-1 * var(--s3)); padding-inline: var(--s3); outline: none; }
+.paper .cm-editor .cm-content:focus-visible { box-shadow: inset 2px 0 0 var(--chalk); }
+.paper .cm-editor .cm-content:focus-visible:dir(rtl) { box-shadow: inset -2px 0 0 var(--chalk); }
+.paper .cm-editor .cm-scroller { overflow: visible; font: inherit; line-height: 1.65; }
+.paper .cm-editor .cm-content { padding-block: 0 var(--s7); font-size: var(--body); caret-color: var(--text); }
+.paper .cm-editor .cm-line { padding: 1px 2px; }
+.paper .cm-editor .cm-cursor { border-inline-start: 2px solid var(--chalk); border-inline-end: 0; }
+.paper .cm-editor .cm-placeholder { color: var(--muted); }
+.paper .cm-editor .cm-selectionBackground, .paper .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: var(--chalk-soft); }
+.paper .cm-editor .h { padding-block-start: var(--s4); font-weight: 640; line-height: 1.35; }
+.paper .cm-editor .h1 { font-size: var(--title); font-stretch: 88%; letter-spacing: -0.015em; }
+.paper .cm-editor .h2 { font-size: var(--large); }
+.paper .as-em { font-style: italic; }
+.paper .as-strong { font-weight: 640; }
+.paper .as-struck { text-decoration: line-through; }
+.paper .as-code { padding: 1px 4px; border-radius: 3px; background: var(--sunk); font-family: var(--mono); font-size: 0.88em; }
+.paper .as-link { text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 3px; }
+.paper .cm-editor .fenced { padding-inline: var(--s3); background: var(--sunk); font-family: var(--mono); font-size: 0.88em; }
+.paper .cm-editor .quoted { padding-inline-start: var(--s3); border-inline-start: 2px solid var(--line); color: var(--muted); }
+.paper .cm-editor .rule { color: transparent; background: linear-gradient(var(--line), var(--line)) center / 100% 1px no-repeat; }
+.paper .cm-editor .item { padding-inline-start: var(--s4); text-indent: calc(-1 * var(--s3)); }
+.paper .cm-editor .item > * { text-indent: 0; }
+.paper .cm-editor .ticked { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--edge); }
+.paper .bullet { display: inline-block; inline-size: 0.6em; color: var(--muted); }
+.paper .cm-editor input[type="checkbox"] { margin-inline-end: var(--s1); vertical-align: -2px; accent-color: var(--text); }
+.paper .hole-block { padding-block: var(--s2); }
+.commented { border-block-end: 2px solid var(--warn); background: var(--warn-soft); cursor: pointer; }
+.commented[data-open="true"] { border-color: var(--chalk); background: var(--chalk-soft); }
+/* Where someone else wrote last, with their name above it. */
+.caret { position: relative; border-inline-start: 2px solid var(--edge); margin-inline: -1px; }
+.caret > .who { position: absolute; inset-block-end: 100%; inset-inline-start: -2px; z-index: 1; padding-block: 1px; padding-inline: 2px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--raised); box-shadow: var(--shadow); color: var(--text); font: 500 var(--tiny)/1.5 var(--font); text-indent: 0; white-space: nowrap; pointer-events: none; }
+
+.on-all { justify-self: start; margin-inline-start: calc(-1 * var(--s3)); }
+.threads { display: grid; gap: var(--s4); padding: 0; list-style: none; }
+.threads > li { padding-inline-start: var(--s3); border-inline-start: 2px solid var(--line); }
+.threads > li[data-open="true"] { border-color: var(--chalk); }
+.threads .replies { display: grid; gap: var(--s3); margin-block-start: var(--s3); padding-inline-start: var(--s3); list-style: none; }
+.threads .by { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.threads .actions { display: flex; gap: var(--s1); }
+.quote { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; padding: 0; border: 0; background: none; color: var(--muted); font-size: var(--small); text-align: start; }
+button.quote { cursor: pointer; }
+blockquote.quote { padding-inline-start: var(--s3); border-inline-start: 2px solid var(--line); -webkit-line-clamp: 6; white-space: pre-wrap; }
+.to-history { display: inline-flex; align-items: center; gap: var(--s1); }
+
+.versions { display: grid; grid-template-columns: minmax(200px, 280px) minmax(0, 1fr); gap: var(--s6); align-items: start; }
+.versions nav ul { padding: 0; list-style: none; }
+.versions nav a { display: grid; gap: 2px; padding: var(--s2) var(--s3); border-inline-start: 2px solid var(--line); text-decoration: none; }
+.versions nav a[aria-current] { border-color: var(--chalk); background: var(--chalk-soft); }
+.compared { max-inline-size: 76ch; line-height: 1.65; overflow-wrap: anywhere; white-space: pre-wrap; }
+.compared ins { background: var(--good-soft); text-decoration: underline; text-decoration-color: var(--good); text-underline-offset: 3px; }
+.compared del { background: var(--bad-soft); text-decoration-color: var(--bad); }
+@media (max-width: 720px) { .versions { grid-template-columns: minmax(0, 1fr); gap: var(--s5); } .paper .cm-editor .cm-content { font-size: 1rem; } }
