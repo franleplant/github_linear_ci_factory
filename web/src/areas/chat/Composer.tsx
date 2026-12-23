@@ -264,7 +264,7 @@ export function Composer(p: { conversation: string; label: string; inThread?: bo
             <CircleHelp aria-hidden="true" />
           </button>
         )}
-        <button type="button" className="icon-button" aria-label={t("Urgent")} title={t("Urgent: also reaches people who are off, if they allow it")} aria-pressed={urgent} onClick={() => setUrgent(!urgent)}>
+        <button type="button" className="icon-button" aria-label={t("Urgent message")} title={t("Urgent: also reaches people who are off, if they allow it")} aria-pressed={urgent} onClick={() => setUrgent(!urgent)}>
           <Siren aria-hidden="true" />
         </button>
         {p.inThread && (
