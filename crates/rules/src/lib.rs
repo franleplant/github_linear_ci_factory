@@ -9,6 +9,7 @@ pub mod branch;
 pub mod budget;
 pub mod graph;
 pub mod lease;
+pub mod pulls;
 pub mod runs;
 pub mod tickets;
 pub mod trust;

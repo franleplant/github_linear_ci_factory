@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods)]
 
 use objects::pack::{self, Pack};
-use objects::{Kind, Mode, Object, Oid, Source, blame, diff, walk};
+use objects::{Kind, Mode, Object, Oid, Person, Source, blame, diff, merge, walk};
 use proptest::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
@@ -93,15 +93,21 @@ fn step() -> impl Strategy<Value = Step> {
 type Files = BTreeMap<String, (bool, Vec<String>)>;
 /// Builds the history with `git fast-import`. Returns the commits, oldest first.
 fn build(repo: &Repo, steps: &[Step]) -> Vec<Oid> {
-    let mut versions: Vec<Files> = Vec::new();
-    let mut input = String::new();
-    let mut line = 0;
-    for (n, (parents, skew, edits)) in steps.iter().enumerate() {
+    let parents = |(n, (parents, ..)): (usize, &Step)| {
         let mut parents: Vec<usize> = if n == 0 { vec![] } else { parents.iter().map(|p| p.index(n)).collect() };
         // Mostly on top of something recent.
         if let Some(p) = parents.first_mut() {
             *p = (*p).max(n.saturating_sub(4));
         }
+        parents
+    };
+    build_on(repo, steps, steps.iter().enumerate().map(parents).collect())
+}
+fn build_on(repo: &Repo, steps: &[Step], parents: Vec<Vec<usize>>) -> Vec<Oid> {
+    let mut versions: Vec<Files> = Vec::new();
+    let mut input = String::new();
+    let mut line = 0;
+    for (n, ((_, skew, edits), parents)) in steps.iter().zip(&parents).enumerate() {
         let mut files = parents.first().map(|p| versions[*p].clone()).unwrap_or_default();
         for (f, e) in edits {
             let name = NAMES[*f].to_owned();
@@ -307,4 +313,96 @@ proptest! {
             }
         }
     }
+}
+
+/// How often each answer came up while merging, so that a test cannot pass by never asking.
+#[derive(Default, Debug)]
+struct Merges {
+    clean: usize,
+    open: usize,
+    crossed: usize,
+    replayed: usize,
+}
+fn merge_with_git(work: &[(bool, bool, Step)], picks: &Picks, tally: &mut Merges) -> Result<(), TestCaseError> {
+    let repo = Repo::new();
+    let steps: Vec<Step> = work.iter().map(|w| w.2.clone()).collect();
+    // Half of them any history, and half two lines of work.
+    let commits = if work[0].0 { build(&repo, &steps) } else { build_on(&repo, &steps, crossing(work)) };
+    let s = Packed(repo.packed());
+    // Two lines have crossed by their ends, so those are the ones to ask about.
+    let recent = if work[0].0 { &commits[..] } else { &commits[commits.len().saturating_sub(5)..] };
+    for w in picks.windows(2) {
+        let (a, b) = (recent[w[0].index(recent.len())], recent[w[1].index(recent.len())]);
+        let ours = merge::commits(&s, a, b).unwrap();
+        let args = ["-c", "merge.directoryRenames=false", "merge-tree", "--write-tree", "--name-only"];
+        let (x, y) = (a.to_string(), b.to_string());
+        let theirs = repo.try_git(&[&args[..], &["--allow-unrelated-histories", &x, &y]].concat(), b"");
+        let theirs = theirs.map(|t| String::from_utf8(t).unwrap().trim().to_owned());
+        let mine = ours.conflicts.is_empty().then(|| ours.tree.to_string());
+        prop_assert_eq!(&mine, &theirs, "merging {} and {}: {:?}", a, b, ours.conflicts);
+        // Everything the result refers to is in the repository or was made for it.
+        let pack = pack::write(&ours.made).unwrap();
+        std::fs::write(repo.0.join("made.pack"), pack.pack).unwrap();
+        repo.git(&["index-pack", "made.pack"], b"");
+        tally.crossed += usize::from(walk::merge_bases(&s, a, b).unwrap().len() > 1);
+        if ours.conflicts.is_empty() {
+            tally.clean += 1
+        } else {
+            tally.open += 1
+        }
+
+        // One side's own commits on top of the other. Where that works it gives a line of commits
+        // whose files are those of the merge, unless a commit was itself a merge.
+        let mut own: Vec<_> = walk::log(&s, &[b], &[a], 0, 1000).unwrap();
+        own.reverse();
+        let ben = Person { name: "Ben".into(), email: "ben@x".into(), at: 1, zone: 0 };
+        let ids: Vec<Oid> = own.iter().map(|c| c.0).collect();
+        let straight = own.iter().all(|(_, c)| c.parents.len() == 1);
+        if let (true, Ok(r)) = (straight, merge::replay(&s, &ids, a, &ben).unwrap()) {
+            let made: BTreeMap<Oid, Object> = r.made.iter().map(|o| (o.id(), o.clone())).collect();
+            let mut at = a;
+            for c in &r.commits {
+                let new = made[c].commit().unwrap();
+                prop_assert_eq!((&new.parents, &new.author.name), (&vec![at], &"Ada".to_owned()));
+                at = *c;
+            }
+            prop_assert_eq!(at, r.tip);
+            tally.replayed += r.commits.len();
+        }
+    }
+    Ok(())
+}
+/// Two lines of work that take from each other now and then, a little late, so that they part in
+/// several places.
+fn crossing(work: &[(bool, bool, Step)]) -> Vec<Vec<usize>> {
+    let mut lines = [vec![0], vec![0]];
+    let mut parents = vec![vec![]];
+    for (n, (side, take, _)) in work.iter().enumerate().skip(1) {
+        let (mine, other) = (&lines[usize::from(*side)], &lines[usize::from(!*side)]);
+        let mut from = vec![mine[mine.len() - 1]];
+        from.extend(take.then(|| other[other.len().saturating_sub(2)]).filter(|o| *o > 0));
+        from.dedup();
+        parents.push(from);
+        lines[usize::from(*side)].push(n);
+    }
+    parents
+}
+#[test]
+fn a_merge_is_the_one_git_would_make() {
+    let tallies: Vec<Merges> = std::thread::scope(|s| {
+        let one = || {
+            let tally = std::cell::RefCell::new(Merges::default());
+            let config = ProptestConfig { cases: 60, failure_persistence: None, ..ProptestConfig::default() };
+            let test = |(work, picks): (Vec<_>, Picks)| merge_with_git(&work, &picks, &mut tally.borrow_mut());
+            let work = prop::collection::vec((any::<bool>(), prop::bool::weighted(0.4), step()), 4..20);
+            let picks = prop::collection::vec(any::<prop::sample::Index>(), 6);
+            let r = prop::test_runner::TestRunner::new(config).run(&(work, picks), test);
+            r.map_err(|e| e.to_string()).map(|()| tally.into_inner())
+        };
+        let all: Vec<_> = (0..4).map(|_| s.spawn(one)).collect();
+        all.into_iter().map(|t| t.join().unwrap().unwrap_or_else(|e| panic!("{e}"))).collect()
+    });
+    let sum = |f: fn(&Merges) -> usize| tallies.iter().map(f).sum::<usize>();
+    let reached = (sum(|t| t.clean), sum(|t| t.open), sum(|t| t.crossed), sum(|t| t.replayed));
+    assert!(reached.0 > 100 && reached.1 > 100 && reached.2 > 5 && reached.3 > 50, "{reached:?}");
 }

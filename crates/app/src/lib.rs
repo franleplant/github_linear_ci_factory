@@ -1,5 +1,7 @@
 //! The whole product as one registry. Adding an area is one line here and one in `Cargo.toml`.
 
+mod pulls;
+
 use files::store::Files;
 use kernel::Engine;
 pub use kernel::Registry;
@@ -8,7 +10,7 @@ use std::sync::Arc;
 
 /// The product on top of its storage: the log and state in one, large bytes in the other.
 pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
-    Engine::new(registry(), store).with(code::packs::Packs::new(files.clone())).with(files)
+    Engine::new(registry(), store).with(code::packs::Packs::new(files.clone())).with(files).with(pulls::others())
 }
 
 pub fn registry() -> Registry {
@@ -17,7 +19,9 @@ pub fn registry() -> Registry {
     let r = files::register(r);
     let r = tickets::register(r);
     let r = code::register(r);
-    workflows::register(r)
+    let r = ::pulls::register(r);
+    let r = workflows::register(r);
+    pulls::connect(r)
 }
 
 #[cfg(test)]
