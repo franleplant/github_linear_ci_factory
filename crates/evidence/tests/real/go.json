@@ -1,0 +1,23 @@
+{"Time":"2026-12-23T01:11:58.042273063Z","Action":"start","Package":"shop"}
+{"Time":"2026-12-23T01:11:58.050222738Z","Action":"run","Package":"shop","Test":"TestTotalIsNeverNegative"}
+{"Time":"2026-12-23T01:11:58.050287352Z","Action":"output","Package":"shop","Test":"TestTotalIsNeverNegative","Output":"=== RUN   TestTotalIsNeverNegative\n","OutputType":"frame"}
+{"Time":"2026-12-23T01:11:58.051045838Z","Action":"output","Package":"shop","Test":"TestTotalIsNeverNegative","Output":"    shop_test.go:8: [rapid] failed after 7 tests: total is -1\n","OutputType":"error"}
+{"Time":"2026-12-23T01:11:58.051063456Z","Action":"output","Package":"shop","Test":"TestTotalIsNeverNegative","Output":"        To reproduce, specify -run=\"TestTotalIsNeverNegative\" -rapid.failfile=\"testdata/rapid/TestTotalIsNeverNegative/TestTotalIsNeverNegative-20261223011158-15338.fail\" (or -rapid.seed=17859517623969982158)\n","OutputType":"error-continue"}
+{"Time":"2026-12-23T01:11:58.051070931Z","Action":"output","Package":"shop","Test":"TestTotalIsNeverNegative","Output":"        Failed test output:\n","OutputType":"error-continue"}
+{"Time":"2026-12-23T01:11:58.051075508Z","Action":"output","Package":"shop","Test":"TestTotalIsNeverNegative","Output":"    shop_test.go:9: [rapid] draw prices: []int{}\n"}
+{"Time":"2026-12-23T01:11:58.05188966Z","Action":"output","Package":"shop","Test":"TestTotalIsNeverNegative","Output":"    shop_test.go:10: [rapid] draw discount: 1\n"}
+{"Time":"2026-12-23T01:11:58.051920852Z","Action":"output","Package":"shop","Test":"TestTotalIsNeverNegative","Output":"    shop_test.go:11: total is -1\n"}
+{"Time":"2026-12-23T01:11:58.051930257Z","Action":"output","Package":"shop","Test":"TestTotalIsNeverNegative","Output":"--- FAIL: TestTotalIsNeverNegative (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-23T01:11:58.051934834Z","Action":"fail","Package":"shop","Test":"TestTotalIsNeverNegative","Elapsed":0}
+{"Time":"2026-12-23T01:11:58.052254662Z","Action":"run","Package":"shop","Test":"TestAdds"}
+{"Time":"2026-12-23T01:11:58.052268551Z","Action":"output","Package":"shop","Test":"TestAdds","Output":"=== RUN   TestAdds\n","OutputType":"frame"}
+{"Time":"2026-12-23T01:11:58.052338289Z","Action":"output","Package":"shop","Test":"TestAdds","Output":"--- PASS: TestAdds (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-23T01:11:58.052343352Z","Action":"pass","Package":"shop","Test":"TestAdds","Elapsed":0}
+{"Time":"2026-12-23T01:11:58.052346722Z","Action":"run","Package":"shop","Test":"TestSkipped"}
+{"Time":"2026-12-23T01:11:58.052348582Z","Action":"output","Package":"shop","Test":"TestSkipped","Output":"=== RUN   TestSkipped\n","OutputType":"frame"}
+{"Time":"2026-12-23T01:11:58.052351003Z","Action":"output","Package":"shop","Test":"TestSkipped","Output":"    shop_test.go:15: needs a printer\n"}
+{"Time":"2026-12-23T01:11:58.052354462Z","Action":"output","Package":"shop","Test":"TestSkipped","Output":"--- SKIP: TestSkipped (0.00s)\n","OutputType":"frame"}
+{"Time":"2026-12-23T01:11:58.05235699Z","Action":"skip","Package":"shop","Test":"TestSkipped","Elapsed":0}
+{"Time":"2026-12-23T01:11:58.052358749Z","Action":"output","Package":"shop","Output":"FAIL\n","OutputType":"frame"}
+{"Time":"2026-12-23T01:11:58.052412883Z","Action":"output","Package":"shop","Output":"FAIL\tshop\t0.006s\n","OutputType":"frame"}
+{"Time":"2026-12-23T01:11:58.052420245Z","Action":"fail","Package":"shop","Elapsed":0.01}

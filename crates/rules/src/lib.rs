@@ -6,6 +6,7 @@
 
 pub mod access;
 pub mod branch;
+pub mod evidence;
 pub mod graph;
 pub mod lease;
 pub mod trust;

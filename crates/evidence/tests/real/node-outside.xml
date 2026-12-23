@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+	<testcase name="a total is never negative" time="0.003381" classname="test"/>
+	<testcase name="reversing twice changes nothing" time="0.008726" classname="test"/>
+	<testcase name="later" time="0.000120" classname="test">
+		<skipped type="skipped" message="not ready"/>
+	</testcase>
+	<!-- Error: Test "a total is never negative" at shop.test.mjs:4:1 generated asynchronous activity after the test ended. This activity created the error "Error: Property failed after 1 tests
+{ seed: 42, path: "0:1:0:0:0:0:0", endOnFailure: true }
+Counterexample: [[],1]
+Shrunk 6 time(s)
+
+Hint: Increase the verbosity level to see more details about the run" and would have caused the test to fail, but instead triggered an unhandledRejection event. -->
+	<testcase name="shop.test.mjs" time="0.119702" classname="test" failure="test failed">
+		<failure type="testCodeFailure" message="test failed">
+[Error: test failed] { code: 'ERR_TEST_FAILURE', failureType: 'testCodeFailure', cause: 'test failed', exitCode: 1, signal: null }
+		</failure>
+	</testcase>
+	<!-- tests 4 -->
+	<!-- suites 0 -->
+	<!-- pass 2 -->
+	<!-- fail 1 -->
+	<!-- cancelled 0 -->
+	<!-- skipped 1 -->
+	<!-- todo 0 -->
+	<!-- duration_ms 134.459523 -->
+</testsuites>
