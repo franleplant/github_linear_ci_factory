@@ -3,6 +3,8 @@
 
 use ::pulls::others::{Others, Wait};
 use ::pulls::{Pull, State};
+use code::brought::{Included, Merged};
+use code::model::Repo;
 use kernel::*;
 use tickets::links::On;
 use tickets::model::{Pull as Known, PullState, Ticket};
@@ -25,6 +27,21 @@ fn waits(v: &View, p: &Pull) -> Result<Vec<Wait>, Fault> {
     Ok(out)
 }
 
+/// What a commit's page, a line of code and a release say about the pull request behind them.
+pub fn merged() -> Merged {
+    Merged { about }
+}
+fn about(v: &View, subject: &str) -> Result<Option<Included>, Fault> {
+    let id = subject.strip_prefix("pull:").and_then(|id| id.parse::<u64>().ok());
+    let pull = id.map(|id| v.get::<Pull>(&id)).transpose()?.flatten();
+    Ok(pull.map(|p| Included {
+        subject: p.subject(),
+        title: p.title,
+        by: p.author.member,
+        tickets: p.closes.iter().map(|t| format!("ticket:{t}")).collect(),
+    }))
+}
+
 pub fn connect(r: Registry) -> Registry {
     r.reaction(react)
 }
@@ -37,6 +54,13 @@ fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             let opened = e.kind == "pull.created" || (e.kind == "pull.moved" && e.data["from"] == "draft");
             let by = tx.actor().clone();
             tell(tx, &p, (opened && p.state == State::Open).then_some(&by))
+        }
+        "pull.merged" => {
+            let Some(p) = tx.get::<Pull>(&pull())? else { return Ok(()) };
+            if let (Some(l), Some(repo)) = (&p.landed, tx.get::<Repo>(&p.repo)?) {
+                code::brought::note(tx, &repo, l.before, l.commit, &p.subject())?;
+            }
+            Ok(())
         }
         "pull.reverted" => tickets::outside::pull_reverted(tx, &pull().to_string()),
         // Those that merge by themselves may have waited for this.

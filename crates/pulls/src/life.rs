@@ -79,6 +79,16 @@ pub(crate) fn act(tx: &mut Tx, p: &mut Pull, cause: Cause, s: Option<&Standing>)
     let to = rule::moved(p.state.rule(), cause, m).map_err(|e| refuse(e, p, cause))?;
     enter(tx, p, to.into(), None)
 }
+/// Another organization has the repository now, so nothing more can merge into what is left here.
+/// Whoever gave it away could have closed each of them.
+fn repository_left(tx: &mut Tx, repo: &str) -> Result<(), Fault> {
+    let m = Moving { write: true, system: true, ..Moving::default() };
+    for mut p in tx.by::<Pull>("repo", &(repo, false), None, usize::MAX)?.items {
+        let to = rule::moved(p.state.rule(), Cause::Closed, m).map_err(|e| refuse(e, &p, Cause::Closed))?;
+        enter(tx, &mut p, to.into(), Some("The repository is in another organization now.".into()))?;
+    }
+    Ok(())
+}
 /// Moves it as a consequence of something else, such as an entry leaving the queue.
 pub(crate) fn by_itself(tx: &mut Tx, p: &mut Pull, cause: Cause, reason: Option<String>) -> Result<(), Fault> {
     let m = Moving {
@@ -390,6 +400,7 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         | "team.left" => {
             tx.at("pulls.look", &Scope::org(), json!({}), tx.now())?;
         }
+        "repository.moved" => repository_left(tx, &text("repo"))?,
         "check.reported" => {
             for p in tx.by::<Pull>("tree", &(text("repo"), text("tree")), None, usize::MAX)?.items {
                 touched(tx, p.id)?;

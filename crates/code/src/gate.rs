@@ -2,12 +2,15 @@
 //! merge queue all come through [`move_ref`], in the commit that also records why.
 
 use crate::checks;
+use crate::critical::{self, CriticalCode};
+use crate::mirror::{self, Direction};
 use crate::model::*;
 use crate::packs::fault;
+use crate::signing;
 use kernel::access::TeamMember;
 use kernel::trust::Untrusted;
 use kernel::*;
-use objects::{Kind as ObjectKind, Mode, Oid, Source, names, walk};
+use objects::{Kind as ObjectKind, Mode, Oid, Source, diff, names, walk};
 use rules::branch::{self, Demands, Kind, Missing, Route};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -28,6 +31,8 @@ pub enum Need {
     PermissionToPush,
     /// To do without this merge commit.
     NoMergeCommit(Oid),
+    /// To have this commit signed with a key that a member has added.
+    Signature(Oid),
     /// To keep what is already on the branch.
     History,
     /// A rule that allows deleting it.
@@ -45,6 +50,8 @@ pub enum Through {
     /// A pull request is merged. Whoever calls this has checked, in this same commit, that the
     /// actor may merge.
     Merge(Merge),
+    /// Another Git host decides what this is, and this is what it said (CODE-15).
+    Outside,
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Merge {
@@ -76,6 +83,10 @@ pub const WORKFLOWS: &str = ".forge/workflows";
 
 /// The rules that cover a branch now, by identifier.
 pub fn rules_for(v: &View, repo: &Repo, branch: &str) -> Result<Vec<Rule>, Fault> {
+    // Its contents are decided elsewhere, so no rule here can hold (CODE-15).
+    if mirror::decided_by(v, &repo.id, &format!("{HEADS}{branch}"))?.is_some() {
+        return Ok(Vec::new());
+    }
     let mut all = v.list::<Rule>(&(&repo.id,), None, usize::MAX)?.items;
     all.retain(|r| !r.removed && names::matches(&r.rule.pattern, branch));
     Ok(all)
@@ -84,15 +95,15 @@ pub fn is_protected(rules: &[Rule]) -> bool {
     rules.iter().any(|r| !r.rule.report_only)
 }
 
-fn demands(r: &BranchRule) -> Demands {
+fn demands(r: &BranchRule, critical: bool) -> Demands {
     Demands {
         checks: !r.checks.is_empty(),
         queue: r.queue,
-        approvals: r.approvals > 0,
-        evidence: !r.evidence.is_empty(),
+        approvals: r.approvals_for(critical) > 0,
+        evidence: r.asks_evidence(critical),
         restricted: r.push != MayPush::Writers,
         linear: r.linear,
-        signed: false,
+        signed: r.signed,
         keep_history: !r.allow_rewrite,
         keep: !r.allow_delete,
     }
@@ -119,8 +130,28 @@ struct Facts {
     kind: Kind,
     /// The first commit with two parents that the branch would gain.
     merge_commit: Option<Oid>,
+    /// The first commit the branch would gain that nobody known has signed.
+    unsigned: Option<Oid>,
     tree: Option<Oid>,
     changed_rules: Vec<String>,
+    /// It touches code marked critical, and a rule asks for more because of that.
+    critical: bool,
+}
+
+/// The critical code that a change touches, as the version it is compared with marks it. A change
+/// cannot take a marking away from itself (CODE-17).
+pub fn critical_touched(s: &impl Source, before: Oid, after: Oid) -> Result<Vec<CriticalCode>, Fault> {
+    critical_in(s, before, s.commit(after).map_err(fault)?.tree)
+}
+/// The same for files that are in no commit yet.
+pub fn critical_in(s: &impl Source, before: Oid, after: Oid) -> Result<Vec<CriticalCode>, Fault> {
+    let marked = critical::read(s, before)?;
+    if marked.marks.is_empty() {
+        return Ok(vec![]);
+    }
+    let tree = s.commit(before).map_err(fault)?.tree;
+    let changes = diff::trees(s, Some(tree), Some(after)).map_err(fault)?;
+    marked.touched(s, &changes)
 }
 
 fn rule_files(s: &impl Source, before: Option<Oid>, after: Oid, workflows: bool) -> objects::Result<Vec<String>> {
@@ -139,37 +170,61 @@ fn rule_files(s: &impl Source, before: Option<Oid>, after: Oid, workflows: bool)
 }
 
 fn facts(
+    v: &View,
     s: &impl Source,
     (repo, main): (&Repo, Option<Oid>),
     (branch, rules): (&str, &[Rule]),
     from: Option<Oid>,
     to: Option<Oid>,
-) -> objects::Result<Facts> {
+) -> Result<Facts, Fault> {
     let Some(to) = to else {
-        return Ok(Facts { kind: Kind::Delete, merge_commit: None, tree: None, changed_rules: vec![] });
+        return Ok(Facts {
+            kind: Kind::Delete,
+            merge_commit: None,
+            unsigned: None,
+            tree: None,
+            changed_rules: vec![],
+            critical: false,
+        });
     };
     let kind = match from {
         None => Kind::Create,
-        Some(f) if walk::is_ancestor(s, f, to)? => Kind::Forward,
+        Some(f) if walk::is_ancestor(s, f, to).map_err(fault)? => Kind::Forward,
         Some(_) => Kind::Rewrite,
     };
-    let tree = s.commit(to)?.tree;
-    let merge_commit = if rules.iter().any(|r| r.rule.linear) {
+    let tree = s.commit(to).map_err(fault)?.tree;
+    let (linear, signed) = (rules.iter().any(|r| r.rule.linear), rules.iter().any(|r| r.rule.signed));
+    let (mut merge_commit, mut unsigned) = (None, None);
+    if linear || signed {
         // A new branch starts from the default one, as far as anyone can say.
         let old: Vec<Oid> = from.or(main).into_iter().collect();
-        let new = walk::log(s, &[to], &old, 0, usize::MAX)?;
-        new.into_iter().find(|(_, c)| c.parents.len() > 1).map(|(id, _)| id)
-    } else {
-        None
-    };
+        let new = walk::log(s, &[to], &old, 0, usize::MAX).map_err(fault)?;
+        if linear {
+            merge_commit = new.iter().find(|(_, c)| c.parents.len() > 1).map(|(id, _)| *id);
+        }
+        if signed {
+            for (id, _) in &new {
+                if !signing::signed(v, &s.need(*id).map_err(fault)?)?.counts() {
+                    unsigned = Some(*id);
+                    break;
+                }
+            }
+        }
+    }
+    // A new branch is compared with the default one, whose rules somebody has accepted.
+    let start = from.or(main);
     let counts = branch == repo.default_branch || is_protected(rules);
     let changed_rules = if counts {
-        let before = from.map(|f| s.commit(f)).transpose()?.map(|c| c.tree);
-        rule_files(s, before, tree, rules.iter().any(|r| !r.rule.checks.is_empty()))?
+        let before = start.map(|f| s.commit(f)).transpose().map_err(fault)?.map(|c| c.tree);
+        rule_files(s, before, tree, rules.iter().any(|r| !r.rule.checks.is_empty())).map_err(fault)?
     } else {
         vec![]
     };
-    Ok(Facts { kind, merge_commit, tree: Some(tree), changed_rules })
+    let critical = match start.filter(|_| rules.iter().any(|r| r.rule.critical.is_some())) {
+        Some(before) => !critical_touched(s, before, to)?.is_empty(),
+        None => false,
+    };
+    Ok(Facts { kind, merge_commit, unsigned, tree: Some(tree), changed_rules, critical })
 }
 
 /// What one rule, or none, finds missing.
@@ -182,7 +237,7 @@ fn against(v: &View, repo: &Repo, kept: Option<&Rule>, f: &Facts, through: &Thro
         _ => vec![],
     };
     let merge = match through {
-        Through::Push => None,
+        Through::Push | Through::Outside => None,
         Through::Merge(m) => Some(m),
     };
     let waived = match (rule, merge.and_then(|m| m.waived_by.as_ref())) {
@@ -210,14 +265,14 @@ fn against(v: &View, repo: &Repo, kept: Option<&Rule>, f: &Facts, through: &Thro
             Some(MayPush::Nobody) => false,
         },
         linear: f.merge_commit.is_none(),
-        signed: false,
+        signed: f.unsigned.is_none(),
         changes_rules,
         rules_accepted: match merge {
             Some(m) => m.rules_accepted,
             None => !changes_rules || manages()?,
         },
     };
-    let missing = branch::missing(rule.map(demands).unwrap_or_default(), m);
+    let missing = branch::missing(rule.map(|r| demands(r, f.critical)).unwrap_or_default(), m);
     Ok(needs(missing, rule, f, open))
 }
 
@@ -233,11 +288,14 @@ fn needs(m: Missing, rule: Option<&BranchRule>, f: &Facts, open: Vec<String>) ->
     add(m.may_push, Need::PermissionToPush);
     add(m.queue, Need::Queue);
     add(m.checks, Need::Checks(open));
-    add(m.approvals, Need::Approvals(rule.map_or(0, |r| r.approvals)));
+    add(m.approvals, Need::Approvals(rule.map_or(0, |r| r.approvals_for(f.critical))));
     add(m.evidence, Need::Evidence);
     add(m.rules, Need::AcceptedRules(f.changed_rules.clone()));
     if let Some(id) = f.merge_commit {
         add(m.linear, Need::NoMergeCommit(id));
+    }
+    if let Some(id) = f.unsigned {
+        add(m.signed, Need::Signature(id));
     }
     out
 }
@@ -270,7 +328,7 @@ pub fn judge_in(
     let from = current(v, repo, &format!("{HEADS}{branch}"))?.map(|r| r.target);
     let rules = rules_for(v, repo, branch)?;
     let main = current(v, repo, &format!("{HEADS}{}", repo.default_branch))?.map(|r| r.target);
-    let f = facts(s, (repo, main), (branch, &rules), from, to).map_err(fault)?;
+    let f = facts(v, s, (repo, main), (branch, &rules), from, to)?;
     let mut missing = against(v, repo, None, &f, through)?;
     let mut reported = Vec::new();
     for r in &rules {
@@ -313,6 +371,10 @@ fn say(n: &Need, branch: &str) -> String {
         Need::NoMergeCommit(id) => {
             format!("{branch} takes no merge commits, and {} is one. Rebase your commits onto {branch}.", id.short())
         }
+        Need::Signature(id) => format!(
+            "{branch} takes only signed commits, and nobody known has signed {}. Sign it, and add your public key to Plumbline if it is not there yet.",
+            id.short()
+        ),
         Need::History => {
             format!("This would take commits off {branch}. Bring in its latest version first, then push again.")
         }
@@ -347,10 +409,13 @@ pub struct Move {
     pub to: Option<Oid>,
 }
 
+/// Names that are copied with a repository.
+pub(crate) const HEADS_AND_TAGS: [&str; 2] = [HEADS, TAGS];
+
 /// Moves a branch or tag, or refuses with what is missing. Does nothing if it is there already.
 pub fn move_ref(tx: &mut Tx, repo: &Repo, m: &Move, through: &Through) -> Result<(), Fault> {
     if repo.state != RepoState::Active {
-        return Err(Fault::conflict("This repository is archived. Someone who manages it can open it again."));
+        return Err(crate::ops::closed(tx, repo)?);
     }
     if *through == Through::Push {
         tx.require(&repo.scope(), Level::Write)?;
@@ -361,6 +426,21 @@ pub fn move_ref(tx: &mut Tx, repo: &Repo, m: &Move, through: &Through) -> Result
     })?;
     if !names::is_ref_name(short) {
         return Err(Fault::invalid(format!("{short} cannot be the name of a branch or tag.")));
+    }
+    let outside = mirror::decided_by(tx, &repo.id, &m.name)?;
+    match (&outside, *through == Through::Outside) {
+        (Some(host), false) => {
+            return Err(Fault::conflict(format!(
+                "{short} is decided by {host}, so it cannot be changed here. Change it there, or use another branch."
+            )));
+        }
+        // It was here before the mirror, and is taken over only if nothing gets lost.
+        (None, true) if !takes_over(tx, repo, m)? => {
+            return Err(Fault::conflict(format!(
+                "{short} here has commits that the other host does not. Delete it here or leave it out of the mirror."
+            )));
+        }
+        _ => {}
     }
     let now = current(tx, repo, &m.name)?;
     let at = now.as_ref().map(|r| r.target);
@@ -380,8 +460,14 @@ pub fn move_ref(tx: &mut Tx, repo: &Repo, m: &Move, through: &Through) -> Result
             in_the_way(tx, repo, &m.name)?;
         }
     }
-    let mut rewritten = false;
-    if let Some(b) = branch {
+    // Whoever follows the branch has to know, also where nobody here decided it.
+    let mut rewritten = match (branch, at, m.to) {
+        (Some(_), Some(from), Some(to)) if *through == Through::Outside => {
+            !walk::is_ancestor(&repo.reader(tx)?, from, to).map_err(fault)?
+        }
+        _ => false,
+    };
+    if let Some(b) = branch.filter(|_| *through != Through::Outside) {
         if m.to.is_none() && b == repo.default_branch {
             return Err(Fault::conflict(format!(
                 "{b} is the default branch. Choose another default before deleting it."
@@ -409,6 +495,20 @@ pub fn move_ref(tx: &mut Tx, repo: &Repo, m: &Move, through: &Through) -> Result
         (false, Some(from), None) => tx.emit(&scope, &about, &TagDeleted { repo: repo_id, tag: name, from }),
         (_, None, None) => Ok(()),
     }
+}
+
+/// Whether the other host's version of a branch or tag has all that is in the one here.
+fn takes_over(v: &View, repo: &Repo, m: &Move) -> Result<bool, Fault> {
+    let Some(to) = m.to.filter(|_| mirror::get(v, &repo.id, Direction::From).is_ok_and(|x| x.is_some())) else {
+        return Ok(false);
+    };
+    Ok(match current(v, repo, &m.name)? {
+        Some(r) if r.target != to && m.name.starts_with(HEADS) => {
+            walk::is_ancestor(&repo.reader(v)?, r.target, to).map_err(fault)?
+        }
+        Some(r) => r.target == to,
+        None => false,
+    })
 }
 
 /// What a branch or tag is called where things are followed and versions are kept.
@@ -442,12 +542,15 @@ pub fn keep_made(
 fn save(tx: &mut Tx, repo: &Repo, name: &str, to: Option<Oid>, through: &Through) -> Result<(), Fault> {
     let old =
         tx.as_system("what it replaces decides whether the new can be relied on", |tx| current(tx, repo, name))?;
-    let (moved_by, moved_at) = (tx.actor().member.clone(), tx.now());
+    let (moved_by, moved_at) = (tx.actor().author(), tx.now());
     let content = to.map(|t| t.to_string()).unwrap_or_default();
     let mut origin = tx.origin(&repo.scope(), &[&content], old.as_ref().map(|o| &o.origin))?;
     if let Through::Merge(m) = through {
         // Who presses the button says nothing about who wrote it.
         origin.untrusted = origin.untrusted.or(m.untrusted);
+    }
+    if name.strip_prefix(HEADS) == Some(&repo.default_branch) {
+        crate::search::soon(tx, repo)?;
     }
     tx.as_system("judged above, by the rules for the branch", |tx| match (to, old) {
         (Some(target), _) => {
@@ -455,7 +558,9 @@ fn save(tx: &mut Tx, repo: &Repo, name: &str, to: Option<Oid>, through: &Through
         }
         (None, Some(old)) => tx.remove(&old),
         (None, None) => Ok(()),
-    })
+    })?;
+    crate::packs::watch(tx, repo)?;
+    mirror::moved(tx, &repo.id, name)
 }
 
 /// Git keeps names as files and folders, so `a` and `a/b` cannot both exist.

@@ -2,11 +2,13 @@
 
 mod checks;
 mod evidence;
+mod guidance;
 mod inbox;
 mod pulls;
 mod queue;
 pub use evidence::links;
 
+pub use code::signing::{Signing, Ssh, SshAddress, sign_in_with_key};
 use files::store::Files;
 use kernel::Engine;
 pub use kernel::Registry;
@@ -14,11 +16,15 @@ use kernel::store::Store;
 use std::sync::Arc;
 use workflows::in_code::Repositories;
 
-/// The product on top of its storage: the log and state in one, large bytes in the other.
+/// The product on top of its storage: the log and state in one, large bytes in the other. Commits
+/// it makes are not signed until it is given a [`Signing`] with a key.
 pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
     Engine::new(registry(), store)
         .with(code::packs::Packs::new(files.clone()))
         .with(files)
+        .with(Signing::none())
+        .with(Ssh(None))
+        .with(pulls::merged())
         .with(Repositories(Arc::new(checks::Trust)))
         .with(links())
         .with(pulls::others())
@@ -41,6 +47,8 @@ pub fn registry() -> Registry {
     let r = pulls::connect(::pulls::register(r));
     let r = r.reaction(checks::on_branch).reaction(checks::on_check);
     let r = evidence::connect(::evidence::register(r));
+    let r = r.reaction(checks::on_branch).reaction(checks::on_repository).reaction(checks::on_check);
+    let r = r.reaction(guidance::follow);
     // Before the queue hears that a run ended and starts it again.
     let r = queue::connect(r);
     let r = ::queue::register(r);

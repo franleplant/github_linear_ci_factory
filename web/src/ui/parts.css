@@ -57,8 +57,10 @@
 .toast > span { flex: 1; overflow-wrap: anywhere; }
 .toast[data-problem="true"] { border-color: var(--bad); }
 
-.notice { display: grid; gap: var(--s2); justify-items: start; max-inline-size: 60ch; padding: var(--s5) 0; color: var(--muted); }
+.notice { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); justify-items: start; max-inline-size: 60ch; padding: var(--s5) 0; color: var(--muted); }
 .notice > .lucide { inline-size: 20px; block-size: 20px; }
+.notice > * { max-inline-size: 100%; }
+.notice > pre { overflow: auto; }
 .notice > :is(strong, h1) { color: var(--text); font-size: var(--large); font-weight: 620; font-stretch: 90%; }
 .notice .button { margin-block-start: var(--s2); }
 /* A list in it is as wide as any other. */
@@ -171,15 +173,17 @@ a.row-main:focus-visible { outline: none; }
 .code-number { flex: none; box-sizing: content-box; inline-size: calc(var(--digits) * 1ch); min-inline-size: 2ch; padding-inline: var(--s3) var(--s2); color: var(--muted); text-align: end; text-decoration: none; user-select: none; }
 .code-number + .code-number { padding-inline-start: var(--s1); }
 button.code-number { border: 0; background: none; font: inherit; cursor: pointer; padding-block: 0; }
+.code:has(.code-beside) { line-height: 24px; }
 .code-under { position: sticky; inset-inline-start: 0; padding: var(--s3) var(--s4); border-block: 1px solid var(--line); background: var(--bg); font: 450 var(--body)/1.5 var(--font); }
 a.code-number:hover, button.code-number:hover { color: var(--text); }
 .code-sign { flex: none; inline-size: 2ch; text-align: center; color: var(--muted); user-select: none; }
 .code-sign + code { padding-inline-start: 0; }
 .code-line[data-here="true"] { background: var(--chalk-soft); box-shadow: inset 2px 0 var(--chalk); }
+.code-line[data-marked="true"] > .code-number { box-shadow: inset 3px 0 var(--warn); }
 .code-line[data-change="added"] { background: var(--good-soft); }
 .code-line[data-change="removed"] { background: var(--bad-soft); }
 .code-gap { padding: var(--s1) var(--s3); background: var(--sunk); color: var(--muted); font: 450 var(--tiny)/20px var(--font); }
-.code-beside { flex: none; inline-size: 250px; padding-inline: var(--s3); overflow: hidden; border-inline-end: 1px solid var(--line); font: 450 var(--tiny)/20px var(--font); color: var(--muted); }
+.code-beside { flex: none; inline-size: 250px; padding-inline: var(--s3); overflow: hidden; border-inline-end: 1px solid var(--line); font: 450 var(--tiny)/24px var(--font); color: var(--muted); }
 .diagram { overflow-x: auto; }
 .diagram svg { max-inline-size: 100%; block-size: auto; }
 
@@ -258,6 +262,16 @@ ul.stacked { padding: 0; list-style: none; }
 /* A page that has not loaded has no layout of its own yet. */
 main > .waiting, main > .notice, main > [role="alert"] { padding-block: var(--s5); padding-inline: clamp(var(--s4), 4vw, var(--s7)); max-inline-size: 1180px; }
 
+.editor { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s1); min-block-size: 240px; }
+.editor .cm-editor { min-block-size: 240px; max-block-size: 70dvh; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--text); }
+.editor .cm-editor.cm-focused { outline: none; border-color: var(--chalk); }
+.editor .cm-content:focus-visible { outline: 2px solid var(--chalk); outline-offset: -2px; }
+.editor .cm-scroller { font: 450 var(--small)/20px var(--mono); font-variant-ligatures: none; }
+.editor .cm-gutters { border: 0; background: var(--surface); color: var(--muted); }
+.editor .cm-activeLine { background: var(--sunk); }
+.editor .cm-cursor { border-inline-start-color: var(--text); }
+.editor .cm-selectionBackground, .editor .cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: var(--chalk-soft); }
+.editor .cm-panels { border: 0; background: var(--sunk); color: var(--text); }
 /* Things against the calendar. */
 .timeline { --names: 220px; overflow-x: auto; border-block: 1px solid var(--line); outline-offset: -2px; }
 .calendar { display: grid; position: relative; }

@@ -386,7 +386,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
         let received = until(|| {
             let pack = pack.clone();
             s.act(REALM, "code.receive", who[by].clone(), now, move |tx| {
-                Ok(code::ops::push::received(tx, pack)?.id.into())
+                Ok(code::ops::push::received(tx, pack, vec![])?.id.into())
             })
         });
         let received = received.map(|r| r.output).ok();
