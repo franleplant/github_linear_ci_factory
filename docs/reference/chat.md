@@ -78,7 +78,10 @@ It answers:
 | `created_at` | number |  |
 | `archived` | yes or no | Nothing can be added while it is archived. |
 | `keep_days` | number | Optional. Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. |
-| `between` | list of text | Optional. For direct messages: who is in it. |
+| `partner_days` | number | Optional. The shortest time of the organizations it is shared with. |
+| `between` | list of text | Optional. For direct messages: whom it was opened for, with whoever opened it. |
+| `sponsors` | list of {agent, sponsor} | Optional. For direct messages: who answers for the agents in it, and so reads it too. |
+| `over` | yes or no | Optional. An agent in it got another sponsor, so it goes on in a new conversation. This one can only be read, and not by the agent. |
 
 
 ## Catch up
@@ -168,7 +171,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `channel` | {id, kind, name, purpose, topic, created_by, created_at, archived, keep_days, between} |  |
+| `channel` | {id, kind, name, purpose, topic, created_by, created_at, archived, keep_days, partner_days, between, sponsors, over} |  |
 | `name` | text |  |
 | `members` | list of {author, level, team, presence} |  |
 | `teams` | list of text |  |
@@ -176,6 +179,8 @@ It answers:
 | `muted` | yes or no |  |
 | `bots_muted` | yes or no |  |
 | `keep_days` | number | Optional. What applies now, from this channel's setting and the organization's. |
+| `sponsors` | list of {agent, sponsor, by_team, people} | For a direct conversation: who answers for the agents in it, and reads it for that reason. |
+| `shared` | list of {id, channel, with, name, members, their_days, keep_days, by} | The organizations it is shared with. Their members read everything here. |
 | `can_manage` | yes or no |  |
 | `version` | number | Pass as `expect` when changing the channel, to be refused if it changed in between. |
 
@@ -203,8 +208,39 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, kind, name, purpose, topic, created_by, created_at, archived, keep_days, between} |  |
+| `items` | list of {id, kind, name, purpose, topic, created_by, created_at, archived, keep_days, partner_days, between, sponsors, over} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+
+## Connect a shared channel
+
+Takes up another organization's offer to share a channel, from the link they sent. Then choose who of this organization is in it.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_connect_channel` |
+| Command line | `plumbline chat connect-channel` |
+| API | `POST /api/v1/ORGANIZATION/chat.connect_channel` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `host` | text | The address of the organization that offers it, from the link. |
+| `share` | text |  |
+| `hash` | text | SHA-256, in lower-case hexadecimal, of the secret in the link. |
+| `members` | list of text | Optional. Who of this organization is in it. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `host` | text | The address of the organization the channel belongs to. |
+| `state` | open\|asking\|refused\|ended |  |
+| `now` | {channel, name, purpose, archived, organization, keep_days} | Optional. Absent until the other organization answered. |
+| `members` | list of {id, name, kind} | Who of this organization is in it. |
+| `path` | text | Optional. Where it opens, if you are in it. |
 
 
 ## New channel
@@ -240,7 +276,10 @@ It answers:
 | `created_at` | number |  |
 | `archived` | yes or no | Nothing can be added while it is archived. |
 | `keep_days` | number | Optional. Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. |
-| `between` | list of text | Optional. For direct messages: who is in it. |
+| `partner_days` | number | Optional. The shortest time of the organizations it is shared with. |
+| `between` | list of text | Optional. For direct messages: whom it was opened for, with whoever opened it. |
+| `sponsors` | list of {agent, sponsor} | Optional. For direct messages: who answers for the agents in it, and so reads it too. |
+| `over` | yes or no | Optional. An agent in it got another sponsor, so it goes on in a new conversation. This one can only be read, and not by the agent. |
 
 
 ## Delete message
@@ -279,6 +318,25 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `handle` | text |  |
+
+
+## Leave a shared channel
+
+Ends this organization's part in a channel that another one shares. Its members lose access to it. What they wrote stays there.
+
+Has consequences that are hard to undo. Preview it first.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_disconnect_channel` |
+| Command line | `plumbline chat disconnect-channel` |
+| API | `POST /api/v1/ORGANIZATION/chat.disconnect_channel` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `share` | text |  |
 
 
 ## Drafts
@@ -361,7 +419,10 @@ It answers:
 | `created_at` | number |  |
 | `archived` | yes or no | Nothing can be added while it is archived. |
 | `keep_days` | number | Optional. Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. |
-| `between` | list of text | Optional. For direct messages: who is in it. |
+| `partner_days` | number | Optional. The shortest time of the organizations it is shared with. |
+| `between` | list of text | Optional. For direct messages: whom it was opened for, with whoever opened it. |
+| `sponsors` | list of {agent, sponsor} | Optional. For direct messages: who answers for the agents in it, and so reads it too. |
+| `over` | yes or no | Optional. An agent in it got another sponsor, so it goes on in a new conversation. This one can only be read, and not by the agent. |
 
 
 ## Emoji
@@ -489,7 +550,10 @@ It answers:
 | `created_at` | number |  |
 | `archived` | yes or no | Nothing can be added while it is archived. |
 | `keep_days` | number | Optional. Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. |
-| `between` | list of text | Optional. For direct messages: who is in it. |
+| `partner_days` | number | Optional. The shortest time of the organizations it is shared with. |
+| `between` | list of text | Optional. For direct messages: whom it was opened for, with whoever opened it. |
+| `sponsors` | list of {agent, sponsor} | Optional. For direct messages: who answers for the agents in it, and so reads it too. |
+| `over` | yes or no | Optional. An agent in it got another sponsor, so it goes on in a new conversation. This one can only be read, and not by the agent. |
 
 
 ## Leave channel
@@ -534,6 +598,59 @@ It answers:
 |---|---|---|
 | `items` | list of {message, place_name} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+
+## Make a document
+
+Creates a document from a message, or from its whole thread, for a team to go on writing in. The document links back, and the message links to it. What was written is copied, so everyone who can see the team can then read it.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_make_document` |
+| Command line | `plumbline chat make-document` |
+| API | `POST /api/v1/ORGANIZATION/chat.make_document` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `team` | text |  |
+| `title` | text | Optional. The beginning of the message, if left out. |
+| `with_thread` | yes or no | Optional. Include the replies. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `conversation` | text | `channel:…`, `thread:…`, or the object it is about. |
+| `n` | number | Its place in the conversation, from 1. |
+| `place` | text |  |
+| `channel` | text | Optional. |
+| `by` | text |  |
+| `at` | number |  |
+| `text` | text | Markdown. `@ada` mentions, and `ticket:k3f9` links. |
+| `automatic` | yes or no | It was written by an agent, a workflow or a connected program, not by a person on screen. |
+| `route` | text | Optional. How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. |
+| `client` | text | Optional. The program that wrote it for them. It is shown as posted by that program. |
+| `run` | text | Optional. The run it came from. |
+| `asked_by` | text | Optional. The person an agent wrote it for. |
+| `origin` | {hash, untrusted} | Where the text came from, and whether agents may rely on it. |
+| `urgent` | yes or no | Optional. |
+| `edited_at` | number | Optional. |
+| `deleted_by` | text | Optional. Who deleted it. Its text and files are gone. |
+| `changed` | number | The log position of its newest change, counting reactions and replies. |
+| `files` | list of text | Optional. Identifiers of files. Read them with `files.get`. |
+| `objects` | list of text | Optional. Objects the text links to. |
+| `shows` | text | Optional. It is here because this object's discussion is followed here. Its thread is that discussion. |
+| `part` | text | Optional. The part of the object it is about, such as `pull:12#line-3`. Whoever owns the object keeps what that means. |
+| `repeats` | text | Optional. This only repeats a reply from a thread, which has this identifier. |
+| `repeated_in` | text | Optional. For a reply that was also sent to the channel: the message that repeats it there. |
+| `decision` | text | Optional. |
+| `became` | list of text | Optional. What was made from it, such as a ticket. |
+| `progress` | {state, note} | Optional. |
+| `pinned` | yes or no | Optional. |
 
 
 ## Make a ticket
@@ -698,7 +815,10 @@ It answers:
 | `created_at` | number |  |
 | `archived` | yes or no | Nothing can be added while it is archived. |
 | `keep_days` | number | Optional. Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. |
-| `between` | list of text | Optional. For direct messages: who is in it. |
+| `partner_days` | number | Optional. The shortest time of the organizations it is shared with. |
+| `between` | list of text | Optional. For direct messages: whom it was opened for, with whoever opened it. |
+| `sponsors` | list of {agent, sponsor} | Optional. For direct messages: who answers for the agents in it, and so reads it too. |
+| `over` | yes or no | Optional. An agent in it got another sponsor, so it goes on in a new conversation. This one can only be read, and not by the agent. |
 
 
 ## Chat
@@ -1117,6 +1237,35 @@ It answers:
 | `direct` | number | Optional. |
 
 
+## Choose who is in a shared channel
+
+Sets who of this organization is in a channel that another organization shares. Those left out lose access.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_set_shared_members` |
+| Command line | `plumbline chat set-shared-members` |
+| API | `POST /api/v1/ORGANIZATION/chat.set_shared_members` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `share` | text |  |
+| `members` | list of text | All of them. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `host` | text | The address of the organization the channel belongs to. |
+| `state` | open\|asking\|refused\|ended |  |
+| `now` | {channel, name, purpose, archived, organization, keep_days} | Optional. Absent until the other organization answered. |
+| `members` | list of {id, name, kind} | Who of this organization is in it. |
+| `path` | text | Optional. Where it opens, if you are in it. |
+
+
 ## Set status
 
 Tells others what you are doing, until a time you choose.
@@ -1146,6 +1295,50 @@ It answers:
 | `hours` | {days, from, to, utc_offset} | Optional. |
 | `do_not_disturb_until` | number | Optional. Hold everything back until then. |
 | `urgent_from` | people\|nobody\|anyone | Optional. Whose urgent messages reach them all the same. |
+
+
+## Share with another organization
+
+Offers a channel to another organization, through a link that works once. Its administrators choose who of their members joins. They see everything in the channel, also what was written before, and messages are kept for the shorter time of the two organizations.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_share_channel` |
+| Command line | `plumbline chat share-channel` |
+| API | `POST /api/v1/ORGANIZATION/chat.share_channel` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+| `hash` | text | SHA-256, in lower-case hexadecimal, of a random secret of at least 32 bytes that goes into the link. Plumbline never sees the secret. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `channel` | text |  |
+| `with` | text | Optional. The address of the organization it is shared with. Absent while nobody took up the offer. |
+| `name` | text |  |
+| `members` | list of {id, name, kind} | Who of theirs is in the channel. |
+| `their_days` | number | Optional. The other organization's own setting. The shortest one counts. |
+| `keep_days` | number | Optional. How long messages are kept now. |
+| `by` | {id, name, kind} |  |
+
+
+## Channels of other organizations
+
+Channels that other organizations share with this one: those you are in, or all of them if you manage the organization.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_shared` |
+| Command line | `plumbline chat shared` |
+| API | `POST /api/v1/ORGANIZATION/chat.shared` |
 
 
 ## Follow in channel
@@ -1222,6 +1415,25 @@ It answers:
 | `hours` | {days, from, to, utc_offset} | Optional. |
 | `do_not_disturb_until` | number | Optional. Hold everything back until then. |
 | `urgent_from` | people\|nobody\|anyone | Optional. Whose urgent messages reach them all the same. |
+
+
+## Stop sharing
+
+Ends the sharing of a channel with another organization, or takes back the offer. Its members lose access at once. What they wrote stays.
+
+Has consequences that are hard to undo. Preview it first.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_stop_sharing` |
+| Command line | `plumbline chat stop-sharing` |
+| API | `POST /api/v1/ORGANIZATION/chat.stop_sharing` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `share` | text |  |
 
 
 ## Unread

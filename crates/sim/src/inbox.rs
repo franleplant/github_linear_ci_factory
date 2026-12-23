@@ -30,6 +30,14 @@ pub struct Tally {
     pub brought_back: usize,
     /// The same thing happened again and was counted.
     pub again: usize,
+    /// Emails, daily summaries, and what a browser was given.
+    pub mails: usize,
+    pub summaries: usize,
+    pub browser: usize,
+    /// What did not go out any more, because it was dealt with or seen first.
+    pub spared: usize,
+    /// Emails with nothing left that their reader may read.
+    pub withheld: usize,
 }
 impl Tally {
     pub fn add(&mut self, o: Tally) {
@@ -44,6 +52,11 @@ impl Tally {
         self.came_back += o.came_back;
         self.brought_back += o.brought_back;
         self.again += o.again;
+        self.mails += o.mails;
+        self.summaries += o.summaries;
+        self.browser += o.browser;
+        self.spared += o.spared;
+        self.withheld += o.withheld;
     }
 }
 
@@ -61,7 +74,7 @@ enum Choice {
     Unfollow,
     Mute,
 }
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Sort {
     /// Meant for exactly them.
     Asked,
@@ -84,6 +97,43 @@ struct Said {
     seq: u64,
     fate: Fate,
 }
+/// The app, the browser, an email, the daily summary.
+type Ways = [bool; 4];
+const WAYS: [&str; 4] = ["app", "browser", "email", "summary"];
+const SOURCES: [&str; 3] = ["person", "agent", "plumbline"];
+const SORTS: [Sort; 3] = [Sort::Asked, Sort::Theirs, Sort::News];
+impl Sort {
+    fn name(self) -> &'static str {
+        match self {
+            Sort::Asked => "request",
+            Sort::Theirs => "outcome",
+            Sort::News => "news",
+        }
+    }
+    /// Until someone chooses.
+    fn ways(self, source: usize) -> Ways {
+        match (self, source) {
+            (Sort::Asked, 0) => [true, true, true, false],
+            (Sort::Asked, 1) => [true, true, false, true],
+            (Sort::News, 1 | 2) => [false, false, false, true],
+            _ => [true, false, false, true],
+        }
+    }
+}
+/// Something that has yet to go out.
+#[derive(Clone, Debug)]
+struct Going {
+    to: usize,
+    subject: String,
+    what: &'static str,
+    sort: Sort,
+    source: usize,
+    waits: Option<&'static str>,
+    seq: u64,
+    ways: Ways,
+}
+/// An email: whether it is the summary, and for each object what is said how often.
+type Email = (bool, BTreeMap<String, BTreeMap<String, u64>>);
 #[derive(Clone, Debug, Default)]
 struct Item {
     said: Vec<Said>,
@@ -112,8 +162,58 @@ struct Model {
     can_read: [bool; PEOPLE],
     project: String,
     tally: Tally,
+    ways: BTreeMap<(usize, Sort, usize), Ways>,
+    only_by_hand: [bool; PEOPLE],
+    hour: [u64; PEOPLE],
+    going: Vec<Going>,
+    /// When the next email and the next summary are due.
+    due: [[Option<u64>; 2]; PEOPLE],
 }
 impl Model {
+    fn way(&self, to: usize, sort: Sort, source: usize) -> Ways {
+        self.ways.get(&(to, sort, source)).copied().unwrap_or(sort.ways(source))
+    }
+    /// The next time the clock shows someone's hour, in UTC.
+    fn morning(&self, who: usize, now: u64) -> u64 {
+        let today = now / (24 * HOUR) * 24 * HOUR + self.hour[who] * HOUR;
+        if today > now { today } else { today + 24 * HOUR }
+    }
+    fn spare(&mut self, which: impl Fn(&Going) -> bool) {
+        let before = self.going.len();
+        self.going.retain(|g| !which(g));
+        self.tally.spared += before - self.going.len();
+    }
+    /// What goes out to someone at this time.
+    fn sends(&mut self, who: usize, now: u64) -> Vec<Email> {
+        let mut out = vec![];
+        for (n, way) in [(0, 2), (1, 3)] {
+            if self.due[who][n].is_none_or(|d| d > now) {
+                continue;
+            }
+            self.due[who][n] = None;
+            let mut said = BTreeMap::<String, BTreeMap<String, u64>>::new();
+            let mut any = false;
+            for i in 0..self.going.len() {
+                let g = self.going[i].clone();
+                if g.to != who || !g.ways[way] {
+                    continue;
+                }
+                self.going[i].ways[way] = false;
+                if self.way(who, g.sort, g.source)[way] {
+                    any = true;
+                    if self.reads(who, &g.subject) {
+                        *said.entry(g.subject).or_default().entry(g.what.into()).or_default() += 1;
+                    }
+                }
+            }
+            if !said.is_empty() {
+                out.push((n == 1, said));
+            } else if any {
+                self.tally.withheld += 1;
+            }
+        }
+        out
+    }
     fn ticket(&self, subject: &str) -> Option<&T> {
         self.tickets.iter().find(|t| t.subject == subject)
     }
@@ -127,7 +227,7 @@ impl Model {
         own.or_else(|| self.chosen.get(&(who, self.project.clone())).filter(|_| project)).copied()
     }
     fn takes_part(&mut self, who: usize, subject: &str) {
-        if who != AGENT {
+        if who != AGENT && !self.only_by_hand[who] {
             self.chosen.entry((who, subject.to_owned())).or_insert(Choice::Follow);
         }
     }
@@ -162,14 +262,31 @@ impl Model {
             self.tally.hidden += 1;
             return;
         }
-        // To begin with, news of what programs do is only for the summary.
-        if sort == Sort::News && by.is_none_or(|b| b == AGENT) {
+        let known = self.items.get(&(to, subject.clone())).is_some_and(|i| i.open().any(|s| s.seq == h.seq));
+        let sent = self.going.iter().any(|g| g.to == to && g.subject == subject && g.seq == h.seq);
+        if sort == Sort::News && (known || sent) {
             return;
         }
-        let item = self.items.entry((to, subject.clone())).or_default();
-        if sort == Sort::News && item.open().any(|s| s.seq == h.seq) {
+        if sort == Sort::Asked {
+            self.takes_part(to, &subject);
+        }
+        let source = by.map_or(2, |b| usize::from(b == AGENT));
+        let ways = self.way(to, sort, source);
+        if to != AGENT && ways[1..].contains(&true) {
+            let subject = subject.clone();
+            self.going.push(Going { to, subject, what, sort, source, waits, seq: h.seq, ways });
+            if ways[2] {
+                self.due[to][0].get_or_insert(h.at + 3 * 60_000);
+            }
+            if ways[3] {
+                let morning = self.morning(to, h.at);
+                self.due[to][1].get_or_insert(morning);
+            }
+        }
+        if !ways[0] {
             return;
         }
+        let item = self.items.entry((to, subject)).or_default();
         let same = item.said.iter().position(|s| s.fate == Fate::Open && s.what == what && s.sort == sort);
         let times = same.map_or(0, |i| item.said.remove(i).times);
         self.tally.again += usize::from(times > 0);
@@ -178,20 +295,18 @@ impl Model {
             item.away_until = None;
         }
         self.tally.told += 1;
-        if sort == Sort::Asked {
-            self.takes_part(to, &subject);
-        }
     }
     fn news(&mut self, h: &Happened, by: Option<usize>, what: &'static str) {
         (0..PEOPLE).for_each(|to| self.tell(h, by, to, what, Sort::News, None));
     }
-    fn settle(&mut self, subject: &str, who: Option<usize>, which: impl Fn(&Said) -> bool) {
+    fn settle(&mut self, subject: &str, who: Option<usize>, which: impl Fn(Option<&'static str>) -> bool) {
+        self.spare(|g| g.subject == subject && who.is_none_or(|w| w == g.to) && which(g.waits));
         for ((m, s), item) in &mut self.items {
             if s != subject || who.is_some_and(|w| w != *m) {
                 continue;
             }
             let before = item.open().count();
-            for s in item.said.iter_mut().filter(|s| which(s)) {
+            for s in item.said.iter_mut().filter(|s| which(s.waits)) {
                 s.fate = Fate::Settled;
             }
             if before > 0 && item.open().count() == 0 {
@@ -213,14 +328,14 @@ impl Model {
         match (h.event.kind.as_str(), t) {
             ("ticket.created", _) => self.news(h, by, "This ticket was created."),
             ("ticket.assigned", Some(t)) => {
-                self.settle(&subject, None, |s| s.waits == Some("assigned"));
+                self.settle(&subject, None, |w| w == Some("assigned"));
                 if let Some(to) = find(&data["member"]).filter(|to| t.assignee == Some(*to) && !t.closed) {
                     self.tell(h, by, to, "This ticket was assigned to you.", Sort::Asked, Some("assigned"));
                 }
             }
             ("ticket.claimed", _) => {
                 let holder = find(&data["holder"]);
-                self.settle(&subject, holder, |s| s.waits.is_some());
+                self.settle(&subject, holder, |w| w.is_some());
             }
             ("ticket.moved", _) => match data["cause"].as_str().unwrap() {
                 "claimed" => self.news(h, by, "Someone began to work on this ticket."),
@@ -314,6 +429,37 @@ impl Servers {
             }
         }
     }
+    /// The emails that go out now, as whoever gets them reads them.
+    fn emails(&self, rng: &mut Rng, now: u64) -> Vec<(String, Email)> {
+        self.ring(inbox::routes::GO, now);
+        let (mut out, mut at) = (vec![], now);
+        loop {
+            let one = &self.all[rng.below(2)];
+            let e = match one.take_effect(REALM, inbox::routes::MAIL, "mail", 60_000, at) {
+                Ok(Some(e)) => e,
+                Ok(None) => return out,
+                Err(Fault::Store(_)) => {
+                    // It may be held by a worker that never heard so, and is free again after that.
+                    at += 60_000;
+                    continue;
+                }
+                Err(e) => panic!("{e:?}"),
+            };
+            let written = loop {
+                match inbox::routes::write(one, REALM, &e.payload, now) {
+                    Err(Fault::Store(_)) => {}
+                    w => break w.unwrap(),
+                }
+            };
+            if let Some(w) = written {
+                let said = w.about.into_iter().map(|p| (p.about, p.what.into_iter().collect())).collect();
+                out.push((e.payload["member"].as_str().unwrap().to_owned(), (w.summary, said)));
+            }
+            while let Err(e) = one.finish_effect(REALM, &e, Value::Null, now) {
+                assert!(matches!(e, Fault::Store(_)), "{e:?}");
+            }
+        }
+    }
     fn new_events(&mut self) -> Vec<Happened> {
         let after = self.seq;
         let look = |v: &kernel::View| v.as_system("the model reads the log", |v| v.events(after, 10_000));
@@ -351,18 +497,19 @@ pub fn run(seed: u64, steps: usize) -> Tally {
     let project = json!({ "name": "P", "goal": "G", "teams": ["core"] });
     let id = s.ask(&mut rng, &boss, "projects.create", project, now).unwrap()["id"].as_str().unwrap().to_owned();
     m.project = format!("project:{id}");
+    m.hour = [8; PEOPLE];
     let mut old_seen = [0_u64; PEOPLE];
 
     for step in 0..steps {
         let at = format!("seed {seed}, step {step}");
-        now += [0, 1, 50, 20 * 60_000][rng.below(4)];
+        now += [0, 1, 50, 2 * 60_000, 20 * 60_000, 3 * HOUR][rng.below(6)];
         let me = rng.below(PEOPLE);
         let actor = who[me].clone();
         let some = (!m.tickets.is_empty()).then(|| rng.below(m.tickets.len()));
         let subject = some.map(|i| m.tickets[i].subject.clone()).unwrap_or_default();
         let ticket = subject.trim_start_matches("ticket:").to_owned();
         let can = m.reads(me, &subject);
-        match (rng.below(16), some) {
+        match (rng.below(18), some) {
             (0 | 1, _) if m.tickets.len() < 6 => {
                 let private = rng.one_in(3);
                 let in_project = !private && rng.one_in(2);
@@ -429,10 +576,14 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                     old_seen[me]
                 };
                 s.ask(&mut rng, &actor, "inbox.clear", json!({ "seen": seen }), now).unwrap();
-                for ((_, _), item) in
+                let mut gone = vec![];
+                for ((_, about), item) in
                     m.items.iter_mut().filter(|((w, _), i)| *w == me && i.away_until.is_none_or(|u| u <= now))
                 {
                     let before = item.open().count();
+                    if before > 0 {
+                        gone.push(about.clone());
+                    }
                     for l in item.said.iter_mut().filter(|l| l.fate == Fate::Open) {
                         if l.seq <= seen {
                             l.fate = Fate::Cleared(now);
@@ -445,6 +596,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                         item.away_until = None;
                     }
                 }
+                m.spare(|g| g.to == me && g.seq <= seen && g.ways[0] && gone.contains(&g.subject));
             }
             (12, Some(_)) => {
                 let until = now + HOUR;
@@ -455,6 +607,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 if let Some(item) = item {
                     item.away_until = Some(until);
                     m.tally.put_off += 1;
+                    m.spare(|g| g.to == me && g.subject == subject && g.ways[0]);
                 }
             }
             (13, Some(_)) => {
@@ -473,6 +626,34 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                         }
                         m.tally.brought_back += 1;
                     }
+                }
+            }
+            (16, _) => {
+                let (sort, source) = (SORTS[rng.below(3)], rng.below(3));
+                let ways: Ways = std::array::from_fn(|_| rng.one_in(2));
+                let routes: BTreeMap<_, _> = WAYS.iter().zip(ways).collect();
+                let reset = rng.one_in(4);
+                let one = json!({ "kind": sort.name(), "source": SOURCES[source], "routes": routes });
+                let set = s.ask(&mut rng, &actor, "inbox.choose", json!({ "reset": reset, "routes": [one] }), now);
+                if reset {
+                    m.ways.retain(|(w, _, _), _| *w != me);
+                }
+                m.ways.insert((me, sort, source), ways);
+                for row in set.unwrap()["routes"].as_array().unwrap() {
+                    let Some(sort) = SORTS.into_iter().find(|s| row["kind"] == s.name()) else { continue };
+                    let source = SOURCES.iter().position(|s| row["source"] == *s).unwrap();
+                    let is = WAYS.map(|w| row["routes"][w].as_bool().unwrap());
+                    assert_eq!(is, m.way(me, sort, source), "{at}: what was chosen");
+                }
+            }
+            (17, _) => {
+                let (hand, hour) = (rng.one_in(3), rng.below(24) as u64);
+                let input = json!({ "follow_by_taking_part": !hand, "summary": { "hour": hour, "zone": "UTC" } });
+                s.ask(&mut rng, &actor, "inbox.choose", input, now).unwrap();
+                m.only_by_hand[me] = hand;
+                if m.hour[me] != hour {
+                    m.hour[me] = hour;
+                    m.due[me][1] = m.due[me][1].map(|_| m.morning(me, now));
                 }
             }
             (14, _) if me != 0 => {
@@ -509,6 +690,35 @@ pub fn run(seed: u64, steps: usize) -> Tally {
         }
         for h in &events {
             m.hear(h, &who);
+        }
+        // A browser that was open all along is given what came with this step.
+        let before = events.first().map_or(s.seq, |h| h.seq - 1);
+        for (i, a) in who.iter().enumerate() {
+            let got = s.ask(&mut rng, a, "inbox.arrived", json!({ "after": before }), now).unwrap();
+            let one = |x: &Value| ["about", "what"].map(|f| x[f].as_str().unwrap().to_owned());
+            let got: Vec<_> = got["items"].as_array().unwrap().iter().map(one).collect();
+            let new = |g: &&Going| g.to == i && g.ways[1] && g.seq > before && m.reads(i, &g.subject);
+            let mut new: Vec<_> = m.going.iter().filter(new).collect();
+            new.sort_by_key(|g| (g.seq, &g.subject, g.what));
+            let new: Vec<_> = new.into_iter().map(|g| [g.subject.clone(), g.what.to_owned()]).collect();
+            assert_eq!(got, new, "{at}: what a browser shows {}", a.member);
+            m.tally.browser += new.len();
+        }
+        if rng.one_in(2) {
+            let mut sent = s.emails(&mut rng, now);
+            for (i, a) in who.iter().enumerate() {
+                let mut expected = m.sends(i, now);
+                let mut mine: Vec<Email> = sent.iter().filter(|(to, _)| *to == a.member).map(|x| x.1.clone()).collect();
+                sent.retain(|(to, _)| *to != a.member);
+                mine.sort();
+                expected.sort();
+                assert_eq!(mine, expected, "{at}: emails to {}", a.member);
+                let summaries = expected.iter().filter(|e| e.0).count();
+                m.tally.summaries += summaries;
+                m.tally.mails += expected.len() - summaries;
+            }
+            assert!(sent.is_empty(), "{at}: {sent:?}");
+            m.going.retain(|g| g.ways[1..].contains(&true));
         }
         for i in m.items.values_mut().filter(|i| i.away_until.is_some_and(|u| u <= now)) {
             i.away_until = None;

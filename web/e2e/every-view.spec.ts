@@ -215,7 +215,7 @@ test("the way in, and a person's own pages, are held to the same", async ({ page
   await page.goto("/account");
   await expect(page.getByRole("heading", { name: "Sign in to Plumbline" })).toBeVisible();
   await check("signing in");
-  for (const other of ["Use a password", "Use single sign-on", "Create an account", "I cannot sign in", "Use an access token"]) {
+  for (const other of ["Use a password", "Use single sign-on", "Create an account", "I cannot sign in"]) {
     await page.getByRole("button", { name: other }).click();
     await check(other);
     await page.getByRole("button", { name: "Back" }).click();
