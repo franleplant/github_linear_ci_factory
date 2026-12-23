@@ -19,17 +19,17 @@
 }
 .inbox-times { display: grid; padding: var(--s2); }
 .inbox-times .option { border: 0; background: none; text-align: start; min-block-size: max(38px, var(--control)); }
-.inbox-times .option:is(:hover, :focus-visible) { background: var(--chalk-soft); }
+.inbox-times .option:is(:hover, :focus-visible) { background: var(--chosen); }
 .inbox-time { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s3); padding: var(--s4) var(--s5) var(--s5); border-block-start: 1px solid var(--line); }
 
 .inbox-settings { display: grid; gap: var(--s5); max-inline-size: 760px; }
 .inbox-ways { inline-size: 100%; overflow-x: auto; }
 .inbox-ways table { inline-size: 100%; border-collapse: collapse; }
-.inbox-ways th { font-weight: 530; text-align: start; }
+.inbox-ways th { font-weight: 500; text-align: start; }
 .inbox-ways thead th { padding: var(--s2); font-size: var(--small); color: var(--muted); text-align: center; }
-.inbox-ways th[scope="colgroup"] { padding-block: var(--s4) var(--s1); font-weight: 620; }
-.inbox-ways th[scope="colgroup"] .small { font-weight: 450; margin-inline-start: var(--s2); }
-.inbox-ways th[scope="row"] { padding-inline-start: var(--s4); font-weight: 450; }
+.inbox-ways th[scope="colgroup"] { padding-block: var(--s4) var(--s1); font-weight: 600; }
+.inbox-ways th[scope="colgroup"] .small { font-weight: 400; margin-inline-start: var(--s2); }
+.inbox-ways th[scope="row"] { padding-inline-start: var(--s4); font-weight: 400; }
 .inbox-ways tbody tr:has(th[scope="row"]) { border-block-end: 1px solid var(--line); }
 .inbox-ways td { text-align: center; }
 .inbox-ways label { display: grid; place-items: center; min-block-size: var(--row); cursor: pointer; }
