@@ -118,6 +118,9 @@ pub struct Workflow {
     /// Other workflows can run it, or use its step.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shared: bool,
+    /// It is paused because an agent is that added or changed it, and goes on with that agent.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
     /// Someone can start it with a run that failed, for an agent to look at (CI-9).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub repairs: bool,
@@ -238,6 +241,8 @@ pub enum PauseCause {
     Owner,
     /// The run that started it was paused.
     Parent,
+    /// An agent that added or changed its workflow is paused or gone (CODE-18).
+    Author,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "RunPause")]
@@ -300,6 +305,10 @@ pub struct Run {
     /// It is help for another run, and stays within what that could do (FAC-10).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub within: Option<Within>,
+    /// The workflows behind the run that started this one, each with its version. Whatever limits
+    /// those because of who made them limits this too (CODE-18).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub under: Vec<(String, u64)>,
     /// It has executed or read untrusted content (ACC-14).
     pub untrusted: bool,
     /// Its version is one that only a branch has, and not the one in force.
@@ -765,6 +774,8 @@ macro_rules! events {
 events! {
     Saved "workflow.saved" "A workflow was created, or a new version of it was saved." { workflow: String, version: u64 }
     TurnedOn "workflow.turned_on" "A workflow was turned on, or resumed after a pause." { workflow: String, version: u64 }
+    PausedWith "workflow.paused_with_agent" "A workflow was paused because an agent that added or changed it is paused or gone. It goes on with the agent, or when a person accepts or takes over the workflow." { workflow: String, agent: String }
+    ByAgent "workflow.changed_by_agent" "An agent turned on a workflow, or changed one that is on. Whoever answers for the workflow is told." { workflow: String, agent: String, owner: String, new: bool }
     TurnedOff "workflow.paused" "A workflow was paused. It starts nothing until it is resumed." { workflow: String }
     Waiting "workflow.waiting" "A workflow was changed, and the change waits until someone who manages the place accepts it." { workflow: String, version: u64 }
     Declined "workflow.declined" "A change to a workflow that waited was declined. The version before it stays in force." { workflow: String, version: u64 }

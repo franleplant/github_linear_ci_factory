@@ -470,7 +470,7 @@ pub(crate) fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, Str
         door,
         cases: crate::results::to_repeat(v, &doing.run, s)?,
         secrets: d.secrets.clone(),
-        reach: doing.d.may.reach.clone(),
+        reach: doing.reach(),
         contents: doing.run.contents.clone(),
         only: d.reuse.clone(),
         until: s.until.unwrap_or(u64::MAX),
