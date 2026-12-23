@@ -18,7 +18,9 @@ export function Rows(p: { label: string; className?: string; children: ReactNode
   };
   useEffect(() => {
     const down = (e: globalThis.KeyboardEvent) => {
-      const free = document.activeElement === document.body || ref.current?.contains(document.activeElement);
+      const at = document.activeElement;
+      // Whoever just came by the menu or a tab means the list.
+      const free = at === document.body || ref.current?.contains(at) || at?.closest(".side nav, .tabs");
       if (!free || !prefs().letterKeys || e.metaKey || e.ctrlKey || e.altKey || (e.key !== "j" && e.key !== "k")) return;
       if (move(e.key === "j" ? 1 : -1)) e.preventDefault();
     };

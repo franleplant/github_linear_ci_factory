@@ -290,7 +290,7 @@ export function Files(p: { repo: RepoView; authors?: boolean }) {
     </div>
   );
   return (
-    <RepoPage repo={repo} at="files" version={at}>
+    <RepoPage repo={repo} at="files" version={at} path={path}>
       {!path && repo.description && <p dir="auto">{repo.description}</p>}
       {top}
       {isFile ? (

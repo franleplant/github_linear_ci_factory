@@ -39,6 +39,8 @@ export type Area = {
   /** The second key of `g` and then this, which goes there. */
   key: string;
   page: ComponentType;
+  /** Shown beside its name in the menu, such as how much waits there. */
+  badge?: ComponentType;
   kinds?: Kind[];
   /** What this area knows is connected to any object, including those of other areas. */
   connected?: (subject: string) => Promise<Connection[]>;

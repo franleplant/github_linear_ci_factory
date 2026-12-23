@@ -272,3 +272,6 @@ main > .waiting, main > .notice, main > [role="alert"] { padding-block: var(--s5
 .share-bar { flex: none; inline-size: 72px; block-size: 6px; border-radius: 3px; background: var(--sunk); border: 1px solid var(--edge); overflow: hidden; }
 .share-bar i { display: block; block-size: 100%; background: var(--text); }
 @media (max-width: 720px) { .timeline { --names: 136px; } }
+.follow { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); }
+.follow .inline-choice, .row-actions .inline-choice { gap: 6px; }
+.follow .lucide { inline-size: 14px; block-size: 14px; }

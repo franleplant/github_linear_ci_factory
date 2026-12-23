@@ -6,6 +6,7 @@ import { Link, useLocation } from "react-router";
 import { org } from "../api/client";
 import { t } from "../text";
 import { useCommand } from "./commands";
+import { Follow, canFollow } from "./follow";
 import { type Connection, Reference, addressOf, useAreas } from "./things";
 import { toast } from "./toast";
 
@@ -119,6 +120,7 @@ export function ObjectPage(p: {
               <span className="unseen">{t("Copy link")}</span>
             </button>
             {p.facts}
+            {canFollow(p.subject) && <Follow subject={p.subject} />}
           </div>
         </div>
         {p.actions && <div className="actions">{p.actions}</div>}

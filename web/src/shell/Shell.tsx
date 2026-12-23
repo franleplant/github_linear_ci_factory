@@ -7,6 +7,7 @@ import { ConfirmPerson } from "../account/ConfirmPerson";
 import { NoWayIn } from "../account/NoWayIn";
 import { Personal } from "../account/Personal";
 import { areas } from "../areas";
+import { Arrivals } from "../areas/inbox/notify";
 import { t } from "../text";
 import { Avatar, Dialog, Keys, Loaded, Menu, Notice, useCommand } from "../ui";
 import { useKeys } from "../ui/commands";
@@ -28,6 +29,7 @@ function AreaLink(p: { area: Area; onGo?: () => void }) {
     <NavLink to={`/${area.path}`} {...(p.onGo ? { onClick: p.onGo } : {})}>
       <area.icon aria-hidden="true" />
       <span>{area.name}</span>
+      {area.badge && <area.badge />}
     </NavLink>
   );
 }
@@ -143,6 +145,7 @@ function SignedIn(p: { me: Member }) {
           <NavLink key={a.path} to={`/${a.path}`}>
             <a.icon aria-hidden="true" />
             <span>{a.name}</span>
+            {a.badge && <a.badge />}
           </NavLink>
         ))}
         <button type="button" onClick={() => setOpen("find")}>
@@ -175,6 +178,7 @@ function SignedIn(p: { me: Member }) {
       <Shortcuts open={open === "keys"} onClose={close} />
       <Appearance open={open === "look"} onClose={close} />
       <ForAgents open={open === "agents"} onClose={close} />
+      <Arrivals />
       <Toasts />
     </div>
   );
