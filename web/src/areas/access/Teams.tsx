@@ -118,7 +118,7 @@ export function OneTeam() {
                     title={name}
                     lead={<Avatar member={m} />}
                     status={m?.kind === "agent" && <Tag>{t("Agent")}</Tag>}
-                    actions={can_manage && <Act op="access.remove_from_team" input={{ team: handle, member: id }} label={t("Remove")} undo={() => ({ op: "access.add_to_team", input: { team: handle, member: id } })} done={t("{name} is out of the team", { name })} />}
+                    actions={can_manage && <Act op="access.remove_from_team" input={{ team: handle, member: id }} label={t("Remove")} why={(why) => ({ team: handle, member: id, why })} undo={() => ({ op: "access.add_to_team", input: { team: handle, member: id } })} done={t("{name} is out of the team", { name })} />}
                   />
                 );
               })}

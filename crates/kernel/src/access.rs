@@ -2,6 +2,7 @@
 
 use crate::op::{Fault, RefusalCode};
 use crate::record::{Record, index, primary};
+use crate::trust::Origin;
 use crate::tx::{State, untrusted_run};
 use rules::access as rule;
 use rules::access::{Level, Standing};
@@ -211,6 +212,44 @@ impl Record for Copy {
     }
     fn scope(&self) -> Scope {
         self.scope.clone()
+    }
+}
+
+/// Access that someone took away from a member or a team, kept until they have it again (FAC-28).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Taken {
+    /// Where. `org` if it was their role.
+    pub scope: Scope,
+    pub from: Subject,
+    /// What they had.
+    #[serde(with = "names::level")]
+    #[schemars(with = "names::LevelName")]
+    pub had: Level,
+    /// They were taken out of this team, and so lost what it can reach.
+    pub out_of_team: bool,
+    /// Without a member if no member did it, such as when the identity provider takes someone out.
+    pub by: Author,
+    pub at: u64,
+    /// In the words of whoever did it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    pub origin: Origin,
+}
+impl Record for Taken {
+    const TABLE: &'static str = "taken";
+    const WRITE: Level = Level::Manage;
+    type Key = (String, String, String);
+    fn key(&self) -> Self::Key {
+        grant_key(&self.scope, &self.from)
+    }
+    fn scope(&self) -> Scope {
+        self.scope.clone()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        vec![index("from", self.from.parts())]
+    }
+    fn origins(&self) -> Vec<&Origin> {
+        vec![&self.origin]
     }
 }
 
@@ -739,6 +778,29 @@ pub(crate) fn who_can_give(state: &State, scope: &Scope) -> Result<Vec<Member>, 
         }
     }
     Ok(found)
+}
+
+/// The last time that someone took this access away from a member, whether from them, from a team
+/// they are in, or by taking them out of a team or down from a role that had it.
+pub(crate) fn taken_from(state: &State, member: &str, scope: &Scope, needs: Level) -> Result<Option<Taken>, Fault> {
+    let me = Subject::Member(member.to_owned());
+    let mut found = Vec::new();
+    found.extend(state.get::<Taken>(&grant_key(scope, &me))?);
+    if visibility_of(state, scope)? != rule::Visibility::Sealed {
+        found.extend(state.get::<Taken>(&grant_key(&Scope::org(), &me))?);
+    }
+    for t in state.by::<TeamMember>("member", &(member,), None, usize::MAX)?.items {
+        found.extend(state.get::<Taken>(&grant_key(scope, &Subject::Team(t.team)))?);
+    }
+    found.retain(|t| t.had >= needs);
+    for g in state.list::<Grant>(&(&scope.0, "team"))? {
+        let Subject::Team(team) = &g.subject else { continue };
+        if g.level >= needs {
+            let out = state.get::<Taken>(&grant_key(&Scope::team(team), &me))?;
+            found.extend(out.filter(|t| t.out_of_team));
+        }
+    }
+    Ok(found.into_iter().max_by_key(|t| t.at))
 }
 
 /// How the rule types, which know nothing of JSON, are written down.
