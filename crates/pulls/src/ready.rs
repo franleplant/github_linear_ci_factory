@@ -405,7 +405,9 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
         let through = Through::Merge(Merge { queue: merge.queue || needs_queue, ..merge.clone() });
         let verdict = gate::judge_in(v, &with, &repo, &p.into, Some(l.commit), &through)?;
         for n in verdict.missing {
-            items.extend(from_gate(v, p, &repo, t, n, needs_queue)?);
+            let rule = verdict.asked_by.iter().find(|(_, asks)| asks.contains(&n)).map(|(r, _)| r.clone());
+            let new = from_gate(v, p, &repo, t, n, needs_queue)?;
+            items.extend(new.into_iter().map(|i| Item { rule: i.rule.or_else(|| rule.clone()), ..i }));
         }
         for r in on.iter().filter(|r| !r.rule.checks.is_empty()) {
             let mut passed = Vec::new();
