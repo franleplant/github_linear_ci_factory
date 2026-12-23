@@ -8,14 +8,16 @@ use kernel::{Actor, Engine, Fault};
 use lettre::message::Mailbox;
 use lettre::{Message, SmtpTransport, Transport};
 use serde_json::json;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use tickets::intake::{self, Progress, Update};
 
 pub enum Post {
     /// A mail server, and whom it is from.
     Smtp(Box<SmtpTransport>, Mailbox),
-    /// Files, for trying Plumbline out and for its own tests.
-    Directory(PathBuf),
+    /// Files, for trying Plumbline out and for its own tests. Their names begin with a number that
+    /// counts up, because the time of a file does not tell apart what was written within milliseconds.
+    Directory(PathBuf, AtomicU64),
     /// Printed where the server runs.
     Print,
 }
@@ -31,7 +33,8 @@ impl Post {
             }
             (None, Some(d)) => {
                 std::fs::create_dir_all(d).map_err(|e| format!("Cannot use {d} for mail: {e}"))?;
-                Ok(Post::Directory(d.into()))
+                let next = next(Path::new(d)).map_err(|e| format!("Cannot read {d}: {e}"))?;
+                Ok(Post::Directory(d.into(), AtomicU64::new(next)))
             }
             (None, None) => Ok(Post::Print),
         }
@@ -50,12 +53,13 @@ impl Post {
                     .map_err(|e| e.to_string())?;
                 server.send(&m).map(|_| ()).map_err(|e| e.to_string())
             }
-            Post::Directory(d) => {
+            Post::Directory(d, next) => {
                 let text = json!({ "to": to, "subject": subject, "body": body }).to_string();
                 // Under another name first, so that nobody reads half of it.
                 let half = d.join(format!("{id}.part"));
                 std::fs::write(&half, text).map_err(|e| e.to_string())?;
-                std::fs::rename(&half, d.join(format!("{id}.json"))).map_err(|e| e.to_string())
+                std::fs::rename(&half, d.join(format!("{:08}-{id}.json", next.fetch_add(1, Ordering::Relaxed))))
+                    .map_err(|e| e.to_string())
             }
             Post::Print => {
                 println!("--- Mail to {to}: {subject}\n{body}\n---");
@@ -63,6 +67,16 @@ impl Post {
             }
         }
     }
+}
+
+/// The number after the last one in a directory of mail.
+fn next(d: &Path) -> std::io::Result<u64> {
+    let mut last = 0;
+    for f in std::fs::read_dir(d)? {
+        let name = f?.file_name();
+        last = last.max(name.to_str().and_then(|n| n.split('-').next()?.parse().ok()).unwrap_or(0));
+    }
+    Ok(last + 1)
 }
 
 /// The subject and the text.
@@ -182,5 +196,33 @@ fn send_next(
             engine.finish_effect(realm, &e, json!(null), now())
         }
         Ok(()) => engine.finish_effect(realm, &e, json!(null), now()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+
+    /// However fast they are written, and after a restart.
+    #[test]
+    fn letters_in_a_directory_sort_in_the_order_they_were_sent() {
+        let d = std::env::temp_dir().join(format!("mail-order-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        for start in [0, 20] {
+            let post = Post::new(None, None, d.to_str()).unwrap();
+            for n in start..start + 20 {
+                // Identifiers are in no order.
+                post.send(&format!("{}", 99 - n), "ana@example.com", &n.to_string(), "").unwrap();
+            }
+        }
+        let mut files: Vec<_> = std::fs::read_dir(&d).unwrap().map(|f| f.unwrap().path()).collect();
+        files.sort();
+        let subject = |f: &PathBuf| -> serde_json::Value {
+            serde_json::from_slice::<serde_json::Value>(&std::fs::read(f).unwrap()).unwrap()["subject"].clone()
+        };
+        let got: Vec<_> = files.iter().map(subject).collect();
+        std::fs::remove_dir_all(&d).unwrap();
+        assert_eq!(got, (0..40).map(|n| json!(n.to_string())).collect::<Vec<_>>());
     }
 }
