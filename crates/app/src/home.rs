@@ -94,7 +94,7 @@ fn decisions(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
 
 /// Flags on work of agents that they may decide about. They have to look at what happened first.
 fn flags(v: &View) -> Result<Vec<Need>, Fault> {
-    let open = <agents::flags::List as Query>::run(v, agents::flags::FlagsIn::default())?.items;
+    let open = <agents::flags::List as Query>::run(v, agents::flags::FlagsIn { run: None, decided: false })?.items;
     let need = |f: agents::flags::FlagOut| Need {
         about: format!("flag:{}", f.flag.id),
         title: Some(f.flag.kind.title().into()),
@@ -128,10 +128,10 @@ fn rules(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             about: p.proposal.subject(),
             title: Some(p.reads.title),
             place: p.proposal.place,
-            kind: NeedKind::Decision,
+            kind: NeedKind::Request,
             what: "This rule was proposed. It counts only if you or someone else who can set it agrees.".into(),
             // What it asks for, so that nobody agrees to a rule that they have not read.
-            said: Some(p.reads.says.join(" ")),
+            said: Some(format!("{}\n\n{}", p.reads.says.join(" "), excerpt(&p.proposal.reason, BEGINNING))),
             work: 0,
             holds_up: Some(p.proposal.by.member).into_iter().filter(|m| m != me).collect(),
             urgent: false,
