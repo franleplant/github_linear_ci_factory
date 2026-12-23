@@ -5,7 +5,8 @@ import { open, org, signIn } from "./product";
 
 /** At most this many pages of one shape, such as `tickets/t/…`, because the rest are alike. */
 const ALIKE = 4;
-let found: { path: string; reads: string[] }[] | undefined;
+export type View = { path: string; reads: string[] };
+let found: View[] | undefined;
 
 export async function settle(page: Page): Promise<void> {
   // Every view has one, and an address that leads on to another shows nothing for a moment.
@@ -14,13 +15,13 @@ export async function settle(page: Page): Promise<void> {
   await page.waitForLoadState("domcontentloaded");
 }
 
-export async function views(page: Page): Promise<{ path: string; reads: string[] }[]> {
+export async function views(page: Page): Promise<View[]> {
   await signIn(page);
   if (found) return found;
   const waiting = [""];
   const known = new Set(waiting);
   const alike = new Map<string, number>();
-  const out: { path: string; reads: string[] }[] = [];
+  const out: View[] = [];
   for (let path = waiting.shift(); path !== undefined; path = waiting.shift()) {
     const reads = new Set<string>();
     const listen = (r: Request) => {
@@ -46,6 +47,17 @@ export async function views(page: Page): Promise<{ path: string; reads: string[]
   expect(out.length, "the crawl found the areas").toBeGreaterThan(3);
   found = out;
   return out;
+}
+
+/** Does the same with every view, some of them side by side, each in a tab of its own. */
+export async function eachView(page: Page, all: View[], what: (tab: Page, view: View) => Promise<void>, tabs = 3): Promise<void> {
+  const waiting = [...all];
+  const one = async (tab: Page) => {
+    for (let view = waiting.shift(); view; view = waiting.shift()) await what(tab, view);
+  };
+  const others = await Promise.all(Array.from({ length: tabs - 1 }, () => page.context().newPage()));
+  await Promise.all([page, ...others].map(one));
+  for (const tab of others) await tab.close();
 }
 
 export async function fits(page: Page, where: string): Promise<void> {

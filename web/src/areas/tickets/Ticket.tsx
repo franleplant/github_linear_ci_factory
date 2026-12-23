@@ -1,13 +1,16 @@
 // The page of one ticket.
-import { CopyPlus, Pencil } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { CopyPlus, Link2, Pencil } from "lucide-react";
+import { type ReactNode, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { type Refused, useAct, useRead, useStart } from "../../api/client";
+import { type Refused, useAct, useActNow, useRead, useStart } from "../../api/client";
 import { type Category, type Happened, type LinkKind, type Ops, type Project, events } from "../../api/ops.gen";
 import { list, plural, rich, t } from "../../text";
-import { Act, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, Side, StatusMark, Tag, TextField, Time, Who, toast, useMembers } from "../../ui";
+import { Act, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, Side, StatusMark, Tag, TextField, Time, Who, toast, useCommand, useMembers } from "../../ui";
 import { ConflictsOf } from "./Conflicts";
+import { promiseFacts } from "./Flagged";
+import { Exchange } from "./Outside";
 import { AskForTickets } from "./Proposals";
+import { Suggestions } from "./Triage";
 import { TicketFields, cleared, fieldsOf } from "./fields";
 import { State, TicketRows, categories, cycleName, dayName, isClosed, priorities, useFlow } from "./state";
 import type { Detail, Ticket } from "./types";
@@ -245,8 +248,10 @@ function AddLink(p: { ticket: Ticket }) {
   const link = useAct("tickets.link");
   const open = useRead("tickets.list", { team: p.ticket.team, limit: 500 });
   const others = open.data?.items.filter((x) => x.id !== p.ticket.id) ?? [];
+  const here = useRef<HTMLDivElement>(null);
+  useCommand({ id: "add-link", name: t("Add a link"), keys: "l", icon: <Link2 aria-hidden="true" />, run: () => here.current?.querySelector("select")?.focus() });
   return (
-    <div className="add-link">
+    <div className="add-link" ref={here}>
       <label className="field">
         <span className="label">{t("Link")}</span>
         <select value={kind} onChange={(e) => setKind(e.target.value as LinkKind)}>
@@ -269,11 +274,10 @@ function AddLink(p: { ticket: Ticket }) {
   );
 }
 
-/** What can be set at once, without opening a form. */
 /** What the ticket is planned into. Shown where there is something to choose. */
 function planFacts(x: Ticket, projects: Project[], cycles: { id: string; is_current: boolean }[], set: (input: Omit<Ops["tickets.update"]["input"], "ticket">) => void): [string, ReactNode][] {
   const milestones = projects.find((p) => p.id === x.project)?.milestones ?? [];
-  const one = (name: "project" | "milestone" | "cycle", label: string, change: string, now: ReactNode, all: { id: string; name: string; note?: string }[]): [string, ReactNode][] =>
+  const one = (name: "project" | "milestone" | "cycle", keys: string, label: string, change: string, now: ReactNode, all: { id: string; name: string; note?: string }[]): [string, ReactNode][] =>
     all.length || x[name]
       ? [
           [
@@ -281,6 +285,7 @@ function planFacts(x: Ticket, projects: Project[], cycles: { id: string; is_curr
             <Menu
               key={name}
               label={change}
+              keys={keys}
               className="inline-choice"
               button={now}
               choices={[{ name: t("None"), chosen: !x[name], run: () => set({ clear: [name] }) }, ...all.map((o) => ({ name: o.name, chosen: o.id === x[name], ...(o.note ? { note: o.note } : {}), run: () => set({ [name]: o.id }) }))]}
@@ -290,18 +295,27 @@ function planFacts(x: Ticket, projects: Project[], cycles: { id: string; is_curr
       : [];
   const project = projects.find((p) => p.id === x.project);
   return [
-    ...one("project", t("Project"), t("Change project"), x.project ? <bdi>{project?.name ?? x.project}</bdi> : t("None"), projects),
-    ...one("milestone", t("Milestone"), t("Change milestone"), x.milestone ? <bdi>{milestones.find((m) => m.id === x.milestone)?.name ?? x.milestone}</bdi> : t("None"), milestones.map((m) => ({ id: m.id ?? "", name: m.name }))),
-    ...one("cycle", t("Cycle"), t("Change cycle"), x.cycle ? cycleName(x.cycle) : t("None"), cycles.map((c) => ({ id: c.id, name: cycleName(c.id), ...(c.is_current ? { note: t("now") } : {}) }))),
+    ...one("project", "t p", t("Project"), t("Change project"), x.project ? <bdi>{project?.name ?? x.project}</bdi> : t("None"), projects),
+    ...one("milestone", "t m", t("Milestone"), t("Change milestone"), x.milestone ? <bdi>{milestones.find((m) => m.id === x.milestone)?.name ?? x.milestone}</bdi> : t("None"), milestones.map((m) => ({ id: m.id ?? "", name: m.name }))),
+    ...one("cycle", "t c", t("Cycle"), t("Change cycle"), x.cycle ? cycleName(x.cycle) : t("None"), cycles.map((c) => ({ id: c.id, name: cycleName(c.id), ...(c.is_current ? { note: t("now") } : {}) }))),
   ];
 }
 
+/** What can be set at once, without opening a form. */
 function Details(p: { detail: Detail; mine: number | undefined }) {
   const x = p.detail.ticket;
   const flow = useFlow(x.team);
   const members = useMembers();
-  const update = useAct("tickets.update");
-  const move = useAct("tickets.set_status");
+  // Both show at once. If one is refused, it is taken back and the reason is given.
+  const update = useActNow("tickets.update", "tickets.get", (d, input) => {
+    if (d.ticket.id !== input.ticket) return d;
+    const { ticket: _, clear = [], ...set } = input;
+    return { ...d, ticket: { ...d.ticket, ...set, ...Object.fromEntries(clear.map((name) => [name, null])) } as Ticket };
+  });
+  const move = useActNow("tickets.set_status", "tickets.get", (d, input) => {
+    const to = flow?.statuses.find((s) => s.id === input.status);
+    return to && d.ticket.id === input.ticket ? { ...d, ticket: { ...d.ticket, status: to.id, category: to.category } } : d;
+  });
   const [error, setError] = useState<Refused | null>(null);
   const act = { onError: setError, onSuccess: () => setError(null) };
   const projects = useRead("projects.list", { team: x.team }).data?.items.map((s) => s.project) ?? [];
@@ -317,6 +331,7 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
             <Menu
               key="status"
               label={t("Change status")}
+              keys="s"
               className="inline-choice"
               button={status ? t(status.name) : categories[x.category].name}
               choices={(flow?.statuses ?? [])
@@ -333,6 +348,7 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
             <Menu
               key="priority"
               label={t("Change priority")}
+              keys="p"
               className="inline-choice"
               button={priorities[x.priority]}
               choices={priorities.map((name, i) => ({ name, chosen: i === x.priority, run: () => update.mutate({ ticket: x.id, priority: i }, act) }))}
@@ -346,6 +362,7 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
               <Menu
                 key="assignee"
                 label={t("Change assignee")}
+                keys="a"
                 className="inline-choice"
                 button={x.assignee ? <Who id={x.assignee} /> : t("Nobody")}
                 choices={[
@@ -356,6 +373,7 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
             ),
           ],
           ...planFacts(x, projects, cycles, (input) => update.mutate({ ticket: x.id, ...input }, act)),
+          ...promiseFacts(p.detail.promises),
           [t("Type"), type ? t(type.name) : flow ? <bdi key="type">{x.type}</bdi> : ""],
           ...(x.labels.length ? [[t("Labels"), <span key="labels" className="ticket-meta">{x.labels.map((l) => <Tag key={l}><bdi>{l}</bdi></Tag>)}</span>] as [string, ReactNode]] : []),
           ...(x.due ? [[t("Due"), dayName(x.due)] as [string, ReactNode]] : []),
@@ -490,6 +508,7 @@ export function One() {
                 <Act op="tickets.accept" input={{ ticket: x.id }} />
               </Notice>
             )}
+            {x.category === "triage" && <Suggestions ticket={x.id} team={x.team} labels={x.labels} />}
             {d.compact && (
               <Section
                 title={t("Summary")}
@@ -515,6 +534,7 @@ export function One() {
             {x.description ? <Said text={x.description} /> : !d.compact && <p className="muted">{t("No description.")}</p>}
             {x.category === "not_started" && !d.ready && <WhyNot ticket={x} />}
             <Criteria ticket={x} />
+            {d.from_outside && <Exchange ticket={x} from={d.from_outside} />}
             <LatestNote detail={d} mine={mine} />
             {d.pulls.length > 0 && (
               <Section title={t("Pull requests that close it")}>

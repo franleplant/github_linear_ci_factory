@@ -38,6 +38,13 @@ pub fn pull_changed(tx: &mut Tx, mut new: Pull, opened_by: Option<&Actor>) -> Re
     };
     tx.put(&new)?;
 
+    for id in was.iter().chain(&is).collect::<BTreeSet<_>>() {
+        if let Some(t) = tx.get::<Ticket>(id)? {
+            // One that no longer closes it has nothing left to wait for here.
+            let waiting_since = new.waiting_since.filter(|_| is.contains(id));
+            crate::targets::review(tx, &t, &Pull { waiting_since, ..new.clone() })?;
+        }
+    }
     let supplied = on_others && old.as_ref().is_some_and(|o| o.in_review() && o.needs_work);
     let touched: BTreeSet<&String> = was.iter().chain(&is).collect();
     for id in touched {

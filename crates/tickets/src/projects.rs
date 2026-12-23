@@ -77,7 +77,7 @@ pub struct Project {
     pub ended_at: Option<u64>,
     pub origin: Origin,
 }
-fn place(id: &str) -> Scope {
+pub fn place(id: &str) -> Scope {
     Scope(format!("project:{id}"))
 }
 impl Record for Project {

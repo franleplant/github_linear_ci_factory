@@ -8,6 +8,7 @@ import { CheckField, FormButton, Loaded, Menu, Notice, ObjectPage, Page, Row, Ro
 import { dayName } from "../tickets/state";
 import { Cycles, OneCycle, SetUpCycles } from "./Cycles";
 import { OneProject } from "./Project";
+import { Insights } from "./Insights";
 import { ProjectFields, fieldsOf, useTeams } from "./fields";
 import { Late, Standing, likely } from "./state";
 import "./plans.css";
@@ -29,6 +30,7 @@ function Frame(p: { at: string; wide?: boolean; actions: ReactNode; children: Re
             { to: "/plans", name: t("Roadmap") },
             { to: "/plans/projects", name: t("Projects") },
             { to: "/plans/cycles", name: t("Cycles") },
+            { to: "/plans/insights", name: t("Insights") },
           ]}
         />
       }
@@ -272,6 +274,34 @@ function CyclesPage() {
   );
 }
 
+function InsightsPage() {
+  const go = useNavigate();
+  const { team } = useParams();
+  const teams = useRead("access.teams", {});
+  return (
+    <Loaded read={teams}>
+      {(page) => {
+        const all = page.items.map((x) => ({ id: x.scope.slice("team:".length), name: x.name }));
+        const here = all.find((x) => x.id === team) ?? all[0];
+        return (
+          <Frame
+            at="/plans/insights"
+            actions={here && all.length > 1 && <Menu label={t("Choose a team")} button={<bdi>{here.name}</bdi>} choices={all.map((x) => ({ name: x.name, chosen: x === here, run: () => void go(`/plans/insights/${x.id}`) }))} />}
+          >
+            {here ? (
+              <Insights team={here.id} />
+            ) : (
+              <Notice title={t("No team yet")}>
+                <p>{t("Insights are about a team's work. Create a team under Tickets first.")}</p>
+              </Notice>
+            )}
+          </Frame>
+        );
+      }}
+    </Loaded>
+  );
+}
+
 export function Plans() {
   const create = (
     <>
@@ -286,6 +316,7 @@ export function Plans() {
       <Route path="c/:id" element={<OneCycle />} />
       <Route path="projects" element={<Frame at="/plans/projects" actions={create}><Projects /></Frame>} />
       <Route path="cycles/:team?" element={<CyclesPage />} />
+      <Route path="insights/:team?/:of?" element={<InsightsPage />} />
       <Route path="*" element={<Frame at="/plans" wide actions={create}><Roadmap /></Frame>} />
     </Routes>
   );

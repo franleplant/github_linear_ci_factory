@@ -171,7 +171,7 @@ impl Command for Claim {
     fn run(tx: &mut Tx, i: ClaimIn) -> Result<Ticket, Fault> {
         let t = mine(tx, &i.ticket)?;
         if t.hold.is_some() {
-            return Err(lease_fault(LeaseError::Held, &t));
+            return Err(lease_fault(tx, LeaseError::Held, &t));
         }
         if t.category != Category::NotStarted {
             return Err(Fault::conflict("Only a ticket that is not started can be claimed.")
@@ -251,7 +251,7 @@ impl Command for Renew {
         };
         let me = &tx.actor().member;
         let l = lease::renew(&t.lease(), me, i.epoch, tx.now(), length.unwrap_or(u64::MAX))
-            .map_err(|e| lease_fault(e, &t))?;
+            .map_err(|e| lease_fault(tx, e, &t))?;
         let stopped = t.hold.as_ref().is_some_and(|h| h.until.is_none());
         let mut h = Hold::new(l, length);
         if stopped {
@@ -515,7 +515,10 @@ pub fn set_status(tx: &mut Tx, i: SetStatusIn) -> Result<Ticket, Fault> {
     }
     life::by_hand(tx, t, &i.status, why)
 }
-/// Whether this actor could accept untrusted content, which takes a person.
+/// Whether this actor could accept untrusted content, which takes a person who signed in. With a
+/// token the ticket moves all the same, and its text stays marked as from outside.
 fn accepts(tx: &Tx) -> Result<bool, Fault> {
-    Ok(tx.actor().run.is_none() && tx.get::<Member>(&tx.actor().member.clone())?.is_some_and(|m| m.is_active_person()))
+    Ok(tx.actor().in_person
+        && tx.actor().run.is_none()
+        && tx.get::<Member>(&tx.actor().member.clone())?.is_some_and(|m| m.is_active_person()))
 }

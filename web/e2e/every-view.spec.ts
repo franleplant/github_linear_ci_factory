@@ -7,7 +7,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./film";
 import { open, org, signIn, signInToEmpty } from "./product";
 import { Keys, signUp } from "./person";
-import { fits, settle, views } from "./views";
+import { eachView, fits, settle, views } from "./views";
 
 async function accessible(page: Page, where: string): Promise<void> {
   const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
@@ -90,10 +90,12 @@ const failures = [
   { name: "a defect", state: "error", answer: refusal("broken", 500) },
   { name: "offline", state: "offline", answer: null },
 ];
-test("every view says so when it is loading, offline, broken or closed to the reader", async ({ page }) => {
-  const defects: string[] = [];
-  page.on("pageerror", (e) => defects.push(`${page.url()}: ${e.message}`));
-  for (const { path, reads } of await views(page)) {
+test("every view says so when it is loading, offline, broken or closed to the reader", async ({ page: first }) => {
+  await eachView(first, await views(first), async (page, { path, reads }) => {
+    if (reads.length === 0) return;
+    const defects: string[] = [];
+    const listen = (e: Error) => defects.push(`${page.url()}: ${e.message}`);
+    page.on("pageerror", listen);
     const failing = async (ops: string[], answer: (typeof failures)[number]["answer"] | "never") => {
       await page.unrouteAll({ behavior: "ignoreErrors" });
       await page.route(new RegExp(`/api/${org}/(${ops.join("|").replaceAll(".", "\\.")})$`), async (route) => {
@@ -102,7 +104,6 @@ test("every view says so when it is loading, offline, broken or closed to the re
       });
       await open(page, path);
     };
-    if (reads.length === 0) continue;
     await failing(reads, "never");
     await expect.soft(page.locator('#main [data-state="loading"]').first(), `${path} loading`).toBeVisible();
     for (const f of failures) {
@@ -116,9 +117,10 @@ test("every view says so when it is loading, offline, broken or closed to the re
       await expect(page.locator("#main")).not.toBeEmpty();
       await page.waitForTimeout(100);
     }
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    page.off("pageerror", listen);
     expect.soft(defects, path).toEqual([]);
-  }
-  await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
 });
 
 test("a new organization is told what to do on every view", async ({ page }) => {
