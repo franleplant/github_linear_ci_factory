@@ -97,11 +97,17 @@ test("a person reads and replies from a phone, and decides what an agent waits f
   });
   await place(page, "Now").tap();
   const asked = page.locator(".home-row", { hasText: "It freezes tonight" });
-  await asked.scrollIntoViewIfNeeded();
-  await shot(page, "decision");
-  await asked.getByRole("button", { name: /^Cover the plants/ }).tap();
-  await expect(asked).toHaveCount(0);
   await fits(page, "the first screen");
+  await asked.getByRole("link").tap();
+  // It opens in place of the list. An option is chosen first, and then given as the answer.
+  await expect(page.getByRole("article")).toContainText("Free, and the basil may not live");
+  await page.getByRole("radio", { name: "Cover the plants" }).tap();
+  await expect(page.getByRole("radio", { name: "Cover the plants" })).toBeChecked();
+  await shot(page, "decision");
+  await fits(page, "the decision");
+  await page.getByRole("button", { name: "Answer Cover the plants" }).tap();
+  await expect(page.getByRole("heading", { name: "Agents wait for you" }).or(page.getByRole("heading", { name: "Yours, and holding nobody up" })).or(page.getByText("Nobody waits for you")).first()).toBeVisible();
+  await expect(asked).toHaveCount(0);
 });
 
 test("a person takes and finishes work from a phone's first screen", async ({ page, request }) => {
@@ -112,10 +118,12 @@ test("a person takes and finishes work from a phone's first screen", async ({ pa
   await signIn(page);
   await open(page, "home");
   const waiting = page.locator(".home-row", { hasText: "Oil the hinges" });
-  await waiting.getByRole("button", { name: /^Claim/ }).tap();
-  await expect(waiting).toContainText("You are working on this ticket.");
+  await waiting.getByRole("link").tap();
+  const settling = page.getByRole("article");
+  await settling.getByRole("button", { name: /^Claim/ }).tap();
+  await expect(settling).toContainText("You are working on this ticket.");
   await shot(page, "now");
-  await waiting.getByRole("button", { name: /^Finish/ }).tap();
+  await settling.getByRole("button", { name: /^Finish/ }).tap();
   await expect(waiting).toHaveCount(0);
 });
 
