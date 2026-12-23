@@ -40,7 +40,7 @@ Steps 3 to 7 are about the code. Steps 1 and 2 are about a model, and count only
 2. **Every area adds a simulation** in `crates/sim`: a small model, written separately from the product, that predicts each answer. It has to count the interesting cases it reached, and fail if there were too few.
 3. **Show that a check can fail.** Break the code on purpose once, see the check catch it, and say so in the pull request.
 4. **A bug found later becomes a seed or a test** before it is fixed.
-5. **Anything visible gets a recording** from a script in `web/e2e`.
+5. **Anything visible gets a recording** from a script in `web/e2e`, captioned and at a pace a person can follow. See Recordings in [BUILD.md](BUILD.md).
 6. **Weakening a check needs its own pull request** that says why: fewer cases, a smaller bound, a skipped test, a changed claim.
 
 ## Claims
