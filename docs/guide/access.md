@@ -142,3 +142,11 @@ plumbline access who $ADA
 plumbline access audit --limit 10
 plumbline access audit --object team:payments --event access.
 ```
+
+## What is held up
+
+Some things follow from an event a moment later, such as telling another service. If that fails, everything else goes on, and it is tried again every minute. Administrators see here what is waiting. If something stays, whoever runs the server finds the cause in what it prints.
+
+```sh
+plumbline access held-up
+```

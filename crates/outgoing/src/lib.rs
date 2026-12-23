@@ -31,7 +31,7 @@ pub fn register(r: Registry) -> Registry {
         .command::<RepeatAll>()
         .event::<Changed>()
         .event::<Stopped>()
-        .reaction(send_on)
+        .follower("outgoing", concerns, send_on)
         .effect(SEND, sent)
         .timer(REPEAT, repeat_some)
 }

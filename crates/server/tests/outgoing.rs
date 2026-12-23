@@ -93,8 +93,13 @@ impl Site {
     fn act(&self, op: &str, input: Value) -> Value {
         self.ask(&self.boss, op, input).unwrap()
     }
+    /// Lets every address hear what happened.
+    fn hear(&self) {
+        while self.engine.registry().workers["follow"](&self.engine, "r", self.now()).unwrap() {}
+    }
     /// Does all that is due now, on four threads at once.
     fn settle(&self) {
+        self.hear();
         std::thread::scope(|s| {
             for _ in 0..4 {
                 s.spawn(|| while self.sender.next(&self.engine, "r", &|| self.now()).unwrap() {});
@@ -114,6 +119,9 @@ fn is_signed(key: &str, a: &Arrived) -> bool {
 fn all_that_happens_arrives_signed_however_badly_the_receiver_behaves() {
     for seed in 0..6 {
         let (site, receiver) = (Site::new(), Receiver::start());
+        // Nobody has heard of this yet when the address is set up, and it is not for it.
+        site.act("tickets.create", json!({ "team": "core", "title": "Earlier" }));
+        site.wait(1);
         let to = site.act("outgoing.create", json!({ "name": "Ours", "url": receiver.url, "kinds": ["ticket."] }));
         let start = site.engine.look("r", site.boss.clone(), site.now(), |v| v.position()).unwrap().0;
         let (mut rng, mut hurried) = (Rng(seed), 0);
@@ -297,6 +305,7 @@ fn a_server_that_dies_while_sending_leaves_it_to_another() {
     let (site, receiver) = (Site::new(), Receiver::start());
     site.act("outgoing.create", json!({ "name": "Ours", "url": receiver.url, "kinds": ["ticket."] }));
     site.act("tickets.create", json!({ "team": "core", "title": "T" }));
+    site.hear();
     let taken = site.engine.take_effect("r", "outgoing.send", "gone", 60_000, site.now()).unwrap();
     assert!(taken.is_some());
     site.settle();
