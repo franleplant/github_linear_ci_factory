@@ -22,3 +22,4 @@ pub mod splice;
 pub mod target;
 pub mod tickets;
 pub mod trust;
+pub mod unattended;

@@ -1,0 +1,589 @@
+//! Policies for merging with no person involved (FAC-25).
+//!
+//! A policy takes away nothing that a branch rule asks for: approvals, checks and evidence stay as
+//! they are. It stands in for the person who would ask for the merge, for the changes it covers,
+//! and each look at a pull request asks again whether it still does.
+
+use crate::change;
+use crate::files::{FileKind, kind_of};
+use crate::model::*;
+use crate::others::others;
+use code::Repo;
+use code::gate;
+use code::model::{EvidenceDemand, Rule};
+use code::ops::browse;
+use kernel::*;
+use objects::{Oid, Source, names};
+use rules::unattended as rule;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+use std::collections::BTreeSet;
+
+pub(crate) fn register(r: Registry) -> Registry {
+    r.command::<Set>().command::<Remove>().query::<List>().query::<Try>().query::<Why>()
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "UnattendedMode")]
+pub enum Mode {
+    /// Say what it would have merged, and merge nothing.
+    #[default]
+    Report,
+    On,
+}
+/// How much can go wrong with a change, as far as what it touches tells.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "ChangeRisk")]
+pub enum Risk {
+    /// Only documentation and tests.
+    #[default]
+    Low,
+    /// Code, settings, or files that programs wrote.
+    Medium,
+    /// Code that is marked critical, or the definition of a workflow.
+    High,
+}
+impl From<Risk> for rule::Risk {
+    fn from(r: Risk) -> Self {
+        match r {
+            Risk::Low => rule::Risk::Low,
+            Risk::Medium => rule::Risk::Medium,
+            Risk::High => rule::Risk::High,
+        }
+    }
+}
+
+/// Which changes merge by themselves, once nothing that the branch asks for is missing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "UnattendedRule")]
+pub struct Limits {
+    /// The branches it is for: a name, or a pattern such as `release/*`.
+    pub pattern: String,
+    #[serde(default)]
+    pub mode: Mode,
+    /// Only changes that touch nothing but paths these patterns cover, such as `docs/**`. All, if
+    /// empty.
+    #[serde(default)]
+    pub paths: Vec<String>,
+    /// No change that touches a path these patterns cover.
+    #[serde(default)]
+    pub except: Vec<String>,
+    /// The most files a change may touch.
+    #[serde(default)]
+    pub files: Option<u32>,
+    /// The most lines a change may add and remove, together.
+    #[serde(default)]
+    pub lines: Option<u32>,
+    #[serde(default)]
+    pub risk: Risk,
+    /// Only what they opened. Anyone, if empty.
+    #[serde(default)]
+    pub authors: Vec<Subject>,
+    /// Evidence it has to come with, besides what the branch asks for.
+    #[serde(default)]
+    pub evidence: Vec<EvidenceDemand>,
+    /// It may contain what nobody with write access accepted. That then runs with the secrets of
+    /// this branch (ACC-14).
+    #[serde(default)]
+    pub allow_untrusted: bool,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "UnattendedPolicy")]
+pub struct Policy {
+    pub id: String,
+    pub repo: String,
+    /// Goes up by one with each change.
+    pub version: u64,
+    #[serde(flatten)]
+    pub limits: Limits,
+    /// It counts only while they manage the repository.
+    pub set_by: String,
+    /// Milliseconds since 1970.
+    pub set_at: u64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub removed: bool,
+}
+impl Record for Policy {
+    const TABLE: &'static str = "unattended_policy";
+    const WRITE: Level = Level::Manage;
+    type Key = (String, String);
+    fn key(&self) -> Self::Key {
+        (self.repo.clone(), self.id.clone())
+    }
+    fn scope(&self) -> Scope {
+        Scope::repo(&self.repo)
+    }
+}
+/// An earlier version, or the current one. Every one stays, so that a merge can always show what
+/// allowed it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(transparent)]
+struct PolicyVersion(Policy);
+impl Record for PolicyVersion {
+    const TABLE: &'static str = "unattended_policy_version";
+    const WRITE: Level = Level::Manage;
+    type Key = (String, String, u64);
+    fn key(&self) -> Self::Key {
+        (self.0.repo.clone(), self.0.id.clone(), self.0.version)
+    }
+    fn scope(&self) -> Scope {
+        Scope::repo(&self.0.repo)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "UnattendedStop")]
+pub enum StoppedBy {
+    /// It only reports.
+    Report,
+    SetBy,
+    Rules,
+    Untrusted,
+    Author,
+    Path,
+    Files,
+    Lines,
+    Risk,
+    Evidence,
+}
+/// Why a policy does not cover a change.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "UnattendedWhyNot")]
+pub struct WhyNot {
+    pub what: StoppedBy,
+    /// In plain words.
+    pub text: String,
+    /// The files it is about, where that is known. Not more than ten.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub about: Vec<String>,
+}
+
+/// The policies for a branch now.
+fn policies(v: &View, repo: &Repo, branch: &str) -> Result<Vec<Policy>, Fault> {
+    let mut all = v.list::<Policy>(&(&repo.id,), None, usize::MAX)?.items;
+    all.retain(|p| !p.removed && names::matches(&p.limits.pattern, branch));
+    Ok(all)
+}
+
+/// What a change touches, worked out once for all policies.
+struct Touched {
+    paths: Vec<String>,
+    files: u64,
+    lines: Option<u64>,
+    /// Those files that make it more than a change to documentation and tests, by how much.
+    medium: Vec<String>,
+    high: Vec<String>,
+    rules: Vec<String>,
+}
+fn touched(s: &impl Source, from: Oid, to: Oid) -> Result<Touched, Fault> {
+    let tree = |c: Oid| Ok::<_, Fault>(s.commit(c).map_err(code::packs::fault)?.tree);
+    let all = browse::changes(s, Some(tree(from)?), tree(to)?)?;
+    let mut t = Touched {
+        paths: vec![],
+        files: all.total as u64,
+        // Those that are not listed were not counted either.
+        lines: (all.files.len() == all.total).then_some(0),
+        medium: vec![],
+        high: vec![],
+        rules: vec![],
+    };
+    for f in all.files {
+        let one = f.lines_added.zip(f.lines_removed).map(|(a, r)| u64::from(a) + u64::from(r));
+        t.lines = t.lines.zip(one).map(|(a, b)| a.saturating_add(b));
+        // A file that moved touches both places.
+        let paths: BTreeSet<String> = [Some(f.path), f.moved_from].into_iter().flatten().collect();
+        for path in paths {
+            match kind_of(&path) {
+                FileKind::Docs | FileKind::Test => {}
+                FileKind::Rules => t.rules.push(path.clone()),
+                FileKind::Code | FileKind::Settings | FileKind::Generated => t.medium.push(path.clone()),
+            }
+            t.paths.push(path);
+        }
+    }
+    Ok(t)
+}
+impl Touched {
+    fn risk(&self) -> rule::Risk {
+        match (self.high.is_empty() && self.rules.is_empty(), self.medium.is_empty()) {
+            (false, _) => rule::Risk::High,
+            (true, false) => rule::Risk::Medium,
+            (true, true) => rule::Risk::Low,
+        }
+    }
+}
+
+/// Why a policy does not cover a pull request. It does if there is no reason. Call it as the
+/// system.
+fn why_not(v: &View, l: &Policy, p: &Pull, t: &Touched, untrusted: bool) -> Result<Vec<WhyNot>, Fault> {
+    let limits = &l.limits;
+    let covered = |patterns: &[String], path: &str| patterns.iter().any(|x| names::matches(x, path));
+    let outside: Vec<String> = t
+        .paths
+        .iter()
+        .filter(|x| covered(&limits.except, x) || !(limits.paths.is_empty() || covered(&limits.paths, x)))
+        .cloned()
+        .collect();
+    let mut unmet = vec![];
+    if !limits.evidence.is_empty() {
+        let asks = Rule {
+            id: l.id.clone(),
+            repo: l.repo.clone(),
+            version: l.version,
+            rule: serde_json::from_value(json!({ "pattern": limits.pattern, "evidence": limits.evidence }))?,
+            set_by: l.set_by.clone(),
+            set_at: l.set_at,
+            removed: false,
+        };
+        let found = (others(v)?.evidence)(v, p, std::slice::from_ref(&asks))?;
+        unmet = found.unmet.get(&l.id).cloned().unwrap_or_default();
+    }
+    let person = v.get::<Member>(&l.set_by)?.is_some_and(|m| m.is_active_person());
+    let manages = person && v.level_for(&Actor::member(&l.set_by, "policy"), &p.scope())? >= Level::Manage;
+    let change = rule::Change {
+        files: t.files,
+        lines: t.lines,
+        risk: t.risk(),
+        paths: outside.is_empty(),
+        author: limits.authors.is_empty() || gate::includes(v, &limits.authors, &p.author.member)?,
+        evidence: unmet.is_empty(),
+        untrusted,
+        rules: !t.rules.is_empty() || p.rules_accepted.as_ref().is_some_and(|a| a.head == p.head),
+        set_by_manager: manages,
+    };
+    let at_most = rule::Limits {
+        on: limits.mode == Mode::On,
+        files: limits.files.map(u64::from),
+        lines: limits.lines.map(u64::from),
+        risk: limits.risk.into(),
+        untrusted: limits.allow_untrusted,
+    };
+    let few = |all: &[String]| all.iter().take(10).cloned().collect::<Vec<_>>();
+    let say = |what, text: &str, about| WhyNot { what, text: text.into(), about };
+    Ok(rule::stops(at_most, change)
+        .into_iter()
+        .flatten()
+        .map(|s| match s {
+            rule::Stop::Off => say(StoppedBy::Report, "The policy only reports.", vec![]),
+            rule::Stop::SetBy => {
+                say(StoppedBy::SetBy, "Whoever set the policy does not manage the repository any more.", vec![])
+            }
+            rule::Stop::Rules => say(
+                StoppedBy::Rules,
+                "It changes how changes are judged, which never merges without a person.",
+                few(&t.rules),
+            ),
+            rule::Stop::Untrusted => {
+                say(StoppedBy::Untrusted, "It has content from someone without write access.", vec![])
+            }
+            rule::Stop::Author => say(StoppedBy::Author, "The policy does not name its author.", vec![]),
+            rule::Stop::Path => say(StoppedBy::Path, "It touches files that the policy leaves out.", few(&outside)),
+            rule::Stop::Files => say(StoppedBy::Files, "It touches more files than the policy allows.", vec![]),
+            rule::Stop::Lines => say(StoppedBy::Lines, "It changes more lines than the policy allows.", vec![]),
+            rule::Stop::Risk => {
+                let about = if t.high.is_empty() { &t.medium } else { &t.high };
+                say(StoppedBy::Risk, "What it touches is riskier than the policy allows.", few(about))
+            }
+            rule::Stop::Evidence => say(
+                StoppedBy::Evidence,
+                &unmet.iter().map(|u| u.text.as_str()).collect::<Vec<_>>().join(" "),
+                vec![],
+            ),
+        })
+        .collect())
+}
+/// Whether what is in it still needs someone to accept it.
+fn untrusted(v: &View, p: &Pull) -> Result<bool, Fault> {
+    Ok(!v.is_trusted(&p.scope(), &p.content)?)
+}
+/// What it touches now, if the two sides go together.
+fn of_pull(v: &View, p: &Pull) -> Result<Option<Touched>, Fault> {
+    let repo = change::repo(v, &p.repo)?;
+    let s = repo.reader(v)?;
+    let Some(base) = change::trial(v, p)?.and_then(|t| t.base) else { return Ok(None) };
+    touched(&s, base, p.head).map(Some)
+}
+
+/// The policy that lets this merge by itself, if one does. Call it as the system.
+pub(crate) fn that_covers(v: &View, p: &Pull) -> Result<Option<Policy>, Fault> {
+    let repo = change::repo(v, &p.repo)?;
+    let mut all = policies(v, &repo, &p.into)?;
+    all.retain(|l| l.limits.mode == Mode::On);
+    if all.is_empty() || p.by_hand {
+        return Ok(None);
+    }
+    let Some(t) = of_pull(v, p)? else { return Ok(None) };
+    let untrusted = untrusted(v, p)?;
+    for l in all {
+        if why_not(v, &l, p, &t, untrusted)?.is_empty() {
+            return Ok(Some(l));
+        }
+    }
+    Ok(None)
+}
+/// The policy under which a pull request is about to merge, as it is now, or why it cannot.
+pub(crate) fn still(v: &View, p: &Pull, under: &Under) -> Result<Result<Policy, String>, Fault> {
+    let gone = "The policy that let this merge by itself is gone.".to_owned();
+    let Some(l) = v.get::<Policy>(&(p.repo.clone(), under.id.clone()))?.filter(|l| !l.removed) else {
+        return Ok(Err(gone));
+    };
+    if !names::matches(&l.limits.pattern, &p.into) {
+        return Ok(Err(gone));
+    }
+    let Some(t) = of_pull(v, p)? else {
+        return Ok(Err("It has nothing in common with its branch, so nobody can say what it changes.".into()));
+    };
+    let why = why_not(v, &l, p, &t, untrusted(v, p)?)?;
+    let text: Vec<&str> = why.iter().map(|w| w.text.as_str()).collect();
+    Ok(if why.is_empty() { Ok(l) } else { Err(format!("It cannot merge by itself any more. {}", text.join(" "))) })
+}
+
+operation!(List: ListIn => Listed, "pulls.unattended", "Merging without a person", "The policies of a repository that let changes merge with no person involved. There are none to begin with.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "UnattendedListIn")]
+pub struct ListIn {
+    pub repo: String,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "UnattendedPolicies")]
+pub struct Listed {
+    pub items: Vec<Policy>,
+    pub can_manage: bool,
+}
+impl Query for List {
+    fn run(v: &View, i: ListIn) -> Result<Listed, Fault> {
+        let repo = code::ops::find(v, &i.repo)?;
+        let mut items = v.list::<Policy>(&(&repo.id,), None, usize::MAX)?.items;
+        items.retain(|p| !p.removed);
+        Ok(Listed { items, can_manage: v.level(&repo.scope())? >= Level::Manage })
+    }
+}
+
+/// What a policy would have done with a pull request that people merged.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "UnattendedPast")]
+pub struct Past {
+    pub pull: u64,
+    /// It would have merged by itself.
+    pub would: bool,
+    pub why_not: Vec<WhyNot>,
+    /// It was taken back later.
+    pub reverted: bool,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "UnattendedTried")]
+pub struct Tried {
+    /// What this means, in plain words, the most serious first.
+    pub consequences: Vec<String>,
+    /// The latest pull requests that merged into these branches, latest first.
+    pub past: Vec<Past>,
+    /// How many of those would have merged by themselves.
+    pub would: usize,
+    /// How many of those that would have were taken back later.
+    pub reverted: usize,
+}
+const LOOKED_AT: usize = 50;
+
+operation!(Try: TryIn => Tried, "pulls.try_unattended", "Try a policy", "What a policy for merging without a person would have done with the latest pull requests that merged, and what it means to turn it on. It changes nothing.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "UnattendedTryIn")]
+pub struct TryIn {
+    pub repo: String,
+    pub policy: Limits,
+}
+impl Query for Try {
+    fn run(v: &View, i: TryIn) -> Result<Tried, Fault> {
+        let repo = code::ops::find(v, &i.repo)?;
+        sensible(&i.policy)?;
+        v.as_system("what a policy would do does not depend on who asks", |v| tried(v, &repo, &i.policy))
+    }
+}
+fn tried(v: &View, repo: &Repo, limits: &Limits) -> Result<Tried, Fault> {
+    // As if it were on, and set by someone who may.
+    let l = Policy {
+        id: "tried".into(),
+        repo: repo.id.clone(),
+        version: 0,
+        limits: Limits { mode: Mode::On, ..limits.clone() },
+        set_by: String::new(),
+        set_at: 0,
+        removed: false,
+    };
+    let s = repo.reader(v)?;
+    let mut past = Vec::new();
+    let all = v.by::<Pull>("repo", &(&repo.id, true), None, 20 * LOOKED_AT)?.items;
+    let merged = all.into_iter().filter(|p| names::matches(&limits.pattern, &p.into));
+    for (p, landed) in merged.filter_map(|p| p.landed.clone().map(|l| (p, l))).take(LOOKED_AT) {
+        let t = touched(&s, landed.before, landed.commit)?;
+        // Someone may have accepted it since. Then nobody had.
+        let mut why_not = why_not(v, &l, &p, &t, p.content.untrusted.is_some())?;
+        why_not.retain(|w| w.what != StoppedBy::SetBy);
+        let reverted = !v.by::<Pull>("reverts", &(p.id,), None, usize::MAX)?.items.iter().all(|r| r.landed.is_none());
+        past.push(Past { pull: p.id, would: why_not.is_empty(), why_not, reverted });
+    }
+    let would = past.iter().filter(|p| p.would).count();
+    let reverted = past.iter().filter(|p| p.would && p.reverted).count();
+    Ok(Tried { consequences: consequences(v, repo, limits)?, past, would, reverted })
+}
+fn consequences(v: &View, repo: &Repo, l: &Limits) -> Result<Vec<String>, Fault> {
+    let mut out = Vec::new();
+    // The branch as it is, or the rules for branches of this name if it is a pattern.
+    let rules = gate::rules_for(v, repo, &l.pattern)?;
+    let on: Vec<_> = rules.iter().filter(|r| !r.rule.report_only).collect();
+    if l.allow_untrusted {
+        out.push(
+            "Changes from people without write access can merge with nobody having read them. They then run with the secrets of this branch.",
+        );
+    }
+    if on.iter().all(|r| r.rule.checks.is_empty()) {
+        out.push("These branches require no checks, so a change can merge without any test having passed.");
+    }
+    if on.iter().all(|r| r.rule.approvals == 0) {
+        out.push("These branches require no approval, so a change can merge without anyone having looked at it.");
+    }
+    if l.paths.is_empty() && l.files.is_none() && l.lines.is_none() {
+        out.push("There is no limit on how large a change can be, or on what it touches within this risk.");
+    }
+    if l.authors.is_empty() {
+        out.push("It counts for whoever opens a pull request, agents included.");
+    }
+    out.push("Open pull requests that it covers merge as soon as nothing is missing, starting now.");
+    out.push("Changes to code owners, critical paths and workflows still wait for a person, and so does everything it does not cover.");
+    Ok(out.into_iter().map(str::to_owned).collect())
+}
+
+operation!(Set: SetIn => Changed, "pulls.set_unattended", "Set policy for merging without a person", "Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can turn it on.", DESTRUCTIVE);
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "UnattendedSetIn")]
+pub struct SetIn {
+    pub repo: String,
+    /// The policy to change. A new one, if left out.
+    #[serde(default)]
+    pub id: Option<String>,
+    pub policy: Limits,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "UnattendedChanged")]
+pub struct Changed {
+    pub policy: Policy,
+    pub tried: Tried,
+}
+fn sensible(l: &Limits) -> Result<(), Fault> {
+    let bad = |p: &String| p.trim().is_empty() || p.trim() != p || p.len() > 200;
+    if bad(&l.pattern) {
+        return Err(Fault::invalid(
+            "Say which branches the policy is for: a name such as main, or a pattern such as release/*.",
+        ));
+    }
+    if l.paths.iter().chain(&l.except).any(bad) || l.paths.len() + l.except.len() > 100 {
+        return Err(Fault::invalid("A policy has at most 100 paths, each a pattern such as docs/**."));
+    }
+    if l.authors.len() > 100 || l.evidence.len() > 20 {
+        return Err(Fault::invalid("A policy names at most 100 authors and 20 kinds of evidence."));
+    }
+    Ok(())
+}
+impl Command for Set {
+    fn run(tx: &mut Tx, i: SetIn) -> Result<Changed, Fault> {
+        let repo = code::ops::to_change(tx, &i.repo, Level::Manage)?;
+        sensible(&i.policy)?;
+        if i.policy.mode == Mode::On && !tx.actor().in_person {
+            return Err(Fault::needs_person());
+        }
+        let old = i.id.map(|id| current(tx, &repo, id)).transpose()?;
+        let tried =
+            tx.as_system("what a policy would do does not depend on who asks", |tx| tried(tx, &repo, &i.policy))?;
+        let policy = save(tx, &repo, old, i.policy, false)?;
+        Ok(Changed { policy, tried })
+    }
+}
+fn current(tx: &Tx, repo: &Repo, id: String) -> Result<Policy, Fault> {
+    let found = tx.get::<Policy>(&(repo.id.clone(), id))?.filter(|p| !p.removed);
+    found.ok_or_else(|| Fault::not_found("such policy"))
+}
+fn save(tx: &mut Tx, repo: &Repo, old: Option<Policy>, limits: Limits, removed: bool) -> Result<Policy, Fault> {
+    let p = Policy {
+        id: match &old {
+            Some(o) => o.id.clone(),
+            None => tx.new_id(),
+        },
+        repo: repo.id.clone(),
+        version: old.map_or(1, |o| o.version + 1),
+        limits,
+        set_by: tx.actor().member.clone(),
+        set_at: tx.now(),
+        removed,
+    };
+    tx.put(&p)?;
+    tx.put(&PolicyVersion(p.clone()))?;
+    let on = !removed && p.limits.mode == Mode::On;
+    let e = UnattendedChanged { repo: repo.id.clone(), policy: p.id.clone(), version: p.version, on };
+    tx.emit(&repo.scope(), &format!("unattended_policy:{}", p.id), &e)?;
+    Ok(p)
+}
+
+operation!(Remove: WhichPolicy => Removed, "pulls.remove_unattended", "Remove policy for merging without a person", "Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "UnattendedWhich")]
+pub struct WhichPolicy {
+    pub repo: String,
+    pub id: String,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "UnattendedRemoved")]
+pub struct Removed {}
+impl Command for Remove {
+    fn run(tx: &mut Tx, i: WhichPolicy) -> Result<Removed, Fault> {
+        let repo = code::ops::to_change(tx, &i.repo, Level::Manage)?;
+        let old = current(tx, &repo, i.id)?;
+        let limits = old.limits.clone();
+        save(tx, &repo, Some(old), limits, true)?;
+        Ok(Removed {})
+    }
+}
+
+operation!(Why: WhyIn => WhyOut, "pulls.why_unattended", "Whether it merges by itself", "What each policy for merging without a person says about a pull request, and why it does not cover it.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "UnattendedWhyIn")]
+pub struct WhyIn {
+    pub pull: u64,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "UnattendedWhy")]
+pub struct WhyOut {
+    /// Someone wants a person to merge it, so no policy does.
+    pub by_hand: bool,
+    pub policies: Vec<Judged>,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "UnattendedJudged")]
+pub struct Judged {
+    pub policy: String,
+    pub version: u64,
+    pub mode: Mode,
+    /// Nothing here but what only reports means that it covers the pull request.
+    pub why_not: Vec<WhyNot>,
+}
+impl Query for Why {
+    fn run(v: &View, i: WhyIn) -> Result<WhyOut, Fault> {
+        let p = get(v, i.pull)?;
+        v.as_system("what a policy says does not depend on who asks", |v| {
+            let repo = change::repo(v, &p.repo)?;
+            let mut out = Vec::new();
+            let all = if p.state.is_finished() { vec![] } else { policies(v, &repo, &p.into)? };
+            let t = if all.is_empty() { None } else { of_pull(v, &p)? };
+            for l in all {
+                let why_not = match &t {
+                    Some(t) => why_not(v, &l, &p, t, untrusted(v, &p)?)?,
+                    None => vec![],
+                };
+                out.push(Judged { policy: l.id, version: l.version, mode: l.limits.mode, why_not });
+            }
+            Ok(WhyOut { by_hand: p.by_hand, policies: out })
+        })
+    }
+}
