@@ -9,8 +9,8 @@ use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
 use sim::{
-    access, code, deployments, doors, evidence, find, inbox, leaks, memories, pulls, queue, rulebook, runs, tickets,
-    trust, world,
+    access, code, deployments, doors, evidence, exchanges, find, inbox, leaks, memories, pulls, queue, rulebook, runs,
+    tickets, trust, world,
 };
 use std::sync::Arc;
 
@@ -194,6 +194,29 @@ fn only_rules_that_a_person_agreed_to_count() {
             ("written for an older rule", sum(|t| t.other_rule)),
             ("ended", sum(|t| t.ended)),
         ] {
+            assert!(n > 20, "only {n} were {what}");
+        }
+    }
+}
+
+/// FAC-29: what agents told each other is grouped and counted as a separately written model has it,
+/// and nobody is shown a message, or a retelling of one, that they cannot read where it was written.
+#[test]
+fn what_agents_told_each_other_is_counted_right_and_shown_only_to_those_who_can_read_it() {
+    let (done, enough) = histories(150, |seed| exchanges::run(seed, 60));
+    let sum = |f: fn(&exchanges::Tally) -> usize| done.iter().map(f).sum::<usize>();
+    let least = [
+        ("shown", sum(|t| t.shown)),
+        ("hidden", sum(|t| t.hidden)),
+        ("groups of several conversations", sum(|t| t.joined)),
+        ("retold and shown", sum(|t| t.retold)),
+        ("retold for others only", sum(|t| t.withheld)),
+        ("retold from something that is gone", sum(|t| t.gone)),
+        ("not retold, because the server stopped", sum(|t| t.failed)),
+    ];
+    println!("{least:?}");
+    if enough {
+        for (what, n) in least {
             assert!(n > 20, "only {n} were {what}");
         }
     }

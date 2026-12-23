@@ -526,3 +526,12 @@ covers = "code"
 file = "web/e2e/who.spec.ts"
 check = "whoever loses access is told who took it and why, and gets it back in one step"
 limits = "The member's attempt goes through the API from their own browser, and the refusal is read there and not on a page."
+
+[[claim]]
+supports = ["ACC-5", "ACC-11"]
+claim = "Every answer of every operation that says who did something can also say through which program and in which run."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/who_did_it.rs"
+check = "every_answer_that_says_who_did_something_can_say_through_which_program"
+limits = "Goes by the names of fields, such as `by` and `set_by`, and by the types that operations declare. 22 fields that mean something else are listed with the reason. Whether an operation fills it in, and whether a screen shows it, are other claims."

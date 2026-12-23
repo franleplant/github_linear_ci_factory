@@ -49,7 +49,7 @@ pub fn begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     let Some(a) = answers::asked(tx, &text("message"))? else { return Ok(()) };
     let Some(agent) = tx.get::<Member>(&text("agent"))?.filter(|m| m.active) else { return Ok(()) };
     if let Some(at_it) = answers::under_way(tx, &a.conversation, &agent.id, &a.by)?
-        && own::tell(tx, &at_it.run, &a.by, &answers::said(tx, &a.message)?, a.message.origin.untrusted.is_some())?
+        && own::tell(tx, &at_it.run, by(&a), &answers::said(tx, &a.message)?, a.message.origin.untrusted.is_some())?
     {
         let Some((who, _)) = acting(tx, &at_it.run)? else { return Ok(()) };
         let p = progress(TaskState::Working, "Reading what you added");
@@ -77,6 +77,10 @@ pub fn begin(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     }
 }
 
+/// Whoever is behind the message, and the program or run that wrote it.
+fn by(a: &Asked) -> Author {
+    Author { member: a.by.clone(), ..a.message.author() }
+}
 fn start(tx: &mut Tx, a: &Asked, agent: &Member, event: Value) -> Result<Result<Run, String>, Fault> {
     let m = &a.message;
     // Reading is enough to comment on something, but work costs money.
@@ -84,14 +88,8 @@ fn start(tx: &mut Tx, a: &Asked, agent: &Member, event: Value) -> Result<Result<
         return Ok(Err("I only take on work from people who can change things here.".into()));
     }
     let parent = m.run.as_ref().map(|r| tx.get::<Run>(r)).transpose()?.flatten();
-    let cause = Cause {
-        by: StartedBy::Event,
-        event,
-        author: Some(Author { member: a.by.clone(), client: None, run: m.run.clone() }),
-        run: m.run.clone(),
-        repeats: None,
-        replays: None,
-    };
+    let cause =
+        Cause { by: StartedBy::Event, event, author: Some(by(a)), run: m.run.clone(), repeats: None, replays: None };
     let text = format!(
         "You were mentioned in {}, in a message to you:\n\n{}\n\nDo what it asks. Your report is shown there as your \
          answer, to everyone who reads the conversation, so write it to them. You do not have to post it yourself.",

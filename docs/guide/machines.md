@@ -47,10 +47,12 @@ secrets = ["SHOP_KEY"]
 cache = [{ name = "objects", paths = ["objects"] }]
 ```
 
+It uses a secret, so a person has to turn it on, signed in to Plumbline. An access token cannot.
+
 ```sh
 openssl rand -hex 32 | plumbline secrets set team:core SHOP_KEY --value -
 FLOW=$(plumbline workflows save --place team:core - --only id < build.toml)
-plumbline workflows turn-on $FLOW
+plumbline workflows turn-on $FLOW   # refused, so do it on its page
 plumbline workflows start $FLOW
 ```
 

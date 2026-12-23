@@ -281,7 +281,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
     s.m.tip = s.push(&s.boss.clone(), "main", None, &[], [0; WIDE]);
     s.rule("rule");
     let most = 1 + s.rng.below(4);
-    let settings = json!({ "repo": s.repo, "most": most, "least": 1 + s.rng.below(most), "wait_minutes": s.rng.below(4),
+    let settings = json!({ "repo": s.repo, "reason": "We agreed on it.", "most": most, "least": 1 + s.rng.below(most), "wait_minutes": s.rng.below(4),
         "at_once": 1 + s.rng.below(3), "retries": RETRIES, "overtakes": OVERTAKES, "failures": TIMES,
         "test_minutes": TEST_MINUTES });
     s.ask(&s.boss.clone(), "queue.set", settings, "settings").unwrap();

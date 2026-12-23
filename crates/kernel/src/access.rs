@@ -3,7 +3,7 @@
 use crate::op::{Fault, RefusalCode};
 use crate::record::{Record, index, primary};
 use crate::trust::Origin;
-use crate::tx::{State, untrusted_run};
+use crate::tx::{State, View, untrusted_run};
 use rules::access as rule;
 use rules::access::{Level, Standing};
 use schemars::JsonSchema;
@@ -56,6 +56,9 @@ pub struct Member {
     /// The agent or person that created this agent. An agent cannot raise one it created (ACC-12).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub created_by: Option<String>,
+    /// Other agents that changed what this agent is. They stay here when someone changes it again.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub changed_by: BTreeSet<String>,
     /// The person's account, which is how they sign in. Agents have none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
@@ -64,7 +67,17 @@ pub struct Member {
 }
 impl Member {
     pub fn new(id: String, name: String, kind: MemberKind, role: rule::Role) -> Self {
-        Member { id, name, kind, role, sponsor: None, created_by: None, account: None, active: true }
+        Member {
+            id,
+            name,
+            kind,
+            role,
+            sponsor: None,
+            created_by: None,
+            changed_by: BTreeSet::new(),
+            account: None,
+            active: true,
+        }
     }
     /// How the name is written after an @: lower case, with dashes for spaces. Several members can
     /// have the same one.
@@ -104,6 +117,23 @@ impl Record for Member {
         }
         all
     }
+}
+
+/// An agent, with every agent that added it or changed what it is, directly or through others. No one
+/// for a person. Two agents with any of these in common are never independent of each other (PR-6).
+/// Read it as the system.
+pub fn makers(v: &View, member: &str) -> Result<BTreeSet<String>, Fault> {
+    let mut all = BTreeSet::new();
+    let mut next = vec![member.to_owned()];
+    while let Some(id) = next.pop() {
+        if all.contains(&id) {
+            continue;
+        }
+        let Some(m) = v.get::<Member>(&id)?.filter(Member::is_agent) else { continue };
+        next.extend(m.created_by.into_iter().chain(m.changed_by));
+        all.insert(id);
+    }
+    Ok(all)
 }
 
 /// What holds for a whole organization. There is one.
@@ -387,7 +417,9 @@ impl Record for Client {
 }
 
 /// Who did something, to keep on what they made and show beside it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(from = "Kept")]
+#[schemars(!from)]
 pub struct Author {
     pub member: String,
     /// The program that did it for them. It is then shown as done by that program, and never as
@@ -397,6 +429,27 @@ pub struct Author {
     /// The run it came from (ACC-5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
+}
+/// How a record may have kept it: some kept only the member before programs were shown.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Kept {
+    Member(String),
+    Whole {
+        member: String,
+        #[serde(default)]
+        client: Option<String>,
+        #[serde(default)]
+        run: Option<String>,
+    },
+}
+impl From<Kept> for Author {
+    fn from(k: Kept) -> Self {
+        match k {
+            Kept::Member(member) => Author { member, client: None, run: None },
+            Kept::Whole { member, client, run } => Author { member, client, run },
+        }
+    }
 }
 impl Record for Token {
     const TABLE: &'static str = "token";

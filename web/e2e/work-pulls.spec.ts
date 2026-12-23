@@ -200,7 +200,7 @@ test("an agent proposes a change, a person judges it, and it merges by itself", 
 });
 
 test("pull requests build on each other, and conflicts are settled in the browser", { tag: "@film" }, async ({ page, request }) => {
-  const { boss, lin, repo, main, own } = await shop(request, "stall");
+  const { boss, lin, repo, main, own } = await shop(request, "stall-front");
   own.git("checkout", "-q", "-b", "prices");
   own.commit("Give prices a file of their own", { "src/cart.ts": cart(false).replace("./util", "./money"), "src/money.ts": money, "src/util.ts": util });
   own.git("checkout", "-q", "-b", "receipt");
@@ -427,7 +427,7 @@ test("a failed check, missing evidence and conflicts are handed to an agent", as
   const kim = await Agent.at(request, "Kim", place);
   await boss.use("access_give", { place, to: { member: ana.id }, level: "manage" });
   await asSam(request, "code_set_rule", { repo: code.id, rule: { pattern: "main", checks: ["test"], evidence: [{ paths: ["*.txt"], at_least: "tested" }], bypass: [{ member: ana.id }] }, reason: "Prices have to be proved." });
-  await boss.use("workflows_turn_on", { workflow: (await boss.use("workflows_save", { place, text: checks })).id });
+  await asSam(request, "workflows_turn_on", { workflow: (await boss.use("workflows_save", { place, text: checks })).id });
   const machine = await Machine.attach(boss, code);
   const own = new Project("cash-drawer", "Kim", kim.token);
   own.git("fetch", "-q", "origin");

@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-569 views and actions. 529 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+559 views and actions. 519 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -38,7 +38,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Become sponsor | access | `access_set_sponsor` | `plumbline access set-sponsor` |
 | Single sign-on | access | `access_single_sign_on` | `plumbline access single-sign-on` |
 | Team | access | `access_team` | `plumbline access team` |
-| Teams | access, agents, chat, everywhere, evidence, home, imports, outgoing, plans, programs, pulls, tickets, workflows | `access_teams` | `plumbline access teams` |
+| Teams | access, agents, chat, everywhere, evidence, home, outgoing, plans, programs, pulls, tickets, workflows | `access_teams` | `plumbline access teams` |
 | Access tokens | access | `access_tokens` | `plumbline access tokens` |
 | Who did this | access, everywhere | `access_who` | `plumbline access who` |
 | Withdraw invitation | access | `access_withdraw_invitation` | `plumbline access withdraw-invitation` |
@@ -116,7 +116,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Catch up | chat | `chat_catch_up` | `plumbline chat catch-up` |
 | Changes in a conversation | chat | `chat_changes` | `plumbline chat changes` |
 | Channel details | chat | `chat_channel` | `plumbline chat channel` |
-| Channels | agents, chat | `chat_channels` | `plumbline chat channels` |
+| Channels | agents, chat, workflows | `chat_channels` | `plumbline chat channels` |
 | Connect a shared channel | chat | `chat_connect_channel` | `plumbline chat connect-channel` |
 | New channel | chat | `chat_create_channel` | `plumbline chat create-channel` |
 | Delete message | chat | `chat_delete` | `plumbline chat delete` |
@@ -343,6 +343,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Evidence of a repository | evidence | `evidence_list` | `plumbline evidence list` |
 | Open ticket for failing case | evidence | `evidence_open_ticket` | `plumbline evidence open-ticket` |
 | Add or remove critical code | evidence | `evidence_pick_code` | `plumbline evidence pick-code` |
+| Pictures of a recording | Not on screen | `evidence_pictures` | `plumbline evidence pictures` |
 | Evidence settings | evidence | `evidence_policy` | `plumbline evidence policy` |
 | Property catalog | evidence | `evidence_properties` | `plumbline evidence properties` |
 | Make evidence again | evidence | `evidence_repeat` | `plumbline evidence repeat` |
@@ -355,6 +356,15 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Unlink check from claim | Not on screen | `evidence_unlink` | `plumbline evidence unlink` |
 | Evidence | evidence | `evidence_view` | `plumbline evidence view` |
 | Withdraw claim | evidence | `evidence_withdraw_claim` | `plumbline evidence withdraw-claim` |
+
+## exchanges
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Correct what a word means | agents | `exchanges_explain` | `plumbline exchanges explain` |
+| One exchange between agents | agents | `exchanges_get` | `plumbline exchanges get` |
+| What agents told each other | agents | `exchanges_list` | `plumbline exchanges list` |
+| Retell an exchange in plain words | agents | `exchanges_retell` | `plumbline exchanges retell` |
 
 ## files
 
@@ -382,26 +392,6 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | How much needs you | home | `home_count` | `plumbline home count` |
 | Look at what needs you | home | `home_look` | `plumbline home look` |
 | Now | home | `home_show` | `plumbline home show` |
-
-## imports
-
-| View or action | On screen | MCP | Command line |
-|---|---|---|---|
-| Accept import | imports | `imports_accept` | `plumbline imports accept` |
-| Import | imports | `imports_begin` | `plumbline imports begin` |
-| Import conflicts | imports | `imports_conflicts` | `plumbline imports conflicts` |
-| Import | imports | `imports_get` | `plumbline imports get` |
-| What was found | imports | `imports_items` | `plumbline imports items` |
-| Imports | imports | `imports_list` | `plumbline imports list` |
-| Match person | imports | `imports_match_person` | `plumbline imports match-person` |
-| Not imported | imports | `imports_missed` | `plumbline imports missed` |
-| Imported from | Not on screen | `imports_of` | `plumbline imports of` |
-| People in an import | imports | `imports_people` | `plumbline imports people` |
-| Repeat import | imports | `imports_repeat` | `plumbline imports repeat` |
-| Settle conflict | imports | `imports_settle_conflict` | `plumbline imports settle-conflict` |
-| Import sources | imports | `imports_sources` | `plumbline imports sources` |
-| Read import | imports | `imports_start` | `plumbline imports start` |
-| Stop import | imports | `imports_stop` | `plumbline imports stop` |
 
 ## inbox
 
@@ -844,10 +834,11 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Remove branch rule. Ends a rule, with a reason. The branches it covered can then change without it. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.
 - Set branch rule. Adds a rule for branches, or changes one, with a reason. All rules that cover a branch apply together. Only a person can do this. Anyone else can propose it with `rules.propose`.
 - Take over repository. Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.
+- Approve deployment. Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.
+- Correct what a word means. Corrects how a retelling explains a word that agents made up. It stays when the exchange is retold again.
 - Accept a repaired version. After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. Any other version stays held.
 - Decide about a flag. Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.
 - Change what is watched for. Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.
-- Accept import. Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.
 - Accept commits from outside. Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.
 - Accept change to rules. Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.
 - Show to everyone. Puts a comment by a program or agent among those of people, with your name on it.
@@ -855,6 +846,8 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Set policy for merging without a person. Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can set it. Anyone else can propose it with `rules.propose`.
 - Agree to a proposed rule. Makes a proposed rule count from now on, exactly as you read it. Refused if its text changed since, or the rule that it changes did.
 - Confirm a rule. Says that a rule should stay as it is, and that you stand behind it from now on. For rules whose person is gone, and those that were brought in without a reason.
+- Say what happened. For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.
+- Accept workflow. Accepts a change to a workflow that waits: one in a repository that lets it do more than before, or any change where a second person is asked for. Until then the earlier version runs.
 - Confirm what a policy reserves for a person.
 
 ## Addresses that are not operations

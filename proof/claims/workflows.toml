@@ -250,7 +250,7 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/workflows.rs"
 check = "a_secret_for_some_branches_or_places_is_given_to_no_other"
-limits = "Chosen examples. The branch is taken from the event that started the run. Secrets of deployment targets are not built yet."
+limits = "Chosen examples. The branch is taken from the event that started the run. Secrets of deployment targets are in a claim of their own."
 
 [[claim]]
 supports = ["G14"]
@@ -290,12 +290,13 @@ limits = "One small image. Screens for logs and files are not built yet."
 
 [[claim]]
 supports = ["G14"]
-claim = "A real step that prints its secret, also in base64 and to its error output, leaves it neither in the log nor in its output."
+claim = "A real step that prints its secret, also in base64 and to its error output, leaves it neither in the log, nor in its output, nor in a text file that it keeps."
 level = "tested"
 covers = "code"
 file = "crates/runner/tests/steps.rs"
 check = "a_step_gets_the_code_and_later_steps_get_what_it_made"
-limits = "One secret. Files that a step keeps are not searched for secrets."
+limits = "One secret, in a log, an output and a kept text file. Files that are not text, such as pictures and packed folders, are kept as they are. A step that disguises a secret on purpose is not covered."
+completes = true
 
 [[claim]]
 supports = ["WF-12", "CI-3"]
@@ -349,7 +350,26 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/git.rs"
 check = "workflows_in_a_repository_follow_its_branches_and_cannot_widen_themselves"
-limits = "One sequence of pushes with the real git program. Pull requests are not on main yet, so acceptance during a review is not covered."
+limits = "One sequence of pushes with the real git program. A change that was accepted while it was reviewed counts from the moment it lands. The page of a pull request, where that is done, is shown by the pull requests area."
+
+[[claim]]
+supports = ["CODE-18", "ACC-13", "G14"]
+claim = "Only a person signed in themselves lets a workflow use a secret, changes a step that is given one, or opens a secret to more branches than before. A token of the same person cannot, and can do everything else to workflows that they can."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "letting_a_workflow_use_a_secret_needs_a_person"
+limits = "Chosen examples outside a repository. Who may grant which access is checked for all areas together. A command whose files changed, and not its text, counts as the same step, so limit secrets that matter to protected branches."
+
+[[claim]]
+supports = ["CODE-17", "ACC-13"]
+claim = "A workflow whose check a branch requires is changed, paused or removed outside a pull request only by a person signed in themselves, and nothing but a person brings in another workflow that reports the same check."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_workflow_that_a_branch_requires_is_changed_by_a_person"
+limits = "Chosen examples with one rule. Requiring a check that a workflow already makes does not look at how that workflow came to be. What a pull request changes in rules and checks is claimed by the areas for code and pull requests."
+completes = true
 
 [[claim]]
 supports = ["CI-3", "CI-7", "CI-8"]
@@ -358,7 +378,7 @@ level = "tested"
 covers = "code"
 file = "crates/runner/tests/steps.rs"
 check = "tests_run_in_parts_and_an_unreliable_one_is_found"
-limits = "Results in the JUnit format only. No ticket is made for an unreliable test yet."
+limits = "Results in the JUnit format only. The ticket for an unreliable test is in a claim of its own."
 
 [[claim]]
 supports = ["CI-3"]
@@ -439,7 +459,7 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/git.rs"
 check = "a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy"
-limits = "One history. The commands are answered by the test and not by the runner. Links to pull requests and tickets are not built yet."
+limits = "One history. The commands are answered by the test and not by the runner. Links to pull requests and tickets are in a claim of their own."
 
 [[claim]]
 supports = ["WF-15", "CI-18"]
@@ -457,7 +477,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/workflows.spec.ts"
 check = "a workflow is written with help, runs live, fails, and is run again from the failure"
-limits = "One history in one browser. The commands are answered by the test and not by the runner. That fields suggest real values is not checked."
+limits = "One history in one browser. The commands are answered by the test and not by the runner. That fields suggest real values is in a claim of its own."
 
 [[claim]]
 supports = ["CI-12", "CI-13", "WF-14"]
@@ -529,7 +549,7 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/git.rs"
 check = "a_preview_follows_its_branch_and_goes_with_it"
-limits = "One history. Closing with the pull request, and the link from its evidence, wait for pull requests to be on main."
+limits = "One history. Closing with the pull request is in a claim of its own."
 
 [[claim]]
 supports = ["CI-17"]
@@ -816,7 +836,8 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/workflows.rs"
 check = "steps_of_each_kind_go_in_order_side_by_side_or_for_each_item"
-limits = "Agents and questions to people are not in this test. The machine and the outside service are stand-ins."
+limits = "Agents and questions to people are claimed by their own areas. The machine and the outside service are stand-ins."
+completes = true
 
 [[claim]]
 supports = ["WF-2"]
@@ -825,7 +846,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/workflows.rs"
 check = "an_event_a_time_a_person_or_another_workflow_starts_a_run"
-limits = "Signed requests are shown in the server's tests. Events of connected outside services are not covered."
+limits = "Signed requests are shown in the server's tests. Events of connected outside services are in the next claim."
 
 [[claim]]
 supports = ["WF-2"]
@@ -861,7 +882,8 @@ level = "tested"
 covers = "code"
 file = "web/e2e/workflows.spec.ts"
 check = "what is written is completed with what exists, and an earlier version is compared and restored"
-limits = "One browser. Channels are not suggested yet."
+limits = "One browser, with a secret, a channel and a place as examples. Suggestions come from what the person can see."
+completes = true
 
 [[claim]]
 supports = ["WF-5"]
@@ -980,7 +1002,7 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/workflows.rs"
 check = "an_environment_is_shared_by_the_steps_that_name_it"
-limits = "What a machine is told to do. Agents do not work in containers yet."
+limits = "What a machine is told to do. That it does so is claimed with real containers."
 
 [[claim]]
 supports = ["CI-2", "CI-16"]
@@ -1058,7 +1080,8 @@ level = "tested"
 covers = "code"
 file = "web/e2e/workflows.spec.ts"
 check = "a test that cannot be relied on is found, looked into, and set aside for a while"
-limits = "One browser. How a pull request shows it as a weakened check is up to the evidence view."
+limits = "One browser. That a pull request shows it as a weakened check is claimed with the evidence view."
+completes = true
 
 [[claim]]
 supports = ["CI-10"]
@@ -1194,3 +1217,33 @@ covers = "code"
 file = "crates/server/tests/git.rs"
 check = "a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy"
 limits = "One pull request with one ticket. Links to evidence are not there yet. At most a few hundred commits are looked at, so a very large deployment can leave out the oldest."
+
+[[claim]]
+supports = ["WF-2", "ACC-14"]
+claim = "Something that happens in a connected outside service starts a workflow that listens for it, once, if its signature is right. The run is untrusted."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_connected_service_starts_agents_and_gives_them_only_the_tools_that_were_allowed"
+limits = "A stand-in for Sentry. None of the real services has been asked."
+completes = true
+
+[[claim]]
+supports = ["WF-4"]
+claim = "The page of a workflow shows its steps as a drawing or as text. A step added on the drawing is in the text, which keeps its comments, and what is written in the text is on the drawing."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a workflow is changed as a drawing, and its text keeps its comments"
+limits = "One history in one browser. That any change keeps its meaning is claimed for random workflows. Changing it by describing what should change is claimed with a stand-in model, so how well a real one does it is not measured."
+completes = true
+
+[[claim]]
+supports = ["CI-2", "FAC-17"]
+claim = "An agent works on code in a container of its own, prepared by the setup of its step like that of any command."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "an_agent_works_on_code_and_pushes_it"
+limits = "A stand-in model on Linux with real containers. People who want to reproduce a run use the same environments with one command, which is a claim of its own."
+completes = true

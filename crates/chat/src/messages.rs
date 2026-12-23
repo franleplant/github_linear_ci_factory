@@ -335,6 +335,8 @@ pub fn post<O: Objects>(tx: &mut Tx, who: &Actor, conversation: &str, new: New) 
         at: tx.now(),
         text,
         automatic,
+        // An agent at work in a run has the owner of the workflow behind it. A step that acts has nobody.
+        workflow: who.run.is_some() && who.owner.is_none(),
         route: (who.route != "web").then(|| who.route.clone()),
         client: who.client.clone(),
         run: who.run.clone(),

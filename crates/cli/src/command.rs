@@ -26,8 +26,7 @@ pub const HOW: &str = "\
   --key TEXT          Repeating a command with the same key has no further effect.
   --expect OBJECT@N   Refuse if the object changed since version N.
   --offline           Use the copy in this folder. See `plumbline offline`.
-  --input JSON        Fields as JSON. A dash reads them from standard input. If a command has an
-                      input of its own, this one is --fields.";
+  --input JSON        Fields as JSON. A dash reads them from standard input.";
 
 pub fn words(op: &str) -> String {
     op.replacen('.', " ", 1).replace('_', "-")
@@ -155,8 +154,8 @@ pub fn read(
             "only" => how.only = Some(value("the name of a field")?),
             "key" => how.key = Some(value("any new text")?),
             "expect" => how.expect = Some(value("OBJECT@VERSION")?),
-            // An operation with a field called `input` has that behind the usual name.
-            "input" | "fields" => {
+            // The second name is for an operation that has a field called `input`.
+            "input" | "all-fields" => {
                 let text = value("JSON, or a dash")?;
                 let text = if text == "-" { text_of(read_all()?)? } else { text };
                 let given: Value = serde_json::from_str(&text).map_err(|e| format!("--{name} is not JSON: {e}"))?;
@@ -232,6 +231,11 @@ pub fn plain(v: &Value) -> Value {
     }
 }
 
+/// The option that takes any fields as JSON.
+pub fn as_json(schema: &Value) -> &'static str {
+    if schema["properties"]["input"].is_null() { "--input" } else { "--all-fields" }
+}
+
 /// The words of the command that asks for the same thing.
 pub fn arguments(op: &str, schema: &Value, input: &Value) -> Vec<String> {
     let mut out: Vec<String> = words(op).split(' ').map(Into::into).collect();
@@ -265,8 +269,7 @@ pub fn arguments(op: &str, schema: &Value, input: &Value) -> Vec<String> {
         }
     }
     if !odd.is_empty() {
-        let all = if schema["properties"].get("input").is_some() { "--fields" } else { "--input" };
-        out.extend([all.into(), Value::from(odd).to_string()]);
+        out.extend([as_json(schema).into(), Value::from(odd).to_string()]);
     }
     out
 }

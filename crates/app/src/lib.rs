@@ -5,6 +5,7 @@ mod asks;
 mod bridges;
 mod checks;
 mod evidence;
+mod exchanges;
 mod find;
 mod guidance;
 mod guides;
@@ -43,6 +44,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(Ssh(None))
         .with(pulls::merged())
         .with(Repositories(Arc::new(checks::Trust)))
+        .with(workflows::person::Required(checks::is_required))
         .with(workflows::triggers::Subjects(Arc::new(subjects::Subjects)))
         .with(Library(Arc::new(guides::InCode)))
         .with(links())
@@ -54,8 +56,10 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
             code::ops::rules::RULES,
             ::pulls::unattended::RULES,
             ::evidence::policy::RULES,
+            ::queue::ops::RULES,
             agents::flags::RULES,
         ]))
+        .with(exchanges::areas())
         .with(home::desk())
         .with(import::targets())
         .with(find::sources())
@@ -99,6 +103,7 @@ pub fn registry() -> Registry {
     let r = ::find::register(r);
     let r = ::import::register(r);
     let r = agents::register(r);
+    let r = ::exchanges::register(r);
     let r = r.reaction(asks::on_event);
     r
 }

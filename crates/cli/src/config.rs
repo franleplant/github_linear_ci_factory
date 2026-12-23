@@ -2,6 +2,7 @@
 //! `PLUMBLINE_TOKEN`, or what `sign-in` saved.
 
 use serde::{Deserialize, Serialize};
+use std::io::ErrorKind::PermissionDenied;
 use std::path::{Path, PathBuf};
 
 pub type Env<'a> = &'a dyn Fn(&str) -> Option<String>;
@@ -33,7 +34,7 @@ fn file(env: Env) -> Option<PathBuf> {
 }
 
 pub fn saved(env: Env) -> Connection {
-    let text = file(env).and_then(|f| std::fs::read_to_string(f).ok()).unwrap_or_default();
+    let text = file(env).and_then(|f| patiently(|| std::fs::read_to_string(&f)).ok()).unwrap_or_default();
     serde_json::from_str(&text).unwrap_or_default()
 }
 
@@ -72,8 +73,22 @@ pub fn save(env: Env, c: &Connection) -> Result<PathBuf, String> {
     let text = serde_json::to_string_pretty(c).map_err(|e| e.to_string())?;
     std::io::Write::write_all(&mut f, text.as_bytes()).map_err(wrong)?;
     drop(f);
-    std::fs::rename(&new, &path).map_err(wrong)?;
+    patiently(|| std::fs::rename(&new, &path)).map_err(wrong)?;
     Ok(path)
+}
+
+/// Windows can refuse to touch a file for as long as another program looks at it, which is a moment.
+pub(crate) fn patiently<T>(act: impl Fn() -> std::io::Result<T>) -> std::io::Result<T> {
+    const IN_USE: i32 = 32;
+    for _ in 0..50 {
+        match act() {
+            Err(e) if cfg!(windows) && (e.raw_os_error() == Some(IN_USE) || e.kind() == PermissionDenied) => {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            r => return r,
+        }
+    }
+    act()
 }
 
 /// For a file that only this user can read.

@@ -61,7 +61,7 @@ pub fn actor_of(w: &Workflow, d: &Definition, run: &Run) -> Actor {
         run: Some(run.id.clone()),
         untrusted: run.untrusted,
         when_untrusted: Some(when_untrusted),
-        ..Actor::member(run.trial.as_ref().map_or(&w.owner, |t| &t.by), "run")
+        ..Actor::member(run.trial.as_ref().map_or(&w.owner, |t| &t.by.member), "run")
     }
 }
 pub fn version(v: &View, workflow: &str, number: u64) -> Result<Version, Fault> {
@@ -1159,6 +1159,10 @@ impl Doing {
         let (Some(name), Some(contents), 0) = (&self.step(i)?.check, &self.run.contents, s.item) else {
             return Ok(());
         };
+        // Or whoever manages one repository could say that the checks of another passed.
+        if self.run.place.0.strip_prefix("repo:").is_some_and(|own| own != contents.repo) {
+            return Ok(());
+        }
         // Shown next to the result of the version in force, and never in its place (CODE-17).
         let name = &if self.run.edited { format!("{name} (as changed)") } else { name.clone() };
         let key = (contents.repo.clone(), contents.commit.clone(), name.clone());

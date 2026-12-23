@@ -471,15 +471,18 @@ pub fn judge(v: &View, pool: &Pool, claim: Known) -> Result<Judged, Fault> {
         for t in &m.tied_by {
             tied |= passes(&pool.results(t).map_err(damaged)?);
         }
+        let same_change = |a: &Accepted| a.on.as_deref() == Some(pool.change.subject.as_str());
+        // Whoever joins in after accepting, or makes or changes an agent that did, is no longer
+        // independent of this change.
+        let lapsed = match m.accepted.as_ref().filter(|a| same_change(a)) {
+            Some(a) => producers.contains(&a.by.member) || claims::related(v, &a.by.member, producers)?,
+            None => false,
+        };
         let mut one = |r: Option<Result1>| {
             let now = accepts(&claim.text, &m, r.as_ref().map(|r| (&r.shot, r.tree)));
             // Whoever accepted a match did so on the change's own version, and that is a review.
             let own = pool.is_combined().then(|| accepts(&claim.text, &m, r.as_ref().map(|r| (&r.shot, pool.tree))));
-            let same_change = |a: &Accepted| a.on.as_deref() == Some(pool.change.subject.as_str());
-            // Whoever joins in after accepting is no longer independent of this change.
-            let holds = |a: &&Accepted| {
-                (a.of == now || Some(&a.of) == own.as_ref()) && !(same_change(a) && producers.contains(&a.by.member))
-            };
+            let holds = |a: &&Accepted| !lapsed && (a.of == now || Some(&a.of) == own.as_ref());
             let accepted = m.accepted.as_ref().filter(holds);
             let model = r.as_ref().map_or(m.model, |r| is_about_a_model(&m, &r.shot, accepted.is_some()));
             // Naming a source as accepted accepts what it says against a claim as well (EV-5). Otherwise

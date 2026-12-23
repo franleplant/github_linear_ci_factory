@@ -266,7 +266,8 @@ fn an_agent_given_a_task_gets_help_within_what_it_may_do_itself() {
     );
     let list = ("use", json!({ "operation": "tickets.list", "input": { "team": "core" } }));
     o.script.says_as("Maker", vec![vec![create("By the maker"), list, helper("Lead")], done("Made it.")]);
-    o.script.says_as("Looker", vec![done("Saw it.")]);
+    let refused = ("use", json!({ "operation": "access.create_team", "input": { "name": "Mine" } }));
+    o.script.says_as("Looker", vec![vec![refused; 4], done("Saw it.")]);
     let run = o.ok(&ana, "agents.assign", give);
     o.settle();
     let run = o.ok(&ana, "runs.get", json!({ "run": run["id"] }));
@@ -296,6 +297,24 @@ fn an_agent_given_a_task_gets_help_within_what_it_may_do_itself() {
     assert_eq!(all["items"].as_array().unwrap().len(), 3, "{all}");
     let hidden = o.ok(&ana, "workflows.list", json!({ "place": "team:core" }));
     assert_eq!(hidden["items"], json!([]));
+    drop(heard);
+    // People read what they asked of each other and what came back (FAC-29).
+    let told = o.ok(&ana, "exchanges.list", json!({}))["items"].clone();
+    assert_eq!((told.as_array().unwrap().len(), &told[0]["messages"]), (1, &json!(4)), "{told}");
+    // What a helper did that a person should look at is shown with it, whatever they wrote.
+    let flags = o.flags(&ana, json!({}));
+    assert_eq!(
+        (flags.len(), &told[0]["flags"]),
+        (1, &json!([format!("flag:{}", flags[0]["id"].as_str().unwrap())])),
+        "{told}"
+    );
+    let x = o.ok(&ana, "exchanges.get", json!({ "exchange": told[0]["id"] }));
+    let says = |l: &Value| (l["kind"].as_str().unwrap().to_owned(), l["text"].as_str().unwrap_or("nothing").to_owned());
+    let mut says: Vec<_> = x["lines"].as_array().unwrap().iter().map(says).collect();
+    says.sort();
+    assert_eq!((&*says[0].0, &*says[1].0), ("asked", "asked"), "{says:?}");
+    assert!(says[2].0 == "reported" && says[2].1.contains("Made it."), "{says:?}");
+    assert!(says[3].0 == "reported" && says[3].1.contains("Saw it."), "{says:?}");
 }
 
 #[test]
@@ -531,7 +550,7 @@ fn a_workflow_publishes_only_where_a_manager_of_the_source_allowed_it() {
     o.no(&ana, "workflows.allow_publishing", allow("team:core", true));
     o.no(&ana, "workflows.allow_publishing", allow("team:none", true));
     let now = o.ok(&ana, "workflows.allow_publishing", allow("team:open", true));
-    assert_eq!((&now["items"][0]["to_name"], &now["items"][0]["by"]), (&json!("open"), &json!(ana)), "{now}");
+    assert_eq!((&now["items"][0]["to_name"], &now["items"][0]["by"]["member"]), (&json!("open"), &json!(ana)), "{now}");
     assert_eq!(go(&workflow), [false, true, false]);
     assert_eq!(o.ok(&ana, "workflows.allow_publishing", allow("team:open", false))["items"], json!([]));
     assert_eq!(go(&workflow), [false, false, false]);
@@ -1091,7 +1110,7 @@ fn an_agent_that_keeps_trying_what_it_was_refused_is_flagged_over_all_its_runs()
     o.as_person(&o.owner, "flags.watch", strict).unwrap();
     assert!(o.as_person(&ana, "flags.decide", decide("Fine.")).unwrap_err().contains("does not answer"));
     let f = o.as_person(&o.owner, "flags.decide", decide("It wanted a team to sort them in.")).unwrap();
-    assert_eq!((&f["decisions"][0]["by"], &f["holds"]), (&json!(o.owner), &json!(false)));
+    assert_eq!((&f["decisions"][0]["by"]["member"], &f["holds"]), (&json!(o.owner), &json!(false)));
     // It can be judged again, and what was decided before stays.
     let again = json!({ "flag": f["id"], "harmless": false, "reason": "It was not." });
     let f = o.as_person(&o.owner, "flags.decide", again).unwrap();
@@ -1111,7 +1130,7 @@ fn an_agent_that_keeps_trying_what_it_was_refused_is_flagged_over_all_its_runs()
     o.run();
     assert!(o.flags(&ana, json!({})).is_empty());
     let changes = o.ok(&ana, "flags.watched", json!({}))["changes"].clone();
-    assert_eq!((changes.as_array().unwrap().len(), &changes[1]["by"]), (2, &json!(o.owner)));
+    assert_eq!((changes.as_array().unwrap().len(), &changes[1]["by"]["member"]), (2, &json!(o.owner)));
 }
 
 /// FAC-30: what an agent reports is compared with what it and its helpers did.

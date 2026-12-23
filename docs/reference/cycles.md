@@ -9,6 +9,8 @@ One cycle of a team, and how much is planned and finished in it. Use tickets.lis
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `cycles_get` |
@@ -47,6 +49,8 @@ plumbline cycles get core-1
 The cycles of a team, latest first: the ones to come, the current one, and those before it, with how much is planned and finished in each.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

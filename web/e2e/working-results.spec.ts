@@ -24,9 +24,9 @@ test("a person sees what came of an agent's changes, and what a merged one cost"
   let provider: { id: string } | undefined;
   try {
     const costs = { input: 40, output: 200 };
-    provider = await owner.use("providers_connect", { kind: "compatible", name: "Models for writing", address: await mind.start(), models: [{ name: "writer-large", context: 100_000, output: 4000, costs }] });
+    provider = await owner.use("providers_connect", { kind: "compatible", name: "Models for writing", address: await mind.start(), models: [{ name: "office-large", context: 100_000, output: 4000, costs }] });
     const { agent } = await owner.use("agents_save", {
-      text: `name = "Writer"\nabout = "Keeps the handbook up to date"\nmodel = "writer-large"\ninstructions = "Propose what is missing."\ntools = ["pulls.create"]\nmay = { write = ["repo:${code.id}"] }\nlimits = { dollars = 5 }`,
+      text: `name = "Writer"\nabout = "Keeps the handbook up to date"\nmodel = "office-large"\ninstructions = "Propose what is missing."\ntools = ["pulls.create"]\nmay = { write = ["repo:${code.id}"] }\nlimits = { dollars = 5 }`,
     });
     const work = await owner.use("workflows_save", {
       place: `repo:${code.id}`,
@@ -35,10 +35,10 @@ test("a person sees what came of an agent's changes, and what a merged one cost"
     await owner.use("workflows_turn_on", { workflow: work.id });
 
     await Keys.on(page);
-    await owner.use("access_invite", { email: "ida@example.com", role: "admin", place: `repo:${code.id}`, level: "manage" });
-    await page.goto(/http\S+\/join\/\S+/.exec((await mail("ida@example.com", /invited you/)).body)?.[0] ?? "");
+    await owner.use("access_invite", { email: "ida.office@example.com", role: "admin", place: `repo:${code.id}`, level: "manage" });
+    await page.goto(/http\S+\/join\/\S+/.exec((await mail("ida.office@example.com", /invited you/)).body)?.[0] ?? "");
     await say(page, "Ida decides what goes into the handbook. She joins with an account of her own.");
-    await signUp(page, "Ida", "ida@example.com");
+    await signUp(page, "Ida", "ida.office@example.com");
     await page.getByRole("button", { name: `Join ${org}` }).click();
     await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
     await open(page, `agents/a/${agent.id}`);

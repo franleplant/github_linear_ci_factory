@@ -79,11 +79,11 @@ It answers:
 | `media` | text | Such as `image/png`. Worked out from the contents, never taken from whoever uploaded it. |
 | `size` | number |  |
 | `hash` | text | SHA-256 of the contents. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number |  |
 
 ```sh
 FILE=$(plumbline files put prices.toml - --only id < prices.toml)
 FILE=$(PLUMBLINE_TOKEN=$SECRET plumbline files put tests.xml - --only id < tests.xml)
-FILE=$(plumbline files put issues.jsonl $ISSUES --only id)
+STEPS=$(printf %s "$FILM" | PLUMBLINE_TOKEN=$SECRET plumbline files put film.json - --only id)
 ```

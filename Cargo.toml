@@ -16,6 +16,7 @@ tickets = { path = "crates/tickets" }
 access = { path = "crates/access" }
 import = { path = "crates/import" }
 inbox = { path = "crates/inbox" }
+exchanges = { path = "crates/exchanges" }
 find = { path = "crates/find" }
 identity = { path = "crates/identity" }
 files = { path = "crates/files" }

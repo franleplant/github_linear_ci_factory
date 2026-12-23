@@ -7,6 +7,8 @@ Everything that can be done with decisions. [The guide](../guide/decisions.md) e
 
 Chooses an option of an open decision. Only the first answer counts, and it cannot be changed.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `decisions_answer` |
@@ -34,7 +36,7 @@ It answers:
 | `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
 | `deadline` | number | Optional. |
 | `on_silence` | stop\|wait\|{take} |  |
-| `asked_by` | text |  |
+| `asked_by` | {member, client, run} |  |
 | `asked_at` | number |  |
 | `conversation` | text |  |
 | `message` | text |  |
@@ -45,7 +47,7 @@ It answers:
 | `instead_of` | text | Optional. An earlier decision that this one replaces. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
-| `closed_by` | text | Optional. |
+| `closed_by` | {member, client, run} | Optional. |
 | `closed_at` | number | Optional. |
 | `comment` | text | Optional. |
 
@@ -56,6 +58,8 @@ plumbline decisions answer $ASKED 0 --comment "The shops cannot replace their si
 ## Ask for a decision
 
 Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -92,7 +96,7 @@ It answers:
 | `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
 | `deadline` | number | Optional. |
 | `on_silence` | stop\|wait\|{take} |  |
-| `asked_by` | text |  |
+| `asked_by` | {member, client, run} |  |
 | `asked_at` | number |  |
 | `conversation` | text |  |
 | `message` | text |  |
@@ -103,7 +107,7 @@ It answers:
 | `instead_of` | text | Optional. An earlier decision that this one replaces. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
-| `closed_by` | text | Optional. |
+| `closed_by` | {member, client, run} | Optional. |
 | `closed_at` | number | Optional. |
 | `comment` | text | Optional. |
 
@@ -117,6 +121,8 @@ ASKED=$(plumbline decisions ask ticket:$TICKET "Which color?" '[{"label": "Blue"
 A decision, its options, and how it ended.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -148,6 +154,8 @@ plumbline decisions get $ASKED
 Decisions you can see, newest first: those still open, those waiting on you, or those about an object.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -182,6 +190,8 @@ plumbline decisions list
 
 Closes a decision you asked for that is no longer needed.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `decisions_withdraw` |
@@ -207,7 +217,7 @@ It answers:
 | `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
 | `deadline` | number | Optional. |
 | `on_silence` | stop\|wait\|{take} |  |
-| `asked_by` | text |  |
+| `asked_by` | {member, client, run} |  |
 | `asked_at` | number |  |
 | `conversation` | text |  |
 | `message` | text |  |
@@ -218,7 +228,7 @@ It answers:
 | `instead_of` | text | Optional. An earlier decision that this one replaces. |
 | `state` | open\|answered\|withdrawn\|expired |  |
 | `chosen` | number | Optional. The option that was chosen, or taken when nobody answered. |
-| `closed_by` | text | Optional. |
+| `closed_by` | {member, client, run} | Optional. |
 | `closed_at` | number | Optional. |
 | `comment` | text | Optional. |
 
