@@ -176,7 +176,7 @@ function Address(p: { failed?: boolean }) {
                   [t("Web address"), <span key="url" className="mono long">{a.url}</span>],
                   [t("Sends"), a.kinds.length ? list(a.kinds) : t("Everything")],
                   [t("From where"), a.place === ORG ? t("The whole organization") : <Reference key="place" subject={a.place} />],
-                  [t("Sees what is visible to"), <By key="by" of={a.by} />],
+                  [t("Sees what is visible to"), <By key="by" of={{ member: a.by, client: a.client ?? null }} />],
                   [t("Key for checking"), <span key="key" className="mono long">{a.public_key}</span>],
                 ]}
               />

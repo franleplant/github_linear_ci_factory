@@ -110,7 +110,9 @@ export type AddressView = {
   /** Why it is not active, if Plumbline stopped it. */
   problem?: string | null;
   /** Whoever set it up. It is sent only what they can see. */
-  by: Author;
+  by: string;
+  /** The program that did it for them, if one did. */
+  client?: string | null;
   /** Milliseconds since 1970. */
   created: number;
   /** Checks the signature on what arrives. */
@@ -5771,7 +5773,11 @@ export type Work = {
   subject: string;
   place: Scope;
   /** Who started it. */
-  by: Author;
+  by: string;
+  /** The program that did it for them, if one did. */
+  client?: string | null;
+  /** The run it came from, if it came from one. */
+  run?: string | null;
   state: WorkState;
   /** How many of `of` are done. */
   done: number;
@@ -11247,7 +11253,9 @@ export interface Ops {
   /** Why it is not active, if Plumbline stopped it. */
   problem?: string | null;
   /** Whoever set it up. It is sent only what they can see. */
-  by: Author;
+  by: string;
+  /** The program that did it for them, if one did. */
+  client?: string | null;
   /** Milliseconds since 1970. */
   created: number;
   /** Checks the signature on what arrives. */
@@ -11273,7 +11281,9 @@ export interface Ops {
   /** Why it is not active, if Plumbline stopped it. */
   problem?: string | null;
   /** Whoever set it up. It is sent only what they can see. */
-  by: Author;
+  by: string;
+  /** The program that did it for them, if one did. */
+  client?: string | null;
   /** Milliseconds since 1970. */
   created: number;
   /** Checks the signature on what arrives. */
@@ -11333,7 +11343,9 @@ export interface Ops {
   /** Why it is not active, if Plumbline stopped it. */
   problem?: string | null;
   /** Whoever set it up. It is sent only what they can see. */
-  by: Author;
+  by: string;
+  /** The program that did it for them, if one did. */
+  client?: string | null;
   /** Milliseconds since 1970. */
   created: number;
   /** Checks the signature on what arrives. */
@@ -11380,7 +11392,11 @@ export interface Ops {
   subject: string;
   place: Scope;
   /** Who started it. */
-  by: Author;
+  by: string;
+  /** The program that did it for them, if one did. */
+  client?: string | null;
+  /** The run it came from, if it came from one. */
+  run?: string | null;
   state: WorkState;
   /** How many of `of` are done. */
   done: number;
@@ -15857,7 +15873,11 @@ export interface Ops {
   subject: string;
   place: Scope;
   /** Who started it. */
-  by: Author;
+  by: string;
+  /** The program that did it for them, if one did. */
+  client?: string | null;
+  /** The run it came from, if it came from one. */
+  run?: string | null;
   state: WorkState;
   /** How many of `of` are done. */
   done: number;
@@ -15881,7 +15901,11 @@ export interface Ops {
   subject: string;
   place: Scope;
   /** Who started it. */
-  by: Author;
+  by: string;
+  /** The program that did it for them, if one did. */
+  client?: string | null;
+  /** The run it came from, if it came from one. */
+  run?: string | null;
   state: WorkState;
   /** How many of `of` are done. */
   done: number;

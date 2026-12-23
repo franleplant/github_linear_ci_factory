@@ -34,7 +34,13 @@ pub struct Work {
     pub subject: String,
     pub place: Scope,
     /// Who started it.
-    pub by: kernel::Author,
+    pub by: String,
+    /// The program that did it for them, if one did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
+    /// The run it came from, if it came from one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
     pub state: State,
     /// How many of `of` are done.
     pub done: u64,
@@ -90,7 +96,9 @@ pub fn start(tx: &mut Tx, operation: &str, on: &str, place: &Scope, of: Option<u
         operation: operation.into(),
         subject: on.into(),
         place: place.clone(),
-        by: tx.actor().author(),
+        by: tx.actor().member.clone(),
+        client: tx.actor().client.clone(),
+        run: tx.actor().run.clone(),
         state: State::Going,
         done: 0,
         of,
@@ -173,7 +181,7 @@ operation!(Cancel: Which => Work, "work.cancel", "Cancel lengthy work", "Stops s
 impl Command for Cancel {
     fn run(tx: &mut Tx, i: Which) -> Result<Work, Fault> {
         let w = find(tx, &i)?;
-        if w.by.member != tx.actor().member {
+        if w.by != tx.actor().member {
             tx.require(&w.place, Level::Manage)?;
         }
         if w.state != State::Going {

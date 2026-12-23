@@ -32,7 +32,8 @@ It answers:
 | `kinds` | list of text | The kinds of event it is sent. Empty for all. |
 | `active` | yes or no |  |
 | `problem` | text | Optional. Why it is not active, if Plumbline stopped it. |
-| `by` | {member, client, run} | Whoever set it up. It is sent only what they can see. |
+| `by` | text | Whoever set it up. It is sent only what they can see. |
+| `client` | text | Optional. The program that did it for them, if one did. |
 | `created` | number | Milliseconds since 1970. |
 | `public_key` | text | Checks the signature on what arrives. |
 
@@ -72,7 +73,8 @@ It answers:
 | `kinds` | list of text | The kinds of event it is sent. Empty for all. |
 | `active` | yes or no |  |
 | `problem` | text | Optional. Why it is not active, if Plumbline stopped it. |
-| `by` | {member, client, run} | Whoever set it up. It is sent only what they can see. |
+| `by` | text | Whoever set it up. It is sent only what they can see. |
+| `client` | text | Optional. The program that did it for them, if one did. |
 | `created` | number | Milliseconds since 1970. |
 | `public_key` | text | Checks the signature on what arrives. |
 
@@ -183,7 +185,8 @@ It answers:
 | `kinds` | list of text | The kinds of event it is sent. Empty for all. |
 | `active` | yes or no |  |
 | `problem` | text | Optional. Why it is not active, if Plumbline stopped it. |
-| `by` | {member, client, run} | Whoever set it up. It is sent only what they can see. |
+| `by` | text | Whoever set it up. It is sent only what they can see. |
+| `client` | text | Optional. The program that did it for them, if one did. |
 | `created` | number | Milliseconds since 1970. |
 | `public_key` | text | Checks the signature on what arrives. |
 
@@ -208,7 +211,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `addresses` | list of {id, name, url, place, kinds, active, problem, by, created, public_key} |  |
+| `addresses` | list of {id, name, url, place, kinds, active, problem, by, client, created, public_key} |  |
 
 ```sh
 plumbline outgoing list
@@ -295,7 +298,9 @@ It answers:
 | `operation` | text | The operation that started it. |
 | `subject` | text | What it works on, such as `outgoing_address:k3f9`. |
 | `place` | text |  |
-| `by` | {member, client, run} | Who started it. |
+| `by` | text | Who started it. |
+| `client` | text | Optional. The program that did it for them, if one did. |
+| `run` | text | Optional. The run it came from, if it came from one. |
 | `state` | going\|finished\|cancelled\|failed |  |
 | `done` | number | How many of `of` are done. |
 | `of` | number | Optional. Absent while it is not known. |

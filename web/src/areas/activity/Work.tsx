@@ -84,7 +84,7 @@ export function OneWork() {
               <Facts
                 facts={[
                   [t("Works on"), <Reference key="on" subject={w.subject} plain />],
-                  [t("Started by"), <By key="by" of={w.by} />],
+                  [t("Started by"), <By key="by" of={{ member: w.by, client: w.client ?? null, run: w.run ?? null }} />],
                   [t("Started"), <Time key="at" at={w.started} />],
                   ...(w.ended ? [[t("Ended"), <Time key="end" at={w.ended} />] as [string, React.ReactNode]] : []),
                 ]}

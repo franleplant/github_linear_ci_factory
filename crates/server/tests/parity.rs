@@ -117,9 +117,11 @@ async fn one_history(seed: u64) -> BTreeMap<String, (u32, u32)> {
             }
         }
         let who = ["owner", "owner", "owner", "agent", "guest"][rng.below(5)];
-        // Only a program reports progress, and a person in a browser is none.
-        if name == "chat.post" && who != "agent" {
-            input["progress"] = Value::Null;
+        // Only a program reports progress or on a topic, and a person in a browser is none.
+        for (op, field) in [("chat.post", "progress"), ("pulls.comment", "topic")] {
+            if name == op && who != "agent" {
+                input[field] = Value::Null;
+            }
         }
         let later = [0, 1, 60_000, 3_600_000][rng.below(4)];
         let mut first: Option<Result<Value, Value>> = None;
@@ -127,7 +129,7 @@ async fn one_history(seed: u64) -> BTreeMap<String, (u32, u32)> {
         for (way, side) in &sides {
             side.clock.fetch_add(later, Ordering::SeqCst);
             let whole = side.ask(*way, who, &name, &input, &how).await;
-            let answer = whole.as_ref().map(whoever_carried_it).map_err(Clone::clone);
+            let answer = whole.as_ref().map(whoever_carried_it).map_err(whoever_carried_it);
             told.get_or_insert(whole);
             match &first {
                 None => first = Some(answer),
