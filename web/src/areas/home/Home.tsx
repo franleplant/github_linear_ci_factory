@@ -7,7 +7,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { useRead, useStart } from "../../api/client";
 import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
-import { Act, Day, Keys, Loaded, Notice, Page, Rows, Said, Section, StatusMark, Tag, Time, Who, useCommand, useKind, useMembers } from "../../ui";
+import { Act, Day, Keys, Loaded, Notice, Page, Rows, Said, Section, StatusMark, Tag, Time, Who, useCommand, useKind, useMembers, useNames } from "../../ui";
 import "./home.css";
 
 const headings = () => ({
@@ -61,6 +61,9 @@ function NeedRow(p: { need: Need; here: boolean; onAgain: () => void }) {
   const { need } = p;
   const { kind, id } = useKind(need.about);
   const go = useNavigate();
+  const name = useNames();
+  // In one line, without anything in it to press.
+  const said = need.said?.replace(/@member:([\w-]+)/g, (_, m: string) => name(m)).replace(/\s+/g, " ");
   const to = `?need=${encodeURIComponent(keyOf(need))}`;
   const Icon = kind?.icon ?? CircleHelp;
   return (
@@ -93,6 +96,11 @@ function NeedRow(p: { need: Need; here: boolean; onAgain: () => void }) {
         )}
         <span dir="auto">{fromServer(need.what)}</span>
       </span>
+      {said && (
+        <span className="home-brief" dir="auto">
+          {said}
+        </span>
+      )}
     </li>
   );
 }

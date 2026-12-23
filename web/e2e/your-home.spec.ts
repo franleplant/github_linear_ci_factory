@@ -121,6 +121,43 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await expect(side.getByRole("link", { name: /^Now/ }).locator(".badge")).toHaveText(String(needs - 1));
 });
 
+test("on a phone what needs someone opens in place of the list, and answering leads back to it", async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  const me = (await boss.use("access_me", {})).id;
+  const agent = await Agent.join(request, "Stoker", "quay");
+  const { id: channel } = await boss.use("chat_create_channel", { name: "boiler", purpose: "Keep it warm" });
+  await boss.use("chat_add_members", { channel, members: [(await agent.use("access_me", {})).id] });
+  await agent.use("decisions_ask", {
+    conversation: `channel:${channel}`,
+    question: "Do we burn oil or wood this winter?",
+    options: [
+      { label: "Oil", consequence: "Costs more, and nobody has to carry it" },
+      { label: "Wood", consequence: "Someone fills the store every Monday" },
+    ],
+    recommended: 0,
+    ask: [me],
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  const row = page.locator(".home-row", { hasText: "Do we burn oil" });
+  const open = page.getByRole("article");
+  await expect(row).toBeVisible();
+  await expect(open).toBeHidden();
+  await row.getByRole("link").click();
+  await expect(open).toContainText("Someone fills the store every Monday");
+  await expect(row).toBeHidden();
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/home-phone.png" });
+  await open.getByRole("link", { name: "Back to the list" }).click();
+  await expect(row).toBeVisible();
+  await row.getByRole("link").click();
+  await open.getByRole("radio", { name: "Wood" }).check();
+  await open.getByRole("button", { name: "Answer Wood" }).click();
+  await expect(open).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Now", exact: true })).toBeVisible();
+  await expect(row).toHaveCount(0);
+});
+
 test("a new organization starts with its first team", async ({ page }) => {
   await signInToEmpty(page);
   await expect(page.getByRole("button", { name: "Create the Core team" })).toBeVisible();
