@@ -102,6 +102,7 @@ dependencies = [
  "code",
  "files",
  "kernel",
+ "objects",
  "tickets",
  "workflows",
 ]
@@ -2792,6 +2793,7 @@ dependencies = [
  "jiff",
  "kernel",
  "proptest",
+ "roxmltree",
  "rules",
  "schemars",
  "serde",

@@ -65,13 +65,20 @@ pub struct WhichRun {
     pub run: String,
 }
 
-fn workflow(v: &View, id: &str) -> Result<Workflow, Fault> {
+pub(crate) fn workflow(v: &View, id: &str) -> Result<Workflow, Fault> {
     v.get::<Workflow>(&id.to_owned())?
         .filter(|w| w.status != Status::Removed)
         .ok_or_else(|| Fault::not_found("such workflow"))
 }
 fn run(v: &View, id: &str) -> Result<Run, Fault> {
     v.get::<Run>(&id.to_owned())?.ok_or_else(|| Fault::not_found("such run"))
+}
+/// Its text is changed where it is kept, or the two would disagree.
+fn in_code(w: &Workflow) -> Result<(), Fault> {
+    match &w.path {
+        None => Ok(()),
+        Some(p) => Err(Fault::conflict(format!("This workflow is kept in its repository, in {p}. Change it there."))),
+    }
 }
 /// Anyone who can write can stop or repeat what they started. Other people's runs need manage
 /// access (ACC-13).
@@ -85,7 +92,7 @@ fn problems(v: &View, d: &Definition) -> Vec<Problem> {
     let known = Known { event: &|e| r.events.contains_key(e), op: &|o| r.ops.contains_key(o) };
     definition::problems(d, &known)
 }
-fn sound(v: &View, text: &str) -> Result<Definition, Fault> {
+pub(crate) fn sound(v: &View, text: &str) -> Result<Definition, Fault> {
     let refuse = |all: Vec<Problem>| {
         let first = all.first().map(|p| p.message.clone()).unwrap_or_default();
         Err(Fault::invalid(format!("This workflow has mistakes. {first}")).with(json!({ "problems": all })))
@@ -99,7 +106,7 @@ fn sound(v: &View, text: &str) -> Result<Definition, Fault> {
     }
 }
 /// No one can give a workflow what they do not have (ACC-12).
-fn may_grant(tx: &Tx, place: &Scope, d: &Definition) -> Result<(), Fault> {
+pub(crate) fn may_grant(tx: &Tx, place: &Scope, d: &Definition) -> Result<(), Fault> {
     for (at, level) in d.caps(place).places {
         if tx.level(&at)? < level {
             let level = json!(LevelName::from(level));
@@ -114,6 +121,15 @@ fn may_grant(tx: &Tx, place: &Scope, d: &Definition) -> Result<(), Fault> {
         }
     }
     Ok(())
+}
+
+/// The event kinds that a workflow listens to, and where.
+pub(crate) fn listens(place: &Scope, d: &Definition) -> Vec<(String, Scope)> {
+    let one = |t: &definition::Trigger| Some((t.event.clone()?, t.place.clone().unwrap_or_else(|| place.clone())));
+    let mut all: Vec<_> = d.on.iter().filter_map(one).collect();
+    all.sort();
+    all.dedup();
+    all
 }
 
 /// What a workflow may do, in words for whoever turns it on (WF-9).
@@ -189,6 +205,8 @@ impl Command for Save {
                 about: String::new(),
                 status: Status::Draft,
                 version: 0,
+                latest: 0,
+                path: None,
                 listens: Vec::new(),
                 missed: 0,
                 created_at: tx.now(),
@@ -196,19 +214,16 @@ impl Command for Save {
             },
             _ => return Err(Fault::invalid("Give either the workflow to change, or the place to create one in.")),
         };
+        in_code(&w)?;
         // A draft does nothing, so writing one needs no more than write access.
         tx.require(&w.place, if w.status == Status::Draft { Level::Write } else { Level::Manage })?;
         let d = sound(tx, &i.text)?;
         if w.status != Status::Draft {
             may_grant(tx, &w.place, &d)?;
         }
-        let mut listens: Vec<(String, Scope)> =
-            d.on.iter()
-                .filter_map(|t| Some((t.event.clone()?, t.place.clone().unwrap_or_else(|| w.place.clone()))))
-                .collect();
-        listens.sort();
-        listens.dedup();
+        let listens = listens(&w.place, &d);
         w.version += 1;
+        w.latest = w.version;
         w.name = d.name.trim().to_owned();
         w.about.clone_from(&d.about);
         w.listens = listens;
@@ -238,6 +253,9 @@ impl Command for TurnOn {
         tx.require(&w.place, Level::Manage)?;
         if w.status == Status::On {
             return Ok(w);
+        }
+        if w.status == Status::Draft {
+            in_code(&w)?;
         }
         let v = version(tx, &w.id, w.version)?;
         // What it refers to may have changed since it was saved.
@@ -286,6 +304,7 @@ impl Command for Remove {
     fn run(tx: &mut Tx, i: WhichWorkflow) -> Result<Done, Fault> {
         let mut w = workflow(tx, &i.workflow)?;
         tx.require(&w.place, Level::Manage)?;
+        in_code(&w)?;
         w.status = Status::Removed;
         tx.put(&w)?;
         for r in tx.by::<Run>("unfinished", &(&w.id,), None, usize::MAX)?.items {
@@ -632,7 +651,8 @@ impl Command for Repeat {
             return Err(Fault::conflict("This run has not ended yet."));
         }
         let w = workflow(tx, &old.workflow)?;
-        if w.status != Status::On {
+        // A version that only a branch has was never turned on.
+        if w.status != Status::On && !old.edited {
             return Err(Fault::conflict("This workflow is not on."));
         }
         let me = tx.actor().clone();
@@ -643,12 +663,19 @@ impl Command for Repeat {
             ..old.cause.clone()
         };
         let parent = me.run.as_ref().map(|r| tx.get::<Run>(r)).transpose()?.flatten();
+        // What failed before has to pass now, and not only by chance (MQ-5).
+        let mut cases = crate::results::failed(tx, &old.id)?;
+        cases.extend(old.cases.iter().cloned());
+        cases.sort();
+        cases.dedup();
         let s = Start {
+            cases,
             inputs: old.inputs.clone(),
             contents: old.contents.clone(),
             // Repeating does not get around a limit the first run had.
             asked_by: old.asked_by.clone(),
             untrusted: old.untrusted || tx.is_untrusted_run(&old.id)? || tx.in_untrusted_run(),
+            edited: old.edited,
             parent,
             ..Start::new(cause)
         };

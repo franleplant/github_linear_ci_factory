@@ -4,6 +4,7 @@
 
 use crate::definition::{After, Definition, IfUnknown, Kind, Step};
 use crate::expr;
+use crate::in_code::Repositories;
 use crate::model::*;
 use kernel::access::{ForRun, Token};
 use kernel::{Actor, Fault, Level, Member, Scope, Tx, View};
@@ -131,10 +132,14 @@ pub struct Start {
     pub contents: Option<Contents>,
     pub asked_by: Option<String>,
     pub untrusted: bool,
+    /// Of a version that only a branch has. See [`crate::in_code`].
+    pub edited: bool,
     /// The run that led to this one.
     pub parent: Option<Run>,
     /// Budgets of the run that started it, which it draws on too (FAC-10).
     pub draws: Vec<String>,
+    /// Failures of earlier runs that this one has to try again (MQ-5).
+    pub cases: Vec<FailedCase>,
 }
 impl Start {
     pub fn new(cause: Cause) -> Self {
@@ -144,16 +149,30 @@ impl Start {
             inputs: BTreeMap::new(),
             asked_by: None,
             untrusted: false,
+            edited: false,
             parent: None,
             draws: Vec::new(),
+            cases: Vec::new(),
         }
     }
 }
 /// The exact version an event is about, if it names one.
 fn contents(event: &Value) -> Option<Contents> {
     let text = |name: &str| event["data"][name].as_str().map(str::to_owned);
-    Some(Contents { repo: text("repo")?, commit: text("commit")? })
+    // Where a branch or a tag moved to.
+    let commit = text("commit").or_else(|| text("to").filter(|_| text("branch").or_else(|| text("tag")).is_some()))?;
+    Some(Contents { repo: text("repo")?, commit })
 }
+
+/// Whether these contents can be relied on. Without anything that knows about code, nothing can.
+fn is_trusted(v: &View, c: &Contents) -> Result<bool, Fault> {
+    match v.service::<Repositories>() {
+        Ok(r) => r.0.is_trusted(v, &c.repo, &c.commit),
+        Err(_) => Ok(false),
+    }
+}
+/// At the end of what a run is about, when its version is one that only a branch has.
+pub const EDITED: &str = "#edited";
 
 /// Makes a run and puts it in line, or gives the reason it was not (G10).
 pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<Run, (Reason, String)>, Fault> {
@@ -181,6 +200,9 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
             Err(why) => return Ok(Err((Reason::Broken, why))),
         },
     };
+    // The branch's version and the one in force run side by side, and do not wait for each other.
+    let about = if s.edited { format!("{about}{EDITED}") } else { about };
+    let untrusted = s.untrusted || !s.contents.as_ref().map_or(Ok(true), |c| is_trusted(tx, c))?;
     let overlap = d.limits.overlap.into();
     let older = tx.by::<Run>("unfinished", &(&w.id, &about), None, usize::MAX)?.items;
     match runs::admit(overlap, !older.is_empty()) {
@@ -216,7 +238,9 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         output: Value::Null,
         depth,
         asked_by: s.asked_by,
-        untrusted: s.untrusted,
+        untrusted,
+        edited: s.edited,
+        cases: s.cases,
         started: false,
         pause: None,
         created_at: tx.now(),
@@ -253,6 +277,14 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     // wait for it, and nothing in a workflow can make what they did fail (QUAL-4).
     tx.at(QUEUE, &w.place, json!({ "workflow": w.id }), tx.now())?;
     Ok(Ok(run))
+}
+/// What one of several is called: `node 22, os alpine`.
+fn label(each: &Value) -> String {
+    let plain = |v: &Value| v.as_str().map_or_else(|| v.to_string(), str::to_owned);
+    match each {
+        Value::Object(m) => m.iter().map(|(k, v)| format!("{k} {}", plain(v))).collect::<Vec<_>>().join(", "),
+        v => plain(v),
+    }
 }
 fn named(about: &str) -> &str {
     if about.is_empty() { "the same thing" } else { about }
@@ -630,7 +662,7 @@ impl Doing {
         self.steps.iter().filter_map(|s| s.child.clone()).collect()
     }
     fn is_group(&self, i: usize) -> Result<bool, Fault> {
-        Ok(self.steps[i].item == 0 && self.step(i)?.each.is_some())
+        Ok(self.steps[i].item == 0 && self.step(i)?.is_many())
     }
     /// Nothing will move it any more by itself, and a person will not be asked.
     fn is_settled(&self, i: usize) -> bool {
@@ -728,6 +760,8 @@ impl Doing {
         let (Some(name), Some(contents), 0) = (&self.step(i)?.check, &self.run.contents, s.item) else {
             return Ok(());
         };
+        // Shown next to the result of the version in force, and never in its place (CODE-17).
+        let name = &if self.run.edited { format!("{name} (as changed)") } else { name.clone() };
         let key = (contents.repo.clone(), contents.commit.clone(), name.clone());
         let mut c = tx.get::<Check>(&key)?.unwrap_or_else(|| Check {
             contents: contents.clone(),
@@ -1079,18 +1113,36 @@ impl Doing {
         }
         let about = self.about(Some(i));
         // With `each`, the condition is about each item.
-        if let Some(when) = step.when.as_ref().filter(|_| item > 0 || step.each.is_none()) {
+        if let Some(when) = step.when.as_ref().filter(|_| item > 0 || !step.is_many()) {
             let why = expr::parse(when).map_or_else(Some, |e| expr::why_not(&e, &about));
             if let Some(why) = why {
                 self.skip(tx, i, &why)?;
                 return Ok(true);
             }
         }
-        if step.needs_runner() && !(item == 0 && step.each.is_some()) {
+        if step.needs_runner() && !(item == 0 && step.is_many()) {
+            if let Some((from, output)) = crate::reuse::find(tx, self, i)? {
+                self.launch(tx, i)?;
+                self.end(
+                    tx,
+                    i,
+                    true,
+                    output,
+                    "Nothing it depends on changed, so this is the result of an earlier run.",
+                )?;
+                let first = tx.get::<StepRun>(&(from.clone(), at, item))?.and_then(|s| s.reused_from);
+                self.steps[i].reused_from = Some(first.unwrap_or(from));
+                return Ok(true);
+            }
             return self.offer(tx, i, &step, short);
         }
         self.launch(tx, i)?;
-        let started = if item == 0 && step.each.is_some() {
+        let started = if item == 0 && step.is_many() {
+            if step.split.is_some() {
+                let files = crate::results::took(tx, &self.run.workflow, &step.id)?;
+                let (run, at, place) = (self.run.id.clone(), self.steps[i].at, self.run.place.clone());
+                tx.put(&crate::results::Took { run, at, place, files })?;
+            }
             self.expand(i, &step, &about)
         } else {
             self.perform(tx, i, &step, &about)?
@@ -1170,7 +1222,10 @@ impl Doing {
     }
 
     fn expand(&mut self, i: usize, step: &Step, about: &Value) -> Result<(), String> {
-        let list = expr::fill(step.each.as_ref().unwrap_or(&Value::Null), about)?;
+        let list = match &step.each {
+            Some(each) => expr::fill(each, about)?,
+            None => step.combinations().into(),
+        };
         let Value::Array(list) = list else { return Err("What each goes through is not a list.".into()) };
         if list.len() > crate::definition::MOST || self.steps.len() + list.len() > MOST_STEPS {
             return Err(format!("There are too many items: {}.", list.len()));
@@ -1178,7 +1233,7 @@ impl Doing {
         let at = self.steps[i].at;
         self.steps[i].items = Some(list.len() as u64);
         for (item, each) in (1..).zip(list) {
-            let label = each.as_str().map_or_else(|| each.to_string(), str::to_owned);
+            let label = label(&each);
             let mut s = fresh(&self.run, at, item, step, Some(each));
             s.name = format!("{} ({})", step.title(), expr::cut(&label, 60));
             self.steps.push(s);

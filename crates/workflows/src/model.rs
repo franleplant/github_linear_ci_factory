@@ -11,6 +11,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_false(b: &bool) -> bool {
+    !b
+}
+
 macro_rules! states {
     ($(#[$about:meta])* $name:ident = $rule:path { $($(#[$m:meta])* $v:ident),+ }) => {
         $(#[$about])*
@@ -77,6 +82,12 @@ pub struct Workflow {
     pub status: Status,
     /// The version that runs. Versions count from 1.
     pub version: u64,
+    /// The number of the newest version. One that waits to be accepted does not run yet.
+    #[serde(default)]
+    pub latest: u64,
+    /// The file in its repository that says what it is, if it is kept there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
     /// The event kinds it listens to, and where.
     pub listens: Vec<(String, Scope)>,
     /// Events that matched while it was paused.
@@ -204,6 +215,9 @@ pub struct Pause {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Run {
     pub id: String,
+    /// Failures of earlier runs that this one has to try again (MQ-5).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cases: Vec<FailedCase>,
     pub workflow: String,
     pub version: u64,
     pub place: Scope,
@@ -229,6 +243,9 @@ pub struct Run {
     pub asked_by: Option<String>,
     /// It has executed or read untrusted content (ACC-14).
     pub untrusted: bool,
+    /// Its version is one that only a branch has, and not the one in force.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub edited: bool,
     /// Any step was started, so stopping it cleans up.
     pub started: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -576,6 +593,17 @@ impl Record for Check {
     }
 }
 
+/// A test that failed, and what it needs to fail in the same way again.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+pub struct FailedCase {
+    /// The step's id in the workflow.
+    pub step: String,
+    pub test: String,
+    /// The seed or the case that the test recorded, as it wrote it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<String>,
+}
+
 macro_rules! events {
     ($($name:ident $kind:literal $about:literal { $($f:ident: $t:ty),* })+) => {
         $(
@@ -595,6 +623,8 @@ events! {
     Saved "workflow.saved" "A workflow was created, or a new version of it was saved." { workflow: String, version: u64 }
     TurnedOn "workflow.turned_on" "A workflow was turned on, or resumed after a pause." { workflow: String, version: u64 }
     TurnedOff "workflow.paused" "A workflow was paused. It starts nothing until it is resumed." { workflow: String }
+    Waiting "workflow.waiting" "A workflow in a repository was changed to do more than before. Someone who manages the repository has to accept it." { workflow: String, version: u64 }
+    Accepted "workflow.accepted" "Someone accepted that a workflow can do more than before." { workflow: String, version: u64 }
     Removed "workflow.removed" "A workflow was removed. Its runs are kept." { workflow: String }
     TakenOver "workflow.taken_over" "Someone else became accountable for a workflow." { workflow: String, owner: String }
     RunMoved "run.changed" "A run was queued, started, or is waiting, paused or stopping." { run: String, workflow: String, state: RunState }
@@ -603,6 +633,9 @@ events! {
     StepWorks "step.agent" "A run handed a step to an agent, or handed it back after a pause." { run: String, at: u64, item: u64, attempt: u64 }
     StepAsks "step.asks" "A run asked for a decision and waits for it." { run: String, at: u64, item: u64, attempt: u64 }
     CheckEnded "check.finished" "A check gave a result about an exact version." { repo: String, commit: String, name: String, passed: bool, run: Option<String> }
+    TestUnreliable "test.unreliable" "A test passed and failed on the same contents for the first time." { workflow: String, step: String, run: String }
+    TestAside "test.set_aside" "Someone decided that a test's failures do not count for a while." { workflow: String, step: String }
+    TestBack "test.taken_back" "A test's failures count again." { workflow: String, step: String }
     BudgetSet "budget.set" "Someone changed how much may be spent." { budget: String }
     StopSet "emergency.stopped" "All agent activity in a place was stopped at once." { place: Scope }
     StopLifted "emergency.lifted" "An emergency stop was lifted. Runs it paused can be continued." { place: Scope }
