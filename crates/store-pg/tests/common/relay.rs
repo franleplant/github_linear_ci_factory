@@ -3,6 +3,7 @@
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -51,9 +52,9 @@ impl Relay {
                 }
                 let (c, s) = (client.try_clone().unwrap(), server.try_clone().unwrap());
                 let (relay, quiet) = (me.clone(), Arc::new(AtomicBool::new(false)));
-                let q = quiet.clone();
-                std::thread::spawn(move || relay.carry(client, server, &q));
-                std::thread::spawn(move || copy(s, c, &quiet));
+                let (q, (kept, done)) = (quiet.clone(), channel());
+                std::thread::spawn(move || relay.carry(client, server, &q, &done));
+                std::thread::spawn(move || copy(s, c, &quiet, &kept));
             }
         });
         relay
@@ -68,7 +69,7 @@ impl Relay {
         }
     }
     /// What the client says, watching for the end of a transaction.
-    fn carry(&self, mut from: TcpStream, mut to: TcpStream, quiet: &AtomicBool) {
+    fn carry(&self, mut from: TcpStream, mut to: TcpStream, quiet: &AtomicBool, done: &Receiver<()>) {
         let mut some = [0; 1 << 16];
         while let Ok(n @ 1..) = from.read(&mut some) {
             // How the protocol asks for a plain statement: Q, the length, and the text.
@@ -81,8 +82,9 @@ impl Relay {
                 if answer {
                     quiet.store(true, Ordering::SeqCst);
                     to.write_all(&some[..n]).unwrap();
-                    // Until Postgres is done with it, and before the client can go on.
-                    std::thread::sleep(Duration::from_millis(30));
+                    // Postgres answers once it is done with it, however long that takes, and the client
+                    // must not go on before.
+                    done.recv_timeout(Duration::from_secs(30)).expect("Postgres answers a commit");
                 }
                 if answer || commit {
                     self.happened.fetch_add(1, Ordering::SeqCst);
@@ -97,10 +99,13 @@ impl Relay {
         let _ = to.shutdown(Shutdown::Both);
     }
 }
-fn copy(mut from: TcpStream, mut to: TcpStream, quiet: &AtomicBool) {
+/// What Postgres says. While `quiet`, the client is not told, and `kept` is that there was an answer.
+fn copy(mut from: TcpStream, mut to: TcpStream, quiet: &AtomicBool, kept: &Sender<()>) {
     let mut some = [0; 1 << 16];
     while let Ok(n @ 1..) = from.read(&mut some) {
-        if !quiet.load(Ordering::SeqCst) && to.write_all(&some[..n]).is_err() {
+        if quiet.load(Ordering::SeqCst) {
+            let _ = kept.send(());
+        } else if to.write_all(&some[..n]).is_err() {
             break;
         }
     }

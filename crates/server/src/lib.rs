@@ -21,6 +21,7 @@ pub mod machines;
 pub mod mail;
 pub mod mcp;
 pub mod mirror;
+mod notices;
 pub mod outgoing;
 pub mod outside;
 pub mod promise;

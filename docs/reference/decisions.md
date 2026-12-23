@@ -30,6 +30,7 @@ It answers:
 | `options` | list of {label, consequence, approves} |  |
 | `recommended` | number | Optional. The option that whoever asks would take, counted from 0. |
 | `ask` | list of text | Who should answer. With nobody named, anyone with write access. |
+| `told` | list of text | Optional. Whom it waits on although anyone who can write may answer. |
 | `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
 | `deadline` | number | Optional. |
 | `on_silence` | stop\|wait\|{take} |  |
@@ -84,6 +85,7 @@ It answers:
 | `options` | list of {label, consequence, approves} |  |
 | `recommended` | number | Optional. The option that whoever asks would take, counted from 0. |
 | `ask` | list of text | Who should answer. With nobody named, anyone with write access. |
+| `told` | list of text | Optional. Whom it waits on although anyone who can write may answer. |
 | `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
 | `deadline` | number | Optional. |
 | `on_silence` | stop\|wait\|{take} |  |
@@ -125,7 +127,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `decision` | {id, question, options, recommended, ask, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, instead_of, state, chosen, closed_by, closed_at, comment} |  |
+| `decision` | {id, question, options, recommended, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, instead_of, state, chosen, closed_by, closed_at, comment} |  |
 | `can_answer` | yes or no | Whether you can answer it now. |
 | `asked_by` | {id, name, kind} |  |
 | `closed_by` | {id, name, kind} | Optional. |
@@ -186,6 +188,7 @@ It answers:
 | `options` | list of {label, consequence, approves} |  |
 | `recommended` | number | Optional. The option that whoever asks would take, counted from 0. |
 | `ask` | list of text | Who should answer. With nobody named, anyone with write access. |
+| `told` | list of text | Optional. Whom it waits on although anyone who can write may answer. |
 | `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
 | `deadline` | number | Optional. |
 | `on_silence` | stop\|wait\|{take} |  |
