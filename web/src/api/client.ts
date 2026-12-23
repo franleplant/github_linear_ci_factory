@@ -62,12 +62,26 @@ export type Asking = {
 };
 export type Happening = { kind: string; subject: string };
 
+/** Asks who is there to show that it is them. Says whether they did. */
+type Confirming = () => Promise<boolean>;
+let confirmed: Confirming = () => Promise.resolve(false);
+export function whenPersonNeeded(confirm: Confirming): void {
+  confirmed = confirm;
+}
+
 async function ask(op: OpName, input: unknown, asking: Asking & { preview?: boolean }): Promise<{ output: unknown; events: Happening[] }> {
   const headers: Record<string, string> = {};
   if (asking.key) headers["idempotency-key"] = asking.key;
   if (asking.expect) headers["expect-version"] = `${asking.expect.subject}@${asking.expect.version}`;
   if (asking.preview) headers.preview = "true";
-  return (await send(`/api/${org()}/${op}`, input, headers)) as { output: unknown; events: Happening[] };
+  // What is about one's own account is in no organization.
+  const path = `/api/${org() || "-"}/${op}`;
+  try {
+    return (await send(path, input, headers)) as { output: unknown; events: Happening[] };
+  } catch (e) {
+    if (!(e instanceof Refused && e.refusal.code === "needs_person" && (await confirmed()))) throw e;
+    return (await send(path, input, headers)) as { output: unknown; events: Happening[] };
+  }
 }
 
 export async function call<O extends OpName>(op: O, input: Ops[O]["input"], asking: Asking = {}): Promise<Ops[O]["output"]> {
@@ -76,10 +90,16 @@ export async function call<O extends OpName>(op: O, input: Ops[O]["input"], aski
 
 const again = (e: unknown) => e instanceof Refused && ["offline", "unavailable"].includes(e.refusal.code);
 
+/** First parts of addresses that are about a person, and in no organization. */
+const PERSONAL = ["account", "join"];
 /** The organization on screen. It is the first part of every address, so a link says where it leads. */
-export const org = (): string => decodeURIComponent(location.pathname.split("/")[1] ?? "");
+export const org = (): string => {
+  const first = decodeURIComponent(location.pathname.split("/")[1] ?? "");
+  return PERSONAL.includes(first) ? "" : first;
+};
 /** The one used last in this browser, for an address that names none. */
 export const lastOrg = (): string => localStorage.getItem("org") ?? "";
+export const rememberOrg = (): void => localStorage.setItem("org", org());
 
 /** What a view shows. It stays current by itself while `useLive` is mounted. */
 export function useRead<O extends OpName>(op: O, input: Ops[O]["input"], enabled = true) {
@@ -188,6 +208,40 @@ export async function signIn(name: string, token: string): Promise<void> {
 }
 export async function signOut(): Promise<void> {
   await send("/sign-out", {});
+  await send("/auth/sign-out", {});
+}
+
+/** The steps by which a person shows that it is them. Nobody can do these for them (MCP-3). */
+type Steps = {
+  email: { email: string };
+  "email/check": { code: string };
+  "email/add": object;
+  passkey: { new?: boolean };
+  "passkey/add": { name?: string; passkey: string; client: string; attestation: string };
+  "passkey/check": { id: string; client: string; authenticator: string; signature: string };
+  password: { email: string; password: string };
+  "password/code": { code: string };
+  "password/new": object;
+  "password/set": { name?: string; password: string; code: string };
+  recover: { code?: string };
+};
+type Answers = {
+  "email/check": { account: boolean };
+  passkey: { challenge: string; site: string; user: string };
+  "passkey/add": { recovery_code?: string };
+  "password/new": { secret: string; address: string };
+  "password/set": { recovery_code?: string };
+  recover: { ready: boolean; at?: number };
+};
+export async function auth<S extends keyof Steps>(step: S, input: Steps[S]): Promise<S extends keyof Answers ? Answers[S] : unknown> {
+  return (await send(`/auth/${step}`, input)) as S extends keyof Answers ? Answers[S] : unknown;
+}
+/** Where an organization's identity provider takes over. It comes back to `then`. */
+export const singleSignOn = (name: string, then: string, confirm = false): string =>
+  `/auth/sso/${encodeURIComponent(name)}?then=${encodeURIComponent(then)}${confirm ? "&confirm=1" : ""}`;
+/** Keeps the secret an identity provider gave for Plumbline. Nobody can read it back. */
+export async function keepProviderSecret(secret: string): Promise<void> {
+  await send(`/auth/sso/${org()}/secret`, { secret });
 }
 
 /** The same request for an agent (MCP-4). */

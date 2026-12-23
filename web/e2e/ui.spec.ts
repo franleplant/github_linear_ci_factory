@@ -59,8 +59,9 @@ test("a permanent address leads to its object, also through signing in", async (
   const { boss } = await team(request);
   const ticket = await boss.use("tickets_create", { team: "core", title: "Has an address", description: "" });
   await open(page, `at/ticket:${ticket.id}`);
+  await page.getByRole("button", { name: "Use an access token" }).click();
   await page.getByLabel("Access token").fill(process.env.E2E_TOKEN ?? "");
-  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Has an address" })).toBeVisible();
   // What the page copies is that same address.
   await page.keyboard.press("y");
