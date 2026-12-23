@@ -1,0 +1,272 @@
+//! Everything an agent needs to begin on a ticket, within a size it chooses (TKT-15).
+
+use crate::links::Stored;
+use crate::memory;
+use crate::model::*;
+use crate::operation;
+use kernel::*;
+use rules::graph;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::collections::BTreeSet;
+
+/// What a repository tells whoever works in it, such as its `CLAUDE.md`. Reported by the code
+/// area through [`crate::outside::guidance_changed`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Guidance {
+    /// The repository.
+    pub place: Scope,
+    pub path: String,
+    pub text: String,
+    pub origin: Origin,
+}
+impl Record for Guidance {
+    const TABLE: &'static str = "guidance";
+    type Key = (String, String);
+    fn key(&self) -> Self::Key {
+        (self.place.0.clone(), self.path.clone())
+    }
+    fn scope(&self) -> Scope {
+        self.place.clone()
+    }
+    fn origins(&self) -> Vec<&Origin> {
+        vec![&self.origin]
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct Section {
+    pub title: String,
+    pub text: String,
+    /// Where it comes from, such as `ticket:k3f9`.
+    pub from: String,
+}
+/// Something that did not fit, or that a trusted run should not see by accident.
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct LeftOut {
+    pub what: String,
+    /// How long it is, in characters.
+    pub size: usize,
+    /// The operation that gets it, and what to send.
+    pub operation: String,
+    pub input: Value,
+}
+#[derive(Debug, Serialize, Deserialize, JsonSchema)]
+pub struct Context {
+    /// The most important first.
+    pub sections: Vec<Section>,
+    pub left_out: Vec<LeftOut>,
+    /// How many characters of text the sections have.
+    pub size: usize,
+    pub limit: usize,
+}
+
+operation!(Start: StartIn => Context, "tickets.context", "Starting context", "What you need to begin on a ticket: what it asks for, where the work stands, what it waits on and is part of, decisions, guidance of its repositories, and what is remembered about them. You set how long it may be, and are told what was left out and how to get it.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct StartIn {
+    pub ticket: String,
+    /// The most characters of text to return, from 1,000 to 400,000. 24,000 if left out. A model
+    /// token is about four characters.
+    #[serde(default)]
+    pub limit: Option<usize>,
+}
+
+struct Bag {
+    out: Context,
+}
+impl Bag {
+    fn size(s: &Section) -> usize {
+        s.title.chars().count() + s.text.chars().count()
+    }
+    /// Adds it whole, or says that it was left out.
+    fn add(&mut self, title: String, text: String, from: String, operation: &str, input: Value) {
+        let s = Section { title, text, from };
+        let size = Self::size(&s);
+        if self.out.size + size <= self.out.limit {
+            self.out.size += size;
+            self.out.sections.push(s);
+        } else {
+            self.leave(s.title, size, operation, input);
+        }
+    }
+    fn leave(&mut self, what: String, size: usize, operation: &str, input: Value) {
+        self.out.left_out.push(LeftOut { what, size, operation: operation.into(), input });
+    }
+}
+
+fn first_lines(text: &str, most: usize) -> String {
+    let line = text.trim().split("\n\n").next().unwrap_or_default();
+    let mut short: String = line.chars().take(most).collect();
+    if short.len() < text.trim().len() {
+        short.push_str(" (shortened)");
+    }
+    short
+}
+fn state(t: &Ticket) -> String {
+    serde_json::to_value(t.category).ok().and_then(|v| Some(v.as_str()?.replace('_', " "))).unwrap_or_default()
+}
+/// A ticket in a few lines, for one that is not the subject.
+fn summary(v: &View, t: &Ticket) -> Result<String, Fault> {
+    let said = match &t.summary {
+        Some(s) => s.clone(),
+        None => first_lines(&t.description, 400),
+    };
+    let mut text = format!("{} ({}, {})", t.title, t.id, state(t));
+    if !said.is_empty() {
+        text += &format!("\n{said}");
+    }
+    if let Some(n) = v.list::<Note>(&(&t.id,), None, 1)?.items.pop() {
+        for (name, part) in [("Learned", &n.findings), ("Next", &n.next)] {
+            if !part.is_empty() {
+                text += &format!("\n{name}: {}", first_lines(part, 300));
+            }
+        }
+    }
+    Ok(text)
+}
+
+impl Query for Start {
+    fn run(v: &View, i: StartIn) -> Result<Context, Fault> {
+        let limit = i.limit.unwrap_or(24_000).clamp(1000, 400_000);
+        let t = v.get::<Ticket>(&i.ticket)?.ok_or_else(|| Fault::not_found("such ticket"))?.at(v.now());
+        let mut bag = Bag { out: Context { sections: vec![], left_out: vec![], size: 0, limit } };
+        let me = || json!({ "ticket": t.id });
+        let here = |id: &str| format!("ticket:{id}");
+
+        // What it asks for comes first, cut short rather than left out.
+        let head = format!("{} ({}, {}, priority {} of 4)", t.title, t.id, state(&t), t.priority);
+        let room = limit.saturating_sub(head.chars().count() + 200);
+        let long = t.description.chars().count();
+        let mut description: String = t.description.chars().take(room).collect();
+        if long > room {
+            description.push_str("\n(cut short)");
+            bag.leave("The rest of the description".into(), long - room, "tickets.get", me());
+        }
+        bag.out.size = head.chars().count() + description.chars().count();
+        bag.out.sections.push(Section { title: head, text: description, from: here(&t.id) });
+        if !t.criteria.is_empty() {
+            let one = |c: &Criterion| format!("- {}{}", c.text, if c.supported { " (supported)" } else { "" });
+            let mut text = t.criteria.iter().map(one).collect::<Vec<_>>().join("\n");
+            if t.proof != Proof::None {
+                text += "\nIt can be done only once evidence supports each of these.";
+            }
+            bag.add("Acceptance criteria".into(), text, here(&t.id), "tickets.get", me());
+        }
+
+        let notes = v.list::<Note>(&(&t.id,), None, 3)?;
+        for (n, note) in notes.items.iter().enumerate() {
+            let parts = [("Done", &note.progress), ("Learned", &note.findings), ("Next", &note.next)];
+            let said = parts.iter().filter(|(_, p)| !p.is_empty()).map(|(name, p)| format!("{name}: {p}"));
+            let title = if n == 0 { "Where the work stands" } else { "An earlier note" };
+            let text = said.collect::<Vec<_>>().join("\n");
+            bag.add(title.into(), text, here(&t.id), "tickets.notes", me());
+        }
+        if notes.next.is_some() {
+            bag.leave("Notes before those".into(), 0, "tickets.notes", me());
+        }
+        for p in v.by::<Pull>("closes", &(&t.id,), None, 20)?.items {
+            let word = serde_json::to_value(p.state)?.as_str().unwrap_or_default().to_owned();
+            let title = if p.in_review() || p.state == PullState::Draft {
+                "A pull request to continue"
+            } else {
+                "An earlier pull request"
+            };
+            let text = format!("{} ({}, {word}, branch {})", p.title, p.id, p.branch);
+            bag.add(title.into(), text, format!("pull:{}", p.id), "tickets.get", me());
+        }
+
+        let lineage = v.as_system("which parents there are, before looking at those the reader can see", |v| {
+            graph::lineage(&t.id, &mut Stored(v))
+        })?;
+        for id in lineage.iter().filter(|id| **id != t.id) {
+            if let Some(p) = v.get::<Ticket>(id)? {
+                bag.add("It is a part of".into(), summary(v, &p)?, here(id), "tickets.get", json!({ "ticket": id }));
+            }
+        }
+        let mut decisions = BTreeSet::new();
+        for id in &lineage {
+            for b in v.list::<Block>(&(id,), None, 50)?.items {
+                if let Some(b) = v.get::<Ticket>(&b.blocker)? {
+                    let input = json!({ "ticket": b.id });
+                    bag.add("It comes after".into(), summary(v, &b)?, here(&b.id), "tickets.get", input);
+                }
+            }
+            for a in v.list::<Await>(&(id, OutsideKind::Decision.name()), None, 50)?.items {
+                decisions.insert(a.id);
+            }
+        }
+        for id in decisions {
+            if let Some(d) = v.get::<Outside>(&(OutsideKind::Decision.name().into(), id.clone()))? {
+                let answer = match &d.outcome {
+                    Some(o) => format!("Decided: {o}"),
+                    None => "Not decided yet.".into(),
+                };
+                let input = json!({ "ticket": t.id });
+                bag.add(format!("Decision: {}", d.name), answer, format!("decision:{id}"), "tickets.get", input);
+            }
+        }
+
+        for repo in t.repositories.iter().map(|r| Scope::repo(r)) {
+            if v.level(&repo)? < Level::Read {
+                continue;
+            }
+            for g in guidance(v, &repo)? {
+                let input = json!({ "repository": repo.0.trim_start_matches("repo:"), "path": g.path });
+                let guarded = v.actor().run.is_some() && !v.in_untrusted_run();
+                if guarded && !v.is_trusted(&repo, &g.origin)? {
+                    let what = format!("{}, which came from outside and nobody accepted", g.path);
+                    bag.leave(what, g.text.chars().count(), "tickets.guidance", input);
+                } else if let Some(g) = v.get::<Guidance>(&g.key())? {
+                    bag.add(format!("Guidance: {}", g.path), g.text, repo.0.clone(), "tickets.guidance", input);
+                }
+            }
+        }
+
+        let mut places = vec![t.scope()];
+        for repo in t.repositories.iter().map(|r| Scope::repo(r)) {
+            if v.level(&repo)? >= Level::Read {
+                places.push(repo);
+            }
+        }
+        let about = format!("{} {} {}", t.title, t.description, t.labels.join(" "));
+        let found = memory::search(v, &places, &about, false, false, 30)?;
+        for f in found.facts {
+            let from = f.fact.source.clone().unwrap_or_else(|| format!("memory:{}", f.fact.id));
+            let days = v.now().saturating_sub(f.fact.confirmed_at) / 86_400_000;
+            let age = match days {
+                0 => "today".to_owned(),
+                1 => "yesterday".to_owned(),
+                n => format!("{n} days ago"),
+            };
+            let input = json!({ "places": places, "text": t.title });
+            bag.add(format!("Remembered, confirmed {age}"), f.fact.text, from, "memory.search", input);
+        }
+        if found.held_back > 0 {
+            bag.leave(
+                format!("{} remembered facts that came from outside and nobody accepted", found.held_back),
+                0,
+                "memory.search",
+                json!({ "places": places, "text": t.title, "untrusted": true }),
+            );
+        }
+        Ok(bag.out)
+    }
+}
+/// The guidance there is, looked at without counting it as read.
+fn guidance(v: &View, repo: &Scope) -> Result<Vec<Guidance>, Fault> {
+    v.as_system("only to know what there is, before deciding whether to read it", |v| {
+        Ok(v.list::<Guidance>(&(&repo.0,), None, 50)?.items)
+    })
+}
+operation!(Read: ReadIn => Guidance, "tickets.guidance", "Repository guidance", "What a repository tells whoever works in it, in full.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct ReadIn {
+    pub repository: String,
+    pub path: String,
+}
+impl Query for Read {
+    fn run(v: &View, i: ReadIn) -> Result<Guidance, Fault> {
+        v.get::<Guidance>(&(Scope::repo(&i.repository).0, i.path))?.ok_or_else(|| Fault::not_found("such guidance"))
+    }
+}
