@@ -430,6 +430,25 @@ fn the_order_changes_only_for_a_reason_and_only_so_much() {
     assert_eq!(order(), [y.0, x.0]);
 }
 
+/// ACC-11: what a program did for a person never passes for the person.
+#[test]
+fn the_program_behind_a_person_is_named() {
+    let o = Org::new(json!({ "least": 1, "wait_minutes": 60 }));
+    let program = Actor { client: Some("Release helper".into()), in_person: false, ..o.boss.clone() };
+    let by = json!({ "member": o.boss.member, "client": "Release helper" });
+    let here = json!({ "repo": o.repo, "reason": "Release day." });
+    o.ok(&program, "queue.pause", here.clone());
+    assert_eq!(o.view()["paused"]["by"], by);
+    o.ok(&program, "queue.resume", here);
+    let e = o.queue(o.propose("x", &[("x", "1")]));
+    o.ok(&program, "queue.prioritize", json!({ "entry": e, "priority": "high", "reason": "A customer waits." }));
+    o.ok(&program, "queue.remove", json!({ "entry": e, "reason": "Not today." }));
+    let seen = o.entry(&e)["entry"].clone();
+    assert_eq!(seen["removal"]["by"], by);
+    let moved = seen["history"].as_array().unwrap().iter().find_map(|n| n["what"]["moved"]["by"].as_object());
+    assert_eq!(moved, by.as_object());
+}
+
 /// MQ-10.
 #[test]
 fn a_paused_queue_does_nothing_and_a_frozen_one_only_tests() {

@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods)]
 
 use files::store::Files;
+use kernel::store::Store;
 use kernel::{Actor, Engine, Request};
 use serde_json::{Value, json};
 use std::sync::Arc;
@@ -31,6 +32,63 @@ fn history_cannot_be_rewritten() {
     let mut c = postgres::Client::connect(&url(), postgres::NoTls).unwrap();
     assert!(c.execute("update log set record = '{}' where realm = $1", &[&name]).is_err());
     assert!(c.execute("delete from log where realm = $1", &[&name]).is_err());
+}
+
+fn ends_connections(name: &str) -> usize {
+    let mut c = postgres::Client::connect(&url(), postgres::NoTls).unwrap();
+    let sql = "select pg_terminate_backend(pid) from pg_stat_activity where application_name = $1";
+    c.query(sql, &[&name]).unwrap().len()
+}
+
+/// What happens when Postgres restarts, or another machine takes over: every connection ends at
+/// once. Nobody is told that storage cannot be reached, because nothing had begun on them, and
+/// other servers hear of commits again.
+#[test]
+fn broken_connections_are_replaced_before_anyone_notices() {
+    let (name, realm) = (realm("app"), realm("broken"));
+    let at = format!("{}?application_name={name}", url());
+    let servers: Vec<_> = (0..2).map(|_| Arc::new(PgStore::open(&at).unwrap())).collect();
+    let (tell, told) = std::sync::mpsc::channel();
+    let tell = std::sync::Mutex::new(tell);
+    servers[1].listen(Arc::new(move |r| {
+        // Nobody waits any more once the test is over.
+        let _ = tell.lock().unwrap().send(r.map(str::to_owned));
+    }));
+    let engine = app::engine(servers[0].clone(), Files::memory());
+    let world = sim::world::found(&engine, &realm);
+    let create = |i: usize| {
+        let input = json!({ "team": world.team, "title": format!("Work {i}") });
+        let actor = Actor::member(&world.owner, "api");
+        let request = Request { actor, op: "tickets.create".into(), input, key: None, expect: None, preview: false };
+        engine.run(&realm, request, 1000)
+    };
+    for i in 0..5 {
+        // So that several are idle, and all of them break.
+        std::thread::scope(|s| {
+            for _ in 0..4 {
+                s.spawn(|| engine.look(&realm, Actor::nobody("test"), 1000, |v| Ok(v.now())).unwrap());
+            }
+        });
+        while told.try_recv().is_ok() {}
+        assert!(ends_connections(&name) >= 2);
+        create(i).unwrap();
+        let soon = std::time::Duration::from_secs(5);
+        let heard = std::iter::from_fn(|| told.recv_timeout(soon).ok()).any(|r| r.is_none_or(|r| r == realm));
+        assert!(heard, "the other server was not told");
+    }
+}
+
+/// More at once than there are connections wait for each other, and are not turned away.
+#[test]
+fn many_readers_share_a_few_connections() {
+    let name = realm("many");
+    let store = PgStore::open(&format!("{}?application_name={name}", url())).unwrap();
+    std::thread::scope(|s| {
+        for _ in 0..200 {
+            s.spawn(|| store.read(&name, &mut |s| s.scan(&[], None, 10).map(|_| ())).unwrap());
+        }
+    });
+    assert!(ends_connections(&name) <= 21);
 }
 
 /// G3 with real threads: four servers, 1,000 agents asking at once, one ticket each. The time is

@@ -23,6 +23,8 @@ pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
         .with(inbox::sources())
 }
 
+// Each area has a line of its own, the last one too, so that two can be added at once: see .gitattributes.
+#[allow(clippy::let_and_return)]
 pub fn registry() -> Registry {
     let r = Registry::default();
     let r = access::register(r);
@@ -36,7 +38,8 @@ pub fn registry() -> Registry {
     let r = ::queue::register(r);
     let r = workflows::register(r);
     let r = ::inbox::register(r);
-    agents::register(r)
+    let r = agents::register(r);
+    r
 }
 
 #[cfg(test)]

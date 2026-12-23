@@ -3,7 +3,7 @@
 
 use crate::log::LogRecord;
 use std::collections::BTreeMap;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StoreError {
@@ -45,6 +45,9 @@ pub struct Commit {
 pub type Decide<'a> = dyn FnMut(&dyn Snapshot) -> Result<Option<Commit>, StoreError> + 'a;
 pub type Look<'a> = dyn FnMut(&dyn Snapshot) -> Result<(), StoreError> + 'a;
 
+/// Is given the realm something was committed to, or nothing if it may have been any.
+pub type Heard = Arc<dyn Fn(Option<&str>) + Send + Sync>;
+
 pub trait Store: Send + Sync {
     /// Runs `decide` with no other `transact` on the same realm in between, and commits what it
     /// returns all together or not at all. Returning `Ok` means the commit is durable.
@@ -54,6 +57,11 @@ pub trait Store: Send + Sync {
     /// Every realm that has a log, in order, so that work goes on after a restart without anyone
     /// asking.
     fn realms(&self) -> Result<Vec<String>, StoreError>;
+    /// From now on, calls `heard` soon after every commit, whichever server made it, so that nobody
+    /// has to keep asking. It can come more than once, or without a commit, or rarely not at all: it
+    /// only says that it is worth looking, and whoever waits for it also looks now and then anyway.
+    /// `heard` runs between other work, so it has to be quick and must not use the store.
+    fn listen(&self, heard: Heard);
 }
 
 #[derive(Default)]
@@ -66,6 +74,7 @@ struct Realm {
 #[derive(Default)]
 pub struct MemStore {
     realms: Mutex<BTreeMap<String, Realm>>,
+    listeners: Mutex<Vec<Heard>>,
 }
 
 impl MemStore {
@@ -106,6 +115,10 @@ impl Store for MemStore {
                 };
             }
             state.log.extend(commit.records);
+            drop(realms);
+            for heard in self.listeners.lock().unwrap_or_else(PoisonError::into_inner).iter() {
+                heard(Some(realm));
+            }
         }
         Ok(())
     }
@@ -117,5 +130,8 @@ impl Store for MemStore {
     }
     fn realms(&self) -> Result<Vec<String>, StoreError> {
         Ok(self.lock().iter().filter(|(_, r)| !r.log.is_empty()).map(|(id, _)| id.clone()).collect())
+    }
+    fn listen(&self, heard: Heard) {
+        self.listeners.lock().unwrap_or_else(PoisonError::into_inner).push(heard);
     }
 }
