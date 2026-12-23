@@ -9,6 +9,7 @@ use crate::expr;
 use crate::in_code::Repositories;
 use crate::model::*;
 use crate::trial::{self, Instead, Trial};
+use crate::trouble;
 use kernel::access::{ForRun, Token};
 use kernel::{Actor, Event, Fault, Level, Member, Scope, Tx, View};
 use rules::budget;
@@ -1553,6 +1554,8 @@ impl Doing {
                 let queue = json!({ "workflow": self.run.workflow });
                 tx.at(QUEUE, &self.run.place, queue, now)?;
                 child_ended(tx, &self.run)?;
+                let fatal = |at| self.d.steps.get(at as usize).is_some_and(|s| !s.may_fail);
+                trouble::run_ended(tx, &self.run, &self.steps, fatal)?;
                 if let Some(p) = &self.run.deploys {
                     deploy::run_ended(tx, &self.run, p)?;
                 }

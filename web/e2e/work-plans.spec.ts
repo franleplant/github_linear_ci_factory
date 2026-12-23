@@ -1,0 +1,144 @@
+import { expect, look, say, test } from "./film";
+import { Agent, open, signIn } from "./product";
+
+const day = (ahead: number): string => new Date(Date.now() + ahead * 86_400_000).toISOString().slice(0, 10);
+
+test("work is moved on a board, saved as a view, and drawn as a graph", { tag: "@film" }, async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  await boss.use("access_create_team", { name: "Shop", handle: "shop" }).catch(() => undefined);
+  const lin = await Agent.join(request, "Noor", "shop");
+  await lin.use("tickets_apply", {
+    team: "shop",
+    changes: [
+      { create: { name: "prices", title: "Agree on prices", priority: 0, estimate: 2, due: day(5) } },
+      { create: { name: "cart", title: "Build the cart", estimate: 5, blocked_by: ["$prices"], start: day(3), due: day(12) } },
+      { create: { name: "pay", title: "Take payments", estimate: 8, blocked_by: ["$cart"] } },
+      { create: { name: "mail", title: "Send receipts", blocked_by: ["$pay"], labels: ["mail"] } },
+      { create: { name: "photos", title: "Take photos of everything", priority: 3, labels: ["pictures"] } },
+      { create: { name: "terms", title: "Write the terms", blocked_by: ["$prices"], backlog: true } },
+    ],
+  });
+  await signIn(page);
+  await open(page, "tickets/shop/views");
+  await say(page, "The shop team has planned its work. Here it is as a list.");
+  await page.getByRole("button", { name: "Board" }).click();
+  const column = (name: string) => page.locator(".column").filter({ has: page.getByRole("heading", { name, exact: true }) });
+  await expect(column("Not started").getByRole("link", { name: "Take photos of everything" })).toBeVisible();
+  await say(page, "The photos can wait. Sam drags them to the backlog, and they are there at once.");
+  await page.locator(".card", { hasText: "Take photos" }).dragTo(column("Backlog"));
+  await expect(column("Backlog").getByRole("link", { name: "Take photos of everything" })).toBeVisible();
+  await say(page, "The same works from the menu on each card, without a mouse.");
+  await page.getByRole("button", { name: "Move Write the terms" }).click();
+  await page.getByRole("menuitem", { name: "Not started" }).click();
+  await expect(column("Not started").getByRole("link", { name: "Write the terms" })).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/board.png", fullPage: true });
+
+  await say(page, "Sam keeps this board for everyone in the team.");
+  await page.getByRole("button", { name: "Save view" }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill("Our board");
+  await page.getByRole("checkbox", { name: "Everyone in the team can use it" }).check();
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("navigation", { name: "Saved views" }).getByRole("link", { name: "Our board" })).toHaveAttribute("aria-current", "page");
+
+  await page.getByRole("button", { name: "Graph" }).click();
+  await say(page, "The graph shows what waits on what. The heavy line is the longest chain of work that is left.");
+  await expect(page.getByRole("heading", { name: "The longest chain" })).toBeVisible();
+  await expect(page.locator(".chain").getByRole("link")).toHaveText(["Agree on prices", "Build the cart", "Take payments", "Send receipts"]);
+  await page.screenshot({ path: "../evidence-out/graph.png", fullPage: true });
+  await look(page);
+  await page.getByRole("button", { name: "Timeline" }).click();
+  await say(page, "And on the timeline is what has dates.");
+  await expect(page.getByRole("region", { name: "Tickets by date" }).getByRole("link", { name: "Build the cart" })).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/timeline.png", fullPage: true });
+});
+
+test("a refused move goes back where it was, and says why", async ({ page, request }) => {
+  await signIn(page);
+  await open(page, "tickets/shop/views?show=board");
+  const lin = await Agent.join(request, "Ida", "shop");
+  const { ticket } = await lin.use("tickets_claim_next", { team: "shop" });
+  const card = page.locator(".card", { hasText: ticket.title });
+  const doing = page.locator(".column").filter({ has: page.getByRole("heading", { name: "In progress" }) });
+  await expect(doing.locator(card)).toBeVisible();
+  await page.route("**/tickets.set_status", (route) => route.fulfill({ status: 409, json: { code: "conflict", message: "Someone holds it." } }));
+  await page.getByRole("button", { name: `Move ${ticket.title}` }).click();
+  await page.getByRole("menuitem", { name: "Backlog" }).click();
+  await expect(page.getByText(`${ticket.title} was put back. Someone holds it.`)).toBeVisible();
+  await expect(doing.locator(card)).toBeVisible();
+});
+
+test("a project shows how far it has come and what holds it up", { tag: "@film" }, async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  await boss.use("access_create_team", { name: "Core", handle: "core" }).catch(() => undefined);
+  await signIn(page);
+  await open(page, "plans");
+  await say(page, "Several projects can serve one larger goal. Sam writes the goal down first.");
+  await page.getByRole("button", { name: "New initiative" }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill("Sell to everyone in Europe");
+  await page.getByRole("combobox", { name: "Team that leads it" }).selectOption("Shop");
+  await page.getByRole("button", { name: "Create initiative" }).click();
+  await expect(page.getByRole("link", { name: "Sell to everyone in Europe" })).toBeVisible();
+
+  await say(page, "Then a project for it, with a target and a milestone.");
+  await page.getByRole("button", { name: /^New project/ }).click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Open the shop");
+  await page.getByRole("textbox", { name: "Goal" }).fill("Anyone can buy something and get it within a week.");
+  await page.getByRole("combobox", { name: "Teams" }).press("ArrowDown");
+  await page.getByRole("option", { name: "Shop" }).click();
+  await page.getByLabel("Target date").fill(day(40));
+  await page.getByRole("combobox", { name: "Initiative" }).selectOption("Sell to everyone in Europe");
+  await page.getByRole("button", { name: "Add a milestone" }).click();
+  await page.getByRole("textbox", { name: "Milestone 1" }).fill("First order");
+  await page.getByRole("button", { name: "Create project" }).click();
+  await expect(page.getByRole("heading", { name: "Open the shop", level: 1 })).toBeVisible();
+  const project = page.url().split("/").pop() ?? "";
+
+  const all = await boss.use("tickets_list", { team: "shop" });
+  await say(page, "The team's tickets become a part of it. Progress and delays follow from them by themselves.");
+  for (const x of all.items) await boss.use("tickets_update", { ticket: x.id, project });
+  await expect(page.getByText(/of 6 tickets done/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Most likely to delay it" })).toBeVisible();
+  await look(page);
+  const photos = all.items.find((x: { title: string }) => x.title.startsWith("Take photos"));
+  await boss.use("tickets_update", { ticket: photos.id, criteria: ["Every product has a photo"] });
+  await boss.use("tickets_finish", { ticket: photos.id, anyway: "Good enough for now" });
+  await say(page, "A ticket was marked done, but nothing shows that it is. So it does not count as progress, and the page says so.");
+  await expect(page.getByText("Marked done without the evidence")).toBeVisible();
+  await expect(page.getByText("0 percent of the work can be shown to be done")).toBeVisible();
+
+  await page.locator(".fact-list").getByRole("button", { name: "Planned" }).click();
+  await page.getByRole("menuitem", { name: "Active" }).click();
+  await say(page, "Sam tells everyone what the numbers do not say.");
+  await page.getByRole("button", { name: "Post update" }).click();
+  await page.getByRole("combobox", { name: "How is it going" }).selectOption("At risk");
+  await page.getByRole("textbox", { name: "What to know" }).fill("We wait for the bank. It promised an answer by Friday.");
+  await page.getByRole("button", { name: "Post", exact: true }).click();
+  await expect(page.getByText("We wait for the bank.")).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/project.png", fullPage: true });
+  await boss.use("projects_create", { name: "Ship to Norway", teams: ["shop"], after: [project], start: day(45), target: day(90) });
+  await open(page, "plans");
+  await say(page, "The roadmap has every goal, its projects, and what each has to come after.");
+  await expect(page.getByText("After Open the shop")).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/roadmap.png", fullPage: true });
+});
+
+test("a team plans its work into cycles", { tag: "@film" }, async ({ page }) => {
+  await signIn(page);
+  await open(page, "plans/cycles/shop");
+  await say(page, "The shop team wants to plan two weeks at a time.");
+  await page.getByRole("button", { name: "Set up cycles" }).last().click();
+  await page.getByLabel("How much fits").fill("10");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("link", { name: "Cycle 4" })).toBeVisible();
+  await say(page, "The current cycle and the next three are there. Tickets are planned into them on a board.");
+  await open(page, "tickets/shop/views?show=board&group=cycle");
+  const cart = page.locator(".card", { hasText: "Build the cart" });
+  await expect(cart).toBeVisible();
+  await cart.getByRole("link").click();
+  await page.locator(".fact-list > div", { hasText: "Cycle" }).getByRole("button").click();
+  await page.getByRole("menuitem", { name: "Cycle 1" }).click();
+  await expect(page.locator(".fact-list")).toContainText("Cycle 1");
+  await open(page, "plans/c/shop-1");
+  await expect(page.getByRole("link", { name: /Build the cart/ })).toBeVisible();
+  await say(page, "What is not finished when it ends goes on to the next one, and the ticket shows how often that happened.");
+});

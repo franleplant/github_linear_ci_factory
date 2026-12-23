@@ -3,6 +3,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # The landing asks for it, because what a workflow pushes starts no other.
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:

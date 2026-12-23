@@ -25,9 +25,9 @@ import {
   TextField,
   levels,
   subjectFrom,
+  useGlance,
   useSubjects,
   useTeams,
-  useKinds,
 } from "../../ui";
 import { Explain } from "./Explain";
 import { roleOptions, roles } from "./Members";
@@ -83,13 +83,19 @@ function ChangeSponsor(p: { agent: string }) {
   );
 }
 
+/** A place they were given access to, by its name if you can see it. */
+function Reached(p: { place: string; level: string }) {
+  const { data } = useGlance(p.place);
+  // Some places have no page of their own yet.
+  return <Row title={data?.title ?? p.place} {...(data ? { to: `/at/${p.place}` } : {})} meta={p.level} />;
+}
+
 export function OneMember() {
   const { id = "" } = useParams();
   const go = useNavigate();
   const read = useRead("access.member", { member: id });
   const me = useRead("access.me", {});
   const teams = useTeams();
-  const kinds = useKinds();
   return (
     <Loaded read={read}>
       {({ member: m, about, paused, teams: inside, access, sponsors, can }) => {
@@ -167,7 +173,7 @@ export function OneMember() {
                     <Row key={x} to={`/members/t/${x}`} title={teams.get(x) ?? x} meta={t("In the team")} />
                   ))}
                   {access.map((g) => (
-                    <Row key={g.scope} title={teams.get(g.scope.replace(/^team:/, "")) ?? g.scope} {...(kinds.some((k) => g.scope.startsWith(`${k.kind}:`)) ? { to: `/at/${g.scope}` } : {})} meta={levels[g.level]} />
+                    <Reached key={g.scope} place={g.scope} level={levels[g.level]} />
                   ))}
                 </Rows>
               )}

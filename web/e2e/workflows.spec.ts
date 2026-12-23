@@ -443,6 +443,28 @@ test("a repository without checks is offered some that fit it, and one action tu
   await expect(page.locator(".rows li")).toHaveCount(2);
 });
 
+test("a step that keeps failing is one problem, until it succeeds", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  const machine = await Machine.attach(request, owner, "nightly", "org", "nightly");
+  const text = `name = "Nightly backup"\non = [{ by_hand = true }]\n[[steps]]\nid = "copy"\nrun = "./backup"\nmachines = "nightly"\n`;
+  const w = await owner.use("workflows_save", { place: "org", text, on: true });
+  const once = async (ok: boolean) => {
+    await owner.use("workflows_start", { workflow: w.id });
+    await machine.finish(await machine.take(), ok, ok ? {} : { note: "The command ended with 1.", by_command: true });
+  };
+  await once(true);
+  for (let i = 0; i < 3; i++) await once(false);
+  await signIn(page);
+  await open(page, `workflows/w/${w.id}`);
+  await expect(page.getByLabel("What fails now").getByText("in 3 runs")).toBeVisible();
+  await say(page, "The backup failed three nights in a row. That is one problem, told once, with its first and latest run.");
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/problem.png", fullPage: true });
+  await once(true);
+  await expect(page.getByLabel("What fails now")).toBeHidden();
+  await say(page, "Once the step succeeds, the problem is over by itself. If it fails again, that is news again.");
+});
+
 test("what another service reports about a version is shown next to our own checks, as reported", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
   const repo = await Repository.create(owner, "orchard");

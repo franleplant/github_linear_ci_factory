@@ -10,6 +10,7 @@ import { OneDeployment, Targets } from "./Deployments";
 import { Machines } from "./Machines";
 import { WhereFrom } from "./Origin";
 import { OnePreview, Previews } from "./Previews";
+import { useFailing } from "./Problems";
 import { QuickStart } from "./Quick";
 import { OneRun } from "./Run";
 import { Secrets } from "./Secrets";
@@ -76,6 +77,7 @@ function Runs() {
 function All() {
   const place = useWhere();
   const read = useRead("workflows.list", place ? { place } : {});
+  const failing = useFailing(place);
   const none = (
     <Notice title={t("No workflows here yet")}>
       <p>{t("A workflow does something each time something happens: it tests a push, tells a channel, or gives a ticket to an agent.")}</p>
@@ -101,6 +103,7 @@ function All() {
                       {w.about}
                     </span>
                   )}
+                  {failing.has(w.id) && <Tag tone="bad">{t("Fails")}</Tag>}
                   {w.path && <Tag>{t("In the code")}</Tag>}
                   {!place && <PlaceName scope={w.place} />}
                 </span>

@@ -685,6 +685,8 @@ events! {
     Accepted "workflow.accepted" "Someone accepted that a workflow can do more than before." { workflow: String, version: u64 }
     Removed "workflow.removed" "A workflow was removed. Its runs are kept." { workflow: String }
     TakenOver "workflow.taken_over" "Someone else became accountable for a workflow." { workflow: String, owner: String }
+    Broke "workflow.broke" "A step of a workflow failed that did not fail before. It is said once, and not again for each run until the step has succeeded." { workflow: String, step: String, run: String, owner: String }
+    WorksAgain "workflow.works_again" "A step of a workflow that had failed succeeded." { workflow: String, step: String, run: String }
     RunMoved "run.changed" "A run was queued, started, or is waiting, paused or stopping." { run: String, workflow: String, state: RunState }
     RunEnded "run.finished" "A run succeeded, failed, or was cancelled." { run: String, workflow: String, state: RunState }
     StepMoved "step.changed" "A step of a run started, ended, or is waiting." { run: String, step: String, item: u64, state: StepState }

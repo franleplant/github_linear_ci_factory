@@ -27,6 +27,7 @@ pub mod schedule;
 pub mod secrets;
 pub mod trial;
 pub mod triggers;
+pub mod trouble;
 pub mod usage;
 pub mod vault;
 pub mod worker;
@@ -51,6 +52,7 @@ pub fn register(r: Registry) -> Registry {
     let r = origin::register(r);
     let r = quick::register(r);
     let r = reported::register(r);
+    let r = trouble::register(r);
     runners::register(r)
         .command::<triggers::Receive>()
         .reaction(triggers::on_event)

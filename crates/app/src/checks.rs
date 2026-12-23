@@ -28,6 +28,7 @@ pub fn on_branch(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         let to = e.data["to"].as_str().and_then(|t| t.parse::<Oid>().ok());
         if deleted {
             workflows::doors::branch_gone(tx, &repo.id, branch)?;
+            workflows::trouble::branch_gone(tx, &repo.id, branch)?;
         }
         let files = to.map(|to| read(tx, &repo, to)).transpose()?.unwrap_or_default();
         Ok(Some((repo, files)))

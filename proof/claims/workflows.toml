@@ -647,3 +647,58 @@ covers = "code"
 file = "web/e2e/workflows.spec.ts"
 check = "a repository without checks is offered some that fit it, and one action turns them on"
 limits = "One repository with a Node and a Go project, and a machine played by the test."
+
+[[claim]]
+supports = ["CI-19", "G1"]
+claim = "A result that another service reports counts for a branch only if the branch's rules name exactly that service for that check, and a result that failed never counts."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/branch.rs"
+check = "a_reported_result_counts_only_if_the_rule_names_the_service"
+limits = "The rule alone. That the right result is looked up is tested, not proved."
+
+[[claim]]
+supports = ["CI-19", "G1"]
+completes = true
+claim = "With real Git pushes, a branch that requires a reported check takes a version only after the named service said that it passed on exactly that version. A report from anyone else, under another name, still running, or failed does not count, and the result is always marked with who reported it."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_reported_check_counts_only_from_the_service_that_the_rule_names"
+limits = "One history. The merge queue uses the same rule for its combined versions, which is tested with our own checks."
+
+[[claim]]
+supports = ["CI-19"]
+claim = "On screen, a check that another service reports appears next to our own as it changes, marked as reported, with who reported it and a link."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "what another service reports about a version is shown next to our own checks, as reported"
+limits = "One browser."
+
+[[claim]]
+supports = ["CI-8"]
+claim = "Tests that turn out to be unreliable get one ticket for each run that shows them, in a team that may know about the place they are in, and none if there is no such team."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "an_unreliable_test_gets_a_ticket_only_where_its_name_may_be_known"
+limits = "Three histories. Which team is told is a choice, and someone can assign another."
+
+[[claim]]
+supports = ["WF-12"]
+claim = "When a step fails in several runs in a row, one event names the owner at the first, and another says when it works again. Two steps that fail are two problems."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_problem_is_told_once_until_it_is_over"
+limits = "One history of a workflow started by hand. How the owner receives it is up to the inbox."
+
+[[claim]]
+supports = ["WF-12"]
+claim = "On screen, a step that failed in three runs is shown as one problem with its first and latest run, and goes away once the step succeeds."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a step that keeps failing is one problem, until it succeeds"
+limits = "One browser."

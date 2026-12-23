@@ -13,6 +13,7 @@ import { InputField, inputsOf } from "./inputs";
 import { WorkflowMark } from "./marks";
 import { Money } from "./Run";
 import { TryIt } from "./Try";
+import { Failing } from "./Problems";
 import { starters } from "./starters";
 
 type Detail = Ops["workflows.get"]["output"];
@@ -492,6 +493,7 @@ export function OneWorkflow() {
             }
           >
             <Waits workflow={w} />
+            <Failing workflow={w.id} />
             {tab === "text" ? (
               <Text detail={d} />
             ) : tab === "test" ? (

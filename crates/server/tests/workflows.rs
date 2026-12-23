@@ -454,7 +454,7 @@ fn an_unreliable_test_gets_a_ticket_only_where_its_name_may_be_known() {
             })
             .unwrap();
         let known = s.must("tests.unreliable", json!({ "place": place }))["items"].clone();
-        let tickets: Vec<Value> = known.as_array().unwrap().iter().map(|u| u["ticket"].clone()).collect();
+        let tickets: Vec<Value> = known.as_array().unwrap().iter().filter(|u| u["workflow"] == w).map(|u| u["ticket"].clone()).collect();
         assert_eq!(tickets.len(), tests.len());
         assert!(tickets.iter().all(|t| *t == tickets[0]), "one for all of them: {tickets:?}");
         if tickets[0].is_null() { None } else { Some(s.must("tickets.get", json!({ "ticket": tickets[0] }))["ticket"].clone()) }
@@ -472,4 +472,37 @@ fn an_unreliable_test_gets_a_ticket_only_where_its_name_may_be_known() {
     let t = found(&hidden, &["secret", "too"]).unwrap();
     assert_eq!((&t["team"], &t["assignee"]), (&json!(other), &Value::Null));
     assert_eq!(t["title"], "2 tests of T pass and fail on the same contents");
+}
+
+/// WF-12.
+#[test]
+fn a_problem_is_told_once_until_it_is_over() {
+    let s = Site::new();
+    let id = s.workflow(
+        "name = 'Two'\non = [{ by_hand = true }]\n[[steps]]\nid = 'a'\nrun = 'a'\n[[steps]]\nid = 'b'\nneeds = []\nrun = 'b'\n",
+    );
+    // Runs both steps, which end as told, and gives back the kinds of events about problems.
+    let run = |a: bool, b: bool| {
+        let events = || s.engine.look("r", s.boss.clone(), 5, |v| v.events(0, usize::MAX)).unwrap().0.0;
+        let before = events().len();
+        s.must("workflows.start", json!({ "workflow": id }));
+        s.tick();
+        for _ in 0..2 {
+            let work = s.machine("machines.take", json!({ "doing": [] })).unwrap()["work"].clone();
+            let ok = if work["attempt"]["at"] == 0 { a } else { b };
+            s.machine("machines.finish", json!({ "attempt": work["attempt"], "ok": ok })).unwrap();
+            s.tick();
+        }
+        let about = events().into_iter().skip(before).filter(|e| ["workflow.broke", "workflow.works_again"].contains(&&*e.event.kind));
+        about.map(|e| format!("{} {}", e.event.kind, e.event.data["step"].as_str().unwrap())).collect::<Vec<_>>()
+    };
+    assert_eq!(run(true, true), [""; 0]);
+    assert_eq!(run(false, true), ["workflow.broke a"]);
+    assert_eq!(run(false, true), [""; 0]);
+    assert_eq!(run(false, false), ["workflow.broke b"]);
+    assert_eq!(run(true, false), ["workflow.works_again a"]);
+    let now = s.must("workflows.problems", json!({ "place": "team:core" }))["items"].clone();
+    assert_eq!((now.as_array().unwrap().len(), &now[0]["step"], &now[0]["times"]), (1, &json!("b"), &json!(2)));
+    assert_eq!(run(true, true), ["workflow.works_again b"]);
+    assert_eq!(run(false, true), ["workflow.broke a"]);
 }
