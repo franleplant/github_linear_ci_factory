@@ -276,3 +276,66 @@ covers = "code"
 file = "crates/workflows/src/vault.rs"
 check = "only_the_right_key_and_place_open_a_secret"
 limits = "256 random values. That the cipher itself holds is taken as given. Whoever controls a server can read its key."
+
+[[claim]]
+supports = ["CI-1", "CI-6", "CI-10", "WF-11"]
+claim = "The runner program fetches the exact commit of a private repository with the run's own access, runs commands in the image a step names, and later steps get the output and files of earlier ones."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_step_gets_the_code_and_later_steps_get_what_it_made"
+limits = "One small image. Screens for logs and files are not built yet."
+
+[[claim]]
+supports = ["G14"]
+claim = "A real step that prints its secret, also in base64 and to its error output, leaves it neither in the log nor in its output."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_step_gets_the_code_and_later_steps_get_what_it_made"
+limits = "One secret. Files that a step keeps are not searched for secrets."
+
+[[claim]]
+supports = ["WF-12", "CI-3"]
+claim = "A step reaches only the addresses its workflow names, is told which others were blocked, and finds neither the machine's files, processes and keys nor a way to change the system."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_step_is_shut_in"
+limits = "Chosen attempts, not every attack. Steps share the machine's kernel, so a defect in it is not covered. The filter goes by host name and does not look inside encrypted connections."
+
+[[claim]]
+supports = ["CI-3"]
+claim = "A step that wants more memory than its machine size is ended, and its note says why."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_step_cannot_use_up_the_machine"
+limits = "Memory only. Where the user who starts the runner may not set limits, there are none, and the runner says so when it starts."
+
+[[claim]]
+supports = ["CI-5"]
+claim = "A service answers before the step that uses it starts, and one that cannot start fails the step with what it wrote."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "services_are_ready_before_the_step"
+limits = "One service at a time, on one port."
+
+[[claim]]
+supports = ["CI-4"]
+claim = "A cache is used again while the files it depends on are the same, and is a starting point when they change."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_cache_is_used_until_what_it_depends_on_changes"
+limits = "Reusing the result of a whole step is not built yet. That trusted runs never read what untrusted ones saved is not tested here."
+
+[[claim]]
+supports = ["LIFE-5", "CI-15"]
+claim = "Cancelling a run ends every process of its step, and when the runner program dies, nothing of the step stays and another machine takes it over."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_stopped_step_ends_and_a_lost_one_is_taken_again"
+limits = "The program is ended at once. A machine that only loses its network is covered by the simulation, not by this."

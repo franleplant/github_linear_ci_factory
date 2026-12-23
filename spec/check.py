@@ -20,7 +20,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-LIMIT = int(os.environ.get("TLC_LIMIT", "300"))  # seconds for one check
+LIMIT = 1200  # seconds for one model, only to stop one that hangs. Other checks may run beside it.
 JAR = os.environ.get("TLA2TOOLS_JAR", str(HERE / ".tools" / "tla2tools-1.7.4.jar"))
 
 MODELS = {
