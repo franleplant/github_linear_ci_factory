@@ -678,6 +678,7 @@ test("a workflow is changed as a drawing, and its text keeps its comments", { ta
   await page.emulateMedia({ colorScheme: "dark" });
   await page.setViewportSize({ width: 390, height: 844 });
   await look(page);
+  await page.evaluate(() => Promise.all(document.getAnimations().map((x) => x.finished.catch(() => undefined))));
   await page.screenshot({ path: "../evidence-out/workflow-drawing-phone.png", fullPage: true });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.emulateMedia({ colorScheme: "light" });
