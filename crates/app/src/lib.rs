@@ -27,13 +27,12 @@ pub fn registry() -> Registry {
     let r = files::register(r);
     let r = tickets::register(r);
     let r = code::register(r);
+    let r = pulls::connect(::pulls::register(r));
     let r = r.reaction(checks::on_branch).reaction(checks::on_check);
-    let r = ::pulls::register(r);
     // Before the queue hears that a run ended and starts it again.
     let r = queue::connect(r);
     let r = ::queue::register(r);
-    let r = workflows::register(r);
-    pulls::connect(r)
+    workflows::register(r)
 }
 
 #[cfg(test)]

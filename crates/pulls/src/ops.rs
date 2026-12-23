@@ -378,7 +378,7 @@ impl Query for Versions {
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
-pub struct CommitView {
+pub struct Brought {
     pub id: Oid,
     pub title: String,
     pub message: String,
@@ -392,7 +392,7 @@ pub struct CommitView {
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct CommitsOut {
     /// Oldest first, 500 at most.
-    pub commits: Vec<CommitView>,
+    pub commits: Vec<Brought>,
 }
 operation!(Commits: Which => CommitsOut, "pulls.commits", "Commits", "The commits of a pull request that its target branch does not have, oldest first.");
 impl Query for Commits {
@@ -410,7 +410,7 @@ impl Query for Commits {
             let pushed = v.as_system("the pull request says who made it", |v| {
                 v.get::<Pushed>(&(p.from.repo.clone(), id.to_string()))
             })?;
-            commits.push(CommitView {
+            commits.push(Brought {
                 id,
                 title: c.title().into(),
                 author: c.author.name.clone(),

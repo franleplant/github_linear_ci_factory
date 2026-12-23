@@ -178,6 +178,17 @@ export type Brief = {
   /** It waits on something unfinished. */
   waiting: boolean;
 };
+export type Brought = {
+  /** Milliseconds since 1970, as the commit says. */
+  at: number;
+  /** As the commit says. Nobody checks this. */
+  author: string;
+  id: Oid;
+  message: string;
+  /** The member who pushed it, if known. */
+  pushed_by?: Contributor | null;
+  title: string;
+};
 /** A limit on money that runs share (G16). Amounts are in millionths of a dollar. */
 export type Budget = {
   aside: number;
@@ -260,17 +271,6 @@ export type CheckResult = {
   run?: string | null;
 };
 export type CheckState = "running" | "passed" | "failed" | "none";
-export type CommitView = {
-  /** Milliseconds since 1970, as the commit says. */
-  at: number;
-  /** As the commit says. Nobody checks this. */
-  author: string;
-  id: Oid;
-  message: string;
-  /** The member who pushed it, if known. */
-  pushed_by?: Contributor | null;
-  title: string;
-};
 /** An edit that could not be combined with what others did meanwhile. Neither is lost. */
 export type Conflict = {
   at: number;
@@ -3837,7 +3837,7 @@ export interface Ops {
   pull: number;
 }; output: {
   /** Oldest first, 500 at most. */
-  commits: (CommitView)[];
+  commits: (Brought)[];
 } };
   /** Proposes the commits of a branch for another branch. Say what was asked and what changes, or link the ticket. */
   "pulls.create": { input: {
