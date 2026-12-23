@@ -7,6 +7,7 @@ import { Loaded, Notice, Page, Row, Rows, Tabs, Tag } from "../../ui";
 import { Budgets } from "./Budgets";
 import { VersionChecks } from "./Checks";
 import { Catalog, OneComponent } from "./Components";
+import { ConvertPipelines } from "./Convert";
 import { OneDeployment, Targets } from "./Deployments";
 import { Machines } from "./Machines";
 import { WhereFrom } from "./Origin";
@@ -123,6 +124,7 @@ export function Workflows() {
     <Routes>
       <Route path="origin" element={<WhereFrom />} />
       <Route path="checks/:repo/:commit" element={<VersionChecks />} />
+      <Route path="convert" element={<ConvertPipelines />} />
       <Route path="new" element={<NewWorkflow />} />
       <Route path="w/:id" element={<OneWorkflow />} />
       <Route path="w/:id/:tab" element={<OneWorkflow />} />
