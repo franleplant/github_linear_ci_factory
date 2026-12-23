@@ -158,7 +158,10 @@ impl Side {
     /// Makes a few things that others need before they can be done at all: most of what there is
     /// to do about a run or an address cannot happen before there is one.
     pub async fn begin(&self, seen: &mut sim::inputs::Seen) {
-        let flow = json!({ "place": "team:core", "text": sim::inputs::WORKFLOW });
+        // Without its secret, because only a person who has just shown that it is them can allow that.
+        let text = sim::inputs::WORKFLOW.replace(r#", secrets = ["NPM_TOKEN"]"#, "");
+        assert_ne!(text, sim::inputs::WORKFLOW);
+        let flow = json!({ "place": "team:core", "text": text });
         let secret = json!({ "place": "team:core", "name": "NPM_TOKEN", "value": "npm_0123456789" });
         let site = json!({ "name": "Site", "url": "https://example.com/plumbline" });
         let agent = json!({ "text": sim::inputs::AGENT });

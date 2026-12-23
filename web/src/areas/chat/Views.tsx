@@ -561,6 +561,7 @@ export function CatchUp(p: { conversation: string }) {
                     <span className="byline small">
                       <Tag {...(h.why === "mentions_you" || h.why === "open_decision" ? { tone: "active" as const } : {})}>{worth[h.why]}</Tag>
                       <bdi>{h.message.author.name || name(h.message.by)}</bdi>
+                      {h.message.author.kind === "agent" && <Tag>{t("Agent")}</Tag>}
                       <Time at={h.message.at} />
                     </span>
                     <span dir="auto">{h.excerpt}</span>

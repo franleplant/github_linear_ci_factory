@@ -28,7 +28,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `reports` | list of {id, repo, commit, tree, tool, version, source, inputs, report, files, results, failed, undecided, by, at, seq, origin, kept_for} | What the tools of a run said, in order. |
-| `changes` | list of {on, repo, summary, claims} | The pull requests behind it, each with what shows its claims. For a ticket, those that address it. |
+| `changes` | list of {on, repo, summary, claims, claims_not_shown} | The pull requests behind it, each with what shows its claims. For a ticket, those that address it. |
 | `changes_not_shown` | number | How many more pull requests are in it. Open them for their evidence. |
 
 ```sh

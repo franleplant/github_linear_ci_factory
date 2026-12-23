@@ -9,10 +9,14 @@ export function useMembers(): Map<string, Member> {
   const members = useAll("access.members", {});
   return new Map(members.data?.items.map((m) => [m.id, m]));
 }
-/** Member names by identifier, for sentences. */
+/** Member names by identifier, for sentences, where no picture tells an agent from a person (ACC-4). */
 export function useNames(): (id: string) => string {
   const members = useMembers();
-  return (id) => members.get(id)?.name ?? t("Someone");
+  return (id) => {
+    const m = members.get(id);
+    if (!m) return t("Someone");
+    return m.kind === "agent" ? t("{name} (agent)", { name: m.name }) : m.name;
+  };
 }
 
 const shown = new Map<string, Promise<string | null>>();
