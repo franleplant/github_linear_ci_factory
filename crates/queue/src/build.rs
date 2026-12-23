@@ -212,6 +212,7 @@ pub fn keeps_out(i: &Item) -> bool {
         | What::Evidence
         | What::Rules
         | What::Untrusted
+        | What::Threads
         | What::Before => true,
         What::Conflicts
         | What::NothingToMerge

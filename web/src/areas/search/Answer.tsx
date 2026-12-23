@@ -11,17 +11,19 @@ import "./search.css";
 
 type AnswerOut = Ops["search.answer"]["output"];
 
-/** Asks what was typed, and goes to the answer. `then` is called once the question has arrived. */
-export function useAsking(): { ask: (question: string, more?: { then?: () => void }) => void; busy: boolean; error: Refused | null } {
+/** `about` is the object that is on screen, if there is one. `then` is called once the question has arrived. */
+type Asked = { about?: string | undefined; then?: () => void };
+/** Asks what was typed, and goes to the answer. */
+export function useAsking(): { ask: (question: string, more?: Asked) => void; busy: boolean; error: Refused | null } {
   const act = useAct("search.ask");
   const go = useNavigate();
-  const ask = (question: string, more?: { then?: () => void }) => {
+  const ask = (question: string, { about, then }: Asked = {}) => {
     if (act.isPending) return;
     const onSuccess = (a: { id: string }) => {
-      more?.then?.();
+      then?.();
       void go(`/search/ask/${a.id}`);
     };
-    act.mutate({ question }, { onSuccess });
+    act.mutate({ question, ...(about ? { about } : {}) }, { onSuccess });
   };
   return { ask, busy: act.isPending, error: act.error };
 }
@@ -104,7 +106,7 @@ function State(p: { of: AnswerOut }) {
           ))}
         </p>
       )}
-      <button type="button" className="button" aria-busy={again.busy} onClick={() => again.ask(of.question)}>
+      <button type="button" className="button" aria-busy={again.busy} onClick={() => again.ask(of.question, { about: of.about ?? undefined })}>
         {t("Ask again")}
       </button>
       <RefusalText error={again.error} />
@@ -120,6 +122,11 @@ export function Answer() {
       <Loaded read={read}>
         {(of) => (
           <div className="answered">
+            {of.about && (
+              <p className="muted">
+                {t("Asked about")} <Reference subject={of.about} />
+              </p>
+            )}
             <State of={of} />
           </div>
         )}

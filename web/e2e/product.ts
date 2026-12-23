@@ -56,8 +56,9 @@ async function signInTo(page: Page, name: string, path = ""): Promise<void> {
 
 export class Agent {
   private readonly request: APIRequestContext;
+  /** Also its password for Git. */
   readonly token: string;
-  /** Who it is, where the script made it. */
+  /** Which member it is. */
   readonly id: string;
   private constructor(request: APIRequestContext, token: string, id = "") {
     this.request = request;

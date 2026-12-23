@@ -1,4 +1,5 @@
 import { expect, look, say, test } from "./film";
+import { Code } from "./machine";
 import { Agent, signIn, signInToEmpty } from "./product";
 
 test.beforeAll(async ({ request }) => {
@@ -19,12 +20,12 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await add("Paint the bollards", { assignee: me });
 
   await signIn(page);
-  await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Now", exact: true })).toBeVisible();
   const waiting = page.getByRole("list", { name: "Agents wait for you" }).getByRole("listitem").filter({ hasText: "Choose a winch" });
   await expect(waiting).toContainText("Porter");
   await expect(waiting).toContainText("1 ticket waits for it");
   await expect(page.getByRole("list", { name: "holding nobody up" }).getByRole("listitem").filter({ hasText: "storm flag" })).toContainText("Urgent");
-  await say(page, "Home shows what needs Sam now. An agent, Porter, cannot go on without a decision about the winch, so that comes first.");
+  await say(page, "This is what needs Sam now. An agent, Porter, cannot go on without a decision about the winch, so that comes first.");
   await say(page, "The storm flag is urgent, but it holds nobody up, so it comes after.");
   await page.screenshot({ path: "../evidence-out/home.png" });
   // J goes through all of the lists as one.
@@ -33,11 +34,12 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await page.keyboard.press("j");
   await expect(page.locator("main ul.rows > li").nth(1).locator("a.row-main")).toBeFocused();
 
-  await say(page, "Sam chooses a winch, and the ticket is done.");
-  const { hold } = await boss.use("tickets_claim", { ticket: winch });
-  await boss.use("tickets_finish", { ticket: winch, epoch: hold.epoch });
+  await say(page, "Sam chooses a winch, takes the ticket and finishes it, all from here.");
+  await waiting.getByRole("button", { name: "Claim Choose a winch for the jetty" }).click();
+  await expect(waiting).toContainText("You are working on this ticket.");
+  await waiting.getByRole("button", { name: "Finish Choose a winch for the jetty" }).click();
   await expect(waiting).toHaveCount(0);
-  await say(page, "It left Home by itself. Nothing has to be ticked off.");
+  await say(page, "It left the list by itself. Nothing has to be ticked off.");
 
   const porter = page.locator(".home-agent").filter({ hasText: "Porter" });
   await expect(porter).toContainText("Doing nothing right now");
@@ -47,6 +49,24 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await porter.scrollIntoViewIfNeeded();
   await say(page, "Below are the agents Sam answers for. Porter has already begun on what was held up.");
   await look(page);
+
+  const code = await Code.create(boss, "jetty", { "winch.txt": "none\n" });
+  await boss.use("access_give", { place: `repo:${code.id}`, to: { member: its }, level: "write" });
+  const head = code.push("winch", { "winch.txt": "fitted\n" }, "Fit the winch");
+  const { pull } = await agent.use("pulls_create", { repo: code.id, branch: "winch", title: "Fit the winch to the jetty", description: "It lifts.", closes: [fit] });
+  await agent.use("pulls_ask_review", { pull: pull.id, who: [{ member: me }] });
+  const review = page.getByRole("list", { name: "Agents wait for you" }).getByRole("listitem").filter({ hasText: "Fit the winch to the jetty" });
+  await expect(review).toContainText("You were asked to review this pull request.");
+  // It is looked at first, so nothing here approves it.
+  await expect(review.getByRole("button")).toHaveCount(0);
+  await review.scrollIntoViewIfNeeded();
+  await say(page, "Porter asks Sam for a review. A change is not approved from here, because Sam should look at it first.");
+  await boss.use("pulls_merge", { pull: pull.id, head });
+  const landed = page.getByRole("list", { name: "Landed since your last visit" }).getByRole("listitem").filter({ hasText: "Fit the winch to the jetty" });
+  await expect(landed).toContainText("Your agent's work");
+  await landed.scrollIntoViewIfNeeded();
+  await say(page, "Once it merged, it is among what landed since Sam last looked.");
+  await page.screenshot({ path: "../evidence-out/home-landed.png", fullPage: true });
   await boss.use("tickets_cancel", { ticket: flag, reason: "The storm is over." });
   await expect(page.getByText("Hoist the storm flag")).toHaveCount(0);
 });

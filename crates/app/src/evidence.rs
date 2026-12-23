@@ -2,7 +2,7 @@
 
 use ::evidence::format::{Exit, Format};
 use ::evidence::intake::Produced;
-use ::evidence::links::{Affected, Change, Criterion, Demand, Does, Links, Repository};
+use ::evidence::links::{Affected, Change, Counting, Criterion, Demand, Does, Links, Repository};
 use ::evidence::model::{Made, Said, Strength};
 use ::evidence::{standing, uses};
 use ::pulls::Pull;
@@ -31,6 +31,7 @@ pub fn links() -> Links {
             let all = all.into_iter().filter(|p| p.counts && p.state != tickets::model::PullState::Closed);
             Ok(all.map(|p| format!("pull:{}", p.id)).collect())
         },
+        counting,
         landed: |v, repo, c| {
             let found = v.by::<Pull>("landed", &(repo, c.to_string()), None, 1)?.items;
             Ok(found.first().map(Pull::subject))
@@ -144,11 +145,24 @@ fn criteria(v: &View, on: &str) -> Result<Vec<Criterion>, Fault> {
     let Some(p) = pull(on).map(|id| v.get::<Pull>(&id)).transpose()?.flatten() else { return Ok(vec![]) };
     let mut out = Vec::new();
     for id in p.closes.iter().filter(|_| p.links_count) {
-        for c in v.get::<Ticket>(id)?.into_iter().flat_map(|t| t.criteria) {
-            out.push(Criterion { ticket: id.clone(), id: c.id, text: c.text });
-        }
+        out.extend(v.get::<Ticket>(id)?.into_iter().flat_map(asks));
     }
     Ok(out)
+}
+fn asks(t: Ticket) -> Vec<Criterion> {
+    t.criteria.into_iter().map(|c| Criterion { ticket: t.id.clone(), id: c.id, text: c.text }).collect()
+}
+fn counting(v: &View, ticket: &str) -> Result<Option<Counting>, Fault> {
+    let Some(t) = v.get::<Ticket>(&ticket.to_owned())?.filter(|t| !t.category.is_closed()) else { return Ok(None) };
+    let all = v.by::<tickets::model::Pull>("closes", &(ticket,), None, usize::MAX)?.items;
+    // What merged before the ticket was reopened did not do what is still wanted.
+    let counts = all.into_iter().filter(|p| match p.state {
+        tickets::model::PullState::Closed => false,
+        tickets::model::PullState::Merged => p.merged.is_some_and(|m| m > t.reopened),
+        _ => true,
+    });
+    let changes = counts.filter(|p| p.counts).map(|p| format!("pull:{}", p.id)).collect();
+    Ok(Some(Counting { criteria: asks(t), changes }))
 }
 fn criterion(v: &View, ticket: &str, id: &str) -> Result<Option<String>, Fault> {
     let t = v.get::<Ticket>(&ticket.to_owned())?;
@@ -300,9 +314,11 @@ fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     if e.kind == "step.changed" {
         return tx.as_system("what a step made is recorded by Plumbline and not by a member", |tx| step_ended(tx, e));
     }
-    if matches!(e.kind.as_str(), "pull.created" | "pull.updated" | "pull.edited") {
-        let on = format!("pull:{}", e.data["pull"].as_u64().unwrap_or_default());
-        return tx.as_system("tickets are told whoever changed it", |tx| standing::moved(tx, &on));
+    if e.kind == "ticket.reopened" {
+        let ticket = e.data["ticket"].as_str().unwrap_or_default().to_owned();
+        return tx.as_system("what still counts for it is not the choice of whoever reopened it", |tx| {
+            standing::reopened(tx, ticket)
+        });
     }
     if e.kind == "pull.merged" {
         let on = format!("pull:{}", e.data["pull"].as_u64().unwrap_or_default());

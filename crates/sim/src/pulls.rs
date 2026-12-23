@@ -195,26 +195,44 @@ impl Model {
     fn result(&self, p: &Pull) -> Option<Contents> {
         three_ways(self.files(self.parted(p.head())), self.files(self.main()), self.files(p.head()))
     }
+    /// Whether someone's approval of what is there now counts for a rule, going by itself.
+    fn counts(&self, p: &Pull, r: &Rule, by: usize, touched: &[usize]) -> bool {
+        let team = |who: usize| SPONSOR[who].unwrap_or(who);
+        let is_agent = SPONSOR[by].is_some();
+        self.may_write(by)
+            && !p.contributors.contains(&by)
+            && (!is_agent || r.agents == 1 || (r.agents == 2 && touched.iter().all(|i| *i < 2)))
+            && (r.same_sponsor || !is_agent || !p.contributors.iter().any(|c| team(*c) == team(by)))
+            && (!r.not_by_askers || is_agent || !p.contributors.iter().any(|c| SPONSOR[*c] == Some(by)))
+    }
+    /// Whether they may set aside what an agent holds up: their approval would count for every rule.
+    fn may_let_go(&self, p: &Pull, review: &Review, by: usize) -> bool {
+        let (was, is) = (self.files(self.parted(p.head())), self.files(p.head()));
+        let touched: Vec<usize> = (0..4).filter(|i| was[*i] != is[*i]).collect();
+        let alone = SPONSOR[by].is_none() && self.may_write(by) && !p.contributors.contains(&by);
+        review.verdict == Verdict::Changes
+            && SPONSOR[review.by].is_some()
+            && p.author != by
+            && if self.active().next().is_none() {
+                alone
+            } else {
+                self.active().all(|r| self.counts(p, r, by, &touched))
+            }
+    }
     /// How many approvals count for a rule, out of how many.
     fn approvals(&self, p: &Pull, r: &Rule) -> (usize, usize) {
         let touched: Vec<usize> = match self.result(p) {
             Some(files) => (0..4).filter(|i| files[*i] != self.files(self.main())[*i]).collect(),
             None => vec![],
         };
-        let agents = r.agents == 1 || (r.agents == 2 && touched.iter().all(|i| *i < 2));
         let team = |who: usize| SPONSOR[who].unwrap_or(who);
         let mut all: Vec<&Review> = latest(p).into_iter().filter(|r| r.verdict == Verdict::Approve).collect();
         all.sort_by_key(|x| (SPONSOR[x.by].is_some(), x.id));
         let mut stand_behind = BTreeSet::new();
         let mut good = 0;
         for a in &all {
-            let is_agent = SPONSOR[a.by].is_some();
-            let ok = self.may_write(a.by)
-                && !p.contributors.contains(&a.by)
-                && (!is_agent || agents)
+            let ok = self.counts(p, r, a.by, &touched)
                 && (r.keep || a.head == p.head())
-                && (r.same_sponsor || !is_agent || !p.contributors.iter().any(|c| team(*c) == team(a.by)))
-                && (!r.not_by_askers || is_agent || !p.contributors.iter().any(|c| SPONSOR[*c] == Some(a.by)))
                 && (r.same_sponsor || !stand_behind.contains(&team(a.by)));
             if ok {
                 stand_behind.insert(team(a.by));
@@ -588,9 +606,10 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                     // A review is set aside.
                     0 if !p.reviews.is_empty() => {
                         let n = rng.below(p.reviews.len());
-                        let ok = p.is_open() && (by == BOSS || by == p.reviews[n].by);
+                        let review = &p.reviews[n];
+                        let ok = p.is_open() && (by == BOSS || by == review.by || m.may_let_go(p, review, by));
                         let input = json!({ "pull": p.id, "review": p.reviews[n].id, "reason": "It is settled." });
-                        if expect("pulls.set_aside_review", input, ok && (writes || by == p.reviews[n].by)).is_some() {
+                        if expect("pulls.set_aside_review", input, ok).is_some() {
                             m.pulls[i].reviews[n].aside = true;
                         }
                     }

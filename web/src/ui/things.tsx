@@ -57,6 +57,13 @@ export type Area = {
   discussion?: ComponentType<{ subject: string }>;
   /** The kinds that have a conversation. A page of any other kind shows none. */
   discusses?: string[];
+  /** What this area lets a team decide about how it works. `team` is its identifier. */
+  team?: ComponentType<{ team: string; members: string[]; manage: boolean }>;
+  /**
+   * What shows that a pull request does what it should (EV-1). The pull request gives what it was
+   * for, what people said about it, and the rest folded, and this puts them in order.
+   */
+  change?: ComponentType<{ subject: string; intent: ReactNode; people: ReactNode; rest: ReactNode }>;
 };
 
 /** The evidence of an object, on its own page. */
