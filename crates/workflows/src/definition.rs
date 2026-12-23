@@ -938,7 +938,7 @@ pub fn problems(d: &Definition, known: &Known) -> Vec<Problem> {
         if s.cleanup && s.is_many() {
             c.say("each", "The cost of cleanup is set aside before the run starts, so it cannot depend on a list.");
         }
-        if s.cleanup && s.needs.is_some() {
+        if s.cleanup && s.needs.as_ref().is_some_and(|n| !n.is_empty()) {
             c.say("needs", "Cleanup always comes after everything else, so it needs nothing.");
         }
     }

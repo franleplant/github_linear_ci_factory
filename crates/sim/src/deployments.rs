@@ -62,6 +62,9 @@ impl Code for Good {
     fn is_on(&self, _: &View, _: &str, _: &str, _: &[String]) -> Result<bool, Fault> {
         Ok(true)
     }
+    fn newest(&self, _: &View, _: &str) -> Result<Option<String>, Fault> {
+        Ok(None)
+    }
     fn between(&self, _: &View, _: &str, _: Option<&str>, _: &str) -> Result<Vec<String>, Fault> {
         Ok(Vec::new())
     }

@@ -6,7 +6,7 @@ import { fileUrl, useRead } from "../../api/client";
 import type { Artifact, LikelyCause, Ops, Run, RunPauseCause, StepRun } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, shortDate, t } from "../../text";
 import { Act, Facts, Loaded, More, ObjectPage, Reference, Section, Side, Tag, Time, Who, useNow } from "../../ui";
-import { Cause, Commit, PlaceName, Told, Took, Untrusted, dollars, eventOf, size, took } from "./common";
+import { Cause, Commit, PlaceName, Told, Took, Untrusted, dollars, eventOf, itemName, size, took } from "./common";
 import { Log, lineAddress } from "./Log";
 import { RunMark, StepMark } from "./marks";
 import { TestResults } from "./Tests";
@@ -27,7 +27,8 @@ const causes: Record<LikelyCause["kind"], string> = {
   before: t("It failed before this version too"),
   unreliable: t("A test that cannot be relied on"),
   settings: t("How the step is set up"),
-  unclear: t("Not clear from the signs"),
+  // The signs are shown, without saying more than they do.
+  unclear: "",
 };
 
 /** The likely cause, with what it goes by (CI-9). */
@@ -42,9 +43,13 @@ function Why(p: { run: Run }) {
             <strong>
               <Lightbulb aria-hidden="true" />
               {causes[c.kind]}
-              <span className="muted">
+              {causes[c.kind] ? (
+                <span className="muted">
+                  <bdi>{c.step}</bdi>
+                </span>
+              ) : (
                 <bdi>{c.step}</bdi>
-              </span>
+              )}
             </strong>
             <p>{fromServer(c.text)}</p>
             {c.lines.length > 0 && (
@@ -75,15 +80,6 @@ function Why(p: { run: Run }) {
       </ul>
     </Section>
   );
-}
-
-/** Text of `each`, short enough for a line: `node 22, alpine`. */
-function itemName(each: unknown): string {
-  if (each && typeof each === "object" && !Array.isArray(each))
-    return Object.entries(each)
-      .map(([k, v]) => `${k} ${typeof v === "object" ? JSON.stringify(v) : v}`)
-      .join(", ");
-  return typeof each === "string" ? each : JSON.stringify(each);
 }
 
 const VIEWED = /^(image|video|audio)\//;
@@ -124,7 +120,7 @@ function Inside(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[] 
   const live = s.state === "running";
   const shown = attempt ?? s.attempt;
   const says = p.detail.definition.steps?.[s.at];
-  const logs = (s.kind === "command" || s.kind === "agent") && s.attempt > 0;
+  const logs = !s.items && (s.kind === "command" || s.kind === "agent") && s.attempt > 0;
   return (
     <div className="step-inside">
       {s.note && (
@@ -159,7 +155,7 @@ function Inside(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[] 
       )}
       {logs && <Log key={shown} run={s.run} at={s.at} item={s.item} attempt={shown} live={live && shown === s.attempt} failed={s.state === "failed"} label={t("Log of {step}", { step: s.name })} />}
       {p.files.length > 0 && <Files files={p.files} />}
-      <Output value={s.output} />
+      {!s.items && <Output value={s.output} />}
     </div>
   );
 }
@@ -283,7 +279,7 @@ export function OneRun() {
           [t("Version"), run.edited ? t("{n}, from its branch", { n: run.version }) : number(run.version)],
           [t("Where"), <PlaceName key="p" scope={run.place} />],
           ...(run.contents ? [[t("Commit"), <Commit key="c" id={run.contents.commit} />] as [string, ReactNode]] : []),
-          ...(event?.subject && !event.subject.startsWith("repo:") ? [[t("About"), <Reference key="e" subject={event.subject} />] as [string, ReactNode]] : []),
+          ...(event?.subject && !event.subject.startsWith("repo:") && event.subject !== `workflow:${run.workflow}` ? [[t("About"), <Reference key="e" subject={event.subject} />] as [string, ReactNode]] : []),
           ...(event?.actor ? [[t("Caused by"), <Who key="a" id={event.actor} />] as [string, ReactNode]] : []),
           [t("Started"), <Time key="t" at={run.started_at ?? run.created_at} />],
           [t("Worked for"), run.since ? <Took from={run.since - run.worked} /> : took(run.worked)],
@@ -345,7 +341,7 @@ export function OneRun() {
             )}
             {run.state === "failed" && <Why run={run} />}
             <Steps detail={d} files={files.data?.items ?? []} />
-            <TestResults run={run.id} workflow={run.workflow} />
+            <TestResults run={run.id} workflow={run.workflow} parts={d.steps} />
             <AllFiles run={run.id} />
           </ObjectPage>
         );

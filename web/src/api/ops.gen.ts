@@ -985,6 +985,8 @@ export type Run = {
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
+  /** Milliseconds that its steps were ready and waited for a machine. */
+  waited?: number;
   /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
   worked: number;
   workflow: string;
@@ -1171,6 +1173,7 @@ export type StepRun = {
   note: string;
   /** The log position at which it was offered to runners. */
   offered?: number | null;
+  offered_at?: number | null;
   /** What it answered, read by later steps as `steps.id.output`. */
   output?: unknown;
   place: Scope;
@@ -1428,6 +1431,34 @@ export type UpdateIn = {
   title?: string | null;
   /** `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own. */
   type?: string | null;
+};
+export type UsageOf = {
+  /** The workflow's identifier, or the place. */
+  id: string;
+  name: string;
+  sum: UsageSum;
+};
+export type UsageOfDay = {
+  /** When the day began, in UTC. */
+  at: number;
+  sum: UsageSum;
+};
+export type UsageSuggestion = {
+  name: string;
+  text: string;
+  workflow: string;
+};
+export type UsageSum = {
+  cancelled: number;
+  /** In millionths of a dollar. */
+  cost: number;
+  failed: number;
+  runs: number;
+  succeeded: number;
+  /** Milliseconds that work was ready and had to wait: for its turn, or for a machine. */
+  waited: number;
+  /** Milliseconds spent running. */
+  worked: number;
 };
 export type VisibilityName = "public" | "organization" | "private" | "sealed";
 /** `minutes`, or `event` with an optional condition. */
@@ -2360,7 +2391,7 @@ export interface Ops {
   version: number;
   workflow: string;
 } };
-  /** Goes on to everyone at once, without the parts between. */
+  /** Goes on to everyone now, without the parts and the waiting between. */
   "deployments.promote": { input: {
   deployment: string;
 }; output: {
@@ -3068,6 +3099,8 @@ export interface Ops {
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
+  /** Milliseconds that its steps were ready and waited for a machine. */
+  waited?: number;
   /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
   worked: number;
   workflow: string;
@@ -3188,6 +3221,8 @@ export interface Ops {
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
+  /** Milliseconds that its steps were ready and waited for a machine. */
+  waited?: number;
   /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
   worked: number;
   workflow: string;
@@ -3244,6 +3279,8 @@ export interface Ops {
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
+  /** Milliseconds that its steps were ready and waited for a machine. */
+  waited?: number;
   /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
   worked: number;
   workflow: string;
@@ -3298,6 +3335,8 @@ export interface Ops {
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
+  /** Milliseconds that its steps were ready and waited for a machine. */
+  waited?: number;
   /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
   worked: number;
   workflow: string;
@@ -3350,6 +3389,8 @@ export interface Ops {
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
+  /** Milliseconds that its steps were ready and waited for a machine. */
+  waited?: number;
   /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
   worked: number;
   workflow: string;
@@ -5103,6 +5144,22 @@ export interface Ops {
   /** What it waits on directly. */
   waits_on: (Shown)[];
 } };
+  /** Time, cost, waiting time and results of runs, by workflow, place and day, with suggestions for reducing them. */
+  "usage.get": { input: {
+  /** Up to today. 30 if left out, and 366 at most. */
+  days?: number | null;
+  /** Everything you can see, if you name neither a place nor a workflow. */
+  place?: Scope | null;
+  workflow?: string | null;
+}; output: {
+  all: UsageSum;
+  /** The oldest first. Days without a run are left out. */
+  by_day: (UsageOfDay)[];
+  by_place: (UsageOf)[];
+  /** The most expensive first, and by time where the cost is the same. */
+  by_workflow: (UsageOf)[];
+  suggestions: (UsageSuggestion)[];
+} };
   /** Accepts a change to a workflow in a repository that lets it do more than before. Until then the earlier version runs. */
   "workflows.accept": { input: {
   /** Exactly the version you looked at. */
@@ -5149,6 +5206,8 @@ export interface Ops {
   workflow: string;
 }; output: {
   abilities: (string)[];
+  /** Pass as `expect` when changing the workflow. */
+  at: number;
   /** When its next schedule is due, if it has one and is on. */
   next_at?: number | null;
   version: WorkflowVersion;
@@ -5173,6 +5232,10 @@ export interface Ops {
 }; output: {
   files: (WorkflowInCode)[];
   on_branch: (WorkflowOnBranch)[];
+} };
+  /** Everything that the text of a workflow can have, with what each part is for, as a JSON schema. The text is TOML. */
+  "workflows.language": { input: Record<string, never>; output: {
+  schema: unknown;
 } };
   /** The workflows of a team, a repository or the organization, by name. All that you can see, if you name no place. */
   "workflows.list": { input: {
@@ -5274,6 +5337,8 @@ export interface Ops {
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
+  /** Milliseconds that its steps were ready and waited for a machine. */
+  waited?: number;
   /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
   worked: number;
   workflow: string;
@@ -5310,7 +5375,7 @@ export interface Ops {
 } };
   /** Starts a workflow by hand with values for its inputs, if the workflow allows that. */
   "workflows.start": { input: {
-  /** The exact version its checks are about, if it has any. */
+  /** The exact version it is about. For the workflow of a repository, the newest of the default branch if left out. */
   contents?: RepoContents | null;
   inputs?: Record<string, never>;
   workflow: string;
@@ -5359,6 +5424,8 @@ export interface Ops {
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
   version: number;
+  /** Milliseconds that its steps were ready and waited for a machine. */
+  waited?: number;
   /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
   worked: number;
   workflow: string;
@@ -5480,7 +5547,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "deployments.get": { title: "Deployment", about: "One deployment: what it changes, how far it is, who approved it, and what it would go back to.", query: true, destructive: false },
   "deployments.list": { title: "Deployments", about: "The deployments to a target, newest first.", query: true, destructive: false },
   "deployments.pause": { title: "Pause deployment", about: "Stops a deployment from going further. The part that has begun is finished.", query: false, destructive: false },
-  "deployments.promote": { title: "Promote deployment", about: "Goes on to everyone at once, without the parts between.", query: false, destructive: false },
+  "deployments.promote": { title: "Promote deployment", about: "Goes on to everyone now, without the parts and the waiting between.", query: false, destructive: false },
   "deployments.put_first": { title: "Put deployment first", about: "Puts an urgent deployment ahead of the others that wait. One that waits for approval steps back in line.", query: false, destructive: false },
   "deployments.report": { title: "Report health", about: "Tells a deployment that is on its way or live whether it is healthy, for services that watch it. If it is not, it is paused or rolled back, as its workflow says.", query: false, destructive: false },
   "deployments.resume": { title: "Resume deployment", about: "Lets a paused deployment go on. If it was paused because something failed, that is tried again.", query: false, destructive: false },
@@ -5574,11 +5641,13 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.unlink": { title: "Remove link", about: "Removes a link of a ticket. A ticket closed as a duplicate is reopened instead.", query: false, destructive: false },
   "tickets.update": { title: "Edit ticket", about: "Changes what a ticket says. Only what you send changes, and anyone with write access can do it while someone else holds the ticket.", query: false, destructive: false },
   "tickets.why": { title: "Why not ready", about: "What keeps a ticket from being started: what it waits on directly, and what is at the bottom of that.", query: true, destructive: false },
+  "usage.get": { title: "Usage", about: "Time, cost, waiting time and results of runs, by workflow, place and day, with suggestions for reducing them.", query: true, destructive: false },
   "workflows.accept": { title: "Accept workflow", about: "Accepts a change to a workflow in a repository that lets it do more than before. Until then the earlier version runs.", query: false, destructive: false },
   "workflows.check": { title: "Check a workflow", about: "Finds the mistakes in a workflow's text without saving it, and says in words what it could do.", query: true, destructive: false },
   "workflows.get": { title: "Workflow", about: "One workflow: its text, the same as data, what it may do, and what it may do in words.", query: true, destructive: false },
   "workflows.history": { title: "What it considered", about: "The events a workflow looked at, newest first, with the run each started or the reason it did not.", query: true, destructive: false },
   "workflows.in_code": { title: "Workflows in code", about: "The workflows that a repository keeps in its code: which wait to be accepted, which cannot be used and why, and what a branch says differently.", query: true, destructive: false },
+  "workflows.language": { title: "How workflows are written", about: "Everything that the text of a workflow can have, with what each part is for, as a JSON schema. The text is TOML.", query: true, destructive: false },
   "workflows.list": { title: "Workflows", about: "The workflows of a team, a repository or the organization, by name. All that you can see, if you name no place.", query: true, destructive: false },
   "workflows.pause": { title: "Pause workflow", about: "Stops a workflow from starting runs. Runs already started go on. Events it misses are kept, and can be replayed.", query: false, destructive: false },
   "workflows.receive": { title: "Receive a web request", about: "For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account.", query: false, destructive: false },
@@ -5604,6 +5673,7 @@ export const events: Record<string, string> = {
   "check.finished": "A check gave a result about an exact version.",
   "check.reported": "A check passed or failed on an exact version of the code.",
   "deployment.moved": "A deployment changed state, such as awaiting approval, live, or rolled back.",
+  "deployment.went_on": "Something about a deployment changed, but not its state, such as how much of it is out.",
   "emergency.lifted": "An emergency stop was lifted. Runs it paused can be continued.",
   "emergency.stopped": "All agent activity in a place was stopped at once.",
   "invitation.accepted": "Someone accepted an invitation.",

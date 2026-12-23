@@ -221,6 +221,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         started_at: None,
         ended_at: None,
         worked: 0,
+        waited: 0,
         since: None,
         limits: d.limits.clone(),
         draws,
@@ -279,6 +280,7 @@ fn fresh(run: &Run, at: u64, item: u64, step: &Step, each: Option<Value>) -> Ste
         attempt: 0,
         failures: 0,
         offered: None,
+        offered_at: None,
         machines: step.machines.clone().unwrap_or_default(),
         hold: None,
         runner: None,
@@ -1144,12 +1146,13 @@ impl Doing {
         }
         self.launch(tx, i)?;
         let started = if item == 0 && step.is_many() {
-            if step.split.is_some() {
+            let key = (self.run.id.clone(), self.steps[i].at);
+            if step.split.is_some() && tx.get::<crate::results::Took>(&key)?.is_none() {
                 let files = crate::results::took(tx, &self.run.workflow, &step.id)?;
                 let (run, at, place) = (self.run.id.clone(), self.steps[i].at, self.run.place.clone());
                 tx.put(&crate::results::Took { run, at, place, files })?;
             }
-            self.expand(i, &step, &about)
+            self.expand(tx, i, &step, &about)?
         } else {
             self.perform(tx, i, &step, &about)?
         };
@@ -1194,6 +1197,7 @@ impl Doing {
         let s = &mut self.steps[i];
         s.aside = most;
         s.offered = Some(tx.seq());
+        s.offered_at = Some(tx.now());
         s.note = "Waiting for a machine.".into();
         Ok(true)
     }
@@ -1201,6 +1205,8 @@ impl Doing {
     pub fn take(&mut self, tx: &mut Tx, i: usize, runner: &str, until: u64) -> Result<(), Fault> {
         self.launch(tx, i)?;
         self.steps[i].offered = None;
+        let asked = self.steps[i].offered_at.take();
+        self.run.waited += asked.map_or(0, |at| tx.now().saturating_sub(at));
         self.steps[i].runner = Some(runner.into());
         self.steps[i].hold = Some(Hold { runner: runner.into(), until, client: None });
         Ok(())
@@ -1227,24 +1233,38 @@ impl Doing {
         tx.put(&t)
     }
 
-    fn expand(&mut self, i: usize, step: &Step, about: &Value) -> Result<(), String> {
+    fn expand(&mut self, tx: &mut Tx, i: usize, step: &Step, about: &Value) -> Result<Result<(), String>, Fault> {
         let list = match &step.each {
-            Some(each) => expr::fill(each, about)?,
+            Some(each) => match expr::fill(each, about) {
+                Ok(list) => list,
+                Err(why) => return Ok(Err(why)),
+            },
             None => step.combinations().into(),
         };
-        let Value::Array(list) = list else { return Err("What each goes through is not a list.".into()) };
+        let Value::Array(list) = list else { return Ok(Err("What each goes through is not a list.".into())) };
         if list.len() > crate::definition::MOST || self.steps.len() + list.len() > MOST_STEPS {
-            return Err(format!("There are too many items: {}.", list.len()));
+            return Ok(Err(format!("There are too many items: {}.", list.len())));
         }
         let at = self.steps[i].at;
+        // Items that a repeat kept. They are only good for the same item of the same list.
+        let mut kept = BTreeMap::new();
+        for s in self.steps.iter().filter(|s| s.at == at && s.item > 0) {
+            let same = usize::try_from(s.item - 1).ok().and_then(|n| list.get(n)) == s.each.as_ref();
+            if !same {
+                tx.remove(s)?;
+            }
+            kept.insert(s.item, same);
+        }
+        self.steps.retain(|s| s.at != at || s.item == 0 || kept.get(&s.item) == Some(&true));
+        let i = self.find(at, 0).unwrap_or(i);
         self.steps[i].items = Some(list.len() as u64);
-        for (item, each) in (1..).zip(list) {
+        for (item, each) in (1..).zip(list).filter(|(item, _)| kept.get(item) != Some(&true)) {
             let label = label(&each);
             let mut s = fresh(&self.run, at, item, step, Some(each));
             s.name = format!("{} ({})", step.title(), expr::cut(&label, 60));
             self.steps.push(s);
         }
-        Ok(())
+        Ok(Ok(()))
     }
     /// Starts a step that Plumbline does itself.
     fn perform(&mut self, tx: &mut Tx, i: usize, step: &Step, about: &Value) -> Result<Result<(), String>, Fault> {
@@ -1346,6 +1366,7 @@ impl Doing {
     fn finish(&mut self, tx: &mut Tx) -> Result<(), Fault> {
         self.run.ended_at = Some(tx.now());
         let rest = std::mem::take(&mut self.run.cleanup_aside);
+        crate::usage::count(tx, &self.run, &self.steps)?;
         settle(tx, &self.run.draws, rest, 0)
     }
 
@@ -1491,11 +1512,24 @@ pub fn keep_successes(tx: &mut Tx, old: &Run, new: &Run) -> Result<(), Fault> {
     let before = tx.list::<StepRun>(&(&old.id,), None, usize::MAX)?.items;
     let d = version(tx, &old.workflow, old.version)?.definition;
     let kept = |at: u64| before.iter().any(|s| s.at == at && s.item == 0 && s.state == StepState::Succeeded);
-    for s in before.iter().filter(|s| kept(s.at)) {
+    let position = |id: &String| d.steps.iter().position(|s| s.id == *id).and_then(|at| u64::try_from(at).ok());
+    for s in &before {
         let at = usize::try_from(s.at).unwrap_or(usize::MAX);
         // Cleanup belongs to the run it cleans up after.
         if d.steps.get(at).is_none_or(|s| s.cleanup) {
             continue;
+        }
+        if !kept(s.at) {
+            // Of a step that goes through a list, only the items that did not succeed are done
+            // again, if what the list was made of stays as it is.
+            let same = d.needs(at).iter().all(|n| position(n).is_some_and(kept));
+            if s.item == 0 || s.state != StepState::Succeeded || !same {
+                continue;
+            }
+            // The test files stay divided as they were, or some would be left out.
+            if let Some(t) = tx.get::<crate::results::Took>(&(old.id.clone(), s.at))? {
+                tx.put(&crate::results::Took { run: new.id.clone(), ..t })?;
+            }
         }
         let from = s.reused_from.clone().unwrap_or_else(|| old.id.clone());
         let s = StepRun { run: new.id.clone(), cost: 0, aside: 0, reused_from: Some(from), ..s.clone() };

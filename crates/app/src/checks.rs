@@ -136,6 +136,11 @@ impl Code for Trust {
             Ok(false)
         })
     }
+    fn newest(&self, v: &View, repo: &str) -> Result<Option<String>, Fault> {
+        let Some(r) = v.get::<Repo>(&repo.to_owned())? else { return Ok(None) };
+        let head = v.get::<Ref>(&(r.id.clone(), format!("{HEADS}{}", r.default_branch)))?;
+        Ok(head.map(|h| h.target().to_string()))
+    }
     fn between(&self, v: &View, repo: &str, old: Option<&str>, commit: &str) -> Result<Vec<String>, Fault> {
         let (Some(r), Ok(id)) = (v.get::<Repo>(&repo.to_owned())?, commit.parse::<Oid>()) else {
             return Ok(Vec::new());

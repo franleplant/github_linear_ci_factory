@@ -26,10 +26,11 @@ export function useWhere(): string | undefined {
 }
 export const inPlace = (path: string, place: string | undefined): string => (place ? `${path}?in=${encodeURIComponent(place)}` : path);
 
-export function ChoosePlace() {
+export function ChoosePlace(p: { every?: boolean }) {
+  const every = p.every !== false;
   const places = usePlaces();
   const [params, setParams] = useSearchParams();
-  const at = params.get("in");
+  const at = params.get("in") ?? (every ? null : "org");
   return (
     <Menu
       label={t("Choose a place")}
@@ -39,7 +40,7 @@ export function ChoosePlace() {
         </>
       }
       choices={[
-        { name: t("Everywhere"), chosen: !at, run: () => setParams({}) },
+        ...(every ? [{ name: t("Everywhere"), chosen: !at, run: () => setParams({}) }] : []),
         ...places.map((x) => ({ name: x.name, chosen: x.scope === at, run: () => setParams({ in: x.scope }) })),
       ]}
     />
@@ -67,7 +68,7 @@ export function dollars(millionths: number): string {
 export function size(bytes: number): string {
   const units = ["byte", "kilobyte", "megabyte", "gigabyte"];
   const at = Math.min(units.length - 1, Math.floor(Math.log10(Math.max(1, bytes)) / 3));
-  return number(bytes / 1000 ** at, { style: "unit", unit: units[at] ?? "byte", unitDisplay: "short", maximumFractionDigits: at ? 1 : 0 });
+  return number(bytes / 1000 ** at, { style: "unit", unit: units[at] ?? "byte", unitDisplay: at ? "short" : "long", maximumFractionDigits: at ? 1 : 0 });
 }
 /** Short lengths of time matter here, so those under ten seconds have a decimal. */
 export const took = (ms: number): string =>
@@ -118,3 +119,12 @@ export const Told = (p: { text: string | null | undefined; className?: string })
 
 export const Untrusted = () => <Tag tone="wait">{t("Untrusted")}</Tag>;
 export const PlainLink = (p: { to: string; children: ReactNode }) => <Link to={p.to}>{p.children}</Link>;
+
+/** Text of `each`, short enough for a line: `node 22, alpine`. */
+export function itemName(each: unknown): string {
+  if (each && typeof each === "object" && !Array.isArray(each))
+    return Object.entries(each)
+      .map(([k, v]) => `${k} ${typeof v === "object" ? JSON.stringify(v) : v}`)
+      .join(", ");
+  return typeof each === "string" ? each : JSON.stringify(each);
+}

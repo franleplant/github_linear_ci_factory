@@ -2,10 +2,10 @@
 import { FlaskConical } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useRead } from "../../api/client";
-import type { TestChange, TestLine, TestOutcome, UnreliableTest } from "../../api/ops.gen";
+import type { StepRun, TestChange, TestLine, TestOutcome, UnreliableTest } from "../../api/ops.gen";
 import { plural, rich, shortDate, t } from "../../text";
 import { Act, Dialog, FormButton, Loaded, type Mark, Notice, Picker, Reference, Section, StatusMark, Tag, TextField, Time, type Tone, Who, useMembers } from "../../ui";
-import { Commit, PlaceName, took, useWhere } from "./common";
+import { Commit, PlaceName, itemName, took, useWhere } from "./common";
 
 const outcomes: Record<TestOutcome, { mark: Mark; name: string; tone?: Tone }> = {
   failed: { mark: "failed", name: t("Failed"), tone: "bad" },
@@ -74,7 +74,7 @@ export function HistoryButton(p: { workflow: string; step: string; test: string 
   );
 }
 
-function TestRow(p: { workflow: string; line: TestLine }) {
+function TestRow(p: { workflow: string; line: TestLine; part?: string | undefined }) {
   const x = p.line;
   const change = changes[x.change];
   return (
@@ -82,6 +82,11 @@ function TestRow(p: { workflow: string; line: TestLine }) {
       <div className="test-line">
         <Outcome of={x.outcome} />
         <span className="test-name mono">{x.test}</span>
+        {p.part && (
+          <span className="muted small" dir="auto">
+            {p.part}
+          </span>
+        )}
         {change && <Tag {...(change.tone ? { tone: change.tone } : {})}>{change.name}</Tag>}
         {x.unreliable && <Tag tone="wait">{t("Unreliable")}</Tag>}
         {x.set_aside_until && <Tag tone="wait">{t("Does not count until {day}", { day: shortDate(x.set_aside_until) })}</Tag>}
@@ -99,7 +104,11 @@ function TestRow(p: { workflow: string; line: TestLine }) {
 }
 
 /** The tests of a run, failures first. */
-export function TestResults(p: { run: string; workflow: string }) {
+export function TestResults(p: { run: string; workflow: string; parts: StepRun[] }) {
+  const partOf = (x: TestLine) => {
+    const s = p.parts.find((s) => s.at === x.at && s.item === x.item && s.item > 0);
+    return s && itemName(s.each);
+  };
   const [words, setWords] = useState("");
   const [slowest, setSlowest] = useState(false);
   const [limit, setLimit] = useState(25);
@@ -145,7 +154,7 @@ export function TestResults(p: { run: string; workflow: string }) {
       </div>
       <ul className="tests" aria-label={t("Tests")}>
         {r.tests.map((x) => (
-          <TestRow key={`${x.at}-${x.item}-${x.test}`} workflow={p.workflow} line={x} />
+          <TestRow key={`${x.at}-${x.item}-${x.test}`} workflow={p.workflow} line={x} part={partOf(x)} />
         ))}
       </ul>
       {r.tests.length === 0 && <p className="muted">{t("No test has this in its name.")}</p>}

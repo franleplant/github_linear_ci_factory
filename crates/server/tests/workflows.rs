@@ -237,3 +237,46 @@ async fn a_trusted_run_never_starts_from_what_an_untrusted_one_saved() {
     end(&own);
     assert!(good.is_string() && good != planted);
 }
+
+/// WF-15: of a step that is done for each item of a list, a repeat does only what had failed.
+#[test]
+fn repeating_from_a_failure_does_only_the_items_that_failed() {
+    let s = Site::new();
+    let id = s.workflow(
+        "name = 'W'\non = [{ by_hand = true }]\n[[steps]]\nid = 'a'\nrun = 'build'\n\
+         [[steps]]\nid = 'b'\nrun = 'test'\nmatrix = { on = ['x', 'y', 'z'] }\nenv = { ON = '{{ each.on }}' }\n\
+         [[steps]]\nid = 'c'\nrun = 'publish'\n",
+    );
+    let work = |fails: &str| {
+        let mut done = Vec::new();
+        s.tick();
+        while let Some(w) = s.machine("machines.take", json!({})).unwrap()["work"].as_object().cloned() {
+            let on = w["env"].as_object().and_then(|e| e.get("ON")).cloned();
+            let what = format!("{} {}", w["command"].as_str().unwrap(), on.unwrap_or_default().as_str().unwrap_or(""));
+            let ok = fails.is_empty() || !what.ends_with(fails);
+            let output = json!(what);
+            let mut end = json!({ "attempt": w["attempt"], "ok": ok, "output": output });
+            if !ok {
+                end["note"] = "The command ended with code 1.".into();
+                end["by_command"] = true.into();
+            }
+            s.machine("machines.finish", end).unwrap();
+            s.tick();
+            done.push(what);
+        }
+        done
+    };
+    let first = s.must("workflows.start", json!({ "workflow": id }))["id"].clone();
+    assert_eq!(work("y").len(), 4);
+    let again = s.must("runs.rerun", json!({ "run": first, "from_failed": true }))["id"].clone();
+    let done = work("");
+    let run = s.must("runs.get", json!({ "run": again }));
+    assert_eq!(done, ["test y", "publish "], "{run:#}");
+    assert_eq!(run["run"]["state"], "succeeded");
+    let of = |item: u64| {
+        let steps = run["steps"].as_array().unwrap();
+        steps.iter().find(|s| s["at"] == 1 && s["item"] == item).unwrap().clone()
+    };
+    assert_eq!(of(0)["output"], json!(["test x", "test y", "test z"]));
+    assert_eq!((&of(1)["reused_from"], &of(2)["reused_from"]), (&first, &Value::Null));
+}

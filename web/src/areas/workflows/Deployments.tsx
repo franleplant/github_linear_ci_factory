@@ -1,0 +1,410 @@
+// Where things are deployed to, and each deployment on its way there (CI-12, CI-13).
+import { ExternalLink, Rocket } from "lucide-react";
+import type { ReactNode } from "react";
+import { useParams } from "react-router";
+import { useRead } from "../../api/client";
+import type { DeployPolicy, Deployment, Ops, TargetNow } from "../../api/ops.gen";
+import { list, number, plural, rich, t } from "../../text";
+import { Act, CheckField, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Side, StatusMark, Tag, TextField, Time, Who, useNames } from "../../ui";
+import { Commit, PlaceField, PlaceName, Told, useWhere } from "./common";
+import { DeploymentMark, RunMark, percentOut } from "./marks";
+
+const percent = (n: number): string => number(n / 100, { style: "percent" });
+const words = (form: FormData, name: string): string[] =>
+  String(form.get(name) ?? "")
+    .split(/[\s,]+/)
+    .filter(Boolean);
+
+function TargetFields(p: { target?: TargetNow["target"] }) {
+  const policy: DeployPolicy = p.target?.policy ?? {};
+  return (
+    <>
+      {!p.target && (
+        <>
+          <PlaceField hint={t("Workflows of this place, and of places in it, can deploy to it.")} />
+          <TextField name="name" label={t("Name")} hint={t("As workflows write it, such as production.")} required mono />
+        </>
+      )}
+      <TextField name="url" label={t("Address")} hint={t("Where people see it.")} type="url" {...(p.target?.url ? { defaultValue: p.target.url } : {})} />
+      <TextField name="approvals" label={t("Approvals needed")} type="number" required defaultValue={String(policy.approvals ?? 0)} />
+      <TextField name="branches" label={t("Only from these branches")} hint={t("Such as main or release/*. Any, if left empty.")} mono defaultValue={(policy.branches ?? []).join(" ")} />
+      <CheckField name="own" label={t("Whoever asked for a deployment can also approve it")} defaultChecked={policy.own ?? false} />
+      <CheckField
+        name="keep_older"
+        label={t("Deploy every version in line")}
+        hint={t("Otherwise a newer one takes the place of those that wait.")}
+        defaultChecked={policy.keep_older ?? false}
+      />
+    </>
+  );
+}
+const policyOf = (form: FormData, before: DeployPolicy = {}): DeployPolicy => ({
+  ...before,
+  approvals: Number(form.get("approvals")),
+  branches: words(form, "branches"),
+  own: form.get("own") !== null,
+  keep_older: form.get("keep_older") !== null,
+});
+
+function InTarget(p: { label: string; deployment: Deployment | null | undefined; none: string }) {
+  const d = p.deployment;
+  return (
+    <div className="in-target">
+      <h3>{p.label}</h3>
+      {d ? (
+        <>
+          <Reference subject={`deployment:${d.id}`} />
+          <span className="muted small">
+            <Commit id={d.contents.commit} /> <Time at={d.live_at ?? d.began_at ?? d.created_at} />
+          </span>
+        </>
+      ) : (
+        <span className="muted">{p.none}</span>
+      )}
+    </div>
+  );
+}
+
+function policyInWords(policy: DeployPolicy, name: (id: string) => string): string[] {
+  const { approvals = 0, approvers = [], branches = [] } = policy;
+  return [
+    approvals === 0
+      ? t("Needs no approval")
+      : approvers.length
+        ? plural(approvals, { one: "Needs an approval by {who}", other: "Needs {n} approvals by {who}" }, { who: list(approvers.map(name)) })
+        : plural(approvals, { one: "Needs an approval", other: "Needs {n} approvals" }),
+    ...(branches.length ? [t("Only from {branches}", { branches: list(branches) })] : []),
+  ];
+}
+
+function OneTarget(p: { now: TargetNow; place: boolean }) {
+  const { target, live, busy, waiting } = p.now;
+  const names = useNames();
+  const history = useRead("deployments.list", { place: target.place, target: target.name });
+  const earlier = (history.data?.items ?? []).filter((d) => d.id !== live?.id && d.id !== busy?.id && !waiting.some((w) => w.id === d.id)).slice(0, 5);
+  return (
+    <section className="target">
+      <header>
+        <h2>
+          <bdi>{target.name}</bdi>
+          {p.place && (
+            <span className="muted small">
+              <PlaceName scope={target.place} />
+            </span>
+          )}
+        </h2>
+        <span className="fact-actions">
+          {target.url && (
+            <a className="button quiet" href={target.url} target="_blank" rel="noreferrer">
+              <ExternalLink aria-hidden="true" />
+              {t("Open")}
+            </a>
+          )}
+          <FormButton op="targets.set" label={t("Change")} input={(form) => ({ place: target.place, name: target.name, url: String(form.get("url")) || null, policy: policyOf(form, target.policy) })}>
+            <TargetFields target={target} />
+          </FormButton>
+          <Act op="targets.remove" input={{ place: target.place, name: target.name }} />
+        </span>
+      </header>
+      <p className="muted small target-policy">
+        {policyInWords(target.policy, names).map((x) => (
+          <span key={x}>{x}</span>
+        ))}
+      </p>
+      <div className="target-now">
+        <InTarget label={t("Live")} deployment={live} none={t("Nothing yet")} />
+        <InTarget label={t("On its way")} deployment={busy} none={t("Nothing")} />
+        <div className="in-target">
+          <h3>{t("In line")}</h3>
+          {waiting.length === 0 && <span className="muted">{t("Nothing")}</span>}
+          {waiting.map((d) => (
+            <Reference key={d.id} subject={`deployment:${d.id}`} />
+          ))}
+        </div>
+      </div>
+      {earlier.length > 0 && (
+        <details>
+          <summary>{t("Earlier deployments")}</summary>
+          <ul className="earlier">
+            {earlier.map((d) => (
+              <li key={d.id}>
+                <Reference subject={`deployment:${d.id}`} />
+                <span className="muted small">
+                  <Commit id={d.contents.commit} /> <Time at={d.created_at} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}
+
+export function Targets() {
+  const place = useWhere();
+  const read = useRead("targets.list", place ? { place } : {});
+  const add = (
+    <FormButton op="targets.set" label={t("New target")} input={(form) => ({ place: String(form.get("place")), name: String(form.get("name")), url: String(form.get("url")) || null, policy: policyOf(form) })}>
+      <TargetFields />
+    </FormButton>
+  );
+  return (
+    <Loaded
+      read={read}
+      empty={(r) =>
+        r.targets.length === 0 && (
+          <Notice title={t("Nowhere to deploy to yet")} icon={Rocket}>
+            <p>{t("A target is somewhere your work runs, such as staging or production. It says who has to approve, and shows what is live and what waits.")}</p>
+            {add}
+          </Notice>
+        )
+      }
+    >
+      {(r) => (
+        <>
+          <div>{add}</div>
+          <div className="targets">
+            {r.targets.map((x) => (
+              <OneTarget key={`${x.target.place}/${x.target.name}`} now={x} place={!place} />
+            ))}
+          </div>
+        </>
+      )}
+    </Loaded>
+  );
+}
+
+type Detail = Ops["deployments.get"]["output"];
+
+/** Nothing is being done, and the next part goes out by itself later. */
+const waitsForNext = (d: Deployment) => d.state === "in_progress" && !d.doing && d.next === "part" && !!d.not_before;
+
+/** The parts it goes out in, and how far it is. */
+function Parts(p: { deployment: Deployment }) {
+  const d = p.deployment;
+  const going = d.state === "in_progress" || d.state === "paused";
+  return (
+    <ol className="parts" aria-label={t("Parts")}>
+      {d.parts.map((share, i) => {
+        const out = i < d.done;
+        const now = going && i === d.done && !waitsForNext(d);
+        return (
+          <li key={share} data-out={out} data-now={now} style={{ flexGrow: Math.max(12, share - (d.parts[i - 1] ?? 0)) }}>
+            <span className="part-bar" aria-hidden="true" />
+            <strong className="tabular">{percent(share)}</strong>
+            <span className="muted small">{out ? t("Out") : now ? (d.state === "paused" ? t("Paused") : t("Now")) : going && i === d.done ? t("Next") : t("Not yet")}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function Approvals(p: { detail: Detail }) {
+  const { deployment: d, approvals_needed, can_approve } = p.detail;
+  const given = d.approvals ?? [];
+  if (approvals_needed === 0 && given.length === 0) return null;
+  const decide = (approve: boolean) => (
+    <FormButton
+      op="deployments.approve"
+      label={approve ? t("Approve deployment") : t("Refuse")}
+      primary={approve}
+      input={(form) => ({ deployment: d.id, commit: d.contents.commit, approve, why: String(form.get("why") ?? "") })}
+    >
+      <p>
+        {approve
+          ? rich("Version {commit} goes to {target}.", { commit: <Commit id={d.contents.commit} />, target: <bdi>{d.target}</bdi> })
+          : t("It will not go out. A new deployment has to be started for that.")}
+      </p>
+      <TextField name="why" label={t("Reason")} rows={2} required={!approve} autoFocus />
+    </FormButton>
+  );
+  return (
+    <Section title={t("Approvals")} actions={d.state === "approval" && <Tag tone="wait">{t("{given} of {needed}", { given: given.filter((a) => a.approved).length, needed: approvals_needed })}</Tag>}>
+      {given.length > 0 && (
+        <ul className="approvals">
+          {given.map((a) => (
+            <li key={`${a.by}-${a.at}`}>
+              <StatusMark mark={a.approved ? "done" : "crossed"} tone={a.approved ? "good" : "bad"}>
+                {a.approved ? t("Approved") : t("Refused")}
+              </StatusMark>
+              <Who id={a.by} />
+              <span className="muted small">
+                <Time at={a.at} />
+              </span>
+              {a.why && <bdi>{a.why}</bdi>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {d.state === "approval" &&
+        (can_approve ? (
+          <div className="fact-actions">
+            {decide(true)}
+            {decide(false)}
+          </div>
+        ) : (
+          <p className="muted">{t("Someone else has to approve it. It is not yours to approve, or you asked for it.")}</p>
+        ))}
+    </Section>
+  );
+}
+
+function Actions(p: { deployment: Deployment }) {
+  const { id, state } = p.deployment;
+  const why = <TextField name="why" label={t("Reason")} rows={2} required autoFocus />;
+  const input = (form: FormData) => ({ deployment: id, why: String(form.get("why")) });
+  const back = (
+    <FormButton op="deployments.roll_back" input={input}>
+      {why}
+    </FormButton>
+  );
+  switch (state) {
+    case "approval":
+    case "waiting":
+      return (
+        <>
+          {!p.deployment.urgent && (
+            <FormButton op="deployments.put_first" input={input}>
+              {why}
+            </FormButton>
+          )}
+          <Act op="deployments.withdraw" input={{ deployment: id }} />
+        </>
+      );
+    case "in_progress":
+      return (
+        <>
+          <FormButton op="deployments.pause" input={input}>
+            {why}
+          </FormButton>
+          {(waitsForNext(p.deployment) || p.deployment.parts.length - p.deployment.done > 1) && <Act op="deployments.promote" input={{ deployment: id }} />}
+          {back}
+        </>
+      );
+    case "paused":
+      return (
+        <>
+          <Act op="deployments.resume" input={{ deployment: id }} primary />
+          {back}
+        </>
+      );
+    case "live":
+      return p.deployment.previous ? back : null;
+    default:
+      return null;
+  }
+}
+
+export function OneDeployment(): ReactNode {
+  const { id = "" } = useParams();
+  const read = useRead("deployments.get", { deployment: id });
+  return (
+    <Loaded read={read}>
+      {(detail) => {
+        const { deployment: d, previous, commits, undoes } = detail;
+        const facts: [string, ReactNode][] = [
+          [t("Target"), <bdi key="t">{d.target}</bdi>],
+          [t("Where"), <PlaceName key="p" scope={d.place} />],
+          [t("Asked by"), <Who key="w" id={d.asked_by} />],
+          [t("Run"), <Reference key="r" subject={`run:${d.run}`} plain />],
+          [t("Created"), <Time key="c" at={d.created_at} />],
+          ...(d.live_at ? [[t("Live"), <Time key="l" at={d.live_at} />] as [string, ReactNode]] : []),
+          ...(d.not_before && d.state === "in_progress" ? [[t("Goes on"), <Time key="n" at={d.not_before} />] as [string, ReactNode]] : []),
+        ];
+        const more = Object.entries((d.given as Record<string, unknown> | null) ?? {});
+        return (
+          <ObjectPage
+            key={d.id}
+            subject={`deployment:${d.id}`}
+            title={t("{name} to {target}", { name: d.name, target: d.target })}
+            crumbs={[
+              { name: t("Workflows"), to: "/workflows/runs" },
+              { name: t("Deployments"), to: "/workflows/targets" },
+            ]}
+            status={<DeploymentMark state={d.state} percent={percentOut(d)} />}
+            facts={
+              <>
+                <Commit id={d.contents.commit} />
+                {d.urgent && <Tag tone="wait">{t("Urgent")}</Tag>}
+              </>
+            }
+            actions={<Actions deployment={d} />}
+            side={
+              <>
+                <Side title={t("About this deployment")}>
+                  <Facts facts={facts} />
+                </Side>
+                {previous && (
+                  <Side title={t("Goes back to")}>
+                    <Reference subject={`deployment:${previous.id}`} />
+                    <span className="muted">
+                      <Commit id={previous.contents.commit} />
+                    </span>
+                  </Side>
+                )}
+              </>
+            }
+          >
+            {(d.note || d.reason) && (
+              <p className="run-note" data-state={d.state === "failed" || d.state === "rolled_back" ? "failed" : d.state}>
+                <Told text={d.note} /> {d.reason && !d.note?.includes(d.reason) && <bdi>{d.reason}</bdi>}
+              </p>
+            )}
+            {undoes.length > 0 && (
+              <div className="notice boxed" role="alert">
+                <strong>{plural(undoes.length, { one: "It would undo {n} commit that is live", other: "It would undo {n} commits that are live" })}</strong>
+                <p>{t("The live version has them, and this one does not.")}</p>
+                <p className="commits">
+                  {undoes.map((c) => (
+                    <Commit key={c} id={c} />
+                  ))}
+                </p>
+              </div>
+            )}
+            <Parts deployment={d} />
+            <Approvals detail={detail} />
+            {commits.length > 0 && (
+              <Section title={plural(commits.length, { one: "Brings {n} commit", other: "Brings {n} commits" })}>
+                <p className="commits">
+                  {commits.slice(0, 40).map((c) => (
+                    <Commit key={c} id={c} />
+                  ))}
+                </p>
+              </Section>
+            )}
+            {(d.runs ?? []).length > 0 && (
+              <Section title={t("What was done")}>
+                <ol className="earlier">
+                  {(d.runs ?? []).map((r) => (
+                    <li key={r.run}>
+                      <span>
+                        {r.phase === "back" ? t("Went back") : r.phase === "health" ? t("Looked at its health at {percent}", { percent: percent(r.percent) }) : t("Went out to {percent}", { percent: percent(r.percent) })}
+                      </span>
+                      <PartRun run={r.run} />
+                    </li>
+                  ))}
+                </ol>
+              </Section>
+            )}
+            {more.length > 0 && (
+              <Section title={t("Given by the steps before it")}>
+                <pre className="output">{JSON.stringify(d.given, null, 2)}</pre>
+              </Section>
+            )}
+          </ObjectPage>
+        );
+      }}
+    </Loaded>
+  );
+}
+function PartRun(p: { run: string }) {
+  const run = useRead("runs.get", { run: p.run }).data?.run;
+  return (
+    <>
+      <Reference subject={`run:${p.run}`} plain />
+      {run && <RunMark run={run} />}
+    </>
+  );
+}

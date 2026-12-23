@@ -1,0 +1,114 @@
+// The machines that do the work (CI-15).
+import { Server } from "lucide-react";
+import { useEffect, useState } from "react";
+import { org, useRead } from "../../api/client";
+import { plural, t } from "../../text";
+import { Act, Dialog, FormButton, Loaded, Notice, Reference, StatusMark, Tag, TextField, Time } from "../../ui";
+import { PlaceField, PlaceName, useWhere } from "./common";
+
+const hex = (bytes: Uint8Array): string => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+const newKey = (): string => hex(crypto.getRandomValues(new Uint8Array(32)));
+const hashOf = async (key: string): Promise<string> => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))));
+
+/** The key is made here and shown once. Only its hash is sent. */
+function AddMachine() {
+  const [made, setMade] = useState<{ key: string; hash: string }>();
+  const [added, setAdded] = useState<{ id: string; key: string }>();
+  useEffect(() => {
+    if (made) return;
+    const key = newKey();
+    void hashOf(key).then((hash) => setMade({ key, hash }));
+  }, [made]);
+  const command = added && `RUNNER_KEY=${added.key} runner start --server ${location.origin} --org ${org()} --machine ${added.id}`;
+  return (
+    <>
+      <FormButton
+        op="machines.add"
+        input={(form) => ({ place: String(form.get("place")), name: String(form.get("name")), group: String(form.get("group") ?? ""), hash: made?.hash ?? "" })}
+        onDone={(m) => {
+          if (made) setAdded({ id: m.id, key: made.key });
+          setMade(undefined);
+        }}
+      >
+        <PlaceField hint={t("It does work for this place only. The organization means for everyone.")} />
+        <TextField name="name" label={t("Name")} required autoFocus />
+        <TextField name="group" label={t("Group")} hint={t("Steps can ask for it, such as gpu. Without one, it takes steps that ask for nothing.")} mono />
+      </FormButton>
+      <Dialog open={Boolean(added)} label={t("Start the runner on it")} onClose={() => setAdded(undefined)} alert wide>
+        <div className="dialog-body">
+          <p>{t("Run this on the machine. It needs Linux, and only makes connections outward. The key is shown once, and cannot be read again.")}</p>
+          <pre className="output command">{command}</pre>
+          <div className="end">
+            <button type="button" className="button" onClick={() => command && void navigator.clipboard.writeText(command)}>
+              {t("Copy the command")}
+            </button>
+            <button type="button" className="button primary" onClick={() => setAdded(undefined)}>
+              {t("I have it")}
+            </button>
+          </div>
+        </div>
+      </Dialog>
+    </>
+  );
+}
+
+export function Machines() {
+  const place = useWhere();
+  const read = useRead("machines.list", place ? { place } : {});
+  return (
+    <>
+      <Loaded
+        read={read}
+        empty={(r) =>
+          r.items.length === 0 && (
+            <Notice title={t("No machine is attached")} icon={Server}>
+              <p>{t("Commands and agents run on machines that you attach. Until there is one, their steps wait.")}</p>
+            </Notice>
+          )
+        }
+      >
+        {(r) => (
+          <ul className="rows" aria-label={t("Machines")}>
+            {r.items.map(({ machine: m, answering, doing }) => (
+              <li key={m.id} className="row">
+                {answering ? (
+                  <StatusMark mark={doing.length ? "half" : "done"} tone={doing.length ? "active" : "good"}>
+                    {doing.length ? t("Working") : t("Ready")}
+                  </StatusMark>
+                ) : (
+                  <StatusMark mark={m.seen_at ? "failed" : "dashed"} tone={m.seen_at ? "bad" : "wait"}>
+                    {m.seen_at ? t("Not answering") : t("Never started")}
+                  </StatusMark>
+                )}
+                <span className="row-main">
+                  <span className="name" dir="auto">
+                    {m.name}
+                  </span>
+                </span>
+                <span className="meta run-meta">
+                  {doing.slice(0, 2).map((s) => (
+                    <Reference key={`${s.run}-${s.at}-${s.item}`} subject={`run:${s.run}`} plain />
+                  ))}
+                  {doing.length > 2 && <span>{plural(doing.length - 2, { one: "and {n} more", other: "and {n} more" })}</span>}
+                  {m.group && (
+                    <Tag>
+                      <bdi>{m.group}</bdi>
+                    </Tag>
+                  )}
+                  {!place && <PlaceName scope={m.place} />}
+                  {m.seen_at > 0 && !answering && <Time at={m.seen_at} />}
+                </span>
+                <span className="row-actions">
+                  <Act op="machines.remove" input={{ machine: m.id }} label={t("Detach")} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Loaded>
+      <div>
+        <AddMachine />
+      </div>
+    </>
+  );
+}

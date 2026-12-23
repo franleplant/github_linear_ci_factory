@@ -268,6 +268,9 @@ pub struct Run {
     pub ended_at: Option<u64>,
     /// Milliseconds spent running, up to `since`. Waiting and pauses do not count.
     pub worked: u64,
+    /// Milliseconds that its steps were ready and waited for a machine.
+    #[serde(default)]
+    pub waited: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<u64>,
     pub limits: Limits,
@@ -364,6 +367,8 @@ pub struct StepRun {
     /// The log position at which it was offered to runners.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offered: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offered_at: Option<u64>,
     /// The machines it asks for, or empty for any.
     pub machines: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -658,6 +663,7 @@ events! {
     TargetSet "target.set" "Somewhere to deploy to was added, or its policy was changed." { target: String }
     TargetRemoved "target.removed" "A target was removed." { target: String }
     DeploymentMoved "deployment.moved" "A deployment changed state, such as awaiting approval, live, or rolled back." { deployment: String, target: String, repo: String, commit: String, state: DeploymentState }
+    DeploymentWentOn "deployment.went_on" "Something about a deployment changed, but not its state, such as how much of it is out." { deployment: String, target: String, parts: u64 }
     BudgetSet "budget.set" "Someone changed how much may be spent." { budget: String }
     StopSet "emergency.stopped" "All agent activity in a place was stopped at once." { place: Scope }
     StopLifted "emergency.lifted" "An emergency stop was lifted. Runs it paused can be continued." { place: Scope }

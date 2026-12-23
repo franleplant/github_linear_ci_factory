@@ -11,6 +11,7 @@ import { Machines } from "./Machines";
 import { OneRun } from "./Run";
 import { Secrets } from "./Secrets";
 import { UnreliableTests } from "./Tests";
+import { Usage } from "./Usage";
 import { NewWorkflow, OneWorkflow } from "./Workflow";
 import { Cause, ChoosePlace, Commit, PlaceName, Took, Untrusted, inPlace, useWhere } from "./common";
 import { RunMark, WorkflowMark } from "./marks";
@@ -24,6 +25,7 @@ const views: Record<string, { name: string; show: () => ReactNode }> = {
   machines: { name: t("Machines"), show: () => <Machines /> },
   secrets: { name: t("Secrets"), show: () => <Secrets /> },
   budgets: { name: t("Budgets"), show: () => <Budgets /> },
+  usage: { name: t("Usage"), show: () => <Usage /> },
 };
 
 function List() {

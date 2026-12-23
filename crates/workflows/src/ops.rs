@@ -2,6 +2,7 @@
 
 use crate::definition::{self, Definition, Known, Problem};
 use crate::engine::{self, Start, version};
+use crate::in_code::Repositories;
 use crate::model::*;
 use crate::triggers;
 use kernel::access::names::LevelName;
@@ -51,6 +52,7 @@ pub(crate) fn register(r: Registry) -> Registry {
         .command::<RecordStep>()
         .query::<Checks>()
         .query::<Budgets>()
+        .query::<Language>()
         .query::<AllBudgets>()
         .command::<SetBudget>()
         .command::<StopAll>()
@@ -137,10 +139,11 @@ pub(crate) fn listens(place: &Scope, d: &Definition) -> Vec<(String, Scope)> {
 fn abilities(place: &Scope, d: &Definition) -> Vec<String> {
     let mut all = Vec::new();
     for (at, level) in d.caps(place).places {
+        let at = if at == Scope::org() { "the whole organization" } else { &at.0 };
         all.push(match level {
-            Level::Manage => format!("Manage {}, including who has access", at.0),
-            Level::Write => format!("Change things in {}", at.0),
-            _ => format!("Read {}", at.0),
+            Level::Manage => format!("Manage {at}, including who has access"),
+            Level::Write => format!("Change things in {at}"),
+            _ => format!("Read {at}"),
         });
     }
     if d.may.reach.is_empty() {
@@ -179,6 +182,21 @@ impl Query for CheckText {
             Err(p) => Checked { problems: vec![p], definition: None, abilities: Vec::new() },
             Ok(d) => Checked { problems: problems(v, &d), abilities: abilities(&i.place, &d), definition: Some(d) },
         })
+    }
+}
+
+operation!(Language: Nothing => WrittenAs, "workflows.language", "How workflows are written", "Everything that the text of a workflow can have, with what each part is for, as a JSON schema. The text is TOML.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowLanguageIn")]
+pub struct Nothing {}
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowLanguage")]
+pub struct WrittenAs {
+    pub schema: Value,
+}
+impl Query for Language {
+    fn run(_: &View, _: Nothing) -> Result<WrittenAs, Fault> {
+        Ok(WrittenAs { schema: schemars::schema_for!(Definition).to_value() })
     }
 }
 
@@ -379,6 +397,8 @@ pub struct WorkflowDetail {
     pub abilities: Vec<String>,
     /// When its next schedule is due, if it has one and is on.
     pub next_at: Option<u64>,
+    /// Pass as `expect` when changing the workflow.
+    pub at: u64,
 }
 impl Query for Get {
     fn run(v: &View, i: GetIn) -> Result<WorkflowDetail, Fault> {
@@ -388,6 +408,7 @@ impl Query for Get {
         let next_at = triggers::due(&version.definition, v.now()).map(|(_, at)| at).min();
         Ok(WorkflowDetail {
             abilities: abilities(&w.place, &version.definition),
+            at: v.version(&subject(&w.id))?,
             next_at: next_at.filter(|_| w.status == Status::On && number == w.version),
             workflow: w,
             version,
@@ -432,7 +453,8 @@ pub struct StartIn {
     pub workflow: String,
     #[serde(default)]
     pub inputs: BTreeMap<String, Value>,
-    /// The exact version its checks are about, if it has any.
+    /// The exact version it is about. For the workflow of a repository, the newest of the default
+    /// branch if left out.
     #[serde(default)]
     pub contents: Option<Contents>,
 }
@@ -449,14 +471,22 @@ impl Command for StartByHand {
         if w.status != Status::On {
             return Err(Fault::conflict("This workflow is not on."));
         }
-        if let Some(c) = &i.contents {
+        let contents = match (i.contents, w.place.0.strip_prefix("repo:")) {
+            (None, Some(repo)) => {
+                let code = tx.service::<Repositories>().ok();
+                let newest = code.map(|c| c.0.newest(tx, repo)).transpose()?.flatten();
+                newest.map(|commit| Contents { repo: repo.to_owned(), commit })
+            }
+            (given, _) => given,
+        };
+        if let Some(c) = &contents {
             // Checks say something about a repository, so whoever starts them has to be able to.
             tx.require(&Scope::repo(&c.repo), Level::Write)?;
         }
         let inputs = definition::inputs(&d, &i.inputs).map_err(Fault::invalid)?;
         let me = tx.actor().clone();
         let event = json!({
-            "kind": "started", "subject": subject(&w.id), "place": w.place, "data": i.contents,
+            "kind": "started", "subject": subject(&w.id), "place": w.place, "data": contents,
             "at": tx.now(), "actor": me.member,
         });
         let parent = me.run.as_ref().map(|r| tx.get::<Run>(r)).transpose()?.flatten();
@@ -470,7 +500,7 @@ impl Command for StartByHand {
         };
         let s = Start {
             inputs,
-            contents: i.contents,
+            contents,
             asked_by: (!by_hand.lends_access).then(|| me.asked_by.unwrap_or(me.member)),
             untrusted: tx.in_untrusted_run(),
             parent,

@@ -333,6 +333,12 @@ pub(crate) fn ask(tx: &mut Tx, doing: &Doing, i: usize, d: &Deploy) -> Result<Re
     turn(tx, &t, None, None)?;
     Ok(Ok(id))
 }
+/// Keeps a change that leaves its state as it is.
+fn went_on(tx: &mut Tx, d: &Deployment) -> Result<(), Fault> {
+    tx.put(d)?;
+    let e = DeploymentWentOn { deployment: d.id.clone(), target: d.target.clone(), parts: d.done };
+    tx.emit(&d.place, &subject(&d.id), &e)
+}
 fn moved(tx: &mut Tx, d: &Deployment) -> Result<(), Fault> {
     let e = DeploymentMoved {
         deployment: d.id.clone(),
@@ -509,7 +515,7 @@ impl Site {
             Phase::Back => "Restoring the earlier version.".into(),
         };
         (d.doing, d.not_before) = (Some(run.id), None);
-        tx.put(d)?;
+        went_on(tx, d)?;
         Ok(Ok(()))
     }
     /// The run for the current phase ended, or could not start.
@@ -546,7 +552,7 @@ impl Site {
             (Phase::Part, true) if deploy.healthy.is_some() => {
                 (d.next, d.not_before) = (Phase::Health, Some(between));
                 d.note = format!("{} minutes until the health check.", deploy.minutes);
-                tx.put(d)
+                went_on(tx, d)
             }
             (_, true) => {
                 d.done += 1;
@@ -555,7 +561,9 @@ impl Site {
                 }
                 let waited = d.next == Phase::Health;
                 (d.next, d.not_before) = (Phase::Part, (!waited).then_some(between));
-                tx.put(d)
+                let out = d.parts[usize::try_from(d.done - 1).unwrap_or(0)];
+                d.note = format!("{out}% is out{}.", if waited { " and healthy" } else { "" });
+                went_on(tx, d)
             }
             (phase, false) => {
                 let what =
@@ -568,7 +576,7 @@ impl Site {
         let before = self.t.live.clone();
         if !self.shift(tx, d, DeployMove::Finish, "")? {
             // Paused meanwhile. It ends when it is resumed.
-            return tx.put(d);
+            return went_on(tx, d);
         }
         if let Some(b) = before.filter(|b| *b != d.id) {
             let mut b = load(tx, &b)?;
@@ -581,7 +589,7 @@ impl Site {
             // What failed is tried again when someone resumes it.
             if !self.shift(tx, d, DeployMove::Pause, why)? {
                 d.note = why.to_owned();
-                tx.put(d)?;
+                went_on(tx, d)?;
             }
             return Ok(());
         }
@@ -927,7 +935,7 @@ impl Command for Approve {
                 } else {
                     format!("Waiting for {left} more approvals.")
                 };
-                tx.put(d)?;
+                went_on(tx, d)?;
             }
             Ok(())
         })
@@ -950,7 +958,7 @@ impl Command for First {
             }
             d.urgent = true;
             d.note = format!("Urgent: {}", crate::expr::cut(i.why.trim(), 300));
-            tx.put(d)?;
+            went_on(tx, d)?;
             if let Some(b) = s.t.busy.clone() {
                 let mut b = load(tx, &b)?;
                 s.shift(tx, &mut b, DeployMove::GiveWay, "An urgent deployment goes first.")?;
@@ -981,12 +989,13 @@ impl Command for ResumeIt {
         })
     }
 }
-operation!(Promote: WhichDeployment => Deployment, "deployments.promote", "Promote deployment", "Goes on to everyone at once, without the parts between.");
+operation!(Promote: WhichDeployment => Deployment, "deployments.promote", "Promote deployment", "Goes on to everyone now, without the parts and the waiting between.");
 impl Command for Promote {
     fn run(tx: &mut Tx, i: WhichDeployment) -> Result<Deployment, Fault> {
         change(tx, &i.deployment, manage, |tx, _, d| {
             let done = usize::try_from(d.done).unwrap_or(usize::MAX);
-            if d.state != DeploymentState::InProgress || done + 1 >= d.parts.len() {
+            let waits = d.doing.is_none() && d.next == Phase::Part && d.not_before.is_some();
+            if d.state != DeploymentState::InProgress || (done + 1 >= d.parts.len() && !waits) {
                 return Err(cannot("promoted", d));
             }
             // The part that has begun is finished and checked. After it comes the last one.
@@ -998,7 +1007,7 @@ impl Command for Promote {
             if d.next == Phase::Part {
                 d.not_before = None;
             }
-            tx.put(d)
+            went_on(tx, d)
         })
     }
 }
@@ -1061,7 +1070,7 @@ impl Command for Health {
                 format!("Reported as not healthy: {}", if i.note.is_empty() { "no reason given" } else { &i.note });
             if d.state == DeploymentState::Live && !s.facts(tx, d)?.can_return {
                 d.note = why;
-                return tx.put(d);
+                return went_on(tx, d);
             }
             s.unhealthy(tx, d, deploy.unwrap_or_default().if_unhealthy, &why)
         })

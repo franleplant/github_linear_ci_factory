@@ -45,6 +45,8 @@ pub trait Code: Send + Sync {
     fn fingerprint(&self, v: &View, repo: &str, commit: &str, patterns: &[String]) -> Result<Option<String>, Fault>;
     /// Whether this version is on a branch with one of these names, which can have a `*`.
     fn is_on(&self, v: &View, repo: &str, commit: &str, branches: &[String]) -> Result<bool, Fault>;
+    /// The newest version of the default branch. None while the repository is empty.
+    fn newest(&self, v: &View, repo: &str) -> Result<Option<String>, Fault>;
     /// The commits that `commit` has and `old` does not, newest first. At most a few hundred.
     fn between(&self, v: &View, repo: &str, old: Option<&str>, commit: &str) -> Result<Vec<String>, Fault>;
     /// The files that differ from `base`, or from the version before if there is none.
