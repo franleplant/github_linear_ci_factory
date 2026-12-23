@@ -33,6 +33,7 @@ It answers:
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
+| `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
@@ -93,10 +94,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `workflow` | {id, place, owner, name, about, status, version, latest, path, listens, missed, created_at, created_by} |  |
+| `workflow` | {id, place, owner, name, about, status, version, latest, path, of_agent, listens, missed, created_at, created_by} |  |
 | `version` | {workflow, number, place, text, definition, by, at} |  |
 | `abilities` | list of text |  |
 | `next_at` | number | Optional. When its next schedule is due, if it has one and is on. |
+| `at` | number | Give this back when saving, to not undo what someone else changed meanwhile. |
 
 ```sh
 plumbline workflows get $FLOW --version 1
@@ -184,7 +186,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, place, owner, name, about, status, version, latest, path, listens, missed, created_at, created_by} |  |
+| `items` | list of {id, place, owner, name, about, status, version, latest, path, of_agent, listens, missed, created_at, created_by} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -220,6 +222,7 @@ It answers:
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
+| `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
@@ -315,6 +318,7 @@ It answers:
 | `output` | JSON | Optional. What it gives back to a run that started it. |
 | `depth` | number | How many runs led to this one. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
+| `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
 | `untrusted` | yes or no | It has executed or read untrusted content. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
@@ -334,6 +338,33 @@ It answers:
 ```sh
 plumbline workflows replay $MISSED
 ```
+
+## Change a workflow as data
+
+Gives the text of a workflow that was changed as data, such as on the canvas. Only what changed is written again, so comments and order stay. Saves nothing.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `workflows_rewrite` |
+| Command line | `plumbline workflows rewrite` |
+| API | `POST /api/v1/ORGANIZATION/workflows.rewrite` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `place` | text |  |
+| `text` | text | The text as it was. Empty for a new workflow. |
+| `definition` | {name, about, on, when, inputs, subject, limits, may, steps, outputs} | What the workflow should be. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `text` | text |  |
+
 
 ## Save workflow
 
@@ -366,6 +397,7 @@ It answers:
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
+| `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
@@ -414,6 +446,7 @@ It answers:
 | `output` | JSON | Optional. What it gives back to a run that started it. |
 | `depth` | number | How many runs led to this one. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
+| `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
 | `untrusted` | yes or no | It has executed or read untrusted content. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
@@ -465,6 +498,7 @@ It answers:
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
+| `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
@@ -503,6 +537,7 @@ It answers:
 | `version` | number | The version that runs. Versions count from 1. |
 | `latest` | number | Optional. The number of the newest version. One that waits to be accepted does not run yet. |
 | `path` | text | Optional. The file in its repository that says what it is, if it is kept there. |
+| `of_agent` | text | Optional. The agent whose own work it is, given to it directly and not by a workflow that someone wrote. Plumbline keeps it in step with the agent, so nobody edits it. |
 | `listens` | list of list | The event kinds it listens to, and where. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |

@@ -78,6 +78,15 @@ A passkey, password or email address was removed from an account.
 | `what` | text |  |
 
 
+## agent.memory_changed
+
+Something that an agent remembers was added, changed or removed.
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+
+
 ## agent.saved
 
 An agent was described, or its description was changed.
@@ -203,6 +212,47 @@ A check passed or failed on an exact version of the code.
 | `passed` | yes or no |  |
 
 
+## connection.changed
+
+An outside service was connected, or its connection was changed.
+
+| Field | Value | |
+|---|---|---|
+| `connection` | text |  |
+
+
+## connection.received
+
+A connected service said that something happened there.
+
+| Field | Value | |
+|---|---|---|
+| `connection` | text |  |
+| `kind` | text | What the service calls what happened, such as `issue.created`. |
+| `body` | JSON | What it said, as it said it. |
+
+
+## connection.removed
+
+An outside service was disconnected.
+
+| Field | Value | |
+|---|---|---|
+| `connection` | text |  |
+
+
+## connection.used
+
+An agent used a tool of a connected service.
+
+| Field | Value | |
+|---|---|---|
+| `connection` | text |  |
+| `tool` | text |  |
+| `run` | text |  |
+| `member` | text |  |
+
+
 ## cycle.ended
 
 A cycle of a team ended, and its unfinished tickets went on to the next.
@@ -306,6 +356,24 @@ All agent activity in a place was stopped at once.
 | Field | Value | |
 |---|---|---|
 | `place` | text |  |
+
+
+## inbox.changed
+
+Something arrived in an inbox, came back, or was cleared.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+
+
+## inbox.follow_changed
+
+Someone chose what they follow.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
 
 
 ## initiative.changed
@@ -653,6 +721,18 @@ A pull request's title, description, links or target branch changed.
 | `repo` | text |  |
 
 
+## pull.handed_over
+
+Someone asked an agent to settle something about a pull request.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `request` | number |  |
+| `to` | text |  |
+
+
 ## pull.merged
 
 A pull request was merged.
@@ -689,6 +769,32 @@ Something a pull request still needs waits on its author, or nothing does any mo
 | `pull` | number |  |
 | `repo` | text |  |
 | `needs_work` | yes or no |  |
+
+
+## pull.request_ended
+
+An agent answered what it was asked on a pull request, or does not have to any more.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `request` | number |  |
+| `to` | text |  |
+| `state` | asked\|taken_back\|answered\|over |  |
+
+
+## pull.retargeted
+
+What a pull request built on has merged, so it goes into the same branch as that did.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `from` | text |  |
+| `to` | text |  |
+| `after` | number |  |
 
 
 ## pull.reverted
@@ -1045,6 +1151,19 @@ A step of a run started, ended, or is waiting.
 | `state` | pending\|running\|waiting\|succeeded\|failed\|skipped\|cancelled\|unknown |  |
 
 
+## step.errand
+
+A machine did what an agent wanted done on it.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `at` | number |  |
+| `item` | number |  |
+| `attempt` | number |  |
+| `number` | number |  |
+
+
 ## tag.deleted
 
 A tag was deleted.
@@ -1105,6 +1224,16 @@ A member left a team or was taken out of it.
 |---|---|---|
 | `team` | text |  |
 | `member` | text |  |
+
+
+## team.reviews_changed
+
+A team changed how it shares reviews among its members.
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `each` | number |  |
 
 
 ## team.workflow_changed

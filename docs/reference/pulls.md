@@ -188,6 +188,87 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 
+## Bring up to date
+
+Takes what is new on the target branch into the branch of a pull request, with a commit that joins the two.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_catch_up` |
+| Command line | `plumbline pulls catch-up` |
+| API | `POST /api/v1/ORGANIZATION/pulls.catch_up` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `head` | text | The last commit of the pull request now. |
+
+
+## Changed files
+
+The files a pull request changes, most worth reading first, or only what changed since one of its versions.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_changes` |
+| Command line | `plumbline pulls changes` |
+| API | `POST /api/v1/ORGANIZATION/pulls.changes` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `since` | number | Optional. Only what changed after this version, such as the one that a review was about. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `head` | text | The last commit of the pull request. |
+| `from` | text | Optional. The commit on the target branch that the files are compared with. With `since`, the last commit of that version. |
+| `files` | list of {path, moved_from, before, after, id_before, id_after, lines_added, lines_removed, kind} | Most worth reading first. |
+| `total` | number | How many files changed in all, if not all are listed. |
+| `moved` | list of {from, from_line, to, to_line, lines} |  |
+| `mixed` | list of text | With `since`: what came from the target branch meanwhile could not be told apart in these files, so some of it may be shown too. |
+
+
+## Checks
+
+How each check settled on exactly what this pull request would leave on its target branch, and which ones are required.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_checks` |
+| Command line | `plumbline pulls checks` |
+| API | `POST /api/v1/ORGANIZATION/pulls.checks` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `tree` | text | Optional. All the files as they would be on the target branch, or as they were when it merged. Absent while the two sides do not go together. |
+| `onto` | text | Optional. Where the target branch was for that. |
+| `checks` | list of {check, state, required, run, at} |  |
+
+
 ## Close
 
 Closes a pull request without merging it. It can be reopened while its branch exists.
@@ -247,6 +328,33 @@ It answers:
 | `commits` | list of {id, title, message, author, pushed_by, at} | Oldest first, 500 at most. |
 
 
+## Conflicts
+
+What a pull request and its target branch both changed in ways that do not go together, and which merged pull requests that comes from.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_conflicts` |
+| Command line | `plumbline pulls conflicts` |
+| API | `POST /api/v1/ORGANIZATION/pulls.conflicts` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `head` | text | The last commit of each side that this is about. Give both back when settling it. |
+| `onto` | text | Optional. |
+| `conflicts` | list of {path, why, parts, causes, simple} |  |
+
+
 ## New pull request
 
 Proposes the commits of a branch for another branch. Say what was asked and what changes, or link the ticket.
@@ -287,6 +395,38 @@ It answers:
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
+
+
+## Changed lines
+
+The lines of one file that a pull request changes, or only what changed since one of its versions.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_diff` |
+| Command line | `plumbline pulls diff` |
+| API | `POST /api/v1/ORGANIZATION/pulls.diff` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `since` | number | Optional. Only what changed after this version. |
+| `path` | text | Where the file is now, or was if it is gone. |
+| `around` | number | Optional. How many lines to show around each change. 3 if left out. |
+| `ignore_space` | yes or no | Optional. Do not show lines where only spaces changed. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `path` | text |  |
+| `moved_from` | text | Optional. |
+| `parts` | list of list of {before, after, text} | Optional. Groups of lines that changed, each with some around it. Absent if the file is not text or too large. |
+| `cut` | yes or no | Not all changed lines are here. |
 
 
 ## Edit pull request
@@ -364,6 +504,63 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 
+## Ask an agent
+
+Asks an agent to settle what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_hand_over` |
+| Command line | `plumbline pulls hand-over` |
+| API | `POST /api/v1/ORGANIZATION/pulls.hand_over` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `to` | text | The agent to ask. |
+| `about` | {review}\|{check}\|{evidence}\|conflicts\|everything |  |
+| `note` | text | Optional. Anything it should know. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `id` | number | The log position it was asked at. |
+| `about` | {review}\|{check}\|{evidence}\|conflicts\|everything |  |
+| `to` | text | The agent that was asked. |
+| `by` | {member, client, run} |  |
+| `note` | text | In the words of whoever asked. |
+| `origin` | {hash, untrusted} |  |
+| `head` | text | The last commit at that time. |
+| `at` | number | Milliseconds since 1970. |
+| `state` | asked\|taken_back\|answered\|over |  |
+| `version` | number | Optional. The version that answered it. |
+
+
+## History
+
+Everything that happened to a pull request, latest first, with who did it, for whom, and through which route.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_history` |
+| Command line | `plumbline pulls history` |
+| API | `POST /api/v1/ORGANIZATION/pulls.history` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `before` | number | Optional. Continue before this log position, from the last one you saw. |
+
+
 ## Pull requests
 
 Pull requests you can see, newest first: open ones, or finished ones. Narrow them by repository, author or reviewer.
@@ -392,6 +589,32 @@ It answers:
 |---|---|---|
 | `items` | list of {pull, repo_name, changes_requested, approvals} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+
+## Mark as viewed
+
+Notes for yourself that you have looked at a file as it is now. The mark goes when the file changes.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_mark_viewed` |
+| Command line | `plumbline pulls mark-viewed` |
+| API | `POST /api/v1/ORGANIZATION/pulls.mark_viewed` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `path` | text |  |
+| `id` | text | Optional. What was in it, as `code.compare` names it. Absent if the pull request deletes it. |
+| `viewed` | yes or no |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `files` | list of {path, id} |  |
 
 
 ## Merge
@@ -572,6 +795,66 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 
+## Requests to agents
+
+What agents were asked to settle on a pull request, and what came of it.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_requests` |
+| Command line | `plumbline pulls requests` |
+| API | `POST /api/v1/ORGANIZATION/pulls.requests` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `requests` | list of {pull, repo, id, about, to, by, note, origin, head, at, state, version} | Oldest first. |
+
+
+## Revert
+
+Opens a pull request that takes back what a merged one did, and nothing that came after it. Say why.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_revert` |
+| Command line | `plumbline pulls revert` |
+| API | `POST /api/v1/ORGANIZATION/pulls.revert` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `reason` | text | Why it has to go. The new pull request says so. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, auto, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
+| `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `needs_queue` | yes or no | It merges through the queue. |
+| `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
+| `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `description_is_old` | yes or no | The description was written for an earlier version. |
+| `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
+| `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
+| `reverted_by` | list of number | Pull requests that take this one back. |
+| `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
+
+
 ## Set review aside
 
 Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any.
@@ -606,6 +889,171 @@ It answers:
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
+
+
+## Share reviews in a team
+
+Hands each review a team is asked for to its members who have the fewest waiting.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_set_team_reviews` |
+| Command line | `plumbline pulls set-team-reviews` |
+| API | `POST /api/v1/ORGANIZATION/pulls.set_team_reviews` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `each` | number | How many members review each pull request. `0` leaves it to the team as a whole. |
+| `skip` | list of text | Members who are not chosen for now. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `each` | number | How many members review each pull request. `0` leaves it to the team as a whole. |
+| `skip` | list of text | Members who are not chosen for now. |
+
+
+## Settle conflicts
+
+Decides what each file in conflict should have in it, and commits that to the pull request's branch, joined with the target branch.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_settle_conflicts` |
+| Command line | `plumbline pulls settle-conflicts` |
+| API | `POST /api/v1/ORGANIZATION/pulls.settle_conflicts` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `head` | text | Both as `pulls.conflicts` gave them. Refused if either side moved since. |
+| `onto` | text |  |
+| `files` | list of {path, choice} | An answer for every conflict. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `head` | text | The last commit of the pull request now. |
+
+
+## Stack
+
+The pull requests that build on each other around one of them, in the order in which they have to merge.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_stack` |
+| Command line | `plumbline pulls stack` |
+| API | `POST /api/v1/ORGANIZATION/pulls.stack` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `layers` | list of {pull, title, state, into, on, needs_work, conflicts, behind} | From the lowest up. One layer if nothing is stacked. |
+
+
+## Suggest reviewers
+
+People who know the files a pull request changes and are not too busy with other reviews, with the reasons.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_suggest_reviewers` |
+| Command line | `plumbline pulls suggest-reviewers` |
+| API | `POST /api/v1/ORGANIZATION/pulls.suggest_reviewers` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `reviewers` | list of {member, knows, files, waiting} | Best first, 5 at most. |
+
+
+## Take request back
+
+Tells an agent that it does not have to settle this any more.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_take_back` |
+| Command line | `plumbline pulls take-back` |
+| API | `POST /api/v1/ORGANIZATION/pulls.take_back` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `request` | number |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `id` | number | The log position it was asked at. |
+| `about` | {review}\|{check}\|{evidence}\|conflicts\|everything |  |
+| `to` | text | The agent that was asked. |
+| `by` | {member, client, run} |  |
+| `note` | text | In the words of whoever asked. |
+| `origin` | {hash, untrusted} |  |
+| `head` | text | The last commit at that time. |
+| `at` | number | Milliseconds since 1970. |
+| `state` | asked\|taken_back\|answered\|over |  |
+| `version` | number | Optional. The version that answered it. |
+
+
+## How a team shares reviews
+
+Whether a team hands reviews to its members by itself, and to how many.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_team_reviews` |
+| Command line | `plumbline pulls team-reviews` |
+| API | `POST /api/v1/ORGANIZATION/pulls.team_reviews` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `each` | number | How many members review each pull request. `0` leaves it to the team as a whole. |
+| `skip` | list of text | Members who are not chosen for now. |
 
 
 ## Test with the latest version
@@ -699,3 +1147,28 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `versions` | list of {pull, repo, number, head, base, by, why, at} | Oldest first. |
+
+
+## Files you viewed
+
+Which files of a pull request you have marked as viewed, and what was in them then.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_viewed` |
+| Command line | `plumbline pulls viewed` |
+| API | `POST /api/v1/ORGANIZATION/pulls.viewed` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `files` | list of {path, id} |  |
