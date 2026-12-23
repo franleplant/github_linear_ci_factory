@@ -257,6 +257,8 @@ export type AgentOutcome = {
   attention?: (string)[];
   /** Whether it ran tests, and how they went. Compared with what was recorded (FAC-30). */
   tests?: AgentTests;
+  /** Acceptance criteria of its changes that nothing shows, and that it said nothing about (FAC-12). Worked out by Plumbline, whatever the agent says. */
+  unproven?: (Unproven)[];
 };
 export type AgentOutcomeKind = "done" | "failed" | "partly";
 /** Where it can work. In a workflow it can do what both this and the workflow allow. */
@@ -293,6 +295,20 @@ export type AgentStop = {
   at: number;
 };
 export type AgentTests = "not_run" | "passed" | "failed";
+/** Who added an agent and what it added, for its page. */
+export type AgentTree = {
+  /** The agents that added it or changed what it is, since a person last took it over. It does no more than they may, spends from their budgets too, and pauses when one of them does. */
+  by: (string)[];
+  /** The one of them because of which it is paused now. */
+  held_by?: string | null;
+  /** The agents that it added or changed, directly. */
+  agents: (string)[];
+  /** The workflows that it added or changed. */
+  workflows: (MadeWorkflow)[];
+  can_take_over: boolean;
+  /** Places that it has access to and you do not, or not as much. It could do less there once you took it over. */
+  beyond_you: (Scope)[];
+};
 export type AgentVersionLine = {
   number: number;
   by: Author;
@@ -374,12 +390,59 @@ export type AnsweringFor = {
   /** How many people that is. */
   people: number;
 };
+export type ApprovalAnswer = {
+  by: string;
+  at: number;
+  comment: string;
+};
 export type ApprovalGiven = {
   by: Author;
   review: number;
   /** They asked for the work or sponsor it, which is allowed but worth knowing. */
   asked_for_it?: boolean;
 };
+/** A request with what is worked out for whoever reads it. */
+export type ApprovalOut = {
+  id: string;
+  /** Where it would happen, or `org`. */
+  place: Scope;
+  /** The rules that ask for it, as in `rules.get`. */
+  rules: (string)[];
+  operation: string;
+  /** What the operation would be given. What may be a secret is replaced by dots. */
+  input: unknown;
+  /** Identifies the operation with all of its input. */
+  action: string;
+  would: (WouldHappen)[];
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  state: ApprovalState;
+  /** The question that people were asked. No other one counts as an answer. */
+  decision?: string | null;
+  /** It is about telling others what came from `place`, and not about a rule (FAC-27). Whoever can read that place can approve it. */
+  tells?: boolean;
+  /** Who answered, when and why. */
+  answer?: ApprovalAnswer | null;
+  /** The operation in words. */
+  title: string;
+  /** What would happen, one for each entry of `would`, in words. */
+  happens: (string)[];
+  /** Entries of `would` that are left out, because you cannot read what they are about. */
+  hidden: number;
+  /** Why the rules are there that ask for it, and who can change them. */
+  behind: (RuleBehind)[];
+};
+/** Which operations need a person's approval at a place. */
+export type ApprovalPolicy = {
+  /** `org` for everywhere, or a place such as `repo:k3f9a`. */
+  place: Scope;
+  /** Names such as `pulls.merge`, or `chat.*` for a whole area. */
+  operations: (string)[];
+  /** Goes up by one with each change. */
+  version: number;
+};
+export type ApprovalState = "refused" | "waiting" | "approved" | "used" | "lapsed";
 /** A repository that someone takes over from another organization. */
 export type Arrival = {
   /** The repository it becomes. */
@@ -689,6 +752,8 @@ export type CatalogProperty = {
   standing: ClaimStanding;
   support: (ClaimSupport)[];
   reviews: (ClaimExamined)[];
+  /** Someone who worked on the change says that nothing shows it here, and why (FAC-12). */
+  not_shown?: SaidAbout | null;
   /** How it stood on the main branch, newest first. */
   history: (ClaimPoint)[];
   /** It was better supported before. */
@@ -2490,6 +2555,14 @@ export type ImpactEffect = {
   breaking: boolean;
 };
 export type ImpactKind = "public_interface" | "stored_data" | "permissions" | "dependencies" | "configuration" | "cost";
+/** What a proposal goes by. */
+export type Improves = {
+  agent: string;
+  /** The version that it would change. */
+  version: number;
+  /** The runs that went wrong, the latest first. */
+  runs: (string)[];
+};
 /** Something new for a notification of the browser. */
 export type InboxArrival = {
   /** The object, such as `pull:12`. */
@@ -2598,6 +2671,8 @@ export type JudgedClaim = {
   standing: ClaimStanding;
   support: (ClaimSupport)[];
   reviews: (ClaimExamined)[];
+  /** Someone who worked on the change says that nothing shows it here, and why (FAC-12). */
+  not_shown?: SaidAbout | null;
 };
 /** Where a change is on its way to being merged, which decides what its evidence has to describe. */
 export type JudgedStage = "proposed" | "entering" | "tested";
@@ -2934,6 +3009,10 @@ export type MadeBy = {
   model?: boolean;
   /** It ran again after a failure, within the limit of the policy, and included the failing case where one was recorded (MQ-5). */
   retry?: boolean;
+};
+export type MadeWorkflow = {
+  id: string;
+  name: string;
 };
 /** Where the words of a comment are now, in characters from the start. */
 export type Marked = {
@@ -3372,6 +3451,12 @@ export type NamedFile = {
   line?: number | null;
   /** Whether this version changed it. */
   changed: boolean;
+};
+export type NamedOperation = {
+  name: string;
+  title: string;
+  /** It deletes, merges, or changes who can do what. */
+  destructive: boolean;
 };
 /** Something that needs you. */
 export type Need = {
@@ -3838,6 +3923,16 @@ export type ProposalOut = {
   can_agree: boolean;
 };
 export type ProposalState = "created" | "dropped" | "asked" | "written";
+/** A change to an agent that was proposed because of what went wrong (FAC-24). */
+export type ProposedImprovement = {
+  text: string;
+  /** What the model says about it. */
+  about: string;
+  /** The runs that went wrong. Only those who can read them all see the proposal. */
+  goes_by: (string)[];
+  /** The version that it became, once a person put it in force. */
+  applied?: number | null;
+};
 export type Provider = {
   oidc: {
   /** Its address, exactly as it writes it itself. */
@@ -4375,7 +4470,7 @@ export type ReadyMadeWorkflow = {
   agents: (ReadyMadeAgent)[];
 };
 /** Why someone has the level they have, one step for each thing that decided it (ACC-7). */
-export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "asked_by" | "owner" | "helps" | "limit" | "audience";
+export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "added_by" | "asked_by" | "owner" | "helps" | "limit" | "audience";
 export type RecordingMoment = {
   /** Milliseconds from the start. */
   at: number;
@@ -5204,8 +5299,8 @@ export type StepRun = {
   machines: string;
   /** How large its machine is, if its agent wanted a larger one than the step names. */
   size?: MachineSize | null;
-  /** A budget that pays for its machine besides the run's: that of the agent that wanted it. */
-  also_pays?: string | null;
+  /** Budgets that pay for its machine besides the run's: that of the agent that wanted it, and of those that added it. */
+  also_pays?: (string)[];
   hold?: StepHold | null;
   /** The machine that has or had the current attempt. */
   runner?: string | null;
@@ -5765,6 +5860,13 @@ export type UnderPolicy = {
   id: string;
   version: number;
 };
+/** What nothing shows on a change, though nobody said why. */
+export type Unproven = {
+  /** Such as `pull:12`. */
+  on: string;
+  /** The claim of an acceptance criterion. Absent for the recording from before and after. */
+  claim?: string | null;
+};
 export type Unread = {
   about: About;
   /** The first 20 you have not seen. */
@@ -6315,6 +6417,15 @@ export type WouldDo = {
   cost: number;
   /** `cost` is what it cost on average lately, and not the most that it could. */
   usual: boolean;
+};
+/** One thing that would happen. */
+export type WouldHappen = {
+  /** The event, such as `ticket.closed`. */
+  event: string;
+  /** What it would happen to, such as `ticket:k3f9`. None for something new. */
+  to?: string | null;
+  /** The last change to that when this was asked. If it changes after that, the approval lapses. */
+  version: number;
 };
 /** Who wrote something, for readers who may not see the list of members, such as guests. */
 export type Writer = {
@@ -6884,6 +6995,14 @@ export interface Ops {
   /** Places its agents cannot reach yet, because you do not manage them. Someone who does can give them access. */
   waits_for: (Scope)[];
 } };
+  /** Puts a proposed change to an agent in force, exactly as it was compared with the version there is. All tasks of the comparison have to be over, and the agent must not have changed since. */
+  "agents.apply_improvement": { input: {
+  comparison: string;
+}; output: {
+  agent: Agent;
+  /** Places the agent asks for and cannot reach yet, because you do not manage them. Someone who does can give it access. */
+  waits_for: (Scope)[];
+} };
   /** Starts an agent on a task of its own. It can do no more for you than you could, and tells how it went when it is done. */
   "agents.assign": { input: {
   /** Its identifier or its name. */
@@ -6978,7 +7097,10 @@ export interface Ops {
   agent: string;
   /** The versions to compare. */
   first: number;
-  second: number;
+  /** Leave it out if you give `draft`. */
+  second?: number | null;
+  /** A draft of yours from `agents.improve`, to compare with the version that it would change. */
+  draft?: string | null;
   /** Runs whose tasks they do again. The agent's latest ones, if left out. */
   tasks?: (string)[] | null;
   /** How many of the latest tasks, up to 100. 20 if left out. */
@@ -6994,6 +7116,8 @@ export interface Ops {
   by: Author;
   at: number;
   tasks: (ComparisonPair)[];
+  /** The second version was only proposed. */
+  proposed?: ProposedImprovement | null;
 } };
   /** How two versions of an agent did on the same past tasks: how each task went, what it cost and how long it took. It says how many tasks count, and names a better version only if there were enough. */
   "agents.comparison": { input: {
@@ -7018,6 +7142,10 @@ export interface Ops {
   cost: ComparisonMeasure;
   time: ComparisonMeasure;
   tasks: (ComparedTask)[];
+  /** What the second version would be, if it was only proposed. Absent if you cannot read all that it goes by. */
+  proposed?: ProposedImprovement | null;
+  /** Whether you could put it in force now. */
+  can_apply: boolean;
 } };
   /** Which versions of an agent were compared with each other, the latest first. */
   "agents.comparisons": { input: {
@@ -7069,6 +7197,8 @@ export interface Ops {
   model: string;
   /** What it cost so far, in millionths of a dollar. */
   cost: number;
+  /** Which agent it improves, and the runs that went wrong. */
+  improves?: Improves | null;
 } };
   /** All work of all workflows at once: what is waiting, running, blocked on a person and done, with how much ended, what failed and what it cost. */
   "agents.flow": { input: {
@@ -7105,6 +7235,8 @@ export interface Ops {
   /** Its text. Absent if it names places you cannot see. */
   text?: string | null;
   paused: boolean;
+  /** Which agents added or changed it, and what it added or changed itself. */
+  tree: AgentTree;
   can_change: boolean;
   /** Pass as `expect` for `member:` and its identifier when changing it. */
   at: number;
@@ -7123,6 +7255,28 @@ export interface Ops {
   model: string;
   /** What it cost so far, in millionths of a dollar. */
   cost: number;
+  /** Which agent it improves, and the runs that went wrong. */
+  improves?: Improves | null;
+} };
+  /** Has a model read what went wrong in the latest tasks of an agent and propose a change to its text. Read it with agents.get_draft. Nothing changes: give the draft to agents.compare to have it do past tasks beside the version in force, and a person can then put it in force. */
+  "agents.improve": { input: {
+  /** Its identifier or its name. */
+  agent: string;
+  /** The model that writes the proposal. The organization's first one if left out. */
+  model?: string | null;
+}; output: {
+  id: string;
+  state: DraftState;
+  /** What it wrote, once it is ready. It is not saved. */
+  text: string;
+  /** What the model says about it, or why there is no text. */
+  said: string;
+  /** The model that writes it. */
+  model: string;
+  /** What it cost so far, in millionths of a dollar. */
+  cost: number;
+  /** Which agent it improves, and the runs that went wrong. */
+  improves?: Improves | null;
 } };
   /** Says which version did a task better, after reading what both did. That counts instead of how the agents say it went. */
   "agents.judge": { input: {
@@ -7140,6 +7294,8 @@ export interface Ops {
   by: Author;
   at: number;
   tasks: (ComparisonPair)[];
+  /** The second version was only proposed. */
+  proposed?: ProposedImprovement | null;
 } };
   /** Lets agents work again. Runs that were paused stay paused unless you choose to continue them all. */
   "agents.lift_stop": { input: {
@@ -7226,6 +7382,27 @@ export interface Ops {
   by: Author;
   at: number;
 } };
+  /** Accepts an agent as it stands. The agents that added or changed it do not count any more, so it no longer pauses with them or spends from their budgets. From then on it can do at most what you can do now. */
+  "agents.take_over": { input: {
+  agent: string;
+  /** The version that you read, for an agent that Plumbline runs. If it was changed since, nothing happens. */
+  version?: number | null;
+}; output: {
+  id: string;
+  name: string;
+  kind: MemberKind;
+  role: RoleName;
+  /** The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing (ACC-5). */
+  sponsor?: Subject | null;
+  /** The agent or person that created this agent. An agent cannot raise one it created (ACC-12). */
+  created_by?: string | null;
+  /** Other agents that changed what this agent is. They stay here when someone changes it again. */
+  changed_by?: (string)[];
+  /** The person's account, which is how they sign in. Agents have none. */
+  account?: string | null;
+  /** False once they left or were removed. They stay on record, because what they did does. */
+  active: boolean;
+} };
   /** Sends a message to an agent while it works. It reads it before it goes on thinking, and treats it as part of its task. */
   "agents.tell": { input: {
   run: string;
@@ -7269,6 +7446,72 @@ export interface Ops {
 }; output: {
   /** Absent if the agent has not begun. */
   work?: AgentWork | null;
+} };
+  /** What an agent or program wants to do, exactly, what would happen, which rule asks for an approval, and what a person said. */
+  "approvals.get": { input: {
+  approval: string;
+}; output: {
+  id: string;
+  /** Where it would happen, or `org`. */
+  place: Scope;
+  /** The rules that ask for it, as in `rules.get`. */
+  rules: (string)[];
+  operation: string;
+  /** What the operation would be given. What may be a secret is replaced by dots. */
+  input: unknown;
+  /** Identifies the operation with all of its input. */
+  action: string;
+  would: (WouldHappen)[];
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  state: ApprovalState;
+  /** The question that people were asked. No other one counts as an answer. */
+  decision?: string | null;
+  /** It is about telling others what came from `place`, and not about a rule (FAC-27). Whoever can read that place can approve it. */
+  tells?: boolean;
+  /** Who answered, when and why. */
+  answer?: ApprovalAnswer | null;
+  /** The operation in words. */
+  title: string;
+  /** What would happen, one for each entry of `would`, in words. */
+  happens: (string)[];
+  /** Entries of `would` that are left out, because you cannot read what they are about. */
+  hidden: number;
+  /** Why the rules are there that ask for it, and who can change them. */
+  behind: (RuleBehind)[];
+} };
+  /** What agents and programs asked to be approved, those that wait first, then the latest first. */
+  "approvals.list": { input: {
+  /** Only those that nobody has answered yet. */
+  waiting?: boolean;
+  after?: string | null;
+}; output: {
+  items: (ApprovalOut)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Which actions of agents and programs a person has to approve first, for the organization and for each place you can see, and which actions can be named. */
+  "approvals.policies": { input: Record<string, never>; output: {
+  policies: (ApprovalPolicy)[];
+  /** Operations that a rule can name. */
+  operations: (NamedOperation)[];
+} };
+  /** Says which actions of agents and programs wait until a person has approved exactly that action. Only a person who manages the place can do this. */
+  "approvals.set_policy": { input: {
+  /** `org` for everywhere, or a place such as `repo:k3f9a`. */
+  place: Scope;
+  /** All of them, such as `pulls.merge`, or `chat.*` for a whole area. None ends the rule. */
+  operations: (string)[];
+  /** Why, for whoever has to wait. */
+  reason: string;
+}; output: {
+  /** `org` for everywhere, or a place such as `repo:k3f9a`. */
+  place: Scope;
+  /** Names such as `pulls.merge`, or `chat.*` for a whole area. */
+  operations: (string)[];
+  /** Goes up by one with each change. */
+  version: number;
 } };
   /** What a team, repository, workflow, agent, run or the organization may spend, and has spent. Amounts are in millionths of a dollar. */
   "budgets.get": { input: {
@@ -10505,6 +10748,17 @@ export interface Ops {
   /** Pass as `after` for the next page. */
   next?: string | null;
 } };
+  /** Says that nothing shows a claim on a change you worked on, and why. Reviewers see it on the claim, which stays unsupported until there is evidence. */
+  "evidence.not_shown": { input: {
+  /** Such as `pull:12`. */
+  on: string;
+  /** The claim that nothing shows. Leave it out to say why there is no recording from before and after. */
+  claim?: string | null;
+  /** What was tried, and what it would take. */
+  why?: string;
+  /** Takes it back. */
+  undo?: boolean;
+}; output: Record<string, never> };
   /** Opens a ticket with the steps that lead to the failure and how to repeat it. */
   "evidence.open_ticket": { input: {
   evidence: string;
@@ -10717,6 +10971,8 @@ export interface Ops {
   /** Claims of tickets that you cannot see. They count all the same. */
   claims_not_shown: number;
   scenes: (BeforeAfter)[];
+  /** Why there is no recording from before and after, if someone who worked on it said so. */
+  no_scenes?: SaidAbout | null;
   measurements: (Measurement)[];
   critical: CriticalPart;
   impact: ChangeImpact;
@@ -17292,9 +17548,10 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "activity.list": { title: "Activity", about: "What happened in the organization, with who did it and through which route. Ask again with the position it reached to catch up without missing anything.", query: true, destructive: false, needs: [], fields: {"after":"json","before":"json","subject":"text","kinds":"texts","by":"text","whose":"text","limit":"json"} },
   "agents.accept_memory": { title: "Accept what an agent remembers", about: "Says that something an agent learned from outside can be relied on. Until a person does this, trusted runs do not use it.", query: false, destructive: false, needs: ["agent","memory"], fields: {"agent":"text","memory":"text"} },
   "agents.add_ready_made": { title: "Add ready-made workflow", about: "Creates a workflow that comes with the product, and the agents that work in it. You answer for both. It starts nothing until it is turned on.", query: false, destructive: false, needs: ["ready_made"], fields: {"ready_made":"text","team":"text","repo":"text","channel":"text","zone":"text","turn_on":"flag"} },
+  "agents.apply_improvement": { title: "Apply improvement", about: "Puts a proposed change to an agent in force, exactly as it was compared with the version there is. All tasks of the comparison have to be over, and the agent must not have changed since.", query: false, destructive: false, needs: ["comparison"], fields: {"comparison":"text"} },
   "agents.assign": { title: "Assign a task to an agent", about: "Starts an agent on a task of its own. It can do no more for you than you could, and tells how it went when it is done.", query: false, destructive: false, needs: ["agent","task"], fields: {"agent":"text","task":"text","about":"text","place":"text","dollars":"json"} },
   "agents.check": { title: "Check an agent", about: "Finds the mistakes in the description of an agent without saving it, and turns its text into a form or a form into text.", query: true, destructive: false, needs: [], fields: {"text":"text","definition":"json"} },
-  "agents.compare": { title: "Compare versions of an agent", about: "Has two versions of an agent do the same past tasks again, to compare how they went, what they cost and how long they took. They only rehearse: nothing they do is kept. It costs what the models cost, for each version and task.", query: false, destructive: false, needs: ["agent","first","second"], fields: {"agent":"text","first":"json","second":"json","tasks":"texts","most":"json","dollars":"json"} },
+  "agents.compare": { title: "Compare versions of an agent", about: "Has two versions of an agent do the same past tasks again, to compare how they went, what they cost and how long they took. They only rehearse: nothing they do is kept. It costs what the models cost, for each version and task.", query: false, destructive: false, needs: ["agent","first"], fields: {"agent":"text","first":"json","second":"json","draft":"text","tasks":"texts","most":"json","dollars":"json"} },
   "agents.comparison": { title: "Comparison of two versions", about: "How two versions of an agent did on the same past tasks: how each task went, what it cost and how long it took. It says how many tasks count, and names a better version only if there were enough.", query: true, destructive: false, needs: ["comparison"], fields: {"comparison":"text"} },
   "agents.comparisons": { title: "Comparisons of an agent", about: "Which versions of an agent were compared with each other, the latest first.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
   "agents.correct_memory": { title: "Correct what an agent remembers", about: "Changes one thing that an agent remembers. It works by your words from its next task on.", query: false, destructive: false, needs: ["agent","memory","text"], fields: {"agent":"text","memory":"text","text":"text"} },
@@ -17303,6 +17560,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.forget": { title: "Make an agent forget", about: "Removes one thing that an agent remembers, or everything that you can see of it. It cannot be brought back.", query: false, destructive: true, needs: ["agent"], fields: {"agent":"text","memory":"text"} },
   "agents.get": { title: "Agent", about: "One agent: how it should work, its model, what it may use and where, its limits, and who answers for it.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text","version":"json"} },
   "agents.get_draft": { title: "Read a draft", about: "What became of a workflow or an agent that you had written from a description.", query: true, destructive: false, needs: ["draft"], fields: {"draft":"text"} },
+  "agents.improve": { title: "Propose an improvement", about: "Has a model read what went wrong in the latest tasks of an agent and propose a change to its text. Read it with agents.get_draft. Nothing changes: give the draft to agents.compare to have it do past tasks beside the version in force, and a person can then put it in force.", query: false, destructive: false, needs: ["agent"], fields: {"agent":"text","model":"text"} },
   "agents.judge": { title: "Judge a task", about: "Says which version did a task better, after reading what both did. That counts instead of how the agents say it went.", query: false, destructive: false, needs: ["comparison","task"], fields: {"comparison":"text","task":"text","better":"text"} },
   "agents.lift_stop": { title: "Lift emergency stop", about: "Lets agents work again. Runs that were paused stay paused unless you choose to continue them all.", query: false, destructive: false, needs: ["place"], fields: {"place":"text","resume":"flag"} },
   "agents.list": { title: "Agents", about: "The agents of the organization: what each is for, the model it thinks with, and who answers for it.", query: true, destructive: false, needs: [], fields: {} },
@@ -17312,10 +17570,15 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.save": { title: "Save agent", about: "Creates an agent from its text or its form, or saves a new version of one. You answer for an agent you create, and it can never do more than you can. Where you manage a place it asks for, it is given access there.", query: false, destructive: false, needs: [], fields: {"agent":"text","text":"text","definition":"json","sponsor":"json"} },
   "agents.set_limit": { title: "Change an agent's limit", about: "Changes the most a working agent may cost in this step. The budgets of its run, workflow, team and organization still hold.", query: false, destructive: false, needs: ["run","at","dollars"], fields: {"run":"text","at":"json","item":"json","dollars":"json"} },
   "agents.stop_all": { title: "Stop all agents", about: "Stops all agent activity in a place at once. Every agent run there pauses, nothing is cleaned up, and no new one starts until it is lifted.", query: false, destructive: true, needs: ["place"], fields: {"place":"text"} },
+  "agents.take_over": { title: "Take over agent", about: "Accepts an agent as it stands. The agents that added or changed it do not count any more, so it no longer pauses with them or spends from their budgets. From then on it can do at most what you can do now.", query: false, destructive: false, needs: ["agent"], fields: {"agent":"text","version":"json"} },
   "agents.tell": { title: "Tell a working agent", about: "Sends a message to an agent while it works. It reads it before it goes on thinking, and treats it as part of its task.", query: false, destructive: false, needs: ["run","at","text"], fields: {"run":"text","at":"json","item":"json","text":"text"} },
   "agents.transcript": { title: "Record of an agent", about: "Everything an agent was told, said, did and got back in a step of a run, in order. It can be searched.", query: true, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json","from":"json","search":"text"} },
   "agents.versions": { title: "Versions of an agent", about: "Every version of an agent, newest first, with who saved it and when.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text","version":"json"} },
   "agents.work": { title: "Agent at work", about: "How far an agent is with its step of a run: its plan, what it does now, and what it cost so far.", query: true, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json"} },
+  "approvals.get": { title: "One approval", about: "What an agent or program wants to do, exactly, what would happen, which rule asks for an approval, and what a person said.", query: true, destructive: false, needs: ["approval"], fields: {"approval":"text"} },
+  "approvals.list": { title: "Approvals", about: "What agents and programs asked to be approved, those that wait first, then the latest first.", query: true, destructive: false, needs: [], fields: {"waiting":"flag","after":"text"} },
+  "approvals.policies": { title: "Actions that need approval", about: "Which actions of agents and programs a person has to approve first, for the organization and for each place you can see, and which actions can be named.", query: true, destructive: false, needs: [], fields: {} },
+  "approvals.set_policy": { title: "Set which actions need approval", about: "Says which actions of agents and programs wait until a person has approved exactly that action. Only a person who manages the place can do this.", query: false, destructive: false, needs: ["place","operations","reason"], fields: {"place":"text","operations":"texts","reason":"text"} },
   "budgets.get": { title: "Budget", about: "What a team, repository, workflow, agent, run or the organization may spend, and has spent. Amounts are in millionths of a dollar.", query: true, destructive: false, needs: ["budget"], fields: {"budget":"text"} },
   "budgets.list": { title: "Budgets", about: "The budgets of teams, repositories, workflows and the organization that you can see. Those of single runs are on the run.", query: true, destructive: false, needs: [], fields: {"place":"text","after":"text"} },
   "budgets.set": { title: "Set budget", about: "Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost. An agent can lower a budget, and cannot raise one that its own work may count against.", query: false, destructive: false, needs: ["budget","dollars"], fields: {"budget":"text","dollars":"json","days":"json"} },
@@ -17500,6 +17763,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "evidence.get": { title: "Piece of evidence", about: "Everything about one result: what was checked, how it ended, its limits and assumptions, and how to make it again.", query: true, destructive: false, needs: ["evidence"], fields: {"evidence":"text"} },
   "evidence.link": { title: "Link check to claim", about: "Says that a check is evidence for a claim, with what it states in plain language. An independent reviewer then accepts that the two match.", query: false, destructive: false, needs: ["repo","claim","check","reading"], fields: {"repo":"text","claim":"text","check":"text","reading":"text","model":"flag","tied_by":"texts"} },
   "evidence.list": { title: "Evidence of a repository", about: "What tools said about a repository's versions, newest first.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","commit":"text","after":"text"} },
+  "evidence.not_shown": { title: "Say what is not shown", about: "Says that nothing shows a claim on a change you worked on, and why. Reviewers see it on the claim, which stays unsupported until there is evidence.", query: false, destructive: false, needs: ["on"], fields: {"on":"text","claim":"text","why":"text","undo":"flag"} },
   "evidence.open_ticket": { title: "Open ticket for failing case", about: "Opens a ticket with the steps that lead to the failure and how to repeat it.", query: false, destructive: false, needs: ["evidence","team"], fields: {"evidence":"text","team":"text"} },
   "evidence.pick_code": { title: "Add or remove critical code", about: "Adds a piece of a change to the code most worth reading, or takes one away. Everyone sees who did it and why.", query: false, destructive: false, needs: ["on","path","shown"], fields: {"on":"text","path":"text","name":"text","shown":"flag","why":"text"} },
   "evidence.pictures": { title: "Pictures of a recording", about: "What happens in a recording, step by step, with a still picture of each. For whoever cannot play a video. A screenshot is shown as it is.", query: true, destructive: false, needs: ["evidence"], fields: {"evidence":"text","from":"json"} },
@@ -17816,6 +18080,7 @@ export const events: Record<string, string> = {
   "account.signed_out": "A device was signed out.",
   "account.way_in_added": "A passkey, password or email address was added to an account.",
   "account.way_in_removed": "A passkey, password or email address was removed from an account.",
+  "agent.changed_by_agent": "An agent added another one, or changed what it is. Whoever answers for it is told.",
   "agent.compared": "Two versions of an agent began to do the same past tasks, to compare them.",
   "agent.draft_moved": "A workflow or an agent that is being written from a description got further.",
   "agent.judged": "A person said which version did a task better.",
@@ -17823,7 +18088,12 @@ export const events: Record<string, string> = {
   "agent.saved": "An agent was described, or its description was changed.",
   "agent.sponsor_changed": "Someone else became accountable for an agent.",
   "agent.steered": "Someone told a working agent something, or changed what it may spend.",
+  "agent.taken_over": "A person took over an agent that an agent had added or changed.",
   "agent.worked": "An agent went a step further in a run.",
+  "approval.answered": "A person approved or refused one action, or the request lapsed.",
+  "approval.asked": "Something needs a person's approval before it is done.",
+  "approval.policy_set": "A person changed which actions need an approval.",
+  "approval.used": "An approved action was done. The approval does not count again.",
   "branch.deleted": "A branch was deleted.",
   "branch.moved": "Commits were pushed or merged to a branch, or a branch was created.",
   "branch_rule.changed": "A rule for branches was added, changed or removed.",
@@ -17851,6 +18121,7 @@ export const events: Record<string, string> = {
   "claim.match_proposed": "Someone says that a check is evidence for a claim.",
   "claim.match_removed": "A check is no longer linked to a claim.",
   "claim.match_taken_back": "Someone took back that a check matches a claim.",
+  "claim.not_shown": "Someone who worked on a change said that nothing shows a claim there, or took that back. Without a claim, it is about the recording from before and after.",
   "claim.report_accepted": "Someone took a report against a claim as true.",
   "claim.reviewed": "Someone examined whether a claim holds.",
   "claim.standing_changed": "How well a claim is supported on the main branch changed.",

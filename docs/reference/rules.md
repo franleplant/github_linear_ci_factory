@@ -312,7 +312,7 @@ It answers:
 ```sh
 OTHER=$(plumbline rules propose code.set_rule '{"repo": "web", "rule": {"pattern": "main", "signed": true}}' "To be sure who wrote what" --only id)
 PROPOSAL=$(plumbline rules propose code.set_rule '{"repo": "web", "rule": {"pattern": "main", "approvals": 1}}' "Two mistakes got in last week" --only id)
-plumbline rules propose code.set_rule '{"repo": "web", "rule": {"pattern": "main", "checks": ["test"], "approvals": 1}}' "So that main always works"
+plumbline rules propose approvals.set_policy '{"place": "team:core", "operations": ["tickets.*"]}' "Tickets were closed by mistake"
 ```
 
 ## Question a rule

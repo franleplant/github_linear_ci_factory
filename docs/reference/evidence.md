@@ -456,6 +456,32 @@ It answers:
 plumbline evidence list shop --commit $NEXT
 ```
 
+## Say what is not shown
+
+Says that nothing shows a claim on a change you worked on, and why. Reviewers see it on the claim, which stays unsupported until there is evidence.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `evidence_not_shown` |
+| Command line | `plumbline evidence not-shown` |
+| API | `POST /api/v1/ORGANIZATION/evidence.not_shown` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `on` | text | Such as `pull:12`. |
+| `claim` | text | Optional. The claim that nothing shows. Leave it out to say why there is no recording from before and after. |
+| `why` | text | Optional. What was tried, and what it would take. |
+| `undo` | yes or no | Optional. Takes it back. |
+
+```sh
+PLUMBLINE_TOKEN=$SECRET plumbline evidence not-shown pull:$PULL --claim $CLAIM --undo
+PLUMBLINE_TOKEN=$SECRET plumbline evidence not-shown pull:$PULL --claim $CLAIM --why "The tests do not reach the till yet."
+```
+
 ## Open ticket for failing case
 
 Opens a ticket with the steps that lead to the failure and how to repeat it.
@@ -615,7 +641,7 @@ It answers:
 | `repo` | text |  |
 | `commit` | text | Optional. |
 | `summary` | text |  |
-| `properties` | list of {claim, state, standing, support, reviews, history, weaker, stopped} |  |
+| `properties` | list of {claim, state, standing, support, reviews, not_shown, history, weaker, stopped} |  |
 | `withdrawn` | list of {claim, said} |  |
 
 ```sh
@@ -933,9 +959,10 @@ It answers:
 | `change` | {subject, repo, base, head, target, together, stage, producers, open} |  |
 | `summary` | text | One sentence about all of it, worked out from the evidence. |
 | `warnings` | list of {id, kind, path, line, about, before, after, accepted} |  |
-| `claims` | list of {claim, state, standing, support, reviews} |  |
+| `claims` | list of {claim, state, standing, support, reviews, not_shown} |  |
 | `claims_not_shown` | number | Claims of tickets that you cannot see. They count all the same. |
 | `scenes` | list of {name, kind, before, after} |  |
+| `no_scenes` | {by, at, why, origin} | Optional. Why there is no recording from before and after, if someone who worked on it said so. |
 | `measurements` | list of {evidence, check, name, unit, more_is_better, before, after, difference, percent, samples, base} |  |
 | `critical` | {shown, lines_not_shown, files_not_shown, others, hidden} |  |
 | `impact` | {effects, revert, affected} |  |
