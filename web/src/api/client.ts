@@ -2,7 +2,7 @@
 // every operation is also an MCP tool (G15). `scripts/check.sh` fails if another file calls fetch.
 import { type QueryKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { t } from "../text";
+import { fromServer, t } from "../text";
 import { type OpName, type Ops, ops } from "./ops.gen";
 
 export type Refusal = { code: string; message: string; detail?: unknown };
@@ -16,6 +16,8 @@ export class Refused extends Error {
 }
 
 const offline = (): Refusal => ({ code: "offline", message: t("Plumbline cannot be reached. Check your connection. It is tried again by itself.") });
+
+const translated = (r: Refusal): Refusal => ({ ...r, message: fromServer(r.message) });
 
 async function send(path: string, body: unknown, headers: Record<string, string> = {}): Promise<unknown> {
   let response: Response;
@@ -34,7 +36,7 @@ async function send(path: string, body: unknown, headers: Record<string, string>
   } catch {
     answer = { code: "broken", message: text || response.statusText };
   }
-  if (!response.ok) throw new Refused(answer as Refusal);
+  if (!response.ok) throw new Refused(translated(answer as Refusal));
   return answer;
 }
 
@@ -47,7 +49,7 @@ export async function upload(file: File): Promise<Ops["files.put"]["output"]> {
     throw new Refused(offline());
   }
   const answer: unknown = await response.json();
-  if (!response.ok) throw new Refused(answer as Refusal);
+  if (!response.ok) throw new Refused(translated(answer as Refusal));
   return answer as Ops["files.put"]["output"];
 }
 /** Where an image, a video or a download comes from. */

@@ -20,6 +20,7 @@ objects = { path = "crates/objects" }
 code = { path = "crates/code" }
 queue = { path = "crates/queue" }
 pulls = { path = "crates/pulls" }
+evidence = { path = "crates/evidence" }
 githost = { path = "crates/githost" }
 store-pg = { path = "crates/store-pg" }
 app = { path = "crates/app" }
@@ -34,9 +35,9 @@ flate2 = "1"
 crc32fast = "1"
 imara-diff = "0.2"
 base64 = "0.22"
+roxmltree = "0.21.3"
 proptest = "1"
 toml = "0.9"
-roxmltree = "0.20"
 hmac = "0.12"
 chacha20poly1305 = "0.10"
 aho-corasick = "1"

@@ -193,7 +193,7 @@ impl Network for Service {
 }
 fn server(store: &Arc<FaultyStore>, service: &Arc<Service>) -> Engine {
     let vault = Vault::new(vec![[9; 32]]).unwrap();
-    Engine::new(app::registry(), store.clone()).with(vault).with(Outside(service.clone()))
+    app::engine(store.clone(), Files::memory()).with(vault).with(Outside(service.clone()))
 }
 
 struct Sim {

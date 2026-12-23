@@ -1,0 +1,16 @@
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Warning: Please run the Java VM which executes TLC with a throughput optimized garbage collector by passing the "-XX:+UseParallelGC" property.
+(Use the -nowarning option to disable this warning.)
+Running Random Simulation with seed 1042431396215079942 with 1 worker on 4 cores with 3306MB heap and 64MB offheap memory [pid: 17019] (Linux 6.18.44-fc-v4990 amd64, Ubuntu 21.0.13.1 x86_64).
+Parsing file /tmp/tmp.7c0wJjet9E/Locks.tla
+Parsing file /tmp/Naturals.tla
+Parsing file /tmp/FiniteSets.tla
+Parsing file /tmp/Sequences.tla
+Semantic processing of module Naturals
+Semantic processing of module Sequences
+Semantic processing of module FiniteSets
+Semantic processing of module Locks
+Starting... (2026-12-23 01:12:41)
+Computed 1 initial states...
+Progress: 20001 states checked.
+Finished in 01s at (2026-12-23 01:12:42)

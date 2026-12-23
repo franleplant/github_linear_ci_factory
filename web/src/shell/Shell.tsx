@@ -7,6 +7,7 @@ import { areas } from "../areas";
 import { t } from "../text";
 import { Avatar, Dialog, Keys, Loaded, Menu, Notice, useCommand } from "../ui";
 import { useKeys } from "../ui/commands";
+import { Waiting } from "../ui/states";
 import { type Area, Areas, At } from "../ui/things";
 import { Toasts } from "../ui/toast";
 import { CommandMenu } from "./CommandMenu";
@@ -108,28 +109,28 @@ function SignedIn(p: { me: Member }) {
           </p>
         )}
         <Standing key={area.split("/")[1]}>
-        <Suspense>
-        <Routes>
-          {areas.map((a) => (
-            <Route key={a.path} path={`/${a.path}/*`} element={<a.page />} />
-          ))}
-          <Route path="/at/*" element={<At />} />
-          <Route path="/" element={<Navigate to={`/${areas[0]?.path}`} replace />} />
-          <Route
-            path="*"
-            element={
-              <div className="page">
-                <Notice title={t("Not here")}>
-                  <p>{t("There is no page at this address. Use the menu, or find what you were looking for.")}</p>
-                  <button type="button" className="button" onClick={() => setOpen("find")}>
-                    {t("Find")}
-                  </button>
-                </Notice>
-              </div>
-            }
-          />
-        </Routes>
-        </Suspense>
+          <Suspense fallback={<Waiting />}>
+            <Routes>
+              {areas.map((a) => (
+                <Route key={a.path} path={`/${a.path}/*`} element={<a.page />} />
+              ))}
+              <Route path="/at/*" element={<At />} />
+              <Route path="/" element={<Navigate to={`/${areas[0]?.path}`} replace />} />
+              <Route
+                path="*"
+                element={
+                  <div className="page">
+                    <Notice title={t("Not here")}>
+                      <p>{t("There is no page at this address. Use the menu, or find what you were looking for.")}</p>
+                      <button type="button" className="button" onClick={() => setOpen("find")}>
+                        {t("Find")}
+                      </button>
+                    </Notice>
+                  </div>
+                }
+              />
+            </Routes>
+          </Suspense>
         </Standing>
       </main>
       <nav className="bar" aria-label={t("Areas")}>
