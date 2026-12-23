@@ -122,6 +122,9 @@ pub struct Provider {
     /// The last thing that went wrong with it, in words, until it answers again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trouble: Option<String>,
+    /// How it went when someone last tried it with `providers.try`, since its settings changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tried: Option<crate::tryout::Tried>,
 }
 impl Record for Provider {
     const TABLE: &'static str = "model_provider";
@@ -218,6 +221,8 @@ impl Command for Connect {
             connected_by: tx.actor().author(),
             since: old.map_or(tx.seq(), |o| o.since),
             trouble: None,
+            // How the old settings did says nothing about these.
+            tried: None,
         };
         if p.name.is_empty() || p.name.chars().count() > 60 {
             return Err(Fault::invalid("A name has 1 to 60 characters."));
@@ -261,6 +266,9 @@ impl Command for Connect {
             }
             None => {}
         }
+        if let Some(o) = old {
+            crate::tryout::nobody_waits(tx, o)?;
+        }
         tx.put(&p)?;
         tx.emit(&Scope::org(), &subject(&p), &ProviderSet { provider: p.id.clone() })?;
         Ok(p)
@@ -286,6 +294,7 @@ operation!(Disconnect: WhichProvider => Provider, "providers.disconnect", "Disco
 impl Command for Disconnect {
     fn run(tx: &mut Tx, i: WhichProvider) -> Result<Provider, Fault> {
         let p = tx.get::<Provider>(&i.provider)?.ok_or_else(|| Fault::not_found("such provider"))?;
+        crate::tryout::nobody_waits(tx, &p)?;
         tx.remove(&p)?;
         tx.as_system("the key goes with its provider", |tx| match tx.get::<Key>(&p.id)? {
             Some(k) => tx.remove(&k),

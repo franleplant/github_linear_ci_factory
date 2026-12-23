@@ -49,3 +49,12 @@ file = "web/e2e/journeys/j7.spec.ts"
 check = "J7: an agent does everything a person can, through MCP"
 limits = "A script decides what the agent does, not a model. Files are changed with an operation and not with Git. For opening the workflow's page and the pull request the person goes there first. One agent and one person."
 completes = true
+
+[[claim]]
+supports = ["FAC-2"]
+claim = "Someone enters a wrong key for a model and sees at once that it is not accepted, and with the right one that it works. A bug reported in chat becomes a tested and reviewed pull request, a ticket becomes another, and a goal becomes a plan, with a model that has prepared answers and needs no key."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/journeys/practice.spec.ts"
+check = "the demo works without a key, and says at once whether a key is right"
+limits = "The answers are written beforehand, so this shows the way of the work and not how good a model is. A second practice model stands in for the real one whose key is entered."
