@@ -547,7 +547,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Answer | search | `search_answer` | `plumbline search answer` |
 | Ask a question | search | `search_ask` | `plumbline search ask` |
 | Search everything | search | `search_find` | `plumbline search find` |
-| Your questions | search | `search_questions` | `plumbline search questions` |
+| Your questions | everywhere, search | `search_questions` | `plumbline search questions` |
 
 ## secrets
 
