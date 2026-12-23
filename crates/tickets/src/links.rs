@@ -90,6 +90,21 @@ pub fn waits(v: &View, id: &String) -> Result<BTreeSet<(On, String)>, Fault> {
     Ok(found)
 }
 
+/// The unfinished tickets that a ticket waits on, also those that the reader cannot see. Show no
+/// more of those than how many there are.
+pub fn unfinished(v: &View, id: &String) -> Result<Vec<String>, Fault> {
+    let all = v.as_system("a ticket also waits on work the reader cannot see", |v| waits(v, id))?;
+    let mut all: Vec<String> = all
+        .into_iter()
+        .filter_map(|(on, _)| match on {
+            On::Ticket(t) => Some(t),
+            On::Outside(..) => None,
+        })
+        .collect();
+    all.dedup();
+    Ok(all)
+}
+
 /// Refuses a change that would make a circle of waits, showing the part of it the actor can see.
 pub fn check(tx: &mut Tx, change: &Change<String>) -> Result<(), Fault> {
     let circle = tx.as_system("a circle through places the actor cannot see is still a circle", |tx| {

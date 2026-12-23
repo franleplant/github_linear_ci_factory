@@ -48,7 +48,7 @@ function parametersOf(text: string): Parameter[] {
     });
 }
 
-function TemplateForm(p: { team: string; template?: Template; onDone: (x: Template) => void; onCancel: () => void }) {
+function TemplateForm(p: { team: string; template?: Ops["templates.get"]["output"]; onDone: (x: Template) => void; onCancel: () => void }) {
   const x = p.template;
   const [steps, setSteps] = usePlan(x?.changes ?? []);
   return (

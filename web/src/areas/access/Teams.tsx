@@ -6,12 +6,12 @@ import { plural, t } from "../../text";
 import {
   Act,
   Avatar,
-  Facts,
   FormButton,
   Loaded,
   ObjectPage,
   Picker,
   PlaceAccess,
+  Reference,
   RefusalText,
   Row,
   Rows,
@@ -93,7 +93,13 @@ export function OneTeam() {
           side={
             access.length > 0 && (
               <Side title={t("What the team can reach")}>
-                <Facts facts={access.map((g) => [g.scope, levels[g.level]])} />
+                <ul className="stacked">
+                  {access.map((g) => (
+                    <li key={g.scope}>
+                      <Reference subject={g.scope} plain /> <span className="muted">{levels[g.level]}</span>
+                    </li>
+                  ))}
+                </ul>
               </Side>
             )
           }

@@ -1,0 +1,45 @@
+import { CalendarRange, Rocket, Target } from "lucide-react";
+import { lazy } from "react";
+import { call } from "../../api/client";
+import { t } from "../../text";
+import type { Area } from "../../ui";
+import { cycleName } from "../tickets/state";
+import { Standing } from "./state";
+
+export const plans: Area = {
+  path: "plans",
+  name: t("Plans"),
+  icon: Rocket,
+  key: "l",
+  page: lazy(() => import("./Plans").then((m) => ({ default: m.Plans }))),
+  kinds: [
+    {
+      kind: "project",
+      name: t("Project"),
+      icon: Rocket,
+      to: (id) => `/plans/p/${id}`,
+      look: async (id) => {
+        const { project } = await call("projects.get", { project: id });
+        return { title: project.name, status: <Standing project={project} /> };
+      },
+      find: async (text) => {
+        const all = await call("projects.list", {});
+        return all.items
+          .filter((s) => s.project.name.toLowerCase().includes(text.toLowerCase()))
+          .slice(0, 5)
+          .map((s) => ({ subject: `project:${s.project.id}`, title: s.project.name, status: <Standing project={s.project} /> }));
+      },
+    },
+    {
+      kind: "initiative",
+      name: t("Initiative"),
+      icon: Target,
+      to: (id) => `/plans/i/${id}`,
+      look: async (id) => {
+        const { initiative } = await call("initiatives.get", { initiative: id });
+        return { title: initiative?.name ?? id };
+      },
+    },
+    { kind: "cycle", name: t("Cycle"), icon: CalendarRange, to: (id) => `/plans/c/${id}`, look: async (id) => ({ title: cycleName((await call("cycles.get", { cycle: id })).id) }) },
+  ],
+};

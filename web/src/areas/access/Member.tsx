@@ -25,6 +25,7 @@ import {
   TextField,
   levels,
   subjectFrom,
+  useGlance,
   useSubjects,
   useTeams,
 } from "../../ui";
@@ -80,6 +81,12 @@ function ChangeSponsor(p: { agent: string }) {
       <p className="hint">{t("From now on the agent can do what the new sponsor can, and no more.")}</p>
     </FormButton>
   );
+}
+
+/** A place they were given access to, by its name if you can see it. */
+function Reached(p: { place: string; level: string }) {
+  const { data } = useGlance(p.place);
+  return <Row title={data?.title ?? p.place} to={`/at/${p.place}`} meta={p.level} />;
 }
 
 export function OneMember() {
@@ -165,7 +172,7 @@ export function OneMember() {
                     <Row key={x} to={`/members/t/${x}`} title={teams.get(x) ?? x} meta={t("In the team")} />
                   ))}
                   {access.map((g) => (
-                    <Row key={g.scope} title={teams.get(g.scope.replace(/^team:/, "")) ?? g.scope} to={`/at/${g.scope}`} meta={levels[g.level]} />
+                    <Reached key={g.scope} place={g.scope} level={levels[g.level]} />
                   ))}
                 </Rows>
               )}

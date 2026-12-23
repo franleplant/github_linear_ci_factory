@@ -194,6 +194,18 @@ a.row-main:focus-visible { outline: none; }
   .toasts { inset-block-end: calc(68px + env(safe-area-inset-bottom)); }
 }
 
+/* Small layouts that several areas use. A page loads only the styles of its own area. */
+.side-by-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--s4); }
+.inline-choice { display: inline-flex; align-items: center; min-block-size: 24px; max-inline-size: 100%; padding-inline: 6px; padding-block: 0; margin-inline-start: -7px; border: 1px solid transparent; border-radius: var(--radius); background: none; cursor: pointer; text-align: start; }
+.inline-choice:hover, .inline-choice[aria-expanded="true"] { border-color: var(--edge); background: var(--surface); }
+@media (pointer: coarse) { .inline-choice { min-block-size: 44px; } }
+.chosen { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
+.chosen > li { display: inline-flex; align-items: center; }
+.stacked { display: grid; gap: var(--s2); justify-items: start; }
+ul.stacked { padding: 0; list-style: none; }
+.grouped { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
+.grouped > header { display: flex; align-items: baseline; gap: var(--s3); }
+
 /* Things move only to show where they came from or that they changed. */
 @media (prefers-reduced-motion: no-preference) {
   .button, .icon-button, .row, .tabs a { transition: background var(--quick), border-color var(--quick), color var(--quick); }
@@ -214,3 +226,28 @@ a.row-main:focus-visible { outline: none; }
 
 /* A page that has not loaded has no layout of its own yet. */
 main > .waiting, main > .notice, main > [role="alert"] { padding-block: var(--s5); padding-inline: clamp(var(--s4), 4vw, var(--s7)); max-inline-size: 1180px; }
+
+/* Things against the calendar. */
+.timeline { --names: 220px; overflow-x: auto; border-block: 1px solid var(--line); outline-offset: -2px; }
+.calendar { display: grid; position: relative; }
+.days { position: relative; block-size: var(--row); margin-inline-start: var(--names); border-block-end: 1px solid var(--line); color: var(--muted); font-size: var(--tiny); }
+.days span { position: absolute; inset-block-start: 10px; padding-inline-start: 6px; white-space: nowrap; border-inline-start: 1px solid var(--line); }
+.days .today { position: absolute; z-index: 1; inset-block-start: 0; block-size: 100vh; border-inline-start: 1px solid var(--chalk); pointer-events: none; }
+.calendar { overflow: clip; }
+.lane ul { list-style: none; padding: 0; }
+.lane li { display: grid; grid-template-columns: var(--names) minmax(0, 1fr); min-block-size: var(--row); border-block-end: 1px solid var(--line); }
+.lane:last-child li:last-child { border-block-end: 0; }
+.lane-name { position: sticky; inset-inline-start: 0; inline-size: fit-content; padding-block: var(--s4) var(--s1); padding-inline: 0 var(--s2); font-weight: 600; }
+.span-name { position: sticky; inset-inline-start: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); padding-block: 6px; padding-inline: 0 var(--s3); background: var(--bg); font-size: var(--small); min-inline-size: 0; }
+.span-name a { overflow-wrap: anywhere; font-weight: 530; text-decoration: none; min-block-size: 24px; display: inline-flex; align-items: center; }
+.span-name a:hover { text-decoration: underline; }
+.span-days { position: relative; }
+.span-days b { position: absolute; inset-block-start: calc(50% - 7px); block-size: 14px; min-inline-size: 6px; border-radius: 3px; }
+.span-bar { background: var(--sunk); border: 1px solid var(--edge); overflow: hidden; }
+.span-bar i { display: block; block-size: 100%; background: var(--edge); }
+.likely { border: 1px dashed var(--text); }
+.likely[data-late="true"] { border-color: var(--warn); border-width: 2px; }
+.share { display: inline-flex; align-items: center; gap: var(--s2); font-size: var(--small); color: var(--muted); }
+.share-bar { flex: none; inline-size: 72px; block-size: 6px; border-radius: 3px; background: var(--sunk); border: 1px solid var(--edge); overflow: hidden; }
+.share-bar i { display: block; block-size: 100%; background: var(--text); }
+@media (max-width: 720px) { .timeline { --names: 136px; } }
