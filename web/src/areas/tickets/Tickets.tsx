@@ -3,34 +3,10 @@ import { Route, Routes, useLocation, useNavigate, useParams } from "react-router
 import { useRead, useAct } from "../../api/client";
 import type { Ticket } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Act, Facts, FormButton, Loaded, Notice, ObjectPage, Page, Picker, RefusalText, Row, Rows, Said, Section, SelectField, Side, StatusMark, Tabs, TextField, Time, Who, useNames } from "../../ui";
+import { Act, Facts, FormButton, Loaded, Notice, ObjectPage, Page, Picker, RefusalText, Row, Rows, Said, Section, SelectField, Side, Tabs, TextField, Time, Who } from "../../ui";
+import { State } from "./State";
 
 const priorities = [t("Urgent"), t("High"), t("Normal"), t("Low"), t("Lowest")];
-
-const states = {
-  backlog: ["dashed", t("Backlog")],
-  not_started: ["empty", t("Not started")],
-  in_progress: ["half", t("In progress")],
-  done: ["done", t("Done")],
-  cancelled: ["crossed", t("Cancelled")],
-} as const;
-
-export function State(p: { ticket: Ticket }) {
-  const name = useNames();
-  const { status, hold } = p.ticket;
-  if (hold)
-    return (
-      <StatusMark mark="half" tone="active">
-        {t("In progress, {name}", { name: name(hold.holder) })}
-      </StatusMark>
-    );
-  const [mark, word] = states[status];
-  return (
-    <StatusMark mark={mark} {...(status === "done" ? { tone: "good" as const } : {})}>
-      {word}
-    </StatusMark>
-  );
-}
 
 function TicketRows(p: { label: string; tickets: Ticket[] }) {
   return (

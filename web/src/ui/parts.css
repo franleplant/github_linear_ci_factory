@@ -197,4 +197,4 @@ a.row-main:focus-visible { outline: none; }
 }
 
 /* A page that has not loaded has no layout of its own yet. */
-main > .waiting, main > [role="alert"] { padding-block: var(--s5); padding-inline: clamp(var(--s4), 4vw, var(--s7)); max-inline-size: 1180px; }
+main > .waiting, main > .notice, main > [role="alert"] { padding-block: var(--s5); padding-inline: clamp(var(--s4), 4vw, var(--s7)); max-inline-size: 1180px; }

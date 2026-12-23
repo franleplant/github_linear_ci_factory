@@ -1,15 +1,16 @@
 import { CircleDot } from "lucide-react";
+import { lazy } from "react";
 import { call } from "../../api/client";
 import { t } from "../../text";
 import type { Area } from "../../ui";
-import { State, Tickets } from "./Tickets";
+import { State } from "./State";
 
 export const tickets: Area = {
   path: "tickets",
   name: t("Tickets"),
   icon: CircleDot,
   key: "t",
-  page: Tickets,
+  page: lazy(() => import("./Tickets").then((m) => ({ default: m.Tickets }))),
   kinds: [
     {
       kind: "ticket",

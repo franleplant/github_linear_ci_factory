@@ -42,7 +42,8 @@ An area describes itself in `area.tsx` and is one line in `web/src/areas.ts`. Th
 
 ```tsx
 export const tickets: Area = {
-  path: "tickets", name: t("Tickets"), icon: CircleDot, key: "t", page: Tickets,
+  path: "tickets", name: t("Tickets"), icon: CircleDot, key: "t",
+  page: lazy(() => import("./Tickets").then((m) => ({ default: m.Tickets }))),
   kinds: [{
     kind: "ticket",                       // as in events: ticket:k3f9
     name: t("Ticket"), icon: CircleDot,
@@ -54,6 +55,8 @@ export const tickets: Area = {
   connected: async (subject) => …,        // what you know about anyone's object
 };
 ```
+
+`area.tsx` is loaded with the first page, so keep it small. `page` is loaded when someone goes there, so large libraries belong behind it.
 
 - **`kinds`** makes your objects known everywhere. `ticket:k3f9` in any text becomes a link with its title and state, and `/acme/at/ticket:k3f9` is its permanent address.
 - **`connected`** is how a ticket shows its pull request although neither area knows the other. You are asked about any object, and answer with what you link to it: `[{ how: t("Fixed by"), subject: "pull:12" }]`. It appears at the side of that object's page.
