@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import { type ComponentType, Suspense, createContext, type ReactNode, useContext } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router";
-import type { Refused } from "../api/client";
+import { type Refused, useRead } from "../api/client";
 import type { Happened } from "../api/ops.gen";
 import { t } from "../text";
 import { Notice, Waiting } from "./states";
@@ -126,6 +126,17 @@ export function Reference(p: { subject: string; plain?: boolean }) {
       {!p.plain && data?.status}
     </Link>
   );
+}
+
+/** The name of a place or an object. Its address stays where it has none, or where the reader cannot see it. */
+function Name(p: { of: string }) {
+  const team = useRead("access.teams", {}, p.of.startsWith("team:")).data?.items.find((x) => x.scope === p.of);
+  const glance = useGlance(p.of).data;
+  return <bdi>{team?.name ?? glance?.title ?? p.of}</bdi>;
+}
+/** A sentence of the server that says places by their address, such as `team:core`, with their names instead. */
+export function WithNames(p: { text: string }) {
+  return p.text.split(/(\b[a-z]+:\w+)/).map((part, i) => (i % 2 === 0 ? part : <Name key={part} of={part} />));
 }
 
 /** What there is to see of an object that someone shared, such as a recording to play (EV-24). */

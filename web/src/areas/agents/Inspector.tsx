@@ -533,7 +533,7 @@ function Usable(p: { definition: WorkflowDefinition; step: Step; put: (text: str
   const all = [
     ...(kinds.length ? ["event.subject", "event.actor", "event.by", ...new Set(data.map((x) => `event.data.${x}`))] : []),
     ...(d.inputs ?? []).map((i) => `inputs.${i.name}`),
-    ...(d.steps ?? []).filter((s) => earlier.has(s.id)).map((s) => `steps.${s.id}.output`),
+    ...(d.steps ?? []).filter((s) => earlier.has(s.id)).map((s) => `steps.${s.id}.output${s.agent ? ".summary" : s.ask ? ".answer" : ""}`),
     ...(p.step.each != null ? ["each"] : []),
   ];
   if (all.length === 0) return null;

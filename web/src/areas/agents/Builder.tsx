@@ -1,11 +1,12 @@
 // Making and changing a workflow, as a drawing or as text. Both are always the same workflow
 // (WF-1, WF-4). `WorkflowBuilder` can stand on any page that knows which workflow it is about.
+import { FlaskConical } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Scope, WorkflowDefinition, WorkflowProblem } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
-import { Act, Form, Loaded, Notice, Page, StatusMark } from "../../ui";
+import { Act, Form, Loaded, Notice, Page, StatusMark, WithNames } from "../../ui";
 import { Canvas } from "./Canvas";
 import { Describe } from "./Describe";
 import { Choose } from "./fields";
@@ -96,6 +97,12 @@ export function WorkflowBuilder(p: Props) {
             )
           )}
         </span>
+        {p.workflow && current && found.problems.length === 0 && (
+          <Link className="button quiet" to={`/workflows/w/${p.workflow.id}/test`} state={{ text: current.text }}>
+            <FlaskConical aria-hidden="true" />
+            {t("Test this")}
+          </Link>
+        )}
       </div>
       {draft.by === "drawing" ? (
         <Canvas place={p.place} definition={draft.definition} problems={found.problems} onChange={(definition) => setDraft({ ...draft, definition })} />
@@ -117,7 +124,9 @@ export function WorkflowBuilder(p: Props) {
           <summary>{t("What it could do")}</summary>
           <ul>
             {found.abilities.map((a) => (
-              <li key={a}>{a}</li>
+              <li key={a}>
+                <WithNames text={a} />
+              </li>
             ))}
           </ul>
         </details>

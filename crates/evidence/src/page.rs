@@ -213,7 +213,7 @@ impl Query for Show {
         Ok(Page {
             summary: standing::summary(&claims, hidden),
             warnings: warnings_of(v, &pool, &files)?,
-            scenes: scenes(&pool, &before(v, &pool)?),
+            scenes: scenes(&pool, &before(v, &pool)?, &linked),
             measurements: measurements(v, &pool)?,
             critical: critical_code(v, &pool, &files, &marked, &claims)?,
             asked: policy::asked(&pool, &claims, demands, &paths, &does(&effects, &marked), matched),
@@ -302,8 +302,8 @@ fn warnings_of(v: &View, pool: &Pool, files: &[FileChange]) -> Result<Vec<Warnin
 }
 
 /// Recordings of both sides. What this version was not filmed for, the version before it may have
-/// been: there, the scene shows how things were.
-fn scenes(pool: &Pool, base: &[(Batch, crate::format::Report)]) -> Vec<Scene> {
+/// been: there, the scene shows how things were. What a claim rests on comes first.
+fn scenes(pool: &Pool, base: &[(Batch, crate::format::Report)], linked: &BTreeSet<&str>) -> Vec<Scene> {
     let mut by: BTreeMap<(String, String), Scene> = BTreeMap::new();
     for l in &pool.batches {
         for (n, i) in l.report.items.iter().enumerate() {
@@ -350,7 +350,10 @@ fn scenes(pool: &Pool, base: &[(Batch, crate::format::Report)]) -> Vec<Scene> {
         }
     }
     let mut all: Vec<Scene> = by.into_values().collect();
-    all.sort_by_key(|s| (s.before.is_none() || s.after.is_none(), s.name.clone()));
+    all.sort_by_key(|s| {
+        let rests = [&s.before, &s.after].into_iter().flatten().any(|c| linked.contains(c.check.as_str()));
+        (!rests, s.before.is_none() || s.after.is_none(), s.name.clone())
+    });
     all
 }
 fn measurements(v: &View, pool: &Pool) -> Result<Vec<Measurement>, Fault> {
