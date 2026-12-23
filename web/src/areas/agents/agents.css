@@ -19,6 +19,22 @@
 .per-day figcaption [data-of]::before { content: ""; display: inline-block; inline-size: 9px; block-size: 9px; margin-inline-end: 5px; background: var(--muted); }
 .per-day figcaption [data-of="failed"]::before { background: repeating-linear-gradient(135deg, var(--bad) 0 2px, transparent 2px 4px); outline: 1px solid var(--bad); outline-offset: -1px; }
 
+/* What became of its work, a column for each week. */
+.outcomes { margin: 0; display: grid; gap: var(--s2); max-inline-size: 420px; }
+.outcomes ol { list-style: none; padding: 0; margin: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--s1); block-size: 88px; border-block-end: 1px solid var(--edge); }
+.outcomes li { display: flex; flex-direction: column-reverse; gap: 2px; block-size: 100%; }
+.outcomes li:hover { background: var(--sunk); }
+.outcomes li > [data-of] { min-block-size: 3px; }
+.outcomes figcaption { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); }
+.outcomes figcaption [data-of]::before { content: ""; display: inline-block; inline-size: 9px; block-size: 9px; margin-inline-end: 5px; }
+.outcomes li > [data-of="merged"], .outcomes figcaption [data-of="merged"]::before { background: var(--muted); }
+.outcomes li > [data-of="open"], .outcomes figcaption [data-of="open"]::before { outline: 1px dashed var(--muted); outline-offset: -1px; }
+.outcomes li > [data-of="abandoned"], .outcomes figcaption [data-of="abandoned"]::before { background: repeating-linear-gradient(45deg, var(--muted) 0 1px, transparent 1px 4px); outline: 1px solid var(--muted); outline-offset: -1px; }
+.outcomes li > [data-of="reverted"], .outcomes figcaption [data-of="reverted"]::before { background: repeating-linear-gradient(135deg, var(--bad) 0 2px, transparent 2px 4px); outline: 1px solid var(--bad); outline-offset: -1px; }
+.table-room { overflow-x: auto; }
+.latest { list-style: none; padding: 0; display: grid; gap: var(--s2); margin-block-start: var(--s2); }
+.latest li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); }
+
 .lane { display: grid; gap: var(--s3); grid-template-columns: minmax(0, 1fr); }
 .lane > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s4); }
 /* The line runs through all four stages, and work hangs on it. */
@@ -160,3 +176,14 @@
 .making-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
 .narrow { max-inline-size: 340px; margin-block-end: var(--s4); }
 .work .reference, .work a { white-space: normal; overflow-wrap: anywhere; }
+.describe { display: grid; gap: var(--s3); padding: var(--s4); border: 1px solid var(--edge); border-radius: var(--radius); background: var(--raised); }
+.describe-writing { display: flex; align-items: center; gap: var(--s2); }
+.describe-said { display: grid; gap: var(--s2); justify-items: start; }
+.describe .form { padding: 0; }
+
+/* Two versions on the same tasks. */
+.agent-compared { list-style: none; padding: 0; display: grid; gap: var(--s6); }
+.agent-compared h3 { font-size: var(--body); font-weight: 560; }
+.agent-tries { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--s4) var(--s6); margin-block: var(--s2); }
+.attempt { display: grid; align-content: start; gap: var(--s1); }
+.judged { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }

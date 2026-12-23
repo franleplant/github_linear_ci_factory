@@ -20,6 +20,7 @@ pub mod model;
 pub mod ops;
 pub mod origin;
 pub mod outside;
+mod publishing;
 pub mod quick;
 pub mod reported;
 pub mod results;
@@ -58,6 +59,7 @@ pub fn register(r: Registry) -> Registry {
     let r = components::register(r);
     let r = trouble::register(r);
     let r = hands::register(r);
+    let r = publishing::register(r);
     runners::register(r)
         .command::<triggers::Receive>()
         .reaction(triggers::on_event)

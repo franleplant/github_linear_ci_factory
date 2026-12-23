@@ -99,6 +99,9 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         e.data["run"].as_str().filter(|_| about_run).map(str::to_owned)
     });
     let parent = cause.map(|r| tx.get::<Run>(&r)).transpose()?.flatten();
+    if parent.as_ref().is_some_and(|p| p.rehearsal) {
+        return Ok(());
+    }
     let on = |w: &Workflow, d: &Definition| -> Vec<Trigger> {
         let here = |t: &&Trigger| t.event.as_ref() == Some(&e.kind) && *t.place.as_ref().unwrap_or(&w.place) == e.scope;
         d.on.iter().filter(here).cloned().collect()

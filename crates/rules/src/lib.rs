@@ -10,6 +10,7 @@ pub mod ask;
 pub mod branch;
 pub mod budget;
 pub mod deploy;
+pub mod compare;
 pub mod evidence;
 pub mod graph;
 pub mod home;
@@ -27,6 +28,7 @@ pub mod splice;
 pub mod target;
 pub mod tickets;
 pub mod trust;
+pub mod unattended;
 
 // What people say to each other, and what they decide.
 pub mod chat;

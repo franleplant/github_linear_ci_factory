@@ -97,7 +97,8 @@ fn may_control(tx: &Tx, r: &Run) -> Result<(), Fault> {
     tx.require(&r.place, if mine { Level::Write } else { Level::Manage })
 }
 
-fn problems(v: &View, d: &Definition) -> Vec<Problem> {
+/// What is wrong with a workflow, also by what it refers to.
+pub fn problems(v: &View, d: &Definition) -> Vec<Problem> {
     let r = v.registry();
     let known = Known { event: &|e| r.events.contains_key(e), op: &|o| r.ops.contains_key(o) };
     definition::problems(d, &known)

@@ -78,6 +78,35 @@ A passkey, password or email address was removed from an account.
 | `what` | text |  |
 
 
+## agent.compared
+
+Two versions of an agent began to do the same past tasks, to compare them.
+
+| Field | Value | |
+|---|---|---|
+| `comparison` | text |  |
+| `agent` | text |  |
+
+
+## agent.draft_moved
+
+A workflow or an agent that is being written from a description got further.
+
+| Field | Value | |
+|---|---|---|
+| `draft` | text |  |
+
+
+## agent.judged
+
+A person said which version did a task better.
+
+| Field | Value | |
+|---|---|---|
+| `comparison` | text |  |
+| `agent` | text |  |
+
+
 ## agent.memory_changed
 
 Something that an agent remembers was added, changed or removed.
@@ -1226,6 +1255,17 @@ A model provider was disconnected.
 | Field | Value | |
 |---|---|---|
 | `provider` | text |  |
+
+
+## publishing.changed
+
+Someone allowed a workflow to publish what it reads in a place, or stopped that.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `to` | text |  |
+| `allowed` | yes or no |  |
 
 
 ## pull.accepted
@@ -2534,6 +2574,18 @@ An access token was revoked.
 | Field | Value | |
 |---|---|---|
 | `client` | text |  |
+
+
+## unattended_policy.changed
+
+A policy for merging without a person was set, changed or removed.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `policy` | text |  |
+| `version` | number |  |
+| `on` | yes or no |  |
 
 
 ## view.pinned

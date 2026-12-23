@@ -137,6 +137,12 @@ pub enum Condition {
     },
     /// It went through the merge queue.
     Queue,
+    /// No person asked for the merge. This policy allowed it, at this version.
+    Unattended {
+        policy: String,
+        version: u64,
+        set_by: String,
+    },
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Passed {
@@ -189,9 +195,19 @@ pub struct Landed {
 /// Someone asked for it to merge as soon as it is ready (PR-15).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Auto {
-    /// With all their limits, because it is still them who merges.
+    /// With all their limits, because it is still them who merges. For a policy, whoever set it.
     pub by: Actor,
     pub at: u64,
+    /// Nobody asked, and this policy covers it.
+    #[serde(default)]
+    pub under: Option<Under>,
+}
+/// A policy for merging without a person (FAC-25).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "UnderPolicy")]
+pub struct Under {
+    pub id: String,
+    pub version: u64,
 }
 
 /// It was taken out of the merge queue. This waits on the author until it has new commits or is
@@ -250,6 +266,9 @@ pub struct Pull {
     pub after: Vec<u64>,
     pub reviewers: Vec<Asked>,
     pub auto: Option<Auto>,
+    /// Someone wants a person to merge it, so no policy does.
+    #[serde(default)]
+    pub by_hand: bool,
     /// Something it still needs waits on its author (TKT-24), as of the last look.
     pub needs_work: bool,
     pub rules_accepted: Option<RulesAccepted>,
@@ -505,6 +524,7 @@ events! {
     }
     Accepted "pull.accepted" "A person accepted content from outside, or a change to the rules for judging changes." { pull: u64, repo: String, head: Oid }
     AutoMerge "pull.auto_merge" "Someone asked for a pull request to merge once it is ready, or took that back." { pull: u64, repo: String, on: bool }
+    UnattendedChanged "unattended_policy.changed" "A policy for merging without a person was set, changed or removed." { repo: String, policy: String, version: u64, on: bool }
     Retargeted "pull.retargeted" "What a pull request built on has merged, so it goes into the same branch as that did." {
         pull: u64,
         repo: String,

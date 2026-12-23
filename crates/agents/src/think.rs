@@ -1,7 +1,6 @@
 //! Asks models (FAC-2, FAC-3). The request is a wish in the outbox, so it is made again if the
 //! server that made it dies, and its answer is taken once.
 
-use crate::ops::Agent;
 use crate::providers::{self, Provider};
 use crate::talk::{Ask, Failure, Minds, PATIENCE, Trouble};
 use crate::work::{self, Session, THINK, Wish};
@@ -54,7 +53,7 @@ pub fn think(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
 fn compose(v: &View, s: &Session, w: &Wish) -> Result<Ask, Fault> {
     let gone = || Fault::Broken("agents: what a request needs is gone".into());
     let (system, turns) = work::turns(v, s)?;
-    let effort = v.get::<Agent>(&s.agent)?.ok_or_else(gone)?.definition.effort;
+    let effort = s.definition(v)?.ok_or_else(gone)?.effort;
     // Disconnected a moment ago. Without a key the provider refuses, and the agent finds another.
     let to = match v.get::<Provider>(&s.provider)? {
         Some(p) => providers::connection(v, &p)?,
