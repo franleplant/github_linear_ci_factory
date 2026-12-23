@@ -2,7 +2,7 @@ import { Link2, Pause, Play, RotateCcw } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { fileUrl } from "../../api/client";
-import type { BeforeAfter, CapturedSide } from "../../api/ops.gen";
+import type { BeforeAfter, CapturedSide, CheckShown } from "../../api/ops.gen";
 import { number, plural, t } from "../../text";
 import { Tag, Time, copyLink } from "../../ui";
 import { compare } from "./compare";
@@ -303,6 +303,10 @@ function Outputs(p: { scene: BeforeAfter }) {
     <ChangedLines lines={lines} path={p.scene.name} />
   );
 }
+
+/** A recording by itself, with no other side. */
+export const alone = (r: CheckShown): BeforeAfter | undefined =>
+  r.recording ? { name: r.recording.scene, kind: r.kind, after: { evidence: r.id, check: r.check, commit: r.commit, current: true, reported: "reported" in r.source, at: r.at, recording: r.recording } } : undefined;
 
 /** One thing before the change and after it (EV-14, EV-15). */
 export function Scene(p: { scene: BeforeAfter; subject: string; bare?: boolean }) {

@@ -2,7 +2,7 @@ import { BookCheck, FolderGit2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
 import { fileUrl, useRead } from "../../api/client";
-import type { BeforeAfter, ClaimPoint, Ops } from "../../api/ops.gen";
+import type { ClaimPoint, Ops } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { Act, CheckField, type Crumb, Facts, Form, FormButton, Loaded, More, Notice, ObjectPage, Page, Picker, Reference, Row, Rows, Said, Section, Side, StatusMark, Tabs, Tag, TextField, Time, Who, useMembers } from "../../ui";
 import { BatchRow } from "./Batch";
@@ -11,7 +11,7 @@ import { Claim, From } from "./Claim";
 import { Snippet } from "./lines";
 import { Measure } from "./Measures";
 import { Bounds, Ended, Failure, ResultLine, Statement, checkNames, resultRow } from "./Result";
-import { Scene } from "./Scenes";
+import { Scene, alone } from "./Scenes";
 import { Headline, Strength, Weight } from "./strength";
 import { EvidenceView } from "./View";
 import { kinds, strengths, summary } from "./words";
@@ -484,7 +484,7 @@ function One() {
     <Loaded read={read}>
       {(v) => {
         const r = v.result;
-        const scene: BeforeAfter | undefined = r.recording ? { name: r.recording.scene, kind: r.kind, after: { evidence: r.id, check: r.check, commit: r.commit, current: true, reported: "reported" in r.source, at: r.at, recording: r.recording } } : undefined;
+        const scene = alone(r);
         return (
           <ObjectPage
             subject={`evidence:${id}`}
