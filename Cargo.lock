@@ -3184,6 +3184,7 @@ dependencies = [
  "kernel",
  "objects",
  "pulls",
+ "rulebook",
  "rules",
  "schemars",
  "serde",

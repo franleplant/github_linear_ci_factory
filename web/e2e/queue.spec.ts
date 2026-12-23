@@ -25,7 +25,7 @@ async function start(request: APIRequestContext, name: string, settings: object,
   const code = await Code.create(boss, name, files);
   const rule = { pattern: "main", queue: true, checks: ["test"], bypass: [{ member: me }] };
   await asSam(request, "code_set_rule", { repo: code.id, rule, reason: "Changes used to break each other." });
-  await boss.use("queue_set", { repo: code.id, ...settings });
+  await asSam(request, "queue_set", { repo: code.id, ...settings, reason: "It suits how we work." });
   const { id } = await boss.use("workflows_save", { place: `repo:${code.id}`, text });
   await asSam(request, "workflows_turn_on", { workflow: id });
   const machine = await Machine.attach(boss, code);
@@ -99,7 +99,7 @@ test("a bad combination never lands, and only the one responsible leaves the que
 
   await say(page, "Its author now uses the new name and pushes.");
   const head = s.code.push("receipt", { "pages/receipt.sh": ". ./price.sh\n[ \"$(sum 4 5)\" = 9 ]\n" }, "Use sum", "origin/main");
-  await s.boss.use("queue_set", { repo: s.code.id, least: 1 });
+  await asSam(request, "queue_set", { repo: s.code.id, least: 1, reason: "Only this one is left." });
   await expect.poll(async () => (await s.boss.use("pulls_get", { pull: receipt.id })).pull.head).toBe(head);
   await page.reload();
   await page.getByRole("button", { name: "Queue again" }).click();
@@ -171,6 +171,8 @@ test("an urgent fix goes ahead, and the queue can be paused and frozen for all t
   await open(page, s.queue);
   await page.getByRole("link", { name: "Settings" }).click();
   await page.getByRole("spinbutton", { name: "Largest group" }).fill("4");
+  await page.getByLabel("Why").fill("Many small changes arrive at once");
+  await say(page, "How the queue works is a rule, so a person sets it and says why.");
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByText("Settings saved")).toBeVisible();
   await page.getByRole("link", { name: "Measures" }).click();
