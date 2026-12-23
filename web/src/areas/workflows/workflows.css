@@ -1,6 +1,8 @@
-.run-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s3); }
+/* On a phone a long description is cut at the edge, and does not widen the page. */
+.meta:has(> .run-meta) { min-inline-size: 0; max-inline-size: 100%; }
+.run-meta { display: inline-flex; max-inline-size: 100%; flex-wrap: wrap; align-items: center; gap: 2px var(--s3); }
 .run-meta > span { display: inline-flex; align-items: center; gap: 0.35em; white-space: pre-wrap; }
-.run-meta .about { display: block; max-inline-size: 48ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-meta .about { display: block; min-inline-size: 0; max-inline-size: min(48ch, 100%); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rows > .row > .status:first-child { min-inline-size: 104px; }
 .plain, .steps, .files, .tests, .causes, .signs, .earlier, .approvals, .secrets, .budgets, .considered-list, .test-history { list-style: none; padding: 0; }
 .causes, .signs, .files, .earlier, .approvals, .test-history { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
