@@ -661,3 +661,46 @@ fn a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy() {
     let run = ask("runs.get", json!({ "run": run }));
     assert!(run.to_string().contains("only takes versions that are on main"), "{run}");
 }
+
+/// CI-14: each push to a branch brings a preview, which takes the place of the one before, and
+/// deleting the branch closes it.
+#[test]
+fn a_preview_follows_its_branch_and_goes_with_it() {
+    let s = Site::with(|e| e.with(workflows::vault::Vault::new(vec![[1; 32]]).unwrap()));
+    let ask = |op: &str, input: Value| s.ask(op, input).unwrap_or_else(|e| panic!("{op}: {e:?}"));
+    let place = format!("repo:{}", s.create("shop", "private")["id"].as_str().unwrap());
+    let machine = ask("machines.add", json!({ "place": place, "name": "M", "hash": sha256_hex(b"key") }))["id"].clone();
+    let l = s.local("shop");
+    l.git(&["remote", "add", "origin", &s.url("boss", "shop")]);
+    let file = "name = 'Try it'\non = [{ event = 'branch.moved', when = 'event.data.branch != \"main\"' }]\n\
+                [[steps]]\nid = 'show'\nrun = 'make serve'\npreview = { port = 3000 }\n";
+    l.commit(".forge/workflows/try.toml", file);
+    l.git(&["push", "-q", "origin", "HEAD:main"]);
+    let doing = std::cell::RefCell::new(Vec::new());
+    let push = |branch: &str, n: &str| {
+        l.commit("page", n);
+        l.git(&["push", "-q", "origin", &format!("HEAD:{branch}")]);
+        for _ in 0..5 {
+            while s.engine.ring("acme", "workflows.queue", server::now()).unwrap() {}
+        }
+        let me = |mut input: Value| {
+            (input["machine"], input["key"]) = (machine.clone(), "key".into());
+            input
+        };
+        let work = ask("machines.take", me(json!({ "doing": *doing.borrow() })))["work"].clone();
+        doing.borrow_mut().push(work["attempt"].clone());
+        ask("machines.ready", me(json!({ "attempt": work["attempt"] })));
+        work["door"]["id"].clone()
+    };
+    let door = |id: &Value| ask("previews.get", json!({ "preview": id }));
+    let first = push("prices", "1");
+    assert_eq!((&door(&first)["state"], &door(&first)["branch"]), (&json!("open"), &json!("prices")));
+    let other = push("colors", "2");
+    let second = push("prices", "3");
+    assert_eq!(door(&first)["note"], "A newer version took its place.");
+    assert_eq!(door(&second)["state"], "open");
+    l.git(&["push", "-q", "origin", "--delete", "prices"]);
+    assert_eq!(door(&other)["state"], "open", "that of another branch stays");
+    let d = door(&second);
+    assert_eq!((&d["state"], &d["note"]), (&json!("closed"), &json!("Its branch was deleted.")));
+}

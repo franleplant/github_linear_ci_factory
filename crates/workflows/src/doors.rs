@@ -82,6 +82,8 @@ pub struct Door {
     pub opened_by: String,
     pub created_at: u64,
     pub created_seq: u64,
+    /// When it was last started. Of the same, the one that was started last stays.
+    pub started_seq: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub opened_at: Option<u64>,
     /// How long it stays open, in minutes.
@@ -112,7 +114,10 @@ impl Record for Door {
             index("about", (&self.about, u64::MAX - self.created_seq)),
         ];
         if self.state != DoorState::Closed {
-            all.push(index("same", (&self.workflow, &self.step, &self.about, self.created_seq)));
+            all.push(index(
+                "same",
+                (&self.workflow, &self.step, &self.about, self.branch.as_deref().unwrap_or(""), self.created_seq),
+            ));
             if let (Some(c), Some(b)) = (&self.contents, &self.branch) {
                 all.push(index("branch", (&c.repo, b, self.created_seq)));
             }
@@ -187,7 +192,7 @@ fn begin(tx: &mut Tx, d: &mut Door) -> Result<Result<(), String>, Fault> {
         ..Start::new(cause)
     };
     // The run finds the door when it starts.
-    d.state = DoorState::Starting;
+    (d.state, d.started_seq) = (DoorState::Starting, tx.seq());
     (d.opened_at, d.until, d.closed_at) = (None, None, None);
     d.note = String::new();
     tx.put(d)?;
@@ -226,6 +231,7 @@ fn new(tx: &mut Tx, from: &Run, s: &StepRun, kind: DoorKind, name: String) -> Do
         opened_by: from.asked_by.clone().unwrap_or_default(),
         created_at: tx.now(),
         created_seq: tx.seq(),
+        started_seq: tx.seq(),
         opened_at: None,
         minutes: HOURS * 60,
         until: None,
@@ -439,7 +445,8 @@ pub struct HeldIn {
 fn behind(v: &View, i: &HeldIn) -> Result<Door, Fault> {
     let m = runners::who(v, &i.machine)?;
     let s = v.get::<StepRun>(&(i.attempt.run.clone(), i.attempt.at, i.attempt.item))?;
-    let mine = s.is_some_and(|s| s.attempt == i.attempt.attempt && s.hold.is_some_and(|h| h.runner == m.id));
+    let holds = |h: &Hold| h.runner == m.id && h.until > v.now();
+    let mine = s.is_some_and(|s| s.attempt == i.attempt.attempt && s.hold.as_ref().is_some_and(holds));
     let run = v.get::<Run>(&i.attempt.run)?.filter(|_| mine);
     match run.and_then(|r| r.behind) {
         Some(b) => load(v, &b.door),
@@ -460,8 +467,16 @@ impl Command for Ready {
             tell(tx, &d)?;
             tx.at(CLOSING, &d.place, json!({ "door": d.id }), until)?;
             if d.kind == DoorKind::Preview {
-                for old in tx.by::<Door>("same", &(&d.workflow, &d.step, &d.about), None, usize::MAX)?.items {
-                    if old.kind == d.kind && old.created_seq < d.created_seq {
+                for old in tx
+                    .by::<Door>(
+                        "same",
+                        &(&d.workflow, &d.step, &d.about, d.branch.as_deref().unwrap_or("")),
+                        None,
+                        usize::MAX,
+                    )?
+                    .items
+                {
+                    if old.kind == d.kind && old.started_seq < d.started_seq {
                         close(tx, old, "A newer version took its place.")?;
                     }
                 }
@@ -474,7 +489,9 @@ impl Command for Ready {
 operation!(Line: HeldIn => Door, "machines.line", "Whose line is this", "For the server: whether this machine may hold lines open for visitors, and for which preview or terminal.");
 impl Query for Line {
     fn run(v: &View, i: HeldIn) -> Result<Door, Fault> {
-        v.as_system(runners::WHY, |v| behind(v, &i))
+        let d = v.as_system(runners::WHY, |v| behind(v, &i))?;
+        // The machine hears in a moment that it can stop.
+        if d.state == DoorState::Closed { Err(Fault::conflict("It is closed.")) } else { Ok(d) }
     }
 }
 

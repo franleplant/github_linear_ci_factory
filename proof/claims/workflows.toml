@@ -483,3 +483,66 @@ covers = "code"
 file = "crates/workflows/src/usage.rs"
 check = "suggestions_name_what_costs_most_and_say_nothing_about_little"
 limits = "Invented figures. Another check compares the number of runs and how they ended in each total, but not times and costs."
+
+[[claim]]
+supports = ["CI-14", "CI-17"]
+claim = "Whatever people, time and failing machines do, a preview or terminal is open only while a run keeps it open and for as long as it may be, of one change at most one version is open, only those with access get in, only a person who manages the place opens a terminal, and a terminal gets none of the step's secrets."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "previews_and_terminals_are_open_only_for_as_long_and_whom_they_should"
+limits = "120 random histories with one workflow and one place. The connection itself is not part of it."
+
+[[claim]]
+supports = ["CI-14", "CI-15"]
+claim = "In a real container, a preview is visited at an address of its own through a machine that only connects outwards, 30 requests at once, the program never sees what lets the visitor in, and nobody gets in after it is closed."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_preview_can_be_visited_until_it_is_closed"
+limits = "One machine, one server and one program. That previews of an unreviewed change cannot reach each other relies on browsers keeping origins apart."
+
+[[claim]]
+supports = ["CI-14", "CI-15"]
+claim = "A visitor who comes to another server than the one that the machine is connected to still reaches the preview, also with a connection that stays open, and one server lends another a line only with a pass that servers make."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/doors.rs"
+check = "a_visitor_reaches_a_machine_through_any_server_and_keeps_the_connection"
+limits = "Two servers in one process with one store. The machine is the test."
+
+[[claim]]
+supports = ["CI-15"]
+claim = "The connection for visitors goes through a machine's proxy, is encrypted, and is refused if the server's certificate is not trusted."
+level = "tested"
+covers = "code"
+file = "crates/network/src/lines.rs"
+check = "a_line_goes_through_a_proxy_and_is_encrypted"
+limits = "One proxy that wants a password, and one certificate."
+
+[[claim]]
+supports = ["CI-14"]
+claim = "With real pushes, each push to a branch brings a preview that takes the place of the one before, previews of other branches stay, and deleting the branch closes its preview."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_preview_follows_its_branch_and_goes_with_it"
+limits = "One history. Closing with the pull request, and the link from its evidence, wait for pull requests to be on main."
+
+[[claim]]
+supports = ["CI-17"]
+claim = "In a real container, a person opens a terminal where a step failed, finds its code, its variables and what its command left behind but not its secret, stops a program with Ctrl+C, and what was typed and shown is kept."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_terminal_opens_where_a_step_failed"
+limits = "One image and one shell. The environment is made again from the same parts, so what a step got from elsewhere on the network can differ."
+
+[[claim]]
+supports = ["CI-14", "CI-17"]
+claim = "On screen, a preview is found from its run and opened, a terminal is opened from a failed step, used and left with the keyboard, and closed, and its record says who closed it."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a change is tried in a preview, and a failure is looked into in a terminal"
+limits = "One history in one browser. The machine is answered by the test and not by the runner."

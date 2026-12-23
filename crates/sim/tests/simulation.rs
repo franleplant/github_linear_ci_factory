@@ -8,7 +8,7 @@ use kernel::store::MemStore;
 use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
-use sim::{access, code, deployments, runs, tickets, trust, world};
+use sim::{access, code, deployments, doors, runs, tickets, trust, world};
 use std::sync::Arc;
 
 /// Runs one history for each seed. Set SIM_SEED to replay one, or SIM_SEEDS to try more. Says
@@ -305,5 +305,18 @@ fn deployments_keep_their_promises_through_failures() {
         }
     }
     println!("live, rolled back, after live, failed, withdrawn, rejected, gave way, paused, promoted, lost: {total:?}");
+    assert!(!enough || total.iter().all(|n| *n >= 10), "{total:?}");
+}
+
+#[test]
+fn previews_and_terminals_are_open_only_for_as_long_and_whom_they_should() {
+    let (done, enough) = histories(120, |seed| doors::run(seed, 300));
+    let mut total = [0; 9];
+    for t in &done {
+        for (sum, n) in total.iter_mut().zip(t) {
+            *sum += n;
+        }
+    }
+    println!("opened, terminals, visits, by hand, by newer, by time, over, again, lost: {total:?}");
     assert!(!enough || total.iter().all(|n| *n >= 10), "{total:?}");
 }

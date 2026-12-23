@@ -9,6 +9,7 @@ pub mod accounts;
 pub mod code;
 pub mod contract;
 pub mod deployments;
+pub mod doors;
 pub mod faults;
 pub mod rng;
 pub mod runs;

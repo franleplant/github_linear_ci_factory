@@ -461,6 +461,8 @@ export type Door = {
   port: number;
   /** The run that keeps it open. */
   run: string;
+  /** When it was last started. Of the same, the one that was started last stays. */
+  started_seq: number;
   state: DoorState;
   step: string;
   until?: number | null;
@@ -3015,6 +3017,8 @@ export interface Ops {
   port: number;
   /** The run that keeps it open. */
   run: string;
+  /** When it was last started. Of the same, the one that was started last stays. */
+  started_seq: number;
   state: DoorState;
   step: string;
   until?: number | null;
@@ -3250,6 +3254,8 @@ export interface Ops {
   port: number;
   /** The run that keeps it open. */
   run: string;
+  /** When it was last started. Of the same, the one that was started last stays. */
+  started_seq: number;
   state: DoorState;
   step: string;
   until?: number | null;
@@ -3289,6 +3295,8 @@ export interface Ops {
   port: number;
   /** The run that keeps it open. */
   run: string;
+  /** When it was last started. Of the same, the one that was started last stays. */
+  started_seq: number;
   state: DoorState;
   step: string;
   until?: number | null;
@@ -3328,6 +3336,8 @@ export interface Ops {
   port: number;
   /** The run that keeps it open. */
   run: string;
+  /** When it was last started. Of the same, the one that was started last stays. */
+  started_seq: number;
   state: DoorState;
   step: string;
   until?: number | null;
@@ -3378,6 +3388,8 @@ export interface Ops {
   port: number;
   /** The run that keeps it open. */
   run: string;
+  /** When it was last started. Of the same, the one that was started last stays. */
+  started_seq: number;
   state: DoorState;
   step: string;
   until?: number | null;
@@ -3654,6 +3666,8 @@ export interface Ops {
   port: number;
   /** The run that keeps it open. */
   run: string;
+  /** When it was last started. Of the same, the one that was started last stays. */
+  started_seq: number;
   state: DoorState;
   step: string;
   until?: number | null;
