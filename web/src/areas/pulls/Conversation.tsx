@@ -191,7 +191,7 @@ function Programs(p: { detail: Detail; voices: ReturnType<typeof useVoices> }) {
             <summary>
               <By of={{ member, ...(client ? { client } : {}) }} />
               <span className="muted small tabular">{plural(n, { one: "{n} comment", other: "{n} comments" })}</span>
-              <span className="one-line muted">{verdict && (!last || verdict.at > last.at) ? verdicts[verdict.verdict].name : firstLine(last && comments.message(last.id))}</span>
+              <span className="one-line muted" dir="auto">{verdict && (!last || verdict.at > last.at) ? verdicts[verdict.verdict].name : firstLine(last && comments.message(last.id))}</span>
             </summary>
             {judged.map((r) => (
               <OneReview key={r.id} review={r} detail={p.detail} />

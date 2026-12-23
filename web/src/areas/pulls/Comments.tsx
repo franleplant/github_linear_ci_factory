@@ -115,7 +115,7 @@ export function ThreadBox(p: { pull: PullRequest; thread: PullThreadView; commen
       <button type="button" className="settled" onClick={() => setOpen(true)}>
         <StatusMark mark="done">{t("Settled")}</StatusMark>
         <By of={x.by} />
-        <span className="one-line">{m?.text.split("\n")[0]}</span>
+        <span className="one-line" dir="auto">{m?.text.split("\n")[0]}</span>
       </button>
     );
   return (
