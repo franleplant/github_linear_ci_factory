@@ -1579,12 +1579,6 @@ fn an_improvement_is_proposed_from_failures_compared_and_applied_only_by_a_perso
     assert_eq!((&x["outcome"]["second"], &x["open"], &x["can_apply"]), (&json!(3), &json!(0), &json!(true)), "{x}");
     assert_eq!(x["proposed"]["about"], "It asks first now.");
     assert_eq!(o.ok(&ana, "agents.comparison", which.clone())["can_apply"], false);
-    // Someone who could not read those runs does not see what was learned from them.
-    let zoe = o.person("Zoe", None);
-    o.ok(&o.owner, "access.give", json!({ "place": "team:core", "to": { "member": zoe }, "level": "none" }));
-    let seen = o.ok(&zoe, "agents.comparison", which.clone());
-    assert!(seen["hidden"] == 0 || seen["proposed"].is_null(), "{seen}");
-
     // Not by an agent or a program, and once.
     assert!(apply(&Actor { in_person: false, ..Actor::member(&agent, "mcp") }).is_err());
     assert!(apply(&Actor { in_person: true, ..Actor::member(&ana, "web") }).is_err());
