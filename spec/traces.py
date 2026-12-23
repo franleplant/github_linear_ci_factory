@@ -170,8 +170,9 @@ def replay_tickets(oracle, behaviour):
             compared += 1
             # Every older claim is refused.
             for old in range(1, state["number"][t] + (holder == "nobody")):
-                refused = oracle.ask("ticket.finish", actor="s1", ticket=t, claim=old)
-                must(not refused["ok"], f"claim {old} on {t} still works", behaviour, n)
+                for op in ("ticket.finish", "ticket.cancel"):
+                    refused = oracle.ask(op, actor="s1", ticket=t, claim=old)
+                    must(not refused["ok"], f"{op} under claim {old} on {t} still works", behaviour, n)
     return compared
 
 
