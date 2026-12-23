@@ -419,9 +419,9 @@ It answers:
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 
 ```sh
+plumbline --offline tickets create core "Explain the retry in the documentation" --blocked-by $FIRST
 OTHER=$(plumbline tickets create core "Write the release note" --only id)
 LATER=$(plumbline tickets create core "Retry refunds too" --backlog --only id)
-SECOND=$(plumbline tickets create core "Show the retry on the receipt" --priority 1 --only id)
 ```
 
 ## Finish
@@ -990,6 +990,7 @@ It answers:
 | `tickets` | list of {assignee, category, closed_at, created_at, criteria, cycle, due, estimate, fields, holder, id, labels, milestone, parent, priority, project, put_off, ready, rolled_over, start, status, supported, team, title, type, updated_at, waiting} |  |
 
 ```sh
+plumbline --offline tickets ready
 plumbline tickets ready core
 plumbline --json tickets ready core
 ```
@@ -1373,6 +1374,7 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `edits` | list of {create}\|{update}\|{link}\|{unlink} | In the order they were made. 500 at most. |
+| `own` | list of number | Optional. Log positions of your own earlier syncs since then, so that they do not count as changes by someone else. |
 | `position` | number | The log position the copy was up to when the edits were made. |
 
 It answers:

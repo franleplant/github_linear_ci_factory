@@ -161,6 +161,10 @@ operation!(Sync: SyncIn => Synced, "tickets.sync", "Send offline edits", "Brings
 pub struct SyncIn {
     /// The log position the copy was up to when the edits were made.
     pub position: u64,
+    /// Log positions of your own earlier syncs since then, so that they do not count as changes by
+    /// someone else.
+    #[serde(default)]
+    pub own: Vec<u64>,
     /// In the order they were made. 500 at most.
     pub edits: Vec<Edit>,
 }
@@ -183,7 +187,7 @@ impl Command for Sync {
         let mut own = BTreeSet::<(String, String)>::new();
         for (n, e) in i.edits.into_iter().enumerate() {
             let before = out.conflicts.len();
-            match one(tx, i.position, e, &mut own, &mut out.conflicts) {
+            match one(tx, (i.position, &i.own), e, &mut own, &mut out.conflicts) {
                 Ok(()) if out.conflicts.len() == before => out.taken += 1,
                 Ok(()) => {}
                 Err(Fault::Refused(r)) => out.refused.push((n + 1, r.message)),
@@ -195,7 +199,7 @@ impl Command for Sync {
 }
 fn one(
     tx: &mut Tx,
-    position: u64,
+    since: (u64, &[u64]),
     e: Edit,
     own: &mut BTreeSet<(String, String)>,
     conflicts: &mut Vec<Conflict>,
@@ -233,7 +237,7 @@ fn one(
             own.insert((ticket, "*".into()));
             Ok(())
         }
-        Edit::Update { change } => fields(tx, position, *change, own, conflicts),
+        Edit::Update { change } => fields(tx, since, *change, own, conflicts),
         Edit::Link { link } => match ops::link(tx, link.clone()) {
             // `link` looks for circles before it saves anything.
             Err(Fault::Refused(r)) if r.code == RefusalCode::Conflict => {
@@ -248,7 +252,7 @@ fn one(
 }
 fn fields(
     tx: &mut Tx,
-    position: u64,
+    (position, sent): (u64, &[u64]),
     change: UpdateIn,
     own: &mut BTreeSet<(String, String)>,
     conflicts: &mut Vec<Conflict>,
@@ -282,7 +286,8 @@ fn fields(
             *has == v
         };
         let mine = own.contains(&(t.id.clone(), name.clone())) || own.contains(&(t.id.clone(), "*".into()));
-        let changed_at = if mine { 0 } else { t.changed.get(&name).copied().unwrap_or(t.created_seq) };
+        let changed_at = t.changed.get(&name).copied().unwrap_or(t.created_seq);
+        let changed_at = if mine || sent.contains(&changed_at) { 0 } else { changed_at };
         match combine(position, changed_at, is_same) {
             Combine::Take => {
                 good.insert(name, v);

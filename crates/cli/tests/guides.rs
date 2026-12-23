@@ -90,7 +90,11 @@ fn every_example_in_the_guides_works() {
         // Each guide starts in an organization with one team and nothing in it.
         let server = Server::start();
         assert_eq!(server.run(&["access", "create-team", "Core", "core"]).code, 0);
-        let mut shell = Shell { env: server.env(), names: [("TOKEN".to_owned(), OWNER.to_owned())].into() };
+        let folder = std::env::temp_dir().join(format!("plumbline-guide-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut env = server.env();
+        env.insert("PLUMBLINE_FOLDER".into(), folder.display().to_string());
+        let mut shell = Shell { env, names: [("TOKEN".to_owned(), OWNER.to_owned())].into() };
         for line in examples(text).filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
             let (said, op) = shell.line(line);
             server.nothing_answers();
@@ -101,6 +105,7 @@ fn every_example_in_the_guides_works() {
                 shown.insert(op);
             }
         }
+        std::fs::remove_dir_all(folder).unwrap();
     }
     println!("{ran} examples");
     let registry = app::registry();

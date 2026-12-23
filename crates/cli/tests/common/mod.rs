@@ -2,6 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods, dead_code)]
 
+use axum::response::IntoResponse;
 use files::store::Files;
 use kernel::log::{LogRecord, sha256_hex};
 use kernel::store::{MemStore, Store};
@@ -18,6 +19,8 @@ pub struct Server {
     pub engine: Arc<Engine>,
     pub clock: Arc<AtomicU64>,
     store: Arc<MemStore>,
+    /// How many of the next answers get lost on the way back, after the work was done.
+    pub lose: Arc<AtomicU64>,
     _runtime: tokio::runtime::Runtime,
 }
 
@@ -41,10 +44,23 @@ impl Server {
         let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
         let time = clock.clone();
         let router = server::http::router_at(engine.clone(), Arc::new(move || time.load(Ordering::SeqCst)), None);
+        let lose = Arc::new(AtomicU64::new(0));
+        let left = lose.clone();
+        let router =
+            router.layer(axum::middleware::from_fn(move |r: axum::extract::Request, next: axum::middleware::Next| {
+                let left = left.clone();
+                async move {
+                    let answer = next.run(r).await;
+                    if left.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_err() {
+                        return answer;
+                    }
+                    (axum::http::StatusCode::BAD_GATEWAY, "gone").into_response()
+                }
+            }));
         let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         runtime.spawn(async move { axum::serve(listener, router).await.unwrap() });
-        Server { url, engine, clock, store, _runtime: runtime }
+        Server { url, engine, clock, store, lose, _runtime: runtime }
     }
 
     /// Does what the server does in the background, with the rest of the internet switched off.

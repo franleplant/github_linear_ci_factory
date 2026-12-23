@@ -15,6 +15,8 @@ pub struct How {
     pub key: Option<String>,
     pub expect: Option<String>,
     pub help: bool,
+    /// On the copy in this folder.
+    pub offline: bool,
 }
 
 pub const HOW: &str = "\
@@ -23,6 +25,7 @@ pub const HOW: &str = "\
   --preview           Say what would happen, and change nothing.
   --key TEXT          Repeating a command with the same key has no further effect.
   --expect OBJECT@N   Refuse if the object changed since version N.
+  --offline           Use the copy in this folder. See `plumbline offline`.
   --input JSON        Fields as JSON. A dash reads them from standard input.";
 
 pub fn words(op: &str) -> String {
@@ -143,6 +146,7 @@ pub fn read(
             "json" => how.json = true,
             "preview" => how.preview = true,
             "help" => how.help = true,
+            "offline" => how.offline = true,
             "only" => how.only = Some(value("the name of a field")?),
             "key" => how.key = Some(value("any new text")?),
             "expect" => how.expect = Some(value("OBJECT@VERSION")?),

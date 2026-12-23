@@ -67,6 +67,10 @@ plumbline tickets reopen $ID --expect ticket:$ID@$VERSION   # refused
 
 The exit code is 0 when it worked, 1 when Plumbline refused, 2 when the command was not right, and 3 when the server could not be reached.
 
+## Without a connection
+
+`plumbline offline start TEAM` keeps a copy of a team's tickets in the folder you are in, and `--offline` uses it. [Tickets](tickets.md) shows how.
+
 ## Watch what happens
 
 `plumbline follow` prints each change as it happens. After a lost connection it goes on where it stopped.

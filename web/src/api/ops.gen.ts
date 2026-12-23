@@ -3303,6 +3303,8 @@ export interface Ops {
   "tickets.sync": { input: {
   /** In the order they were made. 500 at most. */
   edits: (Edit)[];
+  /** Log positions of your own earlier syncs since then, so that they do not count as changes by someone else. */
+  own?: (number)[];
   /** The log position the copy was up to when the edits were made. */
   position: number;
 }; output: {
@@ -3673,7 +3675,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.set_status": { title: "Change status", about: "Moves a ticket to one of the team's statuses. With write access you can plan it, put it in the backlog, or move it within its category. Any other move needs manage access, and stands until the next event.", query: false, destructive: false, needs: ["ticket","status"], fields: {"epoch":"json","reason":"text","status":"text","ticket":"text"} },
   "tickets.settle_conflict": { title: "Settle conflict", about: "Decides an edit made offline: take it, or keep what the ticket says now.", query: false, destructive: false, needs: ["conflict","take"], fields: {"conflict":"text","take":"flag"} },
   "tickets.summarize": { title: "Summarize ticket", about: "Writes a better summary of a closed ticket than the one made by itself. Readers get it instead of the full text, which stays available.", query: false, destructive: false, needs: ["ticket","summary"], fields: {"summary":"text","ticket":"text"} },
-  "tickets.sync": { title: "Send offline edits", about: "Brings in what was done to tickets without a connection. Edits to different fields combine. An edit to a field that someone else changed meanwhile, or a link that would close a circle, is kept as a conflict to settle.", query: false, destructive: false, needs: ["position","edits"], fields: {"edits":"json","position":"json"} },
+  "tickets.sync": { title: "Send offline edits", about: "Brings in what was done to tickets without a connection. Edits to different fields combine. An edit to a field that someone else changed meanwhile, or a link that would close a circle, is kept as a conflict to settle.", query: false, destructive: false, needs: ["position","edits"], fields: {"edits":"json","own":"json","position":"json"} },
   "tickets.take_over": { title: "Take over", about: "Ends someone's hold on a ticket and gives it to you or to someone you name. Needs manage access and a reason.", query: false, destructive: false, needs: ["ticket","reason"], fields: {"minutes":"json","reason":"text","ticket":"text","to":"text"} },
   "tickets.unlink": { title: "Remove link", about: "Removes a link of a ticket. A ticket closed as a duplicate is reopened instead.", query: false, destructive: false, needs: ["ticket","kind","other"], fields: {"epoch":"json","kind":"text","other":"text","ticket":"text"} },
   "tickets.update": { title: "Edit ticket", about: "Changes what a ticket says. Only what you send changes, and anyone with write access can do it while someone else holds the ticket.", query: false, destructive: false, needs: ["ticket"], fields: {"assignee":"text","clear":"texts","criteria":"texts","cycle":"text","description":"text","due":"text","estimate":"json","fields":"json","labels":"texts","milestone":"text","needs":"texts","priority":"json","project":"text","proof":"text","repositories":"texts","start":"text","ticket":"text","title":"text","type":"text"} },

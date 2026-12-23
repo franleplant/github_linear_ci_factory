@@ -2,7 +2,7 @@
 
 use crate::command::{self, HOW, How};
 use crate::config::{self, Connection};
-use crate::{PROGRAM, show};
+use crate::{PROGRAM, offline, show};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::io::{BufRead, BufReader, Write};
@@ -28,10 +28,14 @@ pub enum Failed {
     Misused(String),
     Unreachable(String),
 }
-type Result<T> = std::result::Result<T, Failed>;
+pub(crate) type Result<T> = std::result::Result<T, Failed>;
 
-fn misused(e: impl Into<String>) -> Failed {
+pub(crate) fn misused(e: impl Into<String>) -> Failed {
     Failed::Misused(e.into())
+}
+
+pub(crate) fn refused(e: impl Into<String>) -> Failed {
+    Failed::Refused(json!({ "message": e.into() }))
 }
 
 pub fn run(args: &[String], io: &mut Io) -> u8 {
@@ -65,6 +69,7 @@ Everything in Plumbline, from the command line.
   plumbline AREA                           What an area can do.
   plumbline AREA ACTION --help             What an action takes.
   plumbline follow                         Print what happens, as it happens.
+  plumbline offline                        Work on tickets without a connection.
   plumbline new-secret                     Print a random secret for a new access token.
   plumbline hash SECRET                    Print the hash to create that token with.
 ";
@@ -78,7 +83,24 @@ fn carry_out(args: &[String], io: &mut Io) -> Result<()> {
         let _ = write!(io.out, "{text}");
         let _ = io.out.flush();
     };
+    let here = || {
+        let folder = (io.env)("PLUMBLINE_FOLDER").map_or_else(std::env::current_dir, |f| Ok(f.into()));
+        folder.map_err(|e| misused(format!("This folder cannot be read: {e}")))
+    };
     match words.as_slice() {
+        _ if how.offline || words.contains(&"--offline") => {
+            let answer = offline::carry_out(args, &given, &mut how, &here()?)?;
+            say(&offline::shown(&answer, &how)?);
+            Ok(())
+        }
+        ["offline", rest @ ..] => {
+            let connected = || config::load(io.env).map_err(misused).map(Client::new);
+            let words: Vec<&str> = rest.iter().copied().filter(|w| *w != "--json").collect();
+            how.json |= words.len() < rest.len();
+            let answer = offline::manage(&words, connected, &here()?)?;
+            say(&offline::shown(&answer, &how)?);
+            Ok(())
+        }
         [] | ["help"] => {
             say(HELP);
             // Without a connection there is nothing more to list yet.
@@ -188,7 +210,7 @@ fn carry_out(args: &[String], io: &mut Io) -> Result<()> {
     }
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 fn read_all(input: &mut dyn BufRead) -> std::result::Result<String, String> {
@@ -267,8 +289,8 @@ fn op_help(op: &Value) -> String {
     out
 }
 
-struct Client {
-    to: Connection,
+pub(crate) struct Client {
+    pub(crate) to: Connection,
     http: ureq::Agent,
 }
 impl Client {
@@ -284,11 +306,11 @@ impl Client {
     fn unreachable(&self, e: impl std::fmt::Display) -> Failed {
         Failed::Unreachable(format!("{} cannot be reached: {e}", self.to.url))
     }
-    fn catalog(&self) -> Result<Value> {
+    pub(crate) fn catalog(&self) -> Result<Value> {
         let mut r = self.http.get(format!("{}/api/catalog", self.to.url)).call().map_err(|e| self.unreachable(e))?;
         r.body_mut().read_json().map_err(|e| self.unreachable(format!("it did not answer as Plumbline does ({e})")))
     }
-    fn ask(&self, op: &str, input: &Value, how: &How) -> Result<Value> {
+    pub(crate) fn ask(&self, op: &str, input: &Value, how: &How) -> Result<Value> {
         // One key for every attempt, so that a lost answer can be asked for again (MCP-9).
         let mut random = [0; 16];
         getrandom::fill(&mut random).map_err(|e| misused(e.to_string()))?;

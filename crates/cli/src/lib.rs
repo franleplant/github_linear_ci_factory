@@ -6,6 +6,7 @@
 
 pub mod command;
 pub mod config;
+mod offline;
 pub mod run;
 pub mod show;
 

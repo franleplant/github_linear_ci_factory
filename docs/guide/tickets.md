@@ -169,7 +169,25 @@ For the same group of tickets again and again, use a [template](templates.md). T
 
 ## Without a connection
 
-`pull` gets every ticket of a team, and later only what changed. `sync` sends back what was edited meanwhile. Edits to different fields combine. When two people changed the same field, both versions are kept, and someone decides.
+Keep a copy of a team's tickets in a folder, such as the one with your code. Then the same commands work on the copy, on a train too.
+
+```sh
+plumbline offline start core
+plumbline --offline tickets ready
+plumbline --offline tickets create core "Explain the retry in the documentation" --blocked-by $FIRST
+plumbline offline status
+```
+
+When you are connected again, send what you did and get what others did. It does no harm to try too early or twice.
+
+```sh
+plumbline offline sync
+plumbline offline stop
+```
+
+Tickets can be read, created, edited, and linked offline. Claiming one needs a connection, because two people could otherwise hold it. If a new link would make tickets wait on each other in a circle, it is held back as a conflict too.
+
+Programs can do the same through two operations. `pull` gets every ticket of a team, and later only what changed. `sync` sends back what was edited meanwhile. Edits to different fields combine. When two people changed the same field, both versions are kept, and someone decides.
 
 ```sh
 POSITION=$(plumbline tickets pull core --only position)
