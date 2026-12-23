@@ -195,10 +195,8 @@ pub(crate) fn merge(tx: &mut Tx, p: &mut Pull, asking: &Asking, bypass: Option<B
     let (Some(l), Some(t)) = (landing, trial) else {
         return Err(Fault::Broken("nothing is missing, and there is nothing to merge".into()));
     };
-    if automatic && merge.untrusted.is_none() && !tx.is_trusted(&p.scope(), &p.content)? {
-        let set_by =
-            rules.iter().find(|r| r.rule.review.allow_untrusted && !r.rule.report_only).map(|r| r.set_by.clone());
-        tx.accept_by_policy(&p.scope(), &p.content, set_by.is_some(), &set_by.unwrap_or_default())?;
+    if automatic && merge.untrusted.is_none() {
+        accept_by_policy(tx, p, &rules)?;
     }
     change::store(tx, &repo, &l.made)?;
     let name = format!("{HEADS}{}", p.into);
@@ -224,6 +222,16 @@ pub(crate) fn merge(tx: &mut Tx, p: &mut Pull, asking: &Asking, bypass: Option<B
     land(tx, p, landed)
 }
 
+/// Accepts what came from outside for a pull request that merges by itself, because a rule of the
+/// branch says so (ACC-14).
+pub fn accept_by_policy(tx: &mut Tx, p: &Pull, rules: &[code::model::Rule]) -> Result<(), Fault> {
+    if tx.is_trusted(&p.scope(), &p.content)? {
+        return Ok(());
+    }
+    let set_by = rules.iter().find(|r| r.rule.review.allow_untrusted && !r.rule.report_only).map(|r| r.set_by.clone());
+    tx.accept_by_policy(&p.scope(), &p.content, set_by.is_some(), &set_by.unwrap_or_default())
+}
+
 /// Records that the target branch has it. The queue calls this too, in the commit that moves the
 /// branch.
 pub fn land(tx: &mut Tx, p: &mut Pull, l: Landed) -> Result<(), Fault> {
@@ -236,6 +244,7 @@ pub fn land(tx: &mut Tx, p: &mut Pull, l: Landed) -> Result<(), Fault> {
         bypassed: l.bypass.is_some(),
     };
     p.landed = Some(l);
+    p.left_queue = None;
     enter(tx, p, State::Merged, None)?;
     tx.emit(&p.scope(), &p.subject(), &e)?;
     if let Some(original) = p.reverts {
@@ -244,10 +253,29 @@ pub fn land(tx: &mut Tx, p: &mut Pull, l: Landed) -> Result<(), Fault> {
     }
     Ok(())
 }
+/// Records that the queue has it now, because the actor asks for that. The caller has made sure
+/// that nothing is missing.
+pub fn enter_queue(tx: &mut Tx, p: &mut Pull) -> Result<(), Fault> {
+    let m = Moving { nothing_missing: true, branch_exists: true, needs_queue: true, ..moving(tx, p, None)? };
+    let to = rule::moved(p.state.rule(), Cause::Queued, m).map_err(|e| refuse(e, p, Cause::Queued))?;
+    p.left_queue = None;
+    enter(tx, p, to.into(), None)
+}
 /// The queue says that its entry is gone, with the reason.
 pub fn left_queue(tx: &mut Tx, id: u64, reason: &str) -> Result<(), Fault> {
     let Some(mut p) = tx.get::<Pull>(&id)?.filter(|p| p.state == State::Queued) else { return Ok(()) };
+    p.left_queue = Some(LeftQueue { reason: reason.into(), head: p.head, at: tx.now() });
     by_itself(tx, &mut p, Cause::LeftQueue, Some(reason.into()))
+}
+
+/// The queue found out more about why an entry of these commits had to leave.
+pub fn explain_left(tx: &mut Tx, id: u64, head: Oid, reason: &str) -> Result<(), Fault> {
+    let Some(mut p) = tx.get::<Pull>(&id)? else { return Ok(()) };
+    match &mut p.left_queue {
+        Some(l) if l.head == head => l.reason = reason.into(),
+        _ => return Ok(()),
+    }
+    tx.put(&p)
 }
 
 /// Something about it changed. Notes whether it waits on its author now, and merges or queues it

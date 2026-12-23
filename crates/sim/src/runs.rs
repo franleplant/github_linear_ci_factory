@@ -10,6 +10,7 @@ use crate::rng::Rng;
 use crate::world::{self, World};
 use agents::talk::Minds;
 use agents::work::{Entry, How, Outcome as Report, Part, Phase, Session};
+use files::store::Files;
 use kernel::log::LogRecord;
 use kernel::log::sha256_hex;
 use kernel::{Actor, Engine, Fault};
@@ -217,7 +218,7 @@ impl Network for Service {
 pub(crate) const MODEL_KEY: &str = "sk-stand-in-for-a-key";
 fn server(store: &Arc<FaultyStore>, service: &Arc<Service>, mind: &Arc<Mind>) -> Engine {
     let vault = Vault::new(vec![[9; 32]]).unwrap();
-    Engine::new(app::registry(), store.clone()).with(vault).with(Outside(service.clone())).with(Minds(mind.clone()))
+    app::engine(store.clone(), Files::memory()).with(vault).with(Outside(service.clone())).with(Minds(mind.clone()))
 }
 
 struct Sim {
