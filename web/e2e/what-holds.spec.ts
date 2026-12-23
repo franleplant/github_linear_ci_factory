@@ -6,8 +6,8 @@ import { open, signIn } from "./product";
 import { type Shop, claims, shop } from "./shop";
 
 /** A repository of its own for each script, with a pull request, so that none depends on another. */
-async function change(request: Parameters<typeof shop>[0], name: string) {
-  const made = await shop(request, name);
+async function change(page: Parameters<typeof shop>[0], request: Parameters<typeof shop>[1], name: string) {
+  const made = await shop(page, request, name);
   const first = made.shop.push("first", "refund-a-part", "Give back a part of an order");
   const { pull } = await made.shop.ada.use("pulls_create", {
     repo: made.shop.repo,
@@ -26,7 +26,7 @@ async function fix(shop: Shop): Promise<void> {
 }
 
 test("a change is judged by what shows that it works, and a failing case explains itself", { tag: "@film" }, async ({ page, request }) => {
-  const { shop, path } = await change(request, "refunds");
+  const { shop, path } = await change(page, request, "refunds");
   await signIn(page);
   await say(page, "Ada, an agent, changed a shop so that a part of an order can be given back.");
   await open(page, path);
@@ -78,7 +78,7 @@ test("a change is judged by what shows that it works, and a failing case explain
 });
 
 test("what people will see is shown before and after, in step", { tag: "@film" }, async ({ page, request }) => {
-  const { shop, path } = await change(request, "till");
+  const { shop, path } = await change(page, request, "till");
   await fix(shop);
   await signIn(page);
   await open(page, path);
@@ -96,6 +96,18 @@ test("what people will see is shown before and after, in step", { tag: "@film" }
   await expect(page.getByRole("figure").first()).toContainText("The page says what went back");
   // Before, that moment came sooner in the recording. On screen they are together.
   await expect.poll(async () => { const [before = 0, after = 0] = await at(); return after - before; }).toBeGreaterThan(1);
+  // Going elsewhere before a video has arrived must not leave it behind.
+  for (let i = 0; i < 5; i++) {
+    const both = await page.getByRole("list", { name: "Chapters" }).first().getByRole("button").evaluateAll(async (all) => {
+      const chapter = all.find((b) => b.textContent?.includes("The page says what went back"));
+      (all[0] as HTMLButtonElement).click();
+      await new Promise((r) => requestAnimationFrame(r));
+      (chapter as HTMLButtonElement).click();
+      return all.length;
+    });
+    expect(both).toBeGreaterThan(1);
+    await expect.poll(async () => { const [before = 0, after = 0] = await at(); return after - before; }).toBeGreaterThan(1);
+  }
   await say(page, "Chapters go to a moment in both at once. This address leads there too.");
   await page.getByRole("button", { name: "Copy link to this moment" }).click();
   const link = await page.evaluate(() => navigator.clipboard.readText());
@@ -128,7 +140,7 @@ test("what people will see is shown before and after, in step", { tag: "@film" }
 });
 
 test("a repository says what must always hold, and a bare claim gets its evidence", { tag: "@film" }, async ({ page, request }) => {
-  const { shop, property, boss } = await change(request, "counter");
+  const { shop, property, boss } = await change(page, request, "counter");
   await signIn(page);
   await open(page, "evidence");
   await page.getByRole("link", { name: "counter" }).click();
@@ -160,7 +172,7 @@ test("a repository says what must always hold, and a bare claim gets its evidenc
 });
 
 test("a claim is disputed, asked about and reviewed, and settings decide whose reports count", async ({ page, request }) => {
-  const { path, ids, boss, on } = await change(request, "ledger");
+  const { path, ids, boss, on } = await change(page, request, "ledger");
   await boss.use("access_create_team", { handle: "core", name: "Core" }).catch(() => undefined);
   await signIn(page);
   await open(page, path);
@@ -223,7 +235,7 @@ test("a claim is disputed, asked about and reviewed, and settings decide whose r
 });
 
 test("the evidence fits a phone and the dark", async ({ page, request }) => {
-  const { path } = await change(request, "phone");
+  const { path } = await change(page, request, "phone");
   await signIn(page);
   await page.emulateMedia({ colorScheme: "dark" });
   await page.setViewportSize({ width: 390, height: 844 });
@@ -234,7 +246,7 @@ test("the evidence fits a phone and the dark", async ({ page, request }) => {
 });
 
 test("a repository's own view shows its evidence, and can do nothing else", async ({ page, request }) => {
-  const made = await shop(request, "views");
+  const made = await shop(page, request, "views");
   await signIn(page);
   const result = async (tool: RegExp) => {
     await open(page, "evidence/r/views/results");
@@ -283,7 +295,7 @@ test("a repository's own view shows its evidence, and can do nothing else", asyn
 });
 
 test("a ticket shows how what it asks for stands, wherever that is shown", async ({ page, request }) => {
-  const { boss, link, on, pull } = await change(request, "desk");
+  const { boss, link, on, pull } = await change(page, request, "desk");
   await boss.use("access_create_team", { handle: "core", name: "Core" }).catch(() => undefined);
   const asked = "No clerk can give back more than was paid";
   const ticket = await boss.use("tickets_create", { team: "core", title: "Give back a part of an order at the desk", criteria: [asked] });

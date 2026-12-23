@@ -44,7 +44,7 @@ operation!(EditRepo: EditRepoIn => RepoView, "code.edit_repository", "Edit repos
 impl Command for EditRepo {
     fn run(tx: &mut Tx, i: EditRepoIn) -> Result<RepoView, Fault> {
         let mut r = to_change(tx, &i.repo, Level::Manage)?;
-        tx.allow(Action::ChangePolicy, &r.scope())?;
+        tx.allow(Action::ChangeAccess, &r.scope())?;
         if let Some(name) = i.name.filter(|n| *n != r.name) {
             r.name = give_name(tx, &r.id, &name)?;
             tx.put(&Place { name: r.name.clone(), ..place(tx, &r.id)? })?;
@@ -130,7 +130,7 @@ operation!(SetVisibility: SetVisibilityIn => Consequences, "code.set_visibility"
 impl Command for SetVisibility {
     fn run(tx: &mut Tx, i: SetVisibilityIn) -> Result<Consequences, Fault> {
         let r = to_change(tx, &i.repo, Level::Manage)?;
-        tx.allow(Action::ChangePolicy, &r.scope())?;
+        tx.allow(Action::ChangeAccess, &r.scope())?;
         let to: Visibility = i.visibility.into();
         if to == Visibility::Sealed {
             return Err(Fault::invalid("A repository is public, visible to the organization, or private."));
@@ -334,7 +334,7 @@ impl Command for Unarchive {
 fn put(tx: &mut Tx, repo: &str, state: RepoState) -> Result<RepoView, Fault> {
     let mut r = find(tx, repo)?;
     tx.require(&r.scope(), Level::Manage)?;
-    tx.allow(Action::ChangePolicy, &r.scope())?;
+    tx.allow(Action::ChangeAccess, &r.scope())?;
     if !r.is_here() {
         return Err(super::closed(tx, &r)?);
     }
@@ -376,7 +376,7 @@ impl Command for DeleteRepo {
         let own = tx.as_system("whether it is their own copy", |tx| tx.get::<Copy>(&r.scope().0))?;
         if own.is_none_or(|c| c.member != me) || tx.level(&r.scope())? < Level::Write {
             tx.require(&r.scope(), Level::Manage)?;
-            tx.allow(Action::ChangePolicy, &r.scope())?;
+            tx.allow(Action::ChangeAccess, &r.scope())?;
         }
         meant(&r, &i.confirm)?;
         Ok(life::delete(tx, r)?.into())

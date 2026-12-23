@@ -57,7 +57,7 @@ impl Lab {
     pub fn new(store: Arc<dyn Store>) -> Self {
         let files = Files::memory();
         let engine = engine(&store, &files);
-        let boss = Actor::member(&world::found(&engine, REALM).owner, "api");
+        let boss = Actor { in_person: true, ..Actor::member(&world::found(&engine, REALM).owner, "web") };
         let nobody = Actor::nobody("api");
         let mut l = Lab {
             store,

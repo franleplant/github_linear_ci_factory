@@ -171,6 +171,7 @@ dependencies = [
  "agents",
  "chat",
  "code",
+ "connect",
  "docs",
  "evidence",
  "files",
@@ -773,6 +774,20 @@ dependencies = [
  "serde_json",
  "signatures",
  "symbols",
+]
+
+[[package]]
+name = "connect"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "kernel",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "workflows",
 ]
 
 [[package]]
@@ -3723,6 +3738,7 @@ dependencies = [
  "base64 0.22.1",
  "cli",
  "code",
+ "connect",
  "docs",
  "files",
  "find",

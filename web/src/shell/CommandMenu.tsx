@@ -7,7 +7,7 @@ import { useAsking } from "../areas/search/Answer";
 import { t } from "../text";
 import { Dialog, Keys, RefusalText } from "../ui";
 import { useCommands } from "../ui/commands";
-import { useKinds } from "../ui/things";
+import { useKinds, useViewed } from "../ui/things";
 
 type Line = { id: string; group: string; name: string; icon?: ReactNode; keys?: string | undefined; end?: ReactNode; run: () => void };
 
@@ -32,6 +32,7 @@ function Inside(p: { onClose: () => void }) {
   const [at, setAt] = useState(0);
   const wanted = useDeferredValue(text.trim());
   const asking = useAsking();
+  const about = useViewed();
   const model = useRead("search.questions", {}).data?.ready;
   // One word is something to look for, and not a question.
   const question = text.trim().includes(" ") ? text.trim() : "";
@@ -88,7 +89,7 @@ function Inside(p: { onClose: () => void }) {
   const run = (line: Line | undefined) => {
     if (!line) return;
     // It stays open until the question has arrived, so that a refusal is seen.
-    if (line.id === "ask") return asking.ask(question, { then: p.onClose });
+    if (line.id === "ask") return asking.ask(question, { about, then: p.onClose });
     p.onClose();
     // After the menu has given back the focus, so that what opens next can take it.
     setTimeout(line.run, 0);

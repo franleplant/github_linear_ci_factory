@@ -2,7 +2,7 @@
 
 use ::evidence::format::{Exit, Format};
 use ::evidence::intake::Produced;
-use ::evidence::links::{Affected, Change, Criterion, Demand, Does, Links, Repository};
+use ::evidence::links::{Affected, Change, Counting, Criterion, Demand, Does, Links, Marked, Repository};
 use ::evidence::model::{Made, Said, Strength};
 use ::evidence::{standing, uses};
 use ::pulls::Pull;
@@ -10,7 +10,7 @@ use ::pulls::others::{Evidence as Shown, Unmet};
 use code::model::{ChangeKind, HEADS, Ref, Repo, Rule};
 use files::store::Kept;
 use kernel::*;
-use objects::{Oid, Source};
+use objects::{Mode, Oid, Source, diff};
 use std::collections::BTreeMap;
 use tickets::model::Ticket;
 use tickets::ops::{CreateIn, Fields};
@@ -31,6 +31,7 @@ pub fn links() -> Links {
             let all = all.into_iter().filter(|p| p.counts && p.state != tickets::model::PullState::Closed);
             Ok(all.map(|p| format!("pull:{}", p.id)).collect())
         },
+        counting,
         landed: |v, repo, c| {
             let found = v.by::<Pull>("landed", &(repo, c.to_string()), None, 1)?.items;
             Ok(found.first().map(Pull::subject))
@@ -52,6 +53,7 @@ pub fn links() -> Links {
             Ok(all.into_iter().filter_map(now).map(|(test, a)| (test, said(a))).collect())
         },
         demands,
+        marked,
         owners,
         touched: |tx, on| pull(on).map_or(Ok(()), |id| ::pulls::life::touched(tx, id)),
         supported: |tx, ticket, criterion, supported, accepted| {
@@ -149,11 +151,24 @@ fn criteria(v: &View, on: &str) -> Result<Vec<Criterion>, Fault> {
     let Some(p) = pull(on).map(|id| v.get::<Pull>(&id)).transpose()?.flatten() else { return Ok(vec![]) };
     let mut out = Vec::new();
     for id in p.closes.iter().filter(|_| p.links_count) {
-        for c in v.get::<Ticket>(id)?.into_iter().flat_map(|t| t.criteria) {
-            out.push(Criterion { ticket: id.clone(), id: c.id, text: c.text });
-        }
+        out.extend(v.get::<Ticket>(id)?.into_iter().flat_map(asks));
     }
     Ok(out)
+}
+fn asks(t: Ticket) -> Vec<Criterion> {
+    t.criteria.into_iter().map(|c| Criterion { ticket: t.id.clone(), id: c.id, text: c.text }).collect()
+}
+fn counting(v: &View, ticket: &str) -> Result<Option<Counting>, Fault> {
+    let Some(t) = v.get::<Ticket>(&ticket.to_owned())?.filter(|t| !t.category.is_closed()) else { return Ok(None) };
+    let all = v.by::<tickets::model::Pull>("closes", &(ticket,), None, usize::MAX)?.items;
+    // What merged before the ticket was reopened did not do what is still wanted.
+    let counts = all.into_iter().filter(|p| match p.state {
+        tickets::model::PullState::Closed => false,
+        tickets::model::PullState::Merged => p.merged.is_some_and(|m| m > t.reopened),
+        _ => true,
+    });
+    let changes = counts.filter(|p| p.counts).map(|p| format!("pull:{}", p.id)).collect();
+    Ok(Some(Counting { criteria: asks(t), changes }))
 }
 fn criterion(v: &View, ticket: &str, id: &str) -> Result<Option<String>, Fault> {
     let t = v.get::<Ticket>(&ticket.to_owned())?;
@@ -203,22 +218,53 @@ fn does(k: ChangeKind) -> Does {
         ChangeKind::CriticalCode => Does::CriticalCode,
     }
 }
-/// The owners of changed files, by what the target branch says, as far as the reader can see them.
+/// By the marks on the branch it goes into, since a change must not decide this about itself.
+fn marked(v: &View, c: &Change) -> Result<Vec<Marked>, Fault> {
+    let Some(target) = c.target else { return Ok(vec![]) };
+    let s = code::packs::Reader::open(v, &c.repo)?;
+    let marks = code::critical::read(&s, target)?;
+    if marks.marks.is_empty() {
+        return Ok(vec![]);
+    }
+    let tree = |c: Oid| s.commit(c).map(|c| c.tree).map_err(code::packs::fault);
+    let changes = diff::trees(&s, c.base.map(tree).transpose()?, Some(tree(c.head)?));
+    let changes = changes.and_then(|all| diff::with_moves(&s, all)).map_err(code::packs::fault)?;
+    let mut out = Vec::new();
+    for m in marks.touched(&s, &changes)? {
+        let now = changes.iter().find(|c| c.path == m.path).and_then(|c| c.after);
+        let left = match now {
+            Some((Mode::File | Mode::Executable, id)) => {
+                marks.places(&s, &m.path, &s.blob(id).map_err(code::packs::fault)?)?.contains(&m)
+            }
+            other => other.is_some(),
+        };
+        let lines = m.lines.map(|l| (l.from, l.to));
+        out.push(Marked { path: m.path, name: m.symbol, lines, gone: !left, why: m.reason });
+    }
+    Ok(out)
+}
 fn owners(v: &View, c: &Change, paths: &[String]) -> Result<Vec<Affected>, Fault> {
     let Some(target) = c.target else { return Ok(vec![]) };
-    let s = code::ops::find(v, &c.repo)?.reader(v)?;
+    let s = code::packs::Reader::open(v, &c.repo)?;
     let tree = s.commit(target).map_err(code::packs::fault)?.tree;
     let mut out = Vec::new();
     for (who, files) in code::owners::read(v, &s, tree)?.split(paths.iter().map(String::as_str)) {
-        let (place, name) = match who {
-            Subject::Member(m) => (format!("member:{m}"), v.get::<Member>(&m)?.map(|m| m.name)),
-            Subject::Team(t) => (format!("team:{t}"), v.get::<Place>(&Scope::team(&t).0)?.map(|t| t.name)),
-        };
+        let name = v.as_system("names in a file that the reader can read", |v| {
+            Ok(match &who {
+                Subject::Member(m) => v.get::<Member>(m)?.map(|m| m.name),
+                Subject::Team(t) => v.get::<Place>(&Scope::team(t).0)?.map(|p| p.name),
+            })
+        })?;
+        let Some(name) = name else { continue };
+        let mut files = files.into_iter();
+        let first = files.next().unwrap_or_default();
         let why = match files.len() {
-            1 => "Owns 1 of the changed files".into(),
-            n => format!("Owns {n} of the changed files"),
+            0 => format!("Owns {first}"),
+            1 => format!("Owns {first} and 1 more path that this changes"),
+            n => format!("Owns {first} and {n} more paths that this changes"),
         };
-        out.extend(name.map(|name| Affected { place, name, why }));
+        let (kind, id) = who.parts();
+        out.push(Affected { place: format!("{kind}:{id}"), name, why });
     }
     Ok(out)
 }
@@ -317,9 +363,11 @@ fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     if e.kind == "step.changed" {
         return tx.as_system("what a step made is recorded by Plumbline and not by a member", |tx| step_ended(tx, e));
     }
-    if matches!(e.kind.as_str(), "pull.created" | "pull.updated" | "pull.edited") {
-        let on = format!("pull:{}", e.data["pull"].as_u64().unwrap_or_default());
-        return tx.as_system("tickets are told whoever changed it", |tx| standing::moved(tx, &on));
+    if e.kind == "ticket.reopened" {
+        let ticket = e.data["ticket"].as_str().unwrap_or_default().to_owned();
+        return tx.as_system("what still counts for it is not the choice of whoever reopened it", |tx| {
+            standing::reopened(tx, ticket)
+        });
     }
     if e.kind == "pull.merged" {
         let on = format!("pull:{}", e.data["pull"].as_u64().unwrap_or_default());

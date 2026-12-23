@@ -108,14 +108,18 @@ pub fn read(
 ) -> Result<(Value, usize), String> {
     let mut input = Map::new();
     let mut in_order = needed(schema).into_iter();
+    let mut last = None;
     let mut at = 0;
     while let Some(word) = rest.get(at) {
         let Some(name) = word.strip_prefix("--").filter(|n| !n.is_empty()) else {
             if schema.is_null() {
                 break;
             }
-            let field = in_order.by_ref().find(|f| !input.contains_key(*f));
+            // A list at the end takes all that is left.
+            let list = last.filter(|f| kind(schema, &schema["properties"][*f]) == Kind::Texts);
+            let field = in_order.by_ref().find(|f| !input.contains_key(*f)).or(list);
             let field = field.ok_or_else(|| format!("There is one value too many: {word}"))?;
+            last = Some(field);
             give(&mut input, schema, field, word, read_all)?;
             at += 1;
             continue;

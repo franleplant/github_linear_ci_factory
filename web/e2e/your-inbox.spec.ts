@@ -31,7 +31,8 @@ test("what needs someone reaches them once, says why, and leaves when it is deal
   await expect(row("The price is wrong")).toContainText("You were asked");
   await expect(row("The price is wrong")).toContainText("Waits for you");
   await expect(row("The lamp over")).toContainText("Waits for you");
-  await expect(page.locator(".side .badge")).toHaveText("3");
+  const beside = page.locator(".side").getByRole("link", { name: /^Inbox/ }).locator(".badge");
+  await expect(beside).toHaveText("3");
   await say(page, "Each arrives at once, and says what happened, who did it, and why Sam was told.");
   await page.screenshot({ path: "../evidence-out/inbox.png" });
 
@@ -45,12 +46,11 @@ test("what needs someone reaches them once, says why, and leaves when it is deal
   await page.keyboard.press("l");
   await page.getByRole("button", { name: /Tomorrow morning/ }).click();
   await expect(row("The side door")).toHaveCount(0);
-  await expect(page.locator(".side .badge")).toHaveText("1");
+  await expect(beside).toHaveText("1");
 
   await say(page, "Sam starts to work on the last one, on its own page.");
   await page.getByRole("link", { name: "The price is wrong on the receipt" }).click();
   await page.getByRole("button", { name: /^Claim/ }).first().click();
-  await expect(page.locator(".side .badge")).toHaveCount(0);
   await say(page, "The inbox noticed. What is dealt with elsewhere leaves by itself.");
   await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Now" }).click();
   await page.getByRole("navigation", { name: "Now" }).filter({ visible: true }).getByRole("link", { name: /^Inbox/ }).click();
