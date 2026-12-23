@@ -1,7 +1,7 @@
 //! The whole product as one registry. Adding an area is one line here and one in `Cargo.toml`.
 
-mod asks;
 mod ask;
+mod asks;
 mod bridges;
 mod checks;
 mod evidence;
