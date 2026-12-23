@@ -185,13 +185,14 @@ pub struct Lacks {
 }
 /// Judges a change for merging. Changes that merge without a person need every match accepted,
 /// whatever the settings say (EV-26).
-pub fn lacks(v: &View, c: &Change, unattended: bool) -> Result<Lacks, Fault> {
+pub fn lacks(v: &View, c: &Change, unattended: bool, more: Vec<Demand>) -> Result<Lacks, Fault> {
     v.as_system("whether it can merge does not depend on who asks", |v| {
         let mut pool = Pool::open(v, c)?;
         let paths = standing::paths(&pool)?;
         let claims = standing::of(v, &pool, &paths)?;
         let matched = unattended || pool.policy.settings.matches_accepted;
-        let demands = (links(v)?.demands)(v, c)?;
+        let mut demands = (links(v)?.demands)(v, c)?;
+        demands.extend(more);
         // Reading the whole change takes time, so only when a rule depends on it.
         let does = if demands.iter().any(|d| !d.kinds.is_empty()) {
             let files = page::diff(&pool)?;
