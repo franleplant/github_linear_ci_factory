@@ -52,7 +52,8 @@ test("an agent proposes a rule, a person reads what would change and agrees, and
   await page.getByRole("link", { name: "Open an hour longer" }).click();
   // The rule's own page says why too, so this first waits for the other page.
   await expect(page.getByRole("heading", { name: "Open an hour longer" })).toBeVisible();
-  await expect(page.getByText("Two changes broke the till last week. One person had read them.").first()).toBeVisible();
+  // For the approvals, and for the check.
+  await expect(page.getByText("Two changes broke the till last week. One person had read them.")).toHaveCount(2);
   await say(page, "On the pull request, what is missing comes with the reason for the rule that asks for it.");
   await page.screenshot({ path: "../evidence-out/rules-on-pull.png", fullPage: true });
   await page.getByRole("link", { name: "Open the rule" }).first().click();
