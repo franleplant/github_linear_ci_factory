@@ -8,6 +8,7 @@ import { type Option, Picker } from "../../ui";
 import { type Selected, kinds, sayTrigger } from "./Canvas";
 import { Amount, Anything, Choose, Line, Pairs, Several, Tick } from "./fields";
 import { type Step, before, canWaitFor, freeId, kindOf, needsOf, rename, setNeeds } from "./graph";
+import { saySchedule } from "../workflows/schedule";
 import { areaName, areas } from "./tools";
 
 type Props = {
@@ -20,6 +21,7 @@ type Props = {
   onStep: (step: Step) => void;
   onRemove: () => void;
   beside: ReactNode;
+  whole?: ReactNode;
 };
 
 /** An empty text or list is the same as none, and is not written down. */
@@ -70,6 +72,7 @@ function OfWorkflow(p: Props) {
       <p className="hint">{t("Choose a step in the drawing to change it. The plus signs add one.")}</p>
       <Line label={t("Name")} value={d.name} required problem={problem("name")} onChange={(name) => onChange({ ...d, name })} />
       <Line label={t("What it is for")} value={d.about ?? ""} problem={problem("about")} onChange={(about) => onChange({ ...d, about })} />
+      {p.whole}
       <Inputs inputs={d.inputs ?? []} onChange={(inputs) => onChange({ ...d, inputs })} />
       <details>
         <summary>{t("What it may do")}</summary>
@@ -184,6 +187,7 @@ function OfStart(p: Props) {
             {source === "schedule" && (
               <>
                 <Line label={t("At")} mono hint={t("Minute, hour, day of the month, month, day of the week. 0 9 * * 1-5 is nine o'clock from Monday to Friday.")} value={x.schedule ?? ""} onChange={(schedule) => one({ schedule })} problem={problem("schedule")} />
+                {x.schedule && !problem("schedule") && <p className="small">{saySchedule(x.schedule, x.zone)}</p>}
                 <Line label={t("Time zone")} mono suggest={Intl.supportedValuesOf("timeZone")} value={x.zone ?? ""} placeholder={t("UTC")} onChange={(zone) => one({ zone: orNone(zone) })} problem={problem("zone")} />
               </>
             )}
@@ -257,7 +261,8 @@ function OfStep(p: Props & { step: Step; put: (text: string) => void }) {
   const problem = (field: string) => wrong.find((x) => x.field === field)?.message;
   const shown = new Set(["name", "id", "needs", "when", "agent.agent", "agent.task", "run", "uses", "deploy.to", "deploy.parts", "deploy.healthy", "preview.port", "preview.hours", "ask.question", "ask.options", "act.op", "call.url", "wait.minutes", "wait.event", "workflow.id"]);
   const needs = needsOf(steps, at);
-  const others = steps.filter((x) => x.id !== s.id && !x.cleanup);
+  // One that waits for this step already cannot be waited for, so it is no choice.
+  const others = steps.filter((x) => x.id !== s.id && !x.cleanup && (needs.includes(x.id) || canWaitFor(steps, s.id, x.id)));
   const [id, setId] = useState(s.id);
   const [idProblem, setIdProblem] = useState<string>();
   return (
@@ -285,7 +290,6 @@ function OfStep(p: Props & { step: Step; put: (text: string) => void }) {
               <input
                 type="checkbox"
                 checked={needs.includes(o.id)}
-                disabled={!needs.includes(o.id) && !canWaitFor(steps, s.id, o.id)}
                 onChange={(e) => p.onChange({ ...d, steps: setNeeds(steps, s.id, e.target.checked ? [...needs, o.id] : needs.filter((n) => n !== o.id)) })}
               />
               <span dir="auto">{o.name || o.id}</span>

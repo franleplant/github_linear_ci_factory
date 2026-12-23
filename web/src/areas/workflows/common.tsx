@@ -28,17 +28,19 @@ export function useWhere(): string | undefined {
 }
 export const inPlace = (path: string, place: string | undefined): string => (place ? `${path}?in=${encodeURIComponent(place)}` : path);
 
-export function ChoosePlace(p: { every?: boolean }) {
+/** `name` says what the place is for, where that is not clear from the page. */
+export function ChoosePlace(p: { every?: boolean; name?: (place: string) => string }) {
   const every = p.every !== false;
   const places = usePlaces();
   const [params, setParams] = useSearchParams();
   const at = params.get("in") ?? (every ? null : "org");
+  const chosen = places.find((x) => x.scope === at)?.name ?? (at || t("Everywhere"));
   return (
     <Menu
       label={t("Choose a place")}
       button={
         <>
-          {places.find((x) => x.scope === at)?.name ?? (at || t("Everywhere"))} <ChevronDown aria-hidden="true" />
+          {p.name ? p.name(chosen) : chosen} <ChevronDown aria-hidden="true" />
         </>
       }
       choices={[

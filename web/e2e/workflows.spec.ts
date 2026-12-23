@@ -53,6 +53,7 @@ test("a workflow is written with help, runs live, fails, and is run again from t
   await goTo(page, "Workflows");
   await open(page, "workflows/all?in=team:storefront");
   await page.getByRole("link", { name: "New workflow" }).click();
+  await page.getByRole("button", { name: "Say hello" }).click();
   await asText(page);
   const text = page.getByRole("textbox", { name: "The workflow as text" });
   await expect(page.getByText("No mistakes found")).toBeVisible();

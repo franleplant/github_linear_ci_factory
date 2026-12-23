@@ -1,13 +1,14 @@
 // A workflow as a drawing that can be changed (WF-1). What starts it is at the top, and steps
 // hang below what they wait for. The same workflow as text says the same thing.
 import { Bot, CalendarClock, CircleHelp, Eye, Globe, Hourglass, type LucideIcon, Plus, Redo2, Rocket, SquareTerminal, Undo2, Workflow as WorkflowIcon, Zap } from "lucide-react";
-import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { titleOf, useRead } from "../../api/client";
 import { type OpName, type Scope, type StepKind, type StepState, type WorkflowDefinition, type WorkflowProblem, type WorkflowTrigger, events, ops } from "../../api/ops.gen";
 import { plural, t } from "../../text";
 import { Menu, StatusMark } from "../../ui";
 import { Inspector } from "./Inspector";
 import { type Step, canWaitFor, change, draw, freeId, insertAfter, insertBeside, kindOf, needsOf, pathOf, remove, setNeeds, size } from "./graph";
+import { saySchedule } from "../workflows/schedule";
 import { StepMark } from "./parts";
 
 export const kinds: Record<StepKind, { name: string; about: string; icon: LucideIcon; new: () => Partial<Step> }> = {
@@ -28,7 +29,7 @@ export function sayTrigger(x: WorkflowTrigger): string {
     const event = t((events[x.event] ?? x.event).replace(/\.$/, ""));
     return x.when ? t("{event}, if {condition}", { event, condition: x.when }) : event;
   }
-  if (x.schedule) return t("At {schedule}", { schedule: x.schedule });
+  if (x.schedule) return saySchedule(x.schedule, x.zone);
   if (x.request) return t("Web request {name}", { name: x.request });
   if (x.called) return t("Another workflow");
   return x.by_hand ? t("Someone, by hand") : t("Nothing yet");
@@ -54,6 +55,8 @@ type Props = {
   problems?: WorkflowProblem[];
   /** Without it, the drawing is only shown. */
   onChange?: (definition: WorkflowDefinition) => void;
+  /** Said about the whole workflow, where nothing in the drawing is chosen. */
+  whole?: ReactNode;
   /** How far a run is, by the name of each step. */
   states?: Record<string, StepState>;
   /** With `states`: opens a step of the run. */
@@ -139,7 +142,7 @@ export function Canvas(p: Props) {
   const from = pulling && drawing.places.find((q) => q.id === pulling.from);
   return (
     <div className="builder" data-changes={Boolean(p.onChange)}>
-      <div className="builder-view" ref={view}>
+      <div className="builder-stage">
         {p.onChange && (
           <div className="builder-tools">
             <button type="button" className="icon-button" aria-label={t("Undo")} disabled={past.current.back.length === 0} onClick={() => go("back", "again")}>
@@ -150,6 +153,7 @@ export function Canvas(p: Props) {
             </button>
           </div>
         )}
+        <div className="builder-view" ref={view}>
         <div className="drawing" dir="ltr" ref={area} role="group" aria-label={t("Steps of {name}", { name: d.name || t("this workflow") })} style={{ inlineSize: drawing.width, blockSize: drawing.height + (p.onChange ? 36 : 0) }}>
           <svg width={drawing.width} height={drawing.height} aria-hidden="true">
             {drawing.lines.map((l) => (
@@ -222,9 +226,11 @@ export function Canvas(p: Props) {
             );
           })}
         </div>
+        </div>
       </div>
       {p.onChange && (
         <Inspector
+          whole={p.whole}
           place={p.place}
           definition={d}
           problems={p.problems ?? []}
