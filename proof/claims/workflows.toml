@@ -1247,3 +1247,39 @@ file = "crates/runner/tests/steps.rs"
 check = "an_agent_works_on_code_and_pushes_it"
 limits = "A stand-in model on Linux with real containers. People who want to reproduce a run use the same environments with one command, which is a claim of its own."
 completes = true
+
+[[claim]]
+supports = ["CODE-18", "ACC-12"]
+claim = "At one place, a change that goes through at once lets nobody do through a workflow what they could not do themselves, limits only add up, and people who accept together allow what one of them could."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/authors.rs"
+check = "a_change_never_lends_what_its_author_could_not_do"
+limits = "One place and one kind of action. That limits of many places, operations and addresses add up in the same way is tested with random limits in crates/workflows/src/authors.rs."
+
+[[claim]]
+supports = ["CODE-18", "WF-18", "FAC-17"]
+claim = "For workflows kept in the organization: what an agent added stays within what it could do then and may do now, also through components and through stronger workflows that it calls. It pauses with the agent, and with an emergency stop. A change by someone who may not do all of it waits for people who may, who can accept it together."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/authors.rs"
+check = "a_workflow_stays_within_the_agent_that_added_it_until_a_person_accepts_it"
+limits = "Chosen examples, one for each rule, in the other tests of the same file. Workflows in a repository are not in it. What an agent spends through a workflow is counted by the area for agents."
+
+[[claim]]
+supports = ["CODE-18", "ACC-14"]
+claim = "What an agent writes in a run reaches no address that the run could not, and after the run has read something from outside, no workflow of its making is turned on without a person."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_workflow_that_an_agent_wrote_in_a_run_stays_within_that_run"
+limits = "One example of each, with a scripted model. An agent that works from outside with a token of its own is not in a run, so nobody knows which addresses it could reach, and none is held back because of that."
+
+[[claim]]
+supports = ["CODE-18", "WF-9"]
+claim = "The page of a workflow names the agents that had a part in it, says what does not happen because of that, and shows a person what accepting it allows before they do."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a person sees what an agent had a part in, and accepts it"
+limits = "One agent and one person who may do everything. Accepting together is tested without a browser."

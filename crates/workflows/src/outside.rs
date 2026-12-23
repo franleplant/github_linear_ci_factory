@@ -129,7 +129,7 @@ fn prepare(v: &View, a: &Attempt) -> Result<Result<(Ask, bool), String>, Fault> 
     let Some(c) = &step.call else { return Err(Fault::Broken("a call without an address".into())) };
     let mut about = doing.about(Some(i));
     about["secrets"] = json!(secrets::values(v, a)?);
-    Ok(build(c, &about, &doing.d.may.reach, a).map(|ask| (ask, !c.ignore_answer)))
+    Ok(build(c, &about, &doing.reach(), a).map(|ask| (ask, !c.ignore_answer)))
 }
 
 fn build(c: &Call, about: &Value, reach: &[String], a: &Attempt) -> Result<Ask, String> {

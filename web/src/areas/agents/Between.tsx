@@ -102,11 +102,11 @@ function Word(p: { exchange: string; of: CoinedTerm; lines: ExchangeLine[] }) {
         <b dir="auto">{x.term}</b>: <span dir="auto">{x.meaning}</span>
       </p>
       <p className="small muted between-who">
-        {t("First used by")} {name(x.by)} <From ids={[x.first]} lines={p.lines} />
+        {t("First used by")} {name(x.by.member)} <From ids={[x.first]} lines={p.lines} />
         {x.corrected_by && (
           <>
             {" · "}
-            {t("Explained by")} {name(x.corrected_by)}
+            {t("Explained by")} {name(x.corrected_by.member)}
           </>
         )}{" "}
         <FormButton op="exchanges.explain" label={t("Correct")} submit={t("Save")} input={(form) => ({ exchange: p.exchange, term: x.term, meaning: String(form.get("meaning")) })}>
@@ -168,7 +168,7 @@ function Message(p: { of: ExchangeLine; n: number }) {
       <span className="muted">{p.n}</span>
       <div>
         <p className="small muted between-who">
-          <b>{name(l.by)}</b> · {kinds[l.kind]} · <Time at={l.at} />{" "}
+          <b>{name(l.by.member)}</b> · {kinds[l.kind]} · <Time at={l.at} />{" "}
           {kind && !l.gone && (
             <Link to={kind.to(which)}>
               {t("Open")} <span className="unseen">{t("Message {n}", { n: p.n })}</span>

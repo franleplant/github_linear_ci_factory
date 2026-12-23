@@ -22,6 +22,7 @@ const pauses: Record<RunPauseCause, string> = {
   emergency: t("Paused by an emergency stop"),
   owner: t("Paused, because nobody is accountable for its workflow"),
   parent: t("Paused with the run that started it"),
+  author: t("Paused, because an agent that added or changed the workflow is paused or gone"),
 };
 
 const causes: Record<LikelyCause["kind"], string> = {

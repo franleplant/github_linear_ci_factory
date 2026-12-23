@@ -2795,6 +2795,18 @@ A step of a workflow failed that did not fail before. It is said once, and not a
 | `owner` | text |  |
 
 
+## workflow.changed_by_agent
+
+An agent turned on a workflow, or changed one that is on. Whoever answers for the workflow is told.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `agent` | text |  |
+| `owner` | text |  |
+| `new` | yes or no |  |
+
+
 ## workflow.declined
 
 A change to a workflow that waited was declined. The version before it stays in force.
@@ -2835,6 +2847,16 @@ A workflow was paused. It starts nothing until it is resumed.
 | Field | Value | |
 |---|---|---|
 | `workflow` | text |  |
+
+
+## workflow.paused_with_agent
+
+A workflow was paused because an agent that added or changed it is paused or gone. It goes on with the agent, or when a person accepts or takes over the workflow.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `agent` | text |  |
 
 
 ## workflow.removed

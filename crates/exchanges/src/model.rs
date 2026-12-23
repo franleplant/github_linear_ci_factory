@@ -30,8 +30,8 @@ pub struct Line {
     /// Where the text is, such as `message:k3f9`. No two lines have the same.
     pub source: String,
     pub kind: Kind,
-    pub by: String,
-    pub run: Option<String>,
+    /// The agent, and in which run.
+    pub by: Author,
     pub place: Scope,
 }
 impl Record for Line {
@@ -93,7 +93,7 @@ pub struct Term {
     /// Where it was used first, which is looked up and not taken from the model.
     pub first: String,
     /// The person who put the explanation right.
-    pub corrected_by: Option<String>,
+    pub corrected_by: Option<Author>,
 }
 /// A group of conversations retold by a model. Only for those who can read all it was made from.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
