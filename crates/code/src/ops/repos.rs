@@ -1,5 +1,6 @@
 use super::find;
 use crate::model::*;
+use crate::transfer::{MovedTo, moved};
 use kernel::access::{Place, names::VisibilityName};
 use kernel::op::RefusalCode;
 use kernel::tx::Page;
@@ -18,10 +19,20 @@ pub struct RepoView {
     pub access: access::names::LevelName,
     /// Whether anything has been pushed yet.
     pub empty: bool,
+    /// The repository this is a copy of, if you can read that.
+    pub forked_from: Option<String>,
+    /// Where it is now, if another organization took it over.
+    pub moved_to: Option<MovedTo>,
 }
 pub fn show(v: &View, repo: Repo) -> Result<RepoView, Fault> {
     let place = v.get::<Place>(&repo.scope().0)?.ok_or_else(|| Fault::not_found("such repository"))?;
+    let original = match crate::life::copied_from(v, &repo.id)? {
+        Some(f) => v.get::<Repo>(&f.of)?.filter(Repo::is_here).map(|r| r.name),
+        None => None,
+    };
     Ok(RepoView {
+        forked_from: original,
+        moved_to: moved(v, &repo)?,
         visibility: place.visibility.into(),
         access: v.level(&repo.scope())?.into(),
         empty: v.list::<Ref>(&(&repo.id,), None, 1)?.items.is_empty(),
@@ -58,6 +69,11 @@ pub(crate) fn give_name(tx: &mut Tx, repo: &str, name: &str) -> Result<String, F
     Ok(name)
 }
 
+/// Lets go of a name that was kept for a repository that did not come.
+pub(crate) fn forget_name(tx: &mut Tx, repo: &str) -> Result<(), Fault> {
+    tx.by::<RepoName>("repo", &(repo,), None, usize::MAX)?.items.iter().try_for_each(|n| tx.remove(n))
+}
+
 /// Refuses guests, people outside, and tokens that may only read. Any other member can start a
 /// repository of their own.
 pub(crate) fn may_start(tx: &Tx) -> Result<Member, Fault> {
@@ -71,37 +87,57 @@ pub(crate) fn may_start(tx: &Tx) -> Result<Member, Fault> {
     }
 }
 
+pub(crate) fn described(text: &str) -> Result<String, Fault> {
+    if text.chars().count() > 500 {
+        return Err(Fault::invalid("A description has at most 500 characters."));
+    }
+    Ok(text.trim().to_owned())
+}
+
 /// A new, empty repository that whoever asks for it manages.
 pub(crate) fn start(
     tx: &mut Tx,
+    me: &Member,
     name: &str,
     description: &str,
     visibility: VisibilityName,
     default_branch: &str,
 ) -> Result<Repo, Fault> {
-    let me = may_start(tx)?;
+    let id = tx.new_id();
+    start_as(tx, &id, me, name, description, visibility, default_branch)
+}
+/// The same, where it was decided before what identifies it.
+pub(crate) fn start_as(
+    tx: &mut Tx,
+    id: &str,
+    me: &Member,
+    name: &str,
+    description: &str,
+    visibility: VisibilityName,
+    default_branch: &str,
+) -> Result<Repo, Fault> {
     if !is_ref_name(default_branch) {
         return Err(Fault::invalid(format!("{default_branch} cannot be the name of a branch.")));
     }
-    if description.chars().count() > 500 {
-        return Err(Fault::invalid("A description has at most 500 characters."));
-    }
-    let id = tx.new_id();
+    let description = described(description)?;
+    let id = id.to_owned();
     let scope = Scope::repo(&id);
     let r = tx.as_system("a new repository is managed by whoever created it", |tx| {
         let name = give_name(tx, &id, name)?;
         tx.put(&Place { scope: scope.clone(), name: name.clone(), visibility: visibility.into() })?;
         // An agent can do no more than its sponsor, so the sponsor manages it as well.
-        for subject in [Some(Subject::Member(me.id.clone())), me.sponsor.clone()].into_iter().flatten() {
+        // Nobody outside is given access to anything. What they have at their own copy is decided apart.
+        let to = [Some(Subject::Member(me.id.clone())), me.sponsor.clone()];
+        for subject in to.into_iter().flatten().filter(|_| me.role != Role::Outsider) {
             tx.put(&Grant { scope: scope.clone(), subject, level: Level::Manage })?;
         }
         let r = Repo {
             id: id.clone(),
             name,
-            description: description.trim().into(),
+            description,
             default_branch: default_branch.into(),
             state: RepoState::Active,
-            created_by: me.id,
+            created_by: tx.actor().author(),
             created_at: tx.now(),
         };
         tx.put(&r)?;
@@ -132,7 +168,8 @@ impl Command for Create {
             return Err(Fault::invalid("A repository is public, visible to the organization, or private."));
         }
         let branch = i.default_branch.as_deref().unwrap_or("main");
-        let r = start(tx, &i.name, &i.description, visibility, branch)?;
+        let me = may_start(tx)?;
+        let r = start(tx, &me, &i.name, &i.description, visibility, branch)?;
         show(tx, r)
     }
 }
@@ -162,7 +199,7 @@ impl Query for List {
         let page = v.list::<RepoName>(&(), i.after.as_deref(), 100)?;
         for n in page.items {
             // A former name leads to the repository but is not listed.
-            let r = v.get::<Repo>(&n.repo)?.filter(|r| r.state != RepoState::Deleted);
+            let r = v.get::<Repo>(&n.repo)?.filter(Repo::is_here);
             if let Some(r) = r.filter(|r| r.name.to_lowercase() == n.name) {
                 out.push(show(v, r)?);
             }

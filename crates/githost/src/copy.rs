@@ -71,6 +71,10 @@ impl Host {
                 state.packs.insert(p.hash.clone());
             }
         }
+        // Those that were put together with others are in a newer one, which is here by now. Git looks
+        // for new packs by itself when one it was reading is gone.
+        let known: BTreeSet<&String> = packs.iter().map(|p| &p.hash).collect();
+        state.packs.retain(|hash| known.contains(hash) || !drop_pack(hash, &at.join("objects/pack")));
         let mut text = "# pack-refs with: sorted \n".to_owned();
         for r in &refs {
             let _ = writeln!(text, "{} {}", r.target(), r.name());
@@ -111,6 +115,46 @@ fn bring(files: &Files, p: &Pack, folder: &Path) -> Result<()> {
         fs::rename(&new, name(end))?;
     }
     Ok(())
+}
+
+/// Deletes a pack from the working copy, the index first. Says whether it is gone.
+fn drop_pack(hash: &str, folder: &Path) -> bool {
+    ["idx", "pack"].iter().all(|end| fs::remove_file(folder.join(format!("pack-{hash}.{end}"))).is_ok())
+}
+
+impl Host {
+    /// Puts small packs of one repository together, if any has too many. Says whether there may be
+    /// more to do.
+    pub fn tidy(&self, realm: &str, now: u64) -> std::result::Result<bool, Fault> {
+        let me = || Actor::nobody("system");
+        let Some((repo, old)) = self.engine.look(realm, me(), now, code::packs::untidy)?.0 else { return Ok(false) };
+        let id = repo.id.clone();
+        let new = if old.is_empty() {
+            None
+        } else {
+            let joined = || {
+                let r = self.follow(realm, repo, me(), now)?;
+                let apart = r.apart()?;
+                r.keep(&r.join(&apart, &old)?, 0)
+            };
+            match joined() {
+                Ok(p) => Some(p),
+                Err(Trouble::Fault(f)) => return Err(f),
+                // Everything stays as it is, and the next push asks for it again.
+                Err(Trouble::Moved(..)) => None,
+                Err(Trouble::Broken(why)) => {
+                    eprintln!("tidying {realm}/{id}: {why}");
+                    None
+                }
+            }
+        };
+        let done = move |tx: &mut kernel::Tx| {
+            code::packs::tidied(tx, &id, &old, new)?;
+            Ok(serde_json::Value::Null)
+        };
+        self.engine.system(realm, "code.tidy", now, done)?;
+        Ok(true)
+    }
 }
 
 impl Repository<'_> {

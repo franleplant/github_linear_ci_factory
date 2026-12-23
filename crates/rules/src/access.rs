@@ -67,6 +67,15 @@ pub struct Standing {
     pub inside: bool,
 }
 
+/// What an outsider has at their own copy of public code: enough to push to it and propose changes,
+/// and nothing that uses what belongs to the organization, such as its runners and secrets.
+pub fn own_copy(role: Role, visibility: Visibility) -> Option<Standing> {
+    match (role, visibility) {
+        (Role::Outsider, Visibility::Public) => Some(Standing { level: Level::Write, inside: false }),
+        _ => None,
+    }
+}
+
 /// Whether a member belongs at a place, rather than reading it as anyone could.
 pub fn is_inside(role: Role, visibility: Visibility, granted: Level) -> bool {
     match (role, visibility) {
@@ -294,6 +303,17 @@ mod proofs {
         let result = own_level(Role::Outsider, visibility, granted);
         assert!(result <= Level::Read);
         assert!((result == Level::Read) == (visibility == Visibility::Public));
+    }
+
+    /// G8, CODE-7. All cases.
+    #[kani::proof]
+    fn an_outsiders_copy_allows_no_more_than_public_things_do() {
+        let (role, visibility, action) = (role(), visibility(), action());
+        let Some(has) = own_copy(role, visibility) else { return };
+        assert!(role == Role::Outsider && visibility == Visibility::Public);
+        let anyone = Standing { level: Level::Read, inside: false };
+        let person: bool = kani::any();
+        assert!(allowed(action, has, true, person).is_ok() == allowed(action, anyone, true, person).is_ok());
     }
 
     /// ACC-3. All cases.

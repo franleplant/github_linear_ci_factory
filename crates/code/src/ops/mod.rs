@@ -16,10 +16,21 @@ macro_rules! operation {
 }
 
 pub mod browse;
+pub mod edit;
+pub mod keys;
+pub mod large;
+pub mod life;
+pub mod mirror;
+pub mod parts;
 pub mod push;
 pub mod refs;
+pub mod releases;
 pub mod repos;
 pub mod rules;
+pub mod search;
+pub mod secrets;
+pub mod settings;
+pub mod transfer;
 
 use crate::model::{Repo, RepoName, RepoState};
 use kernel::{Fault, Level, Registry, Tx, View};
@@ -28,6 +39,27 @@ pub fn register(r: Registry) -> Registry {
     r.command::<repos::Create>()
         .query::<repos::Get>()
         .query::<repos::List>()
+        .command::<life::EditRepo>()
+        .query::<life::IfVisible>()
+        .command::<life::SetVisibility>()
+        .command::<life::MakeFork>()
+        .query::<life::Forks>()
+        .query::<life::ForkState>()
+        .command::<life::SyncFork>()
+        .command::<life::Archive>()
+        .command::<life::Unarchive>()
+        .command::<life::DeleteRepo>()
+        .query::<life::DeletedRepos>()
+        .command::<life::Restore>()
+        .command::<transfer::OfferTransfer>()
+        .query::<transfer::GetOffer>()
+        .command::<transfer::CancelTransfer>()
+        .command::<transfer::TakeOver>()
+        .query::<transfer::Arrivals>()
+        .query::<mirror::Mirrors>()
+        .command::<mirror::SetMirror>()
+        .command::<mirror::StopMirror>()
+        .command::<mirror::MirrorNow>()
         .query::<refs::Branches>()
         .query::<refs::Tags>()
         .command::<push::Push>()
@@ -45,6 +77,32 @@ pub fn register(r: Registry) -> Registry {
         .query::<browse::CommitDiff>()
         .query::<browse::Blame>()
         .query::<browse::FindRef>()
+        .command::<edit::Edit>()
+        .query::<parts::Dependencies>()
+        .query::<parts::Vulnerabilities>()
+        .command::<parts::Dismiss>()
+        .command::<parts::Undismiss>()
+        .query::<settings::GetOwners>()
+        .query::<settings::GetCritical>()
+        .query::<settings::GetAboutPath>()
+        .command::<settings::Accept>()
+        .query::<keys::SshAt>()
+        .query::<large::Locks>()
+        .command::<large::LockFile>()
+        .command::<large::UnlockFile>()
+        .query::<search::SearchCode>()
+        .query::<search::LookUp>()
+        .query::<releases::Releases>()
+        .query::<releases::GetRelease>()
+        .query::<releases::DraftNotes>()
+        .command::<releases::CreateRelease>()
+        .command::<releases::EditRelease>()
+        .command::<releases::DeleteRelease>()
+        .query::<secrets::FoundSecrets>()
+        .command::<secrets::AllowSecret>()
+        .query::<keys::Keys>()
+        .command::<keys::AddKey>()
+        .command::<keys::RemoveKey>()
 }
 
 /// The repository with this name, a name it used to have, or this identifier.
@@ -57,8 +115,12 @@ pub fn find(v: &View, which: &str) -> Result<Repo, Fault> {
 pub fn to_change(tx: &Tx, which: &str, level: Level) -> Result<Repo, Fault> {
     let r = find(tx, which)?;
     tx.require(&r.scope(), level)?;
-    if r.state == RepoState::Archived {
-        return Err(Fault::conflict("This repository is archived. Someone who manages it can open it again."));
-    }
-    Ok(r)
+    if r.state != RepoState::Active { Err(closed(tx, &r)?) } else { Ok(r) }
+}
+/// Why nothing can be changed in a repository that is not open for it.
+pub fn closed(v: &View, r: &Repo) -> Result<Fault, Fault> {
+    Ok(Fault::conflict(match crate::transfer::moved(v, r)? {
+        Some(m) => format!("This repository is now {} in the organization {}. Go on with it there.", m.name, m.org),
+        None => "This repository is archived. Someone who manages it can open it again.".into(),
+    }))
 }
