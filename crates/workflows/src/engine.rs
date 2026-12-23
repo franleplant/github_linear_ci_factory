@@ -8,7 +8,7 @@ use crate::expr;
 use crate::in_code::Repositories;
 use crate::model::*;
 use kernel::access::{ForRun, Token};
-use kernel::{Actor, Fault, Level, Member, Scope, Tx, View};
+use kernel::{Actor, Event, Fault, Level, Member, Scope, Tx, View};
 use rules::budget;
 use rules::runs::{self, Admit, RunFacts, RunMove, StepFacts, StepMove};
 use serde_json::{Value, json};
@@ -55,8 +55,24 @@ pub fn version(v: &View, workflow: &str, number: u64) -> Result<Version, Fault> 
 fn stopped(v: &View, place: &Scope) -> Result<bool, Fault> {
     Ok(v.get::<Stop>(&place.0)?.is_some() || v.get::<Stop>(&Scope::org().0)?.is_some())
 }
+/// Whether someone is accountable for what `owner` owns: they are a member, and an agent has a sponsor.
 fn owner_is_here(v: &View, owner: &str) -> Result<bool, Fault> {
-    Ok(v.get::<Member>(&owner.to_owned())?.is_some_and(|m| m.active))
+    let Some(m) = v.get::<Member>(&owner.to_owned())?.filter(|m| m.active) else { return Ok(false) };
+    Ok(!v.is_paused(&m)?)
+}
+/// Pauses what is under way for whoever is no longer here (ACC-5). It loses their access by itself,
+/// but a command on a machine asks for none and would go on.
+pub fn on_leaving(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    if !matches!(e.kind.as_str(), "member.removed" | "team.left" | "agent.sponsor_changed") {
+        return Ok(());
+    }
+    for r in tx.by::<Run>("open", &(), None, usize::MAX)?.items {
+        let Some(w) = tx.get::<Workflow>(&r.workflow)? else { continue };
+        if r.state != RunState::Queued && !owner_is_here(tx, &w.owner)? {
+            pause(tx, &r.id, PauseCause::Owner, None)?;
+        }
+    }
+    Ok(())
 }
 
 /// Sets aside `most` in every budget, or in none and names the one that cannot cover it.

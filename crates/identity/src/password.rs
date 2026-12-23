@@ -9,9 +9,11 @@ pub const SHORTEST: usize = 10;
 
 /// Refuses passwords that are short or say who they belong to.
 pub fn is_good(password: &str, email: &str) -> bool {
-    let (lower, name) = (password.to_lowercase(), email.split('@').next().unwrap_or_default().to_lowercase());
+    let (lower, email) = (password.to_lowercase(), email.to_lowercase());
+    let name = email.split('@').next().unwrap_or_default();
+    let says_who = (name.len() >= 4 && lower.contains(name)) || (!email.is_empty() && lower.contains(&email));
     let varied = password.chars().collect::<std::collections::BTreeSet<_>>().len() >= 5;
-    (SHORTEST..=256).contains(&password.chars().count()) && varied && (name.len() < 4 || !lower.contains(&name))
+    (SHORTEST..=256).contains(&password.chars().count()) && varied && !says_who
 }
 
 /// 19 MiB and two passes, as OWASP recommends.

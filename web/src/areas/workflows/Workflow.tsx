@@ -23,7 +23,7 @@ function useChecked(place: string, text: string) {
     return () => clearTimeout(timer);
   }, [text]);
   const now = useRead("workflows.check", { place, text: settled });
-  return { checked: useDeferredValue(now.data), current: settled === text && !now.isFetching };
+  return { read: now, checked: useDeferredValue(now.data), current: settled === text && !now.isFetching };
 }
 
 /** What a workflow could do, in words, for whoever turns it on (WF-9). */
@@ -76,13 +76,13 @@ function Problems(p: { problems: WorkflowProblem[] | undefined }) {
 
 /** Text with what is wrong with it and what it could do beside it. */
 function Write(p: { place: string; text: string; onText: (text: string) => void; actions: (ready: boolean) => ReactNode; onSave: () => void }) {
-  const { checked, current } = useChecked(p.place, p.text);
+  const { read, checked, current } = useChecked(p.place, p.text);
   return (
     <div className="write">
       <Editor text={p.text} place={p.place} label={t("The workflow as text")} onChange={p.onText} onSave={p.onSave} problems={checked?.problems ?? []} />
       <aside aria-label={t("What this text means")}>
         <div className="write-actions">{p.actions(Boolean(current && checked && checked.problems.length === 0))}</div>
-        <Problems problems={checked?.problems} />
+        {checked ? <Problems problems={checked.problems} /> : <Loaded read={read}>{() => null}</Loaded>}
         {checked && checked.problems.length === 0 && (
           <Side title={t("Once it is on, it")}>
             <Abilities all={checked.abilities} />

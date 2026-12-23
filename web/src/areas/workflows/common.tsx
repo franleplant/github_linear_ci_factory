@@ -76,11 +76,17 @@ export function size(bytes: number): string {
 export const took = (ms: number): string =>
   ms < 9950 ? number(ms / 1000, { style: "unit", unit: "second", unitDisplay: "short", maximumFractionDigits: 1 }) : duration(ms);
 
+export const Lasted = (p: { ms: number }) => (
+  <time className="tabular" dateTime={`PT${p.ms / 1000}S`}>
+    {took(p.ms)}
+  </time>
+);
+
 /** How long something took, or has taken until now. */
 export function Took(p: { from: number | null | undefined; to?: number | null | undefined }) {
   const now = useNow();
   if (!p.from) return null;
-  return <span className="tabular">{took(Math.max(0, (p.to ?? Math.max(now, Date.now())) - p.from))}</span>;
+  return <Lasted ms={Math.max(0, (p.to ?? Math.max(now, Date.now())) - p.from)} />;
 }
 
 type Event = { kind?: string; subject?: string; actor?: string; data?: { branch?: string; new?: string } } | null;
@@ -118,9 +124,7 @@ export function Cause(p: { run: Pick<Run, "cause" | "asked_by" | "deploys"> }): 
 
 /** A commit, shortened as everywhere else. */
 export const Commit = (p: { id: string }) => (
-  <span className="mono" title={p.id}>
-    {p.id.slice(0, 8)}
-  </span>
+  <span className="mono">{p.id.slice(0, 8)}</span>
 );
 
 /** A sentence that the server wrote about something here. */

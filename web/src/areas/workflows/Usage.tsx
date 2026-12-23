@@ -3,9 +3,9 @@ import { ChartColumn, Lightbulb } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useRead } from "../../api/client";
 import type { UsageOf, UsageOfDay, UsageSum } from "../../api/ops.gen";
-import { duration, fromServer, number, plural, shortDate, t } from "../../text";
+import { fromServer, number, plural, shortDate, t } from "../../text";
 import { Loaded, Notice, Reference, Section, Time } from "../../ui";
-import { PlaceName, dollars, useWhere } from "./common";
+import { Lasted, PlaceName, dollars, useWhere } from "./common";
 
 const rate = (s: UsageSum): string => {
   const ended = s.succeeded + s.failed;
@@ -82,8 +82,8 @@ function Table(p: { title: string; rows: UsageOf[]; name: (u: UsageOf) => ReactN
                 <th scope="row">{p.name(u)}</th>
                 <td>{number(u.sum.runs)}</td>
                 <td>{rate(u.sum)}</td>
-                <td>{duration(u.sum.worked)}</td>
-                <td>{duration(u.sum.waited)}</td>
+                <td>{<Lasted ms={u.sum.worked} />}</td>
+                <td>{<Lasted ms={u.sum.waited} />}</td>
                 <td>{dollars(u.sum.cost)}</td>
               </tr>
             ))}
@@ -126,8 +126,8 @@ export function Usage() {
               [
                 [t("Runs"), number(u.all.runs)],
                 [t("Succeeded"), rate(u.all)],
-                [t("Worked"), duration(u.all.worked)],
-                [t("Waited"), duration(u.all.waited)],
+                [t("Worked"), <Lasted key="w" ms={u.all.worked} />],
+                [t("Waited"), <Lasted key="q" ms={u.all.waited} />],
                 [t("Cost"), dollars(u.all.cost)],
               ] as const
             ).map(([name, value]) => (

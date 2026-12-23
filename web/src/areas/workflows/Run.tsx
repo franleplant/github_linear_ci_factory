@@ -6,7 +6,7 @@ import { fileUrl, useRead } from "../../api/client";
 import type { Artifact, LikelyCause, Ops, Run, RunPauseCause, StepRun } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, shortDate, t } from "../../text";
 import { Act, Facts, Loaded, More, ObjectPage, Reference, Section, Side, Tag, Time, Who, useNow } from "../../ui";
-import { Cause, Commit, PlaceName, Told, Took, Untrusted, dollars, eventOf, itemName, size, took } from "./common";
+import { Cause, Commit, Lasted, PlaceName, Told, Took, Untrusted, dollars, eventOf, itemName, size } from "./common";
 import { Log, lineAddress } from "./Log";
 import { RunMark, StepMark } from "./marks";
 import { TestResults } from "./Tests";
@@ -282,7 +282,7 @@ export function OneRun() {
           ...(event?.subject && !event.subject.startsWith("repo:") && event.subject !== `workflow:${run.workflow}` ? [[t("About"), <Reference key="e" subject={event.subject} />] as [string, ReactNode]] : []),
           ...(event?.actor ? [[t("Caused by"), <Who key="a" id={event.actor} />] as [string, ReactNode]] : []),
           [t("Started"), <Time key="t" at={run.started_at ?? run.created_at} />],
-          [t("Worked for"), run.since ? <Took from={run.since - run.worked} /> : took(run.worked)],
+          [t("Worked for"), run.since ? <Took from={run.since - run.worked} /> : <Lasted ms={run.worked} />],
         ];
         return (
           <ObjectPage

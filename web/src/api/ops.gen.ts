@@ -14,6 +14,8 @@ export type Actor = {
   caps?: (Caps)[];
   /** The program acting for the member, if it is not themselves: a [`Client`]. */
   client?: string | null;
+  /** The signed-in device the person used (ACC-9). */
+  device?: string | null;
   /** The person confirmed this themselves with their own sign-in (ACC-11). Never set for a token, a connected client or an agent. */
   in_person?: boolean;
   /** Empty for someone who has not signed in. */
@@ -331,6 +333,9 @@ export type CyclePlan = {
   /** 1 to 8. */
   weeks: number;
 };
+export type Deletion = "started" | {
+  needs_owner: (string)[];
+};
 export type DeployIfUnhealthy = "roll_back" | "pause";
 export type DeployPolicy = {
   /** How many people have to approve each deployment. */
@@ -414,6 +419,18 @@ export type DeploymentRun = {
   run: string;
 };
 export type DeploymentState = "in_progress" | "paused" | "live" | "rolling_back" | "rolled_back" | "failed" | "waiting" | "approval" | "replaced" | "rejected" | "withdrawn";
+export type Device = {
+  created: number;
+  device: string;
+  /** To within five minutes. */
+  last_used: number;
+  /** What the browser says it is. */
+  name: string;
+  /** Signed in through this organization, and good only there. */
+  only?: string | null;
+  /** The one you are asking from. */
+  this: boolean;
+};
 /** What a fact said before it was corrected. */
 export type Earlier = {
   at: number;
@@ -713,6 +730,13 @@ export type MemberCan = {
   sponsor: boolean;
 };
 export type MemberKind = "person" | "agent";
+export type Mine = {
+  /** Who you are there. */
+  member: string;
+  name: string;
+  /** Its name in addresses. */
+  org: string;
+};
 /** One move, as asked for. */
 export type Move = {
   /** Where it is now, as far as you know. Absent if it does not exist. The move is refused if it has moved since. */
@@ -803,6 +827,18 @@ export type Parameter = {
   default?: string | null;
   name: string;
 };
+export type PasskeyInfo = {
+  /** Milliseconds since 1970, as are the others. */
+  created: number;
+  id: string;
+  last_used: number;
+  name: string;
+};
+export type Pending = {
+  org: string;
+  /** Why it did not work. Being worked on, if left out. */
+  refused?: string | null;
+};
 /** A place and its visibility. */
 export type Place = {
   name: string;
@@ -833,6 +869,23 @@ export type Proposal = {
   written_by?: string | null;
 };
 export type ProposalState = "created" | "dropped" | "asked" | "written";
+export type Provider = {
+  oidc: {
+  /** What it calls Plumbline. */
+  client: string;
+  /** Its address, exactly as it writes it itself. */
+  issuer: string;
+};
+} | {
+  saml: {
+  /** Where it signs people in. */
+  address: string;
+  /** In PEM. Two while it changes from one to the other. */
+  certificates: (string)[];
+  /** What it calls itself, its entity ID. */
+  issuer: string;
+};
+};
 /** What tickets need to know about a pull request, reported by its area like [`Outside`]. */
 export type Pull = {
   /** Pull requests it comes after, including those below it in a stack. */
@@ -1937,6 +1990,11 @@ export interface Ops {
   /** A `data:` address, if they have a picture. */
   picture?: string | null;
 } };
+  /** Which members have a picture. Get one with access.picture. */
+  "access.pictures": { input: Record<string, never>; output: {
+  /** For each member who has one, by identifier, something that changes when the picture does. */
+  pictures: Record<string, string>;
+} };
   /** Who was given access to a team, repository or channel, and who can read it without that. Owners and administrators manage every place except private channels. */
   "access.place": { input: {
   /** Such as `team:core` or `repo:web`. */
@@ -1983,6 +2041,11 @@ export interface Ops {
   /** The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing (ACC-5). */
   sponsor?: Subject | null;
 } };
+  /** Lets the identity provider add and remove members by itself, with SCIM, using a secret you give it. */
+  "access.set_provisioning": { input: {
+  /** SHA-256, in lower-case hexadecimal, of a random secret of at least 32 bytes that you give to the provider. Whoever makes it keeps it. Stops provisioning, if left out. */
+  hash?: string | null;
+}; output: Record<string, never> };
   /** Changes a member's role in the organization. Only an owner can appoint or change owners and administrators. */
   "access.set_role": { input: {
   member: string;
@@ -2000,6 +2063,24 @@ export interface Ops {
   role: RoleName;
   /** The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing (ACC-5). */
   sponsor?: Subject | null;
+} };
+  /** Lets members sign in through an identity provider, with OpenID Connect or SAML, and can require it. */
+  "access.set_single_sign_on": { input: {
+  /** Whoever the provider knows becomes a member by signing in. Otherwise they have to be invited, or added by the provider. */
+  joins?: boolean;
+  /** Turns single sign-on off, if left out. */
+  provider?: Provider | null;
+  /** Members can get in no other way. Owners still can, so that a broken provider locks nobody out for good. Access tokens go on working. */
+  required?: boolean;
+}; output: {
+  /** Whether the secret the provider gave for Plumbline is set. Only some providers need one. */
+  has_secret: boolean;
+  joins: boolean;
+  /** None is set up, if left out. */
+  provider?: Provider | null;
+  /** Whether the provider can add and remove members by itself. */
+  provisioning: boolean;
+  required: boolean;
 } };
   /** Makes you, another person or a team accountable for an agent. A paused agent continues with whatever its new sponsor can do. */
   "access.set_sponsor": { input: {
@@ -2019,6 +2100,17 @@ export interface Ops {
   role: RoleName;
   /** The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing (ACC-5). */
   sponsor?: Subject | null;
+} };
+  /** How members sign in through the organization's identity provider. */
+  "access.single_sign_on": { input: Record<string, never>; output: {
+  /** Whether the secret the provider gave for Plumbline is set. Only some providers need one. */
+  has_secret: boolean;
+  joins: boolean;
+  /** None is set up, if left out. */
+  provider?: Provider | null;
+  /** Whether the provider can add and remove members by itself. */
+  provisioning: boolean;
+  required: boolean;
 } };
   /** One team: who is in it and what it can reach. */
   "access.team": { input: {
@@ -2066,6 +2158,70 @@ export interface Ops {
   /** Stops an invitation from being accepted. */
   "access.withdraw_invitation": { input: {
   invitation: string;
+}; output: Record<string, never> };
+  /** Stops someone who has only your email address from getting your account. */
+  "account.cancel_recovery": { input: Record<string, never>; output: Record<string, never> };
+  /** Creates an organization, with you as its owner. It is among your organizations a moment later. */
+  "account.create_organization": { input: {
+  /** Short lower-case name used in addresses, such as `acme`. Cannot be changed. */
+  handle: string;
+  name: string;
+}; output: Record<string, never> };
+  /** Takes you out of every organization and deletes your account. What you wrote and made stays, under a neutral name. */
+  "account.delete": { input: Record<string, never>; output: Record<string, never> };
+  /** Where you are signed in, and when each was last used. Programs with an access token are listed with the tokens of each organization. */
+  "account.devices": { input: Record<string, never>; output: (Device)[] };
+  /** Changes the name new organizations know you by. Your name in an organization you are in is changed there. */
+  "account.edit": { input: {
+  name: string;
+}; output: Record<string, never> };
+  /** Accepts an invitation. The organization is among yours a moment later, or says there why not. */
+  "account.join": { input: {
+  /** The invitation you were sent by email. It is for one of your own addresses. */
+  invitation?: string | null;
+  org: string;
+  /** The secret in the link you were given. */
+  secret?: string | null;
+}; output: Record<string, never> };
+  /** Your name, addresses, and ways to sign in, in every organization. */
+  "account.me": { input: Record<string, never>; output: {
+  deletion?: Deletion | null;
+  emails: (string)[];
+  id: string;
+  /** The organization whose single sign-on made this account. */
+  made_by?: string | null;
+  name: string;
+  passkeys: (PasskeyInfo)[];
+  password: boolean;
+  /** Someone who has only the email address gets the account at this time, unless you stop it. */
+  recovering?: number | null;
+  recovery_code: boolean;
+} };
+  /** The organizations you are in, and those you are creating or joining. */
+  "account.organizations": { input: Record<string, never>; output: {
+  organizations: (Mine)[];
+  /** Those you are creating or joining. */
+  waiting: (Pending)[];
+} };
+  /** Takes an address off your account. One has to stay, for getting the account back. */
+  "account.remove_email": { input: {
+  email: string;
+}; output: Record<string, never> };
+  /** Stops a passkey from signing you in. */
+  "account.remove_passkey": { input: {
+  passkey: string;
+}; output: Record<string, never> };
+  /** Stops your password from signing you in. */
+  "account.remove_password": { input: Record<string, never>; output: Record<string, never> };
+  /** Replaces the code that gives you your account back if you lose every other way in. */
+  "account.set_recovery_code": { input: {
+  /** SHA-256, in lower-case hexadecimal, of a random code of at least 80 bits. Whoever makes it keeps it. Plumbline never sees it. */
+  hash: string;
+}; output: Record<string, never> };
+  /** Signs out one device, or every other device, at once. */
+  "account.sign_out": { input: {
+  /** One of your devices. All but the one you ask from, if left out. */
+  device?: string | null;
 }; output: Record<string, never> };
   /** Lets agents work again. Runs that were paused stay paused unless you choose to continue them all. */
   "agents.lift_stop": { input: {
@@ -5515,18 +5671,35 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.members": { title: "Members", about: "Everyone in the organization, people and agents. A guest sees those they share a place with.", query: true, destructive: false },
   "access.organization": { title: "Organization", about: "The organization's name and settings.", query: true, destructive: false },
   "access.picture": { title: "Picture", about: "A member's picture.", query: true, destructive: false },
+  "access.pictures": { title: "Pictures", about: "Which members have a picture. Get one with access.picture.", query: true, destructive: false },
   "access.place": { title: "Who has access", about: "Who was given access to a team, repository or channel, and who can read it without that. Owners and administrators manage every place except private channels.", query: true, destructive: false },
   "access.remove_from_team": { title: "Remove from team", about: "Takes a member out of a team, or lets you leave it. What they were given directly stays.", query: false, destructive: true },
   "access.remove_member": { title: "Remove from organization", about: "Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause, and what they made stays.", query: false, destructive: true },
   "access.revoke_token": { title: "Revoke access token", about: "Stops an access token, and any made with it, from working at once. Administrators can revoke anyone's.", query: false, destructive: true },
   "access.set_profile": { title: "Edit profile", about: "Changes the name, description or picture of you, or of an agent you answer for.", query: false, destructive: false },
+  "access.set_provisioning": { title: "Let the provider manage members", about: "Lets the identity provider add and remove members by itself, with SCIM, using a secret you give it.", query: false, destructive: true },
   "access.set_role": { title: "Change role", about: "Changes a member's role in the organization. Only an owner can appoint or change owners and administrators.", query: false, destructive: true },
+  "access.set_single_sign_on": { title: "Set up single sign-on", about: "Lets members sign in through an identity provider, with OpenID Connect or SAML, and can require it.", query: false, destructive: true },
   "access.set_sponsor": { title: "Become sponsor", about: "Makes you, another person or a team accountable for an agent. A paused agent continues with whatever its new sponsor can do.", query: false, destructive: true },
+  "access.single_sign_on": { title: "Single sign-on", about: "How members sign in through the organization's identity provider.", query: true, destructive: false },
   "access.team": { title: "Team", about: "One team: who is in it and what it can reach.", query: true, destructive: false },
   "access.teams": { title: "Teams", about: "The teams you can see.", query: true, destructive: false },
   "access.tokens": { title: "Access tokens", about: "Access tokens of you or an agent you answer for: what each is limited to and when it was last used.", query: true, destructive: false },
   "access.who": { title: "Who did this", about: "The names to show beside something: the member, their sponsor if it is an agent, and the program that acted for them.", query: true, destructive: false },
   "access.withdraw_invitation": { title: "Withdraw invitation", about: "Stops an invitation from being accepted.", query: false, destructive: true },
+  "account.cancel_recovery": { title: "Stop recovery", about: "Stops someone who has only your email address from getting your account.", query: false, destructive: false },
+  "account.create_organization": { title: "New organization", about: "Creates an organization, with you as its owner. It is among your organizations a moment later.", query: false, destructive: false },
+  "account.delete": { title: "Delete your account", about: "Takes you out of every organization and deletes your account. What you wrote and made stays, under a neutral name.", query: false, destructive: true },
+  "account.devices": { title: "Signed-in devices", about: "Where you are signed in, and when each was last used. Programs with an access token are listed with the tokens of each organization.", query: true, destructive: false },
+  "account.edit": { title: "Edit your name", about: "Changes the name new organizations know you by. Your name in an organization you are in is changed there.", query: false, destructive: false },
+  "account.join": { title: "Join organization", about: "Accepts an invitation. The organization is among yours a moment later, or says there why not.", query: false, destructive: false },
+  "account.me": { title: "Your account", about: "Your name, addresses, and ways to sign in, in every organization.", query: true, destructive: false },
+  "account.organizations": { title: "Your organizations", about: "The organizations you are in, and those you are creating or joining.", query: true, destructive: false },
+  "account.remove_email": { title: "Remove email address", about: "Takes an address off your account. One has to stay, for getting the account back.", query: false, destructive: true },
+  "account.remove_passkey": { title: "Remove passkey", about: "Stops a passkey from signing you in.", query: false, destructive: true },
+  "account.remove_password": { title: "Remove password", about: "Stops your password from signing you in.", query: false, destructive: true },
+  "account.set_recovery_code": { title: "Get a new recovery code", about: "Replaces the code that gives you your account back if you lose every other way in.", query: false, destructive: true },
+  "account.sign_out": { title: "Sign out", about: "Signs out one device, or every other device, at once.", query: false, destructive: true },
   "agents.lift_stop": { title: "Lift emergency stop", about: "Lets agents work again. Runs that were paused stay paused unless you choose to continue them all.", query: false, destructive: false },
   "agents.stop_all": { title: "Stop all agents", about: "Stops all agent activity in a place at once. Every agent run there pauses, nothing is cleaned up, and no new one starts until it is lifted.", query: false, destructive: true },
   "budgets.get": { title: "Budget", about: "What a team, repository, workflow, run or the organization may spend, and has spent. Amounts are in millionths of a dollar.", query: true, destructive: false },
@@ -5664,6 +5837,15 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
 /** What each kind of event says happened. */
 export const events: Record<string, string> = {
   "access.given": "A member or team was given a new access level to a place, higher or lower.",
+  "account.created": "Someone signed up.",
+  "account.deleted": "Someone deleted their account.",
+  "account.recovered": "Someone got their account back, and every other way into it was closed.",
+  "account.recovery_started": "Someone who has only the email address asked for an account back.",
+  "account.recovery_stopped": "The person whose account it is stopped a recovery.",
+  "account.signed_in": "Someone signed in on a device, or confirmed that it is them.",
+  "account.signed_out": "A device was signed out.",
+  "account.way_in_added": "A passkey, password or email address was added to an account.",
+  "account.way_in_removed": "A passkey, password or email address was removed from an account.",
   "agent.sponsor_changed": "Someone else became accountable for an agent.",
   "branch.deleted": "A branch was deleted.",
   "branch.moved": "Commits were pushed or merged to a branch, or a branch was created.",
@@ -5692,6 +5874,8 @@ export const events: Record<string, string> = {
   "memory.retired": "A saved fact no longer holds.",
   "memory.saved": "A lasting fact was saved.",
   "organization.changed": "A setting of the whole organization changed.",
+  "organization.provisioning_changed": "Whether the identity provider can add and remove members changed.",
+  "organization.single_sign_on_changed": "How members sign in through the identity provider changed.",
   "proposal.asked": "Someone asked for a goal to be broken into tickets. A workflow can start an agent on this.",
   "proposal.created": "The tickets of a proposal were created.",
   "proposal.dropped": "A proposal for tickets was dropped.",

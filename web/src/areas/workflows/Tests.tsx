@@ -5,7 +5,7 @@ import { useRead } from "../../api/client";
 import type { StepRun, TestChange, TestLine, TestOutcome, UnreliableTest } from "../../api/ops.gen";
 import { plural, rich, shortDate, t } from "../../text";
 import { Act, Dialog, FormButton, Loaded, type Mark, Notice, Picker, Reference, Section, StatusMark, Tag, TextField, Time, type Tone, Who, useMembers } from "../../ui";
-import { Commit, PlaceName, itemName, took, useWhere } from "./common";
+import { Commit, Lasted, PlaceName, itemName, took, useWhere } from "./common";
 
 const outcomes: Record<TestOutcome, { mark: Mark; name: string; tone?: Tone }> = {
   failed: { mark: "failed", name: t("Failed"), tone: "bad" },
@@ -46,7 +46,7 @@ function History(p: { workflow: string; step: string; test: string }) {
                   <span className="length" aria-hidden="true">
                     <i style={{ inlineSize: `${(100 * r.millis) / longest}%` }} />
                   </span>
-                  <span className="tabular small">{took(r.millis)}</span>
+                  <span className="small"><Lasted ms={r.millis} /></span>
                   <Reference subject={`run:${r.run}`} plain />
                   <span className="muted small">
                     <Time at={r.when} />
@@ -90,7 +90,7 @@ function TestRow(p: { workflow: string; line: TestLine; part?: string | undefine
         {change && <Tag {...(change.tone ? { tone: change.tone } : {})}>{change.name}</Tag>}
         {x.unreliable && <Tag tone="wait">{t("Unreliable")}</Tag>}
         {x.set_aside_until && <Tag tone="wait">{t("Does not count until {day}", { day: shortDate(x.set_aside_until) })}</Tag>}
-        <span className="muted small tabular">{took(x.millis)}</span>
+        <span className="muted small"><Lasted ms={x.millis} /></span>
         <HistoryButton workflow={p.workflow} step={x.step} test={x.test} />
       </div>
       {x.message && <pre className="test-message">{x.message}</pre>}

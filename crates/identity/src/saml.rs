@@ -46,6 +46,8 @@ pub struct Person {
     pub name: Option<String>,
     /// Accept each of these once.
     pub assertion: String,
+    /// When the provider last checked who they are, in milliseconds since 1970, if it says.
+    pub at: Option<u64>,
 }
 
 /// The key in a certificate, in PEM or only its base64. The certificate is trusted because an
@@ -72,14 +74,16 @@ fn rsa_numbers(der: &[u8]) -> Option<(Vec<u8>, Vec<u8>)> {
     Some((number(n)?, number(e)?))
 }
 
-/// The address to send a browser to, for the provider to ask who it is.
-pub fn request(provider: &str, id: &str, now: u64, issuer: &str, address: &str, state: &str) -> String {
+/// The address to send a browser to, for the provider to ask who it is: `again`, if it has to even
+/// where it knows.
+pub fn request(provider: &str, id: &str, now: u64, issuer: &str, address: &str, state: &str, again: bool) -> String {
     let xml = format!(
-        "<samlp:AuthnRequest xmlns:samlp=\"{PROTOCOL}\" ID=\"{}\" Version=\"2.0\" IssueInstant=\"{}\" \
+        "<samlp:AuthnRequest xmlns:samlp=\"{PROTOCOL}\" ID=\"{}\" Version=\"2.0\" IssueInstant=\"{}\"{} \
          AssertionConsumerServiceURL=\"{}\" ProtocolBinding=\"urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST\">\
          <saml:Issuer xmlns:saml=\"{SAML}\">{}</saml:Issuer></samlp:AuthnRequest>",
         attribute(id),
         date(now),
+        if again { " ForceAuthn=\"true\"" } else { "" },
         attribute(address),
         text(issuer)
     );
@@ -184,6 +188,10 @@ pub fn check(response: &str, keys: &[PublicKey], e: &Expected) -> Result<Person,
     if !confirmed {
         return Err(Rejected("this does not answer our request"));
     }
+    let at = match child(assertion, SAML, "AuthnStatement").and_then(|s| s.attribute("AuthnInstant")) {
+        Some(t) => Some(time(t)?),
+        None => None,
+    };
     let name_id = only(subject, SAML, "NameID")?;
     let subject = content(name_id);
     let assertion_id = assertion.attribute("ID").unwrap_or_default().to_owned();
@@ -207,7 +215,7 @@ pub fn check(response: &str, keys: &[PublicKey], e: &Expected) -> Result<Person,
         let (given, family) = (first(&["givenname", "firstname"]), first(&["surname", "lastname", "sn"]));
         given.zip(family).map(|(g, f)| format!("{g} {f}"))
     });
-    Ok(Person { subject, email: email.map(|e| e.to_lowercase()), name, assertion: assertion_id })
+    Ok(Person { subject, email: email.map(|e| e.to_lowercase()), name, assertion: assertion_id, at })
 }
 
 fn child<'a, 'i>(n: Node<'a, 'i>, space: &str, name: &str) -> Option<Node<'a, 'i>> {
@@ -414,6 +422,7 @@ mod tests {
             let who = try_it(&fixture(name), &E).unwrap_or_else(|e| panic!("{name}: {e:?}"));
             assert_eq!((who.subject.as_str(), who.name.as_deref()), ("u-7", Some("Ana & Söhne <x>")), "{name}");
             assert_eq!(who.email.as_deref(), Some("ana@example.com"));
+            assert_eq!(who.at, Some(E.now - 1000));
         }
     }
     #[test]
@@ -476,7 +485,7 @@ mod tests {
     }
     #[test]
     fn the_request_says_what_is_asked() {
-        let url = request("https://id.example/sso?x=1", "_r", E.now, "me", "https://p.example/a?b&c", "s t");
+        let url = request("https://id.example/sso?x=1", "_r", E.now, "me", "https://p.example/a?b&c", "s t", true);
         let (_, rest) = url.split_once("https://id.example/sso?x=1&SAMLRequest=").unwrap();
         let (coded, state) = rest.split_once("&RelayState=").unwrap();
         assert_eq!(state, "s%20t");
@@ -484,6 +493,7 @@ mod tests {
         let xml = String::from_utf8(bytes[5..].to_vec()).unwrap();
         let doc = Document::parse(&xml).unwrap();
         assert_eq!(doc.root_element().attribute("AssertionConsumerServiceURL"), Some("https://p.example/a?b&c"));
+        assert_eq!(doc.root_element().attribute("ForceAuthn"), Some("true"));
         assert_eq!(doc.root_element().attribute("IssueInstant"), Some("2027-01-15T08:00:00Z"));
     }
     proptest! {
