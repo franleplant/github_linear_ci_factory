@@ -36,3 +36,30 @@ covers = "code"
 file = "crates/server/tests/operate.rs"
 check = "work_goes_on_while_mail_and_models_do_not_answer_and_files_cannot_be_kept"
 limits = "One letter, one agent and one merge without checks. Pushing needs the file store, so a push is refused while files cannot be kept. The files are in a directory, not in S3."
+
+[[claim]]
+supports = ["ADM-10"]
+claim = "What a released version stored is read by this one, under the same key, and found through every index."
+level = "tested"
+covers = "code"
+file = "crates/kernel/src/stored.rs"
+check = "a_change_that_loses_what_was_stored_is_refused_and_a_careful_one_is_not"
+limits = "This test shows that the check notices each kind of loss. The check itself runs in whichever test first stores a record of a type, against up to 12 records for each of 212 tables, taken from tests of the release. Forms that no test made are not covered, nor whether a field still means the same. The file is kept by hand at each release."
+
+[[claim]]
+supports = ["ADM-10"]
+claim = "No table that a released version had is missing."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/older.rs"
+check = "every_table_that_a_release_had_is_still_there"
+limits = "Looks for the name of the table in the code of its crate. Seven tables that no test stores are not known to it."
+
+[[claim]]
+supports = ["ADM-10"]
+claim = "After a type gets another index, servers enter the older records in it while work goes on, and lose no change made meanwhile."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/kernel.rs"
+check = "what_is_put_again_is_found_in_a_new_index"
+limits = "Two servers that take turns, 250 records. Until it is done the new index finds only a part, and nobody is told so."
