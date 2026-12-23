@@ -11,6 +11,8 @@ workspace = true
 [dependencies]
 kernel.workspace = true
 app.workspace = true
+workflows.workspace = true
+ureq.workspace = true
 files.workspace = true
 access.workspace = true
 store-pg.workspace = true

@@ -18,6 +18,9 @@ pub const ALARM: &str = "workflows.alarm";
 /// The wish for a step that acts in Plumbline.
 pub const ACT: &str = "workflows.act";
 
+/// The wish for a step that calls an outside service.
+pub const CALL: &str = "workflows.call";
+
 /// The most text a step's output may have.
 pub const OUTPUT: usize = 64 * 1024;
 /// The most steps of a run, counting every item of `each`.
@@ -412,6 +415,45 @@ pub fn asked(tx: &mut Tx, a: &Attempt, decision: &str) -> Result<(), Fault> {
         tx.put(&s)?;
     }
     Ok(())
+}
+
+/// An outside service answered, or certainly was not asked. An answer that comes after the run was
+/// stopped or paused still says what happened, so it settles what was unknown.
+pub fn call_ended(tx: &mut Tx, a: &Attempt, ok: bool, output: Value, note: &str, untrusted: bool) -> Result<(), Fault> {
+    let mut doing = Doing::load(tx, &a.run)?;
+    let Some(i) = doing.find(a.at, a.item).filter(|i| doing.steps[*i].attempt == a.attempt) else { return Ok(()) };
+    let output = match serde_json::from_str(&crate::secrets::hidden(tx, &doing, i, &output.to_string())?) {
+        Ok(v) => v,
+        Err(_) => Value::Null,
+    };
+    if doing.steps[i].state == StepState::Unknown {
+        doing.shift(tx, i, StepMove::Settle { ok })?;
+        let s = &mut doing.steps[i];
+        (s.output, s.note, s.until) = (output, note.into(), None);
+        doing.report(tx, i)?;
+    } else if doing.live(a).is_some() {
+        doing.end(tx, i, ok, output, note)?;
+    } else {
+        return Ok(());
+    }
+    doing.run.untrusted |= untrusted;
+    if !doing.run.state.is_final() {
+        doing.go(tx)?;
+    }
+    doing.save(tx)
+}
+/// It is not known whether a call was made. Answers whether to make it again now, because that is
+/// safe.
+pub fn call_interrupted(tx: &mut Tx, a: &Attempt, why: &str) -> Result<bool, Fault> {
+    let mut doing = Doing::load(tx, &a.run)?;
+    let Some(i) = doing.live(a) else { return Ok(false) };
+    if doing.step(i)?.is_repeatable() {
+        return Ok(true);
+    }
+    doing.interrupt(tx, i, why)?;
+    doing.go(tx)?;
+    doing.save(tx)?;
+    Ok(false)
 }
 
 /// A person says how a step with an unknown result went (LIFE-5).
@@ -1115,7 +1157,11 @@ impl Doing {
                 Err(why) => Ok(Err(why)),
             };
         }
-        Ok(Err("This kind of step cannot be run yet.".into()))
+        if step.call.is_some() {
+            tx.effect(CALL, &self.run.place, serde_json::to_value(&me)?, tx.now())?;
+            return Ok(Ok(()));
+        }
+        Err(broken("a step that does nothing"))
     }
     fn child(&self, tx: &mut Tx, id: &str, given: BTreeMap<String, Value>) -> Result<Result<String, String>, Fault> {
         let missing = || Ok(Err("There is no such workflow, or this one has no access to it.".into()));

@@ -396,6 +396,10 @@ pub struct Call {
     pub headers: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<Value>,
+    /// Keep only the status. An answer comes from outside, so a run that keeps one is given no
+    /// secrets afterwards.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub ignore_answer: bool,
 }
 /// `minutes`, or `event` with an optional condition.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -546,7 +550,7 @@ pub fn write(d: &Definition) -> Result<String, String> {
     toml::to_string_pretty(d).map_err(|e| format!("This cannot be written as text: {e}."))
 }
 
-const NAMES: [&str; 6] = ["event", "cause", "inputs", "steps", "each", "run"];
+const NAMES: [&str; 7] = ["event", "cause", "inputs", "steps", "each", "run", "secrets"];
 /// The most steps a workflow can have, and the most items `each` can have.
 pub const MOST: usize = 256;
 
@@ -579,6 +583,14 @@ impl Checker<'_> {
                     self.say(field, format!("There is no step called {n}."));
                 } else if !before.contains(n) {
                     self.say(field, format!("Step {n} may not have ended by then. Add it to needs."));
+                }
+            } else if first == "secrets" {
+                // Anywhere else, a value would be kept with the run for everyone to read.
+                let named = |s: usize| p.get(1).is_some_and(|n| self.d.steps[s].secrets.contains(n));
+                if !matches!(field, "call.headers" | "call.body") {
+                    self.say(field, "Only the headers and the body of a call can hold a secret. Commands and agents read theirs from the environment.");
+                } else if !self.step.is_some_and(named) {
+                    self.say(field, "Name this secret in secrets, so that it can be seen what the step is given.");
                 }
             } else if first == "each" && self.step.is_none_or(|s| self.d.steps[s].each.is_none()) {
                 self.say(field, "Only a step with each has an item to read.");

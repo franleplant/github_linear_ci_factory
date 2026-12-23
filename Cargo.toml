@@ -25,6 +25,10 @@ sha2 = "0.10"
 base64 = "0.22"
 proptest = "1"
 toml = "0.9"
+hmac = "0.12"
+chacha20poly1305 = "0.10"
+aho-corasick = "1"
+ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
 # Only the time zones it brings along, so that every server agrees on them.
 jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bundle-always"] }
 postgres = "0.19"

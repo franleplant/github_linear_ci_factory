@@ -1,0 +1,270 @@
+//! Secrets, and which step is given one (WF-17, G14).
+
+use crate::engine::{Attempt, Doing};
+use crate::hide::{Hider, SHORTEST};
+use crate::model::*;
+use crate::ops::{Done, operation};
+use crate::vault::Vault;
+use kernel::record::index;
+use kernel::tx::Page;
+use kernel::*;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+pub(crate) fn register(r: Registry) -> Registry {
+    r.command::<Set>()
+        .query::<List>()
+        .command::<Remove>()
+        .event::<SecretSet>()
+        .event::<SecretRemoved>()
+        .event::<SecretUsed>()
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct SecretSet {
+    pub secret: String,
+}
+impl EventType for SecretSet {
+    const KIND: &'static str = "secret.set";
+    const ABOUT: &'static str = "A secret was added, or its value or limits were changed.";
+}
+#[derive(Serialize, JsonSchema)]
+pub struct SecretRemoved {
+    pub secret: String,
+}
+impl EventType for SecretRemoved {
+    const KIND: &'static str = "secret.removed";
+    const ABOUT: &'static str = "A secret was removed.";
+}
+#[derive(Serialize, JsonSchema)]
+pub struct SecretUsed {
+    pub secret: String,
+    pub run: String,
+    pub step: String,
+}
+impl EventType for SecretUsed {
+    const KIND: &'static str = "secret.used";
+    const ABOUT: &'static str = "A step of a run was given a secret.";
+}
+
+/// What can be seen of a secret. Its value cannot be read back by anyone.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Secret {
+    pub id: String,
+    pub place: Scope,
+    pub name: String,
+    /// Only runs for these branches are given it, such as `main` or `release/*`. Any, if empty.
+    pub branches: Vec<String>,
+    /// For a secret of the organization: the only teams and repositories whose workflows are given
+    /// it. All of them, if empty.
+    pub only_for: Vec<Scope>,
+    pub set_by: String,
+    pub set_at: u64,
+    pub used_at: Option<u64>,
+}
+impl Record for Secret {
+    const TABLE: &'static str = "secret";
+    const WRITE: Level = Level::Manage;
+    type Key = (String, String);
+    fn key(&self) -> Self::Key {
+        (self.place.0.clone(), self.name.clone())
+    }
+    fn scope(&self) -> Scope {
+        self.place.clone()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        vec![index("place", (&self.place.0, &self.name))]
+    }
+}
+/// Kept apart, where nobody can read, and sealed.
+#[derive(Clone, Serialize, Deserialize)]
+struct Sealed {
+    secret: String,
+    value: String,
+}
+impl Record for Sealed {
+    const TABLE: &'static str = "secret_value";
+    const WRITE: Level = Level::Manage;
+    type Key = String;
+    fn key(&self) -> String {
+        self.secret.clone()
+    }
+    fn scope(&self) -> Scope {
+        Scope("secret_values".into())
+    }
+}
+fn subject(s: &Secret) -> String {
+    format!("secret:{}", s.id)
+}
+
+operation!(Set: SetIn => Secret, "secrets.set", "Save secret", "Adds a secret for workflows to use, or replaces its value. Nobody can read the value back. Everyone who can change the code that runs with it, including scripts that a step calls, is trusted with it.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "SecretSetIn")]
+pub struct SetIn {
+    /// `org`, or the team or repository whose workflows use it.
+    pub place: Scope,
+    /// In capitals, such as `NPM_TOKEN`. A step reads it from the environment variable of this name.
+    pub name: String,
+    /// At least 8 characters. Leave out to change only the limits.
+    #[serde(default)]
+    pub value: Option<String>,
+    #[serde(default)]
+    pub branches: Vec<String>,
+    #[serde(default)]
+    pub only_for: Vec<Scope>,
+}
+impl Command for Set {
+    fn run(tx: &mut Tx, i: SetIn) -> Result<Secret, Fault> {
+        tx.require(&i.place, Level::Manage)?;
+        let fits = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_';
+        if !i.name.starts_with(|c: char| c.is_ascii_uppercase()) || i.name.len() > 60 || !i.name.chars().all(fits) {
+            return Err(Fault::invalid("Name it with capitals, digits and _, such as NPM_TOKEN."));
+        }
+        if !i.only_for.is_empty() && i.place != Scope::org() {
+            return Err(Fault::invalid("Only a secret of the organization can be limited to teams and repositories."));
+        }
+        let old = tx.get::<Secret>(&(i.place.0.clone(), i.name.clone()))?;
+        if old.is_none() && i.value.is_none() {
+            return Err(Fault::invalid("Give the value of the new secret."));
+        }
+        let s = Secret {
+            id: old.as_ref().map_or_else(|| tx.new_id(), |s| s.id.clone()),
+            place: i.place,
+            name: i.name,
+            branches: i.branches,
+            only_for: i.only_for,
+            set_by: tx.actor().member.clone(),
+            set_at: tx.now(),
+            used_at: old.and_then(|s| s.used_at),
+        };
+        if let Some(v) = &i.value {
+            // Hiding something shorter would hide ordinary text too.
+            if v.trim().len() < SHORTEST || v.len() > 64 * 1024 {
+                return Err(Fault::invalid(format!("A secret has {SHORTEST} characters to 64 KB.")));
+            }
+            let sealed = Sealed { secret: s.id.clone(), value: tx.service::<Vault>()?.seal(&s.id, v)? };
+            tx.as_system("a value is stored where nobody can read it", |tx| tx.put(&sealed))?;
+        }
+        tx.put(&s)?;
+        tx.emit(&s.place, &subject(&s), &SecretSet { secret: s.id.clone() })?;
+        Ok(s)
+    }
+}
+
+operation!(List: ListIn => Page<Secret>, "secrets.list", "Secrets", "The secrets of a place, with their limits and when each was last used. Never their values.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "SecretListIn")]
+pub struct ListIn {
+    pub place: Scope,
+    #[serde(default)]
+    pub after: Option<String>,
+}
+impl Query for List {
+    fn run(v: &View, i: ListIn) -> Result<Page<Secret>, Fault> {
+        v.require(&i.place, Level::Read)?;
+        v.by("place", &(&i.place.0,), i.after.as_deref(), 100)
+    }
+}
+
+operation!(Remove: Which => Done, "secrets.remove", "Remove secret", "Removes a secret and its value. Steps that name it fail from then on.", DESTRUCTIVE);
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WhichSecret")]
+pub struct Which {
+    pub place: Scope,
+    pub name: String,
+}
+impl Command for Remove {
+    fn run(tx: &mut Tx, i: Which) -> Result<Done, Fault> {
+        let s = tx.get::<Secret>(&(i.place.0, i.name))?.ok_or_else(|| Fault::not_found("such secret"))?;
+        tx.remove(&s)?;
+        tx.as_system("the value goes with its secret", |tx| match tx.get::<Sealed>(&s.id)? {
+            Some(v) => tx.remove(&v),
+            None => Ok(()),
+        })?;
+        tx.emit(&s.place, &subject(&s), &SecretRemoved { secret: s.id.clone() })?;
+        Ok(Done {})
+    }
+}
+
+/// The secret of this name for workflows of a place: its own, or else the organization's.
+pub fn find(v: &View, place: &Scope, name: &str) -> Result<Option<Secret>, Fault> {
+    if let Some(s) = v.get::<Secret>(&(place.0.clone(), name.to_owned()))? {
+        return Ok(Some(s));
+    }
+    let shared = v.get::<Secret>(&(Scope::org().0, name.to_owned()))?;
+    Ok(shared.filter(|s| s.only_for.is_empty() || s.only_for.contains(place)))
+}
+
+/// The branch a run is for, if that is known for certain.
+fn branch(run: &Run) -> Option<&str> {
+    // Inputs, and values someone typed when starting it by hand, are not evidence of a branch.
+    let known = run.cause.by == StartedBy::Event;
+    run.cause.event["data"]["branch"].as_str().filter(|_| known)
+}
+
+/// The secrets a step is to be given, or in words why it cannot have them.
+pub fn allowed(v: &View, doing: &Doing, i: usize) -> Result<Result<Vec<Secret>, String>, Fault> {
+    let run = &doing.run;
+    let untrusted = run.untrusted || v.is_untrusted_run(&run.id)?;
+    let mut all = Vec::new();
+    for name in &doing.step(i)?.secrets {
+        if !rules::trust::may_have_secret(true, untrusted) {
+            return Ok(Err(format!(
+                "It was not given {name}, because this run has worked with content from outside that nobody \
+                 accepted. Someone with write access can accept that content and run it again."
+            )));
+        }
+        let Some(s) = find(v, &run.place, name)? else {
+            return Ok(Err(format!(
+                "There is no secret called {name} here. Someone who manages {} can add it.",
+                run.place.0
+            )));
+        };
+        if !s.branches.is_empty() && !branch(run).is_some_and(|b| s.branches.iter().any(|p| crate::expr::matches(p, b)))
+        {
+            return Ok(Err(format!("{name} is only for runs started by a change of {}.", s.branches.join(" or "))));
+        }
+        all.push(s);
+    }
+    Ok(Ok(all))
+}
+
+/// Records that a step is given its secrets, or says why it is not.
+pub fn give(tx: &mut Tx, doing: &Doing, i: usize) -> Result<Result<(), String>, Fault> {
+    let all = match allowed(tx, doing, i)? {
+        Ok(all) => all,
+        Err(why) => return Ok(Err(why)),
+    };
+    for s in all {
+        let used = SecretUsed { secret: s.id.clone(), run: doing.run.id.clone(), step: doing.steps[i].id.clone() };
+        tx.emit(&s.place, &subject(&s), &used)?;
+        tx.put(&Secret { used_at: Some(tx.now()), ..s })?;
+    }
+    Ok(Ok(()))
+}
+
+/// The values themselves, for whoever carries out this attempt and while it lasts. Checked again,
+/// because the run may have read something untrusted since. Runs as the system.
+pub fn values(v: &View, a: &Attempt) -> Result<BTreeMap<String, String>, Fault> {
+    let doing = Doing::load(v, &a.run)?;
+    let Some(i) = doing.live(a) else {
+        return Err(Fault::conflict("This step is no longer yours, so its secrets are not either."));
+    };
+    allowed(v, &doing, i)?.map_err(Fault::conflict)?.into_iter().map(|s| Ok((s.name.clone(), open(v, &s)?))).collect()
+}
+fn open(v: &View, s: &Secret) -> Result<String, Fault> {
+    let sealed = v.get::<Sealed>(&s.id)?.ok_or_else(|| Fault::Broken("a secret has no value".into()))?;
+    v.service::<Vault>()?.open(&s.id, &sealed.value)
+}
+
+/// Hides in some text the secrets that a step names, whether or not it was given them.
+pub fn hidden(v: &View, doing: &Doing, i: usize, text: &str) -> Result<String, Fault> {
+    let mut all = Vec::new();
+    for name in &doing.step(i)?.secrets {
+        if let Some(s) = find(v, &doing.run.place, name)? {
+            all.push(open(v, &s)?);
+        }
+    }
+    if all.is_empty() { Ok(text.to_owned()) } else { Hider::text(&all, text).map_err(Fault::Broken) }
+}

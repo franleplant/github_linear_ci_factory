@@ -23,6 +23,7 @@ pub(crate) fn register(r: Registry) -> Registry {
         .command::<Take>()
         .command::<Renew>()
         .command::<Finish>()
+        .query::<Values>()
         .event::<MachineAdded>()
         .event::<MachineRemoved>()
 }
@@ -249,6 +250,8 @@ pub struct Work {
     pub env: BTreeMap<String, String>,
     pub image: Option<String>,
     pub size: Size,
+    /// The names of secrets to ask for with `machines.secrets`, and to set in the environment.
+    pub secrets: Vec<String>,
     /// The only network addresses it may reach.
     pub reach: Vec<String>,
     /// The contents to work on.
@@ -298,7 +301,10 @@ impl Command for Take {
                 let at = doing.find(s.at, s.item).ok_or_else(|| Fault::Broken("an offered step is missing".into()))?;
                 let until = tx.now() + HOLD;
                 doing.take(tx, at, &m.id, until)?;
-                let found = work(&doing, at)?;
+                let found = match crate::secrets::give(tx, &doing, at)? {
+                    Ok(()) => work(&doing, at)?,
+                    Err(why) => Err(why),
+                };
                 if let Err(why) = &found {
                     doing.end(tx, at, false, Value::Null, why)?;
                 }
@@ -345,11 +351,38 @@ fn work(doing: &Doing, i: usize) -> Result<Result<Work, String>, Fault> {
         env,
         image: d.image.clone(),
         size: d.size,
+        secrets: d.secrets.clone(),
         reach: doing.d.may.reach.clone(),
         contents: doing.run.contents.clone(),
         until: s.until.unwrap_or(u64::MAX),
         hold_until: s.hold.as_ref().map_or(0, |h| h.until),
     }))
+}
+
+operation!(Values: ValuesIn => ValuesOut, "machines.secrets", "Secrets for a step", "For the runner program: the values of the secrets of a step it holds. They are never kept in an answer to a command.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "MachineSecretsIn")]
+pub struct ValuesIn {
+    #[serde(flatten)]
+    pub machine: SignedIn,
+    pub attempt: Attempt,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "MachineSecrets")]
+pub struct ValuesOut {
+    pub values: BTreeMap<String, String>,
+}
+impl Query for Values {
+    fn run(v: &View, i: ValuesIn) -> Result<ValuesOut, Fault> {
+        v.as_system(WHY, |v| {
+            let m = who(v, &i.machine)?;
+            let s = v.get::<StepRun>(&(i.attempt.run.clone(), i.attempt.at, i.attempt.item))?;
+            if s.and_then(|s| s.hold).is_none_or(|h| h.runner != m.id || h.until <= v.now()) {
+                return Err(Fault::conflict("This step is no longer yours, so its secrets are not either."));
+            }
+            Ok(ValuesOut { values: crate::secrets::values(v, &i.attempt)? })
+        })
+    }
 }
 
 operation!(Renew: RenewIn => Renewed, "machines.renew", "Still working", "For the runner program: keeps its hold on a step, and learns whether to go on.");
@@ -424,7 +457,16 @@ impl Command for Finish {
             if i.output.to_string().len() > crate::engine::OUTPUT {
                 return Err(Fault::invalid("An output has at most 64 KB. Keep larger results as files."));
             }
-            Ok(Finished { counted: held && finish_step(tx, a, i.ok, i.output, &i.note)? })
+            if !held {
+                return Ok(Finished { counted: false });
+            }
+            // The runner hides secrets as well. This does not depend on it.
+            let doing = Doing::load(tx, &a.run)?;
+            let Some(at) = doing.live(a) else { return Ok(Finished { counted: false }) };
+            let hidden = crate::secrets::hidden(tx, &doing, at, &i.output.to_string())?;
+            let output = serde_json::from_str(&hidden).unwrap_or(Value::String(hidden));
+            let note = crate::secrets::hidden(tx, &doing, at, &i.note)?;
+            Ok(Finished { counted: finish_step(tx, a, i.ok, output, &note)? })
         })
     }
 }

@@ -113,7 +113,7 @@ impl Schedule {
                     let times = match (twice_or_never, gap) {
                         // The hour that is skipped has no turn of its own.
                         (true, true) => [None, None],
-                        (true, false) => [at.clone().earlier().ok(), at.later().ok()],
+                        (true, false) => [at.earlier().ok(), at.later().ok()],
                         _ => [at.compatible().ok(), None],
                     };
                     let next = times.into_iter().flatten().filter(|t| *t > after).min();

@@ -1,12 +1,15 @@
 use files::store::Files;
 use kernel::log::sha256_hex;
 use kernel::{Engine, Fault};
+use server::network::Internet;
 use server::{http, now, upkeep};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use store_pg::PgStore;
+use workflows::outside::Outside;
+use workflows::vault::Vault;
 
 const HELP: &str = "\
 server init --org NAME --owner NAME   Create an organization and print the owner's first access token.
@@ -15,13 +18,62 @@ server serve [--listen ADDRESS] [--web DIR] [--files DIR]   Serve Plumbline. The
 --files is where code, recordings and other files are kept: plumbline-files if left out. Several
 servers can share one directory.
 
+SECRETS_KEY seals the secrets of workflows: 64 hexadecimal digits, the same on every server. To change
+it, put the new one first and the old one after a comma. If it is not set, a key is made and kept in
+the directory for files, as secrets.key. Without the key, secrets have to be entered again.
+
+REACH_INSIDE lists host names in this server's own network that workflows may call if they say so,
+separated by commas. They can reach none otherwise.
+
 DATABASE_URL is the address of a Postgres 15 or later, such as postgres://plumbline@localhost/plumbline.";
 
 fn engine(files: &str) -> Result<Arc<Engine>, String> {
     let url = std::env::var("DATABASE_URL").map_err(|_| format!("DATABASE_URL is not set.\n\n{HELP}"))?;
     let store = PgStore::open(&url).map_err(|e| format!("Cannot open the database: {e:?}"))?;
+    let vault = vault(files.as_ref())?;
+    let inside = std::env::var("REACH_INSIDE").unwrap_or_default();
+    let inside = inside.split(',').map(|h| h.trim().to_owned()).filter(|h| !h.is_empty()).collect();
+    let outside = Outside(Arc::new(Internet::new(inside)));
     let files = Files::directory(files.as_ref()).map_err(|e| format!("Cannot use {files} for files: {e}"))?;
-    Ok(Arc::new(app::engine(Arc::new(store), files)))
+    Ok(Arc::new(app::engine(Arc::new(store), files).with(vault).with(outside)))
+}
+
+fn vault(files: &Path) -> Result<Vault, String> {
+    let text = match std::env::var("SECRETS_KEY") {
+        Ok(t) => t,
+        Err(_) => kept_key(&files.join("secrets.key")).map_err(|e| format!("Cannot keep a key for secrets: {e}"))?,
+    };
+    let key = |t: &str| {
+        let t = t.trim();
+        let byte = |i: usize| t.get(2 * i..2 * i + 2).and_then(|b| u8::from_str_radix(b, 16).ok());
+        let all: Option<Vec<u8>> = (0..32).map(byte).collect();
+        all.filter(|_| t.len() == 64).and_then(|a| <[u8; 32]>::try_from(a).ok())
+    };
+    let keys: Option<Vec<[u8; 32]>> = text.split(',').map(key).collect();
+    keys.and_then(Vault::new).ok_or_else(|| "The key for secrets is not 64 hexadecimal digits.".into())
+}
+/// The key in this file, made now if there is none. Servers that start together agree on one.
+fn kept_key(at: &Path) -> std::io::Result<String> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    std::fs::create_dir_all(at.parent().unwrap_or(at))?;
+    if !at.exists() {
+        let mut random = [0; 32];
+        getrandom::fill(&mut random).map_err(|e| std::io::Error::other(e.to_string()))?;
+        let mine = at.with_extension(format!("{}.new", std::process::id()));
+        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&mine)?;
+        f.write_all(random.iter().map(|b| format!("{b:02x}")).collect::<String>().as_bytes())?;
+        f.sync_all()?;
+        // Fails if another server was first, whose key is then used.
+        let first = std::fs::hard_link(&mine, at);
+        std::fs::remove_file(&mine)?;
+        if let Err(e) = first.as_ref().map_err(std::io::Error::kind)
+            && e != std::io::ErrorKind::AlreadyExists
+        {
+            first?;
+        }
+    }
+    std::fs::read_to_string(at)
 }
 
 fn init(org: &str, owner: &str, files: &str) -> Result<(), String> {

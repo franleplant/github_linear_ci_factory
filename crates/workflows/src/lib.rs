@@ -7,11 +7,15 @@
 pub mod definition;
 pub mod engine;
 pub mod expr;
+pub mod hide;
 pub mod model;
 pub mod ops;
+pub mod outside;
 pub mod runners;
 pub mod schedule;
+pub mod secrets;
 pub mod triggers;
+pub mod vault;
 pub mod worker;
 
 pub use engine::{Start, asked, decided, start, stop};
@@ -21,13 +25,20 @@ use model::Check;
 pub fn register(r: Registry) -> Registry {
     let r = model::register_events(r);
     let r = ops::register(r);
+    let r = secrets::register(r);
     runners::register(r)
         .reaction(triggers::on_event)
         .timer(engine::QUEUE, engine::on_queue)
         .timer(engine::ALARM, engine::on_alarm)
         .timer(triggers::SCHEDULE, triggers::on_due)
         .effect(engine::ACT, |_, _, _| Ok(()))
+        .effect(engine::CALL, |_, _, _| Ok(()))
         .worker("workflows.act", worker::act)
+        // Several, so that one slow service does not hold up the others.
+        .worker("workflows.call.1", outside::call)
+        .worker("workflows.call.2", outside::call)
+        .worker("workflows.call.3", outside::call)
+        .worker("workflows.call.4", outside::call)
 }
 
 /// Every check on exactly these contents, with all its results.

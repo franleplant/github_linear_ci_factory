@@ -243,6 +243,11 @@ impl Command for TurnOn {
         // What it refers to may have changed since it was saved.
         sound(tx, &v.text)?;
         may_grant(tx, &w.place, &v.definition)?;
+        for name in &v.definition.may.secrets {
+            if crate::secrets::find(tx, &w.place, name)?.is_none() {
+                return Err(Fault::conflict(format!("There is no secret called {name} here yet. Add it first.")));
+            }
+        }
         if w.status == Status::Draft {
             w.owner = tx.actor().member.clone();
         }
