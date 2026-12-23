@@ -591,3 +591,31 @@ covers = "code"
 file = "crates/runner/tests/steps.rs"
 check = "a_workflow_runs_here_for_the_files_as_they_are_now"
 limits = "One workflow on Linux, which the runner needs. Caches start empty each time, and parts of Git repositories in other repositories are not copied."
+
+[[claim]]
+supports = ["CI-11"]
+claim = "A signed statement opens only with the key that signed it and only as it was signed, whatever part of it is changed."
+level = "tested"
+covers = "code"
+file = "crates/workflows/src/origin.rs"
+check = "a_statement_opens_only_as_it_was_signed"
+limits = "Random names and random single changes. Ed25519 itself comes from a library."
+
+[[claim]]
+supports = ["CI-11"]
+completes = true
+claim = "A file that a real container made leads, by its SHA-256, to the commit, step, command and image that made it, in an in-toto statement with SLSA provenance that OpenSSL accepts with the published key and refuses once changed."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_step_gets_the_code_and_later_steps_get_what_it_made"
+limits = "The digest of the image is what the machine reports, so whoever controls the machine can misstate it, and the file. Images that a command fetches by itself are not seen."
+
+[[claim]]
+supports = ["CI-11"]
+claim = "On screen, a file on one's own computer is matched with what made it without being sent, and one with a changed character is not known."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "whoever has a file finds out what made it, and a changed file is not known"
+limits = "One browser, and a machine played by the test."

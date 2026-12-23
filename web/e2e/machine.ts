@@ -40,7 +40,7 @@ export class Machine {
     this.parts.set(attempt, part + 1);
     await this.owner.use("machines_say", { ...this.me, attempt, part, text });
   }
-  async finish(attempt: Attempt, ok: boolean, more: { note?: string; output?: unknown; by_command?: boolean } = {}): Promise<void> {
+  async finish(attempt: Attempt, ok: boolean, more: { note?: string; output?: unknown; by_command?: boolean; images?: { name: string; digest: string }[] } = {}): Promise<void> {
     await this.owner.use("machines_finish", { ...this.me, attempt, ok, ...more });
   }
   /** Leaves a file behind, as the step's first `keep` asks or another. */

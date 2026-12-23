@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use workflows::definition::{CacheOf, Kind, Service};
 use workflows::doors::DoorKind;
@@ -25,6 +25,7 @@ use workflows::engine::OUTPUT;
 use workflows::hide::Hider;
 use workflows::kept::Found;
 use workflows::model::FailedCase;
+use workflows::origin::UsedImage;
 use workflows::runners::{Finished, HOLD, Part, Renewed, ValuesOut, Work};
 
 /// Code that is in a folder of this machine, and not on a server.
@@ -76,9 +77,10 @@ const PATIENCE: Duration = Duration::from_secs(600);
 pub fn work(here: &Here, s: &dyn Server, w: &Work, token: &str) {
     let stop = AtomicBool::new(false);
     let over = AtomicBool::new(false);
+    let images = Mutex::new(Vec::new());
     let result = std::thread::scope(|scope| {
         let keeper = scope.spawn(|| hold(s, w, &stop, &over));
-        let result = attempt(here, s, w, token, &|| !stop.load(Ordering::Relaxed));
+        let result = attempt(here, s, w, token, &images, &|| !stop.load(Ordering::Relaxed));
         over.store(true, Ordering::Relaxed);
         keeper.thread().unpark();
         result
@@ -90,8 +92,10 @@ pub fn work(here: &Here, s: &dyn Server, w: &Work, token: &str) {
         // It is no longer this machine's to report on.
         Err(Trouble::Stopped) => return,
     };
-    let input =
+    let images = images.into_inner().unwrap_or_default();
+    let mut input =
         json!({ "attempt": w.attempt, "ok": ok, "output": output, "note": shortened(&note), "by_command": by_command });
+    input["images"] = json!(images);
     let until = Instant::now() + PATIENCE;
     let told = call::<Finished>(s, "machines.finish", &input, || Instant::now() < until);
     if let Err(Trouble::Failed(why)) = told {
@@ -129,7 +133,14 @@ impl Drop for Room {
     }
 }
 
-fn attempt(here: &Here, s: &dyn Server, w: &Work, token: &str, go_on: &dyn Fn() -> bool) -> Result<Value> {
+fn attempt(
+    here: &Here,
+    s: &dyn Server,
+    w: &Work,
+    token: &str,
+    images: &Mutex<Vec<UsedImage>>,
+    go_on: &dyn Fn() -> bool,
+) -> Result<Value> {
     let secrets = if w.secrets.is_empty() {
         BTreeMap::new()
     } else {
@@ -143,7 +154,7 @@ fn attempt(here: &Here, s: &dyn Server, w: &Work, token: &str, go_on: &dyn Fn() 
         let until = Instant::now();
         let patient = move || go_on_for(until);
         scope.spawn(move || log::send(from, s, &w.attempt, hider, &patient));
-        let step = Step { here, s, w, token, go_on, log: to };
+        let step = Step { here, s, w, token, go_on, log: to, images };
         let result = step.run(&secrets);
         if let Err(Trouble::Failed(why) | Trouble::Command(why)) = &result {
             step.note(why);
@@ -172,6 +183,8 @@ struct Step<'a> {
     token: &'a str,
     go_on: &'a dyn Fn() -> bool,
     log: Sender<Written>,
+    /// What it runs in, for the record of where its files came from.
+    images: &'a Mutex<Vec<UsedImage>>,
 }
 
 /// A cache of the step: where its folders are while the step runs.
@@ -211,6 +224,11 @@ impl Step<'_> {
         self.note(&format!("Image {name}, {}", image.digest));
         let images: Vec<Image> =
             w.services.iter().map(|v| here.images.get(&v.image, self.go_on)).collect::<Result<_>>()?;
+
+        let names = std::iter::once(name).chain(w.services.iter().map(|v| v.image.as_str()));
+        let used = names.zip(std::iter::once(&image).chain(&images));
+        let used = used.map(|(n, i)| UsedImage { name: n.to_owned(), digest: i.digest.clone() });
+        self.images.lock().unwrap_or_else(PoisonError::into_inner).extend(used);
 
         self.check_out(&room.0)?;
         if let Some(s) = &w.split

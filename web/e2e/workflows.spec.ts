@@ -377,3 +377,32 @@ test("a workflow is tested with something that happened, before it does anything
   await expect.poll(count).toBe(before + 1);
   await say(page, "One ticket was made, by the step that Sam let act. The status page heard nothing.");
 });
+
+test("whoever has a file finds out what made it, and a changed file is not known", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  const machine = await Machine.attach(request, owner, "builder-2", "org", "origin");
+  const text = `name = "Build the app"\non = [{ by_hand = true }]\n[[steps]]\nid = "build"\nname = "Build"\nrun = "make app"\nmachines = "origin"\nkeep = [{ path = "app.js" }]\n`;
+  const w = await owner.use("workflows_save", { place: "org", text });
+  await owner.use("workflows_turn_on", { workflow: w.id });
+  const run = await owner.use("workflows_start", { workflow: w.id });
+  const build = await machine.take();
+  await machine.keep(build, "app.js", "console.log('the shop')\n");
+  await machine.finish(build, true, { images: [{ name: "docker.io/library/node:22", digest: `sha256:${"c0ffee12".repeat(8)}` }] });
+  await signIn(page);
+  await open(page, `workflows/run/${run.id}`);
+  await say(page, "This run built a file. Every file it keeps carries a signed statement of what made it.");
+  await page.getByRole("link", { name: "Where it came from" }).first().click();
+  await expect(page.getByText("The signature fits this statement")).toBeVisible();
+  await expect(page.getByText("docker.io/library/node:22")).toBeVisible();
+  await expect(page.getByText("BEGIN PUBLIC KEY")).toBeVisible();
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/origin.png", fullPage: true });
+  await say(page, "Later someone only has the file. Choosing it finds the same statement.");
+  await open(page, "workflows/origin");
+  const choose = async (body: string) => page.getByLabel("Choose a file").setInputFiles({ name: "app.js", mimeType: "text/javascript", buffer: Buffer.from(body) });
+  await choose("console.log('the shop')\n");
+  await expect(page.getByText("The signature fits this statement")).toBeVisible();
+  await say(page, "With one character changed, it is a file that nothing here made.");
+  await choose("console.log('the shoq')\n");
+  await expect(page.getByText("No step here made this file")).toBeVisible();
+});

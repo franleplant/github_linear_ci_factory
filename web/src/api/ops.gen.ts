@@ -875,6 +875,33 @@ export type Origin = {
   /** Absent when it was trusted from the start. */
   untrusted?: Untrusted | null;
 };
+/** A DSSE envelope, as `cosign` and others read it. */
+export type OriginEnvelope = {
+  /** The statement, in base64. */
+  payload: string;
+  payloadType: string;
+  signatures: (OriginSignature)[];
+};
+export type OriginKey = {
+  id: string;
+  /** Ed25519, as a PEM file. */
+  pem: string;
+};
+export type OriginSignature = {
+  keyid: string;
+  /** Ed25519, in base64. */
+  sig: string;
+};
+export type OriginStated = {
+  at: number;
+  envelope: OriginEnvelope;
+  item: number;
+  made_at: number;
+  name: string;
+  run: string;
+  /** The statement in the envelope. Left out if the signature does not fit it any more. */
+  statement?: Record<string, never> | null;
+};
 /** Something to fill in when the template is used. Texts have it as `{{name}}`. */
 export type Parameter = {
   about?: string;
@@ -1633,6 +1660,12 @@ export type UsageSum = {
   waited: number;
   /** Milliseconds spent running. */
   worked: number;
+};
+/** An image that a step ran in, or that of a service it used. */
+export type UsedImage = {
+  /** `sha256:` and the digest that the name stood for. */
+  digest: string;
+  name: string;
 };
 export type VisibilityName = "public" | "organization" | "private" | "sealed";
 /** `minutes`, or `event` with an optional condition. */
@@ -3032,6 +3065,8 @@ export interface Ops {
   attempt: StepAttempt;
   /** It failed because the command said so, after it ran to its end. */
   by_command?: boolean;
+  /** The step's image and those of its services, as they were found. */
+  images?: (UsedImage)[];
   /** The key its hash was given for. */
   key: string;
   machine: string;
@@ -3283,6 +3318,19 @@ export interface Ops {
   facts: (Found)[];
   /** Matches left out because they came from outside and nobody has accepted them. Reading them would make this run untrusted. Ask for them with `untrusted`. */
   held_back: number;
+} };
+  /** The signed statements about a file, by its SHA-256: the code, the step, the image and the machine that made it. They stay when the file is gone. */
+  "origin.find": { input: {
+  /** The SHA-256 of the file, in hexadecimal. */
+  hash: string;
+}; output: {
+  /** Newest first. None if no step here made this file, or if you cannot see where it was made. */
+  items: (OriginStated)[];
+} };
+  /** The public keys that statements about files are signed with, to check them without Plumbline. */
+  "origin.keys": { input: Record<string, never>; output: {
+  /** The one in use first. The others signed earlier statements. */
+  items: (OriginKey)[];
 } };
   /** Ends a preview or terminal now, and gives its machine back. */
   "previews.close": { input: {
@@ -6266,6 +6314,8 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "memory.retire": { title: "Retire fact", about: "Says that a saved fact no longer holds. It is kept, and left out of searches and of what agents start with.", query: false, destructive: false },
   "memory.save": { title: "Remember", about: "Saves a lasting fact about a team's or repository's work, such as \"the test database must be reset by hand\". Search first, and correct what is there instead of saving it twice.", query: false, destructive: false },
   "memory.search": { title: "Memory", about: "Searches the facts saved about a team or repository. Without words, the most recently confirmed ones.", query: true, destructive: false },
+  "origin.find": { title: "Where a file came from", about: "The signed statements about a file, by its SHA-256: the code, the step, the image and the machine that made it. They stay when the file is gone.", query: true, destructive: false },
+  "origin.keys": { title: "Keys for build statements", about: "The public keys that statements about files are signed with, to check them without Plumbline.", query: true, destructive: false },
   "previews.close": { title: "Close preview", about: "Ends a preview or terminal now, and gives its machine back.", query: false, destructive: false },
   "previews.enter": { title: "Enter preview", about: "Lets you into an open preview or terminal, and records that you were there. Its page does this for you.", query: false, destructive: false },
   "previews.get": { title: "Preview", about: "One preview or terminal: whether it is open, what it was made from, and until when it lasts.", query: true, destructive: false },

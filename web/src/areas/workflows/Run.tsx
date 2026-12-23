@@ -96,6 +96,9 @@ function Files(p: { files: Artifact[] }) {
           </a>
           {f.format && <Tag>{f.format}</Tag>}
           <span className="muted small">{t("{size}, kept until {day}", { size: size(f.size), day: shortDate(f.until) })}</span>
+          <Link className="small" to={`/workflows/origin?hash=${f.hash}`}>
+            {t("Where it came from")}
+          </Link>
           {f.media.startsWith("image/") && <img src={fileUrl(f.file)} alt={f.name} loading="lazy" />}
           {/* biome-ignore lint/a11y/useMediaCaption: it was recorded by a machine, without sound. */}
           {f.media.startsWith("video/") && <video src={fileUrl(f.file)} controls preload="metadata" />}

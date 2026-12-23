@@ -145,6 +145,10 @@
 .considered-list > li { display: grid; gap: var(--s1); padding-block: var(--s3); border-block-end: 1px solid var(--line); }
 .considered { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
 
+.origin { display: grid; gap: var(--s3); justify-items: start; }
+.origin label:focus-within { outline: 2px solid var(--chalk); outline-offset: 2px; }
+.hash { overflow-wrap: anywhere; }
+.made-with { list-style: none; padding: 0; display: grid; gap: var(--s1); overflow-wrap: anywhere; }
 .try { display: grid; gap: var(--s5); }
 .past, .try-steps, .conditions { list-style: none; padding: 0; }
 .past > li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); min-block-size: var(--row); border-block-end: 1px solid var(--line); }

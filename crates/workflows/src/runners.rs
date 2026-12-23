@@ -534,6 +534,9 @@ pub struct FinishIn {
     /// It failed because the command said so, after it ran to its end.
     #[serde(default)]
     pub by_command: bool,
+    /// The step's image and those of its services, as they were found.
+    #[serde(default)]
+    pub images: Vec<crate::origin::UsedImage>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "MachineFinished")]
@@ -582,6 +585,10 @@ impl Command for Finish {
                 }
                 _ => (ok, note),
             };
+            // A step that Plumbline can no longer describe has lost its files or its commit.
+            if ok && let Ok(did) = work(tx, &doing, at)? {
+                crate::origin::state(tx, &doing, at, a, &did, &m.id, &i.images)?;
+            }
             if ok && aside.is_none() {
                 crate::reuse::remember(tx, &doing, at)?;
             }

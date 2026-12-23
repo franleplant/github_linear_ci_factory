@@ -118,6 +118,26 @@ impl Site {
         let line = |l: &Value| l["text"].as_str().unwrap().to_owned() + "\n";
         log.map_or_else(|e| format!("{e:?}"), |l| l["lines"].as_array().unwrap().iter().map(line).collect())
     }
+    /// Whether OpenSSL finds that our published key signed this, after `change`.
+    fn openssl_accepts(&self, envelope: &Value, change: impl Fn(String) -> String) -> bool {
+        use base64::Engine as _;
+        let decode = |v: &Value| base64::engine::general_purpose::STANDARD.decode(v.as_str().unwrap()).unwrap();
+        let key = &self.must("origin.keys", json!({}))["items"][0];
+        assert_eq!(key["id"], envelope["signatures"][0]["keyid"]);
+        let payload = change(String::from_utf8(decode(&envelope["payload"])).unwrap());
+        let kind = envelope["payloadType"].as_str().unwrap();
+        let signed = format!("DSSEv1 {} {kind} {} {payload}", kind.len(), payload.len());
+        let put = |name: &str, bytes: &[u8]| {
+            let at = self.folder.join(name);
+            std::fs::write(&at, bytes).unwrap();
+            at
+        };
+        let mut c = Command::new("openssl");
+        c.args(["pkeyutl", "-verify", "-rawin", "-pubin", "-inkey"]);
+        c.arg(put("key.pem", key["pem"].as_str().unwrap().as_bytes()));
+        c.arg("-sigfile").arg(put("sig", &decode(&envelope["signatures"][0]["sig"])));
+        c.arg("-in").arg(put("signed", signed.as_bytes())).stdout(Stdio::null()).status().unwrap().success()
+    }
     /// Puts files in a repository, and gives the commit as a run is told about it.
     fn push(&self, repo: &str, files: &[(&str, &str)]) -> Value {
         let at = self.folder.join(repo);
@@ -219,6 +239,18 @@ exit 3
     let files = s.must("runs.files", json!({ "run": run }));
     let names: Vec<_> = files["items"].as_array().unwrap().iter().map(|f| f["name"].as_str().unwrap()).collect();
     assert_eq!(names, ["out/app", "out/deep/two"]);
+
+    // CI-11: anyone who has the file can find out what made it, and check that with other tools.
+    let hash = sha256_hex(b"built\n");
+    let found = s.must("origin.find", json!({ "hash": hash }))["items"][0].clone();
+    let made = &found["statement"]["predicate"]["buildDefinition"];
+    let from = made["resolvedDependencies"].to_string();
+    assert!(from.contains(code["commit"].as_str().unwrap()) && from.contains(ALPINE), "{found:#}");
+    assert!(made["resolvedDependencies"][1]["digest"]["sha256"].as_str().unwrap().len() == 64, "{found:#}");
+    assert!(made["externalParameters"]["command"].as_str().unwrap().contains("sh build.sh"));
+    assert!(!found.to_string().contains(TOKEN));
+    assert!(s.openssl_accepts(&found["envelope"], |payload| payload));
+    assert!(!s.openssl_accepts(&found["envelope"], |payload| payload.replace("build.sh", "other.sh")));
 
     let log = s.log(&run, 1);
     assert!(log.contains("out/app holds built and two"), "{log}");

@@ -7,6 +7,7 @@ import { Loaded, Notice, Page, Row, Rows, Tabs, Tag } from "../../ui";
 import { Budgets } from "./Budgets";
 import { OneDeployment, Targets } from "./Deployments";
 import { Machines } from "./Machines";
+import { WhereFrom } from "./Origin";
 import { OnePreview, Previews } from "./Previews";
 import { OneRun } from "./Run";
 import { Secrets } from "./Secrets";
@@ -118,6 +119,7 @@ function All() {
 export function Workflows() {
   return (
     <Routes>
+      <Route path="origin" element={<WhereFrom />} />
       <Route path="new" element={<NewWorkflow />} />
       <Route path="w/:id" element={<OneWorkflow />} />
       <Route path="w/:id/:tab" element={<OneWorkflow />} />
