@@ -62,7 +62,7 @@ export const tickets: Area = {
 - **`connected`** is how a ticket shows its pull request although neither area knows the other. You are asked about any object, and answer with what you link to it: `[{ how: t("Fixed by"), subject: "pull:12" }]`. It appears at the side of that object's page.
 - **`discussion`** is given once, by chat, and appears on every object page.
 
-The first four areas are on the phone's bar. The others are under More.
+The first four areas are on the phone's bar, by their `short` name if they have one. The others are under More.
 
 ## Building a page
 
@@ -74,7 +74,7 @@ The first four areas are on the phone's bar. The others are under More.
 | One action | `Act`. It has the operation's name and key, is in the command menu, shows refusals, and can be copied as an MCP request. |
 | An action that needs input | `FormButton`, or `Form` on a page, with `TextField`, `SelectField`, `CheckField`, `Picker` |
 | Text people wrote | `Said`. Markdown, references, any script. Never put it on the page raw. |
-| A name, a time, a link to an object | `Who`, `Time`, `Reference`. For who did or wrote something, keep `tx.actor().author()` in the record and show it with `By`. It names the program that acted for a person, so that it never passes for them (ACC-11), and who answers for an agent (ACC-5). |
+| A name, a time, a link to an object | `Who`, `Time`, `Reference`, and `Commit` for a commit by its short id. For who did or wrote something, keep `tx.actor().author()` in the record and show it with `By`. It names the program that acted for a person, so that it never passes for them (ACC-11), and who answers for an agent (ACC-5). |
 | Who can reach a place: a repository, team, project, channel | `PlaceAccess`, with `LevelSelect` where only a level is chosen |
 | Something to copy: a command, an address, a secret shown once | `Copyable`. Make the secret with `useSecret`, and send only its hash. |
 | A part of an object: comment, evidence item, log line | `Anchored`, which gives it an address |

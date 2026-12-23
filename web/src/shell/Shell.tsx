@@ -145,7 +145,7 @@ function SignedIn(p: { me: Member }) {
         {areas.slice(0, TABS).map((a) => (
           <NavLink key={a.path} to={`/${a.path}`}>
             <a.icon aria-hidden="true" />
-            <span>{a.name}</span>
+            <span>{a.short ?? a.name}</span>
           </NavLink>
         ))}
         <button type="button" onClick={() => setOpen("find")}>

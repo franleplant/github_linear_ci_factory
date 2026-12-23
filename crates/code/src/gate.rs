@@ -409,6 +409,11 @@ pub struct Move {
     pub to: Option<Oid>,
 }
 
+/// Asks other areas whether the actor may push to a branch, such as one that someone else is working
+/// on. `crates/app` fills it in, because areas do not depend on each other.
+#[derive(Clone, Copy)]
+pub struct Guard(pub fn(&View, &Repo, &str) -> Result<(), Fault>);
+
 /// Names that are copied with a repository.
 pub(crate) const HEADS_AND_TAGS: [&str; 2] = [HEADS, TAGS];
 
@@ -472,6 +477,9 @@ pub fn move_ref(tx: &mut Tx, repo: &Repo, m: &Move, through: &Through) -> Result
             return Err(Fault::conflict(format!(
                 "{b} is the default branch. Choose another default before deleting it."
             )));
+        }
+        if *through == Through::Push {
+            (tx.service::<Guard>()?.0)(tx, repo, b)?;
         }
         let verdict = judge(tx, repo, b, m.to, through)?;
         if !verdict.missing.is_empty() {
