@@ -179,11 +179,13 @@ id = "note"
 act = { op = "tickets.create", input = { team = "core", title = "Look at release {{ event.data.body.version }}" } }
 ```
 
+It uses a secret, so a person has to turn it on, signed in to Plumbline. An access token cannot.
+
 ```sh
 SHARED=$(openssl rand -hex 32)
 printf %s $SHARED | plumbline secrets set team:core SHOP --value -
 HOOK=$(plumbline workflows save --place team:core - --only id < deployed.toml)
-plumbline workflows turn-on $HOOK
+plumbline workflows turn-on $HOOK   # refused, so do it on its page
 ```
 
 It then sends `POST https://YOUR_SERVER/hooks/YOUR_ORGANIZATION/WORKFLOW/deployed`, with the signature in `X-Hub-Signature-256`. Services that already sign requests for GitHub work without changes. Try it yourself:
@@ -219,13 +221,13 @@ git commit -m "Tell the shop about each change"
 git push origin HEAD:main
 ```
 
-This one may reach another service. A change that lets a workflow do more than before waits until a person who manages the repository accepts exactly that version.
+This one may reach another service. A change that lets a workflow do more than before waits until a person who manages the repository accepts exactly that version, on the page of the workflow.
 
 ```sh
 plumbline workflows in-code $WEB
 PUBLISH=$(plumbline workflows in-code $WEB --only files.0.workflow)
 VERSION=$(plumbline workflows in-code $WEB --only files.0.waits.version)
-plumbline workflows accept $PUBLISH $VERSION
+plumbline workflows accept $PUBLISH $VERSION   # refused, so do it on its page
 ```
 
 ## Let it publish what it reads in private

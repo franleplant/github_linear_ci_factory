@@ -6,7 +6,7 @@ use crate::engine::{self, Start, version};
 use crate::explain;
 use crate::in_code::{Repositories, Waits};
 use crate::model::*;
-use crate::triggers;
+use crate::{person, triggers};
 use kernel::access::names::LevelName;
 use kernel::op::RefusalCode;
 use kernel::tx::Page;
@@ -284,6 +284,12 @@ impl Command for Save {
         let d = sound(tx, &i.text)?;
         if w.status != Status::Draft {
             may_grant(tx, &w.place, &d)?;
+            let force = version(tx, &w.id, w.version)?.definition;
+            // A person accepts it later where a second one is asked for.
+            if !w.reviewed {
+                person::may_use_secrets(tx, &w.place, Some(&force), &d)?;
+                person::may_change(tx, &w.place, &[&force, &d])?;
+            }
         }
         if w.reviewed && w.status != Status::Draft {
             let force = version(tx, &w.id, w.version)?.definition;
@@ -338,6 +344,10 @@ impl Command for TurnOn {
         // What it refers to may have changed since it was saved.
         sound(tx, &v.text)?;
         may_grant(tx, &w.place, &v.definition)?;
+        if w.status == Status::Draft {
+            person::may_use_secrets(tx, &w.place, None, &v.definition)?;
+        }
+        person::may_change(tx, &w.place, &[&v.definition])?;
         for name in &v.definition.may.secrets {
             let found = crate::secrets::find(tx, &w.place, name)?.is_some()
                 || crate::secrets::may_be_of_target(tx, &w.place, &v.definition.may.deploy, name)?;
@@ -394,6 +404,7 @@ impl Command for TurnOff {
         if w.status != Status::On {
             return Err(Fault::conflict("This workflow is not on."));
         }
+        person::may_change(tx, &w.place, &[&version(tx, &w.id, w.version)?.definition])?;
         w.status = Status::Paused;
         tx.put(&w)?;
         tx.emit(&w.place, &subject(&w.id), &TurnedOff { workflow: w.id.clone() })?;
@@ -410,6 +421,9 @@ impl Command for Remove {
         let mut w = workflow(tx, &i.workflow)?;
         tx.require(&w.place, Level::Manage)?;
         in_code(&w)?;
+        if w.status != Status::Draft {
+            person::may_change(tx, &w.place, &[&version(tx, &w.id, w.version)?.definition])?;
+        }
         w.status = Status::Removed;
         tx.put(&w)?;
         for r in tx.by::<Run>("unfinished", &(&w.id,), None, usize::MAX)?.items {
@@ -878,7 +892,7 @@ impl Command for Repeat {
     }
 }
 
-operation!(RecordStep: RecordIn => Run, "runs.record_step", "Say what happened", "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.");
+operation!(RecordStep: RecordIn => Run, "runs.record_step", "Say what happened", "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.", NEEDS_PERSON);
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "StepRecordIn")]
 pub struct RecordIn {
@@ -894,9 +908,9 @@ impl Command for RecordStep {
         let r = run(tx, &i.run)?;
         tx.require(&r.place, Level::Write)?;
         let me = tx.actor().clone();
-        let person = tx.get::<Member>(&me.member)?.is_some_and(|m| m.kind == MemberKind::Person);
-        if !person || me.run.is_some() {
-            return Err(Fault::refuse(RefusalCode::NeedsPerson, "A person has to say what happened."));
+        if !me.in_person {
+            let why = "A person has to say what happened, signed in themselves.";
+            return Err(Fault::refuse(RefusalCode::NeedsPerson, why));
         }
         let known =
             tx.as_system("checked above", |tx| engine::settle_unknown(tx, &r.id, i.at, i.item, i.done, &me.member))?;

@@ -306,7 +306,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
     let mind = Arc::new(Mind::new(seed ^ 0x33));
     let servers = [server(&store, &service, &mind), server(&store, &service, &mind)];
     let World { owner, .. } = world::found(&servers[0], REALM);
-    let boss = Actor::member(&owner, "api");
+    let boss = Actor { in_person: true, ..Actor::member(&owner, "api") };
     let mut sim = Sim {
         mind,
         service,

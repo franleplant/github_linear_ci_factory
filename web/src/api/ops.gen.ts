@@ -1654,7 +1654,7 @@ export type Device = {
 /** Which side decides. */
 export type Direction = "from" | "to";
 /** Why an approval does not count. */
-export type Discounted = "no_write" | "contributed" | "took_part" | "agent" | "same_sponsor" | "asked" | "outdated";
+export type Discounted = "no_write" | "contributed" | "took_part" | "related" | "agent" | "same_sponsor" | "asked" | "outdated";
 export type DismissedAs = {
   by: Author;
   at: number;
@@ -2968,6 +2968,8 @@ export type Member = {
   sponsor?: Subject | null;
   /** The agent or person that created this agent. An agent cannot raise one it created (ACC-12). */
   created_by?: string | null;
+  /** Other agents that changed what this agent is. They stay here when someone changes it again. */
+  changed_by?: (string)[];
   /** The person's account, which is how they sign in. Agents have none. */
   account?: string | null;
   /** False once they left or were removed. They stay on record, because what they did does. */
@@ -4481,7 +4483,7 @@ export type ReviewAsked = {
 /** Which approvals count, and what else has to be settled in review (PR-5, PR-6, PR-11). */
 export type ReviewRules = {
   agents?: AgentApprovals;
-  /** Agents with the same sponsor count as independent of each other and of their sponsor. */
+  /** Agents with the same sponsor count as independent of each other and of their sponsor. Agents are never independent of one that added or changed them, or of others it did that to. */
   same_sponsor?: boolean;
   /** Approvals by those who asked for the work or sponsor it do not count. */
   not_by_askers?: boolean;
@@ -4830,6 +4832,16 @@ export type Seen = {
   agent?: string | null;
   what: SeenWhat;
 };
+/** Something that happens in a recording, and what it looked like. */
+export type SeenStep = {
+  /** Milliseconds from the start. */
+  at: number;
+  /** What happens. */
+  text: string;
+  /** The part of the recording it belongs to. */
+  chapter?: string | null;
+  picture?: StillPicture | null;
+};
 export type SeenWhat = {
   refused: string;
 } | "blocked" | {
@@ -5144,6 +5156,15 @@ export type StepSplit = {
   files: string;
 };
 export type StepState = "pending" | "running" | "waiting" | "succeeded" | "failed" | "skipped" | "cancelled" | "unknown";
+/** A still picture. */
+export type StillPicture = {
+  file: string;
+  /** The moment it shows, at the end of the step. Milliseconds from the start. */
+  at: number;
+  media: string;
+  /** The picture itself, in base64. Left out over MCP, where it comes as a picture, and if it is over 2 MB. */
+  base64?: string | null;
+};
 /** How strong evidence has to be, strongest first (EV-4). */
 export type Strength = "proved" | "checked_within_limits" | "tested" | "demonstrated" | "reviewed" | "asserted";
 /** A run of text and what became of it. */
@@ -6109,7 +6130,7 @@ export type WorkflowStep = {
   may_fail?: boolean;
   /** Runs when everything else has ended, also after a failure or when the run is cancelled. */
   cleanup?: boolean;
-  /** Reports its result as a check with this name, for the version the run is about. */
+  /** Reports its result as a check with this name, for the version the run is about. The workflow of a repository reports only about that repository. */
   check?: string | null;
 };
 /** Exactly one of `event`, `schedule`, `request`, `by_hand` and `called`. */
@@ -6206,6 +6227,8 @@ export interface Ops {
   sponsor?: Subject | null;
   /** The agent or person that created this agent. An agent cannot raise one it created (ACC-12). */
   created_by?: string | null;
+  /** Other agents that changed what this agent is. They stay here when someone changes it again. */
+  changed_by?: (string)[];
   /** The person's account, which is how they sign in. Agents have none. */
   account?: string | null;
   /** False once they left or were removed. They stay on record, because what they did does. */
@@ -6384,6 +6407,8 @@ export interface Ops {
   sponsor?: Subject | null;
   /** The agent or person that created this agent. An agent cannot raise one it created (ACC-12). */
   created_by?: string | null;
+  /** Other agents that changed what this agent is. They stay here when someone changes it again. */
+  changed_by?: (string)[];
   /** The person's account, which is how they sign in. Agents have none. */
   account?: string | null;
   /** False once they left or were removed. They stay on record, because what they did does. */
@@ -6484,6 +6509,8 @@ export interface Ops {
   sponsor?: Subject | null;
   /** The agent or person that created this agent. An agent cannot raise one it created (ACC-12). */
   created_by?: string | null;
+  /** Other agents that changed what this agent is. They stay here when someone changes it again. */
+  changed_by?: (string)[];
   /** The person's account, which is how they sign in. Agents have none. */
   account?: string | null;
   /** False once they left or were removed. They stay on record, because what they did does. */
@@ -6509,6 +6536,8 @@ export interface Ops {
   sponsor?: Subject | null;
   /** The agent or person that created this agent. An agent cannot raise one it created (ACC-12). */
   created_by?: string | null;
+  /** Other agents that changed what this agent is. They stay here when someone changes it again. */
+  changed_by?: (string)[];
   /** The person's account, which is how they sign in. Agents have none. */
   account?: string | null;
   /** False once they left or were removed. They stay on record, because what they did does. */
@@ -6546,6 +6575,8 @@ export interface Ops {
   sponsor?: Subject | null;
   /** The agent or person that created this agent. An agent cannot raise one it created (ACC-12). */
   created_by?: string | null;
+  /** Other agents that changed what this agent is. They stay here when someone changes it again. */
+  changed_by?: (string)[];
   /** The person's account, which is how they sign in. Agents have none. */
   account?: string | null;
   /** False once they left or were removed. They stay on record, because what they did does. */
@@ -10380,6 +10411,22 @@ export interface Ops {
   name?: string | null;
   shown: boolean;
   said: SaidAbout;
+} };
+  /** What happens in a recording, step by step, with a still picture of each. For whoever cannot play a video. A screenshot is shown as it is. */
+  "evidence.pictures": { input: {
+  /** The recording or screenshot, such as `k3f9a.0`. */
+  evidence: string;
+  /** The step to begin with, counted from 0. */
+  from?: number;
+}; output: {
+  name: string;
+  /** All of it in words. */
+  account: string;
+  steps: (SeenStep)[];
+  /** The step to go on with. */
+  next?: number | null;
+  /** Why there are no pictures, if there are none. */
+  missing?: string | null;
 } };
   /** Whose reports a repository accepts, whether matches and weakened checks have to be accepted, and how long evidence is kept. */
   "evidence.policy": { input: {
@@ -17166,6 +17213,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "evidence.list": { title: "Evidence of a repository", about: "What tools said about a repository's versions, newest first.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","commit":"text","after":"text"} },
   "evidence.open_ticket": { title: "Open ticket for failing case", about: "Opens a ticket with the steps that lead to the failure and how to repeat it.", query: false, destructive: false, needs: ["evidence","team"], fields: {"evidence":"text","team":"text"} },
   "evidence.pick_code": { title: "Add or remove critical code", about: "Adds a piece of a change to the code most worth reading, or takes one away. Everyone sees who did it and why.", query: false, destructive: false, needs: ["on","path","shown"], fields: {"on":"text","path":"text","name":"text","shown":"flag","why":"text"} },
+  "evidence.pictures": { title: "Pictures of a recording", about: "What happens in a recording, step by step, with a still picture of each. For whoever cannot play a video. A screenshot is shown as it is.", query: true, destructive: false, needs: ["evidence"], fields: {"evidence":"text","from":"json"} },
   "evidence.policy": { title: "Evidence settings", about: "Whose reports a repository accepts, whether matches and weakened checks have to be accepted, and how long evidence is kept.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "evidence.properties": { title: "Property catalog", about: "What a repository says always holds, how strongly each is supported on the main branch, and what weakened or is no longer checked.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "evidence.repeat": { title: "Make evidence again", about: "Runs the step that made this evidence again, on the same contents. If it says something else, both are shown and the evidence counts as inconsistent.", query: false, destructive: false, needs: ["evidence"], fields: {"evidence":"text"} },
