@@ -562,3 +562,49 @@ covers = "code"
 file = "web/e2e/what-holds.spec.ts"
 check = "evidence is shared in a conversation, and read and played there"
 limits = "One recording and one failing case in Chromium. A link to a moment opens the recording from its start in a conversation. Claims from tickets have no card."
+
+[[claim]]
+supports = ["EV-24", "CI-13", "CI-14", "CODE-12"]
+claim = "A deployment, a preview and a release show how the claims of the changes in them stand, and only to those who may read the code."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "what_was_made_from_changes_shows_their_evidence"
+limits = "One change with one claim. The deployment and the preview are records written by the test, and not made by a run. Of a longer list, the first 10 changes are judged and the rest counted."
+
+[[claim]]
+supports = ["EV-24", "CI-14", "CODE-12"]
+claim = "An open preview is offered beside the evidence of its pull request, and a release says what shows each change in it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "a change is tried beside its evidence, and its release says what shows that it works"
+limits = "One pull request, in Chromium. A script stands in for the machine that serves the preview."
+
+[[claim]]
+supports = ["EV-22"]
+claim = "A person who is asked for evidence is told until it is there, and whoever asked can stop asking. Something weaker does not settle it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "a_person_asked_for_evidence_is_told_until_it_is_there"
+limits = "One claim of one pull request."
+
+[[claim]]
+supports = ["EV-22"]
+claim = "An agent that is asked for evidence starts to work for whoever asked, once, and only people with write access can ask it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "an_agent_asked_for_evidence_starts_to_work"
+limits = "The model does not answer here. What an agent does with the task is tried elsewhere."
+
+[[claim]]
+supports = ["EV-22"]
+claim = "Someone asks an agent for evidence on the page, follows its work, and the request is settled once a check that ran supports the claim."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "an agent is asked for evidence and supplies it, and what was asked for is settled by what ran"
+limits = "A script plays the agent, and it links a test that is there already. Whether a real model writes a good check is not shown."
+completes = true

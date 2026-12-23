@@ -7,7 +7,8 @@ use kernel::store::MemStore;
 use kernel::{Actor, Fault};
 use objects::Oid;
 use serde_json::{Value, json};
-use sim::lab::{Lab, Ran};
+use sim::lab::{Lab, Ran, engine};
+use sim::world;
 use std::sync::Arc;
 
 const PASS: &str = "Kani Rust Verifier 0.69.0 (cargo plugin)\nChecking harness proofs::a_cap_holds...\n\nSUMMARY:\n ** 0 of 4 failed\n\nVERIFICATION:- SUCCESSFUL\nVerification Time: 0.1s\n\nManual Harness Summary:\nComplete - 1 successfully verified harnesses, 0 failures, 1 total.\n";
@@ -195,8 +196,7 @@ fn reports_do_not_count_until_someone_entitled_says_so() {
     let s = standing(&mut l, &c)["support"][0].clone();
     assert_eq!((&s["why_not"], &s["result"]["strength"]), (&json!("reported"), &json!("checked_within_limits")));
 
-    let settings =
-        |member: &str| json!({ "repo": repo, "settings": { "trusted": [{ "member": member, "tool": "Kani" }] } });
+    let settings = |member: &str| json!({ "repo": repo, "settings": { "trusted": [{ "member": member, "tool": "Kani" }] }, "reason": "We agreed on it." });
     assert!(refused(l.ask(&ada, "evidence.set_policy", settings(&ada.member))).contains("manage"));
     // These settings are a rule, so a program does not change them for whoever manages the repository.
     let program = Actor { in_person: false, ..boss.clone() };
@@ -248,9 +248,14 @@ fn repeats_that_disagree_support_nothing() {
     assert!(says(&mut l, &c).0);
     let r = standing(&mut l, &c)["support"][0]["result"].clone();
     assert_eq!((&r["after_retry"], r["repeats"].as_array().unwrap().len()), (&json!(true), 2));
-    l.ask(&boss, "evidence.set_policy", json!({ "repo": repo, "settings": { "retries_count": false } })).unwrap();
+    l.ask(
+        &boss,
+        "evidence.set_policy",
+        json!({ "repo": repo, "settings": { "retries_count": false }, "reason": "We agreed on it." }),
+    )
+    .unwrap();
     assert_eq!(says(&mut l, &c), (false, "asserted".into(), false, false));
-    l.ask(&boss, "evidence.set_policy", json!({ "repo": repo, "settings": {} })).unwrap();
+    l.ask(&boss, "evidence.set_policy", json!({ "repo": repo, "settings": {}, "reason": "We agreed on it." })).unwrap();
     l.ran(&Ran::new(head, Format::Kani, FAIL));
     let s = standing(&mut l, &c);
     assert_eq!(
@@ -312,6 +317,92 @@ fn authors_cannot_remove_what_others_ask() {
     assert!(l.view(&ben, "pull:1")["claims"].as_array().unwrap().is_empty());
 }
 
+fn waits(l: &mut Lab, who: &Actor) -> Vec<Value> {
+    while world::follow(&l.engine, sim::lab::REALM, l.now).unwrap() {}
+    let all = l.ask(who, "inbox.list", json!({})).unwrap();
+    let all = all["items"].as_array().unwrap().iter();
+    all.filter(|i| i.to_string().contains("stronger evidence")).cloned().collect()
+}
+
+/// EV-22: whoever is asked is told, until the evidence is there or nobody asks for it any more.
+#[test]
+fn a_person_asked_for_evidence_is_told_until_it_is_there() {
+    let (mut l, _, head) = lab();
+    let (ada, ben, repo) = (l.ada.clone(), l.ben.clone(), l.repo.clone());
+    let c = claim(&mut l, &ada, "A cap never lets more than 100 through");
+    let ask = |level: &str| json!({ "repo": repo, "claim": c, "at_least": level, "why": "Prove it", "assignee": ada.member, "on": "pull:1" });
+    let elsewhere = json!({ "repo": repo, "claim": c, "at_least": "tested", "why": "Prove it", "on": "pull:7" });
+    refused(l.ask(&ben, "evidence.ask", elsewhere));
+    l.ask(&ben, "evidence.ask", ask("checked_within_limits")).unwrap();
+    let [item] = waits(&mut l, &ada).try_into().unwrap();
+    assert_eq!(item["about"], "pull:1");
+    assert!(waits(&mut l, &ben).is_empty());
+
+    // Whoever asked can stop, and others cannot do it for them.
+    let stop = json!({ "repo": repo, "claim": c });
+    assert!(refused(l.ask(&ada, "evidence.stop_asking", stop.clone())).contains("manage"));
+    l.ask(&ben, "evidence.stop_asking", stop.clone()).unwrap();
+    assert!(waits(&mut l, &ada).is_empty());
+    assert!(refused(l.ask(&ben, "evidence.stop_asking", stop)).contains("Nobody asks"));
+
+    // Something weaker than what was asked for does not settle it.
+    l.ask(&ben, "evidence.ask", ask("proved")).unwrap();
+    link(&mut l, &ada, &c, CHECK);
+    l.ran(&Ran::new(head, Format::Kani, PASS));
+    assert_eq!(says(&mut l, &c).1, "checked_within_limits");
+    assert_eq!(waits(&mut l, &ada).len(), 1);
+    assert_eq!(standing(&mut l, &c)["state"]["wanted"]["at_least"], "proved");
+    // Asked again for less, a check that failed does not settle it, and one that passes does.
+    l.ask(&ben, "evidence.ask", ask("checked_within_limits")).unwrap();
+    l.ran(&Ran { retry: true, ..Ran::new(head, Format::Kani, FAIL) });
+    assert_eq!(waits(&mut l, &ada).len(), 1);
+    let next =
+        l.push(&ada, "pr-1", &[head], &[("README.md", "Shop 2\n"), ("src/cap.rs", CODE), ("src/proofs.rs", PROOF)]);
+    assert_eq!(waits(&mut l, &ada).len(), 1);
+    l.ran(&Ran::new(next, Format::Kani, PASS));
+    assert!(waits(&mut l, &ada).is_empty());
+    assert!(standing(&mut l, &c)["state"]["wanted"].is_null());
+}
+
+/// EV-22, FAC-6: an agent that is asked starts to work, for whoever asked, and the claim says so.
+#[test]
+fn an_agent_asked_for_evidence_starts_to_work() {
+    let (mut l, ..) = lab();
+    let (boss, ben, repo) = (l.boss.clone(), l.ben.clone(), l.repo.clone());
+    l.engine = engine(&l.store, &l.files)
+        .with(workflows::vault::Vault::new(vec![[7; 32]]).unwrap())
+        .with(agents::talk::Minds(Arc::new(sim::script::Script::default())));
+    let c = claim(&mut l, &ben, "A cap never lets more than 100 through");
+    let text =
+        format!("name = 'Prover'\ninstructions = 'Help.'\ntools = ['evidence.*']\nmay = {{ write = ['repo:{repo}'] }}");
+    let agent = l.ask(&boss, "agents.save", json!({ "text": text })).unwrap()["agent"]["id"].clone();
+    let ask = json!({ "repo": repo, "claim": c, "at_least": "tested", "why": "Try the edges", "assignee": agent, "on": "pull:1" });
+    // Commenting is enough to ask a person, but work costs money.
+    let eve = l.member("Eve", "person", "read");
+    assert!(refused(l.ask(&eve, "evidence.ask", ask.clone())).contains("write access"));
+
+    // It cannot work without a model, and the claim says so.
+    l.ask(&ben, "evidence.ask", ask.clone()).unwrap();
+    l.ring();
+    let wanted = |l: &mut Lab| standing(l, &c)["state"]["wanted"].clone();
+    let w = wanted(&mut l);
+    assert!(w["run"].is_string() || w["not_started"].is_string(), "{w}");
+
+    let model = json!({ "name": "big", "context": 100_000, "output": 4000, "costs": { "input": 1, "output": 5 } });
+    let input = json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "a-secret-key", "models": [model] });
+    l.ask(&boss, "providers.connect", input).unwrap();
+    l.ask(&ben, "evidence.ask", ask).unwrap();
+    l.ring();
+    let w = wanted(&mut l);
+    let run = l.ask(&ben, "runs.get", json!({ "run": w["run"] })).unwrap();
+    let told = run.to_string();
+    assert!(told.contains("Try the edges") && told.contains("branch, pr-1"), "{told}");
+    assert!(told.contains("tested or stronger") && told.contains(ben.member.as_str()), "{told}");
+    // An alarm that rings twice does not start it twice.
+    l.ring();
+    assert_eq!(wanted(&mut l)["run"], w["run"]);
+}
+
 /// ACC-5, ACC-11: what a program does for someone, or a run, says so.
 #[test]
 fn evidence_names_the_program_or_run_behind_it() {
@@ -350,7 +441,7 @@ fn a_branch_can_demand_evidence() {
     let (mut l, _, head) = lab();
     let (boss, ada, ben, repo) = (l.boss.clone(), l.ada.clone(), l.ben.clone(), l.repo.clone());
     let rule = json!({ "repo": repo, "rule": { "pattern": "main",
-        "evidence": [{ "paths": ["src/**"], "at_least": "checked_within_limits" }] } });
+        "evidence": [{ "paths": ["src/**"], "at_least": "checked_within_limits" }] }, "reason": "We agreed on it." });
     l.ask(&boss, "code.set_rule", rule).unwrap();
     let lacks = |l: &mut Lab, unattended: bool| -> Vec<(bool, String)> {
         let v = l.system(move |tx| {
@@ -402,7 +493,12 @@ fn a_policy_for_merging_without_a_person_waits_for_its_evidence() {
     let (mut l, _, head) = lab();
     let (boss, ada, ben, repo) = (l.boss.clone(), l.ada.clone(), l.ben.clone(), l.repo.clone());
     let policy = json!({ "pattern": "main", "mode": "on", "risk": "high", "evidence": [{ "at_least": "checked_within_limits" }] });
-    l.ask(&boss, "pulls.set_unattended", json!({ "repo": repo, "policy": policy })).unwrap();
+    l.ask(
+        &boss,
+        "pulls.set_unattended",
+        json!({ "repo": repo, "policy": policy, "reason": "Small ones need nobody." }),
+    )
+    .unwrap();
     let now = |l: &mut Lab| {
         l.now += 1;
         while ["pulls.take_in", "pulls.look"].iter().any(|t| l.engine.ring(sim::lab::REALM, t, l.now).unwrap()) {}
@@ -432,7 +528,7 @@ fn a_branch_can_demand_evidence_of_some_changes_only() {
     l.push(&boss, "release/1", &[main], &[before[0], before[1], ("VERSION", "1\n")]);
     let ask = |l: &mut Lab, branch: &str, kind: &str| {
         let rule = json!({ "pattern": branch, "evidence": [{ "kinds": [kind], "at_least": "tested" }] });
-        l.ask(&boss, "code.set_rule", json!({ "repo": repo, "rule": rule })).unwrap();
+        l.ask(&boss, "code.set_rule", json!({ "repo": repo, "rule": rule, "reason": "We agreed on it." })).unwrap();
     };
     ask(&mut l, "main", "stored_data");
     ask(&mut l, "main", "critical_code");
@@ -637,7 +733,12 @@ fn evidence_behind_a_merge_is_kept() {
         .ran(&Ran { step: "early", ..Ran::new(head, Format::GoBench, "goos: linux\nBenchmarkX-2 10 5 ns/op\nPASS\n") });
     let used = l.ran(&Ran::new(head, Format::Kani, PASS));
     l.ask(&ada, "pulls.merge", json!({ "pull": 1, "head": head })).unwrap();
-    l.ask(&boss, "evidence.set_policy", json!({ "repo": repo, "settings": { "keep_days": 30 } })).unwrap();
+    l.ask(
+        &boss,
+        "evidence.set_policy",
+        json!({ "repo": repo, "settings": { "keep_days": 30 }, "reason": "We agreed on it." }),
+    )
+    .unwrap();
     let day = 86_400_000;
     let ring = |l: &mut Lab, days: u64| {
         l.now += days * day;
@@ -650,6 +751,69 @@ fn evidence_behind_a_merge_is_kept() {
     assert!(has(&mut l, &old) && has(&mut l, &used));
     ring(&mut l, 15);
     assert!(!has(&mut l, &old) && has(&mut l, &used));
+}
+
+/// EV-24: a deployment, a preview and a release show how the claims of what is in them stand, and
+/// what the runs behind them said.
+#[test]
+fn what_was_made_from_changes_shows_their_evidence() {
+    let (mut l, _, head) = lab();
+    let (boss, ada, repo) = (l.boss.clone(), l.ada.clone(), l.repo.clone());
+    let c = claim(&mut l, &ada, "A cap holds");
+    link(&mut l, &ada, &c, CHECK);
+    l.ran(&Ran::new(head, Format::Kani, PASS));
+    let place = json!(format!("repo:{repo}"));
+    let by = json!({ "member": ada.member });
+    let door = json!({
+        "id": "door1", "place": place, "kind": "preview", "state": "closed", "name": "Shop", "note": "", "from": "run1",
+        "at": 0, "item": 0, "step": "s", "workflow": "w", "version": 1, "about": "pull:1", "run": "run2", "port": 80,
+        "opened_by": ada.member, "created_at": 1, "created_seq": 1, "started_seq": 1, "minutes": 60,
+    });
+    l.system(move |tx| {
+        tx.put(&serde_json::from_value::<workflows::doors::Door>(door.clone())?)?;
+        Ok(Value::Null)
+    })
+    .unwrap();
+    let about = |l: &mut Lab, who: &Actor, of: &str| l.ask(who, "evidence.about", json!({ "of": of }));
+    let shows =
+        |a: &Value| (a["changes"][0]["on"].clone(), a["changes"][0]["claims"][0]["standing"]["strength"].clone());
+    let expected = (json!("pull:1"), json!("checked_within_limits"));
+    let preview = about(&mut l, &ada, "preview:door1").unwrap();
+    assert_eq!(shows(&preview), expected, "{preview}");
+    assert_eq!(preview["reports"][0]["tool"], "Kani");
+
+    let merged = l.ask(&ada, "pulls.merge", json!({ "pull": 1, "head": head })).unwrap();
+    let commit = l.ask(&ada, "code.branches", json!({ "repo": repo })).unwrap();
+    let commit = commit["items"].as_array().unwrap().iter().find(|b| b["name"] == "main").unwrap()["commit"].clone();
+    let commit = commit.as_str().map_or(commit["id"].clone(), |c| json!(c));
+    assert!(commit.is_string(), "{merged} {commit}");
+    let deployment = json!({
+        "id": "dep1", "place": place, "target": "shop", "state": "live", "run": "run1", "at": 0, "step": "s",
+        "workflow": "w", "version": 1, "name": "Shop", "contents": { "repo": repo, "commit": commit }, "asked_by": by,
+        "parts": [100], "done": 1, "next": "part", "urgent": false, "created_at": 1, "created_seq": 1, "given": null,
+    });
+    l.system(move |tx| {
+        tx.put(&serde_json::from_value::<workflows::deploy::Deployment>(deployment.clone())?)?;
+        Ok(Value::Null)
+    })
+    .unwrap();
+    let deployed = about(&mut l, &ada, "deployment:dep1").unwrap();
+    assert_eq!(shows(&deployed), expected, "{deployed}");
+    assert_eq!((&deployed["reports"][0]["tool"], &deployed["changes_not_shown"]), (&json!("Kani"), &json!(0)));
+    let new = json!({ "repo": repo, "tag": "v1", "at": "main", "title": "One", "notes": "First." });
+    let r = l.ask(&boss, "code.create_release", new).unwrap();
+    let released = about(&mut l, &ada, &format!("release:{repo}/{}", r["id"].as_str().unwrap())).unwrap();
+    assert_eq!(shows(&released), expected, "{released}");
+
+    // Someone who may not read the code learns nothing from it.
+    let private = json!({ "repo": repo, "visibility": "private", "confirm": "shop" });
+    l.ask(&boss, "code.set_visibility", private).unwrap();
+    let who = l.ask(&boss, "access.add_member", json!({ "name": "Cal", "kind": "agent" })).unwrap();
+    let cal = Actor::member(who["id"].as_str().unwrap(), "api");
+    for of in ["preview:door1", "deployment:dep1"] {
+        assert!(about(&mut l, &cal, of).is_err(), "{of}");
+    }
+    assert!(refused(about(&mut l, &ada, "message:x")).contains("with its kind"));
 }
 
 /// CI-6, EV-9: a run that a push starts is about the version that was pushed.

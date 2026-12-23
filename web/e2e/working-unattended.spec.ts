@@ -6,7 +6,7 @@ import { Agent, open, org } from "./product";
 test("a person tries a policy on what merged before, turns it on, and only what it covers merges by itself", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
   await owner.use("access_create_team", { handle: "handbook", name: "Handbook" });
-  const code = await Code.create(owner, "handbook", { "README.md": "How we work.\n", "site.sh": "echo Hello\n" });
+  const code = await Code.create(owner, "site-handbook", { "README.md": "How we work.\n", "site.sh": "echo Hello\n" });
   const propose = async (branch: string, title: string, files: Record<string, string>) => {
     const head = code.push(branch, files, title);
     const made = await owner.use("pulls_create", { repo: code.id, branch, title, description: `${title}.` });
@@ -30,13 +30,14 @@ test("a person tries a policy on what merged before, turns it on, and only what 
   await signUp(page, "Noor", "noor@example.com");
   await page.getByRole("button", { name: `Join ${org}` }).click();
   await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
-  await open(page, "code/handbook/rules");
+  await open(page, "code/site-handbook/rules");
   await say(page, "Nothing merges by itself to begin with. Noor wants small changes to the handbook to.");
   const part = page.getByRole("region", { name: "Merging without a person" });
   await part.getByRole("button", { name: "Add a policy" }).click();
   const form = page.getByRole("dialog");
   await form.getByLabel("Only in").fill("docs/**");
   await say(page, "Only documentation, only in one folder, and only up to a size.");
+  await form.getByLabel("Why").fill("Small fixes to the handbook waited for days, and none needed a change");
   await form.getByRole("button", { name: "Try it" }).click();
 
   await expect(part.getByText("Only reports")).toBeVisible();
@@ -51,7 +52,9 @@ test("a person tries a policy on what merged before, turns it on, and only what 
   const early = await propose("lunch", "Say when lunch is", { "docs/lunch.md": "At one.\n" });
   expect((await state(early.id)).state).toBe("open");
   await part.getByRole("button", { name: "Turn on" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Turn on" }).click();
+  await form.getByLabel("Why").fill("It would have let in only what we would have accepted");
+  await look(page);
+  await form.getByRole("button", { name: "Turn on" }).click();
   await expect(part.getByText("On", { exact: true })).toBeVisible();
 
   await expect(async () => expect((await state(early.id)).state).toBe("merged")).toPass();
@@ -64,5 +67,7 @@ test("a person tries a policy on what merged before, turns it on, and only what 
   expect((await state(other.id)).state).toBe("open");
   await look(page);
   await part.getByRole("button", { name: "Only report" }).click();
+  await form.getByLabel("Why").fill("Only a trial for now");
+  await form.getByRole("button", { name: "Only report" }).click();
   await expect(part.getByText("Only reports")).toBeVisible();
 });
