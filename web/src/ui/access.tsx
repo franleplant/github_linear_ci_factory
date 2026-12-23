@@ -1,15 +1,18 @@
 // Who can do what in a place, and giving it. Every area with places of its own shows this same
 // part, so that access is read and changed the same way for a team, a repository and a channel.
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useAct, useRead } from "../api/client";
-import type { LevelName, Subject, VisibilityName } from "../api/ops.gen";
-import { t } from "../text";
-import { FormButton, type Option, Picker, SelectField } from "./form";
+import type { LevelName, Subject, Taken, VisibilityName } from "../api/ops.gen";
+import { rich, t } from "../text";
+import { Act } from "./act";
+import { Dialog } from "./dialog";
+import { Form, FormButton, type Option, Picker, SelectField, TextField } from "./form";
 import { Row, Rows } from "./list";
 import { Section } from "./page";
 import { Loaded, RefusalText } from "./states";
+import { Time } from "./time";
 import { toast } from "./toast";
-import { Avatar, Who, useMembers } from "./who";
+import { Avatar, By, Who, useMembers } from "./who";
 
 export const levels: Record<LevelName, string> = { none: t("No access"), read: t("Read"), write: t("Write"), manage: t("Manage") };
 export const levelOptions = (from: LevelName = "read"): Option[] =>
@@ -22,6 +25,7 @@ export const visibilities: Record<VisibilityName, string> = {
   sealed: t("Only those listed here can read it. Owners and administrators cannot."),
 };
 
+const order: LevelName[] = ["none", "read", "write", "manage"];
 const isMember = (s: Subject): s is { member: string } => "member" in s;
 export const keyOf = (s: Subject): string => (isMember(s) ? `member:${s.member}` : `team:${s.team}`);
 /** The member or team that was picked with `useSubjects`. */
@@ -54,20 +58,23 @@ export function SubjectName(p: { subject: Subject }) {
   return <bdi>{t("{name} team", { name: teams.get(p.subject.team) ?? p.subject.team })}</bdi>;
 }
 
-/** Changes a level where it is shown. */
+/** Changes a level where it is shown. For less than before it asks why. */
 export function LevelSelect(p: { place: string; to: Subject; name: string; level: LevelName }) {
   const give = useAct("access.give");
+  const [less, setLess] = useState<LevelName>();
+  const said = (level: LevelName) => toast({ text: t("{name} now has: {level}", { name: p.name, level: levels[level] }) });
+  const choose = (level: LevelName) => {
+    if (order.indexOf(level) < order.indexOf(p.level)) setLess(level);
+    else give.mutate({ place: p.place, to: p.to, level }, { onSuccess: () => said(level) });
+  };
   return (
     <span className="act">
       <select
         className="inline-select"
         aria-label={t("Access of {name}", { name: p.name })}
-        value={give.isPending ? give.variables.level : p.level}
+        value={less ?? (give.isPending ? give.variables.level : p.level)}
         disabled={give.isPending}
-        onChange={(e) => {
-          const level = e.target.value as LevelName;
-          give.mutate({ place: p.place, to: p.to, level }, { onSuccess: () => toast({ text: t("{name} now has: {level}", { name: p.name, level: levels[level] }) }) });
-        }}
+        onChange={(e) => choose(e.target.value as LevelName)}
       >
         {levelOptions("none").map((o) => (
           <option key={o.value} value={o.value}>
@@ -76,7 +83,36 @@ export function LevelSelect(p: { place: string; to: Subject; name: string; level
         ))}
       </select>
       <RefusalText error={give.error} />
+      <Dialog open={less !== undefined} label={t("Take access away")} onClose={() => setLess(undefined)}>
+        {less && (
+          <Form
+            op="access.give"
+            submit={t("Take access away")}
+            input={(form) => ({ place: p.place, to: p.to, level: less, why: String(form.get("why")) })}
+            onCancel={() => setLess(undefined)}
+            onDone={() => {
+              setLess(undefined);
+              said(less);
+            }}
+          >
+            <p>{t("{name} has: {before}. From now on: {after}.", { name: p.name, before: levels[p.level], after: levels[less] })}</p>
+            <TextField name="why" label={t("Why")} hint={t("Whoever loses access is shown this and your name.")} maxLength={500} autoFocus />
+          </Form>
+        )}
+      </Dialog>
     </span>
+  );
+}
+
+/** Who took access away, when, and why (FAC-28). */
+export function TakenAway(p: { taken: Taken }) {
+  const { by, at, why, origin, out_of_team } = p.taken;
+  const said = { who: by.member ? <By of={by} /> : t("an automatic change"), when: <Time at={at} /> };
+  return (
+    <p className="muted">
+      {out_of_team ? rich("Taken out of the team by {who}, {when}.", said) : rich("Taken away by {who}, {when}.", said)}{" "}
+      {why ? <q dir="auto">{why}</q> : origin.untrusted ? t("The reason is left out, because it is untrusted.") : t("No reason was given.")}
+    </p>
   );
 }
 
@@ -95,6 +131,7 @@ export function PlaceAccess(p: { place: string; actions?: ReactNode }) {
   const read = useRead("access.place", { place: p.place });
   const members = useMembers();
   const teams = useTeams();
+  const nameOf = (s: Subject) => (isMember(s) ? (members.get(s.member)?.name ?? t("Someone")) : t("{name} team", { name: teams.get(s.team) ?? s.team }));
   return (
     <Section
       title={t("Access")}
@@ -108,13 +145,13 @@ export function PlaceAccess(p: { place: string; actions?: ReactNode }) {
       }
     >
       <Loaded read={read}>
-        {({ place, given, can_manage }) => (
+        {({ place, given, taken, can_manage }) => (
           <>
             <p className="muted">{visibilities[place.visibility]}</p>
             {given.length > 0 && (
               <Rows label={t("Given access")}>
                 {given.map((g) => {
-                  const name = isMember(g.subject) ? (members.get(g.subject.member)?.name ?? t("Someone")) : t("{name} team", { name: teams.get(g.subject.team) ?? g.subject.team });
+                  const name = nameOf(g.subject);
                   const to = isMember(g.subject) ? `/members/m/${g.subject.member}` : `/members/t/${g.subject.team}`;
                   return (
                     <Row
@@ -126,6 +163,26 @@ export function PlaceAccess(p: { place: string; actions?: ReactNode }) {
                     />
                   );
                 })}
+              </Rows>
+            )}
+            {taken.length > 0 && <h3>{t("Access taken away")}</h3>}
+            {taken.length > 0 && (
+              <Rows label={t("Access taken away")}>
+                {taken.map((x) => (
+                  <Row
+                    key={keyOf(x.from)}
+                    title={nameOf(x.from)}
+                    lead={<Avatar member={isMember(x.from) ? members.get(x.from.member) : { id: x.from.team, name: nameOf(x.from), kind: "person" }} />}
+                    meta={<TakenAway taken={x} />}
+                    actions={
+                      x.out_of_team && isMember(x.from) ? (
+                        <Act op="access.add_to_team" input={{ team: p.place.slice("team:".length), member: x.from.member }} label={t("Give it back")} undo={() => ({ op: "access.remove_from_team", input: { team: p.place.slice("team:".length), member: isMember(x.from) ? x.from.member : "" } })} />
+                      ) : (
+                        <Act op="access.give" input={{ place: p.place, to: x.from, level: x.had }} label={t("Give it back")} undo={() => ({ op: "access.give", input: { place: p.place, to: x.from, level: given.find((g) => keyOf(g.subject) === keyOf(x.from))?.level ?? "none", why: x.why ?? "" } })} />
+                      )
+                    }
+                  />
+                ))}
               </Rows>
             )}
           </>

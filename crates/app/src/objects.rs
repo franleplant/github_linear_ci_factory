@@ -163,12 +163,13 @@ impl Objects for Product {
             }
         };
         tx.put(&m)?;
+        access::teams::forget(tx, &Scope::org(), &m.id)?;
         tx.emit(&Scope::org(), &format!("member:{}", m.id), &MemberAdded { member: m.id.clone() })?;
         Ok(m)
     }
 
     fn part(tx: &mut Tx, guest: Member) -> Result<(), Fault> {
-        access::members::remove(tx, guest).map(|_| ())
+        access::members::remove(tx, guest, Some("What was shared with them ended.".into())).map(|_| ())
     }
 
     fn written(word: &str) -> Option<String> {

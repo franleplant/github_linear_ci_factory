@@ -10,7 +10,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
 | Add member | access | `access_add_member` | `plumbline access add-member` |
-| Add to team | access | `access_add_to_team` | `plumbline access add-to-team` |
+| Add to team | access, everywhere | `access_add_to_team` | `plumbline access add-to-team` |
 | Create access token | access | `access_add_token` | `plumbline access add-token` |
 | Audit log | access | `access_audit` | `plumbline access audit` |
 | Change organization | access | `access_change_organization` | `plumbline access change-organization` |

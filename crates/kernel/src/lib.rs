@@ -23,7 +23,9 @@ pub mod store;
 pub mod trust;
 pub mod tx;
 
-pub use access::{Actor, Author, Caps, Client, Grant, Member, MemberKind, Organization, Place, Scope, Subject, Token};
+pub use access::{
+    Actor, Author, Caps, Client, Grant, Member, MemberKind, Organization, Place, Scope, Subject, Taken, Token,
+};
 pub use engine::{Engine, Reply, Request};
 pub use event::{Event, EventType};
 pub use op::{Command, Fault, Operation, Query, Refusal, Registry};

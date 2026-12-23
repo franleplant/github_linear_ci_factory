@@ -1,8 +1,8 @@
 // Who is here and what they may do. Named to run after the tickets, whose recording begins in an
 // organization without a team.
 import { createHash, randomBytes } from "node:crypto";
-import { expect, say, test } from "./film";
-import { Agent, open, org, signIn, goTo } from "./product";
+import { expect, look, say, test } from "./film";
+import { Agent, goTo, joinAs, open, org, signIn } from "./product";
 
 /** A picture as a person would choose from their disk. */
 const picture = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAEAAAABAAgMAAADXB5lNAAAACVBMVEXpxGrnb1EmRlPPz/XoAAAArUlEQVR42s2TPQoDIRBGX2QLySmsc5+ElDnKHCfkQEtKL5B2sZIU6jiBFRbSaKF8j2+G+cHTi9/jmBQs9b1xEetYYbUhWYCHAW+AzQDptwPIJTwqSAUkBbGArEBqMVJBblXGUS+piTRyxCZydzzhbLt1DkJQIHgE8SDHZ5oQJNmJZYjRhtxhk382J6oOFxas2HX4JvzIoTDsLWoBCFcAPlqH7zkLcD3FvL9hFvAFoFUkxkH88/gAAAAASUVORK5CYII=", "base64");
@@ -48,7 +48,7 @@ test("an agent is a member with a sponsor, and stops when nobody answers for it"
   await open(page, `members/m/${iris}`);
   await page.getByLabel("Object").fill("team:payments");
   await page.getByLabel("What they would do").selectOption("edit");
-  await page.getByRole("button", { name: "Ask" }).click();
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page.locator(".answer")).toContainText("Not more than the sponsor");
   await expect(page.locator(".answer")).toContainText("No");
   await page.screenshot({ path: "../evidence-out/members-explain.png" });
@@ -68,6 +68,51 @@ test("an agent is a member with a sponsor, and stops when nobody answers for it"
   await page.getByRole("alertdialog").getByRole("button", { name: "Become sponsor" }).click();
   await expect(page.getByText("This agent is paused")).toHaveCount(0);
   await expect(page.locator("aside")).toContainText("Sam");
+});
+
+test("whoever loses access is told who took it and why, and gets it back in one step", { tag: "@film" }, async ({ page, browser, request }) => {
+  const boss = Agent.owner(request);
+  await payments(boss);
+  const theirs = await browser.newContext();
+  const kemal = await theirs.newPage();
+  await joinAs(kemal, request, "Kemal", "payments");
+  const ticket = await boss.use("tickets_create", { team: "payments", title: "Refund twice by mistake", unrelated: true });
+
+  await signIn(page);
+  await say(page, "Kemal moves to another team, so Sam takes that access to Payments away.");
+  await open(page, "members/t/payments");
+  await page.getByLabel("Access of Kemal").selectOption("read");
+  const dialog = page.getByRole("dialog", { name: "Take access away" });
+  await expect(dialog).toContainText("Kemal has: Write. From now on: Read.");
+  await say(page, "Plumbline asks why. Kemal will see the reason, and who gave it.");
+  await dialog.getByLabel("Why").fill("Moved to the Shop team");
+  await dialog.getByRole("button", { name: "Take access away" }).click();
+  const taken = page.getByRole("list", { name: "Access taken away" });
+  await expect(taken).toContainText("Moved to the Shop team");
+  await page.screenshot({ path: "../evidence-out/access-taken.png" });
+
+  // What Kemal is told on trying, in a browser of their own.
+  const refused = await kemal.request.post(`/api/v1/${org}/tickets.update`, { data: { ticket: ticket.id, title: "Mine" } });
+  expect(refused.status()).toBe(403);
+  expect((await refused.json()).message).toContain("Sam took it away from you, with this reason: “Moved to the Shop team”.");
+
+  await say(page, "Anyone who asks later why Kemal cannot do something gets the same answer.");
+  const { id } = (await (await kemal.request.post(`/api/v1/${org}/access.me`, { data: {} })).json()).output;
+  await open(page, `members/m/${id}`);
+  await page.getByLabel("Object").fill("team:payments");
+  await page.getByLabel("What they would do").selectOption("edit");
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await expect(page.locator(".answer")).toContainText("Moved to the Shop team");
+  await look(page);
+
+  await say(page, "If it was a mistake, one press gives it back.");
+  await open(page, "members/t/payments");
+  await taken.getByRole("button", { name: "Give it back" }).click();
+  await expect(taken).toHaveCount(0);
+  await expect(page.getByLabel("Access of Kemal")).toHaveValue("write");
+  const now = await kemal.request.post(`/api/v1/${org}/tickets.update`, { data: { ticket: ticket.id, title: "Refunded twice by mistake" } });
+  expect(now.ok()).toBe(true);
+  await theirs.close();
 });
 
 test("a limited token does only what it was made for, and the log shows who and through what", { tag: "@film" }, async ({ page, request }) => {
