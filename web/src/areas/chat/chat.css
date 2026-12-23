@@ -74,27 +74,27 @@
 .chat-gone .lucide { inline-size: 14px; block-size: 14px; }
 /* What a program posted is set apart from what people say, without color. */
 .message[data-auto="true"] .message-main { padding-inline-start: var(--s3); border-inline-start: 2px solid var(--line); font-size: var(--small); }
-.fold { display: flex; align-items: center; gap: var(--s2); margin-inline: calc(var(--s4) + 48px) var(--s4); min-block-size: 28px; padding: 0 var(--s2); border: 0; border-radius: var(--radius); background: none; color: var(--muted); font-size: var(--small); cursor: pointer; }
-.fold:hover { background: var(--sunk); color: var(--text); }
+.chat-fold { display: flex; align-items: center; gap: var(--s2); margin-inline: calc(var(--s4) + 48px) var(--s4); min-block-size: 28px; padding: 0 var(--s2); border: 0; border-radius: var(--radius); background: none; color: var(--muted); font-size: var(--small); cursor: pointer; }
+.chat-fold:hover { background: var(--sunk); color: var(--text); }
 
-.tools { position: absolute; inset-block-start: -12px; inset-inline-end: var(--s4); display: none; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); box-shadow: var(--shadow); }
-.tools .icon-button { min-block-size: 26px; inline-size: 28px; }
-.message:hover > .tools, .message:focus > .tools, .message:has(> .tools :focus) > .tools, .message:has([aria-expanded="true"]) > .tools { display: flex; }
+.chat-tools { position: absolute; inset-block-start: -12px; inset-inline-end: var(--s4); display: none; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); box-shadow: var(--shadow); }
+.chat-tools .icon-button { min-block-size: 26px; inline-size: 28px; }
+.message:hover > .chat-tools, .message:focus > .chat-tools, .message:has(> .chat-tools :focus) > .chat-tools, .message:has([aria-expanded="true"]) > .chat-tools { display: flex; }
 .reactions { display: flex; flex-wrap: wrap; gap: var(--s1); }
 .reactions button { display: inline-flex; align-items: center; gap: 5px; min-block-size: 24px; padding: 0 7px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: var(--small); cursor: pointer; }
 .reactions button:hover { border-color: var(--edge); }
 .reactions button[aria-pressed="true"] { border-color: var(--chalk); background: var(--chalk-soft); }
 .reactions .add { color: var(--muted); }
-.replies { display: inline-flex; align-items: center; gap: 6px; min-block-size: 28px; padding-inline: 4px var(--s2); margin-inline-start: -4px; border-radius: var(--radius); text-decoration: none; font-size: var(--small); }
-.replies strong { color: var(--chalk); font-weight: 620; }
-.replies:hover { background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.chat-replies { display: inline-flex; align-items: center; gap: 6px; min-block-size: 28px; padding-inline: 4px var(--s2); margin-inline-start: -4px; border-radius: var(--radius); text-decoration: none; font-size: var(--small); }
+.chat-replies strong { color: var(--chalk); font-weight: 620; }
+.chat-replies:hover { background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
 .became { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); }
 .became > .lucide { inline-size: 14px; block-size: 14px; color: var(--muted); }
 
 .files { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .files img, .files video { display: block; max-inline-size: min(420px, 100%); max-block-size: 300px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--sunk); }
-.file { display: inline-flex; align-items: center; gap: var(--s2); min-block-size: 40px; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); text-decoration: none; font-weight: 530; }
-.file:hover { border-color: var(--edge); }
+.chat-file { display: inline-flex; align-items: center; gap: var(--s2); min-block-size: 40px; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); text-decoration: none; font-weight: 530; }
+.chat-file:hover { border-color: var(--edge); }
 
 .live-card { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); inline-size: min(560px, 100%); min-block-size: 40px; padding: 6px var(--s3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
 .live-card > a { flex: 1 1 180px; min-inline-size: 0; font-weight: 580; text-decoration: none; overflow-wrap: anywhere; }
@@ -191,7 +191,7 @@ div.choice { border-color: transparent; padding-inline: 0; min-block-size: 0; pa
 .chat-days legend { padding: 0; margin-block-end: var(--s1); font-size: var(--small); font-weight: 560; }
 .chat-days label { display: inline-flex; align-items: center; gap: var(--s1); }
 .hours, .add-emoji, .retention { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s3); }
-.page .form { padding: 0; max-inline-size: 560px; }
+.form:has(.hours) { padding: 0; max-inline-size: 560px; }
 
 @media (max-width: 720px) {
   .shell > main:has(> .chat) { block-size: calc(100dvh); padding-block-end: calc(57px + env(safe-area-inset-bottom)); }
@@ -208,9 +208,9 @@ div.choice { border-color: transparent; padding-inline: 0; min-block-size: 0; pa
 }
 /* Without a pointer to hover with, one button per message holds all of it. */
 @media (hover: none) {
-  .message > .tools { display: flex; inset-block-start: 0; inset-inline-end: 0; padding: 0; border: 0; background: none; box-shadow: none; }
-  .tools > .quick { display: none; }
-  .tools .icon-button { min-block-size: 32px; inline-size: 40px; }
+  .message > .chat-tools { display: flex; inset-block-start: 0; inset-inline-end: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+  .chat-tools > .quick { display: none; }
+  .chat-tools .icon-button { min-block-size: 32px; inline-size: 40px; }
   .message { padding-inline-end: 40px; }
   .reactions button { min-block-size: 32px; }
 }

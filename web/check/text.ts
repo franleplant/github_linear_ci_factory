@@ -154,14 +154,23 @@ export function checkStyle(css: string, file: string): string[] {
   return problems;
 }
 
-/** Classes that a file styles by themselves, and not only inside of something of its own. */
-export const styled = (css: string): string[] => [
-  ...new Set(
-    [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(?:^|[{};])([^{};@]+)\{/g)]
-      .flatMap((m) => (m[1] ?? "").split(/,(?![^(]*\))/))
-      .flatMap((s) => /^\s*\.([\w-]+)\s*$/.exec(s)?.[1] ?? []),
-  ),
-];
+/** What styles are for: every selector, with the classes in it. */
+export const selectors = (css: string): { selector: string; classes: string[] }[] =>
+  [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(?:^|[{};])([^{};@]+)\{/g)]
+    .flatMap((m) => (m[1] ?? "").split(/,(?![^(]*\))/))
+    .map((s) => ({ selector: s.trim(), classes: [...s.matchAll(/\.([a-z][\w-]*)/gi)].map((c) => c[1] ?? "") }));
+
+/** All styles count on every page. So those of an area need a class in them that is in no other file, or they would change other areas too. */
+export function reaching(files: Map<string, string>): string[] {
+  const where = new Map<string, Set<string>>();
+  for (const [file, css] of files) for (const c of selectors(css).flatMap((s) => s.classes)) where.set(c, (where.get(c) ?? new Set()).add(file));
+  return [...files]
+    .filter(([file]) => file.startsWith("web/src/areas/"))
+    .flatMap(([file, css]) => selectors(css).filter((s) => !s.selector.endsWith("%") && !["from", "to"].includes(s.selector) && !s.classes.some((c) => where.get(c)?.size === 1)).map((s) => {
+      const others = [...new Set(s.classes.flatMap((c) => [...(where.get(c) ?? [])]))].filter((f) => f !== file);
+      return `${file}: "${s.selector}" counts in every area${others.length ? `, and ${others.join(" and ")} has the same class` : ""}. Use a class of its own, such as one that begins with the area's name, or share the style in web/src/ui/parts.css.`;
+    }));
+}
 
 /** What forms say they edit, such as `ticket:`, where it is written in the code. */
 export const edited = (code: string): string[] => [...code.matchAll(/\bediting=\{?[^"`>}]*["`]([a-z_]+:?)/g)].map((m) => m[1] ?? "");
@@ -187,13 +196,10 @@ if (process.argv[1] === import.meta.filename) {
     } else if (path.endsWith(".css")) {
       const css = readFileSync(path, "utf8");
       problems.push(...checkStyle(css, file));
-      for (const c of styled(css)) {
-        const other = styles.get(c);
-        if (other) problems.push(`${file}: .${c} has a style in ${other} too, and both would count everywhere. Give one another name, such as that of its area first, or share it in web/src/ui/parts.css.`);
-        else styles.set(c, file);
-      }
+      styles.set(file, css);
     }
   }
+  problems.push(...reaching(styles));
   const crates = join(root, "../crates");
   // Not the simulation and the repository tasks, which nobody using Plumbline sees.
   for (const crate of readdirSync(crates).filter((c) => c !== "sim" && c !== "xtask"))

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { byShape } from "../src/sentences.ts";
-import { check, checkStyle, edited, sentences, styled, wordsIn } from "./text.ts";
+import { check, checkStyle, edited, reaching, sentences, wordsIn } from "./text.ts";
 
 const wrong = (code: string) => check(code, "a.tsx").problems.length;
 
@@ -86,6 +86,13 @@ test("a refusal is translated by its shape, with names left alone and known part
   assert.equal(byShape(catalog, "Nobody translated this."), "Nobody translated this.");
 });
 
-test("a class styled by itself is told from one styled inside of something", () => {
-  assert.deepEqual(styled("/* .no { } */ .a, .b > li { x: y; } .c .d { } @media (width < 9px) { .e { } .f:hover { } } .g:is(.h, .i) { } .a { }"), ["a", "e"]);
+test("styles of an area that would count in other areas are found", () => {
+  const of = (one: string, two: string) =>
+    reaching(new Map([["web/src/ui/parts.css", ".page > a, .row { }"], ["web/src/areas/one/one.css", one], ["web/src/areas/two/two.css", two]])).length;
+  assert.equal(of(".one { } .one .row { } .row.one, .page:has(.one) { }", ".two { } @media (width < 9px) { .two:hover { } }"), 0);
+  assert.equal(of("/* .no { } */ .same { }", ".same > li { }"), 2);
+  assert.equal(of(".same { }", ".two .same { }"), 1);
+  assert.equal(of(".page .row { }", ""), 1);
+  assert.equal(of("summary { }", ""), 1);
+  assert.equal(of("@keyframes one { from { } 50% { } to { } }", ""), 0);
 });

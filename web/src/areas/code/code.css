@@ -33,10 +33,6 @@
 .notebook .cell { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: var(--s2); }
 
 .file > header { flex-wrap: wrap; }
-.code-beside a { display: flex; align-items: center; min-block-size: 24px; justify-content: space-between; gap: var(--s2); text-decoration: none; }
-.code-beside a > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
-.code-beside a > time { flex: none; }
-.code-beside a:hover > span { text-decoration: underline; }
 
 .counts { display: inline-flex; gap: var(--s2); font-size: var(--small); }
 .counts .added { color: var(--good); }
@@ -80,7 +76,7 @@
   .listing td:nth-child(3) { inline-size: 110px; }
   .file .code-beside { inline-size: 120px; }
   /* There is room for one of the two, and the page of the commit says when. */
-  .code-beside a > time { display: none; }
+  .file .code-beside a > time { display: none; }
   .where .actions { margin-inline-start: 0; }
   .sheet { padding: var(--s4); }
 }
@@ -100,7 +96,6 @@
 .editing { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
 .editing .code-choose [aria-pressed="true"] { border-color: var(--chalk); background: var(--chalk-soft); }
 .editing .form { max-inline-size: 640px; padding-inline: 0; }
-.fact-list .status { white-space: normal; }
 
 .search-code { display: flex; gap: var(--s2); }
 .search-code .field { flex: 1; min-inline-size: 0; }

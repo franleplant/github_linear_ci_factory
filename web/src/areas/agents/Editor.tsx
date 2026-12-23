@@ -32,7 +32,7 @@ function Tools(p: { tools: string[]; onChange: (tools: string[]) => void }) {
   }));
   const own = areas.map(({ area, all }) => ({ area, name: areaName(area), whole: t("Everything here, also what is added later"), all: all.map((op) => ({ op: op as string, title: titleOf(op) })) }));
   return (
-    <div className="tools">
+    <div className="agents-tools">
       {[...connected, ...own].map((g) => {
         const whole = `${g.area}.*`;
         const some = g.all.filter((x) => has(x.op)).length;

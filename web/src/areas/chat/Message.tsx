@@ -125,7 +125,7 @@ function Files(p: { m: MessageShown }) {
         ) : f.media.startsWith("video/") ? (
           <video key={f.id} src={fileUrl(f.id)} controls preload="metadata" aria-label={f.name} />
         ) : (
-          <a key={f.id} className="file" href={fileUrl(f.id)} download={f.name}>
+          <a key={f.id} className="chat-file" href={fileUrl(f.id)} download={f.name}>
             <FileText aria-hidden="true" />
             <bdi>{f.name}</bdi>
             <span className="muted small tabular">{size(f.size)}</span>
@@ -394,7 +394,7 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
         {m.edited_at && !m.deleted_by && <span className="muted small edited">{t("edited")}</span>}
         <Reactions m={m} />
         {m.thread && thread && (
-          <Link className="replies" to={thread}>
+          <Link className="chat-replies" to={thread}>
             {m.thread.lately.map((a) => (
               <Avatar key={a.id} member={a} />
             ))}
@@ -403,7 +403,7 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
           </Link>
         )}
       </div>
-      <div className="tools">
+      <div className="chat-tools">
         {alive && place.canWrite && (
           <>
             {QUICK.map((e) => (
