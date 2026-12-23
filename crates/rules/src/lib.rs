@@ -7,6 +7,7 @@
 pub mod access;
 pub mod agents;
 pub mod ask;
+pub mod authors;
 pub mod branch;
 pub mod budget;
 pub mod compare;

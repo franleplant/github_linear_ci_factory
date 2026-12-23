@@ -108,6 +108,7 @@ fn workflow(tx: &mut Tx, m: &Member, a: &Agent, place: &Scope, rehearsal: bool) 
         uses: Vec::new(),
         shared: false,
         repairs: false,
+        held: false,
     };
     let text = workflows::definition::write(&d).map_err(|why| Fault::Broken(format!("agents: {why}")))?;
     tx.put(&Version { workflow: id, number: w.version, place: place.clone(), text, definition: d, by, at: tx.now() })?;
@@ -275,7 +276,9 @@ pub(crate) fn help(tx: &mut Tx, s: &Session, what: &Use) -> Result<Result<Helper
         );
     }
     let Some(me) = work::actor(tx, s)? else { return Ok(Err("You were removed.".into())) };
-    let mut helps = me.helps;
+    let doing = Doing::load(tx, &s.run)?;
+    // Those that wait for this, and not those that only made the workflow what it is.
+    let mut helps = doing.run.within.as_ref().map(|w| w.helps.clone()).unwrap_or_default();
     helps.push(me.member);
     helps.sort();
     helps.dedup();
@@ -286,7 +289,7 @@ pub(crate) fn help(tx: &mut Tx, s: &Session, what: &Use) -> Result<Result<Helper
     if aside == 0 || aside > s.rest() {
         return Ok(Err("You do not have that much left to spend. Give less, or do it yourself.".into()));
     }
-    let run = Doing::load(tx, &s.run)?.run;
+    let run = doing.run.clone();
     let cause = Cause {
         by: StartedBy::Workflow,
         event: run.cause.event.clone(),
@@ -307,9 +310,10 @@ pub(crate) fn help(tx: &mut Tx, s: &Session, what: &Use) -> Result<Result<Helper
             at: s.at,
             item: s.item,
             helps,
-            caps: me.caps,
+            caps: doing.own_caps(me.caps),
             when_untrusted: me.when_untrusted.unwrap_or_default(),
         }),
+        under: doing.under(),
         draws,
         most: Some(aside),
         ..Start::new(cause)

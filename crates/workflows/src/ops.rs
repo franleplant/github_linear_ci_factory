@@ -1,11 +1,11 @@
 //! What people and agents do with workflows and runs.
 
-use crate::components;
 use crate::definition::{self, Definition, Known, Problem};
 use crate::engine::{self, Start, version};
 use crate::explain;
 use crate::in_code::{Repositories, Waits};
 use crate::model::*;
+use crate::{authors, components};
 use crate::{person, triggers};
 use kernel::access::names::LevelName;
 use kernel::op::RefusalCode;
@@ -144,17 +144,18 @@ pub(crate) fn listens(place: &Scope, d: &Definition) -> Vec<(String, Scope)> {
     all
 }
 
+pub(crate) fn ability(at: &Scope, level: Level) -> String {
+    let at = if *at == Scope::org() { "the whole organization" } else { &at.0 };
+    match level {
+        Level::Manage => format!("Manage {at}, including who has access"),
+        Level::Write => format!("Change things in {at}"),
+        _ => format!("Read {at}"),
+    }
+}
 /// What a workflow may do, in words for whoever turns it on (WF-9).
 fn abilities(place: &Scope, d: &Definition) -> Vec<String> {
     let mut all = Vec::new();
-    for (at, level) in d.caps(place).places {
-        let at = if at == Scope::org() { "the whole organization" } else { &at.0 };
-        all.push(match level {
-            Level::Manage => format!("Manage {at}, including who has access"),
-            Level::Write => format!("Change things in {at}"),
-            _ => format!("Read {at}"),
-        });
-    }
+    all.extend(d.caps(place).places.iter().map(|(at, level)| ability(at, *level)));
     if d.may.reach.is_empty() {
         all.push("Reach nothing on the network".into());
     }
@@ -272,6 +273,7 @@ impl Command for Save {
                 uses: Vec::new(),
                 shared: false,
                 repairs: false,
+                held: false,
                 missed: 0,
                 created_at: tx.now(),
                 created_by: tx.actor().author(),
@@ -282,28 +284,34 @@ impl Command for Save {
         // A draft does nothing, so writing one needs no more than write access.
         tx.require(&w.place, if w.status == Status::Draft { Level::Write } else { Level::Manage })?;
         let d = sound(tx, &i.text)?;
+        let mut wait = None;
         if w.status != Status::Draft {
-            may_grant(tx, &w.place, &d)?;
+            let who = authors::who(tx, &[&d])?;
+            let beyond = authors::needed(tx, &w, &d)?.beyond(&who.could);
             let force = version(tx, &w.id, w.version)?.definition;
-            // A person accepts it later where a second one is asked for.
-            if !w.reviewed {
+            // A person accepts it later where one is asked for.
+            if w.reviewed || who.outside || !beyond.is_empty() {
+                wait = Some((crate::in_code::widens(Some(&force), &d, &w.place), beyond, who.outside));
+            } else {
                 person::may_use_secrets(tx, &w.place, Some(&force), &d)?;
                 person::may_change(tx, &w.place, &[&force, &d])?;
             }
         }
-        if w.reviewed && w.status != Status::Draft {
-            let force = version(tx, &w.id, w.version)?.definition;
+        if let Some((widens, beyond, outside)) = wait {
             let by = tx.actor().author();
-            let widens = crate::in_code::widens(Some(&force), &d, &w.place);
             let number = crate::in_code::save(tx, &mut w, &i.text, &d)?;
             // A newer change takes the place of one that still waited.
-            w.waits = Some(Waits { version: number, widens, by });
+            w.waits = Some(Waits { version: number, widens, beyond, outside, accepted: Vec::new(), by });
             tx.put(&w)?;
             tx.emit(&w.place, &subject(&w.id), &Waiting { workflow: w.id.clone(), version: number })?;
             return Ok(w);
         }
         let listens = listens(&w.place, &d);
+        let before = w.version;
         w.latest += 1;
+        if let Some(q) = w.waits.take() {
+            tx.emit(&w.place, &subject(&w.id), &Declined { workflow: w.id.clone(), version: q.version })?;
+        }
         w.version = w.latest;
         w.name = d.name.trim().to_owned();
         w.about.clone_from(&d.about);
@@ -321,8 +329,10 @@ impl Command for Save {
         };
         tx.put(&v)?;
         tx.put(&w)?;
+        authors::changed(tx, &w, w.version, &v.definition, before)?;
         if w.status != Status::Draft {
             triggers::arm(tx, &w, &v.definition)?;
+            tell_owner(tx, &w, false)?;
         }
         tx.emit(&w.place, &subject(&w.id), &Saved { workflow: w.id.clone(), version: w.version })?;
         if i.on && w.status == Status::Draft { TurnOn::run(tx, WhichWorkflow { workflow: w.id }) } else { Ok(w) }
@@ -355,19 +365,54 @@ impl Command for TurnOn {
                 return Err(Fault::conflict(format!("There is no secret called {name} here yet. Add it first.")));
             }
         }
+        let who = authors::who(tx, &[&v.definition])?;
+        if who.outside {
+            let why = "This run has read something from outside that nobody accepted, so a person who manages the workflow has to turn it on.";
+            return Err(Fault::refuse(RefusalCode::NeedsPerson, why));
+        }
+        // A person who turns on a draft has the whole of it in front of them.
+        let accepts = w.status == Status::Draft && tx.actor().in_person;
+        if !accepts && let Some(a) = authors::away(tx, &w.id, w.version)? {
+            let name = authors::member(tx, &a)?.map_or(a, |m| m.name);
+            return Err(Fault::conflict(format!(
+                "{name}, an agent that added or changed this workflow, is paused or gone. A person can accept the workflow as it stands, and then it goes on without that agent."
+            )));
+        }
         if w.status == Status::Draft {
-            w.owner = tx.actor().member.clone();
+            let me = authors::member(tx, &tx.actor().member)?;
+            // An agent answers for nothing, so whoever answers for the agent does (ACC-12).
+            w.owner = match me.and_then(|m| m.sponsor) {
+                Some(Subject::Member(sponsor)) => sponsor,
+                _ => tx.actor().member.clone(),
+            };
+            let number = w.version;
+            if accepts {
+                authors::accepted(tx, &w, number, who.could)?;
+            } else {
+                authors::changed(tx, &w, number, &v.definition, number)?;
+            }
         }
         // While it is paused its schedules go on, to count what it misses.
         let first = w.status == Status::Draft;
-        w.status = Status::On;
+        (w.status, w.held) = (Status::On, false);
         tx.put(&w)?;
         if first {
             triggers::arm(tx, &w, &v.definition)?;
+            tell_owner(tx, &w, true)?;
         }
         tx.emit(&w.place, &subject(&w.id), &TurnedOn { workflow: w.id.clone(), version: w.version })?;
         Ok(w)
     }
+}
+
+/// Whoever answers for a workflow hears what an agent did to it (CODE-18).
+fn tell_owner(tx: &mut Tx, w: &Workflow, new: bool) -> Result<(), Fault> {
+    let agent = tx.actor().member.clone();
+    if authors::member(tx, &agent)?.is_some_and(|m| m.is_agent()) {
+        let e = ByAgent { workflow: w.id.clone(), agent, owner: w.owner.clone(), new };
+        tx.emit(&w.place, &subject(&w.id), &e)?;
+    }
+    Ok(())
 }
 
 operation!(Review: ReviewIn => Workflow, "workflows.review", "Ask for a second person", "Decides whether changes to a workflow that is on wait until someone other than their author accepts them. For workflows that are not kept in a repository, where pull requests do this.");
@@ -405,7 +450,8 @@ impl Command for TurnOff {
             return Err(Fault::conflict("This workflow is not on."));
         }
         person::may_change(tx, &w.place, &[&version(tx, &w.id, w.version)?.definition])?;
-        w.status = Status::Paused;
+        // Someone paused it, so it does not go on with an agent by itself.
+        (w.status, w.held) = (Status::Paused, false);
         tx.put(&w)?;
         tx.emit(&w.place, &subject(&w.id), &TurnedOff { workflow: w.id.clone() })?;
         Ok(w)
@@ -444,11 +490,28 @@ impl Command for TakeOver {
         if tx.actor().run.is_some() {
             return Err(Fault::refuse(RefusalCode::Forbidden, "A run cannot take over a workflow."));
         }
-        may_grant(tx, &w.place, &version(tx, &w.id, w.version)?.definition)?;
+        let d = version(tx, &w.id, w.version)?.definition;
+        may_grant(tx, &w.place, &d)?;
+        let who = authors::who(tx, &[&d])?;
+        if !who.is_person() || (!tx.actor().in_person && authors::by_agents(tx, &w.id, w.version)?) {
+            return Err(Fault::refuse(
+                RefusalCode::NeedsPerson,
+                "An agent added or changed this workflow, so a person has to take it over, signed in themselves.",
+            ));
+        }
+        authors::accepted(tx, &w, w.version, who.could)?;
         w.owner = tx.actor().member.clone();
+        go_on(&mut w);
         tx.put(&w)?;
         tx.emit(&w.place, &subject(&w.id), &TakenOver { workflow: w.id.clone(), owner: w.owner.clone() })?;
         Ok(w)
+    }
+}
+
+/// Nothing that an agent does holds it any more.
+pub(crate) fn go_on(w: &mut Workflow) {
+    if std::mem::take(&mut w.held) {
+        w.status = Status::On;
     }
 }
 
@@ -495,6 +558,8 @@ pub struct WorkflowDetail {
     pub workflow: Workflow,
     pub version: Version,
     pub abilities: Vec<String>,
+    /// Who made it what it is, and what it cannot do because of them.
+    pub authors: authors::Shown,
     /// When its next schedule is due, if it has one and is on.
     pub next_at: Option<u64>,
     /// Give this back when saving, to not undo what someone else changed meanwhile.
@@ -508,6 +573,7 @@ impl Query for Get {
         let next_at = triggers::due(&version.definition, v.now()).map(|(_, at)| at).min();
         Ok(WorkflowDetail {
             abilities: abilities(&w.place, &version.definition),
+            authors: authors::shown(v, &w, number, &version.definition)?,
             at: v.version(&subject(&w.id))?,
             next_at: next_at.filter(|_| w.status == Status::On && number == w.version),
             workflow: w,
@@ -658,7 +724,7 @@ impl Command for Replay {
         }
         let place: Scope = serde_json::from_value(c.event["place"].clone())?;
         let d = version(tx, &w.id, w.version)?.definition;
-        let me = Actor { caps: vec![d.caps(&w.place)], ..Actor::member(&w.owner, "run") };
+        let me = authors::reader(tx, &w, &d)?;
         if tx.level_for(&me, &place)? < Level::Read {
             return Err(Fault::conflict("The workflow or its owner cannot read the place where this happened."));
         }

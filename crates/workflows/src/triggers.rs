@@ -203,7 +203,7 @@ fn consider(
 
 /// Whether the workflow, with its owner's present access, can read where the event happened.
 fn can_see(tx: &Tx, w: &Workflow, d: &Definition, e: &Event) -> Result<bool, Fault> {
-    let me = kernel::Actor { caps: vec![d.caps(&w.place)], ..kernel::Actor::member(&w.owner, "run") };
+    let me = crate::authors::reader(tx, w, d)?;
     Ok(tx.level_for(&me, &e.scope)? >= Level::Read)
 }
 

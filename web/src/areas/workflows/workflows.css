@@ -251,3 +251,9 @@
 .workflows-chain { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); margin: 0; padding: 0; list-style: none; color: var(--muted); }
 .workflows-chain li + li::before { content: "›"; margin-inline-end: var(--s2); }
 .workflows-chain li:last-child { color: var(--text); font-weight: 500; }
+
+.workflows-members {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}

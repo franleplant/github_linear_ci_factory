@@ -644,14 +644,24 @@ fn automation(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             tell_owner(tx, h, &text(h, "workflow"), Kind::Outcome, what, None)
         }
         "workflow.waiting" => {
-            let what = "This workflow was changed to do more than before, and someone has to accept that.";
+            let what = "This workflow was changed, and a person has to accept that before it counts.";
             let n = asks(h, Kind::Request, what, "accept");
             for m in managers(tx, &e.scope)? {
                 tell(tx, h, &m, Why::Manages, &n)?;
             }
             Ok(())
         }
-        "workflow.accepted" => settled(tx, &e.subject, None, |w| w == "accept"),
+        "workflow.accepted" | "workflow.declined" => settled(tx, &e.subject, None, |w| w == "accept"),
+        "workflow.changed_by_agent" => {
+            let new = "An agent turned on this workflow, and you answer for it.";
+            let what =
+                if e.data["new"] == true { new } else { "An agent changed this workflow, and you answer for it." };
+            tell(tx, h, &text(h, "owner"), Why::Yours, &notice(h, Kind::Outcome, what))
+        }
+        "workflow.paused_with_agent" => {
+            let what = "This workflow was paused, because an agent that added or changed it is paused or gone.";
+            tell_owner(tx, h, &text(h, "workflow"), Kind::Outcome, what, None)
+        }
         "workflow.saved" => news(tx, h, &e.subject, &e.scope, "This workflow was changed."),
         "workflow.paused" => news(tx, h, &e.subject, &e.scope, "This workflow was paused."),
         "workflow.removed" => {

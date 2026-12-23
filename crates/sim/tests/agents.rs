@@ -169,6 +169,51 @@ fn a_run_that_read_from_outside_is_held_to_what_its_workflow_lists() {
     }
 }
 
+/// CODE-18: what an agent writes in a run reaches no further than that run did, and once the run has read
+/// something from outside, it only takes effect with a person.
+#[test]
+fn a_workflow_that_an_agent_wrote_in_a_run_stays_within_that_run() {
+    let writes = |on: bool| {
+        let text = "name = 'Made'\non = [{ by_hand = true }]\nmay = { write = ['team:core'], reach = ['news.example.com'] }\n[[steps]]\nid = 'read'\ncall = { url = 'https://news.example.com/' }\n";
+        ("use", json!({ "operation": "workflows.save", "input": { "place": "team:core", "text": text, "on": on } }))
+    };
+    let tools = "tools = ['workflows.*']\nmay = { manage = ['team:core'] }";
+    let made = |o: &Org| {
+        let all = o.ok(&o.owner, "workflows.list", json!({ "place": "team:core" }))["items"].clone();
+        all.as_array().unwrap().iter().find(|w| w["name"] == "Made").cloned()
+    };
+    // `workflow` gives write access, and this needs more.
+    let manages = |o: &Org, w: &str| {
+        let page = o.ok(&o.owner, "workflows.get", json!({ "workflow": w }));
+        let text = page["version"]["text"].as_str().unwrap().replace("write = ['team:core']", "manage = ['team:core']");
+        o.ok(&o.owner, "workflows.save", json!({ "workflow": w, "text": text }));
+    };
+
+    let o = Org::new().with_a_model();
+    let agent = o.agent(&o.owner, tools).unwrap()["agent"]["id"].clone();
+    manages(&o, &o.workflow("", ""));
+    o.says(vec![vec![writes(true)], finish()]);
+    assert_eq!(o.run()["run"]["state"], "succeeded");
+    let w = made(&o).unwrap();
+    assert_eq!((&w["status"], &w["owner"]), (&json!("on"), &json!(o.owner)));
+    let page = o.ok(&o.owner, "workflows.get", json!({ "workflow": w["id"] }));
+    assert_eq!(page["authors"]["agents"], json!([agent]));
+    assert_eq!(page["authors"]["held_back"], json!(["Reach news.example.com"]));
+    let run = o.ok(&o.owner, "workflows.start", json!({ "workflow": w["id"] }));
+    o.settle();
+    let run = o.ok(&o.owner, "runs.get", json!({ "run": run["id"] }));
+    assert!(run["steps"][0]["note"].as_str().unwrap().contains("may not reach news.example.com"), "{run}");
+
+    let o = Org::new().with_a_model();
+    o.agent(&o.owner, tools).unwrap();
+    let call = "[[steps]]\nid = 'read'\n[steps.call]\nurl = 'https://news.example.com/'";
+    let listed = "reach = ['news.example.com']\nwhen_untrusted = ['workflows.*']";
+    manages(&o, &o.workflow(call, listed));
+    o.says(vec![vec![writes(false)], vec![writes(true)], finish()]);
+    assert_eq!(o.run()["run"]["state"], "succeeded");
+    assert_eq!(made(&o).unwrap()["status"], "draft");
+}
+
 #[test]
 fn without_a_provider_or_an_agent_the_step_says_what_is_missing() {
     let o = Org::new();
