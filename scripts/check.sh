@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Every check, or only the ones named: rust postgres kani web e2e spec evidence.
+# Every check, or only the ones named: rust postgres kani web e2e spec runner evidence.
 # There is also speed, which only main runs, after landing, because a busy machine can fail it.
 # CI and scripts/land.sh run this same file, so passing here is passing there.
 #
@@ -62,6 +62,14 @@ evidence() {
   cargo xtask evidence
   python3 scripts/land_test.py
 }
+# Real steps in real container images. Only root can give them all the users that images expect.
+runner() {
+  if [ "$(id -u)" != 0 ] && sudo -n true 2>/dev/null; then
+    # Cargo starts tests with this.
+    export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sudo -E env PATH=$PATH"
+  fi
+  cargo test -q -p runner --test steps -- --ignored --nocapture
+}
 
 # What the slow checks read. The others may read anything, and so may the rest of spec.
 reads() {
@@ -97,12 +105,14 @@ run() {
   echo "== $stage passed in $((SECONDS - start)) s"
 }
 
-[ $# -gt 0 ] || set -- rust web evidence kani spec postgres e2e
+[ $# -gt 0 ] || set -- rust web evidence kani spec runner postgres e2e
 together=() alone=()
 for stage in "$@"; do
   case "$stage" in
     rust | kani | web | spec | evidence) together+=("$stage") ;;
     postgres | e2e | speed) alone+=("$stage") ;;
+    rust | kani | web | spec | runner | evidence) together+=("$stage") ;;
+    postgres | e2e) alone+=("$stage") ;;
     *) echo "No check called $stage" >&2; exit 2 ;;
   esac
 done

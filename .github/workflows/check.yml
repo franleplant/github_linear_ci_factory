@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        stage: [rust web evidence, postgres, kani, e2e, spec]
+        stage: [rust web evidence, postgres, kani, e2e, spec, runner]
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31

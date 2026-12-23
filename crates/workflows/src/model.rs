@@ -1,0 +1,603 @@
+//! What is stored about workflows, runs, steps, checks and money.
+
+use crate::definition::{Definition, Kind, Limits};
+use kernel::record::index;
+use kernel::{EventType, Record, Scope};
+use rules::budget;
+use rules::lease::Lease;
+use rules::runs;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::BTreeMap;
+
+macro_rules! states {
+    ($(#[$about:meta])* $name:ident = $rule:path { $($(#[$m:meta])* $v:ident),+ }) => {
+        $(#[$about])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+        #[serde(rename_all = "snake_case")]
+        pub enum $name { $($(#[$m])* $v),+ }
+        impl From<$name> for $rule {
+            fn from(s: $name) -> Self { use $rule as R; match s { $($name::$v => R::$v),+ } }
+        }
+        impl From<$rule> for $name {
+            fn from(s: $rule) -> Self { use $rule as R; match s { $(R::$v => $name::$v),+ } }
+        }
+    };
+}
+states! { RunState = runs::Run {
+    /// In line for its turn, or for a free place.
+    Queued,
+    Running,
+    /// Every remaining step waits for a decision, a time or an event.
+    Waiting,
+    Paused,
+    /// Stopped, and cleaning up.
+    Cancelling, Succeeded, Failed, Cancelled
+} }
+states! { StepState = runs::Step {
+    Pending, Running, Waiting,
+    /// An outside call was interrupted and nobody knows whether it happened.
+    Unknown,
+    Succeeded, Failed, Skipped, Cancelled
+} }
+impl RunState {
+    pub fn is_final(self) -> bool {
+        runs::Run::from(self).is_final()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "WorkflowStatus")]
+pub enum Status {
+    /// Never turned on.
+    Draft,
+    On,
+    /// Events it misses are counted, and can be replayed.
+    Paused,
+    /// Gone from every list. Kept so that its runs can still be read.
+    Removed,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Workflow {
+    pub id: String,
+    /// The team, repository or organization it belongs to.
+    pub place: Scope,
+    /// Accountable for what it does. It can never do more than they can (ACC-12).
+    pub owner: String,
+    pub name: String,
+    pub about: String,
+    pub status: Status,
+    /// The version that runs. Versions count from 1.
+    pub version: u64,
+    /// The event kinds it listens to, and where.
+    pub listens: Vec<(String, Scope)>,
+    /// Events that matched while it was paused.
+    pub missed: u64,
+    pub created_at: u64,
+    pub created_by: String,
+}
+impl Record for Workflow {
+    const TABLE: &'static str = "workflow";
+    type Key = String;
+    fn key(&self) -> String {
+        self.id.clone()
+    }
+    fn scope(&self) -> Scope {
+        self.place.clone()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        if self.status == Status::Removed {
+            return Vec::new();
+        }
+        let mut all = vec![index("place", (&self.place.0, &self.name))];
+        if self.status != Status::Draft {
+            // Once for each event and place, so that finding who listens reads only those.
+            all.extend(self.listens.iter().map(|(kind, place)| index("listens", (kind, &place.0))));
+        }
+        all.sort();
+        all.dedup();
+        all
+    }
+}
+pub fn subject(workflow: &str) -> String {
+    format!("workflow:{workflow}")
+}
+
+/// One saved text of a workflow. Never changed afterwards (WF-5).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowVersion")]
+pub struct Version {
+    pub workflow: String,
+    pub number: u64,
+    pub place: Scope,
+    /// As it was written, with its comments.
+    pub text: String,
+    pub definition: Definition,
+    pub by: String,
+    pub at: u64,
+}
+impl Record for Version {
+    const TABLE: &'static str = "workflow_version";
+    type Key = (String, u64);
+    fn key(&self) -> Self::Key {
+        (self.workflow.clone(), self.number)
+    }
+    fn scope(&self) -> Scope {
+        self.place.clone()
+    }
+}
+
+/// An exact version of a repository's contents.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "RepoContents")]
+pub struct Contents {
+    pub repo: String,
+    pub commit: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "RunStartedBy")]
+pub enum StartedBy {
+    Event,
+    Schedule,
+    Request,
+    Hand,
+    /// A step of another run.
+    Workflow,
+    /// Another part of Plumbline, such as the merge queue asking for checks.
+    Plumbline,
+}
+
+/// What started a run (WF-14).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "RunCause")]
+pub struct Cause {
+    pub by: StartedBy,
+    /// Read as `event` in conditions and values: `kind`, `subject`, `place`, `data`, `at` and `actor`.
+    pub event: Value,
+    /// Who started it by hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub member: Option<String>,
+    /// The run whose step or event started this one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
+    /// The run this one repeats (WF-15).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeats: Option<String>,
+    /// It was started again on purpose from an event considered before (G10).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replays: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "RunPauseCause")]
+pub enum PauseCause {
+    Person,
+    Budget,
+    Emergency,
+    /// Its owner left, or can no longer be found (ACC-5).
+    Owner,
+    /// The run that started it was paused.
+    Parent,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "RunPause")]
+pub struct Pause {
+    pub cause: PauseCause,
+    pub by: Option<String>,
+    pub at: u64,
+    /// When it is cancelled if nobody resumes it. The clock stands still in an emergency stop.
+    pub until: u64,
+    pub was_cancelling: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Run {
+    pub id: String,
+    pub workflow: String,
+    pub version: u64,
+    pub place: Scope,
+    pub name: String,
+    pub state: RunState,
+    /// In words, why it is where it is: what it waits for, or how it ended.
+    pub note: String,
+    pub cause: Cause,
+    /// Runs about the same subject take turns (WF-11).
+    pub about: String,
+    /// The contents its checks speak about.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contents: Option<Contents>,
+    pub inputs: BTreeMap<String, Value>,
+    /// What it gives back to a run that started it.
+    #[serde(default)]
+    pub output: Value,
+    /// How many runs led to this one (WF-13).
+    pub depth: u64,
+    /// Whoever started it by hand. The run can do nothing they could not, unless the workflow
+    /// lends its access.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked_by: Option<String>,
+    /// It has executed or read untrusted content (ACC-14).
+    pub untrusted: bool,
+    /// Any step was started, so stopping it cleans up.
+    pub started: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pause: Option<Pause>,
+    pub created_at: u64,
+    pub created_seq: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_at: Option<u64>,
+    /// Milliseconds spent running, up to `since`. Waiting and pauses do not count.
+    pub worked: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<u64>,
+    pub limits: Limits,
+    /// The budgets it draws on, its own first.
+    pub draws: Vec<String>,
+    /// Set aside for cleanup and not used yet, in millionths of a dollar.
+    pub cleanup_aside: u64,
+    /// Has a step run by an agent, so an emergency stop covers it.
+    pub has_agent: bool,
+    /// When it next looks at its own time limits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub alarm: Option<u64>,
+}
+impl Record for Run {
+    const TABLE: &'static str = "run";
+    type Key = String;
+    fn key(&self) -> String {
+        self.id.clone()
+    }
+    fn scope(&self) -> Scope {
+        self.place.clone()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        // Newest first.
+        let latest = u64::MAX - self.created_seq;
+        let mut all = vec![
+            index("workflow", (&self.workflow, latest, &self.id)),
+            index("place", (&self.place.0, latest, &self.id)),
+        ];
+        if let Some(c) = &self.contents {
+            all.push(index("contents", (&c.repo, &c.commit)));
+        }
+        if let Some(r) = &self.cause.run {
+            all.push(index("cause", (r,)));
+        }
+        if !self.state.is_final() {
+            all.push(index("unfinished", (&self.workflow, &self.about, self.created_seq)));
+            all.push(index("open", (&self.place.0, self.created_seq)));
+        }
+        match self.state {
+            RunState::Queued => all.push(index("queued", (&self.workflow, self.created_seq))),
+            RunState::Running | RunState::Waiting | RunState::Cancelling => {
+                all.push(index("active", (&self.workflow,)));
+            }
+            _ => {}
+        }
+        all
+    }
+}
+pub fn run_subject(run: &str) -> String {
+    format!("run:{run}")
+}
+
+/// A runner's hold on a step.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "StepHold")]
+pub struct Hold {
+    pub runner: String,
+    /// When another runner may take the step if this one says nothing.
+    pub until: u64,
+    /// The access token the step works with. It ends with the hold.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
+}
+
+/// A step of a run, or one item of a step with `each`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct StepRun {
+    pub run: String,
+    /// The step's position in the workflow, from 0.
+    pub at: u64,
+    /// 0 for the step itself, and from 1 for the items of `each`.
+    pub item: u64,
+    pub place: Scope,
+    pub id: String,
+    pub name: String,
+    pub kind: Kind,
+    pub state: StepState,
+    /// In words, why it was skipped, failed, or is waiting.
+    pub note: String,
+    /// What `each` stands for in this item.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub each: Option<Value>,
+    /// The number of items, once they are known. The step ends when they all have.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items: Option<u64>,
+    /// How many times it was started. Whoever does it quotes this, so that a late answer from an
+    /// earlier attempt is recognised and ignored.
+    pub attempt: u64,
+    pub failures: u64,
+    /// The log position at which it was offered to runners.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offered: Option<u64>,
+    /// The machines it asks for, or empty for any.
+    pub machines: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hold: Option<Hold>,
+    /// The machine that has or had the current attempt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runner: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_at: Option<u64>,
+    /// When its attempt, its wait, or the delay before trying again is over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<u64>,
+    /// What it answered, read by later steps as `steps.id.output`.
+    #[serde(default)]
+    pub output: Value,
+    /// The kind of event it waits for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub awaits: Option<String>,
+    /// The run it started.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub child: Option<String>,
+    /// The decision it asked for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decision: Option<String>,
+    /// Set aside for the current attempt, in millionths of a dollar.
+    pub aside: u64,
+    /// What all attempts cost together.
+    pub cost: u64,
+    /// The run whose result this is, when a repeat kept what had succeeded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reused_from: Option<String>,
+}
+impl StepRun {
+    pub fn lease(&self) -> Option<Lease<String>> {
+        self.hold.as_ref().map(|h| Lease { holder: h.runner.clone(), epoch: self.attempt, until: h.until })
+    }
+}
+impl Record for StepRun {
+    const TABLE: &'static str = "run_step";
+    type Key = (String, u64, u64);
+    fn key(&self) -> Self::Key {
+        (self.run.clone(), self.at, self.item)
+    }
+    fn scope(&self) -> Scope {
+        self.place.clone()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        let mut all = Vec::new();
+        if let (StepState::Pending, Some(seq)) = (self.state, self.offered) {
+            all.push(index("offered", (&self.machines, seq)));
+        }
+        if let (StepState::Running, Some(h)) = (self.state, &self.hold) {
+            all.push(index("held", (&h.runner,)));
+        }
+        if let (StepState::Waiting, Some(kind)) = (self.state, &self.awaits) {
+            all.push(index("awaits", (kind,)));
+        }
+        if let (StepState::Waiting, Some(d)) = (self.state, &self.decision) {
+            all.push(index("decision", (d,)));
+        }
+        all
+    }
+}
+
+/// What became of an event for one workflow (G10, WF-19).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "EventOutcome")]
+pub enum Outcome {
+    Started {
+        run: String,
+    },
+    /// Nothing was started, for this reason.
+    Not {
+        reason: Reason,
+        why: String,
+    },
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "NotStartedReason")]
+pub enum Reason {
+    Condition,
+    /// The workflow was paused. It can be replayed.
+    Paused,
+    Overlap,
+    TooMany,
+    Loop,
+    /// The workflow or its owner cannot see where it happened.
+    Access,
+    /// The workflow cannot be read, or a value in it cannot be worked out.
+    Broken,
+    Emergency,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ConsideredEvent")]
+pub struct Considered {
+    pub id: String,
+    pub workflow: String,
+    pub place: Scope,
+    /// The log position of the event.
+    pub seq: u64,
+    pub at: u64,
+    /// The event as conditions saw it.
+    pub event: Value,
+    pub outcome: Outcome,
+    /// The run started from it later, on purpose.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replayed: Option<String>,
+}
+impl Record for Considered {
+    const TABLE: &'static str = "workflow_considered";
+    type Key = String;
+    fn key(&self) -> String {
+        self.id.clone()
+    }
+    fn scope(&self) -> Scope {
+        self.place.clone()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        let latest = u64::MAX - self.seq;
+        let mut all = vec![index("workflow", (&self.workflow, latest)), index("event", (self.seq,))];
+        if matches!(self.outcome, Outcome::Not { reason: Reason::Paused, .. }) && self.replayed.is_none() {
+            all.push(index("missed", (&self.workflow, self.seq)));
+        }
+        all
+    }
+}
+
+/// A limit on money that runs share (G16). Amounts are in millionths of a dollar.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "Budget")]
+pub struct Money {
+    /// `run:…`, `workflow:…`, `team:…`, `repo:…`, or `org`.
+    pub id: String,
+    pub place: Scope,
+    pub limit: u64,
+    pub spent: u64,
+    pub aside: u64,
+    /// `spent` starts again from nothing after this many milliseconds. Never, if absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub period: Option<u64>,
+    pub since: u64,
+}
+impl Money {
+    pub fn budget(&self) -> budget::Budget {
+        budget::Budget { limit: self.limit, spent: self.spent, aside: self.aside }
+    }
+    pub fn set(&mut self, b: budget::Budget) {
+        (self.limit, self.spent, self.aside) = (b.limit, b.spent, b.aside);
+    }
+    /// As it is at `now`, in a new period if the last one is over. What is set aside carries over.
+    pub fn at(mut self, now: u64) -> Self {
+        if let Some(p) = self.period.filter(|p| *p > 0) {
+            let over = now.saturating_sub(self.since) / p;
+            if over > 0 {
+                self.since += over * p;
+                self.spent = 0;
+            }
+        }
+        self
+    }
+}
+impl Record for Money {
+    const TABLE: &'static str = "budget";
+    type Key = String;
+    fn key(&self) -> String {
+        self.id.clone()
+    }
+    fn scope(&self) -> Scope {
+        self.place.clone()
+    }
+}
+
+/// The emergency stop of a place (FAC-17).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "AgentStop")]
+pub struct Stop {
+    pub place: Scope,
+    pub by: String,
+    pub at: u64,
+}
+impl Record for Stop {
+    const TABLE: &'static str = "emergency_stop";
+    type Key = String;
+    fn key(&self) -> String {
+        self.place.0.clone()
+    }
+    fn scope(&self) -> Scope {
+        self.place.clone()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum CheckState {
+    Running,
+    Passed,
+    Failed,
+    /// It ended without a result, because its run was cancelled or it was skipped.
+    None,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct CheckResult {
+    /// The run that gave it. Absent for a result reported by another service.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
+    pub attempt: u64,
+    pub passed: bool,
+    pub at: u64,
+}
+/// A pass or fail result about exact contents. Every result is kept, so a check that failed and
+/// then passed on the same contents can be recognised as unreliable (MQ-5, CI-8).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Check {
+    pub contents: Contents,
+    pub name: String,
+    pub state: CheckState,
+    /// In order.
+    pub results: Vec<CheckResult>,
+    /// The workflow and version that defines it, or absent for a reported one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<(String, u64)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
+    /// The outside service that reported it (CI-19). Shown as reported, always.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reported_by: Option<String>,
+}
+impl Record for Check {
+    const TABLE: &'static str = "check";
+    type Key = (String, String, String);
+    fn key(&self) -> Self::Key {
+        (self.contents.repo.clone(), self.contents.commit.clone(), self.name.clone())
+    }
+    fn scope(&self) -> Scope {
+        Scope::repo(&self.contents.repo)
+    }
+}
+
+macro_rules! events {
+    ($($name:ident $kind:literal $about:literal { $($f:ident: $t:ty),* })+) => {
+        $(
+            #[derive(Serialize, JsonSchema)]
+            pub struct $name { $(pub $f: $t),* }
+            impl EventType for $name {
+                const KIND: &'static str = $kind;
+                const ABOUT: &'static str = $about;
+            }
+        )+
+        pub(crate) fn register_events(r: kernel::Registry) -> kernel::Registry {
+            r$(.event::<$name>())+
+        }
+    };
+}
+events! {
+    Saved "workflow.saved" "A workflow was created, or a new version of it was saved." { workflow: String, version: u64 }
+    TurnedOn "workflow.turned_on" "A workflow was turned on, or resumed after a pause." { workflow: String, version: u64 }
+    TurnedOff "workflow.paused" "A workflow was paused. It starts nothing until it is resumed." { workflow: String }
+    Removed "workflow.removed" "A workflow was removed. Its runs are kept." { workflow: String }
+    TakenOver "workflow.taken_over" "Someone else became accountable for a workflow." { workflow: String, owner: String }
+    RunMoved "run.changed" "A run was queued, started, or is waiting, paused or stopping." { run: String, workflow: String, state: RunState }
+    RunEnded "run.finished" "A run succeeded, failed, or was cancelled." { run: String, workflow: String, state: RunState }
+    StepMoved "step.changed" "A step of a run started, ended, or is waiting." { run: String, step: String, item: u64, state: StepState }
+    StepAsks "step.asks" "A run asked for a decision and waits for it." { run: String, at: u64, item: u64, attempt: u64 }
+    CheckEnded "check.finished" "A check gave a result about an exact version." { repo: String, commit: String, name: String, passed: bool, run: Option<String> }
+    BudgetSet "budget.set" "Someone changed how much may be spent." { budget: String }
+    StopSet "emergency.stopped" "All agent activity in a place was stopped at once." { place: Scope }
+    StopLifted "emergency.lifted" "An emergency stop was lifted. Runs it paused can be continued." { place: Scope }
+}
