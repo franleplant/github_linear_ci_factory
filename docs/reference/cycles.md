@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: cycles
 
-Everything that can be done with cycles.
+Everything that can be done with cycles. [The guide](../guide/cycles.md) explains how it fits together.
 
 ## Cycle
 
@@ -38,6 +38,9 @@ It answers:
 | `planned` | number | The work in it, in estimates, where a ticket without one counts as 1. |
 | `finished_work` | number |  |
 
+```sh
+plumbline cycles get core-1
+```
 
 ## Cycles
 
@@ -56,3 +59,7 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `team` | text |  |
+
+```sh
+plumbline cycles list core
+```

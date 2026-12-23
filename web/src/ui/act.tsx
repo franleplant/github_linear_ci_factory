@@ -22,6 +22,8 @@ export type ActProps<O extends OpName> = {
   compact?: boolean;
   /** The version the person was looking at, so a change they have not seen is not lost (QUAL-10). */
   expect?: Asking["expect"];
+  /** Repeating it with the same key has no further effect. Only where another asked for it with one. */
+  asKey?: string;
   /** What to say when it is done, where the page does not show that by itself. */
   done?: string;
   /** How to take it back. Without this, a destructive action says that it is final and asks first. */
@@ -70,7 +72,7 @@ function Confirm<O extends OpName>(p: { act: ActProps<O>; name: string; open: bo
  * agent (MCP-4).
  */
 export function Act<O extends OpName>(p: ActProps<O>) {
-  const act = useAct(p.op, () => (p.expect ? { expect: p.expect } : {}));
+  const act = useAct(p.op, () => ({ ...(p.expect ? { expect: p.expect } : {}), ...(p.asKey ? { key: p.asKey } : {}) }));
   const start = useStart();
   const [asking, setAsking] = useState(false);
   const [copied, setCopied] = useState(false);

@@ -55,6 +55,11 @@ export async function upload(file: File): Promise<Ops["files.put"]["output"]> {
 }
 /** Where an image, a video or a download comes from. */
 export const fileUrl = (id: string): string => `/files/${org()}/${id}`;
+/** The contents of a kept file, or nothing if it is gone or may not be read. */
+export async function fileBytes(id: string): Promise<ArrayBuffer | null> {
+  const r = await fetch(fileUrl(id));
+  return r.ok ? r.arrayBuffer() : null;
+}
 
 /** Where the bytes of a file in a repository come from. */
 export const rawUrl = (repo: string, at: string, path: string): string =>
@@ -183,7 +188,7 @@ export function useStart(): <O extends OpName>(op: O, input: Ops[O]["input"], as
 }
 
 /** One action, and how it is going. */
-export function useAct<O extends OpName>(op: O, asking: () => Pick<Asking, "expect"> = () => ({})) {
+export function useAct<O extends OpName>(op: O, asking: () => Asking = () => ({})) {
   const start = useStart();
   return useMutation<Ops[O]["output"], Refused, Ops[O]["input"]>({ mutationFn: (input) => start(op, input, asking()), networkMode: "always" });
 }

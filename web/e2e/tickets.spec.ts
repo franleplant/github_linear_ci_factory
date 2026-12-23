@@ -1,5 +1,5 @@
 import { expect, look, say, test } from "./film";
-import { Agent, open, signIn } from "./product";
+import { Agent, open, signIn, goTo } from "./product";
 
 test("a person plans work, and an agent claims and finishes it over MCP while they watch", { tag: "@film" }, async ({ page, request }) => {
   await signIn(page);
@@ -8,7 +8,7 @@ test("a person plans work, and an agent claims and finishes it over MCP while th
   await expect(page.getByText("Nothing is ready")).toBeVisible();
 
   const add = async (title: string, description: string) => {
-    await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Tickets" }).click();
+    await goTo(page, "Tickets");
     await page.getByRole("button", { name: "New ticket" }).click();
     await page.getByRole("textbox", { name: "Title" }).fill(title);
     await page.getByRole("textbox", { name: "Description" }).fill(description);
@@ -29,7 +29,7 @@ test("a person plans work, and an agent claims and finishes it over MCP while th
   await page.getByRole("button", { name: "Claim" }).click();
   await expect(page.getByRole("alert")).toContainText("waits on other work");
   await say(page, "Refused, with the reason. The Ready list shows only what can start now.");
-  await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Tickets" }).click();
+  await goTo(page, "Tickets");
   await expect(page.locator(".row")).toHaveCount(1);
   await look(page);
 
@@ -59,7 +59,7 @@ test("a person plans work, and an agent claims and finishes it over MCP while th
 test("a circle of waits is refused, and work can be found from the keyboard", async ({ page }) => {
   await signIn(page);
   await page.keyboard.press("Control+k");
-  await page.getByRole("combobox", { name: "Find a page, action or object" }).fill("mem");
+  await page.getByRole("combobox", { name: "Find a page, action or object" }).fill("members");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("heading", { name: "Members" })).toBeVisible();
 
