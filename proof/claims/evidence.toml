@@ -24,6 +24,7 @@ covers = "code"
 file = "crates/rules/src/evidence.rs"
 check = "a_contradicted_claim_is_failing_and_never_supported"
 limits = "All cases with three pieces of evidence."
+completes = true
 
 [[claim]]
 supports = ["EV-4"]
@@ -33,6 +34,7 @@ covers = "code"
 file = "crates/rules/src/evidence.rs"
 check = "support_needs_more_than_the_producers_word"
 limits = "All cases with three pieces of evidence."
+completes = true
 
 [[claim]]
 supports = ["EV-21", "EV-26"]
@@ -42,6 +44,7 @@ covers = "code"
 file = "crates/rules/src/evidence.rs"
 check = "a_policy_is_met_only_by_evidence_that_meets_it"
 limits = "All cases with three pieces of evidence."
+completes = true
 
 [[claim]]
 supports = ["G6", "EV-9"]
@@ -60,6 +63,7 @@ covers = "code"
 file = "crates/rules/src/evidence.rs"
 check = "a_check_establishes_no_more_than_it_did"
 limits = "All cases of the rule."
+completes = true
 
 [[claim]]
 supports = ["EV-11", "MQ-5"]
@@ -87,6 +91,7 @@ covers = "code"
 file = "crates/evidence/tests/adapters.rs"
 check = "lean_proofs_show_what_they_rest_on"
 limits = "Real output of one version of Lean. Code that prints words that look like Lean's own would be believed."
+completes = true
 
 [[claim]]
 supports = ["EV-16", "EV-19"]
@@ -186,6 +191,7 @@ covers = "code"
 file = "crates/sim/tests/evidence.rs"
 check = "repeats_that_disagree_support_nothing"
 limits = "The results are handed in. Producing one again with a run is tried with the real runner."
+completes = true
 
 [[claim]]
 supports = ["EV-6"]
@@ -195,6 +201,7 @@ covers = "code"
 file = "crates/sim/tests/evidence.rs"
 check = "a_model_needs_a_tie_to_the_code"
 limits = "That the check that ties them compares enough is for a reviewer to judge."
+completes = true
 
 [[claim]]
 supports = ["EV-3", "EV-22"]
@@ -215,6 +222,15 @@ check = "a_branch_can_demand_evidence"
 limits = "One rule for one path."
 
 [[claim]]
+supports = ["EV-21"]
+claim = "A branch rule can ask for evidence only of changes that touch critical code, stored data, dependencies and the like, and the branch a change goes into decides."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "a_branch_can_demand_evidence_of_some_changes_only"
+limits = "Three of the seven kinds, with one change each. What a change does is told from its files, so what no pattern knows is missed."
+
+[[claim]]
 supports = ["EV-23"]
 claim = "The catalog says which properties became weaker, which are no longer checked, and which pull request changed them."
 level = "tested"
@@ -222,6 +238,7 @@ covers = "code"
 file = "crates/sim/tests/evidence.rs"
 check = "the_catalog_shows_what_weakened_or_stopped"
 limits = "One property and one pull request that changed it."
+completes = true
 
 [[claim]]
 supports = ["EV-25"]
@@ -230,7 +247,8 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/evidence.rs"
 check = "evidence_behind_a_merge_is_kept"
-limits = "One merge. Recordings are not reduced in quality yet."
+limits = "One merge. Recordings are kept as they are and never reduced in quality, which the requirement leaves open."
+completes = true
 
 [[claim]]
 supports = ["EV-10"]
@@ -240,6 +258,7 @@ covers = "code"
 file = "crates/evidence/tests/change.rs"
 check = "each_way_of_weakening_a_check_is_noticed"
 limits = "Examples of each kind in the languages that are read. Code is read by its form and not compiled, so a new way of writing a check can be missed."
+completes = true
 
 [[claim]]
 supports = ["EV-10"]
@@ -303,6 +322,7 @@ covers = "code"
 file = "web/e2e/what-holds.spec.ts"
 check = "what people will see is shown before and after, in step"
 limits = "Chromium, two recordings and two pictures."
+completes = true
 
 [[claim]]
 supports = ["EV-12", "EV-13", "EV-17", "EV-18"]

@@ -306,6 +306,40 @@ fn a_branch_can_demand_evidence() {
     assert_eq!(l.view(&ben, "pull:2")["warnings"][0]["accepted"]["by"], ben.member.as_str());
 }
 
+/// EV-21: a rule can be for some kinds of change, and it is the branch a change goes into that asks.
+#[test]
+fn a_branch_can_demand_evidence_of_some_changes_only() {
+    let mut l = Lab::new(Arc::new(MemStore::default()));
+    let (boss, ada, repo) = (l.boss.clone(), l.ada.clone(), l.repo.clone());
+    let before = [("README.md", "Shop\n"), (".forge/critical", "src/cap.rs  Customers pay by it\n")];
+    let main = l.push(&boss, "main", &[], &before);
+    l.push(&boss, "release/1", &[main], &[before[0], before[1], ("VERSION", "1\n")]);
+    let ask = |l: &mut Lab, branch: &str, kind: &str| {
+        let rule = json!({ "pattern": branch, "evidence": [{ "kinds": [kind], "at_least": "tested" }] });
+        l.ask(&boss, "code.set_rule", json!({ "repo": repo, "rule": rule })).unwrap();
+    };
+    ask(&mut l, "main", "stored_data");
+    ask(&mut l, "main", "critical_code");
+    ask(&mut l, "release/*", "dependencies");
+    let asked = |l: &mut Lab, on: &str| -> Vec<Value> {
+        l.view(&ada, on)["asked"].as_array().unwrap().iter().map(|a| a["kinds"][0].clone()).collect()
+    };
+    l.push(&ada, "pr-1", &[main], &[before[0], before[1], ("src/cap.rs", CODE)]);
+    assert_eq!(asked(&mut l, "pull:1"), ["critical_code"]);
+    let table = ("migrations/1.sql", "DROP TABLE receipts;\n");
+    l.push(&ada, "pr-2", &[main], &[before[0], before[1], table]);
+    assert_eq!(asked(&mut l, "pull:2"), ["stored_data"]);
+    let needed = l.ask(&ada, "pulls.get", json!({ "pull": 2 })).unwrap()["needed"].clone();
+    assert_eq!(needed[0]["what"], "evidence", "{needed}");
+    l.push(&ada, "pr-3", &[main], &[("README.md", "A shop\n"), before[1]]);
+    assert!(asked(&mut l, "pull:3").is_empty());
+    l.push(&ada, "add", &[main], &[before[0], before[1], table, ("package.json", PACKAGE)]);
+    let into = json!({ "repo": repo, "branch": "add", "into": "release/1", "title": "Add", "description": "Why." });
+    l.ask(&ada, "pulls.create", into).unwrap();
+    assert_eq!(asked(&mut l, "pull:4"), ["dependencies"]);
+}
+const PACKAGE: &str = r#"{ "dependencies": { "left-pad": "1.0.0" } }"#;
+
 /// EV-3, EV-22, EV-26: what a ticket asks for is a claim of the pull request that closes it, and the
 /// ticket learns whether evidence supports it.
 #[test]

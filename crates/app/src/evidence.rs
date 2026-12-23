@@ -2,12 +2,12 @@
 
 use ::evidence::format::{Exit, Format};
 use ::evidence::intake::Produced;
-use ::evidence::links::{Affected, Change, Criterion, Demand, Links, Repository};
+use ::evidence::links::{Affected, Change, Criterion, Demand, Does, Links, Repository};
 use ::evidence::model::{Made, Said, Strength};
 use ::evidence::{standing, uses};
 use ::pulls::Pull;
 use ::pulls::others::{Evidence as Shown, Unmet};
-use code::model::{HEADS, Ref, Repo, Rule};
+use code::model::{ChangeKind, HEADS, Ref, Repo, Rule};
 use files::store::Kept;
 use kernel::*;
 use objects::{Oid, Source};
@@ -171,17 +171,32 @@ fn demands(v: &View, c: &Change) -> Result<Vec<Demand>, Fault> {
         return Ok(vec![]);
     }
     let repo = code::ops::find(v, &c.repo)?;
-    let rules = code::gate::rules_for(v, &repo, &repo.default_branch)?;
+    // The branch it goes into asks, and that need not be the main one.
+    let pulled = pull(&c.subject).map(|id| v.get::<Pull>(&id)).transpose()?.flatten();
+    let into = pulled.map_or_else(|| repo.default_branch.clone(), |p| p.into);
+    let rules = code::gate::rules_for(v, &repo, &into)?;
     let mut out = Vec::new();
     for r in rules.into_iter().filter(|r| !r.rule.report_only) {
         out.extend(r.rule.evidence.into_iter().map(|d| Demand {
             rule: r.id.clone(),
             paths: d.paths,
+            kinds: d.kinds.into_iter().map(does).collect(),
             at_least: strength(d.at_least),
             before_and_after: d.before_and_after,
         }));
     }
     Ok(out)
+}
+fn does(k: ChangeKind) -> Does {
+    match k {
+        ChangeKind::PublicInterface => Does::PublicInterface,
+        ChangeKind::StoredData => Does::StoredData,
+        ChangeKind::Permissions => Does::Permissions,
+        ChangeKind::Dependencies => Does::Dependencies,
+        ChangeKind::Configuration => Does::Configuration,
+        ChangeKind::Cost => Does::Cost,
+        ChangeKind::CriticalCode => Does::CriticalCode,
+    }
 }
 fn owners(_: &View, _: &Change, _: &[String]) -> Result<Vec<Affected>, Fault> {
     Ok(vec![])

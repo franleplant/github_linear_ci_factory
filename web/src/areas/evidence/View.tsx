@@ -2,7 +2,7 @@ import { Eye, EyeOff, Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { useRead, useStart } from "../../api/client";
 import type { CheckWarning, CriticalCode, EvidenceAsked, Ops } from "../../api/ops.gen";
-import { number, plural, t } from "../../text";
+import { list, number, plural, t } from "../../text";
 import { Act, Anchored, FormButton, Loaded, Picker, Row, Rows, Section, StatusMark, Tag, TextField, Time, Who } from "../../ui";
 import { Claim } from "./Claim";
 import { compare } from "./compare";
@@ -10,7 +10,7 @@ import { ChangedLines } from "./lines";
 import { Measure } from "./Measures";
 import { Ended, resultRow } from "./Result";
 import { Scene } from "./Scenes";
-import { impacts, kinds, reason, revert, strengths, summary, weakened } from "./words";
+import { does, impacts, kinds, reason, revert, strengths, summary, weakened } from "./words";
 
 type Page = Ops["evidence.view"]["output"];
 
@@ -213,6 +213,7 @@ function Asked(p: { of: EvidenceAsked[] }) {
           <StatusMark mark={a.met ? "done" : "dashed"} tone={a.met ? "good" : "wait"}>
             {a.before_and_after ? t("A recording from before and after") : t("A claim that is at least {level}", { level: strengths[a.at_least].toLowerCase() })}
           </StatusMark>
+          {(a.kinds?.length ?? 0) > 0 && <span className="muted small">{t("Because it changes: {kinds}", { kinds: list((a.kinds ?? []).map((k) => does[k].toLowerCase())) })}</span>}
           {a.paths.length > 0 && <span className="mono muted small">{a.paths.join(" ")}</span>}
           {a.missing && <span className="small">{a.missing}</span>}
         </li>

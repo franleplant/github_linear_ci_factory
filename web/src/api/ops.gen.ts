@@ -318,6 +318,8 @@ export type ChangeImpact = {
   effects: (ImpactEffect)[];
   revert: RevertSafety;
 };
+/** What a change does, as far as reading it tells (EV-21). */
+export type ChangeKind = "public_interface" | "stored_data" | "permissions" | "dependencies" | "configuration" | "cost" | "critical_code";
 /** A piece of code that changed (EV-12, EV-13). */
 export type ChangedCode = {
   added: number;
@@ -849,6 +851,8 @@ export type EvidenceAsked = {
   at_least: EvidenceStrength;
   /** Also a recording or picture of the same thing before and after. */
   before_and_after: boolean;
+  /** Only for changes that do one of these. All changes, if empty. */
+  kinds?: (KindOfChange)[];
   met: boolean;
   /** What is missing and what to do about it. */
   missing?: string | null;
@@ -893,6 +897,8 @@ export type EvidenceDemand = {
   at_least: Strength;
   /** Also a recording or picture of the same steps before and after the change. */
   before_and_after?: boolean;
+  /** Only changes that do one of these. All changes, if empty. */
+  kinds?: (ChangeKind)[];
   /** Changes to paths these patterns cover, such as `billing/**`. All changes, if empty. */
   paths?: (string)[];
 };
@@ -1174,6 +1180,8 @@ export type JudgedClaim = {
   state: ClaimState;
   support: (ClaimSupport)[];
 };
+/** What a change does, for rules that ask for evidence of some changes only. */
+export type KindOfChange = "public_interface" | "stored_data" | "permissions" | "dependencies" | "configuration" | "cost" | "critical_code";
 /** How a pull request merged, kept for good (PR-17). */
 export type Landed = {
   /** Milliseconds since 1970. */

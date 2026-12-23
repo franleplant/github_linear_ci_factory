@@ -57,7 +57,7 @@ impl Mark {
         let folder = self.pattern.trim_end_matches('/');
         names::matches(&self.pattern, path) || path.strip_prefix(folder).is_some_and(|r| r.starts_with('/'))
     }
-    fn covers(&self, p: &Piece) -> bool {
+    pub fn covers(&self, p: &Piece) -> bool {
         self.covers_path(&p.path)
             && self.symbol.as_ref().is_none_or(|s| p.name.as_ref() == Some(s))
             && self.lines.is_none_or(|(a, b)| p.from <= b && a <= p.to)

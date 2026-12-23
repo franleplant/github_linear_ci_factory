@@ -176,12 +176,29 @@ pub enum Strength {
     Asserted,
 }
 
+/// What a change does, as far as reading it tells (EV-21).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ChangeKind {
+    PublicInterface,
+    StoredData,
+    Permissions,
+    Dependencies,
+    Configuration,
+    Cost,
+    /// It touches code that the repository marks as critical (CODE-10).
+    CriticalCode,
+}
+
 /// Evidence a change has to come with (EV-21).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct EvidenceDemand {
     /// Changes to paths these patterns cover, such as `billing/**`. All changes, if empty.
     #[serde(default)]
     pub paths: Vec<String>,
+    /// Only changes that do one of these. All changes, if empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kinds: Vec<ChangeKind>,
     /// At least one claim supported at this level or a stronger one.
     pub at_least: Strength,
     /// Also a recording or picture of the same steps before and after the change.

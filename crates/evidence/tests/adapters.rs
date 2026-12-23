@@ -154,7 +154,9 @@ fn a_failing_case_of_a_property_test_becomes_text_that_keeps_it() {
         let r = of(Format::Junit, file);
         item(&r, name).counterexample.as_ref().and_then(|c| c.replay.clone()).expect("a text to keep")
     };
-    assert!(stays("pytest.xml", "test_shop::test_total_is_never_negative").ends_with("\n@example(prices=[], discount=1)"));
+    assert!(
+        stays("pytest.xml", "test_shop::test_total_is_never_negative").ends_with("\n@example(prices=[], discount=1)")
+    );
     assert!(stays("node.xml", "a total is never negative").ends_with("\n{ examples: [[[],1]] }"));
 }
 
