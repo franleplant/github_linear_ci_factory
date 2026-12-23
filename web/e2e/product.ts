@@ -23,11 +23,14 @@ export const EMPTY = "empty";
 /** Sam, who set this Plumbline up: the passkey, when it was kept, and a browser that is signed in. */
 type Owner = { passkey: Passkey; kept: number; cookies: Cookie[] };
 const ownerAt = `${process.env.MAIL_DIR ?? ""}/../owner.json`;
+/** How Sam signed in last. A decision about a rule needs a sign-in of the last minutes. */
+const lately = `${process.env.MAIL_DIR ?? ""}/../lately.json`;
 export async function keepOwner(page: Page): Promise<void> {
   const [passkey] = await (await Keys.on(page)).all();
   if (!passkey) throw new Error("Sam has no passkey.");
   const sam: Owner = { passkey, kept: Date.now(), cookies: await page.context().cookies() };
   writeFileSync(ownerAt, JSON.stringify(sam));
+  writeFileSync(lately, JSON.stringify(sam.cookies));
 }
 
 /** Signs in as Sam, the way a person does, at an address inside the organization. */
@@ -49,6 +52,7 @@ async function signInTo(page: Page, name: string, path = ""): Promise<void> {
   await page.goto(`/${name}/${path}`);
   if (alone) await usePasskey(page);
   await expect(page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true })).toBeVisible();
+  if (alone) writeFileSync(lately, JSON.stringify(await page.context().cookies()));
 }
 const sam = () => JSON.parse(readFileSync(ownerAt, "utf8")) as Owner;
 async function bringPasskey(page: Page): Promise<void> {
@@ -75,7 +79,7 @@ export async function inPerson(page: Page, tool: string, input: object): Promise
 
 /** The same without a window: what Sam decides on screen, for scripts that show something else. */
 export async function asSam(request: APIRequestContext, tool: string, input: object): Promise<any> {
-  const cookie = sam().cookies.map((c) => `${c.name}=${c.value}`).join("; ");
+  const cookie = (JSON.parse(readFileSync(lately, "utf8")) as Cookie[]).map((c) => `${c.name}=${c.value}`).join("; ");
   const answer = await request.post(`/api/v1/${org}/${tool.replace("_", ".")}`, { data: input, headers: { cookie } });
   expect(answer.ok(), await answer.text()).toBe(true);
   return answer.json();

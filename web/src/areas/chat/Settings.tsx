@@ -1,6 +1,6 @@
 import { BellOff, Smile } from "lucide-react";
 import { useRef, useState } from "react";
-import { type Refused, useAct, useRead } from "../../api/client";
+import { type Refused, useAct, useAll, useRead } from "../../api/client";
 import type { WorkingHours } from "../../api/ops.gen";
 import { fullTime, language, plural, rich, t } from "../../text";
 import { Act, Avatar, By, CheckField, Dialog, Emoji, Form, FormButton, Loaded, Notice, Page, Picker, RefusalText, Section, SelectField, TextField, toast, useMembers, useNames, useNow } from "../../ui";
@@ -160,7 +160,7 @@ async function base64(file: File): Promise<string> {
   return btoa(s);
 }
 function OwnEmoji() {
-  const read = useRead("chat.emoji", {});
+  const read = useAll("chat.emoji", {});
   const add = useAct("chat.add_emoji");
   const file = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<Refused | null>(null);
@@ -230,7 +230,7 @@ function GroupFields(p: { members: string[]; set: (m: string[]) => void; handle?
   );
 }
 function Groups() {
-  const read = useRead("chat.groups", {});
+  const read = useAll("chat.groups", {});
   const name = useNames();
   const [members, setMembers] = useState<string[]>([]);
   const [editing, setEditing] = useState<string | null>(null);

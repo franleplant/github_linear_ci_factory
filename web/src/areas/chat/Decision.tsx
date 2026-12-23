@@ -1,6 +1,6 @@
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
-import { useRead, useAct } from "../../api/client";
+import { useAct, useAll, useRead } from "../../api/client";
 import type { Decision, DecisionOut, MessageShown, Silence } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { Act, By, CheckField, Dialog, Form, Loaded, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, useNames } from "../../ui";
@@ -129,7 +129,7 @@ const HOUR = 3_600_000;
 export function AskDecision(p: { conversation: string; from?: MessageShown; instead?: Decision; onClose: () => void }) {
   const before = p.instead;
   const [rows, setRows] = useState(before ? before.options.map((_, i) => i) : [0, 1]);
-  const members = useRead("access.members", {});
+  const members = useAll("access.members", {});
   const people = members.data?.items.filter((m) => m.active) ?? [];
   return (
     <Form

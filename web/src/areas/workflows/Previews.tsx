@@ -3,7 +3,7 @@
 import { ExternalLink, SquareTerminal } from "lucide-react";
 import { type ReactNode, Suspense, lazy } from "react";
 import { useNavigate, useParams } from "react-router";
-import { previewUrl, useRead } from "../../api/client";
+import { previewUrl, useAll, useRead } from "../../api/client";
 import type { Door, StepRun } from "../../api/ops.gen";
 import { rich, t } from "../../text";
 import { Act, By, CheckField, EvidenceOf, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Row, Rows, Section, SelectField, Side, Tag, Time } from "../../ui";
@@ -51,7 +51,7 @@ export function OpenTerminal(p: { step: StepRun }) {
 
 export function Previews() {
   const place = useWhere();
-  const read = useRead("previews.list", place ? { place } : {});
+  const read = useAll("previews.list", place ? { place } : {});
   return (
     <Loaded
       read={read}

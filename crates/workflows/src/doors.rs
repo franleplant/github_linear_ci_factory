@@ -188,6 +188,7 @@ fn begin(tx: &mut Tx, d: &mut Door) -> Result<Result<(), String>, Fault> {
         untrusted: from.untrusted || tx.is_untrusted_run(&from.id)?,
         edited: from.edited,
         behind: Some(Behind { door: d.id.clone(), kind: d.kind, at: d.at }),
+        under: from.under.clone(),
         parent: Some(from),
         ..Start::new(cause)
     };

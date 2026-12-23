@@ -1,7 +1,7 @@
 import { Plus } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, Route, Routes, useParams } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll } from "../../api/client";
 import { t } from "../../text";
 import { Loaded, Notice, Page, Row, Rows, Tabs, Tag } from "../../ui";
 import { Budgets } from "./Budgets";
@@ -81,7 +81,7 @@ function Runs() {
 
 function All() {
   const place = useWhere();
-  const read = useRead("workflows.list", place ? { place } : {});
+  const read = useAll("workflows.list", place ? { place } : {});
   const failing = useFailing(place);
   const none = (
     <Notice title={t("No workflows here yet")}>

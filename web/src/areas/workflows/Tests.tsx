@@ -2,7 +2,7 @@
 import { FlaskConical } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import type { StepRun, TestChange, TestLine, TestOutcome, UnreliableTest } from "../../api/ops.gen";
 import { plural, rich, shortDate, t } from "../../text";
 import { Act, By, Dialog, FormButton, Loaded, type Mark, Notice, Picker, Reference, Section, StatusMark, Tag, TextField, Time, type Tone, Who, useMembers } from "../../ui";
@@ -243,7 +243,7 @@ function Unreliable(p: { test: UnreliableTest; place: boolean }) {
 
 export function UnreliableTests(): ReactNode {
   const place = useWhere();
-  const read = useRead("tests.unreliable", place ? { place } : {});
+  const read = useAll("tests.unreliable", place ? { place } : {});
   return (
     <Loaded
       read={read}
