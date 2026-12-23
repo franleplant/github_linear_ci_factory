@@ -17,7 +17,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,targe
     && mkdir /programs && cp target/release/server target/release/runner /programs/
 
 FROM ubuntu:26.04 AS server
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl ffmpeg git && rm -rf /var/lib/apt/lists/*
 RUN useradd --uid 10001 --create-home --home-dir /var/lib/plumbline plumbline
 COPY --from=programs /programs/server /usr/local/bin/plumbline
 COPY --from=web /source/web/dist /usr/share/plumbline/web

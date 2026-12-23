@@ -246,6 +246,11 @@ impl Working {
         for id in self.groups.iter().flat_map(|g| &g.entries).filter(|e| !entries.contains(e)) {
             ahead.extend(entry(tx, id)?.ids());
         }
+        let mut pulls = ahead.clone();
+        for id in &entries {
+            pulls.extend(entry(tx, id)?.ids());
+        }
+        let redefined = build::redefined(tx, &self.repo, &self.line.branch, commit, &pulls)?;
         let t = Test {
             id: tx.new_id(),
             repo: self.repo.id.clone(),
@@ -267,6 +272,7 @@ impl Working {
             rest_of: None,
             untrusted,
             proving: false,
+            redefined,
             cost: 0,
         };
         gate::keep_made(tx, &self.repo, &t.kept_as(), Some(commit), untrusted)?;
@@ -340,6 +346,7 @@ impl Working {
             ended: old.ended,
             passed: old.passed,
             rest_of: Some(root),
+            redefined: old.redefined.clone(),
             ..b
         };
         self.groups.insert(i, a);

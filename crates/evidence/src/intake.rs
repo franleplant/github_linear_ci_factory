@@ -135,6 +135,9 @@ pub(crate) fn take_in(
         kept_for: None,
     };
     tx.put(&b)?;
+    for r in report.items.iter().filter(|i| i.kind == format::Kind::Video).filter_map(|i| i.recording.as_ref()) {
+        crate::pictures::wanted(tx, &b, r)?;
+    }
     let scope = b.scope();
 
     let linked: BTreeSet<String> = tx
@@ -228,6 +231,7 @@ pub fn expire(tx: &mut Tx, payload: &serde_json::Value) -> Result<(), Fault> {
         return Ok(());
     }
     for f in &b.files {
+        crate::pictures::forget(tx, f)?;
         files::remove(tx, f)?;
     }
     for s in tx.list::<Seen>(&(&b.repo,), None, usize::MAX)?.items.into_iter().filter(|s| s.batch == b.id) {

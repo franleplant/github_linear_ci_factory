@@ -92,6 +92,9 @@ pub fn openapi(r: &Registry, address: &str) -> Value {
         if end.is_some() {
             call["deprecated"] = true.into();
         }
+        if !crate::promise::is_promised(o.name) {
+            call["x-may-change"] = true.into();
+        }
         paths.insert(
             format!("/api/v{VERSION}/{{organization}}/{}", o.name),
             json!({

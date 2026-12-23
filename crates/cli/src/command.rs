@@ -154,11 +154,12 @@ pub fn read(
             "only" => how.only = Some(value("the name of a field")?),
             "key" => how.key = Some(value("any new text")?),
             "expect" => how.expect = Some(value("OBJECT@VERSION")?),
-            "input" => {
+            // The second name is for an operation that has a field called `input`.
+            "input" | "all-fields" => {
                 let text = value("JSON, or a dash")?;
                 let text = if text == "-" { text_of(read_all()?)? } else { text };
-                let given: Value = serde_json::from_str(&text).map_err(|e| format!("--input is not JSON: {e}"))?;
-                let Value::Object(given) = given else { return Err("--input has to be a JSON object.".into()) };
+                let given: Value = serde_json::from_str(&text).map_err(|e| format!("--{name} is not JSON: {e}"))?;
+                let Value::Object(given) = given else { return Err(format!("--{name} has to be a JSON object.")) };
                 input.extend(given);
             }
             _ => {
@@ -230,6 +231,11 @@ pub fn plain(v: &Value) -> Value {
     }
 }
 
+/// The option that takes any fields as JSON.
+pub fn as_json(schema: &Value) -> &'static str {
+    if schema["properties"]["input"].is_null() { "--input" } else { "--all-fields" }
+}
+
 /// The words of the command that asks for the same thing.
 pub fn arguments(op: &str, schema: &Value, input: &Value) -> Vec<String> {
     let mut out: Vec<String> = words(op).split(' ').map(Into::into).collect();
@@ -263,7 +269,7 @@ pub fn arguments(op: &str, schema: &Value, input: &Value) -> Vec<String> {
         }
     }
     if !odd.is_empty() {
-        out.extend(["--input".into(), Value::from(odd).to_string()]);
+        out.extend([as_json(schema).into(), Value::from(odd).to_string()]);
     }
     out
 }

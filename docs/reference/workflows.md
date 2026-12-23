@@ -9,6 +9,8 @@ Accepts a change to a workflow that waits, and until then the earlier version ru
 
 A person has to confirm it with their own sign-in.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_accept` |
@@ -57,6 +59,8 @@ Lets one workflow put what it reads in a restricted place where people can see i
 
 Has consequences that are hard to undo. Preview it first.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_allow_publishing` |
@@ -89,6 +93,8 @@ Finds the mistakes in a workflow's text without saving it, and says in words wha
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_check` |
@@ -117,6 +123,8 @@ plumbline workflows check team:core - < follow-up.toml
 ## Decline change
 
 Turns down a change to a workflow that waits. The version in force stays, and the text of the change can still be read among the versions.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -166,6 +174,8 @@ One workflow: its text, the same as data, what it may do, and what it may do in 
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_get` |
@@ -200,6 +210,8 @@ The events a workflow looked at, newest first, with the run each started or the 
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_history` |
@@ -231,6 +243,8 @@ plumbline workflows history $FLOW
 The workflows that a repository keeps in its code: which wait to be accepted, which cannot be used and why, and what a branch says differently.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -264,6 +278,8 @@ Everything that the text of a workflow can have, with what each part is for, as 
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_language` |
@@ -285,6 +301,8 @@ plumbline workflows language
 The workflows of a team, a repository or the organization, by name. All that you can see, if you name no place.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -316,6 +334,8 @@ What happened lately that a workflow listens for, newest first, to test it with.
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_past` |
@@ -342,6 +362,8 @@ plumbline workflows past $FLOW
 ## Pause workflow
 
 Stops a workflow from starting runs. Runs already started go on. Events it misses are kept, and can be replayed.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -390,6 +412,8 @@ Steps of workflows that failed when they last ran, each with since when and in h
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_problems` |
@@ -420,6 +444,8 @@ plumbline workflows problems --place team:core
 Looks at the files of a repository and proposes a workflow that tests it. Nothing is saved: to accept it, save the text with `on` set.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -453,6 +479,8 @@ The workflows that may put what they read in a place where people can see it who
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_publishing` |
@@ -478,6 +506,8 @@ plumbline workflows publishing team:core
 ## Receive a web request
 
 For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -510,6 +540,8 @@ Removes a workflow and stops its runs. The record of its runs is kept.
 
 Has consequences that are hard to undo. Preview it first.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_remove` |
@@ -529,6 +561,8 @@ plumbline workflows remove $FLOW
 ## Replay event
 
 Starts a workflow on purpose from an event it considered before, such as one it missed while paused.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -594,6 +628,8 @@ plumbline workflows replay $MISSED
 
 Decides whether changes to a workflow that is on wait until someone other than their author accepts them. For workflows that are not kept in a repository, where pull requests do this.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_review` |
@@ -643,6 +679,8 @@ Gives the text of a workflow that was changed as data, such as on the canvas. On
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_rewrite` |
@@ -670,6 +708,8 @@ plumbline workflows rewrite team:core - --definition '{"name": "Tell everyone", 
 ## Save workflow
 
 Creates a workflow, or saves a new version of one. A new one does nothing until it is turned on.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -720,6 +760,8 @@ plumbline workflows save --workflow $FLOW - < follow-up.toml
 ## Start
 
 Starts a workflow by hand with values for its inputs, if the workflow allows that.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -789,6 +831,8 @@ plumbline workflows start $FLOW --contents "{\"repo\": \"$SHOP\", \"commit\": \"
 
 Makes you accountable for a workflow. From then on it can do no more than you can.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_take_over` |
@@ -836,6 +880,8 @@ The tests of a workflow, newest first. They are not among its runs.
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_tests` |
@@ -863,6 +909,8 @@ plumbline workflows tests $FLOW
 ## Test workflow
 
 Shows what a workflow would do for a past or a made-up event, without doing it. Each step only says what it would do and cost, unless you let it act or give it a result.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -933,6 +981,8 @@ plumbline workflows try $FLOW --inputs '{"what": "the new checkout"}'
 
 Lets a workflow start runs. Whoever first turns it on becomes accountable for it.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_turn_on` |
@@ -982,6 +1032,8 @@ Every saved version of a workflow, oldest first. To restore one, save its text a
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `workflows_versions` |
@@ -1011,6 +1063,8 @@ plumbline workflows versions $FLOW
 For one event, given by its log position: which workflows considered it, and what stopped each that did not run.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

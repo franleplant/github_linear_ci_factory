@@ -7,6 +7,8 @@ Everything that can be done with connections. [The guide](../guide/connections.m
 
 Says which tools of a connected service agents can use.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `connections_allow` |
@@ -43,6 +45,8 @@ plumbline connections allow sentry get_issue resolve_issue
 ## Connect a service
 
 Connects an outside service with a key of yours, or changes one that is connected. The key is sealed and nobody can read it back. Agents can use the tools you allow, and workflows can start from what happens there.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -93,6 +97,8 @@ Removes a connection with its key. Agents can no longer use its tools, and it st
 
 Has consequences that are hard to undo. Preview it first.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `connections_disconnect` |
@@ -128,6 +134,8 @@ plumbline connections disconnect sentry
 ## Look for tools again
 
 Asks a connected MCP server which tools it has now. New tools, and those it describes differently, have to be allowed before agents can use them.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -167,6 +175,8 @@ One connected service: its tools, which of them agents can use, and how it start
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `connections_get` |
@@ -201,6 +211,8 @@ The outside services that are connected and that you can use, with the tools eac
 
 Changes nothing.
 
+Not settled yet: it can still change without notice.
+
 | Through | Call |
 |---|---|
 | MCP | `connections_list` |
@@ -220,6 +232,8 @@ plumbline connections list
 ## Receive from a service
 
 For connected services: says that something happened there, which can start workflows. It is let in by its signature and needs no account.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -251,6 +265,8 @@ plumbline connections receive gitlab '{"x-gitlab-token": "a-long-random-secret-o
 The outside services that can be connected, what each needs, and which tools agents then have.
 
 Changes nothing.
+
+Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

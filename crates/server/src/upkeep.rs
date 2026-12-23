@@ -8,6 +8,7 @@ use crate::health::Health;
 use crate::mail::{self, Post};
 use crate::mirror::Mirrors;
 use crate::now;
+use crate::pictures::Camera;
 use githost::Host;
 use kernel::{Engine, Fault};
 use std::collections::BTreeSet;
@@ -96,7 +97,9 @@ pub fn start_code(engine: &Arc<Engine>, host: Arc<Host>, mirrors: Mirrors, advis
 
 /// Starts it in the background, for as long as the server runs. Each worker has a thread of its
 /// own, so a slow outside service holds up nothing else (QUAL-4).
-pub fn start(engine: &Arc<Engine>, post: Arc<Post>) {
+pub fn start(engine: &Arc<Engine>, post: Arc<Post>, camera: Camera) {
+    let e = Arc::clone(engine);
+    std::thread::spawn(move || keep(&e, "pictures", &|realm| camera.work(&e, realm)));
     crate::outgoing::start(engine);
     let e = Arc::clone(engine);
     std::thread::spawn(move || keep(&e, "mail", &|realm| mail::work(&e, realm, &post)));

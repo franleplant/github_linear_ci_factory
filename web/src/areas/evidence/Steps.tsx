@@ -10,9 +10,9 @@ import { after, whose } from "./states";
  * A failing case as steps that anyone can follow (EV-16): what happened, what each step changed, and
  * where it stopped being true. Opens at that point. The arrow keys go from step to step.
  */
-export function Steps(p: { found: FailingCase; claim?: string | undefined }) {
+export function Steps(p: { found: FailingCase; claim?: string | undefined; /** Shown in a message, where a heading would belong to nothing. */ aside?: boolean }) {
   // Under a claim, which has a heading of its own, it is one level deeper.
-  const Title = p.claim ? "h4" : "h3";
+  const Title = p.aside ? "strong" : p.claim ? "h4" : "h3";
   const { steps } = p.found;
   const last = steps.length - 1;
   const broke = p.found.broke_at ?? undefined;

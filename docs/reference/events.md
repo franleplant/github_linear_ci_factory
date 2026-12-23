@@ -777,6 +777,15 @@ Someone accepted that a change weakens a check.
 | `warning` | text |  |
 
 
+## exchange.retold
+
+Retelling what agents told each other began or ended.
+
+| Field | Value | |
+|---|---|---|
+| `exchange` | text |  |
+
+
 ## flag.changed
 
 A person decided about a flag, or accepted a version after a problem.

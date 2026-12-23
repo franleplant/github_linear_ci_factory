@@ -10,9 +10,13 @@
 /* Cameras need dark on light, also in the dark theme. */
 .square-code { inline-size: 168px; block-size: 168px; color-scheme: light; border-radius: var(--radius); background: var(--surface); fill: var(--text); }
 
-.personal > header { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); padding-block: var(--s3); padding-inline: clamp(var(--s4), 4vw, var(--s7)); border-block-end: 1px solid var(--line); }
+.personal > header { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); padding-block: var(--s3); padding-inline: var(--s5); border-block-end: 1px solid var(--line); }
 .personal > header a { display: inline-flex; align-items: center; gap: var(--s2); min-block-size: 32px; text-decoration: none; font-size: var(--large); }
 .personal > main { outline: none; }
+/* What is set once needs no more than one column, on the same ground as every other page. */
+.personal { min-block-size: 100dvh; background: var(--bg); }
+@media (max-width: 720px) { .personal > header { padding-inline: var(--s4); } }
+.personal > header, .personal > main { inline-size: min(100%, 808px); margin-inline: auto; }
 .personal .row > .lucide { color: var(--muted); }
 /* A dialog has its own heading. */
 .dialog > header ~ .dialog-body .step > h1 { display: none; }

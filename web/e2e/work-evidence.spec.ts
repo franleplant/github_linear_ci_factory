@@ -94,9 +94,9 @@ act = { op = "chat.post", input = { conversation = "ticket:{{ event.data.ticket 
 
 test("a team adds fields of its own, and its tickets have them from then on", async ({ page, request }) => {
   const { boss } = await shop(page, request, "fields");
-  await boss.use("access_create_team", { handle: "press", name: "Press" });
+  await boss.use("access_create_team", { handle: "pressing", name: "Press" });
   await signIn(page);
-  await open(page, "tickets/press/workflow");
+  await open(page, "tickets/pressing/workflow");
   const main = page.locator("#main");
   const dialog = page.getByRole("dialog");
   await main.getByRole("button", { name: "Change fields" }).click();
@@ -115,7 +115,7 @@ test("a team adds fields of its own, and its tickets have them from then on", as
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
 
-  await open(page, "tickets/press");
+  await open(page, "tickets/pressing");
   await main.getByRole("button", { name: "New ticket" }).first().click();
   await dialog.getByLabel("Title").fill("Print the spring poster");
   await dialog.getByLabel("Paper").selectOption("Glossy");

@@ -18,16 +18,20 @@ export function RunRows(p: { runs: Run[]; label: string; place?: boolean }) {
           title={r.name}
           lead={<span className="workflows-lead"><RunMark run={r} /></span>}
           meta={
-            <span className="run-meta">
-              <span>
+            <span className="run-columns" data-place={p.place ? "" : undefined}>
+              <span className="run-cause">
                 <Cause run={r} />
+                {r.untrusted && <Untrusted />}
+                {r.edited && <Tag>{t("Changed on its branch")}</Tag>}
               </span>
-              {r.contents && <Commit id={r.contents.commit} />}
-              {p.place && <PlaceName scope={r.place} />}
-              {r.untrusted && <Untrusted />}
-              {r.edited && <Tag>{t("Changed on its branch")}</Tag>}
-              {r.started_at && <Took from={r.started_at} to={r.ended_at} />}
-              <Time at={r.created_at} />
+              <span className="run-commit">{r.contents && <Commit id={r.contents.commit} />}</span>
+              {p.place && (
+                <span className="run-place">
+                  <PlaceName scope={r.place} />
+                </span>
+              )}
+              <span className="run-took">{r.started_at && <Took from={r.started_at} to={r.ended_at} />}</span>
+              <Time at={r.created_at} style="age" />
             </span>
           }
         />

@@ -30,13 +30,14 @@ export function Settings(p: { queue: QueueNow }) {
         op="queue.set"
         key={version}
         editing={{ subject: `queue:${repo}/${branch}`, version }}
-        input={(form) => ({ repo, branch, ...Object.fromEntries(fields.map((f) => [f.name, Number(form.get(f.name))])) })}
+        input={(form) => ({ repo, branch, ...Object.fromEntries(fields.map((f) => [f.name, Number(form.get(f.name))])), reason: String(form.get("reason")) })}
         submit={t("Save settings")}
         onDone={() => toast({ text: t("Settings saved") })}
       >
         {fields.map((f) => (
           <TextField key={f.name} name={f.name} type="number" label={f.label} hint={f.hint} defaultValue={String(settings[f.name] ?? 0)} required />
         ))}
+        <TextField name="reason" label={t("Why")} hint={t("Whoever this affects reads it, so that they can tell what it is for.")} rows={2} required />
       </Form>
       {p.queue.checks.length === 0 && <p className="muted small">{t("The branch's rules ask for no checks, so everything in line passes at once. Add checks to the rules.")}</p>}
     </section>
