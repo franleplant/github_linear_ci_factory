@@ -67,10 +67,18 @@ pub enum Source {
         /// The rule for the branch names exactly this service for exactly this check.
         named: bool,
     },
+    /// A run of ours of the check as the change itself defines it (CODE-17).
+    Edited {
+        /// A person who manages the repository accepted exactly that change.
+        accepted: bool,
+    },
 }
+/// Ends the name under which a changed definition of a check says what it finds. No check can have
+/// such a name of its own.
+pub const AS_CHANGED: &str = " (as changed)";
 /// Whether a result satisfies a check that a rule requires, on the contents it is about.
 pub fn result_counts(passed: bool, source: Source) -> bool {
-    passed && !matches!(source, Source::Reported { named: false })
+    passed && !matches!(source, Source::Reported { named: false } | Source::Edited { accepted: false })
 }
 
 /// A move someone asks for, and what is true about it at that moment.
@@ -230,5 +238,13 @@ mod proofs {
         let named = kani::any();
         assert!(!result_counts(false, Source::Run) && !result_counts(false, Source::Reported { named }));
         assert!(result_counts(true, Source::Run) && result_counts(true, Source::Reported { named }) == named);
+    }
+
+    /// G1, CODE-17. All cases: a change never satisfies a check by redefining it, unless someone who
+    /// may accept that did.
+    #[kani::proof]
+    fn a_redefined_check_counts_only_once_accepted() {
+        let (passed, accepted) = (kani::any(), kani::any());
+        assert!(result_counts(passed, Source::Edited { accepted }) == (passed && accepted));
     }
 }
