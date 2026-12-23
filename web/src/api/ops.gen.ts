@@ -37,7 +37,7 @@ export type ActStep = {
   op: string;
   input?: unknown;
 };
-export type ActionName = "view" | "comment" | "view_transcript" | "edit" | "approve" | "start_workflow" | "answer_decision" | "accept_untrusted" | "change_workflow" | "manage_secrets" | "control_runs" | "change_access" | "change_rules" | "close_flag" | "accept_rule_change";
+export type ActionName = "view" | "comment" | "view_transcript" | "edit" | "approve" | "start_workflow" | "answer_decision" | "accept_untrusted" | "change_workflow" | "manage_secrets" | "allow_secret" | "control_runs" | "change_access" | "change_rules" | "close_flag" | "accept_rule_change";
 /** One thing that happened, with who did it and how. */
 export type ActivityChange = {
   /** The position in the organization's history. Changes made together have the same one. */

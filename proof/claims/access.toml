@@ -481,3 +481,21 @@ covers = "code"
 file = "crates/sim/tests/membership.rs"
 check = "only_a_person_changes_a_rule_and_an_agent_still_gives_access"
 limits = "One rule of the organization. That branch rules, queues, critical markings and code owners ask for a person is up to their areas. Proposing a rule is not part of it."
+
+[[claim]]
+supports = ["ACC-13"]
+claim = "An agent never lowers what a person who manages a place can do there."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/access.rs"
+check = "no_agent_takes_manage_access_from_a_person"
+limits = "All inputs of the rule. That every operation which can lower access asks it is shown by example only."
+
+[[claim]]
+supports = ["ACC-13"]
+claim = "An agent that owns the organization is refused when it would take manage access from a person: directly, through a team, by role, or by removing them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/membership.rs"
+check = "an_agent_never_takes_manage_access_from_a_person"
+limits = "One history. An identity provider that removes a person is not an agent, and can."

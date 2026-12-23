@@ -17,14 +17,12 @@ def Level.rank : Level → Nat
 /-- ACC-13, one for each row. -/
 inductive Action where
   | view | comment | viewTranscript | editTickets | approve | startWorkflow | answerDecision
-  | acceptUntrusted | changeWorkflow | manageSecrets | controlRuns | changeAccess
-  | changeRules | closeFlag | acceptRuleChange
+  | acceptUntrusted | changeWorkflow | manageSecrets | controlRuns | changePolicy | acceptRuleChange
   deriving DecidableEq, Repr
 
 def Action.all : List Action :=
   [.view, .comment, .viewTranscript, .editTickets, .approve, .startWorkflow, .answerDecision,
-    .acceptUntrusted, .changeWorkflow, .manageSecrets, .controlRuns, .changeAccess,
-    .changeRules, .closeFlag, .acceptRuleChange]
+    .acceptUntrusted, .changeWorkflow, .manageSecrets, .controlRuns, .changePolicy, .acceptRuleChange]
 
 theorem Action.mem_all (a : Action) : a ∈ Action.all := by cases a <;> decide
 
@@ -33,12 +31,11 @@ def Action.needs : Action → Level
   | .comment => .outsider
   | .viewTranscript => .read
   | .editTickets | .approve | .startWorkflow | .answerDecision | .acceptUntrusted => .write
-  | .changeWorkflow | .manageSecrets | .controlRuns | .changeAccess
-  | .changeRules | .closeFlag | .acceptRuleChange => .manage
+  | .changeWorkflow | .manageSecrets | .controlRuns | .changePolicy | .acceptRuleChange => .manage
 
 /-- The rows marked "Person". -/
 def Action.personOnly : Action → Bool
-  | .acceptUntrusted | .changeRules | .closeFlag | .acceptRuleChange => true
+  | .acceptUntrusted | .acceptRuleChange => true
   | _ => false
 
 inductive Route where

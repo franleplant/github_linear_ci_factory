@@ -259,7 +259,7 @@ It takes:
 |---|---|---|
 | `member` | text |  |
 | `object` | text | A place such as `repo:web`, or an object in one such as `ticket:k3f9`. |
-| `action` | view\|comment\|view_transcript\|edit\|approve\|start_workflow\|answer_decision\|accept_untrusted\|change_workflow\|manage_secrets\|control_runs\|change_access\|change_rules\|close_flag\|accept_rule_change | Optional. What they would do there. `view` if left out. |
+| `action` | view\|comment\|view_transcript\|edit\|approve\|start_workflow\|answer_decision\|accept_untrusted\|change_workflow\|manage_secrets\|allow_secret\|control_runs\|change_access\|change_rules\|close_flag\|accept_rule_change | Optional. What they would do there. `view` if left out. |
 
 It answers:
 

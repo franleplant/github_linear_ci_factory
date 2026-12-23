@@ -766,6 +766,7 @@ pub mod names {
         AcceptUntrusted,
         ChangeWorkflow,
         ManageSecrets,
+        AllowSecret,
         ControlRuns,
         ChangeAccess,
         ChangeRules,

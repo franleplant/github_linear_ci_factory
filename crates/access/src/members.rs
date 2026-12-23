@@ -1,4 +1,5 @@
 use crate::model::*;
+use crate::teams::Managers;
 use kernel::access::{TeamMember, names};
 use kernel::tx::Page;
 use kernel::*;
@@ -382,8 +383,10 @@ impl Command for SetRole {
         if to != Role::Owner {
             keeps_an_owner(tx, &m)?;
         }
+        let managers = Managers::of(tx, std::slice::from_ref(&m.id), None)?;
         m.role = to;
         tx.put(&m)?;
+        managers.still(tx)?;
         let e = RoleChanged { member: m.id.clone(), from: from.into(), to: i.role };
         tx.emit(&Scope::org(), &subject(&m.id), &e)?;
         Ok(m)
@@ -408,7 +411,10 @@ impl Command for RemoveMember {
         } else {
             check_role(tx, me(tx)?.as_ref(), Some(&m), Role::Outsider)?;
         }
-        remove(tx, m)
+        let managers = Managers::of(tx, std::slice::from_ref(&m.id), None)?;
+        let removed = remove(tx, m)?;
+        managers.still(tx)?;
+        Ok(removed)
     }
 }
 /// Ends whatever membership is left of someone who deleted their account, and calls them `name`
