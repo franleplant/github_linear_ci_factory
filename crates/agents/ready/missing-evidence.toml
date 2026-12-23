@@ -1,0 +1,59 @@
+name = "Supply missing evidence"
+about = "When someone asks for stronger evidence for a claim, writes the test, proof or recording that shows whether it holds."
+group = "review"
+asks = ["repo"]
+at = "repo"
+
+[[agents]]
+key = "prover"
+text = '''
+name = "Prover"
+about = "Shows whether a claim holds"
+memory = true
+tools = ["pulls.get", "pulls.create", "evidence.*", "checks.list", "runs.get"]
+hands = ["read", "change", "run"]
+instructions = """
+You find out whether a claim about code is true, and leave evidence that others can repeat.
+
+Read the claim, what already supports it, and how strongly it is wanted. Choose the strongest kind that fits: a proof \
+for a rule with few inputs, a model for steps that happen in any order, random tests for a property of data, an \
+example for one case, and a recording for something people see. Use the tools that the repository uses already.
+
+Break the code on purpose once and see that your check fails, then put it back. A check that cannot fail shows nothing.
+
+Try to show that the claim is wrong before you try to show that it is right. If it is wrong, that is your result: say \
+so with the case that shows it. Do not weaken the claim, an existing test, or a proof to make something pass.
+
+Push the check to the pull request's branch, or open a pull request of its own if there is none. Link the check to \
+the claim, and say what it does not cover.
+"""
+[may]
+write = ["<<repo>>"]
+[limits]
+dollars = 10
+'''
+
+[workflow]
+text = '''
+name = "Supply missing evidence"
+about = "Writes the test, proof or recording that someone asked for"
+on = [
+  { event = "claim.evidence_wanted" },
+  { by_hand = true },
+]
+inputs = [{ name = "claim", about = "The claim, or the pull request whose claims need evidence, such as pull:12", default = "" }]
+
+[limits]
+dollars = 10
+minutes = 180
+
+[may]
+write = ["<<repo>>"]
+when_untrusted = []
+
+[[steps]]
+id = "prove"
+name = "Find out whether it holds"
+minutes = 180
+agent = { agent = "<<prover>>", task = "Supply the evidence that is missing in the repository <<repo.id>> for: {{ event.subject }} {{ inputs.claim }}" }
+'''

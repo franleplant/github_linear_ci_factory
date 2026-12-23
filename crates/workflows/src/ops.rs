@@ -30,6 +30,7 @@ pub(crate) use operation;
 
 pub(crate) fn register(r: Registry) -> Registry {
     r.query::<CheckText>()
+        .query::<Rewrite>()
         .command::<Save>()
         .command::<TurnOn>()
         .command::<TurnOff>()
@@ -75,6 +76,9 @@ fn run(v: &View, id: &str) -> Result<Run, Fault> {
 }
 /// Its text is changed where it is kept, or the two would disagree.
 fn in_code(w: &Workflow) -> Result<(), Fault> {
+    if w.of_agent.is_some() {
+        return Err(Fault::conflict("This belongs to an agent, and says what the agent does. Change the agent."));
+    }
     match &w.path {
         None => Ok(()),
         Some(p) => Err(Fault::conflict(format!("This workflow is kept in its repository, in {p}. Change it there."))),
@@ -180,6 +184,28 @@ impl Query for CheckText {
     }
 }
 
+operation!(Rewrite: RewriteIn => RewriteOut, "workflows.rewrite", "Change a workflow as data", "Gives the text of a workflow that was changed as data, such as on the canvas. Only what changed is written again, so comments and order stay. Saves nothing.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowRewriteIn")]
+pub struct RewriteIn {
+    pub place: Scope,
+    /// The text as it was. Empty for a new workflow.
+    pub text: String,
+    /// What the workflow should be.
+    pub definition: Definition,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowRewritten")]
+pub struct RewriteOut {
+    pub text: String,
+}
+impl Query for Rewrite {
+    fn run(v: &View, i: RewriteIn) -> Result<RewriteOut, Fault> {
+        v.require(&i.place, Level::Read)?;
+        Ok(RewriteOut { text: crate::rewrite::rewrite(&i.text, &i.definition).map_err(Fault::invalid)? })
+    }
+}
+
 operation!(Save: SaveIn => Workflow, "workflows.save", "Save workflow", "Creates a workflow, or saves a new version of one. A new one does nothing until it is turned on.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "WorkflowSaveIn")]
@@ -207,6 +233,7 @@ impl Command for Save {
                 version: 0,
                 latest: 0,
                 path: None,
+                of_agent: None,
                 listens: Vec::new(),
                 missed: 0,
                 created_at: tx.now(),
@@ -344,7 +371,10 @@ pub struct ListIn {
 impl Query for List {
     fn run(v: &View, i: ListIn) -> Result<Page<Workflow>, Fault> {
         v.require(&i.place, Level::Read)?;
-        v.by("place", &(&i.place.0,), i.after.as_deref(), 100)
+        let mut page = v.by::<Workflow>("place", &(&i.place.0,), i.after.as_deref(), 100)?;
+        // What an agent is asked directly is seen where the agent is.
+        page.items.retain(|w| w.of_agent.is_none());
+        Ok(page)
     }
 }
 
@@ -364,6 +394,8 @@ pub struct WorkflowDetail {
     pub abilities: Vec<String>,
     /// When its next schedule is due, if it has one and is on.
     pub next_at: Option<u64>,
+    /// Give this back when saving, to not undo what someone else changed meanwhile.
+    pub at: u64,
 }
 impl Query for Get {
     fn run(v: &View, i: GetIn) -> Result<WorkflowDetail, Fault> {
@@ -373,6 +405,7 @@ impl Query for Get {
         let next_at = triggers::due(&version.definition, v.now()).map(|(_, at)| at).min();
         Ok(WorkflowDetail {
             abilities: abilities(&w.place, &version.definition),
+            at: v.version(&subject(&w.id))?,
             next_at: next_at.filter(|_| w.status == Status::On && number == w.version),
             workflow: w,
             version,
@@ -558,7 +591,7 @@ pub struct RunsIn {
 impl Query for Runs {
     fn run(v: &View, i: RunsIn) -> Result<Page<Run>, Fault> {
         let after = i.after.as_deref();
-        match (i.workflow, i.place) {
+        let found = match (i.workflow, i.place) {
             (Some(w), None) => {
                 let w = v.get::<Workflow>(&w)?.ok_or_else(|| Fault::not_found("such workflow"))?;
                 v.by(if i.open { "unfinished" } else { "workflow" }, &(&w.id,), after, 50)
@@ -568,8 +601,31 @@ impl Query for Runs {
                 v.by(if i.open { "open" } else { "place" }, &(&p.0,), after, 50)
             }
             _ => Err(Fault::invalid("Give either a workflow or a place.")),
-        }
+        };
+        all_known(v, found?)
     }
+}
+
+/// Leaves out what a run put out, for those who cannot read everything it read (FAC-13).
+fn known(v: &View, r: Run) -> Result<Run, Fault> {
+    if r.output.is_null() || v.may_know_run(&r.id)? {
+        return Ok(r);
+    }
+    Ok(Run { output: Value::Null, ..r })
+}
+fn all_known(v: &View, page: Page<Run>) -> Result<Page<Run>, Fault> {
+    let items = page.items.into_iter().map(|r| known(v, r)).collect::<Result<_, _>>()?;
+    Ok(Page { items, next: page.next })
+}
+/// Refuses to show what a run made or printed to those who cannot read everything it read.
+pub fn may_know(v: &View, run: &str) -> Result<(), Fault> {
+    if v.may_know_run(run)? {
+        return Ok(());
+    }
+    Err(Fault::refuse(
+        kernel::op::RefusalCode::Forbidden,
+        "This run read something you cannot, so its record is only for those who can read all of it.",
+    ))
 }
 
 operation!(GetRun: WhichRun => RunDetail, "runs.get", "Run", "One run: what started it, every step with its state and output, what it cost, and the runs it led to.");
@@ -581,17 +637,25 @@ pub struct RunDetail {
     /// What it spent and what is set aside, in millionths of a dollar.
     pub money: Option<Money>,
     pub led_to: Vec<Run>,
+    /// The run read something you cannot, so what its steps put out is left out here.
+    pub hidden: bool,
     /// Pass as `expect` when changing the run.
     pub at: u64,
 }
 impl Query for GetRun {
     fn run(v: &View, i: WhichRun) -> Result<RunDetail, Fault> {
-        let r = run(v, &i.run)?;
+        let r = known(v, run(v, &i.run)?)?;
+        let hidden = !v.may_know_run(&r.id)?;
+        let mut steps = v.list::<StepRun>(&(&r.id,), None, usize::MAX)?.items;
+        for s in steps.iter_mut().filter(|_| hidden) {
+            (s.output, s.each, s.note) = (Value::Null, None, String::new());
+        }
         Ok(RunDetail {
-            steps: v.list(&(&r.id,), None, usize::MAX)?.items,
+            steps,
+            hidden,
             definition: version(v, &r.workflow, r.version)?.definition,
             money: v.get(&format!("run:{}", r.id))?,
-            led_to: v.by("cause", &(&r.id,), None, 100)?.items,
+            led_to: all_known(v, v.by("cause", &(&r.id,), None, 100)?)?.items,
             at: v.version(&run_subject(&r.id))?,
             run: r,
         })
@@ -650,6 +714,9 @@ impl Command for Repeat {
         if !old.state.is_final() {
             return Err(Fault::conflict("This run has not ended yet."));
         }
+        if old.within.is_some() {
+            return Err(Fault::conflict("This helped an agent with its work. Run again what it helped with instead."));
+        }
         let w = workflow(tx, &old.workflow)?;
         // A version that only a branch has was never turned on.
         if w.status != Status::On && !old.edited {
@@ -675,6 +742,7 @@ impl Command for Repeat {
             // Repeating does not get around a limit the first run had.
             asked_by: old.asked_by.clone(),
             untrusted: old.untrusted || tx.is_untrusted_run(&old.id)? || tx.in_untrusted_run(),
+            most: Some(old.limits.cost()),
             edited: old.edited,
             parent,
             ..Start::new(cause)

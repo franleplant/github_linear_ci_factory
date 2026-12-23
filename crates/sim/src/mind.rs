@@ -64,7 +64,7 @@ impl Models for Mind {
         let text = |t: &str| Block::Text(t.into());
         let mut stop = Stop::Use;
         let folding = matches!(ask.turns.last(), Some(Turn::Told(t)) if t.starts_with("This conversation is almost"));
-        let blocks = match rng.below(20) {
+        let blocks = match rng.below(24) {
             0 => return fail(Trouble::Busy, false),
             1 => return fail(Trouble::Busy, true),
             2 if rng.one_in(3) => return fail(Trouble::Invalid, false),
@@ -95,6 +95,30 @@ impl Models for Mind {
                 vec![text("That is all.")]
             }
             15 => vec![tool(&mut rng, "finish", finish("failed"))],
+            17 | 20..=23 if ask.tools.iter().any(|t| t.name == "run") => {
+                let mut command = || {
+                    let id = format!("u{}", rng.roll());
+                    let input = json!({ "command": format!("do {id}") });
+                    Block::Use(Use { id, name: "run".into(), input })
+                };
+                vec![command(), command()]
+            }
+            18 | 19 if ask.tools.iter().any(|t| t.name == "helper") => {
+                let many = rng.one_in(2);
+                let mut help = || {
+                    let id = format!("u{}", rng.roll());
+                    let agent = if ask.system.starts_with("You are a,") { "b" } else { "a" };
+                    let mut input = json!({ "agent": agent, "task": format!("Work {run} helping {id}") });
+                    if rng.one_in(3) {
+                        input["wait"] = json!(false);
+                    }
+                    if rng.one_in(2) {
+                        input["dollars"] = json!(0.05);
+                    }
+                    Block::Use(Use { id, name: "helper".into(), input })
+                };
+                if many { vec![help(), a, help()] } else { vec![help()] }
+            }
             16 => vec![tool(&mut rng, "finish", json!({ "outcome": "splendid" }))],
             _ => vec![a, tool(&mut rng, "finish", finish("done")), b],
         };

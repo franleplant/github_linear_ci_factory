@@ -3,12 +3,14 @@
 mod checks;
 mod evidence;
 mod guidance;
+mod guides;
 mod inbox;
 mod pulls;
 mod queue;
 pub use evidence::links;
 mod waits;
 
+use agents::hands::Library;
 pub use code::signing::{Signing, Ssh, SshAddress, sign_in_with_key};
 use files::store::Files;
 use kernel::Engine;
@@ -31,6 +33,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(Ssh(None))
         .with(pulls::merged())
         .with(Repositories(Arc::new(checks::Trust)))
+        .with(Library(Arc::new(guides::InCode)))
         .with(links())
         .with(pulls::others())
         .with(queue::others())
@@ -47,6 +50,7 @@ pub fn registry() -> Registry {
     let r = work::register(r);
     let r = outgoing::register(r);
     let r = access::register(r);
+    let r = chat::register::<objects::Product>(r);
     let r = files::register(r);
     let r = tickets::register(r);
     let r = code::register(r);
@@ -63,6 +67,8 @@ pub fn registry() -> Registry {
     let r = agents::register(r);
     r
 }
+
+mod objects;
 
 #[cfg(test)]
 mod tests {

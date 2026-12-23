@@ -15,11 +15,16 @@ pub mod evidence;
 pub mod faults;
 pub mod inbox;
 pub mod lab;
+pub mod leaks;
+pub mod memories;
 pub mod mind;
 pub mod pulls;
 pub mod queue;
 pub mod rng;
 pub mod runs;
+pub mod script;
 pub mod tickets;
 pub mod trust;
 pub mod world;
+
+pub mod chat;

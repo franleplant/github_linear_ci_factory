@@ -14,9 +14,71 @@ You manage the repositories you create. A `public` repository can be read by any
 
 ## Clone and push
 
-The address is `https://YOUR_SERVER/git/YOUR_ORGANIZATION/web`. Git asks for a name and a password. Give any name, and an [access token](access.md) as the password.
+The address is that of your server, then `git`, your organization, and the repository. Git asks for a name and a password. Give any name, and an [access token](access.md) as the password.
+
+```sh
+git clone $SERVER/git/acme/web
+cd web
+git commit --allow-empty -m "Begin"
+git push origin HEAD:main
+```
 
 The first branch you push to an empty repository becomes its main branch.
+
+## Read what is there
+
+Suppose the shop keeps its prices in this file, and a branch changes it.
+
+```toml
+# prices.toml
+coffee = 12
+tea = 9
+```
+
+```sh
+mkdir -p shop
+cp ../prices.toml shop/prices.toml
+git add .
+git commit -m "Write down the prices"
+git push origin HEAD:main
+git checkout -b cakes
+git mv shop/prices.toml shop/menu.toml
+git commit -m "Call it a menu"
+git push origin HEAD:cakes
+```
+
+You can read all of it without a clone. Leave out `--at` for the main branch, or give a branch, a tag, or a commit.
+
+```sh
+plumbline code folder web --path shop
+plumbline code files web --at cakes
+plumbline code file web --path shop/prices.toml
+```
+
+To see how it came to be, list the commits, or ask who wrote each line. Both follow a file to where it was before it moved.
+
+```sh
+plumbline code commits web --at cakes --path shop/menu.toml
+plumbline code blame web --at cakes --path shop/menu.toml
+```
+
+Open one commit, or the lines it changed in one file.
+
+```sh
+LAST=$(plumbline code commits web --only items.0.id)
+plumbline code commit web $LAST
+plumbline code commit-diff web $LAST shop/prices.toml
+```
+
+Compare two branches. You see what the second added since they parted, as in a pull request. With `--directly`, you see how they differ now.
+
+```sh
+plumbline code compare web cakes
+plumbline code diff web cakes shop/menu.toml --directly
+plumbline code find-version web --text cak
+```
+
+A long file or list is cut short for agents, and the answer says how to get the rest.
 
 ## Branches and tags
 

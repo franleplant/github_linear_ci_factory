@@ -12,12 +12,18 @@ pub mod evidence;
 pub mod graph;
 pub mod inbox;
 pub mod lease;
+pub mod pace;
 pub mod plan;
 pub mod pulls;
 pub mod queue;
+pub mod reads;
 pub mod repeat;
 pub mod runs;
 pub mod splice;
 pub mod target;
 pub mod tickets;
 pub mod trust;
+
+// What people say to each other, and what they decide.
+pub mod chat;
+pub mod decision;

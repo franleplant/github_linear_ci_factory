@@ -78,6 +78,15 @@ A passkey, password or email address was removed from an account.
 | `what` | text |  |
 
 
+## agent.memory_changed
+
+Something that an agent remembers was added, changed or removed.
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+
+
 ## agent.saved
 
 An agent was described, or its description was changed.
@@ -176,6 +185,81 @@ Someone changed how much may be spent.
 | Field | Value | |
 |---|---|---|
 | `budget` | text |  |
+
+
+## channel.archived
+
+A channel was archived, or opened again.
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+| `archived` | yes or no |  |
+
+
+## channel.changed
+
+A channel's name, topic, purpose or settings changed.
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+
+
+## channel.created
+
+A channel or direct conversation was created.
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+
+
+## channel.joined
+
+Someone joined a channel or was added to it.
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+| `member` | text |  |
+
+
+## channel.left
+
+Someone left a channel or was removed from it.
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+| `member` | text |  |
+
+
+## chat.draft
+
+A draft or scheduled message of yours changed. Only you see this.
+
+| Field | Value | |
+|---|---|---|
+| `conversation` | text |  |
+
+
+## chat.read
+
+You read a conversation, or changed whether you follow it. Only you see this.
+
+| Field | Value | |
+|---|---|---|
+| `conversation` | text |  |
+
+
+## chat.retention
+
+How long messages are kept changed.
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text | Optional. |
 
 
 ## check.finished
@@ -334,6 +418,47 @@ A claim no longer counts, or counts again.
 | `withdrawn` | yes or no |  |
 
 
+## connection.changed
+
+An outside service was connected, or its connection was changed.
+
+| Field | Value | |
+|---|---|---|
+| `connection` | text |  |
+
+
+## connection.received
+
+A connected service said that something happened there.
+
+| Field | Value | |
+|---|---|---|
+| `connection` | text |  |
+| `kind` | text | What the service calls what happened, such as `issue.created`. |
+| `body` | JSON | What it said, as it said it. |
+
+
+## connection.removed
+
+An outside service was disconnected.
+
+| Field | Value | |
+|---|---|---|
+| `connection` | text |  |
+
+
+## connection.used
+
+An agent used a tool of a connected service.
+
+| Field | Value | |
+|---|---|---|
+| `connection` | text |  |
+| `tool` | text |  |
+| `run` | text |  |
+| `member` | text |  |
+
+
 ## cycle.ended
 
 A cycle of a team ended, and its unfinished tickets went on to the next.
@@ -360,6 +485,57 @@ A cycle of a team began.
 | Field | Value | |
 |---|---|---|
 | `cycle` | text |  |
+
+
+## decision.answered
+
+A decision was made by choosing an option.
+
+| Field | Value | |
+|---|---|---|
+| `decision` | text |  |
+| `about` | list of text |  |
+| `option` | number |  |
+| `run` | text | Optional. |
+| `step` | text | Optional. |
+
+
+## decision.asked
+
+A decision was asked for.
+
+| Field | Value | |
+|---|---|---|
+| `decision` | text |  |
+| `about` | list of text |  |
+| `ask` | list of text |  |
+| `run` | text | Optional. |
+
+
+## decision.expired
+
+Nobody answered a decision in time, and what was announced for that case applies.
+
+| Field | Value | |
+|---|---|---|
+| `decision` | text |  |
+| `about` | list of text |  |
+| `option` | number | Optional. |
+| `stop` | yes or no |  |
+| `run` | text | Optional. |
+| `step` | text | Optional. |
+
+
+## decision.withdrawn
+
+A decision is no longer needed.
+
+| Field | Value | |
+|---|---|---|
+| `decision` | text |  |
+| `about` | list of text |  |
+| `run` | text | Optional. |
+| `step` | text | Optional. |
 
 
 ## document.archived
@@ -439,6 +615,15 @@ All agent activity in a place was stopped at once.
 | `place` | text |  |
 
 
+## emoji.changed
+
+One of the organization's own emoji was added or removed.
+
+| Field | Value | |
+|---|---|---|
+| `emoji` | text |  |
+
+
 ## evidence.arrived
 
 A tool's results came in for a version of the code.
@@ -493,6 +678,15 @@ Someone accepted that a change weakens a check.
 | `repo` | text |  |
 | `on` | text |  |
 | `warning` | text |  |
+
+
+## group.changed
+
+A group that can be mentioned was changed or deleted.
+
+| Field | Value | |
+|---|---|---|
+| `group` | text |  |
 
 
 ## inbox.changed
@@ -596,6 +790,15 @@ A member's name, description or picture changed.
 | `member` | text |  |
 
 
+## member.presence
+
+Someone changed their status, working hours, or do not disturb.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+
+
 ## member.removed
 
 Someone left the organization or was removed from it.
@@ -669,6 +872,107 @@ A lasting fact was saved.
 | Field | Value | |
 |---|---|---|
 | `fact` | text |  |
+
+
+## message.became
+
+Something was made from a message, such as a ticket.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `object` | text |  |
+
+
+## message.deleted
+
+A message was deleted.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `moderated` | yes or no |  |
+
+
+## message.discussion_shown
+
+The discussion of an object is now followed in a channel.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `object` | text |  |
+
+
+## message.edited
+
+A message was edited, or a task it reports on moved on.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+
+
+## message.expired
+
+Messages reached the end of the time they are kept, and were removed.
+
+| Field | Value | |
+|---|---|---|
+| `conversation` | text |  |
+| `upto` | number |  |
+
+
+## message.mentioned
+
+A message mentioned members, by name or as part of a team, group or channel.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `members` | list of text |  |
+| `by_name` | list of text |  |
+
+
+## message.pinned
+
+A message was pinned or unpinned.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `pinned` | yes or no |  |
+
+
+## message.posted
+
+A message, reply or comment was posted.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `n` | number |  |
+| `by` | text |  |
+| `automatic` | yes or no |  |
+
+
+## message.reacted
+
+Someone reacted to a message, or took a reaction back.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `emoji` | text |  |
+| `added` | yes or no |  |
 
 
 ## organization.changed
@@ -1531,6 +1835,19 @@ A step of a run started, ended, or is waiting.
 | `step` | text |  |
 | `item` | number |  |
 | `state` | pending\|running\|waiting\|succeeded\|failed\|skipped\|cancelled\|unknown |  |
+
+
+## step.errand
+
+A machine did what an agent wanted done on it.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `at` | number |  |
+| `item` | number |  |
+| `attempt` | number |  |
+| `number` | number |  |
 
 
 ## tag.deleted

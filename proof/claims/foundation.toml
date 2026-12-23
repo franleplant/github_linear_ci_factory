@@ -136,6 +136,15 @@ check = "while_nothing_happens_nobody_asks"
 limits = "300 followers of one organization on one server. A look every 5 seconds remains, in case a notice was lost, and each checks every 15 seconds that it is still signed in, which this does not count. What pages then read again is not measured here."
 
 [[claim]]
+supports = ["FAC-13"]
+claim = "What an agent's run is told while it follows what happens counts as read by it."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/kernel.rs"
+check = "what_a_run_is_told_counts_as_read"
+limits = "One run, one event, for everyone in the organization to see."
+
+[[claim]]
 supports = ["ACC-6"]
 claim = "Following ends soon after the token it was opened with is gone."
 level = "tested"

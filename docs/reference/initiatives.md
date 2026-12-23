@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: initiatives
 
-Everything that can be done with initiatives.
+Everything that can be done with initiatives. [The guide](../guide/initiatives.md) explains how it fits together.
 
 ## New initiative
 
@@ -35,6 +35,9 @@ It answers:
 | `created_at` | number |  |
 | `origin` | {hash, untrusted} |  |
 
+```sh
+GOAL=$(plumbline initiatives create "Sell in Brazil" --teams core --goal "Shops there can pay and be paid" --target 2030-12-13 --only id)
+```
 
 ## Edit initiative
 
@@ -69,6 +72,10 @@ It answers:
 | `created_at` | number |  |
 | `origin` | {hash, untrusted} |  |
 
+```sh
+plumbline initiatives edit $GOAL --over
+plumbline initiatives edit $GOAL --target 2031-02-28
+```
 
 ## Initiative
 
@@ -97,6 +104,9 @@ It answers:
 | `projects` | list of {project, percent, tickets, forecast, likely_late} |  |
 | `version` | number |  |
 
+```sh
+plumbline initiatives get $GOAL
+```
 
 ## Roadmap
 
@@ -115,3 +125,8 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `over` | yes or no | Optional. Also goals that were reached or given up, and projects that are over. |
+
+```sh
+plumbline initiatives roadmap --over
+plumbline initiatives roadmap
+```

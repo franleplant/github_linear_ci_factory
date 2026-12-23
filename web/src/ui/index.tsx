@@ -15,9 +15,14 @@ export { Copyable, longSecret, useSecret, writtenSecret } from "./secret";
 export { Said, references } from "./said";
 export { Loaded, Notice, RefusalText } from "./states";
 export { type Mark, StatusMark, Tag, type Tone } from "./status";
-export { EvidenceOf } from "./things";
+export { EvidenceOf, Preview } from "./things";
 export { type Area, Commit, type Connection, type Found, type Glance, type Kind, Reference, short, useGlance, useKind, useKinds } from "./things";
 export { Day, Lasting, Time, useNow } from "./time";
 export { Share, type Span, Timeline } from "./timeline";
 export { UNDO_SECONDS, toast } from "./toast";
 export { Avatar, By, Who, WhoByName, useMembers, useNames } from "./who";
+
+// What conversations need besides.
+export { Asked } from "./act";
+export { Emoji, useEmoji } from "./said";
+export { Waiting } from "./states";

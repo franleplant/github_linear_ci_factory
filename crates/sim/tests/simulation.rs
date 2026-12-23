@@ -8,7 +8,7 @@ use kernel::store::MemStore;
 use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
-use sim::{access, code, evidence, inbox, pulls, queue, runs, tickets, trust, world};
+use sim::{access, code, evidence, inbox, leaks, memories, pulls, queue, runs, tickets, trust, world};
 use std::sync::Arc;
 
 /// Runs one history for each seed. Set SIM_SEED to replay one, or SIM_SEEDS to try more. Says
@@ -143,6 +143,56 @@ fn trust_agrees_with_the_model_through_failures() {
     }
 }
 
+/// FAC-27: nobody can read what a run wrote without being able to read all that it read, except by the
+/// two exceptions. FAC-13: what each run read is exactly what a separately written model says.
+#[test]
+fn results_do_not_leak_through_failures() {
+    let mut total = leaks::Tally::default();
+    let (done, enough) = histories(400, |seed| leaks::run(seed, 60));
+    for t in done {
+        total.written += t.written;
+        total.written_elsewhere += t.written_elsewhere;
+        total.refused += t.refused;
+        total.allowed += t.allowed;
+        total.approved += t.approved;
+        total.known += t.known;
+        total.unknown += t.unknown;
+    }
+    println!("{total:?}");
+    if enough {
+        let least = [
+            total.written,
+            total.written_elsewhere,
+            total.refused,
+            total.allowed,
+            total.approved,
+            total.known,
+            total.unknown,
+        ];
+        assert!(least.iter().all(|n| *n > 100), "{total:?}");
+    }
+}
+
+/// FAC-18: what an agent remembers is shown to, and used for, exactly those that a separately written
+/// model allows, while access, sponsors and places change.
+#[test]
+fn memories_stay_with_those_who_may_know() {
+    let (done, enough) = histories(400, |seed| memories::run(seed, 80));
+    let sum = |f: fn(&memories::Tally) -> usize| done.iter().map(f).sum::<usize>();
+    let least = [
+        ("shown", sum(|t| t.shown)),
+        ("hidden", sum(|t| t.hidden)),
+        ("of removed places", sum(|t| t.of_removed)),
+        ("hidden by the sponsor", sum(|t| t.by_sponsor)),
+        ("held back", sum(|t| t.held_back)),
+        ("removed", sum(|t| t.removed)),
+        ("accepted", sum(|t| t.accepted)),
+        ("refused", sum(|t| t.refused)),
+    ];
+    println!("{least:?}");
+    assert!(!enough || least.iter().all(|(_, n)| *n > 30), "{least:?}");
+}
+
 /// Random workflows keep every promise while machines die, replies are lost and people interfere.
 #[test]
 fn runs_keep_their_promises_through_failures() {
@@ -165,6 +215,7 @@ fn runs_keep_their_promises_through_failures() {
             t.secrets,
             t.answers,
             t.agents_done,
+            t.commands,
         ];
         let rare = [
             t.loops,
@@ -179,6 +230,8 @@ fn runs_keep_their_promises_through_failures() {
             t.refused_things,
             t.fell_back,
             t.steered,
+            t.helped,
+            t.lost_commands,
         ];
         assert!(common.iter().all(|n| *n > 200) && rare.iter().all(|n| *n >= 10), "{t:?}");
     }
@@ -251,6 +304,37 @@ fn any_change_to_history_shows() {
     }
 }
 
+/// G12, CHAT-16: every device ends up with the same conversation, whatever it missed.
+#[test]
+fn chat_agrees_with_the_model_through_failures_and_lost_connections() {
+    let mut total = sim::chat::Tally::default();
+    let (done, enough) = histories(400, |seed| sim::chat::run(seed, 80));
+    for t in done {
+        total.accepted += t.accepted;
+        total.refused += t.refused;
+        total.caught_up += t.caught_up;
+        total.in_parts += t.in_parts;
+        total.expired += t.expired;
+        total.corrected += t.corrected;
+        total.scheduled += t.scheduled;
+        total.found += t.found;
+    }
+    println!("{total:?}");
+    if enough {
+        let least = [
+            total.accepted,
+            total.refused,
+            total.caught_up,
+            total.in_parts,
+            total.expired,
+            total.corrected,
+            total.scheduled,
+            total.found,
+        ];
+        assert!(least.iter().all(|n| *n > 500), "{total:?}");
+    }
+}
+
 /// How much happened in all is no secret, because every answer says its position in the log. This
 /// makes it the same in both.
 fn as_long(one: &kernel::Engine, other: &kernel::Engine, owner: &str) {
@@ -270,8 +354,9 @@ fn as_long(one: &kernel::Engine, other: &kernel::Engine, owner: &str) {
 #[test]
 fn an_outsider_cannot_tell_what_is_there() {
     let build = |secret: bool| {
+        let vault = workflows::vault::Vault::new(vec![[7; 32]]).unwrap();
         let files = Files::memory();
-        let engine = app::engine(Arc::new(MemStore::default()), files.clone());
+        let engine = app::engine(Arc::new(MemStore::default()), files.clone()).with(vault);
         let w = world::found(&engine, "r");
         let boss = Actor::member(&w.owner, "api");
         let ask = |op: &str, input, now| world::ask(&engine, "r", &boss, op, input, None, now).unwrap().output;
@@ -282,6 +367,11 @@ fn an_outsider_cannot_tell_what_is_there() {
         let team = if secret { "hidden" } else { "elsewhere" };
         ask("access.create_team", json!({ "name": "H", "handle": team, "visibility": "private" }), 1);
         let repo = if secret { "secret-code" } else { "other-code" };
+        ask(
+            "connections.connect",
+            json!({ "service": "jira", "id": team, "address": "https://x.example", "key": "a@b.c:key", "private": true }),
+            1,
+        );
         let repo = ask("code.create", json!({ "name": repo, "visibility": "private" }), 1)["id"].clone();
         let mut entry = String::from("none");
         if secret {
@@ -314,7 +404,7 @@ fn an_outsider_cannot_tell_what_is_there() {
             let input = |[t, w, r, e]: [&str; 4]| {
                 json!({
                     "ticket": t, "other": t, "team": "hidden", "place": "team:hidden", "kind": "blocked_by", "epoch": 1,
-                    "workflow": w, "run": r, "at": 0, "ok": true, "text": "name = 'N'",
+                    "workflow": w, "run": r, "connection": "hidden", "tools": [], "at": 0, "ok": true, "text": "name = 'N'",
                     "title": "T", "name": "N", "handle": "new", "hash": "a".repeat(64), "to": { "member": guest }, "level": "read",
                     "repo": "secret-code", "rule": { "pattern": "main" }, "id": "none", "moves": [{ "name": "refs/heads/x" }],
                     "pull": 1, "branch": "topic", "review": 1, "reason": "R", "head": "0".repeat(40), "who": [], "on": true, "closes": [t],

@@ -16,7 +16,7 @@ use rules::trust::{self, Accepting, Writing};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Bound, Deref};
 use std::rc::Rc;
 
@@ -277,10 +277,12 @@ pub struct View<'a> {
     decided: RefCell<BTreeMap<Scope, Decided>>,
     /// This run has executed or read untrusted content, before or during this request.
     pub(crate) tainted: Cell<bool>,
+    /// Places this run read during this request and not before. See [`crate::reads`].
+    pub(crate) newly_read: RefCell<BTreeSet<Scope>>,
 }
 
 /// Where it is kept that a run is untrusted.
-fn untrusted_run(run: &str) -> Vec<u8> {
+pub(crate) fn untrusted_run(run: &str) -> Vec<u8> {
     encode(&("untrusted run", run))
 }
 
@@ -307,7 +309,16 @@ impl<'a> View<'a> {
             None => false,
         };
         let tainted = Cell::new(actor.untrusted || known);
-        Ok(View { state, registry, actor, now, system: Cell::new(false), decided: RefCell::default(), tainted })
+        Ok(View {
+            state,
+            registry,
+            actor,
+            now,
+            system: Cell::new(false),
+            decided: RefCell::default(),
+            tainted,
+            newly_read: RefCell::default(),
+        })
     }
     pub fn actor(&self) -> &Actor {
         &self.actor
@@ -350,6 +361,12 @@ impl<'a> View<'a> {
     /// later with their authority, such as a workflow's.
     pub fn level_for(&self, actor: &Actor, scope: &Scope) -> Result<Level, Fault> {
         Ok(access::decide(self.state, actor, scope)?.standing.level)
+    }
+    /// Refuses what a member may not do now with this operation, for something that is carried out
+    /// after they asked. It counts as a change, also for a run that read something from outside.
+    pub fn may_do(&self, actor: &Actor, operation: &str) -> Result<(), Fault> {
+        access::may_run(self.state, actor, operation)?;
+        access::may_change(self.state, actor, operation)
     }
     /// Reads without access checks, for deciding rather than showing. Filter what you show.
     pub fn as_system<T>(&self, _why: &'static str, f: impl FnOnce(&Self) -> Result<T, Fault>) -> Result<T, Fault> {
@@ -412,6 +429,7 @@ impl<'a> View<'a> {
             Some(access::Reason::Limit) => "You have it, but this access token or run is limited to less.".into(),
             Some(access::Reason::Sponsor) => "This agent has it, but its sponsor does not.".into(),
             Some(access::Reason::Owner) => "The owner of this workflow does not have it.".into(),
+            Some(access::Reason::Helps) => "This is help for someone who does not have it.".into(),
             Some(access::Reason::AskedBy) => "The person who asked for this does not have it.".into(),
             _ => {
                 // Names of members are for those who can see the members.
@@ -428,7 +446,7 @@ impl<'a> View<'a> {
         let ask: Vec<String> = people.into_iter().map(|m| m.id).collect();
         Ok(Fault::refuse(RefusalCode::Forbidden, message).with(json!({ "scope": scope, "needs": word, "ask": ask })))
     }
-    fn place_name(&self, scope: &Scope) -> Result<String, Fault> {
+    pub(crate) fn place_name(&self, scope: &Scope) -> Result<String, Fault> {
         if *scope == Scope::org() {
             return Ok("the organization".into());
         }
@@ -476,7 +494,14 @@ impl<'a> View<'a> {
         if self.level(&scope)? < Level::Read {
             return Ok(false);
         }
-        if self.actor.run.is_some() && !self.system.get() && !self.tainted.get() {
+        if self.actor.run.is_none() || self.system.get() {
+            return Ok(true);
+        }
+        // What the actor keeps for itself came from elsewhere. Areas that keep such things note where.
+        if !R::IS_DIRECTORY && scope.0.strip_prefix("member:") != Some(self.actor.member.as_str()) {
+            self.note_read(&scope)?;
+        }
+        if !self.tainted.get() {
             for o in r.origins() {
                 if !self.is_trusted(&scope, o)? {
                     self.tainted.set(true);
@@ -524,8 +549,13 @@ impl<'a> View<'a> {
         Ok(self.state.get::<R>(key)?.is_some())
     }
 
-    pub(crate) fn is_told(&self, event: &Event) -> Result<bool, Fault> {
-        Ok(self.level(&event.scope)? >= Level::Read)
+    /// Whether the actor can see what happened at a place, which counts as reading there.
+    pub(crate) fn shows(&self, scope: &Scope) -> Result<bool, Fault> {
+        let shown = self.level(scope)? >= Level::Read;
+        if shown && !self.system.get() {
+            self.note_read(scope)?;
+        }
+        Ok(shown)
     }
     /// Events the actor can see after a position, and the position reached.
     pub fn events(&self, after: u64, limit: usize) -> Result<(Vec<Happened>, u64), Fault> {
@@ -534,7 +564,7 @@ impl<'a> View<'a> {
         for r in self.state.log(after, limit)? {
             at = r.seq;
             for h in Happened::all(r) {
-                if self.is_told(&h.event)? {
+                if self.shows(&h.event.scope)? {
                     seen.push(h);
                 }
             }
@@ -566,7 +596,7 @@ impl<'a> View<'a> {
                 // A record of the commit now being made is not in the log yet.
                 for r in self.state.snapshot.log(seq.saturating_sub(1), 1)?.into_iter().filter(|r| r.seq == seq) {
                     for event in r.events.into_iter().rev().filter(|e| e.subject == subject) {
-                        if self.level(&event.scope)? >= Level::Read {
+                        if self.shows(&event.scope)? {
                             seen.push(Happened { seq, at: r.at, actor: r.actor.clone(), event });
                         }
                     }
@@ -608,7 +638,7 @@ impl<'a> View<'a> {
 /// One command's view of the state, and its changes to it. Nothing is kept unless the command
 /// succeeds.
 pub struct Tx<'a> {
-    view: View<'a>,
+    pub(crate) view: View<'a>,
     realm: String,
     seq: u64,
     ids: u64,
@@ -701,6 +731,11 @@ impl<'a> Tx<'a> {
     /// Saves a record and its index entries.
     pub fn put<R: Record>(&mut self, r: &R) -> Result<(), Fault> {
         self.require(&r.scope(), R::WRITE)?;
+        // What Plumbline adds by itself only refers to things. What someone wrote is checked, however
+        // it is saved.
+        if !self.view.system.get() || !r.origins().is_empty() {
+            self.may_tell(Some(&r.scope()))?;
+        }
         self.unindex::<R>(&r.key())?;
         let key = primary::<R>(&r.key());
         for (name, parts) in r.indexes() {
