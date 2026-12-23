@@ -201,7 +201,7 @@ fn an_explanation_names_the_rule_that_decides() {
     let expect = [
         (
             &boss,
-            "change_policy",
+            "change_access",
             true,
             "Owner can do this, because owners and administrators manage every place that is not a private channel.",
         ),
@@ -339,4 +339,72 @@ fn a_picture_is_a_picture() {
     set("").unwrap();
     assert_eq!(o.ok(&o.owner, "access.picture", json!({ "member": o.owner }))["picture"], Value::Null);
     assert_eq!(listed(), Value::Null);
+}
+
+#[test]
+fn only_a_person_changes_a_rule_and_an_agent_still_gives_access() {
+    let o = Org::new();
+    let agent = o.add("Ada", "agent", "admin");
+    o.ok(&o.owner, "access.set_sponsor", json!({ "agent": agent, "sponsor": { "member": o.owner } }));
+    let trust = json!({ "trusts_members": true });
+    // Not an agent that manages the organization, nor its owner through a program.
+    for who in [Actor::member(&agent, "mcp"), Actor::member(&o.owner, "api")] {
+        let r = o.at(10, &who, "access.change_organization", trust.clone()).unwrap_err();
+        assert_eq!(r.code, RefusalCode::NeedsPerson, "{}", r.message);
+    }
+    assert_eq!(o.ok(&o.owner, "access.organization", json!({}))["trusts_members"], false);
+    let person = Actor { in_person: true, ..Actor::member(&o.owner, "web") };
+    o.at(10, &person, "access.change_organization", trust.clone()).unwrap();
+    assert_eq!(o.ok(&o.owner, "access.organization", json!({}))["trusts_members"], true);
+
+    // What is no rule stays open to the agent, also in the same operation.
+    o.ok(&agent, "access.change_organization", json!({ "name": "Red", "trusts_members": true }));
+    let bo = o.add("Bo", "person", "member");
+    let give = json!({ "place": "team:core", "to": { "member": bo }, "level": "write" });
+    o.ok(&agent, "access.give", give);
+}
+
+#[test]
+fn an_agent_never_takes_manage_access_from_a_person() {
+    let o = Org::new();
+    let add_agent = |name: &str| {
+        let input = json!({ "name": name, "kind": "agent", "role": "owner", "sponsor": { "member": o.owner } });
+        o.ok(&o.owner, "access.add_member", input)["id"].as_str().unwrap().to_owned()
+    };
+    let (ada, kim) = (add_agent("Ada"), add_agent("Kim"));
+    let (ana, bo) = (o.add("Ana", "person", "member"), o.add("Bo", "person", "admin"));
+    let crew = json!({ "name": "Crew", "handle": "crew" });
+    o.ok(&o.owner, "access.create_team", crew);
+    let give = |to: Value, level: &str| json!({ "place": "team:core", "to": to, "level": level });
+    let in_crew = |who: &str| json!({ "team": "crew", "member": who });
+    o.ok(&ada, "access.give", give(json!({ "member": ana }), "manage"));
+    o.ok(&ada, "access.give", give(json!({ "team": "crew" }), "manage"));
+    let cleo = o.add("Cleo", "person", "member");
+    o.ok(&ada, "access.add_to_team", in_crew(&cleo));
+
+    // Directly, through the team, by role, and by removing them altogether.
+    for (op, input) in [
+        ("access.give", give(json!({ "member": ana }), "write")),
+        ("access.give", give(json!({ "member": ana }), "none")),
+        ("access.give", give(json!({ "team": "crew" }), "read")),
+        ("access.remove_from_team", in_crew(&cleo)),
+        ("access.set_role", json!({ "member": bo, "role": "member" })),
+        ("access.remove_member", json!({ "member": bo })),
+        ("access.remove_member", json!({ "member": ana })),
+        ("access.remove_member", json!({ "member": cleo })),
+    ] {
+        let why = o.no(&ada, op, input.clone());
+        assert!(why.starts_with("An agent cannot take manage access away from a person."), "{op} {input}: {why}");
+    }
+    // Someone who has it in two ways keeps it when one ends.
+    o.ok(&ada, "access.give", give(json!({ "member": cleo }), "manage"));
+    o.ok(&ada, "access.give", give(json!({ "team": "crew" }), "read"));
+    // Less than manage access, another agent, and what a person does stay open.
+    let dan = o.add("Dan", "person", "member");
+    o.ok(&ada, "access.give", give(json!({ "member": dan }), "write"));
+    o.ok(&ada, "access.give", give(json!({ "member": dan }), "none"));
+    o.ok(&ada, "access.remove_member", json!({ "member": dan }));
+    o.ok(&ada, "access.set_role", json!({ "member": kim, "role": "member" }));
+    o.ok(&o.owner, "access.give", give(json!({ "member": ana }), "none"));
+    o.ok(&o.owner, "access.remove_member", json!({ "member": bo }));
 }

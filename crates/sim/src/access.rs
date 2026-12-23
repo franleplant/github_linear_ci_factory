@@ -90,6 +90,17 @@ impl Model {
             && self.members[id].role == 4
             && self.members.iter().filter(|(k, m)| m.role == 4 && self.person(k)).count() == 1
     }
+    /// What people manage, among the organization and its teams.
+    fn managers(&self) -> BTreeSet<(String, String)> {
+        let mut all = BTreeSet::new();
+        for id in self.members.keys().filter(|id| self.person(id)) {
+            if self.runs(id) {
+                all.insert((id.clone(), "org".into()));
+            }
+            all.extend(TEAMS.iter().filter(|t| self.level(id, t.0) == 3).map(|t| (id.clone(), t.0.to_owned())));
+        }
+        all
+    }
     fn role_may_change(&self, by: &str, id: &str, to: usize) -> bool {
         let (b, m) = (&self.members[by], &self.members[id]);
         self.runs(by) && (b.role == 4 || (m.role < 3 && to < 3)) && !(b.agent && self.own(by, id) && to > m.role)
@@ -101,6 +112,7 @@ pub struct Tally {
     pub changed: usize,
     pub refused: usize,
     pub agent_stopped_from_raising: usize,
+    pub agent_stopped_from_taking: usize,
     pub paused: usize,
     pub taken_over: usize,
     pub kept_the_last_owner: usize,
@@ -160,6 +172,12 @@ pub fn run(seed: u64, steps: usize) -> Tally {
             && let Some(o) = ids.iter().find(|id| m.only_owner(id))
         {
             (by, who) = (o.clone(), o.clone());
+        } else if rng.one_in(8)
+            && let Some(agent) = ids.iter().find(|id| m.members[*id].agent && m.runs(id))
+            && let Some((person, _)) = m.managers().iter().nth(rng.below(4))
+        {
+            (by, who) = (agent.clone(), person.clone());
+            what = [0, 7][rng.below(2)];
         }
         let team = TEAMS[rng.below(3)].0.to_owned();
         let place = TEAMS[rng.below(3)].0.to_owned();
@@ -266,7 +284,10 @@ pub fn run(seed: u64, steps: usize) -> Tally {
             }
             _ => continue,
         };
-        let fits = fits && can_act;
+        // An agent never takes manage access from a person, whichever way it tries.
+        let takes = by_agent && fits && can_act && !before.managers().is_subset(&m.managers());
+        tally.agent_stopped_from_taking += usize::from(takes);
+        let fits = fits && can_act && !takes;
         if !fits {
             m = before.clone();
         }
