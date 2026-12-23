@@ -12,11 +12,7 @@ use serde::{Deserialize, Serialize};
 use workflows::vault::Vault;
 
 pub(crate) fn register(r: Registry) -> Registry {
-    r.command::<Connect>()
-        .query::<List>()
-        .command::<Disconnect>()
-        .event::<ProviderSet>()
-        .event::<ProviderGone>()
+    r.command::<Connect>().query::<List>().command::<Disconnect>().event::<ProviderSet>().event::<ProviderGone>()
 }
 event!(ProviderSet "provider.connected" "A model provider was connected, or its settings were changed." { provider: String });
 event!(ProviderGone "provider.disconnected" "A model provider was disconnected." { provider: String });
@@ -224,7 +220,9 @@ impl Command for Connect {
         }
         let sealed = p.address.starts_with("https://");
         if !(sealed || p.address.starts_with("http://")) || p.address.contains(['@', '?', '#', ' ']) {
-            return Err(Fault::invalid("The address starts with https://, or with http:// inside your own network, and has no user, query or fragment in it."));
+            return Err(Fault::invalid(
+                "The address starts with https://, or with http:// inside your own network, and has no user, query or fragment in it.",
+            ));
         }
         if p.models.is_empty() || p.models.len() > 100 {
             return Err(Fault::invalid("Name at least one model, with how much it takes in, writes and costs."));

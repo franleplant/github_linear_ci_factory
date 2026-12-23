@@ -30,7 +30,9 @@ pub fn act(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
         );
         let refused = match done {
             Ok(_) => None,
-            Err(Fault::Refused(r)) => Some(if r.detail.is_null() { r.message } else { format!("{} {}", r.message, r.detail) }),
+            Err(Fault::Refused(r)) => {
+                Some(if r.detail.is_null() { r.message } else { format!("{} {}", r.message, r.detail) })
+            }
             // Not known whether it was committed. The wish is taken again, and finds out.
             Err(Fault::Store(e)) => return Err(Fault::Store(e)),
             Err(Fault::Broken(e)) => {

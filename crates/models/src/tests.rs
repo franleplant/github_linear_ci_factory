@@ -17,6 +17,7 @@ fn service(status: &str, media: &str, answer: String) -> (String, JoinHandle<(St
         "HTTP/1.1 {status}\r\ncontent-type: {media}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
         answer.len()
     );
+    #[allow(clippy::disallowed_methods, reason = "the other end of a line needs a thread of its own")]
     let served = std::thread::spawn(move || {
         let (mut line, _) = at.accept().unwrap();
         let mut from = BufReader::new(line.try_clone().unwrap());
@@ -134,7 +135,10 @@ fn a_model_of_your_own_is_asked_and_understood() {
     let (address, served) = service("200 OK", "application/json", says.to_string());
     // What a model of another provider said before is told without what only that provider reads.
     let before = Turn::Model {
-        blocks: vec![Block::Thought("T".into()), Block::Use(Use { id: "t1".into(), name: "find".into(), input: json!({}) })],
+        blocks: vec![
+            Block::Thought("T".into()),
+            Block::Use(Use { id: "t1".into(), name: "find".into(), input: json!({}) }),
+        ],
         raw: Raw { kind: Kind::Anthropic, content: json!([{ "type": "thinking", "signature": "s" }]) },
     };
     let done = Done { id: "t1".into(), text: "None.".into(), failed: false };

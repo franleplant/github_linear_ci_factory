@@ -58,7 +58,9 @@ fn compose(v: &View, s: &Session, w: &Wish) -> Result<Ask, Fault> {
     // Disconnected a moment ago. Without a key the provider refuses, and the agent finds another.
     let to = match v.get::<Provider>(&s.provider)? {
         Some(p) => providers::connection(v, &p)?,
-        None => crate::talk::Connection { kind: crate::talk::Kind::Compatible, address: String::new(), key: String::new() },
+        None => {
+            crate::talk::Connection { kind: crate::talk::Kind::Compatible, address: String::new(), key: String::new() }
+        }
     };
     Ok(Ask { to, model: s.model.name.clone(), effort, system, tools: work::tools(), turns, most: w.most })
 }

@@ -133,7 +133,20 @@ fn runs_keep_their_promises_through_failures() {
             t.answers,
             t.agents_done,
         ];
-        let rare = [t.loops, t.late_results, t.paused, t.retried, t.out_of_money, t.emergencies, t.not_cleaned_up, t.folded, t.unused_answers, t.refused_things, t.fell_back, t.steered];
+        let rare = [
+            t.loops,
+            t.late_results,
+            t.paused,
+            t.retried,
+            t.out_of_money,
+            t.emergencies,
+            t.not_cleaned_up,
+            t.folded,
+            t.unused_answers,
+            t.refused_things,
+            t.fell_back,
+            t.steered,
+        ];
         assert!(common.iter().all(|n| *n > 200) && rare.iter().all(|n| *n >= 10), "{t:?}");
     }
 }

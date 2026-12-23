@@ -21,9 +21,8 @@ impl HttpClient for Way {
     ) -> Result<http::Response<Body>, TransportError> {
         let (parts, body) = request.into_parts();
         let body = body.try_into_bytes().map_err(|_| TransportError::other("only a body in memory is sent"))?;
-        let reply = send(&self.0, http::Request::from_parts(parts, body.to_vec())).map_err(|l| {
-            if l.may_have_arrived { TransportError::io(l.why) } else { TransportError::connect(l.why) }
-        })?;
+        let reply = send(&self.0, http::Request::from_parts(parts, body.to_vec()))
+            .map_err(|l| if l.may_have_arrived { TransportError::io(l.why) } else { TransportError::connect(l.why) })?;
         let mut answer = http::Response::new(Body::from(reply.body));
         *answer.status_mut() = http::StatusCode::from_u16(reply.status).map_err(TransportError::other)?;
         *answer.headers_mut() = reply.headers;
@@ -35,8 +34,9 @@ fn params(ask: &Ask) -> MessageCreateParams {
     // Everything up to here is the same in each request of a conversation, and what follows only
     // grows, so all but the end is read from the provider's cache.
     let system = TextBlockParam::new(ask.system.as_str()).cache_control(CacheControl::ephemeral());
-    let tool =
-        |t: &agents::talk::Tool| ToolUnion::from_raw(json!({ "name": t.name, "description": t.about, "input_schema": t.input }));
+    let tool = |t: &agents::talk::Tool| {
+        ToolUnion::from_raw(json!({ "name": t.name, "description": t.about, "input_schema": t.input }))
+    };
     MessageCreateParams::new(ask.model.as_str(), messages(&ask.turns), i64::try_from(ask.most).unwrap_or(i64::MAX))
         .system([system])
         .cache_control(CacheControl::ephemeral())

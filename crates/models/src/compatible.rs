@@ -17,9 +17,7 @@ fn body(ask: &Ask) -> Value {
             Turn::Model { blocks, .. } => messages.push(said(blocks)),
         }
     }
-    let tool = |t: &agents::talk::Tool| {
-        json!({ "type": "function", "function": { "name": t.name, "description": t.about, "parameters": t.input } })
-    };
+    let tool = |t: &agents::talk::Tool| json!({ "type": "function", "function": { "name": t.name, "description": t.about, "parameters": t.input } });
     json!({
         "model": ask.model, "messages": messages, "max_tokens": ask.most, "stream": false,
         "tools": ask.tools.iter().map(tool).collect::<Vec<_>>(),
@@ -49,7 +47,8 @@ fn said(blocks: &[Block]) -> Value {
 }
 
 pub fn answer(client: &Agent, ask: &Ask) -> Result<Answer, Failure> {
-    let mut request = Request::post(format!("{}/chat/completions", ask.to.address)).header("content-type", "application/json");
+    let mut request =
+        Request::post(format!("{}/chat/completions", ask.to.address)).header("content-type", "application/json");
     if !ask.to.key.is_empty() {
         request = request.header("authorization", format!("Bearer {}", ask.to.key));
     }
@@ -72,7 +71,8 @@ pub fn answer(client: &Agent, ask: &Ask) -> Result<Answer, Failure> {
 fn understand(ask: &Ask, read: &Value) -> Result<Answer, Failure> {
     let choice = &read["choices"][0];
     let Some(message) = choice["message"].as_object() else {
-        let why = "It answered with something that is not a chat completion. Check the address, which usually ends in /v1.";
+        let why =
+            "It answered with something that is not a chat completion. Check the address, which usually ends in /v1.";
         return Err(Failure { trouble: Trouble::Invalid, why: why.into(), may_cost: true });
     };
     let mut blocks = Vec::new();

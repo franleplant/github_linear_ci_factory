@@ -22,7 +22,9 @@ pub enum Move {
     /// Money for the most it can cost is set aside, and a request goes out.
     Ask,
     /// The model answered. `acts` says whether it asked for anything to be done.
-    Answer { acts: bool },
+    Answer {
+        acts: bool,
+    },
     /// No answer came, or none that can be used.
     NoAnswer,
     /// Everything the model asked for was done, or refused.

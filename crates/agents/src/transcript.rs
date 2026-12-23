@@ -1,8 +1,8 @@
 //! Watching an agent, reading its record, and steering it (FAC-6, FAC-7, FAC-13).
 
 use crate::ops::answers_for;
-use crate::work::{At, Entry, Milestone, Part, Phase, Session, Told};
 use crate::talk::Used;
+use crate::work::{At, Entry, Milestone, Part, Phase, Session, Told};
 use crate::{event, operation};
 use kernel::*;
 use schemars::JsonSchema;

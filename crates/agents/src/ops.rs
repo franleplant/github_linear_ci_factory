@@ -13,12 +13,7 @@ use serde_json::json;
 use workflows::model::Money;
 
 pub(crate) fn register(r: Registry) -> Registry {
-    r.query::<Check>()
-        .command::<Save>()
-        .query::<List>()
-        .query::<Get>()
-        .query::<Versions>()
-        .event::<Saved>()
+    r.query::<Check>().command::<Save>().query::<List>().query::<Get>().query::<Versions>().event::<Saved>()
 }
 event!(Saved "agent.saved" "An agent was described, or its description was changed." { agent: String, version: u64 });
 
@@ -216,13 +211,7 @@ impl Command for Save {
         let waits_for = give(tx, &m, old.as_ref().map(|a| &a.definition), &d)?;
         budget(tx, &m.id, old.as_ref().map(|a| &a.definition), &d)?;
         let a = Agent { id: m.id.clone(), version: old.map_or(1, |a| a.version + 1), definition: d };
-        let v = AgentVersion {
-            agent: a.id.clone(),
-            number: a.version,
-            text: i.text,
-            by: me.id,
-            at: tx.now(),
-        };
+        let v = AgentVersion { agent: a.id.clone(), number: a.version, text: i.text, by: me.id, at: tx.now() };
         tx.as_system("whether they may was decided above", |tx| {
             tx.put(&v)?;
             tx.put(&a)
@@ -276,9 +265,8 @@ fn give(tx: &mut Tx, m: &Member, old: Option<&Definition>, new: &Definition) -> 
         }
         let grant = Subject::Member(m.id.clone());
         let (kind, id) = grant.parts();
-        let given = tx.as_system("only to compare", |tx| {
-            tx.get::<Grant>(&(place.0.clone(), kind.to_owned(), id.to_owned()))
-        })?;
+        let given =
+            tx.as_system("only to compare", |tx| tx.get::<Grant>(&(place.0.clone(), kind.to_owned(), id.to_owned())))?;
         let given = given.map_or(Level::None, |g| g.level);
         // More than it asks for was given by someone else, for a reason of theirs.
         if given == level || (given > level && before.get(&place) != Some(&given)) {

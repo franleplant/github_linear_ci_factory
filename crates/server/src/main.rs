@@ -39,8 +39,7 @@ fn engine(files: &str) -> Result<Arc<Engine>, String> {
     let store = PgStore::open(&url).map_err(|e| format!("Cannot open the database: {e:?}"))?;
     let vault = vault(files.as_ref())?;
     let inside = std::env::var("REACH_INSIDE").unwrap_or_default();
-    let inside: BTreeSet<String> =
-        inside.split(',').map(|h| h.trim().to_owned()).filter(|h| !h.is_empty()).collect();
+    let inside: BTreeSet<String> = inside.split(',').map(|h| h.trim().to_owned()).filter(|h| !h.is_empty()).collect();
     let minds = Minds(Arc::new(Providers::new(inside.clone())));
     let outside = Outside(Arc::new(Internet::new(inside)));
     let files = Files::directory(files.as_ref()).map_err(|e| format!("Cannot use {files} for files: {e}"))?;

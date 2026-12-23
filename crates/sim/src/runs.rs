@@ -119,7 +119,9 @@ fn random_workflow(rng: &mut Rng, name: usize) -> (Value, &'static str, bool) {
                 s["secrets"] = json!(["KEY"]);
             }
             0 | 1 => s["run"] = "make".into(),
-            5 => s["agent"] = json!({ "agent": "a", "task": format!("Work {{{{ run.id }}}} s{i} on {{{{ event.data }}}}"), "dollars": 0.2 }),
+            5 => {
+                s["agent"] = json!({ "agent": "a", "task": format!("Work {{{{ run.id }}}} s{i} on {{{{ event.data }}}}"), "dollars": 0.2 })
+            }
             2 | 3 => s["act"] = json!({ "op": "tickets.create", "input": { "team": "core" } }),
             _ => s["wait"] = json!({ "minutes": 1 + rng.below(3) }),
         }
@@ -561,8 +563,7 @@ fn check_now(sim: &Sim, made: &[Made]) {
             + sessions.iter().filter(|s| s.draws.contains(&m.id)).map(|s| s.aside).sum::<u64>();
         assert_eq!(m.aside, promised, "{at}: {}", m.id);
         let agent = |s: &StepRun| m.id.starts_with("agent:") && s.kind == Kind::Agent;
-        let cost: u64 =
-            steps.iter().filter(|s| agent(s) || of.iter().any(|r| r.id == s.run)).map(|s| s.cost).sum();
+        let cost: u64 = steps.iter().filter(|s| agent(s) || of.iter().any(|r| r.id == s.run)).map(|s| s.cost).sum();
         assert_eq!(m.spent, cost, "{at}: {}", m.id);
     }
     for w in made {
@@ -830,7 +831,8 @@ fn agents_told_the_truth(
         assert_ne!(t.created_by, sim.boss.member, "seed {seed}: an agent acts as itself");
     }
     assert!(did.values().all(|n| *n == 1), "seed {seed}: done twice: {did:?}");
-    let price = rules::agents::Price { input: 1_000_000, output: 5_000_000, cache_read: 100_000, cache_write: 1_000_000 };
+    let price =
+        rules::agents::Price { input: 1_000_000, output: 5_000_000, cache_read: 100_000, cache_write: 1_000_000 };
     for x in &entries {
         match &x.part {
             Part::Results(all) => {
@@ -838,7 +840,10 @@ fn agents_told_the_truth(
                     assert!(!d.failed && did.remove(d.id.as_str()).is_some(), "seed {seed}: it was not done: {d:?}");
                 }
                 sim.tally.refused_things += all.iter().filter(|d| d.failed).count();
-                assert!(all.iter().all(|d| !did.contains_key(d.id.as_str())), "seed {seed}: done, but not told: {all:?}");
+                assert!(
+                    all.iter().all(|d| !did.contains_key(d.id.as_str())),
+                    "seed {seed}: done, but not told: {all:?}"
+                );
             }
             // Never cut down to what was set aside, so that was always enough.
             Part::Said { used, cost, raw, .. } => {

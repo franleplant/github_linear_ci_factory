@@ -116,7 +116,8 @@ fn plan(rng: &mut Rng) -> Block {
 
 /// Records nobody may read, as the simulation has to see them.
 pub fn hidden<R: kernel::Record>(e: &Engine, now: u64) -> Vec<R> {
-    let all = |v: &kernel::View| v.as_system("the simulation checks", |v| Ok(v.list::<R>(&(), None, usize::MAX)?.items));
+    let all =
+        |v: &kernel::View| v.as_system("the simulation checks", |v| Ok(v.list::<R>(&(), None, usize::MAX)?.items));
     loop {
         if let Ok(r) = e.look("runs", Actor::nobody("system"), now, all) {
             return r.0;
