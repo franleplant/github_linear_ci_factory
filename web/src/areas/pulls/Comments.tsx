@@ -171,6 +171,8 @@ export function ThreadBox(p: { pull: PullRequest; thread: PullThreadView; commen
 export function StartComment(p: { pull: PullRequest; path: string; range: ChangedRange; text: string; onDone: () => void }) {
   const { from, to, side } = p.range;
   const [suggesting, setSuggesting] = useState(false);
+  // There is no Shift on a phone.
+  const finger = matchMedia("(pointer: coarse)").matches;
   return (
     <Form
       op="pulls.comment"
@@ -184,7 +186,7 @@ export function StartComment(p: { pull: PullRequest; path: string; range: Change
       onCancel={p.onDone}
       onDone={p.onDone}
     >
-      <p className="muted small">{from === to ? t("About line {n}. Press another number with Shift for more lines.", { n: from }) : t("About lines {from} to {to}.", { from, to })}</p>
+      <p className="muted small">{from !== to ? t("About lines {from} to {to}.", { from, to }) : finger ? t("About line {n}. For more lines, use Comment on lines.", { n: from }) : t("About line {n}. Press another number with Shift for more lines.", { n: from })}</p>
       <TextField name="text" label={t("Comment")} autoFocus rows={3} required={!suggesting} />
       {suggesting ? (
         <TextField name="suggestion" label={t("What should be there instead")} mono rows={Math.min(12, to - from + 2)} defaultValue={p.text} />

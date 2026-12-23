@@ -86,7 +86,14 @@ export const shortDate = (at: number, now = Date.now()): string => {
   const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear();
   return new Intl.DateTimeFormat(locale(), { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) }).format(at);
 };
-export const clock = (at: number): string => new Intl.DateTimeFormat(locale(), { hour: "numeric", minute: "2-digit" }).format(at);
+/** A moment in the viewer's language and time zone, with the parts that are asked for. */
+export const moment = (at: number, parts: Intl.DateTimeFormatOptions): string => new Intl.DateTimeFormat(locale(), parts).format(at);
+export const clock = (at: number): string => moment(at, { hour: "numeric", minute: "2-digit" });
+/** The day of the calendar where the viewer is, as `YYYY-MM-DD`. In UTC it can be another one. */
+export function dayAt(at = Date.now()): string {
+  const d = new Date(at);
+  return [String(d.getFullYear()).padStart(4, "0"), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+}
 
 const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
   ["day", 86_400_000],
