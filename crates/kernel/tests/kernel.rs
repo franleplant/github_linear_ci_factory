@@ -473,3 +473,26 @@ fn many_servers_hear_each_event_once() {
     let once: std::collections::BTreeSet<_> = heard.iter().collect();
     assert_eq!((heard.len(), once.len()), (160, 160));
 }
+
+/// A follower that comes new to a long history does not add a commit for what does not concern it.
+#[test]
+fn what_concerns_nobody_is_passed_over() {
+    let w = world();
+    let at = || w.engine.look("r", Actor::nobody("test"), 1, |v| v.position()).unwrap().0;
+    let quiet = |n| {
+        for _ in 0..n {
+            w.engine.system("r", "nothing", 1, |_| Ok(Value::Null)).unwrap();
+        }
+    };
+    let hear = || while w.engine.registry().workers["follow"](&w.engine, "r", 1).unwrap() {};
+    quiet(1000);
+    w.write("a", "").unwrap();
+    quiet(1000);
+    let before = at();
+    hear();
+    assert_eq!(at() - before, 2, "one for the note, and one for having come this far");
+    assert!(w.notes().to_string().contains("heard a1002"), "{}", w.notes());
+    quiet(20);
+    hear();
+    assert_eq!(at() - before, 22, "a little that does not concern it is not worth noting");
+}
