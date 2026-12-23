@@ -1,0 +1,24 @@
+name = "Check an address"
+about = "Fails unless an address answers as expected"
+help = """
+For health checks after a deployment, or on a schedule. Add the host to may.reach.
+"""
+on = [{ called = true }]
+inputs = [
+  { name = "url", about = "The address, such as https://example.com/health" },
+  { name = "status", about = "The status it has to answer with", kind = "number", default = 200 },
+  { name = "holds", about = "A text that has to be in the answer", default = "" },
+]
+
+[[steps]]
+id = "look"
+image = "docker.io/curlimages/curl:8.11.1"
+env = { ADDRESS = "{{ inputs.url }}", STATUS = "{{ inputs.status }}", HOLDS = "{{ inputs.holds }}" }
+run = """
+got=$(curl -sS --max-time 30 -o /tmp/answer -w '%{http_code}' -- "$ADDRESS")
+echo "$ADDRESS answered $got"
+[ "$got" = "$STATUS" ] || { echo "Expected $STATUS."; exit 1; }
+[ -z "$HOLDS" ] || grep -qF -- "$HOLDS" /tmp/answer || { echo "The answer does not hold: $HOLDS"; exit 1; }
+"""
+minutes = 2
+retries = 2

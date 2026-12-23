@@ -5,7 +5,7 @@ Everything that can be done with secrets. [The guide](../guide/secrets.md) expla
 
 ## Secrets
 
-The secrets of a place, with their limits and when each was last used. Never their values.
+The secrets of a place, with their limits and when each was last used. Never their values. Of every place you can see, if you name none.
 
 Changes nothing.
 
@@ -19,14 +19,14 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `place` | text |  |
+| `place` | text | Optional. |
 | `after` | text | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, place, name, branches, only_for, set_by, set_at, used_at} |  |
+| `items` | list of {id, place, name, target, branches, only_for, set_by, set_at, used_at} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -51,6 +51,7 @@ It takes:
 |---|---|---|
 | `place` | text |  |
 | `name` | text |  |
+| `target` | text | Optional. |
 
 ```sh
 plumbline secrets remove team:core SHOP_KEY
@@ -75,6 +76,7 @@ It takes:
 | `value` | text | Optional. At least 8 characters. Leave out to change only the limits. |
 | `branches` | list of text | Optional. |
 | `only_for` | list of text | Optional. |
+| `target` | text | Optional. A target of this place, such as `production`, whose deployments alone are given it. |
 
 It answers:
 
@@ -83,9 +85,10 @@ It answers:
 | `id` | text |  |
 | `place` | text |  |
 | `name` | text |  |
+| `target` | text | Optional. The target it belongs to. Only deployments to it are given it, once its policy allows them. |
 | `branches` | list of text | Only runs for these branches are given it, such as `main` or `release/*`. Any, if empty. |
 | `only_for` | list of text | For a secret of the organization: the only teams and repositories whose workflows are given it. All of them, if empty. |
-| `set_by` | text |  |
+| `set_by` | {member, client, run} |  |
 | `set_at` | number |  |
 | `used_at` | number | Optional. |
 

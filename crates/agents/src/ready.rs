@@ -248,7 +248,7 @@ impl Command for Add {
             Asks::Channel => i.channel,
         };
         let text = fill(&f.workflow.text, &values).trim_start().to_owned();
-        let mut workflow = flows::Save::run(tx, flows::SaveIn { workflow: None, place, text })?;
+        let mut workflow = flows::Save::run(tx, flows::SaveIn { workflow: None, place, text, on: false })?;
         if i.turn_on {
             workflow = flows::TurnOn::run(tx, flows::WhichWorkflow { workflow: workflow.id })?;
         }

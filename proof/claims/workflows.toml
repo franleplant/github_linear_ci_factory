@@ -99,6 +99,7 @@ limits = "One operation on any sound budget."
 
 [[claim]]
 supports = ["LIFE-4"]
+completes = true
 claim = "Runs move exactly as the table in PRODUCT.md says."
 level = "tested"
 covers = "code"
@@ -108,6 +109,7 @@ limits = "Every state and move. The table was copied by hand from PRODUCT.md."
 
 [[claim]]
 supports = ["LIFE-5"]
+completes = true
 claim = "Steps move exactly as the table in PRODUCT.md says."
 level = "tested"
 covers = "code"
@@ -384,3 +386,811 @@ covers = "code"
 file = "crates/server/tests/workflows.rs"
 check = "a_trusted_run_never_starts_from_what_an_untrusted_one_saved"
 limits = "One cache, asked for as the runner program asks."
+
+[[claim]]
+supports = ["LIFE-7"]
+claim = "A deployment that ended stays ended, and one that was replaced can only become live again."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/deploy.rs"
+check = "a_deployment_that_ended_stays_ended"
+limits = "One move from any state."
+
+[[claim]]
+supports = ["CI-12", "LIFE-7"]
+claim = "Nothing goes out to a target before the approvals that its policy asks for."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/deploy.rs"
+check = "nothing_goes_out_without_the_approval_it_needs"
+limits = "One move from any state. Who may approve is covered by a test and the simulation."
+
+[[claim]]
+supports = ["LIFE-7"]
+claim = "A target has at most one deployment that awaits approval, is in progress, is paused, or is rolling back."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/deploy.rs"
+check = "a_target_has_one_deployment_under_way"
+limits = "One move from any state, given that the caller says truly whether the target is free. The simulation covers the caller."
+
+[[claim]]
+supports = ["LIFE-7", "CI-13"]
+claim = "A deployment is called live only after every part went out and was healthy, or when the one after it was rolled back to it."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/deploy.rs"
+check = "only_a_whole_deployment_is_live"
+limits = "One move from any state."
+
+[[claim]]
+supports = ["LIFE-7", "CI-12", "CI-13", "WF-17"]
+claim = "Whatever people and failing machines do, one deployment has the target at a time, none goes out unapproved, only its own runs get the target's secrets, and what is called live is what the commands last brought there."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "deployments_keep_their_promises_through_failures"
+limits = "120 random histories with one target and one workflow. If a deployment fails with nothing to go back to, the target says that it is not certain what runs there."
+
+[[claim]]
+supports = ["CI-12", "CI-13", "WF-17"]
+claim = "With real pushes, a deployment waits for someone else's approval, goes out in parts, goes back by itself when a health check fails, and goes back later on request with the values it had."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy"
+limits = "One history. The commands are answered by the test and not by the runner. Links to pull requests and tickets are not built yet."
+
+[[claim]]
+supports = ["WF-15", "CI-18"]
+claim = "Of a step that is done for each item of a list, repeating from a failure does only the items that failed, and later steps see the results of all. Usage counts both runs by workflow, place and day."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "repeating_from_a_failure_does_only_the_items_that_failed"
+limits = "One history. If the list itself has to be made again, every item is done again."
+
+[[claim]]
+supports = ["WF-6", "WF-14", "WF-15", "CI-6", "CI-7", "CI-9"]
+claim = "On screen, a mistake in a workflow is named before it is saved, a run shows each step and its log while it is written, a failure leads with the likely reason and the failed test, and it is run again from there."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a workflow is written with help, runs live, fails, and is run again from the failure"
+limits = "One history in one browser. The commands are answered by the test and not by the runner. That fields suggest real values is not checked."
+
+[[claim]]
+supports = ["CI-12", "CI-13", "WF-14"]
+claim = "On screen, a deployment shows that it waits for approval, how much of it is out, what it brings and when it goes on, and it can be approved, promoted and rolled back."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a deployment waits for approval, goes out in parts, and goes back"
+limits = "One history in one browser. The commands are answered by the test and not by the runner."
+
+[[claim]]
+supports = ["CI-15", "WF-17", "WF-10"]
+claim = "On screen, a machine is attached, a secret is saved and a budget is set, and the page never holds the secret's value afterwards."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a machine, a secret and a budget are added, and nobody can read the secret"
+limits = "Looks at the page and not at every answer of the server, which other checks cover."
+
+[[claim]]
+supports = ["CI-18"]
+claim = "Suggestions for spending less name what costs most, and say nothing about small amounts."
+level = "tested"
+covers = "code"
+file = "crates/workflows/src/usage.rs"
+check = "suggestions_name_what_costs_most_and_say_nothing_about_little"
+limits = "Invented figures. Another check compares the number of runs and how they ended in each total, but not times and costs."
+
+[[claim]]
+supports = ["CI-14", "CI-17"]
+claim = "Whatever people, time and failing machines do, a preview or terminal is open only while a run keeps it open and for as long as it may be, of one change at most one version is open, only those with access get in, only a person who manages the place opens a terminal, and a terminal gets none of the step's secrets."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "previews_and_terminals_are_open_only_for_as_long_and_whom_they_should"
+limits = "120 random histories with one workflow and one place. The connection itself is not part of it."
+
+[[claim]]
+supports = ["CI-14", "CI-15"]
+claim = "In a real container, a preview is visited at an address of its own through a machine that only connects outwards, 30 requests at once, the program never sees what lets the visitor in, and nobody gets in after it is closed."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_preview_can_be_visited_until_it_is_closed"
+limits = "One machine, one server and one program. That previews of an unreviewed change cannot reach each other relies on browsers keeping origins apart."
+
+[[claim]]
+supports = ["CI-14", "CI-15"]
+claim = "A visitor who comes to another server than the one that the machine is connected to still reaches the preview, also with a connection that stays open, and one server lends another a line only with a pass that servers make."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/doors.rs"
+check = "a_visitor_reaches_a_machine_through_any_server_and_keeps_the_connection"
+limits = "Two servers in one process with one store. The machine is the test."
+
+[[claim]]
+supports = ["CI-15"]
+claim = "The connection for visitors goes through a machine's proxy, is encrypted, and is refused if the server's certificate is not trusted."
+level = "tested"
+covers = "code"
+file = "crates/network/src/lines.rs"
+check = "a_line_goes_through_a_proxy_and_is_encrypted"
+limits = "One proxy that wants a password, and one certificate."
+
+[[claim]]
+supports = ["CI-14"]
+claim = "With real pushes, each push to a branch brings a preview that takes the place of the one before, previews of other branches stay, and deleting the branch closes its preview."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_preview_follows_its_branch_and_goes_with_it"
+limits = "One history. Closing with the pull request, and the link from its evidence, wait for pull requests to be on main."
+
+[[claim]]
+supports = ["CI-17"]
+claim = "In a real container, a person opens a terminal where a step failed, finds its code, its variables and what its command left behind but not its secret, stops a program with Ctrl+C, and what was typed and shown is kept."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_terminal_opens_where_a_step_failed"
+limits = "One image and one shell. The environment is made again from the same parts, so what a step got from elsewhere on the network can differ."
+
+[[claim]]
+supports = ["CI-17"]
+claim = "A program in a terminal can be stopped with Ctrl+C also if the runner was started in the background, where a shell makes it ignore that."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_runner_in_the_background_has_terminals_that_can_be_interrupted"
+limits = "One image and one shell. Of the signals that can be ignored from the start, only Ctrl+C is tried."
+
+[[claim]]
+supports = ["CI-14", "CI-17"]
+claim = "On screen, a preview is found from its run and opened, a terminal is opened from a failed step, used and left with the keyboard, and closed, and its record says who closed it."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a change is tried in a preview, and a failure is looked into in a terminal"
+limits = "One history in one browser. The machine is answered by the test and not by the runner."
+
+[[claim]]
+supports = ["WF-7"]
+claim = "A test of a workflow that never was on says for each step what it would do with the event's values, what it costs, whether it would be allowed, and which conditions held. It makes no ticket, gives no work to machines, starts no other workflow, and counts as no run."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_test_says_what_every_step_would_do_and_does_none_of_it"
+limits = "One workflow with commands, actions, a question and a list. What an agent would do is only its instructions."
+
+[[claim]]
+supports = ["WF-7"]
+claim = "In a test a step acts only if the tester names it and manages the place, and it can do no more than the tester, also when the text says otherwise."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "in_a_test_a_step_acts_only_when_allowed_and_as_the_tester"
+limits = "One action and two people."
+
+[[claim]]
+supports = ["WF-8"]
+claim = "A test uses the recorded result of a step in an earlier run, also when the step has another position in a text that is not saved, and refuses a run in which the step has not ended."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_test_can_use_the_result_of_an_earlier_run"
+limits = "One step with an output. Files of the earlier step are looked up in the same way, without a test of their own."
+
+[[claim]]
+supports = ["WF-7", "WF-8"]
+claim = "On screen, a text that is not saved is tested with a ticket that was really created, then again with a written result and one step that may act, and only that step does something."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a workflow is tested with something that happened, before it does anything"
+limits = "One history in one browser."
+
+[[claim]]
+supports = ["CI-16"]
+claim = "One command runs a workflow from a folder in the containers that a server would use, for the files as they are now, with secrets from the environment and never shown, files passed between steps, and single steps with given results. The folder stays as it was, and steps that act say what they would do."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_workflow_runs_here_for_the_files_as_they_are_now"
+limits = "One workflow on Linux, which the runner needs. Caches start empty each time, and parts of Git repositories in other repositories are not copied."
+
+[[claim]]
+supports = ["CI-11"]
+claim = "A signed statement opens only with the key that signed it and only as it was signed, whatever part of it is changed."
+level = "tested"
+covers = "code"
+file = "crates/workflows/src/origin.rs"
+check = "a_statement_opens_only_as_it_was_signed"
+limits = "Random names and random single changes. Ed25519 itself comes from a library."
+
+[[claim]]
+supports = ["CI-11"]
+completes = true
+claim = "A file that a real container made leads, by its SHA-256, to the commit, step, command and image that made it, in an in-toto statement with SLSA provenance that OpenSSL accepts with the published key and refuses once changed."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_step_gets_the_code_and_later_steps_get_what_it_made"
+limits = "The digest of the image is what the machine reports, so whoever controls the machine can misstate it, and the file. Images that a command fetches by itself are not seen."
+
+[[claim]]
+supports = ["CI-11"]
+claim = "On screen, a file on one's own computer is matched with what made it without being sent, and one with a changed character is not known."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "whoever has a file finds out what made it, and a changed file is not known"
+limits = "One browser, and a machine played by the test."
+
+[[claim]]
+supports = ["CI-1"]
+claim = "Whatever a repository holds, a proposal is a workflow without mistakes, and nothing that the repository's files word themselves becomes a part of it."
+level = "tested"
+covers = "code"
+file = "crates/workflows/src/quick.rs"
+check = "a_proposal_is_always_a_sound_workflow"
+limits = "Random sets of the files that are looked at, with a few contents each, some of them hostile."
+
+[[claim]]
+supports = ["CI-1"]
+claim = "What is proposed for a Node, a Python and a Go project runs in the named images with only the named addresses, passes, and fails once a test in the project fails."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "what_is_proposed_for_a_repository_works"
+limits = "Three small projects. Rust was tried by hand. Maven, Gradle, Ruby, PHP, .NET, pnpm, Yarn, Bun, uv and Poetry are proposed without having been run."
+
+[[claim]]
+supports = ["CI-1"]
+completes = true
+claim = "On screen, a repository without checks is offered some that fit its files, and one action turns them on and starts the first run. Later pushes are tested the same way."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a repository without checks is offered some that fit it, and one action turns them on"
+limits = "One repository with a Node and a Go project, and a machine played by the test."
+
+[[claim]]
+supports = ["CI-19", "G1"]
+claim = "A result that another service reports counts for a branch only if the branch's rules name exactly that service for that check, and a result that failed never counts."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/branch.rs"
+check = "a_reported_result_counts_only_if_the_rule_names_the_service"
+limits = "The rule alone. That the right result is looked up is tested, not proved."
+
+[[claim]]
+supports = ["CI-19", "G1"]
+completes = true
+claim = "With real Git pushes, a branch that requires a reported check takes a version only after the named service said that it passed on exactly that version. A report from anyone else, under another name, still running, or failed does not count, and the result is always marked with who reported it."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_reported_check_counts_only_from_the_service_that_the_rule_names"
+limits = "One history. The merge queue uses the same rule for its combined versions, which is tested with our own checks."
+
+[[claim]]
+supports = ["CI-19"]
+claim = "On screen, a check that another service reports appears next to our own as it changes, marked as reported, with who reported it and a link."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "what another service reports about a version is shown next to our own checks, as reported"
+limits = "One browser."
+
+[[claim]]
+supports = ["CI-8"]
+claim = "Tests that turn out to be unreliable get one ticket for each run that shows them, in a team that may know about the place they are in, and none if there is no such team."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "an_unreliable_test_gets_a_ticket_only_where_its_name_may_be_known"
+limits = "Three histories. Which team is told is a choice, and someone can assign another."
+
+[[claim]]
+supports = ["WF-12"]
+claim = "When a step fails in several runs in a row, one event names the owner at the first, and another says when it works again. Two steps that fail are two problems."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_problem_is_told_once_until_it_is_over"
+limits = "One history of a workflow started by hand. How the owner receives it is up to the inbox."
+
+[[claim]]
+supports = ["WF-12"]
+claim = "On screen, a step that failed in three runs is shown as one problem with its first and latest run, and goes away once the step succeeds."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a step that keeps failing is one problem, until it succeeds"
+limits = "One browser."
+
+[[claim]]
+supports = ["WF-18"]
+claim = "A step can be shared with its inputs, help and versions. Workflows that use it keep the exact version they name when a new one is saved, and mistakes in how it is used are found before saving."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_component_changes_nowhere_until_its_user_says_so"
+limits = "One shared step with two versions and one workflow that uses it."
+
+[[claim]]
+supports = ["WF-18"]
+claim = "Each component that is built in can be used exactly as its page shows, and says what it needs."
+level = "tested"
+covers = "code"
+file = "crates/workflows/src/components.rs"
+check = "every_built_in_component_can_be_used_as_its_example_says"
+limits = "Checks the text of the workflow, not what the commands do."
+
+[[claim]]
+supports = ["WF-18"]
+claim = "Five built in components pass good files and fail bad ones in their real container images."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "built_in_components_do_what_they_say"
+limits = "One good and one bad case each. Those for Go and Rust, for tickets and for questions are not run here."
+
+[[claim]]
+supports = ["WF-18"]
+completes = true
+claim = "On screen, a person finds a shared step in the catalog, starts a workflow with it, and is told when there is a newer version."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a shared step is found in the catalog, used, and never changes by itself"
+limits = "One browser."
+
+[[claim]]
+supports = ["WF-13"]
+completes = true
+claim = "A workflow that starts itself is stopped after nine runs. The owner is told once, and the last run shows every run that led to it."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_loop_ends_and_shows_the_whole_chain"
+limits = "One workflow that starts itself. Loops of several use the same count, which is checked for the rule alone."
+
+[[claim]]
+supports = ["WF-11"]
+completes = true
+claim = "Runs that a paused run holds up say so and name it, and the owner is told once for each pause. When the paused run is cancelled, the next one starts."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_paused_run_that_holds_others_up_is_told_once"
+limits = "Three runs of one workflow. How the owner receives it is up to the inbox."
+
+[[claim]]
+supports = ["CI-9"]
+claim = "A failed run is offered to the workflows that let an agent repair it, and only while they are on."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_failed_run_is_offered_to_the_agents_that_repair"
+limits = "Does not show an agent repairing anything, which needs a model."
+
+[[claim]]
+supports = ["CI-9", "WF-11"]
+completes = true
+claim = "On screen, a person sets up an agent for failures from a failed run, hands it the failure in one step, and finds the paused run that another one waits for."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a failed run is handed to an agent, and a paused one says what it holds up"
+limits = "One browser. Without a model provider the agent only says what is missing."
+
+[[claim]]
+supports = ["WF-1"]
+completes = true
+claim = "Steps go in order, side by side, or once for each item of a list, and each waits for the steps it needs and no others."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workflows.rs"
+check = "steps_of_each_kind_go_in_order_side_by_side_or_for_each_item"
+limits = "One workflow with every shape once. Failures in the middle are in the simulation of runs."
+
+[[claim]]
+supports = ["WF-1", "WF-2"]
+claim = "A condition reads the type, labels and other set values of the ticket an event is about. The text people wrote is neither given to it nor kept with the reason."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workflows.rs"
+check = "a_condition_reads_what_the_event_is_about"
+limits = "Tickets only. Other things are described by what their event carries."
+
+[[claim]]
+supports = ["WF-3"]
+claim = "A command, an action in Plumbline, a call to an outside service, a wait for a time, a wait for an event and another workflow each do their work, and later steps read what they gave."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workflows.rs"
+check = "steps_of_each_kind_go_in_order_side_by_side_or_for_each_item"
+limits = "Agents and questions to people are not in this test. The machine and the outside service are stand-ins."
+
+[[claim]]
+supports = ["WF-2"]
+claim = "An event, a time in a named zone, a person with checked inputs, and another workflow each start a run, which says what started it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workflows.rs"
+check = "an_event_a_time_a_person_or_another_workflow_starts_a_run"
+limits = "Signed requests are shown in the server's tests. Events of connected outside services are not covered."
+
+[[claim]]
+supports = ["WF-2"]
+claim = "Every kind of event in the product can start a workflow, and a name that is no event is a mistake."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workflows.rs"
+check = "a_workflow_can_listen_to_every_event_there_is"
+limits = "That each area makes an event for what happens in it is up to its own tests."
+
+[[claim]]
+supports = ["WF-5"]
+claim = "Where it is asked for, a change to a workflow waits until a second person accepts it, and the earlier version stays in force. Who made the change cannot accept it."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_change_waits_for_a_second_person_where_that_is_asked_for"
+limits = "Workflows kept in Plumbline. Those in a repository follow the rules of its branches."
+
+[[claim]]
+supports = ["WF-5"]
+claim = "On screen, a change waits for a second person, who sees what is different and accepts it."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a change to a workflow waits for a second person"
+limits = "One browser."
+
+[[claim]]
+supports = ["WF-5", "WF-6"]
+claim = "On screen, fields are completed with things that exist, and an earlier version is compared with the current one and restored."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "what is written is completed with what exists, and an earlier version is compared and restored"
+limits = "One browser. Channels are not suggested yet."
+
+[[claim]]
+supports = ["WF-5"]
+completes = true
+claim = "Workflows in a repository change with its branches: the default branch's version runs for every event, and a branch's own version for events about that branch."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "workflows_in_a_repository_follow_its_branches_and_cannot_widen_themselves"
+limits = "One repository with one server."
+
+[[claim]]
+supports = ["WF-7"]
+completes = true
+claim = "On screen, a workflow is tested with a real earlier event or a made-up one. The test shows which conditions held, what each step would do and what it would cost, and changes nothing."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a workflow is tested with something that happened, before it does anything"
+limits = "One browser. The cost is the most a step can cost, or what an earlier run's step did."
+
+[[claim]]
+supports = ["WF-8"]
+completes = true
+claim = "In a test, a step uses the recorded result of an earlier run instead of doing its work."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_test_can_use_the_result_of_an_earlier_run"
+limits = "Commands and actions. Other kinds of steps use the same path."
+
+[[claim]]
+supports = ["WF-9"]
+completes = true
+claim = "What a workflow may do is said in words. It starts with reading its own place, and even with an owner who may do more it can neither change that place nor see another until its text says so."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workflows.rs"
+check = "a_workflow_can_read_its_own_place_and_what_it_asks_for_is_said_in_words"
+limits = "Teams and tickets. Addresses on the network are covered by the tests of the runner."
+
+[[claim]]
+supports = ["WF-10"]
+completes = true
+claim = "Without any limits of its own a workflow starts at most 120 times an hour, runs 20 times at once, spends 5 dollars in a run, and gives each command 15 minutes. Its own limits take their place."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workflows.rs"
+check = "limits_hold_and_there_are_some_when_none_are_set"
+limits = "That money is never overspent is shown for the budget rules."
+
+[[claim]]
+supports = ["WF-12"]
+completes = true
+claim = "A failed step is tried again after one, two and four minutes. Then the run goes on if the author allows it, a step for failures runs even if others were skipped in between, and cleanup comes last."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workflows.rs"
+check = "a_failed_step_is_tried_later_and_later_let_go_or_cleaned_up_after"
+limits = "One run, with a stand-in for the machine."
+
+[[claim]]
+supports = ["WF-15"]
+completes = true
+claim = "On screen, a run that failed is repeated from the failure. That is a new run, which links to the first and keeps what had succeeded, and the first one's record stays as it was."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a workflow is written with help, runs live, fails, and is run again from the failure"
+limits = "One browser. That cancelling stops real work at once is shown by the tests of the runner."
+
+[[claim]]
+supports = ["WF-16"]
+completes = true
+claim = "Runs go on after a server stops at any moment, waiting ones included, and no finished step is done again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "runs_keep_their_promises_through_failures"
+limits = "Random stops between commits. Storage itself is taken to keep what it confirmed."
+
+[[claim]]
+supports = ["WF-17"]
+completes = true
+claim = "On screen, saving a secret says who is trusted with it, it can be limited to branches, and it cannot be read back."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a machine, a secret and a budget are added, and nobody can read the secret"
+limits = "One browser. That each use is logged is shown in the server's tests."
+
+[[claim]]
+supports = ["WF-19"]
+completes = true
+claim = "On screen, the owner of a workflow sees for each recent event the run it started, or the condition that did not hold and what was there instead."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "each event shows the run it started or why it did not, and missed ones can be started"
+limits = "One browser."
+
+[[claim]]
+supports = ["WF-20", "G10"]
+completes = true
+claim = "Events missed while a workflow is paused are counted and kept, start nothing by themselves, and can be started one by one, each as a new start that says which event it is for."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workflows.rs"
+check = "events_missed_while_paused_are_kept_and_started_only_if_someone_chooses"
+limits = "One workflow with three missed events."
+
+[[claim]]
+supports = ["CI-2"]
+claim = "An environment has an image, setup steps, a size and variables. Steps that name it get all of it, and what a step says itself wins."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "an_environment_is_shared_by_the_steps_that_name_it"
+limits = "What a machine is told to do. Agents do not work in containers yet."
+
+[[claim]]
+supports = ["CI-2", "CI-16"]
+claim = "The same steps run on a developer's own machine with one command, in the same containers with the same setup."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_workflow_runs_here_for_the_files_as_they_are_now"
+limits = "Linux with real containers. Actions and calls are shown and not done."
+
+[[claim]]
+supports = ["CI-16"]
+completes = true
+claim = "One command runs the steps of a workflow on a developer's own machine, for the files as they are, and says how each went."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_workflow_runs_here_for_the_files_as_they_are_now"
+limits = "Linux with real containers."
+
+[[claim]]
+supports = ["CI-3"]
+completes = true
+claim = "A step runs for each combination that is not left out, and test files are divided over machines by how long they took before."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "tests_run_in_parts_and_an_unreliable_one_is_found"
+limits = "Real containers on one machine that acts as several."
+
+[[claim]]
+supports = ["CI-4"]
+completes = true
+claim = "A result is used again while the files a step depends on are the same. It is marked as reused and links to the run that made it."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "results_are_used_again_tried_again_and_explained"
+limits = "The author names the files. A command that reads others is not noticed."
+
+[[claim]]
+supports = ["CI-5"]
+completes = true
+claim = "A database a step asks for answers before the step that uses it starts."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "services_are_ready_before_the_step"
+limits = "Real containers. One kind of service."
+
+[[claim]]
+supports = ["CI-6"]
+completes = true
+claim = "On screen, a log grows while it is written, its parts fold, it can be searched, a line's address can be copied, and it opens at the first real error."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a workflow is written with help, runs live, fails, and is run again from the failure"
+limits = "One browser. What counts as an error is found by the usual words of common tools."
+
+[[claim]]
+supports = ["CI-7"]
+completes = true
+claim = "On screen, failures come first or the slowest do, each test has its history, and tests on a branch are compared with the default branch, also when another run of the branch came between."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a test that cannot be relied on is found, looked into, and set aside for a while"
+limits = "One browser. Reads results in the JUnit format."
+
+[[claim]]
+supports = ["CI-8"]
+claim = "On screen, a test that passed and failed on the same contents is marked, and can be set aside with a reason and an end date."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a test that cannot be relied on is found, looked into, and set aside for a while"
+limits = "One browser. How a pull request shows it as a weakened check is up to the evidence view."
+
+[[claim]]
+supports = ["CI-10"]
+claim = "A kept file is there until its day and is removed then, after 30 days if its step says nothing else."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_kept_file_is_there_until_its_day"
+limits = "Two files. Files that an earlier deployment needs stay longer, which this does not show."
+
+[[claim]]
+supports = ["CI-10"]
+completes = true
+claim = "Files a step keeps reach later steps that ask for them, and are listed with the run."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_step_gets_the_code_and_later_steps_get_what_it_made"
+limits = "Real containers. The browser shows text, pictures, video and PDF. Others are downloaded."
+
+[[claim]]
+supports = ["CI-12"]
+completes = true
+claim = "On screen, a target shows what is live there, what waits for approval, which commits it brings and how much of it is out, and keeps the history."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a deployment waits for approval, goes out in parts, and goes back"
+limits = "One browser. That its secrets go only to allowed deployments is shown by the simulation."
+
+[[claim]]
+supports = ["CI-15"]
+completes = true
+claim = "A machine gets work only from the place it belongs to and from its group, and is shown as not answering once it is quiet."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workflows.rs"
+check = "a_machine_works_only_for_its_place_and_its_group_and_shows_whether_it_answers"
+limits = "Three machines. That they only connect outwards is shown by the tests of the runner."
+
+[[claim]]
+supports = ["CI-17"]
+completes = true
+claim = "On screen, someone who manages the place opens a terminal where a step failed. Who opened it, and what was typed and shown, stays on record."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a change is tried in a preview, and a failure is looked into in a terminal"
+limits = "One browser and a stand-in for the machine. A real shell is used in the tests of the runner, and the time limit in the simulation."
+
+[[claim]]
+supports = ["CI-18"]
+completes = true
+claim = "Work, waiting, cost and success are added up from the times things really took, by workflow, place and day, and a workflow that mostly waits is told so."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workflows.rs"
+check = "usage_adds_up_by_workflow_place_and_day_and_suggests_what_would_help"
+limits = "Five runs of one workflow. Suggestions follow simple rules."
+
+[[claim]]
+supports = ["LIFE-7"]
+completes = true
+claim = "Deployments move exactly as the table in PRODUCT.md says."
+level = "tested"
+covers = "code"
+file = "crates/rules/tests/runs.rs"
+check = "deployments_move_exactly_as_listed"
+limits = "Every state with every move and every combination of facts. Not which command makes which move."
+
+[[claim]]
+supports = ["G10"]
+completes = true
+claim = "Each event starts exactly one run or records exactly one reason for every workflow that was on, while servers stop, replies get lost and workflows are switched on and off."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "runs_keep_their_promises_through_failures"
+limits = "Random histories of a few workflows. The rule itself is proved for any number."
+
+[[claim]]
+supports = ["G11"]
+completes = true
+claim = "A step that is tried again after its server or its machine was lost has its effect inside Plumbline once."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "runs_keep_their_promises_through_failures"
+limits = "Random histories. An outside service can still see a call twice if the author allows that."
+
+[[claim]]
+supports = ["G16"]
+completes = true
+claim = "No run spends beyond its budget, and what its next step or its cleanup can cost is set aside before it starts."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "runs_keep_their_promises_through_failures"
+limits = "Random histories. Relies on machines ending a command at its time limit, and on providers' prices."
+
+[[claim]]
+supports = ["CI-14"]
+claim = "A preview that was made for a pull request is removed when the pull request closes."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_preview_of_a_pull_request_goes_when_that_is_closed"
+limits = "One pull request, closed by hand. A merged one goes the same way."
+
+[[claim]]
+supports = ["CI-19", "G1"]
+claim = "A merge queue lands a version only after the outside service that the rules name reported a pass on exactly that version. What anyone else reports under the same name does not count, and a reported failure takes the pull request out."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_merge_queue_waits_for_what_another_service_reports"
+limits = "Two pull requests, one after the other. A service that never answers is handled by the queue's time limit."
+
+[[claim]]
+supports = ["ACC-11"]
+claim = "What a program did for someone in workflows names the program: who started or paused a run, who changed a workflow, and who set a secret."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "what_a_program_did_for_someone_names_the_program"
+limits = "Four records of the ten that keep an author. The others get it from the same function. It does not check the screens."
+
+[[claim]]
+supports = ["CI-13"]
+claim = "A deployment names the pull requests that it brings since the version that was live, and the tickets that they closed."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy"
+limits = "One pull request with one ticket. Links to evidence are not there yet. At most a few hundred commits are looked at, so a very large deployment can leave out the oldest."
