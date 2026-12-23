@@ -40,6 +40,34 @@ It answers:
 | `created_by` | text |  |
 
 
+## Allow publishing
+
+Lets one workflow put what it reads in a restricted place where people can see it who cannot read that place, or stops letting it. For whoever manages the restricted place.
+
+Has consequences that are hard to undo. Preview it first.
+
+| Through | Call |
+|---|---|
+| MCP | `workflows_allow_publishing` |
+| Command line | `plumbline workflows allow-publishing` |
+| API | `POST /api/v1/ORGANIZATION/workflows.allow_publishing` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `from` | text | The restricted place it reads, such as `repo:web` or `team:core`. |
+| `workflow` | text |  |
+| `to` | text | The place it may publish to. Write `outside` for services outside Plumbline. |
+| `allowed` | yes or no | Optional. Leave it out to allow it, and give false to stop allowing it. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {workflow, workflow_name, to, to_name, by, at} | The workflows that may publish what they read here, and where. |
+
+
 ## Check a workflow
 
 Finds the mistakes in a workflow's text without saving it, and says in words what it could do.
@@ -231,6 +259,31 @@ It answers:
 ```sh
 plumbline workflows pause $FLOW
 ```
+
+## Allowed publishing
+
+The workflows that may put what they read in a place where people can see it who cannot read that place.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `workflows_publishing` |
+| Command line | `plumbline workflows publishing` |
+| API | `POST /api/v1/ORGANIZATION/workflows.publishing` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `from` | text | The place they read, such as `repo:web` or `team:core`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {workflow, workflow_name, to, to_name, by, at} | The workflows that may publish what they read here, and where. |
+
 
 ## Receive a web request
 

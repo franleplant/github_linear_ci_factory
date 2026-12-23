@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-326 views and actions. 231 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+331 views and actions. 236 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -75,12 +75,15 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Assign a task to an agent | agents | `agents_assign` | `plumbline agents assign` |
 | Check an agent | agents | `agents_check` | `plumbline agents check` |
 | Correct what an agent remembers | agents | `agents_correct_memory` | `plumbline agents correct-memory` |
+| Write from a description | agents | `agents_draft` | `plumbline agents draft` |
 | Flow of work | agents | `agents_flow` | `plumbline agents flow` |
 | Make an agent forget | agents | `agents_forget` | `plumbline agents forget` |
 | Agent | agents | `agents_get` | `plumbline agents get` |
+| Read a draft | agents | `agents_get_draft` | `plumbline agents get-draft` |
 | Lift emergency stop | agents | `agents_lift_stop` | `plumbline agents lift-stop` |
 | Agents | agents | `agents_list` | `plumbline agents list` |
 | What an agent remembers | agents | `agents_memory` | `plumbline agents memory` |
+| Quality of work | agents | `agents_quality` | `plumbline agents quality` |
 | Ready-made workflows | agents | `agents_ready_made` | `plumbline agents ready-made` |
 | Save agent | agents | `agents_save` | `plumbline agents save` |
 | Change an agent's limit | agents | `agents_set_limit` | `plumbline agents set-limit` |
@@ -121,7 +124,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Folder | code | `code_folder` | `plumbline code folder` |
 | Move branches | code | `code_push` | `plumbline code push` |
 | Remove branch rule | code | `code_remove_rule` | `plumbline code remove-rule` |
-| Repositories | agents, code | `code_repositories` | `plumbline code repositories` |
+| Repositories | agents, code, everywhere | `code_repositories` | `plumbline code repositories` |
 | Repository | code | `code_repository` | `plumbline code repository` |
 | Rule history | Not on screen | `code_rule_history` | `plumbline code rule-history` |
 | Branch rules | code | `code_rules` | `plumbline code rules` |
@@ -484,12 +487,14 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
 | Accept workflow | Not on screen | `workflows_accept` | `plumbline workflows accept` |
+| Allow publishing | everywhere | `workflows_allow_publishing` | `plumbline workflows allow-publishing` |
 | Check a workflow | agents | `workflows_check` | `plumbline workflows check` |
 | Workflow | agents | `workflows_get` | `plumbline workflows get` |
 | What it considered | Not on screen | `workflows_history` | `plumbline workflows history` |
 | Workflows in code | Not on screen | `workflows_in_code` | `plumbline workflows in-code` |
-| Workflows | agents | `workflows_list` | `plumbline workflows list` |
+| Workflows | agents, everywhere | `workflows_list` | `plumbline workflows list` |
 | Pause workflow | agents | `workflows_pause` | `plumbline workflows pause` |
+| Allowed publishing | everywhere | `workflows_publishing` | `plumbline workflows publishing` |
 | Receive a web request | Not on screen | `workflows_receive` | `plumbline workflows receive` |
 | Remove workflow | Not on screen | `workflows_remove` | `plumbline workflows remove` |
 | Replay event | Not on screen | `workflows_replay` | `plumbline workflows replay` |

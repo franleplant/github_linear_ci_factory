@@ -187,6 +187,38 @@ It answers:
 | `seq` | number |  |
 
 
+## Write from a description
+
+Has a model write a workflow or an agent from what you want in your own words, or change one you have. It takes a moment: read it with agents.get_draft. Nothing is saved until you save the text.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_draft` |
+| Command line | `plumbline agents draft` |
+| API | `POST /api/v1/ORGANIZATION/agents.draft` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `what` | workflow\|agent |  |
+| `wish` | text | What it should do, or what should change, in your words. |
+| `text` | text | Optional. The text to change. Leave out for something new. |
+| `place` | text | Optional. Where a workflow belongs, such as `team:core`. Not for an agent. |
+| `model` | text | Optional. The model that writes it, such as `claude-opus-5-6`. The organization's first one if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `state` | writing\|ready\|unclear\|failed |  |
+| `text` | text | What it wrote, once it is ready. It is not saved. |
+| `said` | text | What the model says about it, or why there is no text. |
+| `model` | text | The model that writes it. |
+| `cost` | number | What it cost so far, in millionths of a dollar. |
+
+
 ## Flow of work
 
 All work of all workflows at once: what is waiting, running, blocked on a person and done, with how much ended, what failed and what it cost.
@@ -273,6 +305,36 @@ It answers:
 | `at` | number | Pass as `expect` for `member:` and its identifier when changing it. |
 
 
+## Read a draft
+
+What became of a workflow or an agent that you had written from a description.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_get_draft` |
+| Command line | `plumbline agents get-draft` |
+| API | `POST /api/v1/ORGANIZATION/agents.get_draft` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `draft` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `state` | writing\|ready\|unclear\|failed |  |
+| `text` | text | What it wrote, once it is ready. It is not saved. |
+| `said` | text | What the model says about it, or why there is no text. |
+| `model` | text | The model that writes it. |
+| `cost` | number | What it cost so far, in millionths of a dollar. |
+
+
 ## Lift emergency stop
 
 Lets agents work again. Runs that were paused stay paused unless you choose to continue them all.
@@ -346,6 +408,38 @@ It answers:
 |---|---|---|
 | `items` | list of {id, agent, text, sources, untrusted, accepted, run, corrected_by, at, seq, held_back, from, can_change} | Latest first. |
 | `next` | number | Optional. Give this as `after` for more. |
+
+
+## Quality of work
+
+What became of the changes that a workflow or an agent made: how many were merged, taken back, sent back by a reviewer or abandoned, about how much time people spent on them, and what a merged change cost. Only work in places you can read is counted.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_quality` |
+| Command line | `plumbline agents quality` |
+| API | `POST /api/v1/ORGANIZATION/agents.quality` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text | Optional. Either a workflow, or an agent. |
+| `agent` | text | Optional. |
+| `weeks` | number | Optional. How far to look back, up to 52. 12 if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `total` | {runs, cost, open, merged, reverted, abandoned, sent_back, human} |  |
+| `cost_of_merged` | number | Optional. What everything cost for each change that was merged and stayed, in millionths of a dollar. Absent if there is none. |
+| `weeks` | list of {until, quality} | Oldest first. Work counts in the week in which it began. |
+| `versions` | list of {version, quality} | Latest first. |
+| `changes` | list of {subject, place, run, workflow, version, agent, agent_version, became, sent_back, human, seen, at} | The latest changes. |
+| `cut` | yes or no | There was more than could be counted. |
 
 
 ## Ready-made workflows
