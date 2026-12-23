@@ -273,7 +273,7 @@ export function Composer(p: { conversation: string; label: string; inThread?: bo
           </label>
         )}
         <span className="send">
-          {ready && <Menu label={t("Send later")} className="icon-button" button={<CalendarClock aria-hidden="true" />} choices={choices} />}
+          {ready && <Menu className="icon-button" button={<><CalendarClock aria-hidden="true" /><span className="unseen">{t("Send later")}</span></>} choices={choices} />}
           <button type="button" className="button primary" disabled={!ready} onClick={send}>
             <SendHorizontal aria-hidden="true" className="flip" />
             {t("Send")}

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRead } from "../../api/client";
 import type { Model, Ops } from "../../api/ops.gen";
 import { number, t } from "../../text";
-import { Act, FormButton, Loaded, Notice, StatusMark, TextField, Who } from "../../ui";
+import { Act, By, FormButton, Loaded, Notice, StatusMark, TextField } from "../../ui";
 import { AreaPage } from "./Agents";
 import { dollars } from "./parts";
 
@@ -160,7 +160,7 @@ export function Models() {
               </header>
               {p.trouble && <p className="refusal">{p.trouble}</p>}
               <p className="small muted">
-                <span className="mono">{p.address}</span> · {t("connected by")} <Who id={p.connected_by} />
+                <span className="mono">{p.address}</span> · {t("connected by")} <By of={p.connected_by} />
               </p>
               <ModelTable models={p.models} />
               <p className="small muted">{t("This provider receives everything that agents using its models read and write.")}</p>

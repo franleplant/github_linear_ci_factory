@@ -115,7 +115,7 @@ fn a_rule_can_be_questioned_and_stays_when_its_person_leaves() {
     let answer = json!({ "rule": id, "question": r["questions"][0]["id"], "text": "Yes." });
     assert!(why(l.ask(&ada, "rules.answer", answer.clone())).contains("manage"));
     let r = l.ask(&cleo, "rules.answer", answer).unwrap();
-    assert_eq!(r["questions"][0]["answer"]["by"], json!(cleo.member));
+    assert_eq!(r["questions"][0]["answer"]["by"]["member"], json!(cleo.member));
     assert_eq!(r["to_confirm"], false);
 
     l.ask(&boss, "access.remove_member", json!({ "member": cleo.member })).unwrap();

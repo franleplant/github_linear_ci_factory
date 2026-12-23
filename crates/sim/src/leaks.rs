@@ -201,7 +201,13 @@ fn change(rng: &mut Rng, e: &Engine, w: &mut World) {
             }
             insist_on(e, move |tx| {
                 let to = to.map_or(Scope("outside".into()), at);
-                let p = Publishing { from: at(place), workflow: "w".into(), to, by: "owner".into(), at: 1 };
+                let p = Publishing {
+                    from: at(place),
+                    workflow: "w".into(),
+                    to,
+                    by: kernel::Actor::member("owner", "web").author(),
+                    at: 1,
+                };
                 if allow { tx.put(&p) } else { tx.remove(&p) }
             });
         }

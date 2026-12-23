@@ -198,7 +198,7 @@ pub struct Session {
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Told {
-    pub by: String,
+    pub by: kernel::Author,
     pub text: String,
 }
 impl Session {
@@ -305,7 +305,7 @@ pub enum Part {
     Results(Vec<Done>),
     /// Someone steering it, or Plumbline if `by` is absent.
     Told {
-        by: Option<String>,
+        by: Option<kernel::Author>,
         text: String,
     },
     /// Something that happened to it which the model is not told.
@@ -848,7 +848,7 @@ pub(crate) fn turns(v: &View, s: &Session) -> Result<(String, Vec<Turn>), Fault>
             Part::Results(all) => turns.push(Turn::Results(all)),
             Part::Told { by: None, text } => turns.push(Turn::Told(text)),
             Part::Told { by: Some(by), text } => {
-                let name = v.get::<Member>(&by)?.map_or(by, |m| m.name);
+                let name = v.get::<Member>(&by.member)?.map_or(by.member, |m| m.name);
                 turns.push(Turn::Told(format!("{name}, who may steer you, says:\n{text}")));
             }
             Part::Said { .. } | Part::Note(_) | Part::Ended(_) => {}

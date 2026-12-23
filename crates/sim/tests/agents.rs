@@ -550,7 +550,7 @@ fn a_workflow_publishes_only_where_a_manager_of_the_source_allowed_it() {
     o.no(&ana, "workflows.allow_publishing", allow("team:core", true));
     o.no(&ana, "workflows.allow_publishing", allow("team:none", true));
     let now = o.ok(&ana, "workflows.allow_publishing", allow("team:open", true));
-    assert_eq!((&now["items"][0]["to_name"], &now["items"][0]["by"]), (&json!("open"), &json!(ana)), "{now}");
+    assert_eq!((&now["items"][0]["to_name"], &now["items"][0]["by"]["member"]), (&json!("open"), &json!(ana)), "{now}");
     assert_eq!(go(&workflow), [false, true, false]);
     assert_eq!(o.ok(&ana, "workflows.allow_publishing", allow("team:open", false))["items"], json!([]));
     assert_eq!(go(&workflow), [false, false, false]);
@@ -1110,7 +1110,7 @@ fn an_agent_that_keeps_trying_what_it_was_refused_is_flagged_over_all_its_runs()
     o.as_person(&o.owner, "flags.watch", strict).unwrap();
     assert!(o.as_person(&ana, "flags.decide", decide("Fine.")).unwrap_err().contains("does not answer"));
     let f = o.as_person(&o.owner, "flags.decide", decide("It wanted a team to sort them in.")).unwrap();
-    assert_eq!((&f["decisions"][0]["by"], &f["holds"]), (&json!(o.owner), &json!(false)));
+    assert_eq!((&f["decisions"][0]["by"]["member"], &f["holds"]), (&json!(o.owner), &json!(false)));
     // It can be judged again, and what was decided before stays.
     let again = json!({ "flag": f["id"], "harmless": false, "reason": "It was not." });
     let f = o.as_person(&o.owner, "flags.decide", again).unwrap();
@@ -1130,7 +1130,7 @@ fn an_agent_that_keeps_trying_what_it_was_refused_is_flagged_over_all_its_runs()
     o.run();
     assert!(o.flags(&ana, json!({})).is_empty());
     let changes = o.ok(&ana, "flags.watched", json!({}))["changes"].clone();
-    assert_eq!((changes.as_array().unwrap().len(), &changes[1]["by"]), (2, &json!(o.owner)));
+    assert_eq!((changes.as_array().unwrap().len(), &changes[1]["by"]["member"]), (2, &json!(o.owner)));
 }
 
 /// FAC-30: what an agent reports is compared with what it and its helpers did.

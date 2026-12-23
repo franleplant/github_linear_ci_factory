@@ -1,5 +1,5 @@
 // A repository as a whole: its name, who can read it, copies of it, its archive and its end.
-import { Archive, ArchiveRestore, GitFork, Trash2 } from "lucide-react";
+import { Archive, ArchiveRestore, GitFork, GitPullRequest, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { useRead } from "../../api/client";
@@ -77,7 +77,7 @@ function ChangeVisibility(p: { repo: RepoView }) {
 }
 
 /** A copy of one's own. */
-export function ForkButton(p: { repo: RepoView }) {
+export function ForkButton(p: { repo: RepoView; /** The page of the copy to go on with, by its name. */ then?: (name: string) => string }) {
   const { repo } = p;
   const go = useNavigate();
   const open = visibilities.slice(0, visibilities.findIndex(([v]) => v === repo.visibility) + 1);
@@ -88,7 +88,7 @@ export function ForkButton(p: { repo: RepoView }) {
       icon={<GitFork aria-hidden="true" />}
       submit={t("Fork repository")}
       input={(form) => ({ repo: repo.id, name: String(form.get("name")).trim() || null, visibility: String(form.get("visibility")) as VisibilityName })}
-      onDone={(r) => void go(links.home(r.name))}
+      onDone={(r) => void go((p.then ?? links.home)(r.name))}
     >
       <p className="muted">{t("You get a copy with all branches and tags. Change it as you like, and propose changes back with a pull request.")}</p>
       <TextField name="name" label={t("Name of your copy")} hint={t("The name of this repository with yours after it, if you leave this empty.")} maxLength={100} autoFocus />
@@ -116,6 +116,12 @@ export function Forked(p: { repo: RepoView; branch: string }) {
         </span>
       )}
       {behind > 0 && writes && <Act op="code.sync_fork" input={{ repo: repo.id, branch }} done={t("Up to date with {repository}", { repository: original })} />}
+      {ahead > 0 && writes && (
+        <Link className="button" to={links.propose(repo, branch)}>
+          <GitPullRequest aria-hidden="true" />
+          {t("Propose to {repository}", { repository: original })}
+        </Link>
+      )}
     </div>
   );
 }

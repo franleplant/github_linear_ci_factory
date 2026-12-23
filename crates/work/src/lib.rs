@@ -35,6 +35,12 @@ pub struct Work {
     pub place: Scope,
     /// Who started it.
     pub by: String,
+    /// The program that did it for them, if one did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
+    /// The run it came from, if it came from one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
     pub state: State,
     /// How many of `of` are done.
     pub done: u64,
@@ -91,6 +97,8 @@ pub fn start(tx: &mut Tx, operation: &str, on: &str, place: &Scope, of: Option<u
         subject: on.into(),
         place: place.clone(),
         by: tx.actor().member.clone(),
+        client: tx.actor().client.clone(),
+        run: tx.actor().run.clone(),
         state: State::Going,
         done: 0,
         of,

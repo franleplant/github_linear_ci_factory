@@ -141,6 +141,8 @@ fn a_mentioned_agent_answers_in_the_thread_with_one_message_that_changes() {
     assert_eq!(notes, ["Reading what you wrote", "Look around (0 of 2)", "Write it up (1 of 2)", "Done"]);
     let [a] = o.read(&ada, &thread).try_into().unwrap();
     assert_eq!((&a["by"], &a["progress"]["state"], &a["asked_by"]), (&json!(scout), &json!("done"), &json!(ada)));
+    // It is its own word, and not what a workflow posts.
+    assert_eq!(a["workflow"], Value::Null);
     assert_eq!(a["text"], "The cache was off.\n\nNot done:\n- The rest");
     assert_eq!(a["edited_at"], Value::Null);
     // It knew what was said before, and which part of that was meant for it.
