@@ -1,7 +1,7 @@
 //! The evidence view of a change, in the order of EV-1.
 
 use crate::change::{self, FileChange, Piece};
-use crate::claims::{self, change};
+use crate::claims::change;
 use crate::critical::{self, Reason};
 use crate::format::{Ended, Kind, Side};
 use crate::impact::{self, Effect, Revert};
@@ -191,8 +191,7 @@ impl Query for Show {
         let files = diff(&pool)?;
         let paths = standing::paths(&pool)?;
         let claims = standing::of(v, &pool, &paths)?;
-        let all = v.as_system("only how many there are is shown", |v| Ok(claims::of_change(v, &c, &paths)?.len()))?;
-        let seen = claims::of_change(v, &c, &paths)?.len();
+        let hidden = standing::hidden(v, &c, &paths)?;
         let l = links(v)?;
         let effects = impact::effects(&files);
         let affected = {
@@ -212,14 +211,14 @@ impl Query for Show {
         let matched = pool.policy.settings.matches_accepted;
         let (added, removed) = files.iter().map(FileChange::size).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
         Ok(Page {
-            summary: standing::summary(&claims),
+            summary: standing::summary(&claims, hidden),
             warnings: warnings_of(v, &pool, &files)?,
             scenes: scenes(&pool, &before(v, &pool)?),
             measurements: measurements(v, &pool)?,
             critical: critical_code(v, &pool, &files, &marked, &claims)?,
             asked: policy::asked(&pool, &claims, demands, &paths, &does(&effects, &marked), matched),
             impact: Impact { revert: impact::revert(&effects), effects, affected },
-            claims_not_shown: all.saturating_sub(seen) as u32,
+            claims_not_shown: hidden,
             claims,
             other,
             other_count,
