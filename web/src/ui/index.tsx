@@ -1,6 +1,7 @@
 // Shared parts. Areas use these and do not make their own, so every view has the same states
 // (QUAL-8) and moving between areas never feels like changing products (NAV-1).
 // `docs/INTERFACE.md` shows how they go together.
+export { LevelSelect, PlaceAccess, SubjectName, keyOf, levelOptions, levels, subjectFrom, useSubjects, useTeams, visibilities } from "./access";
 export { Act, type ActProps } from "./act";
 export { ChangedLines, type ChangedRange, Code, CodeSnippet, Diagram, type LineRange, rangeHash, rangeIn } from "./code";
 export { type Command, Keys, Repeated, useCommand } from "./commands";
@@ -9,6 +10,7 @@ export { CheckField, Form, FormButton, type Option, Picker, SelectField, TextFie
 export { More, Row, Rows, Tabs } from "./list";
 export { type Choice, Menu } from "./menu";
 export { Anchored, type Crumb, Facts, ObjectPage, Page, Section, Side, copyLink } from "./page";
+export { Copyable, longSecret, useSecret, writtenSecret } from "./secret";
 export { Said } from "./said";
 export { Loaded, Notice, RefusalText } from "./states";
 export { type Mark, StatusMark, Tag, type Tone } from "./status";

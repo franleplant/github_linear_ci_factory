@@ -7,8 +7,9 @@
 //! - `GET /raw/{org}/{repository}/{path}?at=…`: a file as it is in a repository, at a branch, tag
 //!   or commit.
 
-use crate::http::{Shared, fault, text, who, work};
+use crate::http::{Shared, fault, text, work};
 use crate::now;
+use crate::who::who;
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};

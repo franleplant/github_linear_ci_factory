@@ -328,6 +328,14 @@ fn a_picture_is_a_picture() {
     ] {
         assert!(set(bad).is_err(), "{bad}");
     }
+    // The list says who has one and when it changed, so that nobody asks for a picture twice.
+    let listed = || o.ok(&o.owner, "access.pictures", json!({}))["pictures"][&o.owner].clone();
+    let before = listed();
+    assert!(before.is_string());
+    set("data:image/png;base64,iVBORw0KGgoAAAB=").unwrap();
+    assert!(listed().is_string());
+    assert_ne!(listed(), before);
     set("").unwrap();
     assert_eq!(o.ok(&o.owner, "access.picture", json!({ "member": o.owner }))["picture"], Value::Null);
+    assert_eq!(listed(), Value::Null);
 }
