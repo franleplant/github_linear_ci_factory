@@ -69,6 +69,8 @@ export type Actor = {
   member: string;
   /** The person who asked an agent to do this. The agent then cannot do what they could not (FAC-26), unless its workflow offers the action to people like them, in which case the workflow leaves this empty and records who asked in the run. */
   asked_by?: string | null;
+  /** Where what an agent finds is going to be told, such as the channel it was mentioned in. It then sees only what everyone who can read that place may see too (CHAT-8). */
+  audience?: Scope | null;
   /** Who answers for the workflow in which an agent does this, if it is not the member. A workflow never does more than its owner could, whichever agent works in it (ACC-12). */
   owner?: string | null;
   /** The members whose work this is a part of: an agent that asked another one for help, and who answers for its workflow. A helper never does more than any of them could (FAC-10). */
@@ -681,6 +683,7 @@ export type ChangeImpact = {
 };
 /** What a change does, as far as reading it tells (EV-21). */
 export type ChangeKind = "public_interface" | "stored_data" | "permissions" | "dependencies" | "configuration" | "cost" | "critical_code";
+export type ChangeSide = "before" | "after";
 /** A file that differs between two versions. */
 export type Changed = {
   path: string;
@@ -697,6 +700,8 @@ export type Changed = {
   lines_added?: number | null;
   lines_removed?: number | null;
   kind: FileKind;
+  /** What it changes of the code that the target branch marks as critical, with the reasons. */
+  critical: (TouchedCode)[];
 };
 /** A piece of code that changed (EV-12, EV-13). */
 export type ChangedCode = {
@@ -719,6 +724,16 @@ export type ChangedCode = {
   unknown: boolean;
   /** The check that this piece itself is, if it ran. */
   check?: string | null;
+};
+/** Lines of a file, in one version of the pull request. */
+export type ChangedLinesAt = {
+  path: string;
+  side: ChangeSide;
+  /** Counts from 1. */
+  from: number;
+  to: number;
+  /** The last commit of the pull request when they were looked at. */
+  head: Oid;
 };
 export type Changes = {
   files: (FileChange)[];
@@ -1996,6 +2011,8 @@ export type GroupBy = "status" | "assignee" | "priority" | "type" | "label" | "p
 };
 /** What the agent should settle. */
 export type HandedOver = {
+  comment: string;
+} | {
   review: number;
 } | {
   check: string;
@@ -2970,7 +2987,7 @@ export type NeededAction = {
 };
 /** Whose move it is. */
 export type NeededFrom = "author" | "reviewers" | "checks" | "writer" | "manager" | "others";
-export type NeededWhat = "draft" | "branch_gone" | "conflicts" | "changes_requested" | "check_failed" | "check_waiting" | "approvals" | "evidence" | "rules" | "untrusted" | "before" | "nothing_to_merge" | "commits" | "left_queue" | "queue";
+export type NeededWhat = "draft" | "branch_gone" | "conflicts" | "changes_requested" | "check_failed" | "check_waiting" | "approvals" | "evidence" | "rules" | "untrusted" | "before" | "nothing_to_merge" | "commits" | "threads" | "left_queue" | "queue";
 /** A ticket to create as part of something larger. */
 export type NewTicket = {
   /** What to call it in the changes after this one, as `$name`. */
@@ -3068,6 +3085,11 @@ export type Notification = {
   /** It waits for something to be done, and clears itself when it is. */
   waits: boolean;
   open: boolean;
+};
+/** The lines a comment is about, as they are now. */
+export type Now = {
+  from: number;
+  to: number;
 };
 /** That a repository can be taken over by whoever has the code. */
 export type Offered = {
@@ -3419,6 +3441,35 @@ export type PullRequest = {
 };
 export type PullRequestState = "draft" | "open" | "merged" | "closed" | "queued";
 export type PullState = "draft" | "open" | "queued" | "merged" | "closed";
+/** What a pull request knows about one comment and the replies to it. */
+export type PullThreadView = {
+  pull: number;
+  repo: string;
+  /** The identifier of the message that began it. */
+  id: string;
+  by: Author;
+  /** Written by a person on screen, and not by an agent or a program. */
+  by_person: boolean;
+  /** Milliseconds since 1970. */
+  at: number;
+  on?: ChangedLinesAt | null;
+  /** Where the file was at that time, for lines as they were before the change. */
+  base?: Oid | null;
+  /** What those lines should be instead. */
+  suggestion?: string | null;
+  origin: Origin;
+  /** The commit that took the suggestion. */
+  applied?: Oid | null;
+  /** What a program reports about here. It has one comment for each, and changes it. */
+  topic?: string | null;
+  /** How often it was changed since. */
+  updates: number;
+  /** The person who thought it worth everyone's attention. */
+  promoted?: Author | null;
+  resolved?: ThreadResolved | null;
+  /** Where the lines are in the latest version. Absent if they changed since, or if it is not about lines. */
+  now?: Now | null;
+};
 /** The commits of a pull request at one time (PR-5). */
 export type PullVersion = {
   pull: number;
@@ -3765,7 +3816,7 @@ export type ReadyMadeWorkflow = {
   agents: (ReadyMadeAgent)[];
 };
 /** Why someone has the level they have, one step for each thing that decided it (ACC-7). */
-export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "asked_by" | "owner" | "helps" | "limit";
+export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "asked_by" | "owner" | "helps" | "limit" | "audience";
 export type RecordingMoment = {
   /** Milliseconds from the start. */
   at: number;
@@ -4031,6 +4082,8 @@ export type Run = {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -4466,6 +4519,8 @@ export type SuggestedReviewer = {
   knows: number;
   /** How many of the files that is. */
   files: number;
+  /** How many of the files they own, by themselves or with a team, as the target branch says. */
+  owns: number;
   /** Open pull requests that wait for their review. */
   waiting: number;
 };
@@ -4570,6 +4625,11 @@ export type ThreadInfo = {
   replies: number;
   last_at: number;
   lately: (Writer)[];
+};
+export type ThreadResolved = {
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
 };
 export type Ticket = {
   id: string;
@@ -4685,6 +4745,17 @@ export type ToolResult = {
   text: string;
   failed: boolean;
   picture?: Picture | null;
+};
+/** Critical code that a change adds to, alters or takes away. */
+export type TouchedCode = {
+  path: string;
+  reason: string;
+  /** The name that is marked, if it is one. */
+  symbol?: string | null;
+  /** The whole file, if absent. */
+  lines?: LineRange | null;
+  /** Nothing is left of it, so its lines are those of the earlier version. */
+  gone: boolean;
 };
 /** Something in a trace. */
 export type TraceItem = {
@@ -4909,7 +4980,7 @@ export type Which = {
 };
 /** Whose work it is. */
 export type Whose = "people" | "agents" | "plumbline";
-export type Why = "mention" | "group" | "everyone" | "direct" | "decision" | "not_sent";
+export type Why = "mention" | "group" | "everyone" | "direct" | "decision" | "answer" | "not_sent";
 /** Why evidence does not raise what is said about a claim. */
 export type WhyNotCounted = "failed" | "undecided" | "inconsistent" | "out_of_date" | "retried" | "reported" | "model_only" | "by_producer";
 /** A claim that no longer counts, with who said so and why. */
@@ -5759,6 +5830,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -10012,6 +10085,10 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** The evidence on it now, by identifier. */
+  evidence: (string)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -10042,6 +10119,10 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** The evidence on it now, by identifier. */
+  evidence: (string)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -10052,6 +10133,17 @@ export interface Ops {
   reverted_by: (number)[];
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
+} };
+  /** Changes the lines as suggested, in one commit on the pull request's branch, and settles those comments. */
+  "pulls.apply_suggestions": { input: {
+  pull: number;
+  /** The last commit you looked at. */
+  head: Oid;
+  /** The comments whose suggestions to take, all in one commit. */
+  threads: (string)[];
+}; output: {
+  /** The last commit of the pull request now. */
+  head: Oid;
 } };
   /** Says that a version of a pull request should merge. It counts if you have write access and did not work on it yourself, unless the branch's rules say otherwise. */
   "pulls.approve": { input: {
@@ -10073,6 +10165,10 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** The evidence on it now, by identifier. */
+  evidence: (string)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -10104,6 +10200,10 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** The evidence on it now, by identifier. */
+  evidence: (string)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -10134,6 +10234,10 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** The evidence on it now, by identifier. */
+  evidence: (string)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -10162,7 +10266,7 @@ export interface Ops {
   head: Oid;
   /** The commit on the target branch that the files are compared with. With `since`, the last commit of that version. */
   from?: Oid | null;
-  /** Most worth reading first. */
+  /** Most worth reading first: critical code, then by what a file is for. */
   files: (Changed)[];
   /** How many files changed in all, if not all are listed. */
   total: number;
@@ -10197,6 +10301,10 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** The evidence on it now, by identifier. */
+  evidence: (string)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -10207,6 +10315,43 @@ export interface Ops {
   reverted_by: (number)[];
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
+} };
+  /** Comments on a pull request, or on some of its lines, perhaps with what they should be instead. To reply, use chat.post with thread: and the comment's identifier. */
+  "pulls.comment": { input: {
+  pull: number;
+  /** Markdown. */
+  text?: string;
+  /** The lines it is about. The whole pull request, if left out. */
+  on?: ChangedLinesAt | null;
+  /** What those lines should be instead. It can be applied with one action. */
+  suggestion?: string | null;
+  /** For programs and agents: what you report on, such as `coverage`. Reporting on it again changes your earlier comment and does not add another. */
+  topic?: string | null;
+}; output: {
+  pull: number;
+  repo: string;
+  /** The identifier of the message that began it. */
+  id: string;
+  by: Author;
+  /** Written by a person on screen, and not by an agent or a program. */
+  by_person: boolean;
+  /** Milliseconds since 1970. */
+  at: number;
+  on?: ChangedLinesAt | null;
+  /** Where the file was at that time, for lines as they were before the change. */
+  base?: Oid | null;
+  /** What those lines should be instead. */
+  suggestion?: string | null;
+  origin: Origin;
+  /** The commit that took the suggestion. */
+  applied?: Oid | null;
+  /** What a program reports about here. It has one comment for each, and changes it. */
+  topic?: string | null;
+  /** How often it was changed since. */
+  updates: number;
+  /** The person who thought it worth everyone's attention. */
+  promoted?: Author | null;
+  resolved?: ThreadResolved | null;
 } };
   /** The commits of a pull request that its target branch does not have, oldest first. */
   "pulls.commits": { input: {
@@ -10256,6 +10401,10 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** The evidence on it now, by identifier. */
+  evidence: (string)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -10309,6 +10458,10 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** The evidence on it now, by identifier. */
+  evidence: (string)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -10337,6 +10490,10 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** The evidence on it now, by identifier. */
+  evidence: (string)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -10348,7 +10505,7 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
-  /** Asks an agent to settle what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits. */
+  /** Asks an agent to settle a comment, what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits. */
   "pulls.hand_over": { input: {
   pull: number;
   /** The agent to ask. */
@@ -10429,6 +10586,10 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** The evidence on it now, by identifier. */
+  evidence: (string)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -10439,6 +10600,38 @@ export interface Ops {
   reverted_by: (number)[];
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
+} };
+  /** Puts a comment by a program or agent among those of people, with your name on it. */
+  "pulls.promote_comment": { input: {
+  pull: number;
+  thread: string;
+  /** `false` to fold it away again. */
+  on: boolean;
+}; output: {
+  pull: number;
+  repo: string;
+  /** The identifier of the message that began it. */
+  id: string;
+  by: Author;
+  /** Written by a person on screen, and not by an agent or a program. */
+  by_person: boolean;
+  /** Milliseconds since 1970. */
+  at: number;
+  on?: ChangedLinesAt | null;
+  /** Where the file was at that time, for lines as they were before the change. */
+  base?: Oid | null;
+  /** What those lines should be instead. */
+  suggestion?: string | null;
+  origin: Origin;
+  /** The commit that took the suggestion. */
+  applied?: Oid | null;
+  /** What a program reports about here. It has one comment for each, and changes it. */
+  topic?: string | null;
+  /** How often it was changed since. */
+  updates: number;
+  /** The person who thought it worth everyone's attention. */
+  promoted?: Author | null;
+  resolved?: ThreadResolved | null;
 } };
   /** Says that a draft is ready for review. */
   "pulls.ready": { input: {
@@ -10457,6 +10650,10 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** The evidence on it now, by identifier. */
+  evidence: (string)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -10488,6 +10685,10 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** The evidence on it now, by identifier. */
+  evidence: (string)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -10516,6 +10717,10 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** The evidence on it now, by identifier. */
+  evidence: (string)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -10526,6 +10731,37 @@ export interface Ops {
   reverted_by: (number)[];
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
+} };
+  /** Says that a comment is not settled after all. */
+  "pulls.reopen_thread": { input: {
+  pull: number;
+  /** The identifier of the message that began it. */
+  thread: string;
+}; output: {
+  pull: number;
+  repo: string;
+  /** The identifier of the message that began it. */
+  id: string;
+  by: Author;
+  /** Written by a person on screen, and not by an agent or a program. */
+  by_person: boolean;
+  /** Milliseconds since 1970. */
+  at: number;
+  on?: ChangedLinesAt | null;
+  /** Where the file was at that time, for lines as they were before the change. */
+  base?: Oid | null;
+  /** What those lines should be instead. */
+  suggestion?: string | null;
+  origin: Origin;
+  /** The commit that took the suggestion. */
+  applied?: Oid | null;
+  /** What a program reports about here. It has one comment for each, and changes it. */
+  topic?: string | null;
+  /** How often it was changed since. */
+  updates: number;
+  /** The person who thought it worth everyone's attention. */
+  promoted?: Author | null;
+  resolved?: ThreadResolved | null;
 } };
   /** Says what has to change first. If you have write access, this holds up the merge until you approve or someone who manages the repository sets it aside. */
   "pulls.request_changes": { input: {
@@ -10547,6 +10783,10 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** The evidence on it now, by identifier. */
+  evidence: (string)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -10564,6 +10804,37 @@ export interface Ops {
 }; output: {
   /** Oldest first. */
   requests: (Handoff)[];
+} };
+  /** Says that a comment and its replies are settled. */
+  "pulls.resolve_thread": { input: {
+  pull: number;
+  /** The identifier of the message that began it. */
+  thread: string;
+}; output: {
+  pull: number;
+  repo: string;
+  /** The identifier of the message that began it. */
+  id: string;
+  by: Author;
+  /** Written by a person on screen, and not by an agent or a program. */
+  by_person: boolean;
+  /** Milliseconds since 1970. */
+  at: number;
+  on?: ChangedLinesAt | null;
+  /** Where the file was at that time, for lines as they were before the change. */
+  base?: Oid | null;
+  /** What those lines should be instead. */
+  suggestion?: string | null;
+  origin: Origin;
+  /** The commit that took the suggestion. */
+  applied?: Oid | null;
+  /** What a program reports about here. It has one comment for each, and changes it. */
+  topic?: string | null;
+  /** How often it was changed since. */
+  updates: number;
+  /** The person who thought it worth everyone's attention. */
+  promoted?: Author | null;
+  resolved?: ThreadResolved | null;
 } };
   /** Opens a pull request that takes back what a merged one did, and nothing that came after it. Say why. */
   "pulls.revert": { input: {
@@ -10584,6 +10855,10 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** The evidence on it now, by identifier. */
+  evidence: (string)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -10595,7 +10870,7 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
-  /** Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any. */
+  /** Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any. If an agent asked for changes, anyone whose approval would count can too. */
   "pulls.set_aside_review": { input: {
   pull: number;
   review: number;
@@ -10614,6 +10889,10 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** The evidence on it now, by identifier. */
+  evidence: (string)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -10658,7 +10937,7 @@ export interface Ops {
   /** From the lowest up. One layer if nothing is stacked. */
   layers: (Layer)[];
 } };
-  /** People who know the files a pull request changes and are not too busy with other reviews, with the reasons. */
+  /** People who own or know the files a pull request changes and are not too busy with other reviews, with the reasons. */
   "pulls.suggest_reviewers": { input: {
   pull: number;
 }; output: {
@@ -10699,6 +10978,13 @@ export interface Ops {
   /** Members who are not chosen for now. */
   skip: (string)[];
 } };
+  /** What is known about each comment on a pull request: its lines, its suggestion, and whether it is settled. The words are in chat.read, with pull: and the number. */
+  "pulls.threads": { input: {
+  pull: number;
+}; output: {
+  /** Oldest first. */
+  threads: (PullThreadView)[];
+} };
   /** Puts the pull request together with its target branch as that is now, so that checks run on exactly what would land. */
   "pulls.try_merge": { input: {
   pull: number;
@@ -10716,6 +11002,10 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** The evidence on it now, by identifier. */
+  evidence: (string)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -10744,6 +11034,10 @@ export interface Ops {
   approvals: (Counted)[];
   /** Reviews, oldest first. */
   reviews: (Review)[];
+  /** The evidence on it now, by identifier. */
+  evidence: (string)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
   /** The commits come from outside and nobody has accepted them. */
@@ -11196,6 +11490,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -11318,6 +11614,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -11374,6 +11672,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -11428,6 +11728,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -11480,6 +11782,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -13604,6 +13908,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -13701,6 +14007,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -14123,6 +14431,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "providers.list": { title: "Model providers", about: "The services whose models agents think with: which models each has, what they cost, and whether it answers. Each receives what the agents that use it read and write. Never their keys.", query: true, destructive: false, needs: [], fields: {} },
   "pulls.accept_content": { title: "Accept commits from outside", about: "Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text"} },
   "pulls.accept_rules": { title: "Accept change to rules", about: "Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text"} },
+  "pulls.apply_suggestions": { title: "Apply suggestion", about: "Changes the lines as suggested, in one commit on the pull request's branch, and settles those comments.", query: false, destructive: false, needs: ["pull","head","threads"], fields: {"pull":"json","head":"text","threads":"texts"} },
   "pulls.approve": { title: "Approve", about: "Says that a version of a pull request should merge. It counts if you have write access and did not work on it yourself, unless the branch's rules say otherwise.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
   "pulls.ask_review": { title: "Ask for review", about: "Asks members or teams to review a pull request, or to look again after changes. Can also take a request back.", query: false, destructive: false, needs: ["pull","who"], fields: {"pull":"json","who":"json","take_back":"flag"} },
   "pulls.auto_merge": { title: "Merge when ready", about: "Merges a pull request, or adds it to the merge queue, as soon as nothing is missing any more. New commits do not stop it.", query: false, destructive: false, needs: ["pull","on"], fields: {"pull":"json","on":"flag"} },
@@ -14130,30 +14439,35 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.changes": { title: "Changed files", about: "The files a pull request changes, most worth reading first, or only what changed since one of its versions.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json","since":"json"} },
   "pulls.checks": { title: "Checks", about: "How each check settled on exactly what this pull request would leave on its target branch, and which ones are required.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.close": { title: "Close", about: "Closes a pull request without merging it. It can be reopened while its branch exists.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "pulls.comment": { title: "Comment", about: "Comments on a pull request, or on some of its lines, perhaps with what they should be instead. To reply, use chat.post with thread: and the comment's identifier.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","text":"text","on":"json","suggestion":"text","topic":"text"} },
   "pulls.commits": { title: "Commits", about: "The commits of a pull request that its target branch does not have, oldest first.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.conflicts": { title: "Conflicts", about: "What a pull request and its target branch both changed in ways that do not go together, and which merged pull requests that comes from.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.create": { title: "New pull request", about: "Proposes the commits of a branch for another branch. Say what was asked and what changes, or link the ticket.", query: false, destructive: false, needs: ["repo","branch","title"], fields: {"repo":"text","branch":"text","from_repo":"text","into":"text","title":"text","description":"text","closes":"texts","after":"json","draft":"flag"} },
   "pulls.diff": { title: "Changed lines", about: "The lines of one file that a pull request changes, or only what changed since one of its versions.", query: true, destructive: false, needs: ["pull","path"], fields: {"pull":"json","since":"json","path":"text","around":"json","ignore_space":"flag"} },
   "pulls.edit": { title: "Edit pull request", about: "Changes what a pull request says, the branch it goes into, the tickets it closes, or what it waits for. Leave out what stays. Sending the description again confirms that it fits the latest commits.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","title":"text","description":"text","into":"text","closes":"texts","after":"json"} },
   "pulls.get": { title: "Pull request", about: "One pull request: what it is for, its reviews, and everything it still needs before it can merge.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
-  "pulls.hand_over": { title: "Ask an agent", about: "Asks an agent to settle what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits.", query: false, destructive: false, needs: ["pull","to","about"], fields: {"pull":"json","to":"text","about":"json","note":"text"} },
+  "pulls.hand_over": { title: "Ask an agent", about: "Asks an agent to settle a comment, what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits.", query: false, destructive: false, needs: ["pull","to","about"], fields: {"pull":"json","to":"text","about":"json","note":"text"} },
   "pulls.history": { title: "History", about: "Everything that happened to a pull request, latest first, with who did it, for whom, and through which route.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json","before":"json"} },
   "pulls.list": { title: "Pull requests", about: "Pull requests you can see, newest first: open ones, or finished ones. Narrow them by repository, author or reviewer.", query: true, destructive: false, needs: [], fields: {"repo":"text","author":"text","reviewer":"json","finished":"flag","after":"text"} },
   "pulls.mark_viewed": { title: "Mark as viewed", about: "Notes for yourself that you have looked at a file as it is now. The mark goes when the file changes.", query: false, destructive: false, needs: ["pull","path","viewed"], fields: {"pull":"json","path":"text","id":"text","viewed":"flag"} },
   "pulls.merge": { title: "Merge", about: "Merges a pull request into its branch, if nothing is missing any more. Where the branch has a merge queue, add it to that instead.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text","bypass":"text"} },
+  "pulls.promote_comment": { title: "Show to everyone", about: "Puts a comment by a program or agent among those of people, with your name on it.", query: false, destructive: false, needs: ["pull","thread","on"], fields: {"pull":"json","thread":"text","on":"flag"} },
   "pulls.ready": { title: "Mark ready", about: "Says that a draft is ready for review.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.remark": { title: "Review without a verdict", about: "Says what you think of a version without approving it or asking for changes.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
   "pulls.reopen": { title: "Reopen", about: "Opens a closed pull request again, with whatever its branch has now.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "pulls.reopen_thread": { title: "Reopen", about: "Says that a comment is not settled after all.", query: false, destructive: false, needs: ["pull","thread"], fields: {"pull":"json","thread":"text"} },
   "pulls.request_changes": { title: "Request changes", about: "Says what has to change first. If you have write access, this holds up the merge until you approve or someone who manages the repository sets it aside.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
   "pulls.requests": { title: "Requests to agents", about: "What agents were asked to settle on a pull request, and what came of it.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "pulls.resolve_thread": { title: "Resolve", about: "Says that a comment and its replies are settled.", query: false, destructive: false, needs: ["pull","thread"], fields: {"pull":"json","thread":"text"} },
   "pulls.revert": { title: "Revert", about: "Opens a pull request that takes back what a merged one did, and nothing that came after it. Say why.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text"} },
-  "pulls.set_aside_review": { title: "Set review aside", about: "Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any.", query: false, destructive: false, needs: ["pull","review","reason"], fields: {"pull":"json","review":"json","reason":"text"} },
+  "pulls.set_aside_review": { title: "Set review aside", about: "Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any. If an agent asked for changes, anyone whose approval would count can too.", query: false, destructive: false, needs: ["pull","review","reason"], fields: {"pull":"json","review":"json","reason":"text"} },
   "pulls.set_team_reviews": { title: "Share reviews in a team", about: "Hands each review a team is asked for to its members who have the fewest waiting.", query: false, destructive: false, needs: ["team","each","skip"], fields: {"team":"text","each":"json","skip":"texts"} },
   "pulls.settle_conflicts": { title: "Settle conflicts", about: "Decides what each file in conflict should have in it, and commits that to the pull request's branch, joined with the target branch.", query: false, destructive: false, needs: ["pull","head","onto","files"], fields: {"pull":"json","head":"text","onto":"text","files":"json"} },
   "pulls.stack": { title: "Stack", about: "The pull requests that build on each other around one of them, in the order in which they have to merge.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
-  "pulls.suggest_reviewers": { title: "Suggest reviewers", about: "People who know the files a pull request changes and are not too busy with other reviews, with the reasons.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "pulls.suggest_reviewers": { title: "Suggest reviewers", about: "People who own or know the files a pull request changes and are not too busy with other reviews, with the reasons.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.take_back": { title: "Take request back", about: "Tells an agent that it does not have to settle this any more.", query: false, destructive: false, needs: ["pull","request"], fields: {"pull":"json","request":"json"} },
   "pulls.team_reviews": { title: "How a team shares reviews", about: "Whether a team hands reviews to its members by itself, and to how many.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
+  "pulls.threads": { title: "Comments", about: "What is known about each comment on a pull request: its lines, its suggestion, and whether it is settled. The words are in chat.read, with pull: and the number.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.try_merge": { title: "Test with the latest version", about: "Puts the pull request together with its target branch as that is now, so that checks run on exactly what would land.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.unready": { title: "Mark as draft", about: "Says that a pull request is not ready after all. It leaves the merge queue if it is in it.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.versions": { title: "Versions", about: "Every version of a pull request's commits, with who pushed it and when.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
@@ -14392,6 +14706,9 @@ export const events: Record<string, string> = {
   "provider.disconnected": "A model provider was disconnected.",
   "pull.accepted": "A person accepted content from outside, or a change to the rules for judging changes.",
   "pull.auto_merge": "Someone asked for a pull request to merge once it is ready, or took that back.",
+  "pull.comment_changed": "A program brought its comment on a pull request up to date.",
+  "pull.comment_promoted": "A person showed a program's comment to everyone, or folded it away again.",
+  "pull.commented": "Someone commented on a pull request.",
   "pull.created": "A pull request was opened, perhaps as a draft.",
   "pull.edited": "A pull request's title, description, links or target branch changed.",
   "pull.handed_over": "Someone asked an agent to settle something about a pull request.",
@@ -14404,6 +14721,7 @@ export const events: Record<string, string> = {
   "pull.review_asked": "Someone was asked to review a pull request.",
   "pull.review_set_aside": "A review no longer counts.",
   "pull.reviewed": "Someone approved a pull request, asked for changes, or commented on it.",
+  "pull.thread_settled": "A comment on a pull request was resolved, or reopened.",
   "pull.tried": "The files a pull request would leave on its target branch are ready for checks to run on.",
   "pull.updated": "A pull request has new commits.",
   "queue.added": "A pull request, or a stack of them, was added to a merge queue.",

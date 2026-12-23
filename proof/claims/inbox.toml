@@ -162,7 +162,7 @@ limits = "One story with four pull requests. Only the last 1,000 that merged are
 
 [[claim]]
 supports = ["NAV-2"]
-claim = "On screen, what someone waits for comes first, a ticket is claimed and finished without leaving the page, it leaves by itself when it is done, and the agents a person answers for are shown with what they are doing and what they landed."
+claim = "On screen, what someone waits for comes first, a ticket is claimed and finished without leaving the page, it leaves by itself when it is done, and the agents a person answers for are shown with what they are doing and what they landed. The number beside it in the menu counts what needs the person, and goes down when something does not any more."
 level = "tested"
 covers = "code"
 file = "web/e2e/your-home.spec.ts"

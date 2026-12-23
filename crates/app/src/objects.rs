@@ -1,6 +1,7 @@
 //! What chat is told about the rest of the product. An area whose objects people talk about adds
 //! its kind here.
 
+use ::pulls::{Pull, State};
 use access::model::MemberAdded;
 use chat::{Card, CardAction, Objects, Tone};
 use kernel::{Command, Fault, Level, Member, MemberKind, Record, Role, Scope, Tx, View};
@@ -11,6 +12,7 @@ use tickets::model::{Category, Ticket};
 use tickets::ops::{Create, CreateIn, Fields};
 use tickets::proposals::{Proposal, ProposalState};
 use tickets::templates::Template;
+use workflows::model::{Run, RunState, run_subject};
 
 pub struct Product;
 
@@ -18,9 +20,28 @@ pub struct Product;
 fn is_short_id(s: &str) -> bool {
     (5..=12).contains(&s.len())
         && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
-        // `#facade` and `#12345` are more often a color or a number than a ticket.
+        // `#facade` is more often a color than a ticket, and `#12345` is a pull request.
         && s.bytes().any(|b| b.is_ascii_digit())
         && s.bytes().any(|b| b.is_ascii_lowercase())
+}
+
+fn run_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
+    let Some(r) = v.get::<Run>(&id.to_owned())? else { return Ok(None) };
+    let tone = match r.state {
+        RunState::Queued | RunState::Waiting | RunState::Paused => Tone::Waiting,
+        RunState::Running | RunState::Cancelling => Tone::Active,
+        RunState::Succeeded => Tone::Done,
+        RunState::Failed | RunState::Cancelled => Tone::Off,
+    };
+    Ok(Some(Card {
+        object: run_subject(&r.id),
+        kind: "Run".into(),
+        title: r.name,
+        state: crate::bridges::state_name(r.state).into(),
+        tone,
+        path: format!("/at/run:{}", r.id),
+        actions: Vec::new(),
+    }))
 }
 
 fn proposal_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
@@ -54,14 +75,43 @@ fn template_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
     }))
 }
 
+/// Pull requests count up from 1.
+fn is_number(s: &str) -> bool {
+    (1..=7).contains(&s.len()) && !s.starts_with('0') && s.bytes().all(|b| b.is_ascii_digit())
+}
+fn pull(v: &View, id: &str) -> Result<Option<Pull>, Fault> {
+    if is_number(id) { v.get::<Pull>(&id.parse().unwrap_or_default()) } else { Ok(None) }
+}
+fn pull_card(p: Pull) -> Card {
+    let (state, tone) = match p.state {
+        State::Draft => ("Draft", Tone::Off),
+        State::Open if p.needs_work => ("Needs work", Tone::Waiting),
+        State::Open => ("In review", Tone::Active),
+        State::Queued => ("In the merge queue", Tone::Active),
+        State::Merged => ("Merged", Tone::Done),
+        State::Closed => ("Closed", Tone::Off),
+    };
+    Card {
+        object: p.subject(),
+        kind: "Pull request".into(),
+        title: p.title,
+        state: state.into(),
+        tone,
+        path: format!("/pulls/{}", p.id),
+        actions: vec![],
+    }
+}
+
 impl Objects for Product {
-    const KINDS: &'static [&'static str] = &["ticket", "proposal", "template"];
+    const KINDS: &'static [&'static str] = &["ticket", "run", "proposal", "template", "pull"];
 
     fn place(v: &View, object: &str) -> Result<Option<Scope>, Fault> {
         match object.split_once(':') {
             Some(("ticket", id)) => Ok(v.get::<Ticket>(&id.to_owned())?.map(|t| t.scope())),
             Some(("proposal", id)) => Ok(v.get::<Proposal>(&id.to_owned())?.map(|p| p.scope())),
             Some(("template", id)) => Ok(v.get::<Template>(&id.to_owned())?.map(|t| t.scope())),
+            Some(("run", id)) => Ok(v.get::<Run>(&id.to_owned())?.map(|r| r.place)),
+            Some(("pull", id)) => Ok(pull(v, id)?.map(|p| p.scope())),
             _ => Ok(None),
         }
     }
@@ -69,8 +119,10 @@ impl Objects for Product {
     fn card(v: &View, object: &str) -> Result<Option<Card>, Fault> {
         let id = match object.split_once(':') {
             Some(("ticket", id)) => id,
+            Some(("run", id)) => return run_card(v, id),
             Some(("proposal", id)) => return proposal_card(v, id),
             Some(("template", id)) => return template_card(v, id),
+            Some(("pull", id)) => return Ok(pull(v, id)?.map(pull_card)),
             _ => return Ok(None),
         };
         let Some(t) = v.get::<Ticket>(&id.to_owned())?.map(|t| t.at(v.now())) else { return Ok(None) };
@@ -123,11 +175,18 @@ impl Objects for Product {
         if let Some(id) = word.strip_prefix('#').filter(|id| is_short_id(id)) {
             return Some(format!("ticket:{id}"));
         }
+        if let Some(n) = word.strip_prefix('#').filter(|n| is_number(n)) {
+            return Some(format!("pull:{n}"));
+        }
         // An address, with or without the host: /acme/at/ticket:k3f9, or the page of a ticket.
         let path = word.split(['?', '#']).next().unwrap_or_default();
         if let Some((_, name)) = path.split_once("/at/") {
             let known = name.split_once(':').is_some_and(|(kind, _)| Self::KINDS.contains(&kind));
             return (known && chat::text::is_object(name)).then(|| name.to_owned());
+        }
+        if let Some((_, rest)) = path.split_once("/pulls/") {
+            let n = rest.split('/').next().filter(|n| is_number(n))?;
+            return Some(format!("pull:{n}"));
         }
         let (_, id) = path.split_once("/tickets/t/")?;
         is_short_id(id).then(|| format!("ticket:{id}"))
@@ -164,7 +223,11 @@ mod tests {
         for word in ["#k3f9x", "/acme/at/ticket:k3f9x", "https://plumb.example/tickets/t/k3f9x?tab=log"] {
             assert_eq!(Product::written(word), Some("ticket:k3f9x".into()), "{word}");
         }
-        for word in ["#general", "#12345", "/acme/at/other:k3f9x", "/tickets/t/", "k3f9x"] {
+        for word in ["#12", "/acme/at/pull:12", "https://plumb.example/acme/pulls/12/code?since=2"] {
+            assert_eq!(Product::written(word), Some("pull:12".into()), "{word}");
+        }
+        for word in ["#general", "#012", "#12345678", "/acme/pulls/new", "/acme/at/other:k3f9x", "/tickets/t/", "k3f9x"]
+        {
             assert_eq!(Product::written(word), None, "{word}");
         }
     }

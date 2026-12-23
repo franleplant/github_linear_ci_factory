@@ -370,6 +370,8 @@ pub enum Why {
     Direct,
     /// You were asked to decide something.
     Decision,
+    /// An agent is done with what you asked.
+    Answer,
     /// A message you scheduled could not be sent.
     NotSent,
 }
