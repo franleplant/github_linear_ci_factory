@@ -54,6 +54,14 @@ export async function upload(file: File): Promise<Ops["files.put"]["output"]> {
 }
 /** Where an image, a video or a download comes from. */
 export const fileUrl = (id: string): string => `/files/${org()}/${id}`;
+/** Where a running copy of a change is shown. It has an address of its own, to which this leads. */
+export const previewUrl = (id: string): string => `/enter/${org()}/${id}`;
+/** A connection to a terminal: bytes both ways, and its size as text. */
+export function openTerminal(id: string): WebSocket {
+  const socket = new WebSocket(`${location.origin.replace(/^http/, "ws")}/terminal/${org()}/${id}`);
+  socket.binaryType = "arraybuffer";
+  return socket;
+}
 
 /** How to make a change. */
 export type Asking = {

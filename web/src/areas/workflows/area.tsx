@@ -1,15 +1,21 @@
-import { Play, Rocket, Workflow } from "lucide-react";
+import { Eye, Play, Rocket, SquareTerminal, Workflow } from "lucide-react";
 import { lazy } from "react";
 import { call } from "../../api/client";
 import { t } from "../../text";
 import type { Area } from "../../ui";
-import { DeploymentMark, RunMark, WorkflowMark, percentOut } from "./marks";
+import { DeploymentMark, DoorMark, RunMark, WorkflowMark, percentOut } from "./marks";
 
 const fits = (text: string, ...parts: string[]): boolean =>
   text
     .toLowerCase()
     .split(/\s+/)
     .every((w) => parts.join(" ").toLowerCase().includes(w));
+
+/** Previews and terminals are one thing to the server, and share a page. */
+const door = async (id: string) => {
+  const d = await call("previews.get", { preview: id });
+  return { title: d.name, status: <DoorMark door={d} /> };
+};
 
 export const workflows: Area = {
   path: "workflows",
@@ -58,6 +64,8 @@ export const workflows: Area = {
         return { title: t("{name} to {target}", { name: d.name, target: d.target }), status: <DeploymentMark state={d.state} percent={percentOut(d)} /> };
       },
     },
+    { kind: "preview", name: t("Preview"), icon: Eye, to: (id) => `/workflows/preview/${id}`, look: door },
+    { kind: "terminal", name: t("Terminal"), icon: SquareTerminal, to: (id) => `/workflows/preview/${id}`, look: door },
   ],
   connected: async (subject) => {
     if (!subject.startsWith("run:")) return [];
@@ -66,6 +74,7 @@ export const workflows: Area = {
       ...(run.cause.run ? [{ how: t("Started by"), subject: `run:${run.cause.run}` }] : []),
       ...(run.cause.repeats ? [{ how: t("Repeats"), subject: `run:${run.cause.repeats}` }] : []),
       ...(run.deploys ? [{ how: t("Part of"), subject: `deployment:${run.deploys.deployment}` }] : []),
+      ...(run.behind ? [{ how: t("Keeps open"), subject: `${run.behind.kind}:${run.behind.door}` }] : []),
       ...led_to.map((r) => ({ how: t("Led to"), subject: `run:${r.id}` })),
     ];
   },

@@ -197,3 +197,9 @@
 .usage th, .usage td { padding: var(--s2) var(--s3); padding-inline-start: 0; border-block-end: 1px solid var(--line); text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .usage th:first-child { text-align: start; white-space: normal; font-weight: 500; }
 .usage thead th { color: var(--muted); font-weight: 560; }
+
+.terminal-frame { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: clip; min-inline-size: 0; }
+.terminal-frame:focus-within { border-color: var(--chalk); }
+.terminal { font-size: var(--small); block-size: min(65vh, 620px); padding: var(--s3); direction: ltr; }
+.terminal-frame[data-state="away"] .terminal { opacity: 0.6; }
+.terminal-frame > p { padding: var(--s2) var(--s3); border-block-start: 1px solid var(--line); }

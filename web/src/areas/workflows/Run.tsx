@@ -9,6 +9,7 @@ import { Act, Facts, Loaded, More, ObjectPage, Reference, Section, Side, Tag, Ti
 import { Cause, Commit, Lasted, PlaceName, Told, Took, Untrusted, dollars, eventOf, itemName, size } from "./common";
 import { Log, lineAddress } from "./Log";
 import { RunMark, StepMark } from "./marks";
+import { OpenTerminal } from "./Previews";
 import { TestResults } from "./Tests";
 
 type Detail = Ops["runs.get"]["output"];
@@ -137,6 +138,8 @@ function Inside(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[] 
       {s.decision && <Reference subject={`decision:${s.decision}`} />}
       {s.child && <Reference subject={`run:${s.child}`} />}
       {s.deployment && <Reference subject={`deployment:${s.deployment}`} />}
+      {s.door && <Reference subject={`preview:${s.door}`} />}
+      {s.kind === "command" && !s.items && s.attempt > 0 && over(p.run.state) && !p.run.deploys && !p.run.behind && <OpenTerminal step={s} />}
       {s.state === "unknown" && (
         <div className="fact-actions">
           <Act op="runs.record_step" input={{ run: s.run, at: s.at, item: s.item, done: true }} label={t("It was done")} />
@@ -255,7 +258,7 @@ function Actions(p: { detail: Detail }) {
         {run.state !== "cancelling" && <Act op="runs.cancel" input={{ run: run.id }} />}
       </>
     );
-  if (run.deploys) return null;
+  if (run.deploys || run.behind) return null;
   return (
     <>
       {run.state !== "succeeded" && <Act op="runs.rerun" input={{ run: run.id, from_failed: true }} label={t("Run again from the failure")} primary onDone={open} />}

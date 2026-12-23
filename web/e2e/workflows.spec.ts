@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { expect, look, say, test } from "./film";
 import { Machine } from "./machine";
 import { Agent, open, signIn } from "./product";
@@ -208,4 +210,98 @@ test("a machine, a secret and a budget are added, and nobody can read the secret
   await page.getByRole("dialog").getByRole("button", { name: "Set budget" }).click();
   await expect(page.getByText("of $200")).toBeVisible();
   await page.screenshot({ path: "../evidence-out/budgets.png" });
+});
+
+const shop = (price: string) => `<!doctype html><html lang="en"><title>The shop</title><meta name="viewport" content="width=device-width">
+<style>body{font:18px system-ui;margin:0;background:#fbf6ee;color:#2b2118}header{padding:28px 48px;background:#2b2118;color:#fbf6ee;font-size:26px;font-weight:700}main{padding:48px;display:flex;gap:28px}section{background:#fff;padding:28px;border-radius:14px;width:220px;box-shadow:0 2px 12px #0001}b{display:block;font-size:22px;margin:8px 0}button{font:inherit;background:#c2532d;color:#fff;border:0;border-radius:8px;padding:10px 18px;margin-top:14px}</style>
+<header>The shop</header><main>${["Teapot", "Two cups", "Tray"].map((n) => `<section>${n}<b>${price}</b><button>Add to basket</button></section>`).join("")}</main></html>`;
+
+test("a change is tried in a preview, and a failure is looked into in a terminal", { tag: "@film" }, async ({ page, request, playwright }) => {
+  const owner = Agent.owner(request);
+  const repo = await Repository.create(owner, "storefront");
+  const place = `repo:${repo.id}`;
+  const machine = await Machine.attach(request, owner, "previewer", place, "try");
+  const asked: (string | undefined)[] = [];
+  const stranger = await playwright.request.newContext({ baseURL: process.env.E2E_URL ?? "" });
+  const program = createServer((r, a) => {
+    asked.push(r.headers.cookie);
+    a.setHeader("content-type", "text/html").end(shop("14.50 with tax"));
+  });
+  await new Promise<void>((r) => program.listen(0, "127.0.0.1", r));
+  const { port } = program.address() as AddressInfo;
+  const commit = repo.push("Show prices with tax", { "prices.txt": "with tax" });
+  const text = `name = "Try the storefront"
+on = [{ by_hand = true }]
+
+[[steps]]
+id = "test"
+name = "Tests"
+run = "make test"
+machines = "try"
+
+[[steps]]
+id = "show"
+name = "Storefront"
+run = "make serve"
+machines = "try"
+preview = { port = 3000, hours = 4 }
+needs = []
+`;
+  const { id: workflow } = await owner.use("workflows_save", { place, text });
+  await owner.use("workflows_turn_on", { workflow });
+  const { id: run } = await owner.use("workflows_start", { workflow, contents: { repo: repo.id, commit } });
+
+  await signIn(page);
+  await open(page, `workflows/run/${run}`);
+  const tests = await machine.take();
+  const show = await machine.take(tests);
+  await machine.say(show, "Serving the shop at port 3000\n");
+  await machine.serve(show, port);
+  await say(page, "One step of this run shows the change itself, running on a machine.");
+  await page.getByRole("button", { name: /Storefront/ }).click();
+  await page.getByRole("link", { name: /Storefront/ }).click();
+  await expect(page.locator(".facts").getByText("Open")).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/preview.png", fullPage: true });
+  await say(page, "Whoever may see it can open it. It has an address of its own, apart from Plumbline.");
+  const link = page.getByRole("link", { name: "Open preview" });
+  await expect(link).toHaveAttribute("target", "_blank");
+  // In the same tab, so that a recording shows it.
+  await page.goto((await link.getAttribute("href")) ?? "");
+  await expect(page.getByText("14.50 with tax").first()).toBeVisible();
+  expect(new URL(page.url()).hostname).toMatch(/^\w+-\w+\.localhost$/);
+  // The program that serves it learns nothing that lets it act as whoever looks.
+  expect(asked.every((c) => !c)).toBe(true);
+  await page.screenshot({ path: "../evidence-out/preview-itself.png" });
+  await look(page);
+  // Nobody else gets in with its address alone.
+  const refused = await stranger.get("/", { headers: { host: new URL(page.url()).host }, maxRedirects: 0 });
+  expect(refused.status()).toBe(303);
+  await open(page, `workflows/run/${run}`);
+
+  await machine.say(tests, "error: cannot read prices.txt\n");
+  await machine.finish(tests, false, { note: "The command ended with code 1.", by_command: true });
+  await expect(page.locator(".facts").getByText("Failed")).toBeVisible();
+  await say(page, "The tests fail, but only there. Sam opens a terminal in the same environment.");
+  await page.getByRole("button", { name: "Open terminal" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Open terminal" }).click();
+  const inside = await machine.take(show);
+  const prompt = "\u001b[32m/work\u001b[0m # ";
+  await machine.terminal(inside, `error: cannot read prices.txt\r\n\r\nThe step's command ended with code 1.\r\n${prompt}`, (c) => (c.startsWith("ls") ? "-rw-------  1 1000  1000  9 prices.txt\r\n" : "") + prompt);
+  const screen = page.getByRole("textbox", { name: "Terminal of Tests" });
+  await expect(page.getByText("The step's command ended with code 1.").first()).toBeVisible();
+  await screen.pressSequentially("ls -ln prices.txt", { delay: 40 });
+  await screen.press("Enter");
+  await expect(page.getByText("1000 9 prices.txt").first()).toBeVisible();
+  await say(page, "The file belongs to another user there. That explains it.");
+  await page.screenshot({ path: "../evidence-out/terminal.png", fullPage: true });
+  // A keyboard can leave it again.
+  await screen.press("F6");
+  await expect(screen).not.toBeFocused();
+  await page.getByRole("button", { name: "Close terminal" }).click();
+  await expect(page.locator(".facts").getByText("Closed")).toBeVisible();
+  await expect(page.getByText("Closed by Sam.")).toBeVisible();
+  await say(page, "Who opened it, and what was typed and shown, stays on record.");
+  await page.screenshot({ path: "../evidence-out/terminal-closed.png", fullPage: true });
+  await stranger.dispose();
+  program.close();
 });

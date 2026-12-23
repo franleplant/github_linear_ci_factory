@@ -431,6 +431,44 @@ export type Device = {
   /** The one you are asking from. */
   this: boolean;
 };
+export type Door = {
+  /** What the run was about, such as `pull:k3f9`. A newer preview of the same takes its place. */
+  about: string;
+  at: number;
+  branch?: string | null;
+  closed_at?: number | null;
+  /** For a terminal: the step's command runs before anyone can type. */
+  command_first?: boolean;
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** What the item of the step stood for. */
+  each?: unknown;
+  /** The run and step it was made from. */
+  from: string;
+  id: string;
+  item: number;
+  kind: DoorKind;
+  /** How long it stays open, in minutes. */
+  minutes: number;
+  name: string;
+  /** In words, why it was closed. */
+  note: string;
+  opened_at?: number | null;
+  opened_by: string;
+  place: Scope;
+  /** Where the step serves, for a preview. */
+  port: number;
+  /** The run that keeps it open. */
+  run: string;
+  state: DoorState;
+  step: string;
+  until?: number | null;
+  version: number;
+  workflow: string;
+};
+export type DoorKind = "preview" | "terminal";
+export type DoorState = "open" | "closed" | "starting";
 /** What a fact said before it was corrected. */
 export type Earlier = {
   at: number;
@@ -657,6 +695,14 @@ export type Machine = {
   /** When it last took, reported or asked for work. */
   seen_at: number;
 };
+/** How people are let in to what a machine does. See [`crate::doors`]. */
+export type MachineDoor = {
+  /** For a terminal: run the command before anyone can type. */
+  command_first: boolean;
+  id: string;
+  kind: DoorKind;
+  port: number;
+};
 export type MachineList = {
   /** It was heard from in the last two minutes. */
   answering: boolean;
@@ -685,6 +731,8 @@ export type MachineWork = {
   command?: string | null;
   /** The contents to work on. */
   contents?: RepoContents | null;
+  /** People are let in while it runs: to its port, or to a terminal beside it. */
+  door?: MachineDoor | null;
   env: Record<string, string>;
   /** Say something before this, or the step is given to another machine. */
   hold_until: number;
@@ -1000,6 +1048,8 @@ export type Run = {
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** For a run that keeps a preview or a terminal open. */
+  behind?: RunForDoor | null;
   /** Failures of earlier runs that this one has to try again (MQ-5). */
   cases?: (FailedCase)[];
   cause: RunCause;
@@ -1068,6 +1118,13 @@ export type RunForDeployment = {
   percent: number;
   phase: DeploymentPhase;
   target: string;
+};
+/** What a run for a door does. Such a run has only one step in it. */
+export type RunForDoor = {
+  /** The step's position in the workflow. */
+  at: number;
+  door: string;
+  kind: DoorKind;
 };
 export type RunPause = {
   at: number;
@@ -1189,7 +1246,13 @@ export type StepKeep = {
   /** A path in the step's folder, where `*` is any part of a name and `**` any folders. */
   path: string;
 };
-export type StepKind = "command" | "deploy" | "agent" | "ask" | "act" | "call" | "wait" | "workflow";
+export type StepKind = "command" | "deploy" | "preview" | "agent" | "ask" | "act" | "call" | "wait" | "workflow";
+export type StepPreview = {
+  /** How long it stays open. 8 if left out, and 168 at most. It holds a machine for that long. */
+  hours?: number | null;
+  /** Where the command serves the page, such as `3000`. */
+  port: number;
+};
 /** A step of a run, or one item of a step with `each`. */
 export type StepRun = {
   /** Set aside for the current attempt, in millionths of a dollar. */
@@ -1208,6 +1271,8 @@ export type StepRun = {
   decision?: string | null;
   /** The deployment it waits for. */
   deployment?: string | null;
+  /** The preview it waits for, or started. */
+  door?: string | null;
   /** What `each` stands for in this item. */
   each?: unknown;
   ended_at?: number | null;
@@ -1683,6 +1748,8 @@ export type WorkflowStep = {
   name?: string;
   /** Steps that have to end first. The step before it if left out. Empty to start at once. */
   needs?: (string)[] | null;
+  /** Keeps the command running for people to try, such as the shop as a pull request changes it. The step ends once the port answers. The copy is closed when a newer one is ready, and when the pull request or branch is. */
+  preview?: StepPreview | null;
   /** Whether doing it twice does no harm. Yes if left out, except for calls that are not `GET`. */
   repeatable?: boolean | null;
   /** How many more times to try after a failure. */
@@ -2912,6 +2979,48 @@ export interface Ops {
   /** False if the step was no longer this machine's to finish. */
   counted: boolean;
 } };
+  /** For the server: whether this machine may hold lines open for visitors, and for which preview or terminal. */
+  "machines.line": { input: {
+  attempt: StepAttempt;
+  /** The key its hash was given for. */
+  key: string;
+  machine: string;
+}; output: {
+  /** What the run was about, such as `pull:k3f9`. A newer preview of the same takes its place. */
+  about: string;
+  at: number;
+  branch?: string | null;
+  closed_at?: number | null;
+  /** For a terminal: the step's command runs before anyone can type. */
+  command_first?: boolean;
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** What the item of the step stood for. */
+  each?: unknown;
+  /** The run and step it was made from. */
+  from: string;
+  id: string;
+  item: number;
+  kind: DoorKind;
+  /** How long it stays open, in minutes. */
+  minutes: number;
+  name: string;
+  /** In words, why it was closed. */
+  note: string;
+  opened_at?: number | null;
+  opened_by: string;
+  place: Scope;
+  /** Where the step serves, for a preview. */
+  port: number;
+  /** The run that keeps it open. */
+  run: string;
+  state: DoorState;
+  step: string;
+  until?: number | null;
+  version: number;
+  workflow: string;
+} };
   /** The machines attached to a place, whether each is answering, and what it is doing. Of every place you can see, if you name none. */
   "machines.list": { input: {
   after?: string | null;
@@ -2921,6 +3030,13 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
+  /** For the runner program: what it does can now be visited. */
+  "machines.ready": { input: {
+  attempt: StepAttempt;
+  /** The key its hash was given for. */
+  key: string;
+  machine: string;
+}; output: Record<string, never> };
   /** Detaches a machine. What it was doing is given to another. */
   "machines.remove": { input: {
   machine: string;
@@ -3101,6 +3217,173 @@ export interface Ops {
   /** Matches left out because they came from outside and nobody has accepted them. Reading them would make this run untrusted. Ask for them with `untrusted`. */
   held_back: number;
 } };
+  /** Ends a preview or terminal now, and gives its machine back. */
+  "previews.close": { input: {
+  preview: string;
+}; output: {
+  /** What the run was about, such as `pull:k3f9`. A newer preview of the same takes its place. */
+  about: string;
+  at: number;
+  branch?: string | null;
+  closed_at?: number | null;
+  /** For a terminal: the step's command runs before anyone can type. */
+  command_first?: boolean;
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** What the item of the step stood for. */
+  each?: unknown;
+  /** The run and step it was made from. */
+  from: string;
+  id: string;
+  item: number;
+  kind: DoorKind;
+  /** How long it stays open, in minutes. */
+  minutes: number;
+  name: string;
+  /** In words, why it was closed. */
+  note: string;
+  opened_at?: number | null;
+  opened_by: string;
+  place: Scope;
+  /** Where the step serves, for a preview. */
+  port: number;
+  /** The run that keeps it open. */
+  run: string;
+  state: DoorState;
+  step: string;
+  until?: number | null;
+  version: number;
+  workflow: string;
+} };
+  /** Lets you into an open preview or terminal, and records that you were there. Its page does this for you. */
+  "previews.enter": { input: {
+  preview: string;
+}; output: {
+  /** What the run was about, such as `pull:k3f9`. A newer preview of the same takes its place. */
+  about: string;
+  at: number;
+  branch?: string | null;
+  closed_at?: number | null;
+  /** For a terminal: the step's command runs before anyone can type. */
+  command_first?: boolean;
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** What the item of the step stood for. */
+  each?: unknown;
+  /** The run and step it was made from. */
+  from: string;
+  id: string;
+  item: number;
+  kind: DoorKind;
+  /** How long it stays open, in minutes. */
+  minutes: number;
+  name: string;
+  /** In words, why it was closed. */
+  note: string;
+  opened_at?: number | null;
+  opened_by: string;
+  place: Scope;
+  /** Where the step serves, for a preview. */
+  port: number;
+  /** The run that keeps it open. */
+  run: string;
+  state: DoorState;
+  step: string;
+  until?: number | null;
+  version: number;
+  workflow: string;
+} };
+  /** One preview or terminal: whether it is open, what it was made from, and until when it lasts. */
+  "previews.get": { input: {
+  preview: string;
+}; output: {
+  /** What the run was about, such as `pull:k3f9`. A newer preview of the same takes its place. */
+  about: string;
+  at: number;
+  branch?: string | null;
+  closed_at?: number | null;
+  /** For a terminal: the step's command runs before anyone can type. */
+  command_first?: boolean;
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** What the item of the step stood for. */
+  each?: unknown;
+  /** The run and step it was made from. */
+  from: string;
+  id: string;
+  item: number;
+  kind: DoorKind;
+  /** How long it stays open, in minutes. */
+  minutes: number;
+  name: string;
+  /** In words, why it was closed. */
+  note: string;
+  opened_at?: number | null;
+  opened_by: string;
+  place: Scope;
+  /** Where the step serves, for a preview. */
+  port: number;
+  /** The run that keeps it open. */
+  run: string;
+  state: DoorState;
+  step: string;
+  until?: number | null;
+  version: number;
+  workflow: string;
+} };
+  /** Running copies of changes that people can try, and terminals in the environment of a step. The newest first. Of every place you can see, if you name none. */
+  "previews.list": { input: {
+  /** Only those made for this, such as `pull:k3f9`. */
+  about?: string | null;
+  after?: string | null;
+  place?: Scope | null;
+}; output: {
+  items: (Door)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Starts a closed preview again, from the same version of the code. */
+  "previews.start_again": { input: {
+  preview: string;
+}; output: {
+  /** What the run was about, such as `pull:k3f9`. A newer preview of the same takes its place. */
+  about: string;
+  at: number;
+  branch?: string | null;
+  closed_at?: number | null;
+  /** For a terminal: the step's command runs before anyone can type. */
+  command_first?: boolean;
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** What the item of the step stood for. */
+  each?: unknown;
+  /** The run and step it was made from. */
+  from: string;
+  id: string;
+  item: number;
+  kind: DoorKind;
+  /** How long it stays open, in minutes. */
+  minutes: number;
+  name: string;
+  /** In words, why it was closed. */
+  note: string;
+  opened_at?: number | null;
+  opened_by: string;
+  place: Scope;
+  /** Where the step serves, for a preview. */
+  port: number;
+  /** The run that keeps it open. */
+  run: string;
+  state: DoorState;
+  step: string;
+  until?: number | null;
+  version: number;
+  workflow: string;
+} };
   /** Asks for a goal to be broken into linked tickets. An agent proposes them, and nothing is created until someone accepts the proposal. */
   "proposals.ask": { input: {
   /** What should be true when all of it is done. */
@@ -3217,6 +3500,8 @@ export interface Ops {
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** For a run that keeps a preview or a terminal open. */
+  behind?: RunForDoor | null;
   /** Failures of earlier runs that this one has to try again (MQ-5). */
   cases?: (FailedCase)[];
   cause: RunCause;
@@ -3329,6 +3614,52 @@ export interface Ops {
   next?: number | null;
   total: number;
 } };
+  /** Opens a terminal in the environment of a step that has ended: the same image, code, files and services, but none of its secrets. Who opens it, and when, is recorded. */
+  "runs.open_terminal": { input: {
+  /** The step's position, from `runs.get`. */
+  at: number;
+  /** Runs the step's command first, so that what it left behind can be looked at. */
+  command_first?: boolean;
+  item?: number;
+  /** How long it stays open. 30 if left out, and 240 at most. */
+  minutes?: number | null;
+  run: string;
+}; output: {
+  /** What the run was about, such as `pull:k3f9`. A newer preview of the same takes its place. */
+  about: string;
+  at: number;
+  branch?: string | null;
+  closed_at?: number | null;
+  /** For a terminal: the step's command runs before anyone can type. */
+  command_first?: boolean;
+  contents?: RepoContents | null;
+  created_at: number;
+  created_seq: number;
+  /** What the item of the step stood for. */
+  each?: unknown;
+  /** The run and step it was made from. */
+  from: string;
+  id: string;
+  item: number;
+  kind: DoorKind;
+  /** How long it stays open, in minutes. */
+  minutes: number;
+  name: string;
+  /** In words, why it was closed. */
+  note: string;
+  opened_at?: number | null;
+  opened_by: string;
+  place: Scope;
+  /** Where the step serves, for a preview. */
+  port: number;
+  /** The run that keeps it open. */
+  run: string;
+  state: DoorState;
+  step: string;
+  until?: number | null;
+  version: number;
+  workflow: string;
+} };
   /** Stops a run for now. What was being done starts again when it is resumed. */
   "runs.pause": { input: {
   run: string;
@@ -3339,6 +3670,8 @@ export interface Ops {
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** For a run that keeps a preview or a terminal open. */
+  behind?: RunForDoor | null;
   /** Failures of earlier runs that this one has to try again (MQ-5). */
   cases?: (FailedCase)[];
   cause: RunCause;
@@ -3397,6 +3730,8 @@ export interface Ops {
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** For a run that keeps a preview or a terminal open. */
+  behind?: RunForDoor | null;
   /** Failures of earlier runs that this one has to try again (MQ-5). */
   cases?: (FailedCase)[];
   cause: RunCause;
@@ -3453,6 +3788,8 @@ export interface Ops {
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** For a run that keeps a preview or a terminal open. */
+  behind?: RunForDoor | null;
   /** Failures of earlier runs that this one has to try again (MQ-5). */
   cases?: (FailedCase)[];
   cause: RunCause;
@@ -3507,6 +3844,8 @@ export interface Ops {
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** For a run that keeps a preview or a terminal open. */
+  behind?: RunForDoor | null;
   /** Failures of earlier runs that this one has to try again (MQ-5). */
   cases?: (FailedCase)[];
   cause: RunCause;
@@ -5455,6 +5794,8 @@ export interface Ops {
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** For a run that keeps a preview or a terminal open. */
+  behind?: RunForDoor | null;
   /** Failures of earlier runs that this one has to try again (MQ-5). */
   cases?: (FailedCase)[];
   cause: RunCause;
@@ -5542,6 +5883,8 @@ export interface Ops {
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** For a run that keeps a preview or a terminal open. */
+  behind?: RunForDoor | null;
   /** Failures of earlier runs that this one has to try again (MQ-5). */
   cases?: (FailedCase)[];
   cause: RunCause;
@@ -5732,7 +6075,9 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "machines.add": { title: "Attach machine", about: "Attaches one of your own machines to run commands and agents. Then start the runner program on it with the same key.", query: false, destructive: false },
   "machines.cache": { title: "Find cache", about: "For the runner program: the cache to start a step from, and whether it is exactly the one asked for.", query: true, destructive: false },
   "machines.finish": { title: "Finish step", about: "For the runner program: says how a step went. Only the current holder's answer counts.", query: false, destructive: false },
+  "machines.line": { title: "Whose line is this", about: "For the server: whether this machine may hold lines open for visitors, and for which preview or terminal.", query: true, destructive: false },
   "machines.list": { title: "Machines", about: "The machines attached to a place, whether each is answering, and what it is doing. Of every place you can see, if you name none.", query: true, destructive: false },
+  "machines.ready": { title: "Preview is ready", about: "For the runner program: what it does can now be visited.", query: false, destructive: false },
   "machines.remove": { title: "Detach machine", about: "Detaches a machine. What it was doing is given to another.", query: false, destructive: false },
   "machines.renew": { title: "Still working", about: "For the runner program: keeps its hold on a step, and learns whether to go on.", query: false, destructive: false },
   "machines.say": { title: "Write to the log", about: "For the runner program: adds to the log of a step it holds, in whole lines.", query: false, destructive: false },
@@ -5746,6 +6091,11 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "memory.retire": { title: "Retire fact", about: "Says that a saved fact no longer holds. It is kept, and left out of searches and of what agents start with.", query: false, destructive: false },
   "memory.save": { title: "Remember", about: "Saves a lasting fact about a team's or repository's work, such as \"the test database must be reset by hand\". Search first, and correct what is there instead of saving it twice.", query: false, destructive: false },
   "memory.search": { title: "Memory", about: "Searches the facts saved about a team or repository. Without words, the most recently confirmed ones.", query: true, destructive: false },
+  "previews.close": { title: "Close preview", about: "Ends a preview or terminal now, and gives its machine back.", query: false, destructive: false },
+  "previews.enter": { title: "Enter preview", about: "Lets you into an open preview or terminal, and records that you were there. Its page does this for you.", query: false, destructive: false },
+  "previews.get": { title: "Preview", about: "One preview or terminal: whether it is open, what it was made from, and until when it lasts.", query: true, destructive: false },
+  "previews.list": { title: "Previews", about: "Running copies of changes that people can try, and terminals in the environment of a step. The newest first. Of every place you can see, if you name none.", query: true, destructive: false },
+  "previews.start_again": { title: "Start preview again", about: "Starts a closed preview again, from the same version of the code.", query: false, destructive: false },
   "proposals.ask": { title: "Break down a goal", about: "Asks for a goal to be broken into linked tickets. An agent proposes them, and nothing is created until someone accepts the proposal.", query: false, destructive: false },
   "proposals.create": { title: "New tickets from proposal", about: "Creates everything in a proposal in one step. If it was made for a ticket, what is created becomes part of that ticket.", query: false, destructive: false },
   "proposals.drop": { title: "Drop proposal", about: "Puts a proposal aside without creating anything. It can still be read.", query: false, destructive: false },
@@ -5758,6 +6108,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "runs.get": { title: "Run", about: "One run: what started it, every step with its state and output, what it cost, and the runs it led to.", query: true, destructive: false },
   "runs.list": { title: "Runs", about: "Runs of a workflow or of a place, newest first. All that you can see, if you name neither.", query: true, destructive: false },
   "runs.log": { title: "Log", about: "What a step wrote, by line. Starts at its first error if asked, and can search.", query: true, destructive: false },
+  "runs.open_terminal": { title: "Open terminal", about: "Opens a terminal in the environment of a step that has ended: the same image, code, files and services, but none of its secrets. Who opens it, and when, is recorded.", query: false, destructive: false },
   "runs.pause": { title: "Pause run", about: "Stops a run for now. What was being done starts again when it is resumed.", query: false, destructive: false },
   "runs.record_step": { title: "Say what happened", about: "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.", query: false, destructive: false },
   "runs.rerun": { title: "Run again", about: "Makes a new run like a finished one, from the start or only from what did not succeed. The first run's record does not change.", query: false, destructive: false },
@@ -5876,6 +6227,8 @@ export const events: Record<string, string> = {
   "organization.changed": "A setting of the whole organization changed.",
   "organization.provisioning_changed": "Whether the identity provider can add and remove members changed.",
   "organization.single_sign_on_changed": "How members sign in through the identity provider changed.",
+  "preview.changed": "A preview of a change, or a terminal in a step, was started, opened or closed.",
+  "preview.entered": "Someone went into a preview or a terminal.",
   "proposal.asked": "Someone asked for a goal to be broken into tickets. A workflow can start an agent on this.",
   "proposal.created": "The tickets of a proposal were created.",
   "proposal.dropped": "A proposal for tickets was dropped.",

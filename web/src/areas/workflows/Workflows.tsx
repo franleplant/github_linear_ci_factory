@@ -8,6 +8,7 @@ import { Loaded, More, Notice, Page, Row, Rows, Tabs, Tag, Time } from "../../ui
 import { Budgets } from "./Budgets";
 import { OneDeployment, Targets } from "./Deployments";
 import { Machines } from "./Machines";
+import { OnePreview, Previews } from "./Previews";
 import { OneRun } from "./Run";
 import { Secrets } from "./Secrets";
 import { UnreliableTests } from "./Tests";
@@ -21,6 +22,7 @@ const views: Record<string, { name: string; show: () => ReactNode }> = {
   runs: { name: t("Runs"), show: () => <Runs /> },
   all: { name: t("Workflows"), show: () => <All /> },
   targets: { name: t("Deployments"), show: () => <Targets /> },
+  previews: { name: t("Previews"), show: () => <Previews /> },
   tests: { name: t("Unreliable tests"), show: () => <UnreliableTests /> },
   machines: { name: t("Machines"), show: () => <Machines /> },
   secrets: { name: t("Secrets"), show: () => <Secrets /> },
@@ -176,6 +178,7 @@ export function Workflows() {
       <Route path="run/:id" element={<OneRun />} />
       <Route path="run/:id/:tab" element={<OneRun />} />
       <Route path="deployment/:id" element={<OneDeployment />} />
+      <Route path="preview/:id" element={<OnePreview />} />
       <Route path=":view" element={<List />} />
       <Route path="*" element={<List />} />
     </Routes>
