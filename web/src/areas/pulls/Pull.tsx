@@ -240,7 +240,11 @@ function Warnings(p: { detail: Detail }) {
     <>
       {untrusted && !isFinished(x) && (
         <Notice title={t("These commits come from outside")}>
-          <p>{t("Someone who cannot write here made them. Checks run without secrets until a person has read exactly these commits and accepts them.")}</p>
+          <p>
+            {x.content.untrusted === "run"
+              ? t("A run that had read something from outside made them. Checks run without secrets until a person has read exactly these commits and accepts them.")
+              : t("Someone who cannot write here made them. Checks run without secrets until a person has read exactly these commits and accepts them.")}
+          </p>
           {writes(p.detail) && <Act op="pulls.accept_content" input={{ pull: x.id, head: x.head }} />}
         </Notice>
       )}

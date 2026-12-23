@@ -361,7 +361,7 @@ function One() {
               <Facts
                 facts={[
                   [t("Into"), <Reference key="team" subject={`team:${i.team}`} />],
-                  [t("Started by"), <Who key="by" id={i.by} />],
+                  [t("Started by"), <Who key="by" id={i.by.member} client={i.by.client} />],
                   [t("Times read"), String(i.round)],
                 ]}
               />

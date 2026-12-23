@@ -84,7 +84,7 @@ impl Command for CreateTeam {
         let me = tx.actor().member.clone();
         // The creator cannot manage a place that does not exist yet.
         tx.as_system("a new team is managed by whoever created it", |tx| {
-            tx.put(&place)?;
+            tx.put_new_place(&place)?;
             tx.put(&TeamMember { team: i.handle.clone(), member: me.clone() })?;
             let members = Subject::Team(i.handle.clone());
             tx.put(&Grant { scope: scope.clone(), subject: members, level: Level::Write })?;

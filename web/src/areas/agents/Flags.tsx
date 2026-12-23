@@ -267,7 +267,7 @@ function One(p: { flag: FlagOut }) {
       </Section>
       {reaches.length > 0 && (
         <Section title={t("What this work had a part in")}>
-          <ul>
+          <ul className="stacked">
             {reaches.map((s) => (s.startsWith("pull:") ? <Pull key={s} id={Number(s.slice(5))} flag={flag} /> : (
               <li key={s}>
                 <Reference subject={s} />
