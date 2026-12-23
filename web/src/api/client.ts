@@ -195,7 +195,8 @@ function sent(client: QueryClient, data: string): void {
 }
 
 const reading = <O extends OpName>(op: O, input: Ops[O]["input"], enabled: boolean) => ({
-  queryKey: [op, input] as QueryKey,
+  // As `unknown`, because joining the types of every input is more than the compiler takes on.
+  queryKey: [op, input as unknown] as QueryKey,
   queryFn: async ({ client, queryKey }: { client: QueryClient; queryKey: QueryKey }) => (await read(client, queryKey)) as Ops[O]["output"],
   retry: (_: number, e: Error) => again(e),
   retryDelay: (n: number) => Math.min(500 * 2 ** n, 5000),
@@ -474,7 +475,8 @@ export const titleOf = (op: OpName): string => t(ops[op].title);
  */
 export function useGathered<O extends OpName, T>(op: O, input: Ops[O]["input"], gather: () => Promise<T>, enabled = true) {
   return useQuery<T, Refused>({
-    queryKey: [op, input] as QueryKey,
+    // As `unknown`, because joining the types of every input is more than the compiler takes on.
+  queryKey: [op, input as unknown] as QueryKey,
     queryFn: gather,
     retry: (_, e) => again(e),
     retryDelay: (n) => Math.min(500 * 2 ** n, 5000),

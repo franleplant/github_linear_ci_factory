@@ -688,6 +688,14 @@ export type CallStep = {
   /** Keep only the status. An answer comes from outside, so a run that keeps one is given no secrets afterwards. */
   ignore_answer?: boolean;
 };
+export type CameFrom = {
+  service: string;
+  /** What it is called there. */
+  key: string;
+  url?: string | null;
+  /** When it was written there. Milliseconds since 1970. */
+  at: number;
+};
 export type CancelIn = {
   ticket: string;
   reason: string;
@@ -2433,6 +2441,17 @@ export type Found = {
   /** It came from outside and nobody has accepted it. */
   untrusted: boolean;
 };
+export type FoundItem = {
+  key: string;
+  what: ImportedWhat;
+  title: string;
+  by?: string | null;
+  /** Milliseconds since 1970. */
+  at: number;
+  url?: string | null;
+  /** What it already is here, from an earlier round. */
+  subject?: string | null;
+};
 export type FoundThing = {
   /** Its name, such as `ticket:k3f9`. */
   subject: string;
@@ -2555,6 +2574,96 @@ export type ImpactEffect = {
   breaking: boolean;
 };
 export type ImpactKind = "public_interface" | "stored_data" | "permissions" | "dependencies" | "configuration" | "cost";
+export type Import = {
+  id: string;
+  from: Service;
+  name: string;
+  /** Where its tickets go. */
+  team: string;
+  /** SHA-256 of the file it reads. */
+  file?: string | null;
+  state: ImportState;
+  /** How often it was read. Repeating it begins the next round. */
+  round: number;
+  by: string;
+  /** Milliseconds since 1970. */
+  at: number;
+  changed_at: number;
+  counts: {
+  comment?: ImportCount;
+  link?: ImportCount;
+  ticket?: ImportCount;
+};
+  /** How many were in need of writing and how many of those are written. */
+  total: number;
+  written: number;
+  /** Lines in the report on what was not imported. */
+  missed: number;
+  /** Why it failed, and what to do. */
+  problem?: string | null;
+  /** Who accepted what it brought, so that agents can rely on it. */
+  accepted?: ImportAccepted | null;
+  /** How many of the items it found were already brought in by another import, and by which. */
+  elsewhere?: ImportedElsewhere | null;
+  next: (unknown)[];
+};
+export type ImportAccepted = {
+  by: string;
+  at: number;
+  round: number;
+  /** Only what was written by people who are members with write access here. */
+  only_members: boolean;
+  count: number;
+  /** Still going through it. */
+  going: boolean;
+};
+/** Something that was changed both here and there, each differently. It stays as it is here until a person decides. */
+export type ImportConflict = {
+  import: string;
+  key: string;
+  field: string;
+  subject: string;
+  ours: unknown;
+  theirs: unknown;
+};
+/** How many there are of one kind. */
+export type ImportCount = {
+  /** Read there this time. */
+  found: number;
+  /** Made here this time. */
+  made: number;
+  /** Changed here this time, because they changed there. */
+  changed: number;
+  /** Not imported this time. */
+  left_out: number;
+};
+export type ImportSource = {
+  from: Service;
+  name: string;
+  /** What it brings. */
+  brings: (ImportedWhat)[];
+  /** How to give Plumbline what is there. */
+  how: string;
+  /** Which files it reads, by the end of their name. Empty if it reads none. */
+  files: (string)[];
+};
+export type ImportState = "writing" | "done" | "failed" | "reading" | "ready" | "stopped";
+/** Another import that brought some of the same. */
+export type ImportedElsewhere = {
+  import: string;
+  count: number;
+};
+/** Someone in the other service. The same in all imports from it. */
+export type ImportedPerson = {
+  key: string;
+  name: string;
+  email?: string | null;
+  member?: string | null;
+  matched: Matched;
+  /** The member without access who stands for them here, so that what they wrote has an author. */
+  stand_in?: string | null;
+};
+export type ImportedWhat = "ticket" | "comment" | "link";
 /** What a proposal goes by. */
 export type Improves = {
   agent: string;
@@ -3010,6 +3119,18 @@ export type MadeBy = {
   /** It ran again after a failure, within the limit of the policy, and included the failing case where one was recorded (MQ-5). */
   retry?: boolean;
 };
+/** Something that a run made or changed. */
+export type MadeByRun = {
+  run: string;
+  /** Such as `ticket:k3f9`. */
+  subject: string;
+  place: Scope;
+  /** Whether the run made it. Otherwise it was there before, and the run did something to it. */
+  new: boolean;
+  /** What the run did to it, as kinds of events, each named once. */
+  did: (string)[];
+  at: number;
+};
 export type MadeWorkflow = {
   id: string;
   name: string;
@@ -3044,6 +3165,7 @@ export type Match = {
   symbol?: Definition | null;
 };
 export type MatchState = "proposed" | "accepted" | "reset";
+export type Matched = "no" | "email" | "chosen";
 export type MatchedLine = {
   line: number;
   /** The line, or the part of a long one that matches. */
@@ -3554,6 +3676,16 @@ export type NewTicket = {
   backlog?: boolean;
   blocked_by?: (string)[];
   parent?: string | null;
+};
+/** Something that cannot come along, or not all of it. */
+export type NotImported = {
+  /** What it is called there. */
+  key: string;
+  /** The part of it, if the rest is imported. */
+  part?: string | null;
+  why: string;
+  /** What to do about it. */
+  instead?: string | null;
 };
 export type NotStartedReason = "condition" | "overlap" | "too_many" | "loop" | "emergency" | "paused" | "access" | "broken";
 /** What the holder leaves for whoever comes next (TKT-13). */
@@ -4799,6 +4931,17 @@ export type RuleStop = {
   at: number;
   place: Scope;
 };
+/** What a version of a rule would have refused while it only reports. */
+export type RuleTrial = {
+  repo: string;
+  rule: string;
+  /** The version that this is about. Changing the rule starts again. */
+  version: number;
+  /** How many changes it would have refused. */
+  refused: number;
+  /** The latest of them, newest first. */
+  latest: (WouldRefuse)[];
+};
 export type RuleUsed = {
   id: string;
   version: number;
@@ -4848,6 +4991,8 @@ export type Run = {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -5041,6 +5186,7 @@ export type SeenWhat = {
 } | "blocked" | {
   not_made: string;
 } | "not_run";
+export type Service = "beads";
 /** It no longer holds anything up, and no longer counts. */
 export type SetAside = {
   by: Author;
@@ -5306,6 +5452,8 @@ export type StepRun = {
   runner?: string | null;
   started_at?: number | null;
   ended_at?: number | null;
+  /** The addresses outside, apart from sources of packages, that its programs were connected to. The first makes the run untrusted. */
+  reached?: (string)[];
   /** When its attempt, its wait, or the delay before trying again is over. */
   until?: number | null;
   /** What it answered, read by later steps as `steps.id.output`. */
@@ -6068,6 +6216,7 @@ export type Whereabouts = {
 export type Which = {
   ticket: string;
 };
+export type WhichSide = "ours" | "theirs";
 /** Whose work it is. */
 export type Whose = "people" | "agents" | "plumbline";
 export type Why = "mention" | "group" | "everyone" | "direct" | "decision" | "answer" | "not_sent";
@@ -6426,6 +6575,17 @@ export type WouldHappen = {
   to?: string | null;
   /** The last change to that when this was asked. If it changes after that, the approval lapses. */
   version: number;
+};
+/** A change to a branch that a rule on trial would have refused. */
+export type WouldRefuse = {
+  /** Milliseconds since 1970. */
+  at: number;
+  by: Author;
+  branch: string;
+  /** Where the branch went. Absent if it was deleted. */
+  commit?: Oid | null;
+  /** What was missing, in words. */
+  missing: (string)[];
 };
 /** Who wrote something, for readers who may not see the list of members, such as guests. */
 export type Writer = {
@@ -7054,6 +7214,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -8937,7 +9099,7 @@ export interface Ops {
   /** The path of the file that introduces this folder, if it has one. */
   readme?: string | null;
 } };
-  /** Makes a copy that you manage, with all branches and tags. Change it as you like, and propose changes back with a pull request. Its workflows run when you push to it, but not for someone outside the organization. */
+  /** Makes a copy that you manage, with all branches and tags. A guest, or someone from outside, can push to theirs and delete it. Change it as you like, and propose changes back with a pull request. Its workflows run when you push to it, but not for someone outside the organization. */
   "code.fork": { input: {
   /** What to copy. */
   repo: string;
@@ -9222,6 +9384,8 @@ export interface Ops {
   id: string;
 }; output: {
   rules: (Rule)[];
+  /** What those that only report would have refused so far. */
+  trials?: (RuleTrial)[];
 } };
   /** What has to be true before branches change: who can push, checks, approvals, evidence, and the merge queue. */
   "code.rules": { input: {
@@ -9230,6 +9394,8 @@ export interface Ops {
   branch?: string | null;
 }; output: {
   rules: (Rule)[];
+  /** What those that only report would have refused so far. */
+  trials?: (RuleTrial)[];
 } };
   /** Searches the default branch of every repository you can read: text, regular expressions, file paths, and definitions by name. */
   "code.search": { input: {
@@ -11269,6 +11435,310 @@ export interface Ops {
   /** When your last visit was, in milliseconds since 1970. `home.look` begins a new one. */
   last_visit: number;
 } };
+  /** Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included. */
+  "imports.accept": { input: {
+  import: string;
+  /** Only what was written by people who are members with write access where it is now. */
+  only_members?: boolean;
+}; output: {
+  id: string;
+  from: Service;
+  name: string;
+  /** Where its tickets go. */
+  team: string;
+  /** SHA-256 of the file it reads. */
+  file?: string | null;
+  state: ImportState;
+  /** How often it was read. Repeating it begins the next round. */
+  round: number;
+  by: string;
+  /** Milliseconds since 1970. */
+  at: number;
+  changed_at: number;
+  counts: {
+  comment?: ImportCount;
+  link?: ImportCount;
+  ticket?: ImportCount;
+};
+  /** How many were in need of writing and how many of those are written. */
+  total: number;
+  written: number;
+  /** Lines in the report on what was not imported. */
+  missed: number;
+  /** Why it failed, and what to do. */
+  problem?: string | null;
+  /** Who accepted what it brought, so that agents can rely on it. */
+  accepted?: ImportAccepted | null;
+  /** How many of the items it found were already brought in by another import, and by which. */
+  elsewhere?: ImportedElsewhere | null;
+  next: (unknown)[];
+} };
+  /** Writes what an import found, or goes on with one that was stopped. Work goes on meanwhile, and nobody is notified of what arrives. */
+  "imports.begin": { input: {
+  import: string;
+  /** Import even what another import already brought in, which then exists twice. */
+  twice?: boolean;
+}; output: {
+  id: string;
+  from: Service;
+  name: string;
+  /** Where its tickets go. */
+  team: string;
+  /** SHA-256 of the file it reads. */
+  file?: string | null;
+  state: ImportState;
+  /** How often it was read. Repeating it begins the next round. */
+  round: number;
+  by: string;
+  /** Milliseconds since 1970. */
+  at: number;
+  changed_at: number;
+  counts: {
+  comment?: ImportCount;
+  link?: ImportCount;
+  ticket?: ImportCount;
+};
+  /** How many were in need of writing and how many of those are written. */
+  total: number;
+  written: number;
+  /** Lines in the report on what was not imported. */
+  missed: number;
+  /** Why it failed, and what to do. */
+  problem?: string | null;
+  /** Who accepted what it brought, so that agents can rely on it. */
+  accepted?: ImportAccepted | null;
+  /** How many of the items it found were already brought in by another import, and by which. */
+  elsewhere?: ImportedElsewhere | null;
+  next: (unknown)[];
+} };
+  /** Fields that were changed both here and there since the last import. They stay as they are here until someone decides. */
+  "imports.conflicts": { input: {
+  import: string;
+  /** The `next` value of the page before. */
+  after?: string | null;
+}; output: {
+  items: (ImportConflict)[];
+  next?: string | null;
+} };
+  /** How far an import is: what it found, what it made and changed here, and what it left out. */
+  "imports.get": { input: {
+  import: string;
+}; output: {
+  id: string;
+  from: Service;
+  name: string;
+  /** Where its tickets go. */
+  team: string;
+  /** SHA-256 of the file it reads. */
+  file?: string | null;
+  state: ImportState;
+  /** How often it was read. Repeating it begins the next round. */
+  round: number;
+  by: string;
+  /** Milliseconds since 1970. */
+  at: number;
+  changed_at: number;
+  counts: {
+  comment?: ImportCount;
+  link?: ImportCount;
+  ticket?: ImportCount;
+};
+  /** How many were in need of writing and how many of those are written. */
+  total: number;
+  written: number;
+  /** Lines in the report on what was not imported. */
+  missed: number;
+  /** Why it failed, and what to do. */
+  problem?: string | null;
+  /** Who accepted what it brought, so that agents can rely on it. */
+  accepted?: ImportAccepted | null;
+  /** How many of the items it found were already brought in by another import, and by which. */
+  elsewhere?: ImportedElsewhere | null;
+  next: (unknown)[];
+} };
+  /** Everything an import found, to look at before it is written: tickets first, then comments, then links. */
+  "imports.items": { input: {
+  import: string;
+  /** The `next` value of the page before. */
+  after?: string | null;
+}; output: {
+  items: (FoundItem)[];
+  next?: string | null;
+} };
+  /** What was imported or is being imported, newest first. */
+  "imports.list": { input: {
+  after?: string | null;
+}; output: {
+  items: (Import)[];
+  next?: string | null;
+} };
+  /** Says which member someone in the other service is, or that they are none. If their things are already here, repeat the import to put the member's name on them. */
+  "imports.match_person": { input: {
+  /** Such as `beads:ada`. */
+  person: string;
+  /** Leave it out if they are not a member here. */
+  member?: string | null;
+}; output: {
+  key: string;
+  name: string;
+  email?: string | null;
+  member?: string | null;
+  matched: Matched;
+  /** The member without access who stands for them here, so that what they wrote has an author. */
+  stand_in?: string | null;
+} };
+  /** What an import could not bring along, or not in full, each with the reason and what to do instead. */
+  "imports.missed": { input: {
+  import: string;
+  /** The `next` value of the page before. */
+  after?: string | null;
+}; output: {
+  items: (NotImported)[];
+  next?: string | null;
+} };
+  /** Where something was imported from, for anyone who can read it. Empty if it was made here. */
+  "imports.of": { input: {
+  /** Such as `ticket:k3f9`. */
+  subject: string;
+}; output: {
+  from: (CameFrom)[];
+} };
+  /** Who wrote what an import found, and which members they are here. */
+  "imports.people": { input: {
+  import: string;
+  /** The `next` value of the page before. */
+  after?: string | null;
+}; output: {
+  items: (ImportedPerson)[];
+  next?: string | null;
+} };
+  /** Reads the other service again, to bring in what is new or changed. Nothing is added twice, and what was changed here stays. */
+  "imports.repeat": { input: {
+  import: string;
+  /** A new export, if it reads a file. The last one is read again if this is left out. */
+  file?: string | null;
+}; output: {
+  id: string;
+  from: Service;
+  name: string;
+  /** Where its tickets go. */
+  team: string;
+  /** SHA-256 of the file it reads. */
+  file?: string | null;
+  state: ImportState;
+  /** How often it was read. Repeating it begins the next round. */
+  round: number;
+  by: string;
+  /** Milliseconds since 1970. */
+  at: number;
+  changed_at: number;
+  counts: {
+  comment?: ImportCount;
+  link?: ImportCount;
+  ticket?: ImportCount;
+};
+  /** How many were in need of writing and how many of those are written. */
+  total: number;
+  written: number;
+  /** Lines in the report on what was not imported. */
+  missed: number;
+  /** Why it failed, and what to do. */
+  problem?: string | null;
+  /** Who accepted what it brought, so that agents can rely on it. */
+  accepted?: ImportAccepted | null;
+  /** How many of the items it found were already brought in by another import, and by which. */
+  elsewhere?: ImportedElsewhere | null;
+  next: (unknown)[];
+} };
+  /** Decides whether a field that changed on both sides stays as it is here or becomes what it is there. */
+  "imports.settle_conflict": { input: {
+  import: string;
+  key: string;
+  field: string;
+  take: WhichSide;
+}; output: Record<string, never> };
+  /** Services that Plumbline can import from, what it brings from each, and how to start. */
+  "imports.sources": { input: Record<string, never>; output: {
+  sources: (ImportSource)[];
+} };
+  /** Reads everything there is in another service, for you to look at. Nothing is written until imports.begin. */
+  "imports.start": { input: {
+  from: Service;
+  /** The team that gets the tickets. */
+  team: string;
+  /** A file you uploaded, such as the export of Beads. */
+  file?: string | null;
+  /** What to call it. The name of the file, if left out. */
+  name?: string | null;
+}; output: {
+  id: string;
+  from: Service;
+  name: string;
+  /** Where its tickets go. */
+  team: string;
+  /** SHA-256 of the file it reads. */
+  file?: string | null;
+  state: ImportState;
+  /** How often it was read. Repeating it begins the next round. */
+  round: number;
+  by: string;
+  /** Milliseconds since 1970. */
+  at: number;
+  changed_at: number;
+  counts: {
+  comment?: ImportCount;
+  link?: ImportCount;
+  ticket?: ImportCount;
+};
+  /** How many were in need of writing and how many of those are written. */
+  total: number;
+  written: number;
+  /** Lines in the report on what was not imported. */
+  missed: number;
+  /** Why it failed, and what to do. */
+  problem?: string | null;
+  /** Who accepted what it brought, so that agents can rely on it. */
+  accepted?: ImportAccepted | null;
+  /** How many of the items it found were already brought in by another import, and by which. */
+  elsewhere?: ImportedElsewhere | null;
+  next: (unknown)[];
+} };
+  /** Stops an import where it is. What it wrote stays, and imports.begin goes on from there. */
+  "imports.stop": { input: {
+  import: string;
+}; output: {
+  id: string;
+  from: Service;
+  name: string;
+  /** Where its tickets go. */
+  team: string;
+  /** SHA-256 of the file it reads. */
+  file?: string | null;
+  state: ImportState;
+  /** How often it was read. Repeating it begins the next round. */
+  round: number;
+  by: string;
+  /** Milliseconds since 1970. */
+  at: number;
+  changed_at: number;
+  counts: {
+  comment?: ImportCount;
+  link?: ImportCount;
+  ticket?: ImportCount;
+};
+  /** How many were in need of writing and how many of those are written. */
+  total: number;
+  written: number;
+  /** Lines in the report on what was not imported. */
+  missed: number;
+  /** Why it failed, and what to do. */
+  problem?: string | null;
+  /** Who accepted what it brought, so that agents can rely on it. */
+  accepted?: ImportAccepted | null;
+  /** How many of the items it found were already brought in by another import, and by which. */
+  elsewhere?: ImportedElsewhere | null;
+  next: (unknown)[];
+} };
   /** What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once. */
   "inbox.arrived": { input: {
   /** `seen` from the last time. Left out at first, which returns nothing but `seen`. */
@@ -11579,8 +12049,6 @@ export interface Ops {
   text: string;
   failed?: boolean;
   picture?: Picture | null;
-  /** The addresses outside that programs on the machine have connected to by now. */
-  reached?: (string)[];
 }; output: {
   /** False if nobody waits for this answer any more. */
   counted: boolean;
@@ -11674,6 +12142,8 @@ export interface Ops {
   /** The key its hash was given for. */
   key: string;
   attempt: StepAttempt;
+  /** An address outside that something in the step is about to be connected to. The machine says so before anything can come back from there, and does not connect it without an answer. */
+  reaches?: string | null;
 }; output: {
   /** If not, stop at once. The run was stopped or paused, or the step was given to another. */
   go_on: boolean;
@@ -14348,6 +14818,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -14454,6 +14926,15 @@ export interface Ops {
   next?: number | null;
   cut: boolean;
 } };
+  /** The tickets, pull requests, messages and other things that a run made or changed, as far as you can see them. */
+  "runs.made": { input: {
+  run: string;
+  after?: string | null;
+}; output: {
+  items: (MadeByRun)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
   /** Opens a terminal in the environment of a step that has ended: the same image, code, files and services, but none of its secrets. Who opens it, and when, is recorded. */
   "runs.open_terminal": { input: {
   run: string;
@@ -14544,6 +15025,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -14616,6 +15099,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -14686,6 +15171,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -14754,6 +15241,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -17123,6 +17612,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -17290,6 +17781,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -17415,6 +17908,8 @@ export interface Ops {
   under?: ((unknown)[])[];
   /** It has executed or read untrusted content (ACC-14). */
   untrusted: boolean;
+  /** It was so from its beginning, by what started it or the version it is about. Doing all of it again begins the same way, and not with what its own steps read later. */
+  began_untrusted?: boolean;
   /** Its version is one that only a branch has, and not the one in force. */
   edited?: boolean;
   /** It only shows what would happen: no other workflow starts because of it. */
@@ -17671,7 +18166,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.files": { title: "All files", about: "The paths of all files under a folder at a branch, tag or commit.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text","path":"text"} },
   "code.find_version": { title: "Find a branch or tag", about: "Branches and tags whose names contain some text, up to 50 of each.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","text":"text"} },
   "code.folder": { title: "Folder", about: "What is in a folder at a branch, tag or commit, and which commit last changed each thing.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text","path":"text"} },
-  "code.fork": { title: "Fork repository", about: "Makes a copy that you manage, with all branches and tags. Change it as you like, and propose changes back with a pull request. Its workflows run when you push to it, but not for someone outside the organization.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","name":"text","visibility":"text"} },
+  "code.fork": { title: "Fork repository", about: "Makes a copy that you manage, with all branches and tags. A guest, or someone from outside, can push to theirs and delete it. Change it as you like, and propose changes back with a pull request. Its workflows run when you push to it, but not for someone outside the organization.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","name":"text","visibility":"text"} },
   "code.forks": { title: "Forks", about: "The copies of a repository that you can read.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "code.get_release": { title: "One release", about: "A release with its notes, files, and the pull requests in it. Each pull request has the evidence for its change.", query: true, destructive: false, needs: ["repo","release"], fields: {"repo":"text","release":"text"} },
   "code.if_visibility": { title: "What a change of visibility means", about: "What would happen if a repository became public, visible to the organization, or private. Read this before you change it.", query: true, destructive: false, needs: ["repo","visibility"], fields: {"repo":"text","visibility":"text"} },
@@ -17795,6 +18290,21 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
   "home.look": { title: "Look at what needs you", about: "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown.", query: false, destructive: false, needs: [], fields: {} },
   "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit.", query: true, destructive: false, needs: [], fields: {} },
+  "imports.accept": { title: "Accept import", about: "Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","only_members":"flag"} },
+  "imports.begin": { title: "Import", about: "Writes what an import found, or goes on with one that was stopped. Work goes on meanwhile, and nobody is notified of what arrives.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","twice":"flag"} },
+  "imports.conflicts": { title: "Import conflicts", about: "Fields that were changed both here and there since the last import. They stay as they are here until someone decides.", query: true, destructive: false, needs: ["import"], fields: {"import":"text","after":"text"} },
+  "imports.get": { title: "Import", about: "How far an import is: what it found, what it made and changed here, and what it left out.", query: true, destructive: false, needs: ["import"], fields: {"import":"text"} },
+  "imports.items": { title: "What was found", about: "Everything an import found, to look at before it is written: tickets first, then comments, then links.", query: true, destructive: false, needs: ["import"], fields: {"import":"text","after":"text"} },
+  "imports.list": { title: "Imports", about: "What was imported or is being imported, newest first.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
+  "imports.match_person": { title: "Match person", about: "Says which member someone in the other service is, or that they are none. If their things are already here, repeat the import to put the member's name on them.", query: false, destructive: false, needs: ["person"], fields: {"person":"text","member":"text"} },
+  "imports.missed": { title: "Not imported", about: "What an import could not bring along, or not in full, each with the reason and what to do instead.", query: true, destructive: false, needs: ["import"], fields: {"import":"text","after":"text"} },
+  "imports.of": { title: "Imported from", about: "Where something was imported from, for anyone who can read it. Empty if it was made here.", query: true, destructive: false, needs: ["subject"], fields: {"subject":"text"} },
+  "imports.people": { title: "People in an import", about: "Who wrote what an import found, and which members they are here.", query: true, destructive: false, needs: ["import"], fields: {"import":"text","after":"text"} },
+  "imports.repeat": { title: "Repeat import", about: "Reads the other service again, to bring in what is new or changed. Nothing is added twice, and what was changed here stays.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","file":"text"} },
+  "imports.settle_conflict": { title: "Settle conflict", about: "Decides whether a field that changed on both sides stays as it is here or becomes what it is there.", query: false, destructive: false, needs: ["import","key","field","take"], fields: {"import":"text","key":"text","field":"text","take":"text"} },
+  "imports.sources": { title: "Import sources", about: "Services that Plumbline can import from, what it brings from each, and how to start.", query: true, destructive: false, needs: [], fields: {} },
+  "imports.start": { title: "Read import", about: "Reads everything there is in another service, for you to look at. Nothing is written until imports.begin.", query: false, destructive: false, needs: ["from","team"], fields: {"from":"text","team":"text","file":"text","name":"text"} },
+  "imports.stop": { title: "Stop import", about: "Stops an import where it is. What it wrote stays, and imports.begin goes on from there.", query: false, destructive: false, needs: ["import"], fields: {"import":"text"} },
   "inbox.arrived": { title: "What just arrived", about: "What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once.", query: true, destructive: false, needs: [], fields: {"after":"json"} },
   "inbox.bring_back": { title: "Bring back", about: "Puts items that were cleared or put off in front of you again. What was dealt with in the meantime stays done.", query: false, destructive: false, needs: ["about"], fields: {"about":"texts"} },
   "inbox.choose": { title: "Change notification settings", about: "Chooses what reaches you in the app, in the browser, by email and in the daily summary, when that summary is sent, and whether taking part in something follows it.", query: false, destructive: false, needs: [], fields: {"routes":"json","reset":"flag","follow_by_taking_part":"flag","summary":"json"} },
@@ -17820,13 +18330,13 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "machines.add": { title: "Attach machine", about: "Attaches one of your own machines to run commands and agents. Then start the runner program on it with the same key.", query: false, destructive: false, needs: ["place","name","hash"], fields: {"place":"text","name":"text","group":"text","hash":"text"} },
   "machines.cache": { title: "Find cache", about: "For the runner program: the cache to start a step from, and whether it is exactly the one asked for.", query: true, destructive: false, needs: ["machine","key","attempt","name","wanted"], fields: {"machine":"text","key":"text","attempt":"json","name":"text","wanted":"text"} },
   "machines.errand": { title: "Next errand", about: "For the runner program: what the agent of a step it holds wants done next.", query: true, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json"} },
-  "machines.errand_done": { title: "Errand done", about: "For the runner program: what came of something an agent wanted done.", query: false, destructive: false, needs: ["machine","key","attempt","number","text"], fields: {"machine":"text","key":"text","attempt":"json","number":"json","text":"text","failed":"flag","picture":"json","reached":"texts"} },
+  "machines.errand_done": { title: "Errand done", about: "For the runner program: what came of something an agent wanted done.", query: false, destructive: false, needs: ["machine","key","attempt","number","text"], fields: {"machine":"text","key":"text","attempt":"json","number":"json","text":"text","failed":"flag","picture":"json"} },
   "machines.finish": { title: "Finish step", about: "For the runner program: says how a step went. Only the current holder's answer counts.", query: false, destructive: false, needs: ["machine","key","attempt","ok"], fields: {"machine":"text","key":"text","attempt":"json","ok":"flag","output":"json","note":"text","by_command":"flag","images":"json"} },
   "machines.line": { title: "Whose line is this", about: "For the server: whether this machine may hold lines open for visitors, and for which preview or terminal.", query: true, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json"} },
   "machines.list": { title: "Machines", about: "The machines attached to a place, whether each is answering, and what it is doing. Of every place you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text","after":"text"} },
   "machines.ready": { title: "Preview is ready", about: "For the runner program: what it does can now be visited.", query: false, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json"} },
   "machines.remove": { title: "Detach machine", about: "Detaches a machine. What it was doing is given to another.", query: false, destructive: true, needs: ["machine"], fields: {"machine":"text"} },
-  "machines.renew": { title: "Still working", about: "For the runner program: keeps its hold on a step, and learns whether to go on.", query: false, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json"} },
+  "machines.renew": { title: "Still working", about: "For the runner program: keeps its hold on a step, and learns whether to go on.", query: false, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json","reaches":"text"} },
   "machines.say": { title: "Write to the log", about: "For the runner program: adds to the log of a step it holds, in whole lines.", query: false, destructive: false, needs: ["machine","key","attempt","part","text"], fields: {"machine":"text","key":"text","attempt":"json","part":"json","text":"text"} },
   "machines.secrets": { title: "Secrets for a step", about: "For the runner program: the values of the secrets of a step it holds. They are never kept in an answer to a command.", query: true, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json"} },
   "machines.take": { title: "Take work", about: "For the runner program: takes the next step, held for a minute at a time.", query: false, destructive: false, needs: ["machine","key"], fields: {"machine":"text","key":"text","doing":"json","token_hash":"text"} },
@@ -17961,6 +18471,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "runs.helpers": { title: "Who can fix it", about: "The workflows that let an agent look at a run that failed. Start one with workflows.start, and give it the run's identifier as the input called run.", query: true, destructive: false, needs: ["run"], fields: {"run":"text"} },
   "runs.list": { title: "Runs", about: "Runs of a workflow or of a place, newest first. All that you can see, if you name neither.", query: true, destructive: false, needs: [], fields: {"workflow":"text","place":"text","open":"flag","after":"text"} },
   "runs.log": { title: "Log", about: "What a step wrote, by line. Starts at its first error if asked, and can search.", query: true, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json","attempt":"json","from":"json","at_error":"flag","search":"text","limit":"json"} },
+  "runs.made": { title: "What a run made", about: "The tickets, pull requests, messages and other things that a run made or changed, as far as you can see them.", query: true, destructive: false, needs: ["run"], fields: {"run":"text","after":"text"} },
   "runs.open_terminal": { title: "Open terminal", about: "Opens a terminal in the environment of a step that has ended: the same image, code, files and services, but none of its secrets. Who opens it, and when, is recorded.", query: false, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json","minutes":"json","command_first":"flag"} },
   "runs.pause": { title: "Pause run", about: "Stops a run for now. What was being done starts again when it is resumed.", query: false, destructive: false, needs: ["run"], fields: {"run":"text"} },
   "runs.record_step": { title: "Say what happened", about: "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.", query: false, destructive: false, needs: ["run","at","done"], fields: {"run":"text","at":"json","item":"json","done":"flag"} },
@@ -18158,6 +18669,7 @@ export const events: Record<string, string> = {
   "flag.raised": "Something that agents did was flagged for a person to look at.",
   "flag.watching": "A person changed what is flagged, or what a flag holds up.",
   "group.changed": "A group that can be mentioned was changed or deleted.",
+  "import.moved": "An import was started, is ready to look at, began to write, stopped, finished or failed.",
   "inbox.changed": "Something arrived in an inbox, came back, or was cleared.",
   "inbox.follow_changed": "Someone chose what they follow.",
   "inbox.settings_changed": "Someone chose what reaches them, and how.",
@@ -18184,6 +18696,7 @@ export const events: Record<string, string> = {
   "message.discussion_shown": "The discussion of an object is now followed in a channel.",
   "message.edited": "A message was edited, or a task it reports on moved on.",
   "message.expired": "Messages reached the end of the time they are kept, and were removed.",
+  "message.imported": "An import brought a message from another service, or a change to it.",
   "message.mentioned": "A message mentioned members, by name or as part of a team, group or channel.",
   "message.pinned": "A message was pinned or unpinned.",
   "message.posted": "A message, reply or comment was posted.",
@@ -18316,6 +18829,7 @@ export const events: Record<string, string> = {
   "ticket.conflict_settled": "Someone decided what to do with an edit made offline.",
   "ticket.created": "A ticket was created.",
   "ticket.hold_expired": "A hold on a ticket ran out, so others can take it.",
+  "ticket.imported": "An import brought a ticket from another service, or changes to it.",
   "ticket.late": "A ticket missed a target of its team.",
   "ticket.linked": "A ticket was linked to another, or to something it waits on.",
   "ticket.moved": "A ticket changed status.",

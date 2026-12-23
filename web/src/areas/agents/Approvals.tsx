@@ -2,7 +2,7 @@
 // names them, what waits, and one request with all that would happen.
 import { Suspense } from "react";
 import { Link, useParams } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import type { ApprovalOut, ApprovalPolicy, ApprovalState, Ops } from "../../api/ops.gen";
 import { fromServer, plural, rich, t } from "../../text";
 import { By, Facts, FormButton, Loaded, Page, Reference, Row, Rows, Said, Section, SelectField, StatusMark, TextField, Time, Who, useAreas } from "../../ui";
@@ -28,8 +28,8 @@ function StateMark(p: { state: ApprovalState }) {
 
 /** Where a rule holds, by name. */
 function usePlaces(): Map<string, string> {
-  const teams = useRead("access.teams", {}).data?.items ?? [];
-  const repos = useRead("code.repositories", {}).data?.items ?? [];
+  const teams = useAll("access.teams", {}).data?.items ?? [];
+  const repos = useAll("code.repositories", {}).data?.items ?? [];
   return new Map([["org", t("Everywhere")], ...teams.map((x): [string, string] => [x.scope, x.name]), ...repos.map((x): [string, string] => [`repo:${x.id}`, x.name])]);
 }
 
@@ -99,7 +99,7 @@ function RequestRow(p: { of: ApprovalOut }) {
 
 export function Approvals() {
   const policies = useRead("approvals.policies", {});
-  const list = useRead("approvals.list", {});
+  const list = useAll("approvals.list", {});
   const places = usePlaces();
   return (
     <Page title={t("Approvals")} crumbs={crumbs}>

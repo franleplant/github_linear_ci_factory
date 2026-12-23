@@ -1,7 +1,7 @@
 // Every rule that people set for others, why it is there and which person agreed (FAC-28). What agents
 // propose waits at the top until a person agrees to exactly that text.
 import { Link, useParams } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import type { ProposalOut, RuleOut, RuleReads } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
 import { Act, By, Facts, FormButton, Loaded, Page, Reference, Row, Rows, Said, Section, StatusMark, TextField, Time, Who } from "../../ui";
@@ -68,7 +68,7 @@ export function ProposedRule(p: { of: ProposalOut }) {
 /** How many rules there are and what about them waits for a person, in one line. */
 export function RulesInShort() {
   const x = useRead("rules.list", {}).data;
-  const waiting = useRead("approvals.list", { waiting: true }).data?.items.length ?? 0;
+  const waiting = useAll("approvals.list", { waiting: true }).data?.items.length ?? 0;
   if (!x) return null;
   const confirm = x.rules.filter((r) => r.to_confirm).length;
   const parts = [

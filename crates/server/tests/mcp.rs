@@ -373,7 +373,7 @@ async fn an_agent_that_runs_elsewhere_works_as_a_member_with_a_sponsor() {
         let done = s.ask(Way::Mcp, "agent", op, &input, &How::default()).await;
         done.unwrap_or_else(|e| panic!("{op}: {e}"))
     };
-    let me = outside("access.me", json!({})).await["member"]["id"].clone();
+    let me = outside("access.me", json!({})).await["id"].clone();
     let t = ticket(&s, "Tea pays for the cups").await;
     let shop = act(&s, "code.create", json!({ "name": "shop" })).await["id"].as_str().unwrap().to_owned();
     let change = |how: &str, text: &str| json!([{ "do": how, "path": "prices.toml", "text": text }]);

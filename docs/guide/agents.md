@@ -143,7 +143,7 @@ plumbline agents accept-memory $TRIAGE k3f9a   # refused
 `agents compare` has two versions of an agent do the same past tasks again. They only rehearse, so nothing they do is kept. It takes at least 10 finished tasks to say which one is better.
 
 ```sh
-COMPARISON=$(plumbline agents compare $TRIAGE 1 2 --most 10 --only id)
+COMPARISON=$(plumbline agents compare $TRIAGE 1 --second 2 --most 10 --only id)
 plumbline agents comparison $COMPARISON
 plumbline agents comparisons $TRIAGE
 ```
@@ -166,7 +166,7 @@ There is nothing to learn from yet in this example. Otherwise you get a draft. C
 
 ```sh
 plumbline agents get-draft k3f9a   # refused
-plumbline agents compare $TRIAGE --first 2 --draft k3f9a   # refused
+plumbline agents compare $TRIAGE 2 --draft k3f9a   # refused
 ```
 
 Only a person can put it in force, on the page of the comparison, and only once every task of it is over:
