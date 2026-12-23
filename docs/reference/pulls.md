@@ -200,7 +200,8 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
-plumbline pulls auto-merge $SUNDAYS true
+plumbline pulls auto-merge $PULL false
+plumbline pulls auto-merge $PULL true
 ```
 
 ## Close

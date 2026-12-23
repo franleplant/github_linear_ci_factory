@@ -197,6 +197,23 @@ CONFLICT=$(plumbline tickets conflicts --team core --only items.0.id)
 plumbline tickets settle-conflict $CONFLICT --take
 ```
 
+## Decide on new ones
+
+Tickets that arrive from outside or without a decision wait in triage. This says what similar tickets suggest: whether it is a duplicate, who could take it, its labels, and its priority. Each suggestion names the tickets it rests on.
+
+```sh
+plumbline tickets suggest $FIRST
+```
+
+A team can set targets, such as an answer within a day. This lists what is about to miss one or already did, the most pressing first:
+
+```sh
+plumbline tickets flagged core
+plumbline tickets some $FIRST $SECOND
+```
+
+The last one reads several tickets that you know by name.
+
 ## When something is refused
 
 - **Someone holds it.** Pick another, or wait. The answer says who.
