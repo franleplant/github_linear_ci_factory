@@ -8,7 +8,7 @@ use kernel::store::MemStore;
 use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
-use sim::{access, code, evidence, inbox, leaks, memories, pulls, queue, runs, tickets, trust, world};
+use sim::{access, code, evidence, find, inbox, leaks, memories, pulls, queue, runs, tickets, trust, world};
 use std::sync::Arc;
 
 /// Runs one history for each seed. Set SIM_SEED to replay one, or SIM_SEEDS to try more. Says
@@ -491,4 +491,15 @@ fn everyone_is_told_what_concerns_them_once_through_failures() {
         let moved = t.settled > 500 && t.unseen > 80 && t.cleared > 600 && t.put_off > 120 && t.came_back > 80;
         assert!(t.told > 2000 && quiet && moved && t.brought_back > 50 && t.again > 5, "{t:?}");
     }
+}
+
+/// NAV-5, G8. Once the log was read, everyone finds exactly what they can read, and before that
+/// nobody is shown anything they cannot, or as it was.
+#[test]
+fn everyone_finds_all_they_can_read_and_nothing_else_through_failures() {
+    let (done, many) = histories(150, |seed| find::run(seed, 60));
+    let sum = |f: fn(&find::Tally) -> usize| done.iter().map(f).sum::<usize>();
+    let counts = [sum(|t| t.found), sum(|t| t.hidden), sum(|t| t.old), sum(|t| usize::try_from(t.failed).unwrap())];
+    println!("found, hidden, old, failed: {counts:?}");
+    assert!(!many || counts[0] > 2000 && counts[1..].iter().all(|n| *n > 200), "{counts:?}");
 }

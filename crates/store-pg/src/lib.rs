@@ -4,11 +4,13 @@
 //! server needs to be the leader. A server that dies loses its connection, and with it the lock.
 
 mod bell;
+mod index;
 mod known;
 pub mod release;
 pub mod save;
 
 use bell::Bell;
+pub use index::PgIndex;
 use kernel::log::LogRecord;
 use kernel::store::{Decide, Heard, Look, Pairs, Snapshot, Store, StoreError};
 use known::Known;

@@ -4,7 +4,9 @@ import { useAct, useRead } from "../../api/client";
 import type { ChannelMember } from "../../api/ops.gen";
 import { plural, t } from "../../text";
 import { Act, Asked, Avatar, FormButton, Loaded, Picker, RefusalText, Section, Tag, TextField, useMembers } from "../../ui";
+import { NewDirect, others } from "./Direct";
 import { useDo } from "./Message";
+import { ChannelSharing } from "./Sharing";
 
 /** Follows the discussion of an object here, as a thread (CHAT-6). */
 function FollowObject(p: { channel: string }) {
@@ -45,6 +47,7 @@ export function ChannelDetails(p: { id: string; onGone: () => void }) {
   const read = useRead("chat.channel", { channel: p.id });
   const members = useMembers();
   const teams = useRead("access.teams", {});
+  const me = useRead("access.me", {}).data?.id;
   const add = useAct("chat.add_members");
   const act = useDo();
   const [leaving, setLeaving] = useState<ChannelMember | null>(null);
@@ -88,7 +91,7 @@ export function ChannelDetails(p: { id: string; onGone: () => void }) {
               </Section>
             )}
             <p className="muted small">{c.keep_days ? plural(c.keep_days, { one: "Messages here are removed after {n} day.", other: "Messages here are removed after {n} days." }) : t("Messages here are kept for good.")}</p>
-            {c.joined && !direct && (
+            {c.joined && !x.over && (
               <Section title={t("What you hear")}>
                 <div className="check">
                   <Toggle label={t("Mute everything")} hint={t("Messages that mention you by name still reach you.")} on={c.muted} set={(muted) => act("chat.mute_channel", { channel: x.id, muted, bots_muted: c.bots_muted })} />
@@ -104,6 +107,9 @@ export function ChannelDetails(p: { id: string; onGone: () => void }) {
                     <Avatar member={m.author} />
                     <bdi>{m.author.name}</bdi>
                     {m.author.kind === "agent" && <Tag>{t("Agent")}</Tag>}
+                    {c.shared.filter((s) => s.members.some((x) => x.id === m.author.id)).map((s) => (
+                      <Tag key={s.id}>{s.name}</Tag>
+                    ))}
                     {m.level === "manage" && !direct && <Tag>{t("Manages this")}</Tag>}
                     {m.presence && (
                       <span className="muted small">
@@ -118,6 +124,7 @@ export function ChannelDetails(p: { id: string; onGone: () => void }) {
                   </li>
                 ))}
               </ul>
+              {direct && <NewDirect from={others(x, me)} />}
               {!direct && (
                 <>
                   <Picker
@@ -130,6 +137,7 @@ export function ChannelDetails(p: { id: string; onGone: () => void }) {
                 </>
               )}
             </Section>
+            <ChannelSharing channel={c} />
             {leaving && <Remove channel={x.id} who={leaving} onClose={() => setLeaving(null)} />}
             {!direct && (
               <div className="actions">

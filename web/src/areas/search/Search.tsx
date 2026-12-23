@@ -1,0 +1,258 @@
+// One search over everything (NAV-5). What is looked for is in the address, so it can be sent to
+// someone, who then sees what they can read of it.
+import { CircleHelp, MessageCircleQuestion, Search as SearchIcon, X } from "lucide-react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
+import { Link, Route, Routes, useSearchParams } from "react-router";
+import { useRead } from "../../api/client";
+import type { FoundThing } from "../../api/ops.gen";
+import { t } from "../../text";
+import { Keys, Loaded, More, Notice, Page, Reference, RefusalText, Rows, Tag, Time, useCommand, useKind, useMembers, useTeams } from "../../ui";
+import { Answer, Before, useAsking } from "./Answer";
+import "./search.css";
+
+/** What people call each kind there is to look for, in the order they are offered. */
+const kinds = (): [string, string][] => [
+  ["ticket", t("Tickets")],
+  ["pull", t("Pull requests")],
+  ["project", t("Projects")],
+  ["initiative", t("Initiatives")],
+  ["document", t("Documents")],
+  ["run", t("Runs")],
+  ["workflow", t("Workflows")],
+  ["repo", t("Repositories")],
+  ["member", t("Members")],
+];
+const DAY = 86_400_000;
+const times = (): [string, string][] => [
+  ["1", t("Since yesterday")],
+  ["7", t("In the last week")],
+  ["30", t("In the last month")],
+  ["365", t("In the last year")],
+];
+
+function Where(p: { place: string }) {
+  const teams = useTeams();
+  if (p.place.startsWith("team:")) return <bdi>{teams.get(p.place.slice(5)) ?? p.place.slice(5)}</bdi>;
+  if (p.place.startsWith("repo:")) return <Reference subject={p.place} plain />;
+  return null;
+}
+
+function Found(p: { thing: FoundThing }) {
+  const { thing } = p;
+  const { kind, id } = useKind(thing.subject);
+  const Icon = kind?.icon ?? CircleHelp;
+  const title = (
+    <span className="name" dir="auto">
+      {thing.title}
+    </span>
+  );
+  return (
+    <li className="row found">
+      <Icon aria-label={kind?.name} className="found-kind" />
+      <div className="found-main">
+        {kind ? (
+          <Link className="row-main" to={kind.to(id)}>
+            {title}
+          </Link>
+        ) : (
+          <span className="row-main">{title}</span>
+        )}
+        {thing.extract.length > 0 && (
+          <p className="found-text" dir="auto">
+            {thing.extract.map((x, i) => (x.found ? <mark key={i}>{x.text}</mark> : <span key={i}>{x.text}</span>))}
+          </p>
+        )}
+      </div>
+      <span className="row-end">
+        {thing.open === false && <Tag>{t("Closed")}</Tag>}
+        <span className="meta found-where">
+          {!thing.subject.startsWith("repo:") && <Where place={thing.place} />}
+          {thing.at > 0 && <Time at={thing.at} />}
+        </span>
+      </span>
+    </li>
+  );
+}
+
+type Asked = { text: string; kind: string; open: string; who: string; days: string };
+function PageOf(p: { asked: Asked; after: string | null; first: boolean; last: boolean; onMore: (next: string) => void }) {
+  const { text, kind, open, who, days } = p.asked;
+  // To the day, so that asking again a moment later is the same question.
+  const since = days ? Math.floor(Date.now() / DAY - Number(days)) * DAY : null;
+  const read = useRead("search.find", { text, kinds: kind ? [kind] : [], open: open ? open === "yes" : null, who: who || null, since, after: p.after });
+  return (
+    <Loaded read={read}>
+      {(page) => (
+        <>
+          {page.items.length > 0 && (
+            <Rows label={t("Found")}>
+              {page.items.map((x) => (
+                <Found key={x.subject} thing={x} />
+              ))}
+            </Rows>
+          )}
+          {p.first && page.items.length === 0 && !page.next && (
+            <Notice title={t("Nothing found")} icon={SearchIcon}>
+              <p>{t("Every word has to be there. Try fewer words, only the beginning of one, or fewer filters. What was written less than a minute ago may still be missing.")}</p>
+            </Notice>
+          )}
+          {p.last && <More next={page.next} busy={read.isFetching} onMore={() => page.next && p.onMore(page.next)} />}
+        </>
+      )}
+    </Loaded>
+  );
+}
+function Results(p: { asked: Asked }) {
+  const [pages, setPages] = useState<(string | null)[]>([null]);
+  return (
+    <div className="found-pages">
+      {pages.map((after, i) => (
+        <PageOf key={after ?? ""} asked={p.asked} after={after} first={i === 0} last={i === pages.length - 1} onMore={(next) => setPages([...pages, next])} />
+      ))}
+    </div>
+  );
+}
+
+function Choose(p: { label: string; all: string; value: string; options: [string, string][]; onChange: (value: string) => void }) {
+  return (
+    <select className="inline-select" aria-label={p.label} value={p.value} onChange={(e) => p.onChange(e.target.value)}>
+      <option value="">{p.all}</option>
+      {p.options.map(([value, name]) => (
+        <option key={value} value={value}>
+          {name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** Offered when there is a model. Without one, search is all there is, and nothing is missing. */
+function AskThis(p: { question: string }) {
+  const { data } = useRead("search.questions", {});
+  const asking = useAsking();
+  const words = p.question.trim();
+  // One word is something to look for, and not a question.
+  const canAsk = data?.ready === true && words.includes(" ");
+  useCommand(canAsk ? { id: "search:ask", name: t("Ask this as a question"), icon: <MessageCircleQuestion aria-hidden="true" />, run: () => asking.ask(words) } : null);
+  if (!canAsk) return null;
+  return (
+    <div className="search-ask">
+      <button type="button" className="button" aria-busy={asking.busy} onClick={() => asking.ask(words)}>
+        <MessageCircleQuestion aria-hidden="true" />
+        {t("Ask this as a question")}
+      </button>
+      <span className="muted small">{t("A model answers from what you can read, with its sources.")}</span>
+      <RefusalText error={asking.error} />
+    </div>
+  );
+}
+
+export function Search() {
+  return (
+    <Routes>
+      <Route index element={<Finding />} />
+      <Route path="ask/:id" element={<Answer />} />
+    </Routes>
+  );
+}
+
+function Finding() {
+  const [query, setQuery] = useSearchParams();
+  const get = (name: string) => query.get(name) ?? "";
+  const [text, setText] = useState(get("q"));
+  const input = useRef<HTMLInputElement>(null);
+  const members = useMembers();
+  const set = (name: string, value: string) =>
+    setQuery(
+      (q) => {
+        const next = new URLSearchParams(q);
+        if (value) next.set(name, value);
+        else next.delete(name);
+        return next;
+      },
+      { replace: true },
+    );
+  // What is typed is in the address once whoever types it pauses.
+  const typed = useDeferredValue(text);
+  useEffect(() => {
+    if (typed === get("q")) return;
+    const timer = setTimeout(() => set("q", typed), 180);
+    return () => clearTimeout(timer);
+  }, [typed]);
+  // Someone went back, or came here again from the command menu.
+  const inAddress = get("q");
+  useEffect(() => setText(inAddress), [inAddress]);
+  const focus = () => {
+    input.current?.focus();
+    input.current?.select();
+  };
+  useCommand({ id: "search:focus", name: t("Change what you look for"), keys: "/", icon: <SearchIcon aria-hidden="true" />, run: focus });
+  const asked: Asked = { text: get("q"), kind: get("kind"), open: get("open"), who: get("who"), days: get("days") };
+  const asks = asked.text.trim() !== "" || asked.kind !== "" || asked.who !== "";
+  const down = (e: React.KeyboardEvent) => {
+    if (e.key !== "ArrowDown") return;
+    e.preventDefault();
+    document.querySelector<HTMLElement>(".found a.row-main")?.focus();
+  };
+  return (
+    <Page title={t("Search")}>
+      <search className="search">
+        <div className="search-box">
+          <SearchIcon aria-hidden="true" />
+          <input
+            ref={input}
+            type="text"
+            autoFocus
+            dir="auto"
+            value={text}
+            aria-label={t("Search everything")}
+            placeholder={t("Words, or \"exactly this\"")}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={down}
+          />
+          {text ? (
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={t("Clear what you typed")}
+              onClick={() => {
+                setText("");
+                input.current?.focus();
+              }}
+            >
+              <X aria-hidden="true" />
+            </button>
+          ) : (
+            <Keys keys="/" />
+          )}
+        </div>
+        <div className="search-filters">
+          <Choose label={t("Kind")} all={t("Everything")} value={asked.kind} options={kinds()} onChange={(v) => set("kind", v)} />
+          <Choose
+            label={t("State")}
+            all={t("Open and closed")}
+            value={asked.open}
+            options={[
+              ["yes", t("Only open")],
+              ["no", t("Only closed")],
+            ]}
+            onChange={(v) => set("open", v)}
+          />
+          <Choose label={t("Who")} all={t("By anyone")} value={asked.who} options={[...members.values()].map((m) => [m.id, m.name])} onChange={(v) => set("who", v)} />
+          <Choose label={t("When it changed")} all={t("Any time")} value={asked.days} options={times()} onChange={(v) => set("days", v)} />
+        </div>
+        <AskThis question={text} />
+      </search>
+      {asks ? (
+        <Results key={JSON.stringify(asked)} asked={asked} />
+      ) : (
+        <>
+        <Notice title={t("Look through everything you can read")} icon={SearchIcon}>
+          <p>{t("Tickets, pull requests, projects, runs, workflows, repositories and people, by any words in them.")}</p>
+        </Notice>
+        <Before />
+        </>
+      )}
+    </Page>
+  );
+}
