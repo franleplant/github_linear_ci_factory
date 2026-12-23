@@ -115,7 +115,7 @@ pub struct Batch {
     /// Neither passed nor failed.
     pub undecided: u32,
     /// The member it was made or sent in by. For a run, whoever it ran for.
-    pub by: String,
+    pub by: Author,
     pub at: u64,
     /// Orders results of one check on the same contents.
     pub seq: u64,
@@ -200,7 +200,7 @@ pub struct Claim {
     pub repo: String,
     pub text: String,
     pub from: Basis,
-    pub by: String,
+    pub by: Author,
     pub at: u64,
     pub origin: Origin,
 }
@@ -235,7 +235,7 @@ impl Record for Claim {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "SaidAbout")]
 pub struct Said {
-    pub by: String,
+    pub by: Author,
     pub at: u64,
     pub why: String,
     pub origin: Origin,
@@ -288,7 +288,7 @@ impl Record for State {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "AcceptedMatch")]
 pub struct Accepted {
-    pub by: String,
+    pub by: Author,
     pub at: u64,
     /// The change they accepted it on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -312,7 +312,7 @@ pub struct Match {
     /// Checks that run the code against the model.
     #[serde(default)]
     pub tied_by: Vec<String>,
-    pub by: String,
+    pub by: Author,
     pub at: u64,
     pub origin: Origin,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -372,7 +372,7 @@ pub struct Against {
     pub claim: String,
     /// The batch it is in.
     pub batch: String,
-    pub by: String,
+    pub by: Author,
     pub at: u64,
 }
 impl Record for Against {
@@ -488,7 +488,7 @@ pub struct Policy {
     pub version: u64,
     #[serde(flatten)]
     pub settings: Settings,
-    pub set_by: String,
+    pub set_by: Author,
     pub set_at: u64,
 }
 impl Record for Policy {
@@ -509,13 +509,13 @@ impl Policy {
             repo: repo.into(),
             version: 0,
             settings: Settings::default(),
-            set_by: String::new(),
+            set_by: Author { member: String::new(), client: None, run: None },
             set_at: 0,
         };
         Ok(last.unwrap_or_else(none))
     }
     pub fn trusts(&self, b: &Batch) -> bool {
-        self.settings.trusted.iter().any(|t| t.member == b.by && t.tool.as_ref().is_none_or(|x| *x == b.tool))
+        self.settings.trusted.iter().any(|t| t.member == b.by.member && t.tool.as_ref().is_none_or(|x| *x == b.tool))
     }
 }
 

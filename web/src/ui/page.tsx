@@ -1,11 +1,12 @@
 // How every page is laid out, so that the same thing is in the same place in all areas (NAV-1).
 import { useQueries } from "@tanstack/react-query";
 import { ChevronRight, Link2 } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, Suspense, useEffect } from "react";
 import { Link, useLocation } from "react-router";
 import { org } from "../api/client";
 import { t } from "../text";
 import { useCommand } from "./commands";
+import { Waiting } from "./states";
 import { type Connection, Reference, addressOf, useAreas } from "./things";
 import { toast } from "./toast";
 
@@ -102,7 +103,8 @@ export function ObjectPage(p: {
   children?: ReactNode;
 }) {
   useTitle(p.title);
-  const Discussion = useAreas().find((a) => a.discussion)?.discussion;
+  const kind = p.subject.slice(0, p.subject.indexOf(":"));
+  const Discussion = useAreas().find((a) => a.discusses?.includes(kind))?.discussion;
   const copy = () => void copyLink(p.subject);
   useCommand({ id: "copy-link", name: t("Copy link"), keys: "y", icon: <Link2 aria-hidden="true" />, run: copy });
   return (
@@ -131,7 +133,9 @@ export function ObjectPage(p: {
           {p.children}
           {Discussion && (
             <Section title={t("Discussion")}>
-              <Discussion subject={p.subject} />
+              <Suspense fallback={<Waiting />}>
+                <Discussion subject={p.subject} />
+              </Suspense>
             </Section>
           )}
         </div>

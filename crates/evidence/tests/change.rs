@@ -87,7 +87,13 @@ fn each_way_of_weakening_a_check_is_noticed() {
             ExpectationChanged,
             "a result that tests compare with",
         ),
-        (".forge/critical", "billing/ Money\nauth/ Doors\n", "auth/ Doors\n", CriticalMarkingRemoved, "billing/"),
+        (
+            ".forge/critical",
+            "billing/ -- Money\nauth/ -- Doors\n",
+            "auth/ -- Doors\n",
+            CriticalMarkingRemoved,
+            "billing/",
+        ),
         ("CODEOWNERS", "* @a\n", "* @b\n", OwnersChanged, "who owns code"),
         (".forge/workflows/test.yml", "run: test\n", "run: true\n", WorkflowChanged, "test.yml"),
     ] {
@@ -152,7 +158,7 @@ fn a_few_pieces_are_picked_each_with_a_reason() {
     assert_eq!((shown[0].piece.from, shown[0].piece.to, &shown[0].piece.changed[..]), (5, 8, &[(7, 7)][..]));
 
     let marked =
-        judge(&c, &marks("src/shop.rs#label  Printed on every box"), &|p| Some(p.name.as_deref() != Some("charge")));
+        judge(&c, &marks("src/shop.rs#label -- Printed on every box"), &|p| Some(p.name.as_deref() != Some("charge")));
     let shown = few(&marked);
     assert_eq!(shown[0].reasons, [Reason::Marked("Printed on every box".into())]);
     assert_eq!(shown[1].reasons, [Reason::Money, Reason::NotCovered]);

@@ -220,12 +220,22 @@ fn hypothesis(i: &mut Item, statistics: &str) {
 
 fn property(i: &mut Item, s: &str) {
     let mut values = Vec::new();
+    // What to write in the source so that this case is tried every time, where a tool has a way.
+    let mut stays = None;
     if let Some(at) = s.find("minimal failing input: ") {
         is(i, "proptest");
         let rest = &s[at + "minimal failing input: ".len()..];
         let end = rest.find("\n\tsuccesses: ").unwrap_or(rest.len());
         values = pairs(&rest[..end]);
         i.cases = between(rest, "successes: ", "\n").and_then(number).map(|n| n + 1);
+        // proptest only says this when it finds a case, and not when it repeats a kept one.
+        let kept = between(s, "Saving this and future failures in ", "\n");
+        let line = s.lines().map(str::trim).find_map(|l| l.strip_prefix("cc ")).filter(|c| plain(c));
+        if let (Some(file), Some(line)) = (kept, line) {
+            // Its folder is one of the machine that ran it.
+            let from = file.rfind("proptest-regressions/").or_else(|| file.rfind('/').map(|n| n + 1)).unwrap_or(0);
+            stays = Some(format!("# In {}, which is kept with the code:\ncc {line}", &file[from..]));
+        }
     } else if let Some(rest) = s.split_once("[quickcheck] TEST FAILED. Arguments: (").map(|x| x.1) {
         is(i, "quickcheck");
         let line = rest.lines().next().unwrap_or(rest);
@@ -250,12 +260,15 @@ fn property(i: &mut Item, s: &str) {
             .filter_map(|p| p.split_once('='))
             .map(|(k, v)| (k.trim().into(), v.trim().into()))
             .collect();
+        stays = Some(format!("# from hypothesis import example\n# Above the test, beside @given:\n@example({inside})"));
     } else if s.contains("Property failed after ") {
         is(i, "fast-check");
         i.cases = between(s, "Property failed after ", " tests").and_then(number);
         i.seed = between(s, "seed: ", ",").map(str::to_owned);
         if let Some(rest) = s.split_once("Counterexample: [").map(|x| x.1) {
-            values = numbered(&rest[..closing(rest)]);
+            let case = &rest[..closing(rest)];
+            values = numbered(case);
+            stays = Some(format!("// As the second argument of fc.assert:\n{{ examples: [[{case}]] }}"));
         }
     } else if s.contains("[rapid] failed after ") {
         is(i, "rapid");
@@ -266,6 +279,16 @@ fn property(i: &mut Item, s: &str) {
             .filter_map(|l| l.split_once("[rapid] draw ")?.1.split_once(": "))
             .map(|(k, v)| (k.into(), v.into()))
             .collect();
+        // rapid tries the files in this folder first, every time.
+        let kept = between(s, "-rapid.failfile=\"", "\"").and_then(|f| f.rsplit_once('/')).map(|x| x.0);
+        if let (Some(seed), Some(test), Some(folder)) = (&i.seed, between(s, "specify -run=\"", "\""), kept) {
+            // Someone will paste this into a terminal, and a test can print anything.
+            if [seed, test, folder].iter().all(|x| plain(x)) {
+                stays = Some(format!(
+                    "go test -run '^{test}$' -rapid.seed={seed}\n# This writes the case to a file. Keep it with the code:\ngit add {folder}"
+                ));
+            }
+        }
     } else if let Some(rest) = s.split_once("[rapid] OK, passed ").map(|x| x.1) {
         is(i, "rapid");
         i.cases = number(rest);
@@ -297,8 +320,13 @@ fn property(i: &mut Item, s: &str) {
             .collect();
     }
     if !values.is_empty() && i.ended == Ended::Failed {
-        i.counterexample = Some(Counterexample::of_values(values));
+        i.counterexample = Some(Counterexample { replay: stays, ..Counterexample::of_values(values) });
     }
+}
+
+/// Only what cannot mean anything else to a terminal.
+fn plain(s: &str) -> bool {
+    !s.is_empty() && !s.starts_with('-') && s.chars().all(|c| c.is_ascii_alphanumeric() || "_-./".contains(c))
 }
 
 /// Splits at commas that are not inside brackets or quotes.
