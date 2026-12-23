@@ -107,7 +107,8 @@ def mergeJson (w : World) : Json :=
   .mkObj [("branch", changesJson w w.merge.content), ("queue", changesJson w w.merge.queue),
     ("prs", toJson <| w.prs.toList.map fun p => Json.mkObj [("pr", nameOf w p),
       ("head", w.merge.head p), ("approved", toJson (w.merge.approved p)),
-      ("failed_removals", w.merge.failed.count (p, w.merge.files p)),
+      ("failed_removals", Merge.failures w.merge p),
+      ("too_often", Merge.tooOften w.merge p),
       ("cases", toJson ((w.merge.cases.filter (·.1 = p)).map (nameOf w ·.2)))])]
 
 def pr (i : Json) : M Nat := do
@@ -130,7 +131,7 @@ def mergeCmd (op : String) (i : Json) : M (Option Merge.Cmd) := do
     let new := do number s!"files of {p} at {(← get).merge.head p + 1}"
     let files ← orElse i "files" none fun j k => some <$> str j k
     return some (.push p (← match files with
-      | none => (· + 1) <$> new | some "first" => pure 0 | some f => (· + 1) <$> number s!"files {f}"))
+      | none => .named <$> new | some "first" => pure (.first p) | some f => .named <$> number s!"files {f}"))
   | "merge.approve" => return some (.approve (← pr i) (← nat i "version"))
   | "merge.withdraw" => return some (.withdraw (← pr i))
   | "merge.waive_approval" => return some (.waive (← pr i))
@@ -141,6 +142,8 @@ def mergeCmd (op : String) (i : Json) : M (Option Merge.Cmd) := do
   | "merge.record_case" => return some (.record (← pr i) (← ident i "case"))
   | "merge.retire_case" => return some (.retire (← pr i) (← ident i "case"))
   | "merge.limit" => return some (.setLimit (← orElse i "times" none fun j k => some <$> nat j k))
+  | "merge.allow_try" => return some (.allowTry (← pr i))
+  | "merge.unattended" => return some (.setUnattended (← pr i) (← truth i "on"))
   | "merge.land" => return some (.land (← nat i "count"))
   | _ => return none
 
