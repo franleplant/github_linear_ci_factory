@@ -424,7 +424,7 @@ level = "tested"
 covers = "code"
 file = "crates/runner/tests/steps.rs"
 check = "what_a_step_keeps_becomes_evidence"
-limits = "The real runner and one container image. Two formats. A step can read the whole repository, so any new commit puts its evidence out of date."
+limits = "The real runner and one container image. Two formats. What a step says it depends on is tried in its own test."
 
 [[claim]]
 supports = ["EV-3", "EV-22", "EV-26", "TKT-3"]
@@ -608,3 +608,40 @@ file = "web/e2e/what-holds.spec.ts"
 check = "an agent is asked for evidence and supplies it, and what was asked for is settled by what ran"
 limits = "A script plays the agent, and it links a test that is there already. Whether a real model writes a good check is not shown."
 completes = true
+
+[[claim]]
+supports = ["G6", "EV-9", "CI-4"]
+claim = "A command that says which files it depends on is given those files of the repository and nothing else."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_step_is_given_only_what_it_says_it_depends_on"
+limits = "One image. A command that fetches the repository over the network by itself is not stopped, and what else it fetches can change."
+
+[[claim]]
+supports = ["G6", "EV-9"]
+claim = "Every file that such a command is given is compared before its evidence counts as current for another version."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "what_a_command_is_given_is_what_is_compared"
+limits = "All patterns and paths of up to three parts from a short list."
+
+[[claim]]
+supports = ["G6", "EV-9", "CI-4"]
+claim = "Evidence stays current while the files that its step depends on are the same, and is out of date once one changes."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "results_are_used_again_tried_again_and_explained"
+limits = "One step and three pushes."
+completes = true
+
+[[claim]]
+supports = ["G6", "EV-9", "CI-4"]
+claim = "A result that is used again is evidence about the new version too, also after a step that was itself used again."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "evidence_of_a_result_used_again_counts_for_the_new_version"
+limits = "Two steps."

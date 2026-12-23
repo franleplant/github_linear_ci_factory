@@ -197,6 +197,12 @@ impl Command for Save {
 pub struct WhichSchedule {
     pub schedule: String,
 }
+operation!(Get: WhichSchedule => Recurring, "recurring.get", "Repeating ticket", "One ticket that a team creates on a schedule: what it says, its days, the tickets it made, and why none came the last time if something has to be changed.");
+impl Query for Get {
+    fn run(v: &View, i: WhichSchedule) -> Result<Recurring, Fault> {
+        v.get::<Recurring>(&i.schedule)?.ok_or_else(|| Fault::not_found("such schedule"))
+    }
+}
 operation!(List: WhichTeam => Vec<Recurring>, "recurring.list", "Repeating tickets", "The tickets a team creates on a schedule, by when the next one comes.");
 impl Query for List {
     fn run(v: &View, i: WhichTeam) -> Result<Vec<Recurring>, Fault> {
