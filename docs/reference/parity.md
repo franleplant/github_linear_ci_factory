@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-484 views and actions. 424 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+498 views and actions. 437 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -75,13 +75,20 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Add ready-made workflow | agents | `agents_add_ready_made` | `plumbline agents add-ready-made` |
 | Assign a task to an agent | agents | `agents_assign` | `plumbline agents assign` |
 | Check an agent | agents | `agents_check` | `plumbline agents check` |
+| Compare versions of an agent | agents | `agents_compare` | `plumbline agents compare` |
+| Comparison of two versions | agents | `agents_comparison` | `plumbline agents comparison` |
+| Comparisons of an agent | agents | `agents_comparisons` | `plumbline agents comparisons` |
 | Correct what an agent remembers | agents | `agents_correct_memory` | `plumbline agents correct-memory` |
+| Write from a description | agents | `agents_draft` | `plumbline agents draft` |
 | Flow of work | agents | `agents_flow` | `plumbline agents flow` |
 | Make an agent forget | agents | `agents_forget` | `plumbline agents forget` |
 | Agent | agents | `agents_get` | `plumbline agents get` |
+| Read a draft | agents | `agents_get_draft` | `plumbline agents get-draft` |
+| Judge a task | agents | `agents_judge` | `plumbline agents judge` |
 | Lift emergency stop | agents | `agents_lift_stop` | `plumbline agents lift-stop` |
 | Agents | agents | `agents_list` | `plumbline agents list` |
 | What an agent remembers | agents | `agents_memory` | `plumbline agents memory` |
+| Quality of work | agents | `agents_quality` | `plumbline agents quality` |
 | Ready-made workflows | agents | `agents_ready_made` | `plumbline agents ready-made` |
 | Save agent | agents | `agents_save` | `plumbline agents save` |
 | Change an agent's limit | agents | `agents_set_limit` | `plumbline agents set-limit` |
@@ -108,7 +115,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Catch up | chat | `chat_catch_up` | `plumbline chat catch-up` |
 | Changes in a conversation | chat | `chat_changes` | `plumbline chat changes` |
 | Channel details | chat | `chat_channel` | `plumbline chat channel` |
-| Channels | chat | `chat_channels` | `plumbline chat channels` |
+| Channels | agents, chat | `chat_channels` | `plumbline chat channels` |
 | Connect a shared channel | chat | `chat_connect_channel` | `plumbline chat connect-channel` |
 | New channel | chat | `chat_create_channel` | `plumbline chat create-channel` |
 | Delete message | chat | `chat_delete` | `plumbline chat delete` |
@@ -216,7 +223,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Releases | code | `code_releases` | `plumbline code releases` |
 | Remove key | code | `code_remove_key` | `plumbline code remove-key` |
 | Remove branch rule | code | `code_remove_rule` | `plumbline code remove-rule` |
-| Repositories | agents, code, evidence, pulls | `code_repositories` | `plumbline code repositories` |
+| Repositories | agents, code, everywhere, evidence, pulls | `code_repositories` | `plumbline code repositories` |
 | Repository | code, evidence, pulls | `code_repository` | `plumbline code repository` |
 | Restore repository | code | `code_restore` | `plumbline code restore` |
 | Rule history | Not on screen | `code_rule_history` | `plumbline code rule-history` |
@@ -497,6 +504,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Show to everyone | pulls | `pulls_promote_comment` | `plumbline pulls promote-comment` |
 | Mark ready | pulls | `pulls_ready` | `plumbline pulls ready` |
 | Review without a verdict | pulls | `pulls_remark` | `plumbline pulls remark` |
+| Remove policy for merging without a person | code | `pulls_remove_unattended` | `plumbline pulls remove-unattended` |
 | Reopen | pulls | `pulls_reopen` | `plumbline pulls reopen` |
 | Reopen | pulls | `pulls_reopen_thread` | `plumbline pulls reopen-thread` |
 | Request changes | pulls | `pulls_request_changes` | `plumbline pulls request-changes` |
@@ -505,6 +513,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Revert | pulls | `pulls_revert` | `plumbline pulls revert` |
 | Set review aside | pulls | `pulls_set_aside_review` | `plumbline pulls set-aside-review` |
 | Share reviews in a team | pulls | `pulls_set_team_reviews` | `plumbline pulls set-team-reviews` |
+| Set policy for merging without a person | code | `pulls_set_unattended` | `plumbline pulls set-unattended` |
 | Settle conflicts | pulls | `pulls_settle_conflicts` | `plumbline pulls settle-conflicts` |
 | Stack | pulls | `pulls_stack` | `plumbline pulls stack` |
 | Suggest reviewers | pulls | `pulls_suggest_reviewers` | `plumbline pulls suggest-reviewers` |
@@ -512,9 +521,12 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | How a team shares reviews | pulls | `pulls_team_reviews` | `plumbline pulls team-reviews` |
 | Comments | pulls | `pulls_threads` | `plumbline pulls threads` |
 | Test with the latest version | pulls | `pulls_try_merge` | `plumbline pulls try-merge` |
+| Try a policy | code | `pulls_try_unattended` | `plumbline pulls try-unattended` |
+| Merging without a person | code | `pulls_unattended` | `plumbline pulls unattended` |
 | Mark as draft | pulls | `pulls_unready` | `plumbline pulls unready` |
 | Versions | pulls | `pulls_versions` | `plumbline pulls versions` |
 | Files you viewed | pulls | `pulls_viewed` | `plumbline pulls viewed` |
+| Whether it merges by itself | Not on screen | `pulls_why_unattended` | `plumbline pulls why-unattended` |
 
 ## queue
 
@@ -677,12 +689,14 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
 | Accept workflow | Not on screen | `workflows_accept` | `plumbline workflows accept` |
+| Allow publishing | everywhere | `workflows_allow_publishing` | `plumbline workflows allow-publishing` |
 | Check a workflow | agents | `workflows_check` | `plumbline workflows check` |
 | Workflow | agents | `workflows_get` | `plumbline workflows get` |
 | What it considered | Not on screen | `workflows_history` | `plumbline workflows history` |
 | Workflows in code | Not on screen | `workflows_in_code` | `plumbline workflows in-code` |
-| Workflows | agents | `workflows_list` | `plumbline workflows list` |
+| Workflows | agents, everywhere | `workflows_list` | `plumbline workflows list` |
 | Pause workflow | agents | `workflows_pause` | `plumbline workflows pause` |
+| Allowed publishing | everywhere | `workflows_publishing` | `plumbline workflows publishing` |
 | Receive a web request | Not on screen | `workflows_receive` | `plumbline workflows receive` |
 | Remove workflow | Not on screen | `workflows_remove` | `plumbline workflows remove` |
 | Replay event | Not on screen | `workflows_replay` | `plumbline workflows replay` |
@@ -708,6 +722,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Remove password. Stops your password from signing you in.
 - Get a new recovery code. Replaces the code that gives you your account back if you lose every other way in.
 - Accept what an agent remembers. Says that something an agent learned from outside can be relied on. Until a person does this, trusted runs do not use it.
+- Judge a task. Says which version did a task better, after reading what both did. That counts instead of how the agents say it went.
 - Accept change to rules. Accepts exactly one change to a file that decides what automation may do, such as a workflow that asks for more than it had. A person who manages the repository has to do this. Until then the earlier version stays in force.
 - Transfer repository. Makes a code with which someone in another organization can take a repository over, within 7 days. Once they do, it is theirs: code, branches, releases and rules move, old addresses lead there, and nobody here can change it. Pull requests and tickets stay here, and open pull requests are closed.
 - Take over repository. Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.

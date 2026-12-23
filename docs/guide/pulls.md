@@ -252,3 +252,22 @@ Commits by someone who is not trusted here run no checks with secrets, and no ag
 plumbline pulls accept-content $TARTS $ASIDE   # refused
 plumbline pulls accept-rules $TARTS $ASIDE   # refused
 ```
+
+## Merge small changes without a person
+
+A policy lets changes merge by themselves, within limits: which files, how many lines, what risk, by whom. There is none to begin with. It takes away nothing that the branch asks for. `try-unattended` says what a policy would have done with the latest pull requests that merged.
+
+```sh
+plumbline pulls try-unattended shop --policy '{"pattern": "main", "paths": ["*.toml"], "files": 1, "lines": 5}'
+```
+
+Until you turn it on, a policy only reports what it would let through. `why-unattended` says what keeps a pull request out.
+
+```sh
+POLICY=$(plumbline pulls set-unattended shop --policy '{"pattern": "main", "paths": ["*.toml"], "files": 1, "lines": 5}' --only policy.id)
+plumbline pulls unattended shop
+plumbline pulls why-unattended $TARTS
+plumbline pulls remove-unattended shop $POLICY
+```
+
+Only a person can turn one on, with `"mode": "on"`. It counts only while that person manages the repository.
