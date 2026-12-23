@@ -5,14 +5,14 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import { type ConsideredEvent, type NotStartedReason, type Ops, type Scope, type WorkflowDefinition, type WorkflowProblem, events } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, t } from "../../text";
-import { Act, By, Facts, FormButton, Loaded, More, Notice, ObjectPage, Page, Reference, RefusalText, Side, StatusMark, Tabs, Tag, TextField, Time, Who, toast } from "../../ui";
+import { Act, By, Facts, FormButton, Loaded, More, Notice, ObjectPage, Page, Reference, RefusalText, Side, StatusMark, Tabs, Tag, TextField, Time, Who, WithNames, toast } from "../../ui";
 import "../agents/agents.css";
 import { Canvas } from "../agents/Canvas";
 import { Describe } from "../agents/Describe";
 import { Editor } from "./Editor";
 import { RunPages } from "./rows";
 import { NewerParts } from "./Components";
-import { ChoosePlace, PlaceName, PlainLink, usePlaces, useWhere } from "./common";
+import { ChoosePlace, PlaceName, PlainLink, useWhere } from "./common";
 import { InputField, inputsOf } from "./inputs";
 import { WorkflowMark } from "./marks";
 import { Money } from "./Run";
@@ -35,12 +35,12 @@ function useChecked(place: string, text: string) {
 
 /** What a workflow could do, in words, for whoever turns it on (WF-9). */
 export function Abilities(p: { all: string[] }) {
-  const places = usePlaces();
-  const named = (text: string) => text.replace(/\b[a-z]+:\w+/, (scope) => places.find((x) => x.scope === scope)?.name ?? scope);
   return (
     <ul className="abilities">
       {p.all.map((a) => (
-        <li key={a}>{named(fromServer(a))}</li>
+        <li key={a}>
+          <WithNames text={fromServer(a)} />
+        </li>
       ))}
     </ul>
   );
@@ -510,7 +510,7 @@ function Actions(p: { detail: Detail }) {
 
 /** A change that waits for others: because of who made it, or because every change needs a second person (WF-5, CODE-18). */
 function WaitsForOthers(p: { workflow: Detail["workflow"]; waits: NonNullable<Detail["workflow"]["waits"]> }) {
-  const { version, widens, by, beyond = [], outside = false, accepted = [] } = p.waits;
+  const { version, by, accepted = [] } = p.waits;
   const w = p.workflow;
   const me = useRead("access.me", {}).data?.id;
   const input = { workflow: w.id, version };
@@ -520,6 +520,23 @@ function WaitsForOthers(p: { workflow: Detail["workflow"]; waits: NonNullable<De
       <p>
         {rich("{who} changed this workflow. Version {n} stays in force until a person who manages it accepts the change.", { who: <By of={by} />, n: w.version })}
       </p>
+      <Reasons waits={p.waits} />
+      <div className="actions">
+        {!(w.reviewed && me === by.member) && !(me && accepted.includes(me)) && <Act op="workflows.accept" input={input} />}
+        <Act op="workflows.decline" input={input} />
+        <Link className="button quiet" to={`/workflows/w/${w.id}/versions`}>
+          {t("See what changed")}
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+/** Why a change waits, what it still needs, and who accepted it so far. */
+function Reasons(p: { waits: Pick<NonNullable<Detail["workflow"]["waits"]>, "widens" | "beyond" | "outside" | "accepted"> }) {
+  const { widens, beyond = [], outside = false, accepted = [] } = p.waits;
+  return (
+    <>
       {outside && <p>{t("The run that changed it had read something from outside that nobody accepted. Look closely at what it says now.")}</p>}
       {beyond.length > 0 && (
         <>
@@ -538,16 +555,10 @@ function WaitsForOthers(p: { workflow: Detail["workflow"]; waits: NonNullable<De
           <Abilities all={widens} />
         </>
       )}
-      <div className="actions">
-        {!(w.reviewed && me === by.member) && !(me && accepted.includes(me)) && <Act op="workflows.accept" input={input} />}
-        <Act op="workflows.decline" input={input} />
-        <Link className="button quiet" to={`/workflows/w/${w.id}/versions`}>
-          {t("See what changed")}
-        </Link>
-      </div>
-    </div>
+    </>
   );
 }
+
 function Members(p: { ids: string[] }) {
   return (
     <span className="workflows-members">
@@ -601,6 +612,7 @@ function MadeBy(p: { detail: Detail }) {
 /** A change in the code that waits, because it could do more than before (CODE-18). */
 function Waits(p: { workflow: Detail["workflow"] }) {
   const w = p.workflow;
+  const me = useRead("access.me", {}).data?.id;
   const repo = w.place.startsWith("repo:") ? w.place.slice("repo:".length) : "";
   const files = useRead("workflows.in_code", { repo }, Boolean(repo && w.path)).data?.files;
   const file = files?.find((f) => f.workflow === w.id);
@@ -617,12 +629,12 @@ function Waits(p: { workflow: Detail["workflow"] }) {
       )}
       {file.waits && (
         <>
-          <strong>{t("Version {n} would do more than before", { n: file.waits.version })}</strong>
-          <Abilities all={file.waits.widens} />
-          <p className="muted">
+          <strong>{file.waits.widens.length > 0 ? t("Version {n} would do more than before", { n: file.waits.version }) : t("Version {n} waits to be accepted", { n: file.waits.version })}</strong>
+          <p>
             {rich("{who} brought it to the default branch. Until someone who manages the repository accepts it, the version before it runs.", { who: <By of={file.waits.by} /> })}
           </p>
-          <Act op="workflows.accept" input={{ workflow: w.id, version: file.waits.version }} />
+          <Reasons waits={file.waits} />
+          {!(me && file.waits.accepted?.includes(me)) && <Act op="workflows.accept" input={{ workflow: w.id, version: file.waits.version }} />}
         </>
       )}
     </div>

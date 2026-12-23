@@ -73,7 +73,8 @@ test("a person reads and replies from a phone, and decides what an agent waits f
   // It is shown in the lines that it was written in.
   await expect(page.getByRole("article").getByText("Good to know.\nThank you.")).toBeVisible();
   const two = page.getByRole("article").locator("p", { hasText: "Good to know." }).last();
-  expect(await two.evaluate((x) => x.getClientRects().length && x.clientHeight / Number.parseFloat(getComputedStyle(x).lineHeight))).toBeCloseTo(2, 0);
+  // What was sent takes the place of what was waiting to be sent, so it is measured until it is there.
+  await expect.poll(() => two.evaluate((x) => x.getClientRects().length && x.clientHeight / Number.parseFloat(getComputedStyle(x).lineHeight))).toBeCloseTo(2, 0);
   await shot(page, "chat");
   await fits(page, "the conversation");
   await said.getByRole("link", { name: "1 reply" }).tap();

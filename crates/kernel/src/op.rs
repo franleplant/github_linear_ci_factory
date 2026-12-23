@@ -111,6 +111,15 @@ pub trait Operation: 'static {
 
 /// Changes something.
 pub trait Command: Operation {
+    /// Whether [`Command::prepare`] does anything.
+    const PREPARES: bool = false;
+    /// What takes long and changes no state, such as keeping a file. All commands of an organization
+    /// wait for each other, and this is done before this one waits. It sees the state of that
+    /// moment, so `run` still checks everything. What it returns does the work, when the state is no
+    /// longer looked at, and `run` finds what came of that in [`Tx::prepared`].
+    fn prepare(_: &View, _: Self::In) -> Result<Later, Fault> {
+        Ok(Box::new(|| Ok(Value::Null)))
+    }
     fn run(tx: &mut Tx, input: Self::In) -> Result<Self::Out, Fault>;
 }
 
@@ -120,6 +129,9 @@ pub trait Query: Operation {
 }
 
 type RunCommand = fn(&mut Tx, Value) -> Result<Value, Fault>;
+/// What a command does before it waits for its turn. See [`Command::prepare`].
+pub type Later = Box<dyn FnOnce() -> Result<Value, Fault>>;
+pub(crate) type Prepare = fn(&View, Value) -> Result<Later, Fault>;
 type RunQuery = fn(&View, Value) -> Result<Value, Fault>;
 
 #[derive(Clone, Copy)]
@@ -139,6 +151,8 @@ pub struct OpInfo {
     pub input: Schema,
     pub output: Schema,
     pub run: Run,
+    /// See [`Command::prepare`].
+    pub prepare: Option<Prepare>,
 }
 impl OpInfo {
     pub fn is_query(&self) -> bool {
@@ -183,7 +197,7 @@ pub struct Registry {
     pub effects: BTreeMap<&'static str, OnResult>,
     pub timers: BTreeMap<&'static str, OnDue>,
     pub workers: BTreeMap<&'static str, Worker>,
-    pub(crate) put_again: BTreeMap<&'static str, crate::again::Step>,
+    pub(crate) put_again: BTreeMap<&'static str, crate::again::Again>,
     /// Two things registered under one name. Checked by a test over the whole product.
     pub duplicates: Vec<&'static str>,
 }
@@ -195,12 +209,16 @@ fn input<T: DeserializeOwned>(v: Value) -> Result<T, Fault> {
 
 impl Registry {
     pub fn command<C: Command>(self) -> Self {
-        self.op::<C>(Run::Command(|tx, v| Ok(serde_json::to_value(C::run(tx, input(v)?)?)?)))
+        let prepare: Prepare = |view, v| C::prepare(view, input(v)?);
+        self.op::<C>(
+            Run::Command(|tx, v| Ok(serde_json::to_value(C::run(tx, input(v)?)?)?)),
+            C::PREPARES.then_some(prepare),
+        )
     }
     pub fn query<Q: Query>(self) -> Self {
-        self.op::<Q>(Run::Query(|view, v| Ok(serde_json::to_value(Q::run(view, input(v)?)?)?)))
+        self.op::<Q>(Run::Query(|view, v| Ok(serde_json::to_value(Q::run(view, input(v)?)?)?)), None)
     }
-    fn op<O: Operation>(mut self, run: Run) -> Self {
+    fn op<O: Operation>(mut self, run: Run, prepare: Option<Prepare>) -> Self {
         let info = OpInfo {
             name: O::NAME,
             title: O::TITLE,
@@ -211,6 +229,7 @@ impl Registry {
             input: schema_for!(O::In),
             output: schema_for!(O::Out),
             run,
+            prepare,
         };
         if self.ops.insert(O::NAME, info).is_some() {
             self.duplicates.push(O::NAME);

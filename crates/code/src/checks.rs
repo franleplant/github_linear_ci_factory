@@ -3,7 +3,7 @@
 use crate::model::{BranchRule, CheckReported, Repo};
 use kernel::{Fault, Record, Scope, Tx, View};
 use objects::Oid;
-use rules::branch::{Source, result_counts};
+use rules::branch::{AS_CHANGED, Source, result_counts};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -101,12 +101,25 @@ pub fn said(
     Ok(all)
 }
 
-/// Which checks that a rule requires have not passed on exactly these contents.
-pub fn not_passed(v: &View, repo: &Repo, tree: Oid, rule: &BranchRule) -> Result<Vec<String>, Fault> {
+/// The result that satisfies a check on exactly these contents. Where a person `accepted` that the
+/// change defines it anew, what the new definition found will do (CODE-17).
+pub fn passing(v: &View, repo: &Repo, tree: Oid, check: &str, accepted: bool) -> Result<Option<CheckResult>, Fault> {
+    for (name, source) in
+        [(check.to_owned(), Source::Run), (format!("{check}{AS_CHANGED}"), Source::Edited { accepted })]
+    {
+        let r = v.get::<CheckResult>(&(repo.id.clone(), tree.to_string(), name))?;
+        if let Some(r) = r.filter(|r| result_counts(r.passed, source)) {
+            return Ok(Some(r));
+        }
+    }
+    Ok(None)
+}
+/// Which checks that a rule requires have not passed on exactly these contents. `accepted` as for
+/// [`passing`].
+pub fn not_passed(v: &View, repo: &Repo, tree: Oid, rule: &BranchRule, accepted: bool) -> Result<Vec<String>, Fault> {
     let mut out = Vec::new();
     for c in &rule.checks {
-        let r = v.get::<CheckResult>(&(repo.id.clone(), tree.to_string(), c.clone()))?;
-        if !r.is_some_and(|r| result_counts(r.passed, Source::Run)) {
+        if passing(v, repo, tree, c, accepted)?.is_none() {
             out.push(c.clone());
         }
     }

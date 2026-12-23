@@ -79,6 +79,9 @@ impl Command for Invite {
         } else if i.place.is_none() {
             return Err(Fault::invalid("Say which team, repository or channel the guest is invited to."));
         }
+        if role == Role::Guest && i.level == Some(names::LevelName::Manage) {
+            return Err(Fault::invalid(GUEST));
+        }
         let level = i.level.unwrap_or(names::LevelName::Read).into();
         let v = Invitation {
             id: tx.new_id(),

@@ -3,7 +3,7 @@
 import { Bot, CalendarClock, CircleHelp, Eye, Globe, Hourglass, type LucideIcon, Plus, Redo2, Rocket, SquareTerminal, Undo2, Workflow as WorkflowIcon, Zap } from "lucide-react";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { titleOf, useRead } from "../../api/client";
-import { type OpName, type Scope, type StepKind, type StepState, type WorkflowDefinition, type WorkflowProblem, type WorkflowTrigger, ops } from "../../api/ops.gen";
+import { type OpName, type Scope, type StepKind, type StepState, type WorkflowDefinition, type WorkflowProblem, type WorkflowTrigger, events, ops } from "../../api/ops.gen";
 import { plural, t } from "../../text";
 import { Menu, StatusMark } from "../../ui";
 import { Inspector } from "./Inspector";
@@ -24,7 +24,10 @@ export const kinds: Record<StepKind, { name: string; about: string; icon: Lucide
 
 /** What starts a workflow, in a few words. */
 export function sayTrigger(x: WorkflowTrigger): string {
-  if (x.event) return x.when ? t("{event}, if {condition}", { event: x.event, condition: x.when }) : x.event;
+  if (x.event) {
+    const event = t((events[x.event] ?? x.event).replace(/\.$/, ""));
+    return x.when ? t("{event}, if {condition}", { event, condition: x.when }) : event;
+  }
   if (x.schedule) return t("At {schedule}", { schedule: x.schedule });
   if (x.request) return t("Web request {name}", { name: x.request });
   if (x.called) return t("Another workflow");
@@ -39,7 +42,7 @@ function sayStep(s: Step, agents: Map<string, string>): string {
   if (s.act) return s.act.op in ops ? titleOf(s.act.op as OpName) : s.act.op || t("Nothing chosen yet");
   if (s.call) return `${s.call.method ?? "GET"} ${s.call.url}`;
   if (s.workflow) return s.workflow.id || t("No workflow chosen yet");
-  if (s.wait?.event) return s.wait.event;
+  if (s.wait?.event) return t((events[s.wait.event] ?? s.wait.event).replace(/\.$/, ""));
   return plural(s.wait?.minutes ?? 0, { one: "{n} minute", other: "{n} minutes" });
 }
 

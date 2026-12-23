@@ -1190,6 +1190,7 @@ covers = "code"
 file = "crates/server/tests/git.rs"
 check = "a_preview_of_a_pull_request_goes_when_that_is_closed"
 limits = "One pull request, closed by hand. A merged one goes the same way."
+completes = true
 
 [[claim]]
 supports = ["CI-19", "G1"]
@@ -1216,7 +1217,7 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/git.rs"
 check = "a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy"
-limits = "One pull request with one ticket. Links to evidence are not there yet. At most a few hundred commits are looked at, so a very large deployment can leave out the oldest."
+limits = "One pull request with one ticket. Links to evidence are shown by claims of their own. At most a few hundred commits are looked at, so a very large deployment can leave out the oldest."
 
 [[claim]]
 supports = ["WF-2", "ACC-14"]
@@ -1264,7 +1265,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/authors.rs"
 check = "a_workflow_stays_within_the_agent_that_added_it_until_a_person_accepts_it"
-limits = "Chosen examples, one for each rule, in the other tests of the same file. Workflows in a repository are not in it. What an agent spends through a workflow is counted by the area for agents."
+limits = "Chosen examples, one for each rule, in the other tests of the same file. Workflows in a repository have a claim of their own. What an agent spends through a workflow is counted by the area for agents."
 
 [[claim]]
 supports = ["CODE-18", "ACC-14"]
@@ -1283,3 +1284,31 @@ covers = "code"
 file = "web/e2e/workflows.spec.ts"
 check = "a person sees what an agent had a part in, and accepts it"
 limits = "One agent and one person who may do everything. Accepting together is tested without a browser."
+
+[[claim]]
+supports = ["CODE-18", "WF-5"]
+claim = "For workflows kept in a repository: what someone wrote on a branch waits, if the workflow can do something that they may not, until a person accepts it. That holds whoever merges it, and approving the pull request does not count as accepting. What an agent may do itself takes effect, and the agent counts from then on."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/authors.rs"
+check = "an_agent_counts_for_what_it_wrote_on_a_branch_until_a_person_accepts_it"
+limits = "Chosen examples, with a person who may do less in the test before it. If someone merges an agent's branch with their own git and the text of the workflow comes out different, nothing says that the agent had a part in it. What an agent spends through a workflow is counted by the area for agents."
+
+[[claim]]
+supports = ["WF-14"]
+claim = "The page of a run shows what each step cost and put out, which files it kept, and which tickets, pull requests, messages and other things the run made or changed, each with a link."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a run says what each step cost, what it kept, and what there is now because of it"
+limits = "One run in one browser, that makes one ticket and changes another. The command is answered by the test and not by the runner. That checks, deployments and agents have the same page is shown by their own claims."
+completes = true
+
+[[claim]]
+supports = ["WF-14"]
+claim = "What a run made is told apart from what it only changed, and once it worked in a private place, only those who can read that place are told what it did."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workflows.rs"
+check = "a_run_lists_what_it_made_and_changed_for_those_who_can_see_it"
+limits = "Three tickets in two teams. A thing of a kind that is not in the list of kinds, such as a budget, is not listed. Something that moved without the run stays listed for those who can read where the run left it, by its identifier only."

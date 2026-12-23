@@ -241,11 +241,12 @@ pub(crate) fn purge(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     const MOST: usize = 2000;
     let id = payload["repo"].as_str().unwrap_or_default().to_owned();
     let Some(d) = tx.get::<Deleted>(&id)?.filter(|d| json!(d.at) == payload["at"]) else { return Ok(()) };
-    let steps: [Step; 16] = [
+    let steps: [Step; 17] = [
         clear::<Pack>,
         clear::<Ref>,
         clear::<Rule>,
         clear::<RuleVersion>,
+        clear::<Trial>,
         crate::releases::forget,
         clear::<LargeFile>,
         clear::<FileLock>,

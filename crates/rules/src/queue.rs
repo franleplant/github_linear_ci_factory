@@ -95,6 +95,15 @@ pub fn worth(all: &[Repeat]) -> Repeat {
     Repeat::Passed
 }
 
+/// Versions stand on each other, and it is known of some whether they had a test. Which of them may
+/// have brought it: those after the last that did not have it, up to the first that did. Nothing if
+/// it may always have been there. The first version is what all of them stand on.
+pub fn brought(had: &[Option<bool>]) -> Option<core::ops::RangeInclusive<usize>> {
+    let there = had.iter().position(|h| *h == Some(true))?;
+    let not = had[..there].iter().rposition(|h| *h == Some(false))?;
+    Some(not + 1..=there)
+}
+
 /// Several checks together.
 pub fn both(a: Verdict, b: Verdict) -> Verdict {
     match (a, b) {
@@ -411,6 +420,26 @@ mod proofs {
         if tries[i] && i <= retries {
             assert!(before == Verdict::Passed);
         }
+    }
+
+    /// MQ-4, MQ-5. A test is only put down to versions of which one did bring it, whatever is not
+    /// known, and one that was there all along is put down to none.
+    #[kani::proof]
+    #[kani::unwind(7)]
+    fn a_test_is_put_down_to_whoever_brought_it() {
+        let (truth, known): ([bool; 5], [bool; 5]) = (kani::any(), kani::any());
+        let mut had = [None; 5];
+        for i in 0..5 {
+            had[i] = known[i].then_some(truth[i]);
+        }
+        let Some(r) = brought(&had) else { return };
+        assert!(*r.start() > 0 && r.start() <= r.end());
+        let mut one = false;
+        for i in 1..5 {
+            one |= r.contains(&i) && truth[i] && !truth[i - 1];
+        }
+        assert!(one);
+        assert!(truth != [true; 5]);
     }
 
     fn a_place() -> Place {
