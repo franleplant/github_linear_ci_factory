@@ -22,7 +22,8 @@ use workflows::definition::{CacheOf, Kind, Service};
 use workflows::engine::OUTPUT;
 use workflows::hide::Hider;
 use workflows::kept::Found;
-use workflows::runners::{Finished, HOLD, Renewed, ValuesOut, Work};
+use workflows::model::FailedCase;
+use workflows::runners::{Finished, HOLD, Part, Renewed, ValuesOut, Work};
 
 /// What is the same for all steps on this machine.
 pub struct Here {
@@ -69,13 +70,15 @@ pub fn work(here: &Here, s: &dyn Server, w: &Work, token: &str) {
         keeper.thread().unpark();
         result
     });
-    let (ok, output, note) = match result {
-        Ok(output) => (true, output, String::new()),
-        Err(Trouble::Failed(why)) => (false, Value::Null, why),
+    let (ok, output, note, by_command) = match result {
+        Ok(output) => (true, output, String::new(), false),
+        Err(Trouble::Command(why)) => (false, Value::Null, why, true),
+        Err(Trouble::Failed(why)) => (false, Value::Null, why, false),
         // It is no longer this machine's to report on.
         Err(Trouble::Stopped) => return,
     };
-    let input = json!({ "attempt": w.attempt, "ok": ok, "output": output, "note": shortened(&note) });
+    let input =
+        json!({ "attempt": w.attempt, "ok": ok, "output": output, "note": shortened(&note), "by_command": by_command });
     let until = Instant::now() + PATIENCE;
     let told = call::<Finished>(s, "machines.finish", &input, || Instant::now() < until);
     if let Err(Trouble::Failed(why)) = told {
@@ -129,7 +132,7 @@ fn attempt(here: &Here, s: &dyn Server, w: &Work, token: &str, go_on: &dyn Fn() 
         scope.spawn(move || log::send(from, s, &w.attempt, hider, &patient));
         let step = Step { here, s, w, token, go_on, log: to };
         let result = step.run(&secrets);
-        if let Err(Trouble::Failed(why)) = &result {
+        if let Err(Trouble::Failed(why) | Trouble::Command(why)) = &result {
             step.note(why);
         }
         result
@@ -197,6 +200,12 @@ impl Step<'_> {
             w.services.iter().map(|v| here.images.get(&v.image, self.go_on)).collect::<Result<_>>()?;
 
         self.check_out(&room.0)?;
+        if let Some(s) = &w.split
+            && self.divide(&room.0, s)? == 0
+        {
+            self.note("There are more parts than files, and nothing is left for this one");
+            return Ok(Value::Null);
+        }
         for (name, id) in &w.take {
             self.take(&room.0, name, id)?;
         }
@@ -235,10 +244,10 @@ impl Step<'_> {
         } else if lost {
             Err(Trouble::Failed("The step's network was lost on this machine. Run it again.".into()))
         } else {
-            Err(Trouble::Failed(match status.code() {
-                Some(n) => format!("The command ended with code {n}."),
-                None => "The command was ended from outside.".into(),
-            }))
+            Err(match status.code() {
+                Some(n) => Trouble::Command(format!("The command ended with code {n}.")),
+                None => Trouble::Failed("The command was ended from outside.".into()),
+            })
         };
         // Also after a failure, when results and recordings are needed most.
         self.keep(&room.0)?;
@@ -291,6 +300,23 @@ impl Step<'_> {
             ("GIT_CONFIG_KEY_1".into(), "advice.detachedHead".into()),
             ("GIT_CONFIG_VALUE_1".into(), "false".into()),
         ]
+    }
+
+    /// Lists this step's part of the test files, and says how many there are.
+    fn divide(&self, room: &Path, s: &Part) -> Result<usize> {
+        let doing = "Dividing the test files";
+        let files = folder::find(&room.join("work"), &s.files).while_(doing)?;
+        if files.is_empty() {
+            return Err(Trouble::Failed(format!("There is no file {} to divide.", s.files)));
+        }
+        let all = files.len();
+        let into = usize::try_from(s.into).unwrap_or(1);
+        let parts = workflows::results::divide(files, &s.took, into);
+        let mine = usize::try_from(s.part - 1).ok().and_then(|n| parts.into_iter().nth(n)).unwrap_or_default();
+        let text = mine.iter().map(|f| format!("{f}\n")).collect::<String>();
+        fs::write(room.join("ours/tests"), text).while_(doing)?;
+        self.note(&format!("Part {} of {}: {} of {all} test files", s.part, s.into, mine.len()));
+        Ok(mine.len())
     }
 
     fn fetch(&self, id: &str, to: &Path) -> Result<()> {
@@ -472,6 +498,9 @@ impl Step<'_> {
         let ours = room.join("ours");
         fs::write(ours.join("script"), command).while_(doing)?;
         fs::write(ours.join("output"), "").while_(doing)?;
+        // One on each line: the test, a tab, and its seed if it recorded one.
+        let line = |c: &FailedCase| format!("{}\t{}\n", c.test, c.seed.as_deref().unwrap_or_default());
+        fs::write(ours.join("cases"), w.cases.iter().map(line).collect::<String>()).while_(doing)?;
         folder::own(&ours.join("output"), here.users.root()).while_(doing)?;
         if let Some(ca) = &here.ca {
             fs::copy(ca, ours.join("ca.pem")).while_(doing)?;
@@ -492,6 +521,8 @@ impl Step<'_> {
             ("STEP_NAME", &w.name),
             ("STEP_ATTEMPT", &w.attempt.attempt.to_string()),
             ("OUTPUT", &format!("{OURS}/output")),
+            ("CASES", &format!("{OURS}/cases")),
+            ("TESTS", &format!("{OURS}/tests")),
         ]
         .map(|(k, v)| (k.to_owned(), v.to_owned()));
         env.extend(set);

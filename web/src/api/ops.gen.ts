@@ -218,6 +218,7 @@ export type Caps = {
 };
 /** The fixed categories. A team's own statuses each belong to one (PLAN-1). */
 export type Category = "triage" | "backlog" | "not_started" | "in_progress" | "in_review" | "done" | "cancelled" | "duplicate";
+export type CauseKind = "change" | "before" | "unreliable" | "settings" | "unclear";
 /** One change to tickets. Wherever a ticket is named, `$name` means one created earlier in the same list. */
 export type Change = {
   create: NewTicket;
@@ -441,6 +442,14 @@ export type EvidenceDemand = {
   /** Changes to paths these patterns cover, such as `billing/**`. All changes, if empty. */
   paths?: (string)[];
 };
+/** A test that failed, and what it needs to fail in the same way again. */
+export type FailedCase = {
+  /** The seed or the case that the test recorded, as it wrote it. */
+  seed?: string | null;
+  /** The step's id in the workflow. */
+  step: string;
+  test: string;
+};
 export type FieldDef = {
   id: string;
   name: string;
@@ -578,7 +587,29 @@ export type LeftOut = {
   size: number;
   what: string;
 };
+/** It was taken out of the merge queue. This waits on the author until it has new commits or is queued again (TKT-24). */
+export type LeftQueue = {
+  /** Milliseconds since 1970. */
+  at: number;
+  head: Oid;
+  /** Why, in plain words. */
+  reason: string;
+};
 export type LevelName = "none" | "read" | "write" | "manage";
+export type LikelyCause = {
+  at: number;
+  attempt: number;
+  /** Files that the lines or tests name. */
+  files: (NamedFile)[];
+  item: number;
+  kind: CauseKind;
+  /** The lines of the step's log that say so. */
+  lines: (LogLine)[];
+  step: string;
+  /** The tests that failed, those that this version broke first. */
+  tests: (string)[];
+  text: string;
+};
 export type LinkIn = {
   /** Needed to close a ticket you hold as a duplicate. */
   epoch?: number | null;
@@ -621,12 +652,23 @@ export type MachineList = {
   machine: Machine;
 };
 export type MachineSize = "small" | "medium" | "large";
+/** Which part of the test files is this step's. All parts divide them with [`crate::results::divide`]. */
+export type MachineSplit = {
+  files: string;
+  into: number;
+  /** Counted from 1. */
+  part: number;
+  /** How long each file took before, in milliseconds. */
+  took: Record<string, number>;
+};
 /** Everything a machine needs to carry out a step. */
 export type MachineWork = {
   /** For an agent, with its task's values filled in. */
   agent?: AgentStep | null;
   attempt: StepAttempt;
   cache: (StepCache)[];
+  /** Failures of earlier attempts and runs that have to be tried again. */
+  cases?: (FailedCase)[];
   /** For a command. */
   command?: string | null;
   /** The contents to work on. */
@@ -644,6 +686,7 @@ export type MachineWork = {
   secrets: (string)[];
   services: (StepService)[];
   size: MachineSize;
+  split?: MachineSplit | null;
   /** Files that earlier steps kept and this one takes: where each goes, and what to fetch. */
   take: Record<string, string>;
   /** When it has to have ended, in milliseconds since 1970. */
@@ -736,6 +779,12 @@ export type Moved = {
   /** Why it was not moved, and what to do. Absent if it was. */
   refused?: Refusal | null;
 };
+export type NamedFile = {
+  /** Whether this version changed it. */
+  changed: boolean;
+  line?: number | null;
+  path: string;
+};
 /** One thing that is still needed. */
 export type Needed = {
   /** Files, checks, or objects it is about. */
@@ -757,7 +806,7 @@ export type NeededAction = {
 };
 /** Whose move it is. */
 export type NeededFrom = "author" | "reviewers" | "checks" | "writer" | "manager" | "others";
-export type NeededWhat = "draft" | "branch_gone" | "conflicts" | "changes_requested" | "check_failed" | "check_waiting" | "approvals" | "evidence" | "rules" | "untrusted" | "before" | "nothing_to_merge" | "commits" | "queue";
+export type NeededWhat = "draft" | "branch_gone" | "conflicts" | "changes_requested" | "check_failed" | "check_waiting" | "approvals" | "evidence" | "rules" | "untrusted" | "before" | "nothing_to_merge" | "commits" | "left_queue" | "queue";
 /** A ticket to create as part of something larger. */
 export type NewTicket = {
   /** A member's identifier. Someone who only assigns a ticket does not hold it. */
@@ -917,6 +966,7 @@ export type PullRequest = {
   /** The branch it goes into. */
   into: string;
   landed?: Landed | null;
+  left_queue?: LeftQueue | null;
   /** Someone with write access stands behind those links. */
   links_count: boolean;
   /** Something it still needs waits on its author (TKT-24), as of the last look. */
@@ -955,6 +1005,285 @@ export type PutOffIn = {
   ticket: string;
   /** Milliseconds since 1970. Leave it out to take the date away. */
   until?: number | null;
+};
+export type QueueCauseCount = {
+  cause: QueueRemovalCause;
+  times: number;
+};
+/** A check that has to pass on a combined version. */
+export type QueueCheck = {
+  /** It passed before on exactly these contents, in this run. */
+  before?: string | null;
+  name: string;
+  /** It cannot be tried again, although the limit would allow it. */
+  over?: boolean;
+  tries: (QueueTry)[];
+};
+export type QueueCheckCount = {
+  check: string;
+  times: number;
+};
+export type QueueCheckShown = {
+  /** How many times it failed on exactly these contents in earlier tests. */
+  failed_before: number;
+  name: string;
+  /** It failed and then passed on the same contents. */
+  unreliable: boolean;
+  verdict: QueueVerdict;
+};
+export type QueueDay = {
+  /** In millionths of a dollar. */
+  cost: number;
+  /** Milliseconds since 1970. */
+  day: number;
+  /** Tests that failed. */
+  failed: number;
+  /** And nine of ten no longer than this. */
+  long_time?: number | null;
+  merged: number;
+  removed: number;
+  /** How many times an entry had to be tested once more. */
+  retests: number;
+  tests: number;
+  /** From being queued to being merged, in milliseconds: half of them took no longer than this. */
+  usual_time?: number | null;
+};
+/** What held an entry up that others did, by how often (MQ-6). */
+export type QueueDelays = {
+  freezes: number;
+  pauses: number;
+  urgent: number;
+};
+/** One pull request in the queue, or a stack of them that lands as one. */
+export type QueueEntry = {
+  /** Milliseconds since 1970. */
+  at: number;
+  /** It was queued because someone asked for it to merge once it is ready. */
+  automatic: boolean;
+  branch: string;
+  /** Who queued it, with all their limits, because it is them who merges. */
+  by: Actor;
+  bypass?: Bypass | null;
+  /** What the branch moved to. */
+  commit?: Oid | null;
+  delays: QueueDelays;
+  ended?: number | null;
+  history: (QueueNote)[];
+  id: string;
+  /** How many times something that came later went ahead of it. */
+  overtaken: number;
+  priority: QueuePriority;
+  /** The lowest of a stack first. */
+  pulls: (QueuedPull)[];
+  removal?: QueueRemoval | null;
+  repo: string;
+  state: QueueEntryState;
+  /** How many times it was tested. */
+  tests: number;
+  /** Ahead of everything else. */
+  urgent: boolean;
+};
+export type QueueEntryState = "testing" | "merged" | "removed" | "waiting" | "passed";
+export type QueueHalt = {
+  /** Milliseconds since 1970. */
+  at: number;
+  by: string;
+  reason: string;
+  /** When it ends by itself. A pause does not. */
+  until?: number | null;
+};
+/** Something that happened to an entry. */
+export type QueueNote = {
+  /** Milliseconds since 1970. */
+  at: number;
+  what: QueueStep;
+};
+/** What a pull request adds to a combined version. */
+export type QueuePart = {
+  before: Oid;
+  commit: Oid;
+  entry: string;
+  pull: number;
+};
+export type QueuePriority = "low" | "normal" | "high";
+/** A pull request, as short as a queue shows it. */
+export type QueuePull = {
+  author: Author;
+  /** The version that was queued. */
+  head: Oid;
+  id: number;
+  title: string;
+};
+/** Why an entry is not in the queue any more, with what shows it (MQ-4). */
+export type QueueRemoval = {
+  /** Checks that failed, or files that do not go together. */
+  about: (string)[];
+  /** Whether that is still being found out. */
+  asking?: boolean;
+  /** Who took it out, if someone did. */
+  by?: string | null;
+  cause: QueueRemovalCause;
+  /** The test that showed it. */
+  test?: string | null;
+  /** In plain words. */
+  text: string;
+  /** The pull requests it does not go together with, if that is the cause. */
+  with: (number)[];
+};
+/** Why an entry left without merging. */
+export type QueueRemovalCause = "check_failed" | "timed_out" | "branch_gone" | "conflict" | "nothing_left" | "policy" | "changed" | "by_hand";
+/** An entry, and where it stands. */
+export type QueueRow = {
+  entry: QueueEntry;
+  /** When it should merge, in milliseconds since 1970, if everything passes and tests take as long as they usually do. Absent while nobody can tell. */
+  expected?: number | null;
+  /** Its place in line, from 1. Absent once it is out. */
+  place?: number | null;
+  pulls: (QueuePull)[];
+  /** Why it is where it is. */
+  why: string;
+};
+/** How a queue works. Every number has a value when nobody has set one. */
+export type QueueSettings = {
+  /** How many groups are tested at the same time, each on the expectation that those ahead pass. */
+  at_once?: number;
+  /** Wait until there are this many to test together. */
+  least?: number;
+  /** The most entries that are tested and merged together. */
+  most?: number;
+  /** How many times later entries may go ahead of one. */
+  overtakes?: number;
+  /** How many times a failed check is tried again on the same contents. */
+  retries?: number;
+  /** How many times the same commits can be queued. No limit, if absent. Pull requests that merge with no person involved always have one. */
+  same_contents?: number | null;
+  /** A test that takes longer than this has failed. */
+  test_minutes?: number;
+  /** But no longer than this many minutes. */
+  wait_minutes?: number;
+};
+export type QueueShort = {
+  branch: string;
+  frozen: boolean;
+  paused: boolean;
+  repo: string;
+  repo_name: string;
+  testing: number;
+  waiting: number;
+};
+export type QueueStep = "added" | "removed" | {
+  testing: {
+  test: string;
+};
+} | {
+  passed: {
+  test: string;
+};
+} | {
+  sent_back: {
+  why: string;
+};
+} | {
+  retried: {
+  check: string;
+  test: string;
+};
+} | {
+  moved: {
+  by: string;
+  priority: QueuePriority;
+  reason: string;
+  urgent: boolean;
+};
+} | {
+  overtaken: {
+  by: string;
+};
+} | {
+  merged: {
+  commit: Oid;
+};
+};
+/** Entries tested together, on top of the branch and of everything ahead of them. The commit is the very one that the branch moves to. */
+export type QueueTest = {
+  /** Pull requests ahead of it that are part of what is tested and were not merged yet. */
+  ahead: (number)[];
+  /** Not a group of the queue: it finds out which entry another one does not go together with. */
+  asks?: boolean;
+  /** Milliseconds since 1970. */
+  at: number;
+  begun: boolean;
+  branch: string;
+  checks: (QueueCheck)[];
+  commit: Oid;
+  /** In millionths of a dollar. */
+  cost: number;
+  ended?: number | null;
+  entries: (string)[];
+  id: string;
+  /** What it is built on: where the branch was, or the commit of the group ahead. */
+  onto: Oid;
+  /** In order. The last one has the commit that is tested. */
+  parts: (QueuePart)[];
+  /** How it ended, once it has. */
+  passed?: boolean | null;
+  repo: string;
+  /** The test that this is the rest of, when that was split. It has the same contents and so the same result. */
+  rest_of?: string | null;
+  tree: Oid;
+  trouble?: QueueTrouble | null;
+  /** When it has taken too long. */
+  until: number;
+  /** Why what is in it cannot be relied on, if it cannot (ACC-14). */
+  untrusted?: Untrusted | null;
+};
+/** A test with what its checks come to. */
+export type QueueTestShown = {
+  checks: (QueueCheckShown)[];
+  /** Every run on this version. */
+  runs: (string)[];
+  test: QueueTest;
+  verdict: QueueVerdict;
+};
+export type QueueTotals = {
+  /** In millionths of a dollar. */
+  cost: number;
+  /** Tests that failed. */
+  failed: number;
+  /** And nine of ten no longer than this. */
+  long_time?: number | null;
+  merged: number;
+  removed: number;
+  /** How many times an entry had to be tested once more. */
+  retests: number;
+  tests: number;
+  /** From being queued to being merged, in milliseconds: half of them took no longer than this. */
+  usual_time?: number | null;
+};
+/** Why a group fails whatever its checks say. */
+export type QueueTrouble = "timed_out" | {
+  conflict: {
+  files: (string)[];
+};
+} | "nothing_left" | "commits" | {
+  refused: {
+  why: string;
+};
+};
+/** One try of a check. */
+export type QueueTry = {
+  /** Milliseconds since 1970. */
+  at: number;
+  passed: boolean;
+  run: string;
+  /** Its run ended without saying anything about the check. */
+  silent?: boolean;
+};
+export type QueueVerdict = "untested" | "testing" | "passed" | "failed";
+/** A pull request in an entry, at the version that was queued. */
+export type QueuedPull = {
+  head: Oid;
+  pull: number;
 };
 /** Why someone has the level they have, one step for each thing that decided it (ACC-7). */
 export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "asked_by" | "limit";
@@ -1099,6 +1428,8 @@ export type Run = {
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Failures of earlier runs that this one has to try again (MQ-5). */
+  cases?: (FailedCase)[];
   cause: RunCause;
   /** Set aside for cleanup and not used yet, in millionths of a dollar. */
   cleanup_aside: number;
@@ -1110,6 +1441,8 @@ export type Run = {
   depth: number;
   /** The budgets it draws on, its own first. */
   draws: (string)[];
+  /** Its version is one that only a branch has, and not the one in force. */
+  edited?: boolean;
   ended_at?: number | null;
   /** Has a step run by an agent, so an emergency stop covers it. */
   has_agent: boolean;
@@ -1322,6 +1655,12 @@ export type StepService = {
   /** How long it may take to be ready. 60 if left out. */
   seconds?: number | null;
 };
+/** The step runs `into` times at once, each with a part of the files. They are listed in the file `$TESTS`, one on each line. */
+export type StepSplit = {
+  /** Such as `tests/**∕*.test.ts`. How long each took is known if the step keeps its results as `junit`. */
+  files: string;
+  into: number;
+};
 export type StepState = "pending" | "running" | "waiting" | "succeeded" | "failed" | "skipped" | "cancelled" | "unknown";
 /** How strong evidence has to be, strongest first (EV-4). */
 export type Strength = "proved" | "checked_within_limits" | "tested" | "demonstrated" | "reviewed" | "asserted";
@@ -1362,6 +1701,45 @@ export type Template = {
   origin: Origin;
   parameters: (Parameter)[];
   team: string;
+};
+export type TestChange = "same" | "new" | "broken" | "fixed" | "skipped" | "unskipped" | "unknown";
+/** One test in one attempt. */
+export type TestLine = {
+  at: number;
+  change: TestChange;
+  file?: string | null;
+  item: number;
+  /** What it said when it failed. */
+  message?: string;
+  millis: number;
+  outcome: TestOutcome;
+  /** What makes it fail in the same way again, from a property called `seed` or `case`. */
+  seed?: string | null;
+  /** Its failures do not count until then. */
+  set_aside_until?: number | null;
+  step: string;
+  /** Its class or file, and its name: `cart > adds a line`. */
+  test: string;
+  /** It passed and failed on the same contents before. */
+  unreliable: boolean;
+};
+export type TestOutcome = "failed" | "passed" | "skipped";
+export type TestPastResult = {
+  attempt: number;
+  commit?: string | null;
+  item: number;
+  message: string;
+  millis: number;
+  outcome: TestOutcome;
+  run: string;
+  when: number;
+};
+/** A test whose failures do not count for a while. */
+export type TestSetAside = {
+  at: number;
+  by: string;
+  reason: string;
+  until: number;
 };
 export type Ticket = {
   assignee?: string | null;
@@ -1448,6 +1826,26 @@ export type TypeDef = {
   id: string;
   name: string;
 };
+/** A test that passed and failed on the same contents (CI-8). */
+export type UnreliableTest = {
+  aside?: TestSetAside | null;
+  /** The latest of them, with a run in which it failed and one in which it passed. */
+  contents: RepoContents;
+  failed_in: string;
+  first_at: number;
+  last_at: number;
+  /** Who looks after it. */
+  owner: string;
+  passed_in: string;
+  place: Scope;
+  step: string;
+  test: string;
+  /** The ticket about it, once there is one. */
+  ticket?: string | null;
+  /** On how many versions it did both. */
+  times: number;
+  workflow: string;
+};
 /** Why content is untrusted. */
 export type Untrusted = "author" | "run" | "outside";
 /** What can be set on a ticket, whether new or not. What is left out stays as it is. */
@@ -1504,6 +1902,8 @@ export type Workflow = {
   created_at: number;
   created_by: string;
   id: string;
+  /** The number of the newest version. One that waits to be accepted does not run yet. */
+  latest?: number;
   /** The event kinds it listens to, and where. */
   listens: ((unknown)[])[];
   /** Events that matched while it was paused. */
@@ -1511,6 +1911,8 @@ export type Workflow = {
   name: string;
   /** Accountable for what it does. It can never do more than they can (ACC-12). */
   owner: string;
+  /** The file in its repository that says what it is, if it is kept there. */
+  path?: string | null;
   /** The team, repository or organization it belongs to. */
   place: Scope;
   status: WorkflowStatus;
@@ -1541,6 +1943,16 @@ export type WorkflowDefinition = {
   /** Checked for every trigger, after the trigger's own `when`. */
   when?: string | null;
 };
+/** A file of the default branch, or one that only other branches have so far. */
+export type WorkflowInCode = {
+  path: string;
+  /** Why the text on the default branch cannot be used, if so. The earlier version stays in force. */
+  problem?: string | null;
+  repo: string;
+  /** A version that waits until someone accepts what it widens. */
+  waits?: WorkflowWaits | null;
+  workflow: string;
+};
 export type WorkflowInput = {
   about?: string;
   /** Without one, the input has to be given. */
@@ -1565,6 +1977,18 @@ export type WorkflowLimits = {
   paused_hours?: number | null;
   /** Runs started in any hour. 120 if left out. More are not started, and the reason is recorded. */
   per_hour?: number | null;
+};
+/** What one branch says instead of the default branch. */
+export type WorkflowOnBranch = {
+  branch: string;
+  /** Who moved the branch. */
+  by: string;
+  path: string;
+  repo: string;
+  version: number;
+  /** If not empty, it does not run on the branch either, and these are the reasons. */
+  widens: (string)[];
+  workflow: string;
 };
 export type WorkflowOverlap = "cancel_older" | "skip" | "both" | "wait";
 export type WorkflowPermissions = {
@@ -1617,6 +2041,8 @@ export type WorkflowStep = {
   keep?: (StepKeep)[];
   /** The group of machines that runs it. Any that this place may use, if left out. */
   machines?: string | null;
+  /** Runs the step once for each combination, such as `{ node = ["22", "24"], os = ["alpine", "debian"] }`. Read a setting as `each.node`, also in `image`. */
+  matrix?: Record<string, (unknown)[]>;
   /** The run goes on, and can succeed, if this step fails. */
   may_fail?: boolean;
   /** 15 if left out. A wait or a question has no limit of its own. */
@@ -1630,6 +2056,8 @@ export type WorkflowStep = {
   retries?: number;
   /** The first delay before trying again, doubled each time. 10 if left out. */
   retry_seconds?: number | null;
+  /** Files in the repository that the command depends on, such as `src/**`. If they and everything else it is given are as in an earlier run, that result is used again. Name all of them: the command can read others, but a change to those is not noticed. */
+  reuse?: (string)[];
   /** A command, run by `bash -e`. Give it values through `env`, not with `{{ }}`, so that text other people wrote is never read as a command. */
   run?: string | null;
   /** Secrets given to this step only, as environment variables of the same name. */
@@ -1637,11 +2065,15 @@ export type WorkflowStep = {
   /** Started before the step, ready when it starts, and reached at `localhost`. */
   services?: (StepService)[];
   size?: MachineSize;
-  /** Earlier steps whose kept files are put in this step's folder. */
+  /** Divides test files over several machines by how long they took before. */
+  split?: StepSplit | null;
+  /** Earlier steps whose kept files are put in this step's folder. Those of a step that ran several times are put in folders such as `test-1` and `test-2`. */
   take?: (string)[];
   wait?: WaitStep | null;
   /** A condition. The step is skipped if it does not hold. */
   when?: string | null;
+  /** Combinations to leave out. One setting is enough to leave out all that have it. */
+  without?: (Record<string, never>)[];
   workflow?: WorkflowAsStep | null;
 };
 /** Exactly one of `event`, `schedule`, `request`, `by_hand` and `called`. */
@@ -1682,6 +2114,13 @@ export type WorkflowVersionLine = {
   at: number;
   by: string;
   number: number;
+};
+export type WorkflowWaits = {
+  /** Who brought it to the default branch. */
+  by: string;
+  version: number;
+  /** What it could do that the version in force cannot, in words. */
+  widens: (string)[];
 };
 
 export interface Ops {
@@ -2315,6 +2754,8 @@ export interface Ops {
   /** For the runner program: says how a step went. Only the current holder's answer counts. */
   "machines.finish": { input: {
   attempt: StepAttempt;
+  /** It failed because the command said so, after it ran to its end. */
+  by_command?: boolean;
   /** The key its hash was given for. */
   key: string;
   machine: string;
@@ -3173,6 +3614,332 @@ export interface Ops {
   /** Oldest first. */
   versions: (PullVersion)[];
 } };
+  /** Puts a pull request in line to merge, once nothing else is missing. It is tested exactly as it will land, together with everything ahead of it. */
+  "queue.add": { input: {
+  /** Merge without the approvals or evidence that are missing, for this reason. Only people whom the branch's rules name can do this. It is tested all the same. */
+  bypass?: string | null;
+  /** The last commit you looked at. Refused if there are newer ones. */
+  head: Oid;
+  pull: number;
+  /** Also queue the pull requests that this one builds on. All of them land in one move, or none. */
+  stack?: boolean;
+}; output: {
+  entry: QueueEntry;
+  /** When it should merge, in milliseconds since 1970, if everything passes and tests take as long as they usually do. Absent while nobody can tell. */
+  expected?: number | null;
+  /** How many times they can be. */
+  limit?: number | null;
+  /** Its place in line, from 1. Absent once it is out. */
+  place?: number | null;
+  pulls: (QueuePull)[];
+  /** Every test it was in, oldest first, and those that looked for the cause of its failure. */
+  tests: (QueueTestShown)[];
+  /** How many times these commits were queued, this time included. */
+  times: number;
+  /** Why it is where it is. */
+  why: string;
+} };
+  /** One entry of a merge queue: where it stands and why, every test it was in, and everything that happened to it. */
+  "queue.entry": { input: {
+  /** The entry, by identifier. */
+  entry?: string | null;
+  /** Or the latest entry of this pull request. */
+  pull?: number | null;
+}; output: {
+  entry: QueueEntry;
+  /** When it should merge, in milliseconds since 1970, if everything passes and tests take as long as they usually do. Absent while nobody can tell. */
+  expected?: number | null;
+  /** How many times they can be. */
+  limit?: number | null;
+  /** Its place in line, from 1. Absent once it is out. */
+  place?: number | null;
+  pulls: (QueuePull)[];
+  /** Every test it was in, oldest first, and those that looked for the cause of its failure. */
+  tests: (QueueTestShown)[];
+  /** How many times these commits were queued, this time included. */
+  times: number;
+  /** Why it is where it is. */
+  why: string;
+} };
+  /** Merges nothing through the queue until a time you set. Testing goes on, so whatever passed merges when the freeze ends. */
+  "queue.freeze": { input: {
+  branch?: string | null;
+  /** Everyone who has something in line sees this. */
+  reason: string;
+  repo: string;
+  /** Milliseconds since 1970, at most 90 days from now. */
+  until: number;
+}; output: {
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  branch: string;
+  /** The checks that have to pass. */
+  checks: (string)[];
+  /** Everyone in line, the first to merge first. */
+  entries: (QueueRow)[];
+  frozen?: QueueHalt | null;
+  paused?: QueueHalt | null;
+  /** The latest that merged or left. */
+  recent: (QueueRow)[];
+  repo: string;
+  repo_name: string;
+  /** The branch changes only through the queue. */
+  required: boolean;
+  settings: QueueSettings;
+  /** What is being tested, in the same order. */
+  tests: (QueueTestShown)[];
+  /** How long a test usually takes, in milliseconds. */
+  usual?: number | null;
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
+  /** The merge queue of a branch: who is in line and why, what is being tested on top of what, when each should merge, and what happened last. */
+  "queue.get": { input: {
+  /** The default branch if left out. */
+  branch?: string | null;
+  /** The repository, by name or identifier. */
+  repo: string;
+}; output: {
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  branch: string;
+  /** The checks that have to pass. */
+  checks: (string)[];
+  /** Everyone in line, the first to merge first. */
+  entries: (QueueRow)[];
+  frozen?: QueueHalt | null;
+  paused?: QueueHalt | null;
+  /** The latest that merged or left. */
+  recent: (QueueRow)[];
+  repo: string;
+  repo_name: string;
+  /** The branch changes only through the queue. */
+  required: boolean;
+  settings: QueueSettings;
+  /** What is being tested, in the same order. */
+  tests: (QueueTestShown)[];
+  /** How long a test usually takes, in milliseconds. */
+  usual?: number | null;
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
+  /** What merged through a queue and what left it, newest first, with the reasons. */
+  "queue.history": { input: {
+  after?: string | null;
+  branch?: string | null;
+  repo: string;
+}; output: {
+  items: (QueueRow)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** The branches that change only through a merge queue, with how many entries wait in each. */
+  "queue.list": { input: {
+  /** Only this repository, by name or identifier. */
+  repo?: string | null;
+}; output: {
+  queues: (QueueShort)[];
+} };
+  /** How a merge queue did over a time: how long merging took, how much failed and why, how often entries were tested again, and what it cost. */
+  "queue.measures": { input: {
+  branch?: string | null;
+  /** How many days back, from 1 to 90. 14 if left out. */
+  days?: number | null;
+  repo: string;
+}; output: {
+  all: QueueTotals;
+  causes: (QueueCauseCount)[];
+  /** The same for each day, oldest first. Days begin at midnight UTC. */
+  days: (QueueDay)[];
+  /** Milliseconds since 1970. */
+  since: number;
+  /** Checks that failed and then passed on the same contents, most often first. */
+  unreliable: (QueueCheckCount)[];
+} };
+  /** Stops testing and merging until someone resumes the queue. Everyone keeps their place, and tests that run already go on. */
+  "queue.pause": { input: {
+  branch?: string | null;
+  /** Everyone who has something in line sees this. */
+  reason: string;
+  repo: string;
+}; output: {
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  branch: string;
+  /** The checks that have to pass. */
+  checks: (string)[];
+  /** Everyone in line, the first to merge first. */
+  entries: (QueueRow)[];
+  frozen?: QueueHalt | null;
+  paused?: QueueHalt | null;
+  /** The latest that merged or left. */
+  recent: (QueueRow)[];
+  repo: string;
+  repo_name: string;
+  /** The branch changes only through the queue. */
+  required: boolean;
+  settings: QueueSettings;
+  /** What is being tested, in the same order. */
+  tests: (QueueTestShown)[];
+  /** How long a test usually takes, in milliseconds. */
+  usual?: number | null;
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
+  /** Shows where an entry would go with another priority, or as an urgent fix, and how many entries would have to be tested again. Changes nothing. */
+  "queue.preview": { input: {
+  entry: string;
+  priority?: QueuePriority | null;
+  /** Ahead of everything, whatever the limits. */
+  urgent?: boolean | null;
+}; output: {
+  /** Its place now, from 1. */
+  place: number;
+  /** How many entries have to be tested again. */
+  retested: number;
+  /** Its place afterwards. */
+  to: number;
+} };
+  /** Gives an entry another priority, or puts an urgent fix ahead of everything, for a reason. An entry passes only those with a lower priority, and each of them only so many times. */
+  "queue.prioritize": { input: {
+  entry: string;
+  priority?: QueuePriority | null;
+  reason: string;
+  /** Ahead of everything, whatever the limits. */
+  urgent?: boolean | null;
+}; output: {
+  /** Its place now, from 1. */
+  place: number;
+  /** How many entries have to be tested again. */
+  retested: number;
+  /** Its place afterwards. */
+  to: number;
+} };
+  /** Takes an entry out of the queue. What is behind it is tested again without it. The pull request stays open. */
+  "queue.remove": { input: {
+  entry: string;
+  /** Shown to its author. */
+  reason?: string | null;
+}; output: {
+  entry: QueueEntry;
+  /** When it should merge, in milliseconds since 1970, if everything passes and tests take as long as they usually do. Absent while nobody can tell. */
+  expected?: number | null;
+  /** How many times they can be. */
+  limit?: number | null;
+  /** Its place in line, from 1. Absent once it is out. */
+  place?: number | null;
+  pulls: (QueuePull)[];
+  /** Every test it was in, oldest first, and those that looked for the cause of its failure. */
+  tests: (QueueTestShown)[];
+  /** How many times these commits were queued, this time included. */
+  times: number;
+  /** Why it is where it is. */
+  why: string;
+} };
+  /** Lets a paused queue go on where it was. */
+  "queue.resume": { input: {
+  /** The default branch if left out. */
+  branch?: string | null;
+  /** The repository, by name or identifier. */
+  repo: string;
+}; output: {
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  branch: string;
+  /** The checks that have to pass. */
+  checks: (string)[];
+  /** Everyone in line, the first to merge first. */
+  entries: (QueueRow)[];
+  frozen?: QueueHalt | null;
+  paused?: QueueHalt | null;
+  /** The latest that merged or left. */
+  recent: (QueueRow)[];
+  repo: string;
+  repo_name: string;
+  /** The branch changes only through the queue. */
+  required: boolean;
+  settings: QueueSettings;
+  /** What is being tested, in the same order. */
+  tests: (QueueTestShown)[];
+  /** How long a test usually takes, in milliseconds. */
+  usual?: number | null;
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
+  /** Sets how many entries are tested together, how long they wait for company, how often a failed check is tried again, and the other limits. Leave out what stays. */
+  "queue.set": { input: {
+  /** How many groups are tested at the same time, from 1 to 20. */
+  at_once?: number | null;
+  branch?: string | null;
+  /** Wait until there are this many to test together. At most `most`. */
+  least?: number | null;
+  /** The most entries tested and merged together, from 1 to 50. */
+  most?: number | null;
+  /** How many times later entries may go ahead of one, up to 100. */
+  overtakes?: number | null;
+  repo: string;
+  /** How many times a failed check is tried again on the same contents, up to 10. */
+  retries?: number | null;
+  /** How many times the same commits can be queued. 0 for no limit, except for pull requests that merge with no person involved. */
+  same_contents?: number | null;
+  /** A test that takes longer than this has failed. At most a day. */
+  test_minutes?: number | null;
+  /** But no longer than this many minutes. At most a day. */
+  wait_minutes?: number | null;
+}; output: {
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  branch: string;
+  /** The checks that have to pass. */
+  checks: (string)[];
+  /** Everyone in line, the first to merge first. */
+  entries: (QueueRow)[];
+  frozen?: QueueHalt | null;
+  paused?: QueueHalt | null;
+  /** The latest that merged or left. */
+  recent: (QueueRow)[];
+  repo: string;
+  repo_name: string;
+  /** The branch changes only through the queue. */
+  required: boolean;
+  settings: QueueSettings;
+  /** What is being tested, in the same order. */
+  tests: (QueueTestShown)[];
+  /** How long a test usually takes, in milliseconds. */
+  usual?: number | null;
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
+  /** Lets the queue merge again before the freeze would have ended. */
+  "queue.thaw": { input: {
+  /** The default branch if left out. */
+  branch?: string | null;
+  /** The repository, by name or identifier. */
+  repo: string;
+}; output: {
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  branch: string;
+  /** The checks that have to pass. */
+  checks: (string)[];
+  /** Everyone in line, the first to merge first. */
+  entries: (QueueRow)[];
+  frozen?: QueueHalt | null;
+  paused?: QueueHalt | null;
+  /** The latest that merged or left. */
+  recent: (QueueRow)[];
+  repo: string;
+  repo_name: string;
+  /** The branch changes only through the queue. */
+  required: boolean;
+  settings: QueueSettings;
+  /** What is being tested, in the same order. */
+  tests: (QueueTestShown)[];
+  /** How long a test usually takes, in milliseconds. */
+  usual?: number | null;
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
   /** Stops a run. Its cleanup steps still run. */
   "runs.cancel": { input: {
   run: string;
@@ -3183,6 +3950,8 @@ export interface Ops {
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Failures of earlier runs that this one has to try again (MQ-5). */
+  cases?: (FailedCase)[];
   cause: RunCause;
   /** Set aside for cleanup and not used yet, in millionths of a dollar. */
   cleanup_aside: number;
@@ -3194,6 +3963,8 @@ export interface Ops {
   depth: number;
   /** The budgets it draws on, its own first. */
   draws: (string)[];
+  /** Its version is one that only a branch has, and not the one in force. */
+  edited?: boolean;
   ended_at?: number | null;
   /** Has a step run by an agent, so an emergency stop covers it. */
   has_agent: boolean;
@@ -3218,6 +3989,16 @@ export interface Ops {
   /** Milliseconds spent running, up to `since`. Waiting and pauses do not count. */
   worked: number;
   workflow: string;
+} };
+  /** The likely cause of each failed step, with the log lines, tests and changed files that support it. It is a suggestion and can be wrong. */
+  "runs.explain": { input: {
+  /** The version to look for changes since, such as where the branch began. The one before the run's own, if left out. */
+  base?: string | null;
+  run: string;
+}; output: {
+  causes: (LikelyCause)[];
+  /** Always true: this was worked out from signs, and nobody has confirmed it. */
+  suggestion: boolean;
 } };
   /** The files that the steps of a run left behind, and until when each is kept. */
   "runs.files": { input: {
@@ -3287,6 +4068,8 @@ export interface Ops {
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Failures of earlier runs that this one has to try again (MQ-5). */
+  cases?: (FailedCase)[];
   cause: RunCause;
   /** Set aside for cleanup and not used yet, in millionths of a dollar. */
   cleanup_aside: number;
@@ -3298,6 +4081,8 @@ export interface Ops {
   depth: number;
   /** The budgets it draws on, its own first. */
   draws: (string)[];
+  /** Its version is one that only a branch has, and not the one in force. */
+  edited?: boolean;
   ended_at?: number | null;
   /** Has a step run by an agent, so an emergency stop covers it. */
   has_agent: boolean;
@@ -3337,6 +4122,8 @@ export interface Ops {
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Failures of earlier runs that this one has to try again (MQ-5). */
+  cases?: (FailedCase)[];
   cause: RunCause;
   /** Set aside for cleanup and not used yet, in millionths of a dollar. */
   cleanup_aside: number;
@@ -3348,6 +4135,8 @@ export interface Ops {
   depth: number;
   /** The budgets it draws on, its own first. */
   draws: (string)[];
+  /** Its version is one that only a branch has, and not the one in force. */
+  edited?: boolean;
   ended_at?: number | null;
   /** Has a step run by an agent, so an emergency stop covers it. */
   has_agent: boolean;
@@ -3385,6 +4174,8 @@ export interface Ops {
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Failures of earlier runs that this one has to try again (MQ-5). */
+  cases?: (FailedCase)[];
   cause: RunCause;
   /** Set aside for cleanup and not used yet, in millionths of a dollar. */
   cleanup_aside: number;
@@ -3396,6 +4187,8 @@ export interface Ops {
   depth: number;
   /** The budgets it draws on, its own first. */
   draws: (string)[];
+  /** Its version is one that only a branch has, and not the one in force. */
+  edited?: boolean;
   ended_at?: number | null;
   /** Has a step run by an agent, so an emergency stop covers it. */
   has_agent: boolean;
@@ -3431,6 +4224,8 @@ export interface Ops {
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Failures of earlier runs that this one has to try again (MQ-5). */
+  cases?: (FailedCase)[];
   cause: RunCause;
   /** Set aside for cleanup and not used yet, in millionths of a dollar. */
   cleanup_aside: number;
@@ -3442,6 +4237,8 @@ export interface Ops {
   depth: number;
   /** The budgets it draws on, its own first. */
   draws: (string)[];
+  /** Its version is one that only a branch has, and not the one in force. */
+  edited?: boolean;
   ended_at?: number | null;
   /** Has a step run by an agent, so an emergency stop covers it. */
   has_agent: boolean;
@@ -3660,6 +4457,128 @@ export interface Ops {
   names: Record<string, string>;
   /** Every ticket that was created or changed, as it is now, in the order of the changes. */
   tickets: (Brief)[];
+} };
+  /** Says who looks after an unreliable test, and which ticket is about it. */
+  "tests.assign": { input: {
+  /** A member's identifier. */
+  owner?: string | null;
+  step: string;
+  test: string;
+  ticket?: string | null;
+  workflow: string;
+}; output: {
+  aside?: TestSetAside | null;
+  /** The latest of them, with a run in which it failed and one in which it passed. */
+  contents: RepoContents;
+  failed_in: string;
+  first_at: number;
+  last_at: number;
+  /** Who looks after it. */
+  owner: string;
+  passed_in: string;
+  place: Scope;
+  step: string;
+  test: string;
+  /** The ticket about it, once there is one. */
+  ticket?: string | null;
+  /** On how many versions it did both. */
+  times: number;
+  workflow: string;
+} };
+  /** How one test did in the latest runs of its step, newest first. */
+  "tests.history": { input: {
+  step: string;
+  test: string;
+  workflow: string;
+}; output: {
+  results: (TestPastResult)[];
+  unreliable?: UnreliableTest | null;
+} };
+  /** What each test of a run did, failures first, and what changed since an earlier version. */
+  "tests.results": { input: {
+  /** The step's position, from `runs.get`. All steps if left out. */
+  at?: number | null;
+  /** The commit to compare with, such as where the branch began. The run of the same step before this one, if left out or if that commit has no results. */
+  base?: string | null;
+  /** At most this many. 200 if left out. */
+  limit?: number | null;
+  run: string;
+  /** Only tests with this in their name. */
+  search?: string | null;
+  /** The slowest first, instead of the failures. */
+  slowest?: boolean;
+}; output: {
+  /** The run it was compared with. */
+  compared_with?: string | null;
+  failed: number;
+  /** Tests that the base had and this run does not. */
+  gone: (string)[];
+  /** How many match, of which `tests` shows the first. */
+  matching: number;
+  millis: number;
+  passed: number;
+  skipped: number;
+  tests: (TestLine)[];
+} };
+  /** Lets a step pass although this unreliable test fails, until a date and for a reason. It is shown as a weakened check. */
+  "tests.set_aside": { input: {
+  reason: string;
+  step: string;
+  test: string;
+  /** Milliseconds since 1970, at most 90 days from now. */
+  until: number;
+  workflow: string;
+}; output: {
+  aside?: TestSetAside | null;
+  /** The latest of them, with a run in which it failed and one in which it passed. */
+  contents: RepoContents;
+  failed_in: string;
+  first_at: number;
+  last_at: number;
+  /** Who looks after it. */
+  owner: string;
+  passed_in: string;
+  place: Scope;
+  step: string;
+  test: string;
+  /** The ticket about it, once there is one. */
+  ticket?: string | null;
+  /** On how many versions it did both. */
+  times: number;
+  workflow: string;
+} };
+  /** Ends the time in which a test's failures do not count. */
+  "tests.take_back": { input: {
+  step: string;
+  test: string;
+  workflow: string;
+}; output: {
+  aside?: TestSetAside | null;
+  /** The latest of them, with a run in which it failed and one in which it passed. */
+  contents: RepoContents;
+  failed_in: string;
+  first_at: number;
+  last_at: number;
+  /** Who looks after it. */
+  owner: string;
+  passed_in: string;
+  place: Scope;
+  step: string;
+  test: string;
+  /** The ticket about it, once there is one. */
+  ticket?: string | null;
+  /** On how many versions it did both. */
+  times: number;
+  workflow: string;
+} };
+  /** Tests that passed and failed on the same contents, with who looks after each and whether it is set aside. */
+  "tests.unreliable": { input: {
+  after?: string | null;
+  place: Scope;
+}; output: {
+  items: (UnreliableTest)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
 } };
   /** Says that a ticket's text, exactly as it is now, can be relied on, although it came from outside. Runs that read it may then use secrets. Takes a person with write access. */
   "tickets.accept": { input: {
@@ -5045,6 +5964,33 @@ export interface Ops {
   /** What it waits on directly. */
   waits_on: (Shown)[];
 } };
+  /** Accepts a change to a workflow in a repository that lets it do more than before. Until then the earlier version runs. */
+  "workflows.accept": { input: {
+  /** Exactly the version you looked at. */
+  version: number;
+  workflow: string;
+}; output: {
+  about: string;
+  created_at: number;
+  created_by: string;
+  id: string;
+  /** The number of the newest version. One that waits to be accepted does not run yet. */
+  latest?: number;
+  /** The event kinds it listens to, and where. */
+  listens: ((unknown)[])[];
+  /** Events that matched while it was paused. */
+  missed: number;
+  name: string;
+  /** Accountable for what it does. It can never do more than they can (ACC-12). */
+  owner: string;
+  /** The file in its repository that says what it is, if it is kept there. */
+  path?: string | null;
+  /** The team, repository or organization it belongs to. */
+  place: Scope;
+  status: WorkflowStatus;
+  /** The version that runs. Versions count from 1. */
+  version: number;
+} };
   /** Finds the mistakes in a workflow's text without saving it, and says in words what it could do. */
   "workflows.check": { input: {
   place: Scope;
@@ -5080,6 +6026,15 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
+  /** The workflows that a repository keeps in its code: which wait to be accepted, which cannot be used and why, and what a branch says differently. */
+  "workflows.in_code": { input: {
+  /** Also what this branch says differently. */
+  branch?: string | null;
+  repo: string;
+}; output: {
+  files: (WorkflowInCode)[];
+  on_branch: (WorkflowOnBranch)[];
+} };
   /** The workflows of a team, a repository or the organization, by name. */
   "workflows.list": { input: {
   after?: string | null;
@@ -5097,6 +6052,8 @@ export interface Ops {
   created_at: number;
   created_by: string;
   id: string;
+  /** The number of the newest version. One that waits to be accepted does not run yet. */
+  latest?: number;
   /** The event kinds it listens to, and where. */
   listens: ((unknown)[])[];
   /** Events that matched while it was paused. */
@@ -5104,6 +6061,8 @@ export interface Ops {
   name: string;
   /** Accountable for what it does. It can never do more than they can (ACC-12). */
   owner: string;
+  /** The file in its repository that says what it is, if it is kept there. */
+  path?: string | null;
   /** The team, repository or organization it belongs to. */
   place: Scope;
   status: WorkflowStatus;
@@ -5138,6 +6097,8 @@ export interface Ops {
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Failures of earlier runs that this one has to try again (MQ-5). */
+  cases?: (FailedCase)[];
   cause: RunCause;
   /** Set aside for cleanup and not used yet, in millionths of a dollar. */
   cleanup_aside: number;
@@ -5149,6 +6110,8 @@ export interface Ops {
   depth: number;
   /** The budgets it draws on, its own first. */
   draws: (string)[];
+  /** Its version is one that only a branch has, and not the one in force. */
+  edited?: boolean;
   ended_at?: number | null;
   /** Has a step run by an agent, so an emergency stop covers it. */
   has_agent: boolean;
@@ -5187,6 +6150,8 @@ export interface Ops {
   created_at: number;
   created_by: string;
   id: string;
+  /** The number of the newest version. One that waits to be accepted does not run yet. */
+  latest?: number;
   /** The event kinds it listens to, and where. */
   listens: ((unknown)[])[];
   /** Events that matched while it was paused. */
@@ -5194,6 +6159,8 @@ export interface Ops {
   name: string;
   /** Accountable for what it does. It can never do more than they can (ACC-12). */
   owner: string;
+  /** The file in its repository that says what it is, if it is kept there. */
+  path?: string | null;
   /** The team, repository or organization it belongs to. */
   place: Scope;
   status: WorkflowStatus;
@@ -5213,6 +6180,8 @@ export interface Ops {
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Failures of earlier runs that this one has to try again (MQ-5). */
+  cases?: (FailedCase)[];
   cause: RunCause;
   /** Set aside for cleanup and not used yet, in millionths of a dollar. */
   cleanup_aside: number;
@@ -5224,6 +6193,8 @@ export interface Ops {
   depth: number;
   /** The budgets it draws on, its own first. */
   draws: (string)[];
+  /** Its version is one that only a branch has, and not the one in force. */
+  edited?: boolean;
   ended_at?: number | null;
   /** Has a step run by an agent, so an emergency stop covers it. */
   has_agent: boolean;
@@ -5257,6 +6228,8 @@ export interface Ops {
   created_at: number;
   created_by: string;
   id: string;
+  /** The number of the newest version. One that waits to be accepted does not run yet. */
+  latest?: number;
   /** The event kinds it listens to, and where. */
   listens: ((unknown)[])[];
   /** Events that matched while it was paused. */
@@ -5264,6 +6237,8 @@ export interface Ops {
   name: string;
   /** Accountable for what it does. It can never do more than they can (ACC-12). */
   owner: string;
+  /** The file in its repository that says what it is, if it is kept there. */
+  path?: string | null;
   /** The team, repository or organization it belongs to. */
   place: Scope;
   status: WorkflowStatus;
@@ -5278,6 +6253,8 @@ export interface Ops {
   created_at: number;
   created_by: string;
   id: string;
+  /** The number of the newest version. One that waits to be accepted does not run yet. */
+  latest?: number;
   /** The event kinds it listens to, and where. */
   listens: ((unknown)[])[];
   /** Events that matched while it was paused. */
@@ -5285,6 +6262,8 @@ export interface Ops {
   name: string;
   /** Accountable for what it does. It can never do more than they can (ACC-12). */
   owner: string;
+  /** The file in its repository that says what it is, if it is kept there. */
+  path?: string | null;
   /** The team, repository or organization it belongs to. */
   place: Scope;
   status: WorkflowStatus;
@@ -5399,7 +6378,22 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.try_merge": { title: "Test with the latest version", about: "Puts the pull request together with its target branch as that is now, so that checks run on exactly what would land.", query: false, destructive: false },
   "pulls.unready": { title: "Mark as draft", about: "Says that a pull request is not ready after all. It leaves the merge queue if it is in it.", query: false, destructive: false },
   "pulls.versions": { title: "Versions", about: "Every version of a pull request's commits, with who pushed it and when.", query: true, destructive: false },
+  "queue.add": { title: "Add to merge queue", about: "Puts a pull request in line to merge, once nothing else is missing. It is tested exactly as it will land, together with everything ahead of it.", query: false, destructive: false },
+  "queue.entry": { title: "Queue entry", about: "One entry of a merge queue: where it stands and why, every test it was in, and everything that happened to it.", query: true, destructive: false },
+  "queue.freeze": { title: "Freeze merging", about: "Merges nothing through the queue until a time you set. Testing goes on, so whatever passed merges when the freeze ends.", query: false, destructive: false },
+  "queue.get": { title: "Merge queue", about: "The merge queue of a branch: who is in line and why, what is being tested on top of what, when each should merge, and what happened last.", query: true, destructive: false },
+  "queue.history": { title: "Queue history", about: "What merged through a queue and what left it, newest first, with the reasons.", query: true, destructive: false },
+  "queue.list": { title: "Merge queues", about: "The branches that change only through a merge queue, with how many entries wait in each.", query: true, destructive: false },
+  "queue.measures": { title: "Queue measures", about: "How a merge queue did over a time: how long merging took, how much failed and why, how often entries were tested again, and what it cost.", query: true, destructive: false },
+  "queue.pause": { title: "Pause merge queue", about: "Stops testing and merging until someone resumes the queue. Everyone keeps their place, and tests that run already go on.", query: false, destructive: false },
+  "queue.preview": { title: "Try another priority", about: "Shows where an entry would go with another priority, or as an urgent fix, and how many entries would have to be tested again. Changes nothing.", query: true, destructive: false },
+  "queue.prioritize": { title: "Change queue priority", about: "Gives an entry another priority, or puts an urgent fix ahead of everything, for a reason. An entry passes only those with a lower priority, and each of them only so many times.", query: false, destructive: true },
+  "queue.remove": { title: "Remove from merge queue", about: "Takes an entry out of the queue. What is behind it is tested again without it. The pull request stays open.", query: false, destructive: false },
+  "queue.resume": { title: "Resume merge queue", about: "Lets a paused queue go on where it was.", query: false, destructive: false },
+  "queue.set": { title: "Change queue settings", about: "Sets how many entries are tested together, how long they wait for company, how often a failed check is tried again, and the other limits. Leave out what stays.", query: false, destructive: false },
+  "queue.thaw": { title: "End freeze", about: "Lets the queue merge again before the freeze would have ended.", query: false, destructive: false },
   "runs.cancel": { title: "Cancel run", about: "Stops a run. Its cleanup steps still run.", query: false, destructive: false },
+  "runs.explain": { title: "Why it failed", about: "The likely cause of each failed step, with the log lines, tests and changed files that support it. It is a suggestion and can be wrong.", query: true, destructive: false },
   "runs.files": { title: "Files of a run", about: "The files that the steps of a run left behind, and until when each is kept.", query: true, destructive: false },
   "runs.get": { title: "Run", about: "One run: what started it, every step with its state and output, what it cost, and the runs it led to.", query: true, destructive: false },
   "runs.list": { title: "Runs", about: "Runs of a workflow or of a place, newest first. Give one of them.", query: true, destructive: false },
@@ -5419,6 +6413,12 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "templates.save": { title: "Save template", about: "Saves a group of linked tickets to create again later. Write {{name}} in a text for what differs each time, and list it as a parameter.", query: false, destructive: false },
   "templates.save_ticket": { title: "Save as template", about: "Saves a ticket, all its parts, and the links among them as a template. Edit it afterwards to say what differs each time.", query: false, destructive: false },
   "templates.use": { title: "Create from template", about: "Creates every ticket and link of a template in one step.", query: false, destructive: false },
+  "tests.assign": { title: "Assign test", about: "Says who looks after an unreliable test, and which ticket is about it.", query: false, destructive: false },
+  "tests.history": { title: "History of a test", about: "How one test did in the latest runs of its step, newest first.", query: true, destructive: false },
+  "tests.results": { title: "Test results", about: "What each test of a run did, failures first, and what changed since an earlier version.", query: true, destructive: false },
+  "tests.set_aside": { title: "Set test aside", about: "Lets a step pass although this unreliable test fails, until a date and for a reason. It is shown as a weakened check.", query: false, destructive: false },
+  "tests.take_back": { title: "Count test again", about: "Ends the time in which a test's failures do not count.", query: false, destructive: false },
+  "tests.unreliable": { title: "Unreliable tests", about: "Tests that passed and failed on the same contents, with who looks after each and whether it is set aside.", query: true, destructive: false },
   "tickets.accept": { title: "Accept text", about: "Says that a ticket's text, exactly as it is now, can be relied on, although it came from outside. Runs that read it may then use secrets. Takes a person with write access.", query: false, destructive: false },
   "tickets.apply": { title: "Change many tickets", about: "Creates, edits and links up to 500 tickets in one request. Either all of it happens or none of it. Give a new ticket a name to link others to it, as $name.", query: false, destructive: false },
   "tickets.cancel": { title: "Cancel ticket", about: "Closes a ticket without doing it. Whoever waits on it is told.", query: false, destructive: false },
@@ -5451,9 +6451,11 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.unlink": { title: "Remove link", about: "Removes a link of a ticket. A ticket closed as a duplicate is reopened instead.", query: false, destructive: false },
   "tickets.update": { title: "Edit ticket", about: "Changes what a ticket says. Only what you send changes, and anyone with write access can do it while someone else holds the ticket.", query: false, destructive: false },
   "tickets.why": { title: "Why not ready", about: "What keeps a ticket from being started: what it waits on directly, and what is at the bottom of that.", query: true, destructive: false },
+  "workflows.accept": { title: "Accept workflow", about: "Accepts a change to a workflow in a repository that lets it do more than before. Until then the earlier version runs.", query: false, destructive: false },
   "workflows.check": { title: "Check a workflow", about: "Finds the mistakes in a workflow's text without saving it, and says in words what it could do.", query: true, destructive: false },
   "workflows.get": { title: "Workflow", about: "One workflow: its text, the same as data, what it may do, and what it may do in words.", query: true, destructive: false },
   "workflows.history": { title: "What it considered", about: "The events a workflow looked at, newest first, with the run each started or the reason it did not.", query: true, destructive: false },
+  "workflows.in_code": { title: "Workflows in code", about: "The workflows that a repository keeps in its code: which wait to be accepted, which cannot be used and why, and what a branch says differently.", query: true, destructive: false },
   "workflows.list": { title: "Workflows", about: "The workflows of a team, a repository or the organization, by name.", query: true, destructive: false },
   "workflows.pause": { title: "Pause workflow", about: "Stops a workflow from starting runs. Runs already started go on. Events it misses are kept, and can be replayed.", query: false, destructive: false },
   "workflows.receive": { title: "Receive a web request", about: "For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account.", query: false, destructive: false },
@@ -5513,6 +6515,19 @@ export const events: Record<string, string> = {
   "pull.reviewed": "Someone approved a pull request, asked for changes, or commented on it.",
   "pull.tried": "The files a pull request would leave on its target branch are ready for checks to run on.",
   "pull.updated": "A pull request has new commits.",
+  "queue.added": "A pull request, or a stack of them, was added to a merge queue.",
+  "queue.changed": "Someone changed how a merge queue works.",
+  "queue.explained": "It was found out which other pull request an entry did not go together with.",
+  "queue.frozen": "Merging through a queue was frozen for a time. Testing goes on.",
+  "queue.merged": "An entry of a merge queue reached its branch.",
+  "queue.moved": "An entry's priority changed, or it was put ahead of all others.",
+  "queue.paused": "A merge queue was paused. It tests and merges nothing.",
+  "queue.removed": "An entry left a merge queue without merging.",
+  "queue.resumed": "A paused merge queue goes on.",
+  "queue.tested": "All checks passed on a combined version, or one failed for good.",
+  "queue.testing": "A combined version is ready for checks to run on: exactly what would be on the branch.",
+  "queue.thawed": "A freeze was ended early.",
+  "queue.unreliable_check": "A check failed and then passed on exactly the same contents.",
   "repository.changed": "A repository was renamed, or its settings changed.",
   "repository.created": "A repository was created.",
   "run.changed": "A run was queued, started, or is waiting, paused or stopping.",
@@ -5532,6 +6547,9 @@ export const events: Record<string, string> = {
   "template.removed": "A ticket template was removed.",
   "template.saved": "A ticket template was saved.",
   "template.used": "Tickets were created from a template.",
+  "test.set_aside": "Someone decided that a test's failures do not count for a while.",
+  "test.taken_back": "A test's failures count again.",
+  "test.unreliable": "A test passed and failed on the same contents for the first time.",
   "ticket.accepted": "A person said that a ticket's text can be relied on, although it came from outside.",
   "ticket.assigned": "A ticket was assigned to someone, or to no one.",
   "ticket.blocker_cancelled": "Something a ticket waited on was cancelled and will not be done.",
@@ -5557,9 +6575,11 @@ export const events: Record<string, string> = {
   "ticket.unlinked": "A link of a ticket was removed.",
   "token.added": "A member created an access token.",
   "token.revoked": "An access token was revoked.",
+  "workflow.accepted": "Someone accepted that a workflow can do more than before.",
   "workflow.paused": "A workflow was paused. It starts nothing until it is resumed.",
   "workflow.removed": "A workflow was removed. Its runs are kept.",
   "workflow.saved": "A workflow was created, or a new version of it was saved.",
   "workflow.taken_over": "Someone else became accountable for a workflow.",
   "workflow.turned_on": "A workflow was turned on, or resumed after a pause.",
+  "workflow.waiting": "A workflow in a repository was changed to do more than before. Someone who manages the repository has to accept it.",
 };

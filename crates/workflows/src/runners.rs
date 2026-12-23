@@ -6,6 +6,7 @@ use crate::engine::{Attempt, Doing, finish_step};
 use crate::expr;
 use crate::model::*;
 use crate::ops::{Done, operation};
+use crate::results::Repeated;
 use kernel::log::sha256_hex;
 use kernel::record::index;
 use kernel::tx::Page;
@@ -260,6 +261,11 @@ pub struct Work {
     /// Files that earlier steps kept and this one takes: where each goes, and what to fetch.
     pub take: BTreeMap<String, String>,
     pub cache: Vec<CacheOf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub split: Option<Part>,
+    /// Failures of earlier attempts and runs that have to be tried again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cases: Vec<FailedCase>,
     /// The names of secrets to ask for with `machines.secrets`, and to set in the environment.
     pub secrets: Vec<String>,
     /// The only network addresses it may reach.
@@ -270,6 +276,18 @@ pub struct Work {
     pub until: u64,
     /// Say something before this, or the step is given to another machine.
     pub hold_until: u64,
+}
+
+/// Which part of the test files is this step's. All parts divide them with [`crate::results::divide`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "MachineSplit")]
+pub struct Part {
+    pub files: String,
+    /// Counted from 1.
+    pub part: u64,
+    pub into: u64,
+    /// How long each file took before, in milliseconds.
+    pub took: BTreeMap<String, u64>,
 }
 
 operation!(Take: TakeIn => TakeOut, "machines.take", "Take work", "For the runner program: takes the next step, held for a minute at a time.");
@@ -347,10 +365,11 @@ impl Command for Take {
         })
     }
 }
-fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, String>, Fault> {
+pub(crate) fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, String>, Fault> {
     let (s, d) = (&doing.steps[i], doing.step(i)?);
     let about = doing.about(Some(i));
-    let filled = expr::fill(&json!({ "env": d.env, "agent": d.agent, "services": d.services }), &about);
+    let filled =
+        expr::fill(&json!({ "env": d.env, "agent": d.agent, "services": d.services, "image": d.image }), &about);
     let mut filled = match filled {
         Ok(v) => v,
         Err(why) => return Ok(Err(why)),
@@ -371,11 +390,21 @@ fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, String>, Fault
         Err(e) => return Ok(Err(format!("The agent's task is not a text: {e}."))),
     };
     let mut take = BTreeMap::new();
-    for a in v.list::<crate::kept::Artifact>(&(&s.run,), None, usize::MAX)?.items {
+    for a in crate::reuse::of_run(v, &s.run)? {
         if d.take.contains(&a.step) {
-            take.insert(a.name, a.file);
+            let name = if a.item == 0 { a.name } else { format!("{}-{}/{}", a.step, a.item, a.name) };
+            take.insert(name, a.file);
         }
     }
+    let split = match &d.split {
+        Some(p) => Some(Part {
+            files: p.files.clone(),
+            part: s.each.as_ref().and_then(|e| e["part"].as_u64()).unwrap_or(1),
+            into: p.into,
+            took: v.get::<crate::results::Took>(&(s.run.clone(), s.at))?.map(|t| t.files).unwrap_or_default(),
+        }),
+        None => None,
+    };
     Ok(Ok(Work {
         attempt: Attempt { run: s.run.clone(), at: s.at, item: s.item, attempt: s.attempt },
         workflow: doing.run.name.clone(),
@@ -384,12 +413,14 @@ fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, String>, Fault
         command: d.run.clone(),
         agent,
         env,
-        image: d.image.clone(),
+        image: filled["image"].as_str().map(str::to_owned),
         size: d.size,
         services: serde_json::from_value(filled["services"].take())?,
         keep: d.keep.clone(),
         take,
         cache: d.cache.clone(),
+        split,
+        cases: crate::results::to_repeat(v, &doing.run, s)?,
         secrets: d.secrets.clone(),
         reach: doing.d.may.reach.clone(),
         contents: doing.run.contents.clone(),
@@ -478,6 +509,9 @@ pub struct FinishIn {
     /// Why it failed, in a sentence.
     #[serde(default)]
     pub note: String,
+    /// It failed because the command said so, after it ran to its end.
+    #[serde(default)]
+    pub by_command: bool,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "MachineFinished")]
@@ -506,7 +540,30 @@ impl Command for Finish {
             let hidden = crate::secrets::hidden(tx, &doing, at, &i.output.to_string())?;
             let output = serde_json::from_str(&hidden).unwrap_or(Value::String(hidden));
             let note = crate::secrets::hidden(tx, &doing, at, &i.note)?;
-            Ok(Finished { counted: finish_step(tx, a, i.ok, output, &note)? })
+            // Failing tests that someone set aside for now do not fail the step, if nothing else did.
+            let aside = if i.ok || !i.by_command {
+                None
+            } else {
+                let id = doing.steps[at].id.clone();
+                crate::results::only_set_aside(tx, &doing, a, &id)?
+            };
+            let (ok, note) = match aside {
+                Some(n) => (true, format!("Passed without counting {n} failed tests that are set aside.")),
+                None => (i.ok, note),
+            };
+            let (ok, note) = match crate::results::repeated(tx, &doing.run, &doing.steps[at])? {
+                Repeated::Failed(n) if ok && aside.is_none() => {
+                    (false, format!("{n} recorded cases failed again, although the command said that it passed."))
+                }
+                Repeated::Missing(n) if ok && note.is_empty() => {
+                    (true, format!("{n} cases that failed before were not tried again, so this check is weaker."))
+                }
+                _ => (ok, note),
+            };
+            if ok && aside.is_none() {
+                crate::reuse::remember(tx, &doing, at)?;
+            }
+            Ok(Finished { counted: finish_step(tx, a, ok, output, &note)? })
         })
     }
 }

@@ -516,6 +516,26 @@ impl Record for Search {
     }
 }
 
+/// A run in which a test failed for a pull request. What failed has to pass each time the pull
+/// request is queued after that (MQ-5).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Failure {
+    pub pull: u64,
+    pub repo: String,
+    pub workflow: String,
+    pub run: String,
+}
+impl Record for Failure {
+    const TABLE: &'static str = "queue_failure";
+    type Key = (u64, String, String);
+    fn key(&self) -> Self::Key {
+        (self.pull, self.workflow.clone(), self.run.clone())
+    }
+    fn scope(&self) -> Scope {
+        Scope::repo(&self.repo)
+    }
+}
+
 macro_rules! events {
     ($($name:ident $kind:literal $about:literal $($audited:ident)? { $($(#[$m:meta])* $f:ident: $t:ty),* $(,)? })+) => {
         $(

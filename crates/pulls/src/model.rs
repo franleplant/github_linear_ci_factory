@@ -371,6 +371,9 @@ impl Record for Version {
     fn scope(&self) -> Scope {
         Scope::repo(&self.repo)
     }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        vec![index("head", (&self.repo, self.head.to_string()))]
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

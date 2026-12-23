@@ -12,13 +12,16 @@ pub struct Ended {
     pub silent: Vec<String>,
 }
 
+/// The new run, or why there is none.
+type Again = Result<Result<String, String>, Fault>;
+
 #[derive(Clone, Copy)]
 pub struct Others {
     /// What became of a run that ended. Nothing if it was not about an exact version.
     pub ended: fn(&View, run: &str) -> Result<Option<Ended>, Fault>,
     /// Starts a run again on the same version, together with the cases that failed. Gives the new
     /// run, or why it cannot.
-    pub again: fn(&mut Tx, run: &str) -> Result<Result<String, String>, Fault>,
+    pub again: fn(&mut Tx, run: &str) -> Again,
     /// Stops whatever still runs for a version that is not needed any more.
     pub stop: fn(&mut Tx, repo: &str, commit: &str) -> Result<(), Fault>,
     /// What all runs on a version cost so far, in millionths of a dollar.
