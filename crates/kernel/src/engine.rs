@@ -1,6 +1,6 @@
 //! Runs operations against a store.
 
-use crate::access::{self, Actor, Token};
+use crate::access::{self, Actor, Scope, Token};
 use crate::event::Event;
 use crate::key::encode;
 use crate::log::{LogRecord, sha256_hex};
@@ -11,9 +11,8 @@ use crate::store::{Commit, Heard, Store, StoreError};
 use crate::tx::{State, Tx, View};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -97,16 +96,40 @@ fn head(state: &State) -> Result<Head, Fault> {
     Ok(state.get_raw(&encode("head"))?.map(|b| serde_json::from_slice(&b)).transpose()?.unwrap_or_default())
 }
 
-/// Runs `f`, and marks the run asking if that read untrusted content, in the same commit as what
-/// it did with it. `told` also says so when nothing is committed.
-fn noticing(tx: &mut Tx, told: &AtomicBool, f: impl FnOnce(&mut Tx) -> Result<Value, Fault>) -> Result<Value, Fault> {
+/// What a run learned from one request that it had not before.
+#[derive(Clone, Default)]
+struct Learned {
+    /// It read untrusted content.
+    untrusted: bool,
+    /// It read something at these places.
+    places: BTreeSet<Scope>,
+}
+impl Learned {
+    fn from(v: &View, was_untrusted: bool) -> Self {
+        Learned { untrusted: v.in_untrusted_run() && !was_untrusted, places: v.newly_read.borrow().clone() }
+    }
+    fn keep(&self, tx: &mut Tx, run: &str) -> Result<(), Fault> {
+        if self.untrusted {
+            tx.mark_untrusted(run);
+        }
+        self.places.iter().try_for_each(|p| tx.has_read(run, p))
+    }
+    fn is_nothing(&self) -> bool {
+        !self.untrusted && self.places.is_empty()
+    }
+}
+/// Told to whoever asked, also when nothing is committed.
+type Told = Arc<Mutex<Learned>>;
+
+/// Runs `f`, and notes what the run asking learned from it, in the same commit as what it did with
+/// it.
+fn noticing(tx: &mut Tx, told: &Told, f: impl FnOnce(&mut Tx) -> Result<Value, Fault>) -> Result<Value, Fault> {
     let before = tx.in_untrusted_run();
     let output = f(tx);
-    if tx.in_untrusted_run() && !before {
-        told.store(true, Ordering::Relaxed);
-        if let Some(run) = tx.actor().run.clone() {
-            tx.mark_untrusted(&run);
-        }
+    if let Some(run) = tx.actor().run.clone() {
+        let learned = Learned::from(tx, before);
+        learned.keep(tx, &run)?;
+        *lock(told) = learned;
     }
     output
 }
@@ -146,8 +169,8 @@ impl Engine {
                 .map(|(output, seq)| Reply { seq, output, events: Vec::new(), repeated: false }),
             Run::Command(f) => {
                 let actor = request.actor.clone();
-                let read_untrusted = Arc::new(AtomicBool::new(false));
-                let told = Arc::clone(&read_untrusted);
+                let learned = Told::default();
+                let told = Arc::clone(&learned);
                 let answer = self.line_up(
                     realm,
                     Box::new(move |engine, state, head, log| {
@@ -155,22 +178,29 @@ impl Engine {
                     }),
                 );
                 // A refusal or a preview commits nothing, but what it says was still read.
-                if read_untrusted.load(Ordering::Relaxed) {
-                    self.mark_untrusted(realm, &actor, now)?;
-                }
+                let learned = lock(&learned).clone();
+                self.remember(realm, &actor, learned, now)?;
                 answer
             }
         }
     }
 
-    /// Remembers that the actor's run read untrusted content, before it is given that content.
-    fn mark_untrusted(&self, realm: &str, actor: &Actor, now: u64) -> Result<(), Fault> {
-        let Some(run) = actor.run.clone() else { return Ok(()) };
-        if self.look(realm, Actor::nobody("system"), now, |v| v.is_untrusted_run(&run))?.0 {
+    /// Remembers what the actor's run learned, before it is given that.
+    fn remember(&self, realm: &str, actor: &Actor, learned: Learned, now: u64) -> Result<(), Fault> {
+        let Some(run) = actor.run.clone().filter(|_| !learned.is_nothing()) else { return Ok(()) };
+        let known = |v: &View| {
+            for p in &learned.places {
+                if !crate::reads::is_known(v.state, &run, p)? {
+                    return Ok(false);
+                }
+            }
+            Ok(!learned.untrusted || v.is_untrusted_run(&run)?)
+        };
+        if self.look(realm, Actor::nobody("system"), now, known)?.0 {
             return Ok(());
         }
-        self.system(realm, "run.read_untrusted", now, move |tx| {
-            tx.mark_untrusted(&run);
+        self.system(realm, "run.read", now, move |tx| {
+            learned.keep(tx, &run)?;
             Ok(Value::Null)
         })?;
         Ok(())
@@ -200,10 +230,13 @@ impl Engine {
         if needs_person && !actor.in_person {
             return Err(Fault::needs_person());
         }
-        let (who, read_untrusted) = (actor.clone(), Arc::new(AtomicBool::new(false)));
-        let told = Arc::clone(&read_untrusted);
+        let (who, learned) = (actor.clone(), Told::default());
+        let told = Arc::clone(&learned);
         let all = move |tx: &mut Tx| {
             access::may_run(tx.state, tx.actor(), name)?;
+            if matches!(run, Run::Command(_)) {
+                access::may_change(tx.state, tx.actor(), name)?;
+            }
             tx.as_system("keeping track of who asked for this", before)?;
             let output = noticing(tx, &told, |tx| match run {
                 Run::Command(f) => f(tx, input),
@@ -216,9 +249,8 @@ impl Engine {
             realm,
             Box::new(move |engine, state, head, log| engine.commit(name, actor, now, state, head, log, false, all)),
         );
-        if read_untrusted.load(Ordering::Relaxed) {
-            self.mark_untrusted(realm, &who, now)?;
-        }
+        let learned = lock(&learned).clone();
+        self.remember(realm, &who, learned, now)?;
         answer
     }
 
@@ -231,21 +263,19 @@ impl Engine {
         mut f: impl FnMut(&View) -> Result<T, Fault>,
     ) -> Result<(T, u64), Fault> {
         let mut result = Err(Fault::Broken("the store did not read".into()));
-        let mut read_untrusted = false;
+        let mut learned = Learned::default();
         self.store.read(realm, &mut |snapshot| {
             let state = State::new(realm, snapshot, &self.services);
             result = head(&state).and_then(|h| {
                 let view = View::new(&state, &self.registry, actor.clone(), now.max(h.clock))?;
                 let before = view.in_untrusted_run();
                 let seen = f(&view);
-                read_untrusted = view.in_untrusted_run() && !before;
+                learned = Learned::from(&view, before);
                 Ok((seen?, h.seq))
             });
             Ok(())
         })?;
-        if read_untrusted {
-            self.mark_untrusted(realm, &actor, now)?;
-        }
+        self.remember(realm, &actor, learned, now)?;
         result
     }
 
@@ -268,9 +298,12 @@ impl Engine {
                     });
                 }
                 let client = Some(t.client());
-                let (run, asked_by, owner) =
-                    t.for_run.map_or((None, None, None), |r| (Some(r.run), r.asked_by, r.owner));
-                Ok(Actor { client, caps: t.caps, run, asked_by, owner, ..Actor::member(&t.member, route) })
+                let mut actor = Actor { client, caps: t.caps, ..Actor::member(&t.member, route) };
+                if let Some(r) = t.for_run {
+                    (actor.run, actor.asked_by, actor.owner) = (Some(r.run), r.asked_by, r.owner);
+                    (actor.when_untrusted, actor.helps) = (r.when_untrusted, r.helps);
+                }
+                Ok(actor)
             }
             None => Err(Fault::refuse(
                 RefusalCode::SignIn,
@@ -310,7 +343,12 @@ impl Engine {
     ) -> Answer {
         self.line_up(
             realm,
-            Box::new(move |engine, state, head, log| engine.commit(name, actor, now, state, head, log, false, f)),
+            Box::new(move |engine, state, head, log| {
+                access::may_run(state, &actor, name)?;
+                access::may_change(state, &actor, name)?;
+                let f = |tx: &mut Tx| noticing(tx, &Told::default(), f);
+                engine.commit(name, actor, now, state, head, log, false, f)
+            }),
         )
     }
 
@@ -465,13 +503,11 @@ impl Engine {
         state: &State,
         head: &mut Head,
         log: &mut Vec<LogRecord>,
-        read_untrusted: &AtomicBool,
+        told: &Told,
     ) -> Answer {
         let Request { actor, input, key, expect, preview, .. } = request;
-        if op.needs_person && !actor.in_person {
-            return Err(Fault::needs_person());
-        }
         access::may_run(state, &actor, op.name)?;
+        access::may_change(state, &actor, op.name)?;
         let asked = sha256_hex(&serde_json::to_vec(&(op.name, in_order(&input)))?);
         let done_key = key.map(|k| encode(&("done", &actor.member, k)));
         if let Some(done) = done_key.as_ref().map(|k| state.get_raw(k)).transpose()?.flatten() {
@@ -484,6 +520,11 @@ impl Engine {
                     "This key was already used for a different request. Use a new one.",
                 ))
             };
+        }
+        // After the keys, so that a program that asked can learn what came of it once the person
+        // confirmed it.
+        if op.needs_person && !actor.in_person {
+            return Err(Fault::needs_person());
         }
         let end = head.seq;
         self.commit(op.name, actor, now, state, head, log, preview, |tx| {
@@ -498,7 +539,7 @@ impl Engine {
                     .with(serde_json::json!({ "subject": subject, "version": at })));
                 }
             }
-            noticing(tx, read_untrusted, |tx| f(tx, input))
+            noticing(tx, told, |tx| f(tx, input))
         })
         .and_then(|reply| {
             if let (Some(k), false) = (done_key, preview) {

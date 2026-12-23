@@ -74,6 +74,7 @@ impl Query for Explain {
                     }
                     Reason::Paused => "the agent is paused until someone becomes its sponsor".into(),
                     Reason::AskedBy => format!("{through}, who asked, has {level} access"),
+                    Reason::Helps => format!("{through}, who gets this help, has {level} access"),
                     Reason::Owner => format!("{through}, who answers for the workflow, has {level} access"),
                     Reason::Limit => format!("the access token or run is limited to {level} access"),
                 }

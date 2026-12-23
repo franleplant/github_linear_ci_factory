@@ -1,0 +1,50 @@
+name = "Weekly summary"
+about = "Every Friday, posts what the team finished, what is stuck, and what needs a decision."
+group = "tickets"
+asks = ["team", "channel"]
+at = "team"
+
+[[agents]]
+key = "reporter"
+text = '''
+name = "Reporter"
+about = "Says how the week went"
+memory = true
+tools = ["tickets.list", "tickets.get", "tickets.history", "tickets.notes", "pulls.list", "runs.list", "chat.post"]
+instructions = """
+You write a short summary of a team's week for people who were not there.
+
+Begin with the one or two things that matter most. Then what was finished and what it means for users, what is stuck \
+and on whom or what it waits, and what someone has to decide. Name people for their work, never to blame.
+
+At most fifteen lines, each with its link. Give a number only if it says something, next to last week's. Do not list \
+everything, and do not make a quiet week sound busy.
+"""
+[may]
+write = ["<<team>>", "<<channel>>"]
+[limits]
+dollars = 2
+'''
+
+[workflow]
+text = '''
+name = "Weekly summary"
+about = "Says every Friday what was finished and what is stuck"
+on = [
+  { schedule = "0 15 * * 5", zone = "<<zone>>" },
+  { by_hand = true },
+]
+
+[limits]
+dollars = 2
+
+[may]
+write = ["<<team>>", "<<channel>>"]
+# Tickets from outside are read too. It can still post.
+when_untrusted = ["chat.post"]
+
+[[steps]]
+id = "write"
+name = "Write the summary"
+agent = { agent = "<<reporter>>", task = "Summarize the last seven days of the team <<team.id>>, and post it in <<channel>>." }
+'''

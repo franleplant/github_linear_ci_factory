@@ -87,3 +87,12 @@ covers = "code"
 file = "crates/sim/tests/ask.rs"
 check = "an_answer_rests_only_on_what_its_reader_can_read"
 limits = "One story, with one ticket."
+
+[[claim]]
+supports = ["NAV-6"]
+claim = "On screen, each statement of an answer leads to its sources, one without a source is left out, and a question that nothing answers gets that as its answer."
+level = "tested"
+covers = "code"
+file = "web/e2e/work-questions.spec.ts"
+check = "a question is answered from what someone can read, with its sources, or not at all"
+limits = "One story in one browser, with a stand-in that plays the model."

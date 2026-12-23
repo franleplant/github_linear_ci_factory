@@ -102,6 +102,7 @@ fn think(e: &Engine, realm: &str, h: &Held, p: &Prompt, now: u64) -> Result<Thou
         tools: tools(p.may_search),
         turns: vec![Turn::Told(p.text.clone())],
         most: h.output,
+        sees: false,
     };
     let minds = e.look(realm, nobody(), now, |v| v.service::<Minds>().cloned())?.0;
     Ok(match minds.0.answer(&ask) {

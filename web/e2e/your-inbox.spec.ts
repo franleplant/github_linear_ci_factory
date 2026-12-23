@@ -16,7 +16,7 @@ test("what needs someone reaches them once, says why, and leaves when it is deal
   const ask = async (title: string) => (await agent.use("tickets_create", { team: "floor", title, assignee: me })).id as string;
 
   await signIn(page);
-  await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: /^Inbox/ }).click();
+  await page.getByRole("navigation", { name: "Now" }).filter({ visible: true }).getByRole("link", { name: /^Inbox/ }).click();
   await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
   await expect(page.getByText("Nothing needs you")).toBeVisible();
   await say(page, "This is the inbox. Nothing needs Sam right now.");
@@ -52,7 +52,7 @@ test("what needs someone reaches them once, says why, and leaves when it is deal
   await page.getByRole("button", { name: /^Claim/ }).first().click();
   await expect(page.locator(".side .badge")).toHaveCount(0);
   await say(page, "The inbox noticed. What is dealt with elsewhere leaves by itself.");
-  await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: /^Inbox/ }).click();
+  await page.getByRole("navigation", { name: "Now" }).filter({ visible: true }).getByRole("link", { name: /^Inbox/ }).click();
   await expect(page.getByText("Nothing needs you")).toBeVisible();
 
   await page.getByRole("link", { name: "Done", exact: true }).click();

@@ -2,6 +2,7 @@
 import { LogOut } from "lucide-react";
 import { Navigate, Route, Routes } from "react-router";
 import { signOut, useRead } from "../api/client";
+import { Confirm } from "../shell/Confirm";
 import { PlumbMark } from "../shell/Mark";
 import { t } from "../text";
 import { Loaded } from "../ui";
@@ -43,6 +44,7 @@ export function Personal() {
               <Route path="/account/you" element={<You account={account} />} />
               <Route path="/account/signing-in" element={<SigningIn account={account} />} />
               <Route path="/account/devices" element={<Devices account={account} />} />
+              <Route path="/account/confirm/:op" element={<Confirm />} />
               <Route path="/join/:org/:invitation?" element={<Join />} />
               <Route path="*" element={<Navigate to="/account" replace />} />
             </Routes>

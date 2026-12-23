@@ -34,6 +34,9 @@ pub struct Model {
     /// What it costs when more than this many tokens go in, if that is different.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub long: Option<Long>,
+    /// Whether it can look at pictures, such as screenshots.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sees: bool,
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "ModelCosts")]
@@ -89,6 +92,7 @@ fn claude() -> Vec<Model> {
         output: 128_000,
         costs: Costs { input, output, cache_read: Some(cache_read), cache_write: Some(input * 1.25) },
         long: None,
+        sees: true,
     };
     let mut haiku = model("claude-haiku-5-5", "Claude Haiku 5.5", 0.1, 0.5, 0.01);
     let dearer = Costs { input: 0.5, output: 2.5, cache_read: Some(0.05), cache_write: Some(0.625) };

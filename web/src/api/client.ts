@@ -188,7 +188,7 @@ export function useStart(): <O extends OpName>(op: O, input: Ops[O]["input"], as
 }
 
 /** One action, and how it is going. */
-export function useAct<O extends OpName>(op: O, asking: () => Pick<Asking, "expect"> = () => ({})) {
+export function useAct<O extends OpName>(op: O, asking: () => Asking = () => ({})) {
   const start = useStart();
   return useMutation<Ops[O]["output"], Refused, Ops[O]["input"]>({ mutationFn: (input) => start(op, input, asking()), networkMode: "always" });
 }
@@ -331,3 +331,15 @@ export async function keepProviderSecret(secret: string): Promise<void> {
 /** The same request for an agent (MCP-4). */
 export const asMcp = (op: OpName, input: unknown): string => mcp(op, input as object);
 export const titleOf = (op: OpName): string => t(ops[op].title);
+
+/** The shape of an input or of an event, as JSON Schema. Only the parts that forms use. */
+export type Shape = { type?: string | string[]; description?: string; properties?: Record<string, Shape>; required?: string[] };
+export type Catalog = { ops: { name: OpName; input: Shape }[]; events: { kind: string; about: string; data: Shape }[] };
+/** What can happen in Plumbline, and what each operation asks for. It changes only with the server. */
+export function useCatalog() {
+  return useQuery<Catalog, Error>({
+    queryKey: ["catalog"] as QueryKey,
+    queryFn: async () => (await fetch("/api/catalog")).json() as Promise<Catalog>,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+}

@@ -2,8 +2,9 @@
 //! to something a person, a runner, a timer or another area did. The moves themselves are decided
 //! by `rules::runs` and the money by `rules::budget`.
 
-use crate::definition::{After, Definition, IfUnknown, Kind, Step};
+use crate::definition::{After, Definition, IfUnknown, Kind, Size, Step};
 use crate::expr;
+use crate::hands::{self, Closing};
 use crate::in_code::Repositories;
 use crate::model::*;
 use kernel::access::{ForRun, Token};
@@ -37,12 +38,24 @@ fn broken(what: &str) -> Fault {
 /// without the workflow having to say so.
 pub fn actor_of(w: &Workflow, d: &Definition, run: &Run) -> Actor {
     let mut caps = d.caps(&w.place);
-    caps.places.extend(run.contents.iter().map(|c| (Scope::repo(&c.repo), Level::Read)));
+    if let Some(c) = &run.contents {
+        let has = caps.places.entry(Scope::repo(&c.repo)).or_insert(Level::Read);
+        *has = (*has).max(Level::Read);
+    }
+    let (mut caps, mut helps) = (vec![caps], Vec::new());
+    let mut when_untrusted = d.may.when_untrusted.iter().cloned().collect();
+    if let Some(w) = &run.within {
+        caps.extend(w.caps.iter().cloned());
+        helps.clone_from(&w.helps);
+        when_untrusted = kernel::access::in_both(&when_untrusted, &w.when_untrusted);
+    }
     Actor {
         asked_by: run.asked_by.clone(),
-        caps: vec![caps],
+        helps,
+        caps,
         run: Some(run.id.clone()),
         untrusted: run.untrusted,
+        when_untrusted: Some(when_untrusted),
         ..Actor::member(&w.owner, "run")
     }
 }
@@ -155,10 +168,14 @@ pub struct Start {
     pub untrusted: bool,
     /// Of a version that only a branch has. See [`crate::in_code`].
     pub edited: bool,
+    /// It is help for this agent.
+    pub within: Option<Within>,
     /// The run that led to this one.
     pub parent: Option<Run>,
-    /// Budgets of the run that started it, which it draws on too (FAC-10).
+    /// Budgets of the run that started it, and of the agent it helps, which it draws on too (FAC-10).
     pub draws: Vec<String>,
+    /// The most it may cost, in millionths, if that is less than its workflow allows.
+    pub most: Option<u64>,
     /// Failures of earlier runs that this one has to try again (MQ-5).
     pub cases: Vec<FailedCase>,
 }
@@ -171,8 +188,10 @@ impl Start {
             asked_by: None,
             untrusted: false,
             edited: false,
+            within: None,
             parent: None,
             draws: Vec::new(),
+            most: None,
             cases: Vec::new(),
         }
     }
@@ -255,7 +274,17 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     if w.place != Scope::org() {
         draws.push(Scope::org().0);
     }
-    draws.extend(s.draws.into_iter().filter(|b| b.starts_with("run:")));
+    for b in s.draws {
+        if (b.starts_with("run:") || b.starts_with("agent:")) && !draws.contains(&b) {
+            draws.push(b);
+        }
+    }
+    let mut limits = d.limits.clone();
+    if let Some(most) = s.most.filter(|m| *m < limits.cost()) {
+        #[allow(clippy::cast_precision_loss)]
+        let dollars = most as f64 / 1e6;
+        limits.dollars = Some(dollars);
+    }
     let run = Run {
         id: id.clone(),
         workflow: w.id.clone(),
@@ -271,6 +300,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         output: Value::Null,
         depth,
         asked_by: s.asked_by,
+        within: s.within,
         untrusted,
         edited: s.edited,
         cases,
@@ -282,7 +312,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         ended_at: None,
         worked: 0,
         since: None,
-        limits: d.limits.clone(),
+        limits: limits.clone(),
         draws,
         cleanup_aside: 0,
         has_agent,
@@ -291,7 +321,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     let money = Money {
         id: format!("run:{id}"),
         place: w.place.clone(),
-        limit: d.limits.cost(),
+        limit: limits.cost(),
         spent: 0,
         aside: 0,
         period: None,
@@ -302,6 +332,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     if run.untrusted {
         tx.mark_untrusted(&run.id);
     }
+    note_reads(tx, &run)?;
     for (at, step) in (0..).zip(&d.steps) {
         tx.put(&fresh(&run, at, 0, step, None))?;
     }
@@ -310,6 +341,29 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     // wait for it, and nothing in a workflow can make what they did fail (QUAL-4).
     tx.at(QUEUE, &w.place, json!({ "workflow": w.id }), tx.now())?;
     Ok(Ok(run))
+}
+/// Notes what a new run was given to read, which decides where it can put its results (FAC-27).
+fn note_reads(tx: &mut Tx, run: &Run) -> Result<(), Fault> {
+    tx.begin_run(&run.id, &run.workflow)?;
+    if let Some(c) = &run.contents {
+        tx.has_read(&run.id, &Scope::repo(&c.repo))?;
+    }
+    if run.cause.by == StartedBy::Event {
+        note_event(tx, &run.id, &run.cause.event)?;
+    } else if let Some(parent) = &run.cause.run {
+        // It was given inputs. What an event says only refers to things.
+        tx.has_read_all(&run.id, parent)?;
+    }
+    match &run.cause.repeats {
+        Some(old) => tx.has_read_all(&run.id, old),
+        None => Ok(()),
+    }
+}
+fn note_event(tx: &mut Tx, run: &str, event: &Value) -> Result<(), Fault> {
+    match event["place"].as_str() {
+        Some(place) => tx.has_read(run, &Scope(place.into())),
+        None => Ok(()),
+    }
 }
 /// What one of several is called: `node 22, os alpine`.
 fn label(each: &Value) -> String {
@@ -348,6 +402,9 @@ fn fresh(run: &Run, at: u64, item: u64, step: &Step, each: Option<Value>) -> Ste
         awaits: None,
         child: None,
         decision: None,
+        size: None,
+        also_pays: None,
+        rest: None,
         aside: 0,
         cost: 0,
         reused_from: None,
@@ -495,8 +552,67 @@ pub struct Attempt {
 pub fn finish_step(tx: &mut Tx, a: &Attempt, ok: bool, output: Value, note: &str) -> Result<bool, Fault> {
     let mut doing = Doing::load(tx, &a.run)?;
     let Some(i) = doing.live(a) else { return Ok(false) };
+    // The machine that an agent worked on keeps its files first, and finishes the step then.
+    let step = doing.step(i)?;
+    if doing.steps[i].hold.is_some()
+        && !(step.keep.is_empty() && step.cache.is_empty())
+        && let Some(mut d) = hands::desk(tx, &doing.steps[i])?
+    {
+        d.closing = Some(Closing { ok, output, note: note.into() });
+        tx.put(&d)?;
+        return Ok(true);
+    }
     doing.end(tx, i, ok, output, note)?;
     doing.go(tx)?;
+    doing.save(tx)?;
+    Ok(true)
+}
+/// An agent has nothing to do until people or other agents are done, so its run waits, and its time
+/// does not run. With a machine it goes on instead, because what is on that would be lost. Answers
+/// whether it waits.
+pub fn rest(tx: &mut Tx, a: &Attempt) -> Result<bool, Fault> {
+    let mut doing = Doing::load(tx, &a.run)?;
+    let Some(i) = doing.live(a).filter(|i| doing.steps[*i].offered.is_none() && doing.steps[*i].hold.is_none()) else {
+        return Ok(false);
+    };
+    doing.shift(tx, i, StepMove::Wait)?;
+    let s = &mut doing.steps[i];
+    let left = s.until.take().unwrap_or(tx.now()).saturating_sub(tx.now());
+    s.rest = Some(Rest { left, over: false });
+    doing.go(tx)?;
+    doing.save(tx)?;
+    Ok(true)
+}
+/// What an agent waited for happened. It goes on now, or when its run does. The step says so with
+/// the event that also began it.
+pub fn rested(tx: &mut Tx, a: &Attempt) -> Result<(), Fault> {
+    let mut doing = Doing::load(tx, &a.run)?;
+    let Some(i) = doing.find(a.at, a.item).filter(|i| doing.steps[*i].attempt == a.attempt) else { return Ok(()) };
+    if let Some(r) = doing.steps[i].rest.as_mut() {
+        r.over = true;
+        doing.go(tx)?;
+        doing.save(tx)?;
+    }
+    Ok(())
+}
+
+/// The machine that an agent worked on is done, or gave up.
+pub(crate) fn machine_done(
+    tx: &mut Tx,
+    mut doing: Doing,
+    i: usize,
+    a: &Attempt,
+    ok: bool,
+    note: &str,
+) -> Result<bool, Fault> {
+    match hands::desk(tx, &doing.steps[i])?.and_then(|d| d.closing) {
+        Some(c) => {
+            let note = if ok || !c.ok { &c.note } else { note };
+            doing.end(tx, i, c.ok && ok, c.output, note)?;
+            doing.go(tx)?;
+        }
+        None => hands::gone(tx, &mut doing, i, a, note)?,
+    }
     doing.save(tx)?;
     Ok(true)
 }
@@ -589,6 +705,8 @@ pub struct Doing {
     pub steps: Vec<StepRun>,
     stored: Vec<StepRun>,
     stored_run: Run,
+    /// Runs that help an agent of this one.
+    helpers: Vec<String>,
 }
 impl Doing {
     pub fn load(tx: &View, run: &str) -> Result<Self, Fault> {
@@ -596,7 +714,9 @@ impl Doing {
         let workflow = tx.get::<Workflow>(&run.workflow)?.ok_or_else(|| broken("a workflow is missing"))?;
         let d = version(tx, &run.workflow, run.version)?.definition;
         let steps = tx.list::<StepRun>(&(&run.id,), None, usize::MAX)?.items;
-        Ok(Doing { stored: steps.clone(), stored_run: run.clone(), run, workflow, d, steps })
+        let led_to = tx.by::<Run>("cause", &(&run.id,), None, usize::MAX)?.items;
+        let helpers = led_to.into_iter().filter(|r| r.within.is_some() && !r.state.is_final()).map(|r| r.id).collect();
+        Ok(Doing { helpers, stored: steps.clone(), stored_run: run.clone(), run, workflow, d, steps })
     }
     /// The same for a run that a machine named, which may not exist.
     pub fn named(tx: &View, a: &Attempt) -> Result<Self, Fault> {
@@ -651,7 +771,7 @@ impl Doing {
         };
         Ok(runs::run(self.run.state.into(), by, facts).map(Into::into))
     }
-    fn set(&mut self, tx: &Tx, to: RunState) -> Result<(), Fault> {
+    fn set(&mut self, tx: &mut Tx, to: RunState) -> Result<(), Fault> {
         let now = tx.now();
         if let Some(since) = self.run.since.take() {
             self.run.worked += now.saturating_sub(since);
@@ -661,9 +781,15 @@ impl Doing {
             self.run.started_at.get_or_insert(now);
         }
         self.run.state = to;
+        // However it ends, there is nobody left to help.
+        if to == RunState::Cancelling || to.is_final() {
+            for run in std::mem::take(&mut self.helpers) {
+                stop(tx, &run, "What it helped with is over.")?;
+            }
+        }
         Ok(())
     }
-    fn move_run(&mut self, tx: &Tx, by: RunMove) -> Result<(), Fault> {
+    fn move_run(&mut self, tx: &mut Tx, by: RunMove) -> Result<(), Fault> {
         let to = self.would(tx, by)?.ok_or_else(|| broken(&format!("{by:?} from {:?}", self.run.state)))?;
         self.set(tx, to)
     }
@@ -699,7 +825,9 @@ impl Doing {
 
     /// The runs started by steps that are still waiting for them, or were until just now.
     fn children(&self) -> Vec<String> {
-        self.steps.iter().filter_map(|s| s.child.clone()).collect()
+        let mut all: Vec<String> = self.steps.iter().filter_map(|s| s.child.clone()).collect();
+        all.extend(self.helpers.iter().cloned());
+        all
     }
     fn is_group(&self, i: usize) -> Result<bool, Fault> {
         Ok(self.steps[i].item == 0 && self.step(i)?.is_many())
@@ -714,18 +842,58 @@ impl Doing {
         }
     }
 
+    fn size(&self, i: usize) -> Result<Size, Fault> {
+        Ok(self.steps[i].size.unwrap_or(self.step(i)?.size))
+    }
+    /// Offers a step that runs already to runners, because its agent wants a machine. Names the
+    /// budget that cannot cover one, if there is one.
+    pub(crate) fn offer_running(
+        &mut self,
+        tx: &mut Tx,
+        i: usize,
+        least: Size,
+        budget: String,
+    ) -> Result<Result<(), String>, Fault> {
+        if self.steps[i].offered.is_some() {
+            return Ok(Ok(()));
+        }
+        let size = self.step(i)?.size.max(least);
+        let left = self.steps[i].until.unwrap_or(u64::MAX).saturating_sub(tx.now()).min(self.step(i)?.millis());
+        let most = budget::cost(left, size.per_minute());
+        self.steps[i].also_pays = Some(budget);
+        if let Err(short) = set_aside(tx, &self.payers(i), most)? {
+            return Ok(Err(short));
+        }
+        let s = &mut self.steps[i];
+        (s.aside, s.size, s.offered) = (most, Some(size), Some(tx.seq()));
+        s.note = "Waiting for a machine.".into();
+        Ok(Ok(()))
+    }
+    /// Pays for the machine of a step that goes on without it.
+    pub(crate) fn leave_machine(&mut self, tx: &mut Tx, i: usize) -> Result<(), Fault> {
+        self.pay(tx, i)?;
+        let s = &mut self.steps[i];
+        (s.hold, s.offered) = (None, None);
+        s.note = String::new();
+        Ok(())
+    }
+
+    /// The budgets that a step's machine is paid from.
+    fn payers(&self, i: usize) -> Vec<String> {
+        self.run.draws.iter().chain(&self.steps[i].also_pays).cloned().collect()
+    }
     /// Takes back what was set aside for the attempt, less what it cost.
     fn pay(&mut self, tx: &mut Tx, i: usize) -> Result<(), Fault> {
         let most = std::mem::take(&mut self.steps[i].aside);
         let s = &self.steps[i];
-        let cost = match (s.state, s.started_at) {
-            (StepState::Running, Some(at)) if s.hold.is_some() => {
-                budget::cost(tx.now().saturating_sub(at), self.step(i)?.size.per_minute()).min(most)
+        let cost = match &s.hold {
+            Some(h) if s.state == StepState::Running => {
+                budget::cost(tx.now().saturating_sub(h.since), self.size(i)?.per_minute()).min(most)
             }
             _ => 0,
         };
         self.steps[i].cost += cost;
-        settle(tx, &self.run.draws, most, cost)
+        settle(tx, &self.payers(i), most, cost)
     }
 
     pub fn end(&mut self, tx: &mut Tx, i: usize, ok: bool, output: Value, note: &str) -> Result<(), Fault> {
@@ -735,7 +903,7 @@ impl Doing {
         let step = self.step(i)?.clone();
         let stopping = self.run.state == RunState::Cancelling && !step.cleanup;
         let s = &mut self.steps[i];
-        (s.hold, s.until, s.awaits) = (None, None, None);
+        (s.hold, s.until, s.awaits, s.offered, s.rest) = (None, None, None, None, None);
         s.note = expr::cut(note, 2000);
         s.output = if output.to_string().len() <= OUTPUT { output } else { Value::Null };
         if !ok {
@@ -790,7 +958,7 @@ impl Doing {
             self.report(tx, i)?;
         }
         let s = &mut self.steps[i];
-        (s.hold, s.until, s.offered, s.awaits) = (None, None, None, None);
+        (s.hold, s.until, s.offered, s.awaits, s.rest) = (None, None, None, None, None);
         Ok(())
     }
 
@@ -1056,6 +1224,9 @@ impl Doing {
     /// Moves one step if it can move now. Answers whether it did.
     fn one(&mut self, tx: &mut Tx, i: usize, short: &mut Option<String>) -> Result<bool, Fault> {
         let now = tx.now();
+        if self.is_closing(tx, i)? {
+            return Ok(true);
+        }
         let s = &self.steps[i];
         let due = s.until.is_some_and(|u| u <= now);
         match s.state {
@@ -1081,6 +1252,14 @@ impl Doing {
             }
             StepState::Running if s.hold.as_ref().is_some_and(|h| h.until <= now) => {
                 self.interrupt(tx, i, "The machine running it stopped answering.")?;
+            }
+            StepState::Waiting if s.rest.is_some_and(|r| r.over) => {
+                let left = self.steps[i].rest.take().map_or(0, |r| r.left);
+                let began = self.steps[i].started_at;
+                self.shift(tx, i, StepMove::Wake)?;
+                let s = &mut self.steps[i];
+                (s.until, s.started_at) = (Some(now.saturating_add(left)), began);
+                self.works(tx, i)?;
             }
             StepState::Waiting if due => {
                 let time = self.step(i)?.wait.as_ref().is_some_and(|w| w.minutes.is_some());
@@ -1192,6 +1371,11 @@ impl Doing {
         }
         Ok(true)
     }
+    /// Tells whoever runs agents that this one can work now.
+    fn works(&self, tx: &mut Tx, i: usize) -> Result<(), Fault> {
+        let StepRun { run, at, item, attempt, .. } = self.steps[i].clone();
+        tx.emit(&self.run.place, &run_subject(&self.run.id), &StepWorks { run, at, item, attempt })
+    }
     /// Counts one more attempt and starts it.
     fn launch(&mut self, tx: &mut Tx, i: usize) -> Result<(), Fault> {
         let limit = self.step(i)?.millis();
@@ -1231,19 +1415,39 @@ impl Doing {
         s.note = "Waiting for a machine.".into();
         Ok(true)
     }
+    /// An agent is done, and the machine it worked on was to keep its files, but did not in time.
+    /// Its result counts nevertheless, and nothing is done again.
+    fn is_closing(&mut self, tx: &mut Tx, i: usize) -> Result<bool, Fault> {
+        let s = &self.steps[i];
+        let Some(h) = s.hold.as_ref().filter(|_| s.state == StepState::Running) else { return Ok(false) };
+        if h.until.min(s.until.unwrap_or(u64::MAX)) > tx.now() {
+            return Ok(false);
+        }
+        let Some(c) = hands::desk(tx, &self.steps[i])?.and_then(|d| d.closing) else { return Ok(false) };
+        let note = if c.note.is_empty() { "Its files were not kept, because its machine was lost." } else { &c.note };
+        self.end(tx, i, c.ok, c.output, note)?;
+        Ok(true)
+    }
     /// A runner takes an offered step.
     pub fn take(&mut self, tx: &mut Tx, i: usize, runner: &str, until: u64) -> Result<(), Fault> {
-        self.launch(tx, i)?;
+        if self.steps[i].state == StepState::Running {
+            self.steps[i].note = String::new();
+        } else {
+            self.launch(tx, i)?;
+        }
         self.steps[i].offered = None;
         self.steps[i].runner = Some(runner.into());
-        self.steps[i].hold = Some(Hold { runner: runner.into(), until, client: None });
+        self.steps[i].hold = Some(Hold { runner: runner.into(), until, since: tx.now(), client: None });
         Ok(())
     }
 
     /// Lets whoever has the step act as the run until the step ends. Only the hash of the token
     /// is known here.
     pub fn let_in(&mut self, tx: &mut Tx, i: usize, hash: String) -> Result<(), Fault> {
-        let me = self.actor();
+        let me = match hands::desk(tx, &self.steps[i])? {
+            Some(d) => self.agent(&d.lent.member, d.lent.caps),
+            None => self.actor(),
+        };
         let s = &mut self.steps[i];
         let Some(hold) = s.hold.as_mut() else { return Err(broken("a token for a step that nobody has")) };
         let t = Token {
@@ -1255,7 +1459,13 @@ impl Doing {
             created: tx.now(),
             last_used: None,
             made_by: None,
-            for_run: Some(ForRun { run: self.run.id.clone(), asked_by: me.asked_by, owner: me.owner }),
+            for_run: Some(ForRun {
+                run: self.run.id.clone(),
+                asked_by: me.asked_by,
+                owner: me.owner,
+                when_untrusted: me.when_untrusted,
+                helps: me.helps,
+            }),
         };
         hold.client = Some(t.client());
         tx.put(&t)
@@ -1290,8 +1500,7 @@ impl Doing {
         }
         if step.agent.is_some() {
             // The agent hears this once the step is saved, and ends the step with `finish_step`.
-            let Attempt { run, at, item, attempt } = me;
-            tx.emit(&self.run.place, &run_subject(&self.run.id), &StepWorks { run, at, item, attempt })?;
+            self.works(tx, i)?;
             return Ok(Ok(()));
         }
         if let Some(w) = &step.wait {
@@ -1475,6 +1684,7 @@ fn child_ended(tx: &mut Tx, child: &Run) -> Result<(), Fault> {
     if child.untrusted || tx.is_untrusted_run(&child.id)? {
         doing.run.untrusted = true;
     }
+    tx.has_read_all(parent, &child.id)?;
     doing.go(tx)?;
     doing.save(tx)
 }
@@ -1490,6 +1700,7 @@ pub fn on_alarm(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
 pub fn happened(tx: &mut Tx, mut doing: Doing, i: usize, event: Value, untrusted: bool) -> Result<(), Fault> {
     // From here on the run works with what the event says (ACC-14).
     doing.run.untrusted |= untrusted;
+    note_event(tx, &doing.run.id, &event)?;
     doing.wake(tx, i, true, event, "")?;
     doing.go(tx)?;
     doing.save(tx)

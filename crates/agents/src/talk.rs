@@ -6,6 +6,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
+pub use workflows::hands::Picture;
 
 /// The kind of service a model is reached through.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -74,6 +75,14 @@ pub struct Done {
     pub id: String,
     pub text: String,
     pub failed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<Picture>,
+}
+impl Done {
+    /// About how much of a request it takes, and never less. A picture is worth a few thousand.
+    pub fn size(&self) -> u64 {
+        self.text.len() as u64 + 200 + if self.picture.is_some() { 6_000 } else { 0 }
+    }
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Turn {
@@ -103,6 +112,8 @@ pub struct Connection {
 pub struct Ask {
     pub to: Connection,
     pub model: String,
+    /// Whether it can look at pictures.
+    pub sees: bool,
     pub effort: Effort,
     pub system: String,
     pub tools: Vec<Tool>,

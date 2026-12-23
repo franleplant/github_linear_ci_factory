@@ -63,7 +63,10 @@ impl Record for AgentVersion {
     }
 }
 
-fn is_op(v: &View, name: &str) -> bool {
+pub(crate) fn is_op(v: &View, name: &str) -> bool {
+    if let Some(tool) = name.strip_prefix('@') {
+        return crate::connections::is_tool(v, tool);
+    }
     let ops = &v.registry().ops;
     match name.strip_suffix(".*") {
         Some(area) => ops.keys().any(|o| o.split_once('.').is_some_and(|(a, _)| a == area)),
@@ -88,6 +91,7 @@ fn problems(v: &View, d: &Definition) -> Result<Vec<Problem>, Fault> {
 pub struct CheckIn {
     #[serde(default)]
     pub text: Option<String>,
+    /// If `text` is given too, it is changed to say this, and its comments stay.
     #[serde(default)]
     pub definition: Option<Definition>,
 }
@@ -103,15 +107,22 @@ operation!(Check: CheckIn => Checked, "agents.check", "Check an agent", "Finds t
 impl Query for Check {
     fn run(v: &View, i: CheckIn) -> Result<Checked, Fault> {
         v.require(&Scope::org(), Level::Read)?;
-        let (text, read) = match (i.text, i.definition) {
-            (Some(t), _) => (t.clone(), definition::read(&t)),
-            (None, Some(d)) => (definition::write(&d).map_err(Fault::invalid)?, Ok(d)),
-            (None, None) => return Err(Fault::invalid("Give the text of the agent, or its definition.")),
-        };
+        let (text, read) = either(i.text, i.definition)?;
         Ok(match read {
             Err(p) => Checked { text, definition: None, problems: vec![p] },
             Ok(d) => Checked { text, problems: problems(v, &d)?, definition: Some(d) },
         })
+    }
+}
+
+/// An agent is given as text or as a form. This is both. With both, the form says what the agent
+/// becomes, and the text what it was written as, so that comments stay.
+fn either(text: Option<String>, form: Option<Definition>) -> Result<(String, Result<Definition, Problem>), Fault> {
+    match (text, form) {
+        (Some(t), None) => Ok((t.clone(), definition::read(&t))),
+        (None, Some(d)) => Ok((definition::write(&d).map_err(Fault::invalid)?, Ok(d))),
+        (Some(t), Some(d)) => Ok((workflows::rewrite::rewrite(&t, &d).map_err(Fault::invalid)?, Ok(d))),
+        (None, None) => Err(Fault::invalid("Give the text of the agent, or its definition.")),
     }
 }
 
@@ -149,7 +160,13 @@ pub struct SaveIn {
     /// To change an agent there is. A new one if left out.
     #[serde(default)]
     pub agent: Option<String>,
-    pub text: String,
+    /// The agent as text.
+    #[serde(default)]
+    pub text: Option<String>,
+    /// The agent as data. If `text` is given too, that is changed to say this, and what else is
+    /// written there stays.
+    #[serde(default)]
+    pub definition: Option<Definition>,
     /// Who answers for a new agent. You, if left out.
     #[serde(default)]
     pub sponsor: Option<Subject>,
@@ -162,11 +179,12 @@ pub struct SaveOut {
     /// does can give it access.
     pub waits_for: Vec<Scope>,
 }
-operation!(Save: SaveIn => SaveOut, "agents.save", "Save agent", "Creates an agent from its text, or saves a new version of one. You answer for an agent you create, and it can never do more than you can. Where you manage a place it asks for, it is given access there.");
+operation!(Save: SaveIn => SaveOut, "agents.save", "Save agent", "Creates an agent from its text or its form, or saves a new version of one. You answer for an agent you create, and it can never do more than you can. Where you manage a place it asks for, it is given access there.");
 impl Command for Save {
     fn run(tx: &mut Tx, i: SaveIn) -> Result<SaveOut, Fault> {
         let refuse = |why: &str| Fault::refuse(RefusalCode::Forbidden, why);
-        let d = match definition::read(&i.text) {
+        let (text, read) = either(i.text, i.definition)?;
+        let d = match read {
             Err(p) => Err(vec![p]),
             Ok(d) => match problems(tx, &d)? {
                 all if all.is_empty() => Ok(d),
@@ -211,7 +229,7 @@ impl Command for Save {
         let waits_for = give(tx, &m, old.as_ref().map(|a| &a.definition), &d)?;
         budget(tx, &m.id, old.as_ref().map(|a| &a.definition), &d)?;
         let a = Agent { id: m.id.clone(), version: old.map_or(1, |a| a.version + 1), definition: d };
-        let v = AgentVersion { agent: a.id.clone(), number: a.version, text: i.text, by: me.id, at: tx.now() };
+        let v = AgentVersion { agent: a.id.clone(), number: a.version, text, by: me.id, at: tx.now() };
         tx.as_system("whether they may was decided above", |tx| {
             tx.put(&v)?;
             tx.put(&a)
@@ -363,6 +381,8 @@ pub struct AgentPage {
     pub text: Option<String>,
     pub paused: bool,
     pub can_change: bool,
+    /// Pass as `expect` for `member:` and its identifier when changing it.
+    pub at: u64,
 }
 operation!(Get: WhichAgent => AgentPage, "agents.get", "Agent", "One agent: how it should work, its model, what it may use and where, its limits, and who answers for it.");
 impl Query for Get {
@@ -385,7 +405,15 @@ impl Query for Get {
             text = (!hidden).then_some(saved.text);
             (a.version, a.definition) = (number, d);
         }
-        Ok(AgentPage { paused: v.is_paused(&m)?, can_change: m.active && may_change(v, &m)?, member: m, agent, text })
+        let at = v.version(&::access::model::subject(&m.id))?;
+        Ok(AgentPage {
+            at,
+            paused: v.is_paused(&m)?,
+            can_change: m.active && may_change(v, &m)?,
+            member: m,
+            agent,
+            text,
+        })
     }
 }
 

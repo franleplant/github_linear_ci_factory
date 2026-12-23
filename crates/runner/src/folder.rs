@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::io;
-use std::os::unix::fs::{DirBuilderExt, PermissionsExt, chown};
+use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt, chown};
 use std::path::{Component, Path, PathBuf};
 use workflows::expr::fits;
 
@@ -29,6 +29,23 @@ pub fn inside(root: &Path, path: &str) -> io::Result<PathBuf> {
     }
     Ok(at)
 }
+
+/// Opens a file to read it, and nothing else: no link, no device, and no pipe that would wait.
+pub fn open(at: &Path) -> io::Result<fs::File> {
+    let f = fs::OpenOptions::new().read(true).custom_flags(CAREFUL).open(at)?;
+    if f.metadata()?.is_file() { Ok(f) } else { Err(refused("this is not a file")) }
+}
+/// Opens a file to replace what is in it, or makes it.
+pub fn write(at: &Path) -> io::Result<fs::File> {
+    let f = fs::OpenOptions::new().write(true).create(true).mode(0o644).custom_flags(CAREFUL).open(at)?;
+    if !f.metadata()?.is_file() {
+        return Err(refused("this is not a file"));
+    }
+    f.set_len(0)?;
+    Ok(f)
+}
+/// `O_NOFOLLOW` and `O_NONBLOCK`.
+const CAREFUL: i32 = 0o400_000 | 0o4_000;
 
 /// Makes a folder and those above it, owned by `owner`.
 pub fn make(root: &Path, path: &str, owner: Option<u32>) -> io::Result<PathBuf> {
