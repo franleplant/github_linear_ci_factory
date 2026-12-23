@@ -123,8 +123,9 @@ fn exchange(v: &View, g: &Group) -> Result<Exchange, Fault> {
         }
     }
     let outcome = match &g.led_to {
-        Some(about) => (areas.became)(v, about)?
-            .map(|Became { title, what }| Outcome { about: about.clone(), title, what }),
+        Some(about) => {
+            (areas.became)(v, about)?.map(|Became { title, what }| Outcome { about: about.clone(), title, what })
+        }
         None => None,
     };
     let runs: BTreeSet<String> = g.lines.iter().filter_map(|l| l.run.clone()).collect();

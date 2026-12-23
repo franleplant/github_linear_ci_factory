@@ -108,15 +108,24 @@ fn what_agents_wrote_is_grouped_by_what_came_of_it_and_people_and_channels_are_n
     o.post(&ivy, &about, "The price list is read twice.");
     o.post(&ada, &about, "Thank you both.");
     let epoch = o.ok(&max, "tickets.claim", json!({ "ticket": t }))["hold"]["epoch"].clone();
-    o.ok(&max, "tickets.note", json!({ "ticket": t, "epoch": epoch, "findings": "Reading it once is enough", "next": "Change it" }));
-    o.ok(&max, "memory.save", json!({ "place": "team:core", "text": "The price list never changes by day", "source": about }));
+    o.ok(
+        &max,
+        "tickets.note",
+        json!({ "ticket": t, "epoch": epoch, "findings": "Reading it once is enough", "next": "Change it" }),
+    );
+    o.ok(
+        &max,
+        "memory.save",
+        json!({ "place": "team:core", "text": "The price list never changes by day", "source": about }),
+    );
     // One conversation led to a ticket, the other to nothing.
     let room = o.direct(&ivy, &max);
     let first = o.post(&ivy, &room, "The lamp prices look wrong. Can you check?");
     o.post(&max, &room, "They are. I will ask for it to be fixed.");
     let idle = o.direct(&ivy, &zoe);
     o.post(&zoe, &idle, "Are you there?");
-    let made = o.ok(&o.boss, "chat.make_ticket", json!({ "message": first, "team": "core", "title": "Wrong lamp prices" }));
+    let made =
+        o.ok(&o.boss, "chat.make_ticket", json!({ "message": first, "team": "core", "title": "Wrong lamp prices" }));
     let lamp = text(&made["became"][0]);
     // What an agent says in a channel is said to everyone, and what people say to agents is not this.
     let c = text(&o.ok(&o.boss, "chat.create_channel", json!({ "name": "shop" }))["id"]);
@@ -197,7 +206,10 @@ fn a_retelling_rests_on_messages_and_goes_with_them_and_is_only_for_those_who_ca
     assert_eq!(o.get(&o.boss, &id)["retelling"]["behind"], 1);
     let x = o.retell(&o.boss, &id, &[("It was slow, and is again on Mondays.", &[1, 4])], &[("glorp", "to be slow")]);
     let t = &x["retelling"]["terms"][0];
-    assert_eq!((&t["meaning"], &t["corrected_by"]), (&json!("to answer after more than a second"), &json!(o.boss.member)));
+    assert_eq!(
+        (&t["meaning"], &t["corrected_by"]),
+        (&json!("to answer after more than a second"), &json!(o.boss.member))
+    );
     assert_eq!(x["retelling"]["behind"], 0);
 
     // The first message is deleted, and what was made from it goes.

@@ -156,7 +156,8 @@ impl Command for Retell {
         }
         let reserve = tx.service::<Thinker>()?.reserve;
         let letters = given.iter().map(|(_, t)| t.len().min(ONE)).sum::<usize>().min(LETTERS);
-        let held = tx.as_system("a retelling is paid for by the organization, as an answer is", |tx| reserve(tx, letters))?;
+        let held =
+            tx.as_system("a retelling is paid for by the organization, as an answer is", |tx| reserve(tx, letters))?;
         let held = held.map_err(Fault::conflict)?;
         let r = Retelling {
             id: tx.new_id(),
@@ -334,7 +335,9 @@ fn took(tx: &mut Tx, wish: &Value, given: &[(Line, String)], thought: &Thought) 
             r.says = statements(did, given);
             r.terms = terms(did, given);
             r.state = if r.says.is_empty() {
-                State::Failed("The model wrote nothing that rests on the messages. Read them below, or try again.".into())
+                State::Failed(
+                    "The model wrote nothing that rests on the messages. Read them below, or try again.".into(),
+                )
             } else {
                 State::Ready
             };
@@ -344,7 +347,8 @@ fn took(tx: &mut Tx, wish: &Value, given: &[(Line, String)], thought: &Thought) 
     for old in before.into_iter().filter(|o| o.id != r.id && o.state != State::Writing) {
         // What a person put right stays right.
         for t in old.terms.iter().filter(|t| t.corrected_by.is_some()) {
-            if let Some(now) = r.terms.iter_mut().find(|n| n.term.eq_ignore_ascii_case(&t.term) && n.corrected_by.is_none())
+            if let Some(now) =
+                r.terms.iter_mut().find(|n| n.term.eq_ignore_ascii_case(&t.term) && n.corrected_by.is_none())
                 && r.read.contains_key(&t.first)
             {
                 (now.meaning, now.corrected_by) = (t.meaning.clone(), t.corrected_by.clone());

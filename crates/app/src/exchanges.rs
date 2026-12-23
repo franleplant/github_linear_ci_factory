@@ -59,7 +59,15 @@ fn said(v: &View, h: &Happened) -> Result<Vec<Line>, Fault> {
             }
             let source = format!("note:{ticket}/{}", n.seq);
             let place = n.scope();
-            Ok(vec![Line { talk: format!("ticket:{ticket}"), at: n.at, source, kind: Kind::Note, by: n.author.member, run: n.author.run, place }])
+            Ok(vec![Line {
+                talk: format!("ticket:{ticket}"),
+                at: n.at,
+                source,
+                kind: Kind::Note,
+                by: n.author.member,
+                run: n.author.run,
+                place,
+            }])
         }
         "memory.saved" => {
             let Some(f) = v.get::<Fact>(&id(e, "fact"))? else { return Ok(vec![]) };
@@ -69,7 +77,15 @@ fn said(v: &View, h: &Happened) -> Result<Vec<Line>, Fault> {
             let source = format!("memory:{}", f.id);
             let learned = f.source.clone().filter(|s| ["ticket:", "pull:", "run:"].iter().any(|k| s.starts_with(k)));
             let talk = learned.unwrap_or_else(|| source.clone());
-            Ok(vec![Line { talk, at: f.at, source, kind: Kind::Fact, by: f.by.member.clone(), run: f.by.run.clone(), place: f.scope() }])
+            Ok(vec![Line {
+                talk,
+                at: f.at,
+                source,
+                kind: Kind::Fact,
+                by: f.by.member.clone(),
+                run: f.by.run.clone(),
+                place: f.scope(),
+            }])
         }
         "run.changed" | "run.finished" => helper(v, &id(e, "run")),
         _ => Ok(vec![]),
@@ -116,7 +132,8 @@ fn helper(v: &View, id: &str) -> Result<Vec<Line>, Fault> {
         run: Some(run.to_owned()),
         place: r.place.clone(),
     };
-    let mut all: Vec<Line> = asks.map(|s| line(Kind::Asked, "asked", s.agent, parent, r.created_at)).into_iter().collect();
+    let mut all: Vec<Line> =
+        asks.map(|s| line(Kind::Asked, "asked", s.agent, parent, r.created_at)).into_iter().collect();
     if let (Some(at), Some(s)) = (r.ended_at, does) {
         all.push(line(Kind::Reported, "reported", s.agent, id, at));
     }
@@ -206,7 +223,10 @@ fn became(v: &View, about: &str) -> Result<Option<Became>, Fault> {
     }
     if let Some(f) = about.strip_prefix("memory:").map(|f| v.get::<Fact>(&f.to_owned())).transpose()?.flatten() {
         let title = if f.readable(v)? { ::chat::text::excerpt(&f.text, 120) } else { String::new() };
-        return Ok(Some(Became { title, what: if f.retired.is_some() { "No longer holds" } else { "Kept as a fact" }.into() }));
+        return Ok(Some(Became {
+            title,
+            what: if f.retired.is_some() { "No longer holds" } else { "Kept as a fact" }.into(),
+        }));
     }
     let thing = (find::sources().thing)(v, about)?;
     Ok(thing.map(|t| Became {

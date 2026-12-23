@@ -99,7 +99,8 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             continue;
         }
         let known = tx.get::<Talk>(&line.talk)?;
-        let mut t = known.unwrap_or_else(|| Talk { id: line.talk.clone(), place: line.place.clone(), last: 0, led: None });
+        let mut t =
+            known.unwrap_or_else(|| Talk { id: line.talk.clone(), place: line.place.clone(), last: 0, led: None });
         t.last = t.last.max(line.at);
         tx.put(&t)?;
         tx.put(&line)?;

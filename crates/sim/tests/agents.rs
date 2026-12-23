@@ -303,7 +303,11 @@ fn an_agent_given_a_task_gets_help_within_what_it_may_do_itself() {
     assert_eq!((told.as_array().unwrap().len(), &told[0]["messages"]), (1, &json!(4)), "{told}");
     // What a helper did that a person should look at is shown with it, whatever they wrote.
     let flags = o.flags(&ana, json!({}));
-    assert_eq!((flags.len(), &told[0]["flags"]), (1, &json!([format!("flag:{}", flags[0]["id"].as_str().unwrap())])), "{told}");
+    assert_eq!(
+        (flags.len(), &told[0]["flags"]),
+        (1, &json!([format!("flag:{}", flags[0]["id"].as_str().unwrap())])),
+        "{told}"
+    );
     let x = o.ok(&ana, "exchanges.get", json!({ "exchange": told[0]["id"] }));
     let says = |l: &Value| (l["kind"].as_str().unwrap().to_owned(), l["text"].as_str().unwrap_or("nothing").to_owned());
     let mut says: Vec<_> = x["lines"].as_array().unwrap().iter().map(says).collect();
