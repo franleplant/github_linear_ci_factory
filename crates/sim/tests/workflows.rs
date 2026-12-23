@@ -21,7 +21,12 @@ struct Site(Mutex<Vec<String>>);
 impl Network for Site {
     fn call(&self, ask: &Ask) -> Result<Answer, Unanswered> {
         self.0.lock().unwrap().push(ask.url.clone());
-        Ok(Answer { status: 200, headers: Default::default(), media: "application/json".into(), body: r#"{"mood":"good"}"#.into() })
+        Ok(Answer {
+            status: 200,
+            headers: Default::default(),
+            media: "application/json".into(),
+            body: r#"{"mood":"good"}"#.into(),
+        })
     }
 }
 struct Org {

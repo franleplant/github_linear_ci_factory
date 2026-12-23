@@ -63,7 +63,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `workflow` | {id, place, owner, name, about, status, version, latest, path, of_agent, listens, missed, created_at, created_by} |  |
+| `workflow` | {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, repairs, missed, created_at, created_by} |  |
 | `agents` | list of {id, version, definition} | The agents that work in it. Those there already that could do the work are used again. |
 | `waits_for` | list of text | Places its agents cannot reach yet, because you do not manage them. Someone who does can give them access. |
 
@@ -94,14 +94,18 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `cases` | list of {step, test, seed} | Optional. Failures of earlier runs that this one has to try again. |
+| `deploys` | {deployment, target, phase, percent, from, at} | Optional. The part of a deployment that it carries out, if it was started for one. |
+| `behind` | {door, kind, at} | Optional. For a run that keeps a preview or a terminal open. |
+| `trial` | {by, changed, would_not, conditions, steps} | Optional. For a test, which shows what the workflow would do. |
 | `workflow` | text |  |
 | `version` | number |  |
 | `place` | text |  |
 | `name` | text |  |
 | `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
 | `note` | text | In words, why it is where it is: what it waits for, or how it ended. |
-| `cause` | {by, event, member, run, repeats, replays} |  |
+| `cause` | {by, event, author, run, repeats, replays} |  |
 | `about` | text | Runs about the same subject take turns. |
+| `ahead` | text | Optional. The earlier run that has to end before this one starts. |
 | `contents` | {repo, commit} | Optional. The contents its checks speak about. |
 | `inputs` | JSON |  |
 | `output` | JSON | Optional. What it gives back to a run that started it. |
@@ -111,12 +115,13 @@ It answers:
 | `untrusted` | yes or no | It has executed or read untrusted content. |
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
-| `pause` | {cause, by, at, until, was_cancelling} | Optional. |
+| `pause` | {cause, by, at, until, was_cancelling, told} | Optional. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
 | `started_at` | number | Optional. |
 | `ended_at` | number | Optional. |
 | `worked` | number | Milliseconds spent running, up to `since`. Waiting and pauses do not count. |
+| `waited` | number | Optional. Milliseconds that its steps were ready and waited for a machine. |
 | `since` | number | Optional. |
 | `limits` | {minutes, dollars, at_once, per_hour, overlap, paused_hours} |  |
 | `draws` | list of text | The budgets it draws on, its own first. |

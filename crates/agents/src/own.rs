@@ -104,15 +104,7 @@ fn workflow(tx: &mut Tx, m: &Member, a: &Agent, place: &Scope) -> Result<Workflo
         repairs: false,
     };
     let text = workflows::definition::write(&d).map_err(|why| Fault::Broken(format!("agents: {why}")))?;
-    tx.put(&Version {
-        workflow: id,
-        number: w.version,
-        place: place.clone(),
-        text,
-        definition: d,
-        by,
-        at: tx.now(),
-    })?;
+    tx.put(&Version { workflow: id, number: w.version, place: place.clone(), text, definition: d, by, at: tx.now() })?;
     tx.put(&w)?;
     Ok(w)
 }
@@ -194,14 +186,8 @@ impl Command for Assign {
             "kind": "assigned", "subject": i.about.unwrap_or_default(), "place": place, "data": {},
             "at": tx.now(), "actor": me.member,
         });
-        let cause = Cause {
-            by: StartedBy::Hand,
-            event,
-            run: None,
-            author: Some(me.author()),
-            repeats: None,
-            replays: None,
-        };
+        let cause =
+            Cause { by: StartedBy::Hand, event, run: None, author: Some(me.author()), repeats: None, replays: None };
         let start = Start {
             asked_by: Some(me.asked_by.unwrap_or(me.member)),
             most: i.dollars.map(millionths),

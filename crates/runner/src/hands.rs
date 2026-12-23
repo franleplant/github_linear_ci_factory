@@ -80,8 +80,11 @@ impl Hands<'_> {
         let mut tell = OpenOptions::new().read(true).write(true).open(&next).while_(doing)?;
         let output = File::create(self.room.join("loop")).while_(doing)?;
         let command = vec!["sh".into(), format!("{OURS}/loop")];
-        let mut inside =
-            self.pod.start("agent", image, &Program { command, at: WORK.into(), env, folders, output: At::File(&output) })?;
+        let mut inside = self.pod.start(
+            "agent",
+            image,
+            &Program { command, at: WORK.into(), env, folders, output: At::File(&output) },
+        )?;
         if let Some(s) = &self.step.w.setup {
             // The agent's own commands count from 1.
             let done = self.run(&mut tell, &mut inside, 0, &format!("set -e\n{s}"), HOUR)?;
