@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # Every check, or only the ones named: rust postgres kani web e2e spec evidence.
 # CI and scripts/land.sh run this same file, so passing here is passing there.
+#
+# Checks run side by side, except postgres and e2e, which measure time and so run alone afterwards.
+# A check that passed on committed files is remembered in .git/checked under a hash of everything it
+# reads. Only land.sh, with REUSE=1, skips a check because of that.
 set -euo pipefail
 . "$(dirname "$0")/env.sh"
 cd "$(dirname "$0")/.."
@@ -39,12 +43,63 @@ e2e() { packages; scripts/e2e.sh; }
 spec() { if [ -x spec/check.sh ]; then spec/check.sh; else echo "spec/check.sh is not here yet"; fi; }
 evidence() { cargo xtask evidence; }
 
-[ $# -gt 0 ] || set -- rust web evidence postgres kani e2e spec
-for stage in "$@"; do
-  case "$stage" in rust | postgres | kani | web | e2e | spec | evidence) ;; *) echo "No check called $stage" >&2; exit 2 ;; esac
-  echo "== $stage"
-  start=$SECONDS
+# What the slow checks read. The others may read anything.
+reads() {
+  case "$1" in
+    kani) echo crates/rules Cargo.toml Cargo.lock rust-toolchain.toml clippy.toml flake.nix flake.lock scripts ;;
+    spec) echo spec PRODUCT.md flake.nix flake.lock scripts ;;
+    *) echo . ;;
+  esac
+}
+# The name a pass is remembered under. Nothing when there are changes that are not committed.
+key() {
+  [ -z "$(git status --porcelain)" ] || return 0
+  # shellcheck disable=SC2046
+  echo "$1-$(git ls-tree -r HEAD -- $(reads "$1") | sha256sum | cut -d' ' -f1)"
+}
+checked="$(git rev-parse --path-format=absolute --git-common-dir)/checked"
+logs=$(mktemp -d)
+running=()
+trap 'for p in "${running[@]}"; do kill "$p" 2>/dev/null || true; done; rm -rf "$logs"' EXIT
+mkdir -p "$checked"
+
+run() {
+  local stage=$1 start=$SECONDS before
+  before=$(key "$stage")
+  if [ -n "${REUSE:-}" ] && [ -n "$before" ] && [ -e "$checked/$before" ]; then
+    echo "== $stage passed before on exactly these files"
+    return
+  fi
   # A subshell with its own -e, because -e is ignored inside a condition.
   (set -e; "$stage")
+  # Something edited during the check makes the result about neither version.
+  if [ -n "$before" ] && [ "$(key "$stage")" = "$before" ]; then touch "$checked/$before"; fi
   echo "== $stage passed in $((SECONDS - start)) s"
+}
+
+[ $# -gt 0 ] || set -- rust web evidence kani spec postgres e2e
+together=() alone=()
+for stage in "$@"; do
+  case "$stage" in
+    rust | kani | web | spec | evidence) together+=("$stage") ;;
+    postgres | e2e) alone+=("$stage") ;;
+    *) echo "No check called $stage" >&2; exit 2 ;;
+  esac
+done
+if [ ${#together[@]} = 1 ]; then alone=("${together[@]}" "${alone[@]}") together=(); fi
+for stage in "${together[@]}"; do
+  echo "== $stage started"
+  (run "$stage") >"$logs/$stage" 2>&1 &
+  running+=($!)
+done
+failed=()
+for i in "${!together[@]}"; do
+  wait "${running[$i]}" || failed+=("${together[$i]}")
+  cat "$logs/${together[$i]}"
+done
+running=()
+if [ ${#failed[@]} -gt 0 ]; then echo "Failed: ${failed[*]}" >&2; exit 1; fi
+for stage in "${alone[@]}"; do
+  echo "== $stage"
+  run "$stage"
 done
