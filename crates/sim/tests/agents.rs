@@ -1111,7 +1111,7 @@ fn an_agent_that_keeps_trying_what_it_was_refused_is_flagged_over_all_its_runs()
     o.run();
     assert!(o.flags(&ana, json!({})).is_empty());
     let changes = o.ok(&ana, "flags.watched", json!({}))["changes"].clone();
-    assert_eq!((changes.as_array().unwrap().len(), &changes[1]["by"]), (2, &json!(o.owner)));
+    assert_eq!((changes.as_array().unwrap().len(), &changes[1]["by"]["member"]), (2, &json!(o.owner)));
 }
 
 /// FAC-30: what an agent reports is compared with what it and its helpers did.

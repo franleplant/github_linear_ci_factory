@@ -542,7 +542,10 @@ fn only_the_first_answer_counts_and_silence_approves_nothing() {
     assert!(o.refused(&ada, "decisions.answer", answer(&d, 0)).contains("others by name"));
     o.refused(&ben, "decisions.answer", answer(&d, 7));
     let done = o.ask(&ben, "decisions.answer", answer(&d, 0));
-    assert_eq!((&done["state"], &done["chosen"], &done["closed_by"]["member"]), (&json!("answered"), &json!(0), &json!(ben)));
+    assert_eq!(
+        (&done["state"], &done["chosen"], &done["closed_by"]["member"]),
+        (&json!("answered"), &json!(0), &json!(ben))
+    );
     assert!(o.refused(&ben, "decisions.answer", answer(&d, 1)).contains("already answered"));
     // It can be found by what was decided.
     let found = o.ask(&ada, "decisions.list", json!({ "closed": true, "text": "green" }));
