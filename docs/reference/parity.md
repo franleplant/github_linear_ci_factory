@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-498 views and actions. 437 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+498 views and actions. 438 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -209,7 +209,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Folder | code | `code_folder` | `plumbline code folder` |
 | Fork repository | code | `code_fork` | `plumbline code fork` |
 | Forks | code | `code_forks` | `plumbline code forks` |
-| One release | Not on screen | `code_get_release` | `plumbline code get-release` |
+| One release | code | `code_get_release` | `plumbline code get-release` |
 | What a change of visibility means | code | `code_if_visibility` | `plumbline code if-visibility` |
 | Keys | code | `code_keys` | `plumbline code keys` |
 | Lock file | Not on screen | `code_lock_file` | `plumbline code lock-file` |

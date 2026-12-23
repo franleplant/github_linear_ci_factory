@@ -3,6 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use ::files::store::Files;
+use base64::Engine as _;
 use kernel::store::MemStore;
 use kernel::*;
 use objects::Oid;
@@ -783,4 +784,66 @@ fn what_an_agent_is_asked_to_settle_waits_in_its_inbox_until_it_pushed() {
     assert_eq!(waits(&bot), 0, "it pushed");
     let said = o.inbox(&ada).into_iter().find(|(a, _)| *a == about).map_or(vec![], |(_, said)| said);
     assert!(said.iter().any(|s| s == "The agent you asked pushed new commits."), "{said:?}");
+}
+
+#[test]
+fn a_trace_begins_where_it_was_asked_for_and_goes_on_to_evidence_and_release() {
+    let o = Org::new();
+    let (repo, main) = o.repo();
+    let [ada, eve] = ["Ada", "Eve"].map(|n| o.add(n, "person"));
+    for a in [&ada, &eve] {
+        o.give(&format!("repo:{repo}"), a, "read");
+        o.give("team:core", a, "read");
+    }
+    let new = json!({ "name": "harbour", "private": true, "members": [ada.member] });
+    let channel = o.ok(&o.boss, "chat.create_channel", new)["id"].as_str().unwrap().to_owned();
+    let post = json!({ "conversation": format!("channel:{channel}"), "text": "The gate is too slow." });
+    let said = o.ok(&o.boss, "chat.post", post)["message"]["id"].clone();
+    let made = o.ok(&o.boss, "chat.make_ticket", json!({ "message": said, "team": "core", "title": "Speed up" }));
+    let t = made["became"][0].as_str().unwrap().to_owned();
+    let head = o.push(&repo, &o.boss, "fast", Some(main), &[("a", "2")]);
+    let closes = [t.strip_prefix("ticket:").unwrap()];
+    let new = json!({ "repo": repo, "branch": "fast", "title": "Faster", "description": "Why.", "closes": closes });
+    let p = o.ok(&o.boss, "pulls.create", new)["pull"]["id"].as_u64().unwrap();
+    // A tool says that one of two things fails, and then that both hold.
+    let send = |output: &str| {
+        o.now.set(o.now.get() + 1);
+        let base64 = base64::engine::general_purpose::STANDARD.encode(output);
+        let f = o.ok(&o.boss, "files.put", json!({ "name": "output", "base64": base64 }))["id"].clone();
+        let input = json!({ "repo": repo, "commit": head.to_string(), "format": "junit", "files": [f] });
+        o.ok(&o.boss, "evidence.submit", input)["id"].as_str().unwrap().to_owned()
+    };
+    let suite = |second: &str| {
+        format!(
+            r#"<testsuite name="gate"><testcase name="opens"/><testcase name="shuts">{second}</testcase></testsuite>"#
+        )
+    };
+    let stages = |who: &Actor, of: &str| -> Vec<(String, String, String)> {
+        trace(&o, who, of).into_iter().filter(|(s, ..)| s != "ticket" && s != "pull_request").collect()
+    };
+    let is = |stage: &str, about: String, what: &str| (stage.to_owned(), about, what.to_owned());
+    let asked = is("request", format!("message:{}", said.as_str().unwrap()), "Asked for in Talk");
+    let bad = send(&suite(r#"<failure message="stuck"/>"#));
+    assert_eq!(stages(&ada, &t), [asked.clone(), is("evidence", format!("evidence:{bad}.1"), "Failed")]);
+    let good = send(&suite(""));
+    o.ok(&o.boss, "pulls.merge", json!({ "pull": p, "head": head }));
+    let draft = json!({ "repo": repo, "tag": "v1", "title": "First", "at": "main", "draft": true });
+    let r = o.ok(&o.boss, "code.create_release", draft)["id"].as_str().unwrap().to_owned();
+    let release = format!("release:{repo}/{r}");
+
+    let mut whole =
+        vec![asked, is("evidence", format!("evidence:{good}.0"), "Passed"), is("merge", format!("pull:{p}"), "Merged")];
+    // What a release brings is decided when it is published. Until then, only those who can write
+    // know of it (G8).
+    assert_eq!(stages(&o.boss, &t), whole);
+    assert_eq!(stages(&o.boss, &release), [is("release", release.clone(), "Draft")]);
+    assert!(o.at(&ada, "trace.show", json!({ "of": release })).is_err());
+    let publish = json!({ "repo": repo, "release": r, "tag": "v1", "title": "First", "publish": true });
+    o.ok(&o.boss, "code.edit_release", publish);
+    whole.push(is("release", release.clone(), "Released"));
+    // The same from either end. For someone who is not in the channel, it begins with the ticket.
+    assert_eq!(stages(&ada, &t), whole);
+    assert_eq!(stages(&ada, &release), whole);
+    whole[0] = is("request", t.clone(), "Asked for");
+    assert_eq!(stages(&eve, &t), whole);
 }
