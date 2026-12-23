@@ -18,7 +18,8 @@ impl Org {
 }
 
 const GITHUB: &str = "on: [push, pull_request]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: make test\n      - uses: someone/magic@v1\n";
-const CIRCLE: &str = "version: 2.1\njobs:\n  build: { docker: [{ image: 'rust:1' }], steps: [checkout, { run: make }] }\n";
+const CIRCLE: &str =
+    "version: 2.1\njobs:\n  build: { docker: [{ image: 'rust:1' }], steps: [checkout, { run: make }] }\n";
 
 /// They are read by whoever can read the repository, and what is made of them can be saved as it is.
 #[test]

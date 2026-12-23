@@ -76,6 +76,11 @@ fn checked(v: &View, w: &mut Converted) {
     for p in workflows::ops::problems(v, &d) {
         let step = p.step.and_then(|s| d.steps.get(s)).map(|s| format!("{}: ", s.id)).unwrap_or_default();
         let part = format!("{step}{}", p.field);
-        w.notes.push(Note { line: 0, part, why: p.message, instead: "Correct it before you save this workflow.".into() });
+        w.notes.push(Note {
+            line: 0,
+            part,
+            why: p.message,
+            instead: "Correct it before you save this workflow.".into(),
+        });
     }
 }

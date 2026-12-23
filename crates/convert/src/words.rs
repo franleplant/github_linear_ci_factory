@@ -289,7 +289,8 @@ pub fn apart(e: Expr) -> Option<(After, Option<Expr>)> {
 fn says(e: &Expr) -> bool {
     match e {
         Expr::Call(f, all) => {
-            ["success", "failure", "always", "cancelled"].contains(&f.to_ascii_lowercase().as_str()) || all.iter().any(says)
+            ["success", "failure", "always", "cancelled"].contains(&f.to_ascii_lowercase().as_str())
+                || all.iter().any(says)
         }
         Expr::Not(e) => says(e),
         Expr::Two(_, a, b) => says(a) || says(b),

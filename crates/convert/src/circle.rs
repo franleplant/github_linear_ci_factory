@@ -5,7 +5,9 @@ use crate::yaml::Yaml;
 use crate::{Making, Note, id, shortened, variable};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-use workflows::definition::{Ask, CacheOf, Definition, Input, InputKind, Keep, OverlapName, Service, Size, Step, Trigger};
+use workflows::definition::{
+    Ask, CacheOf, Definition, Input, InputKind, Keep, OverlapName, Service, Size, Step, Trigger,
+};
 
 type Named = Vec<(String, (Definition, Vec<Note>))>;
 
@@ -13,7 +15,8 @@ type Named = Vec<(String, (Definition, Vec<Note>))>;
 type Given = BTreeMap<String, String>;
 
 pub fn convert(y: &Yaml) -> Result<Named, String> {
-    let flows: Vec<(&String, &Yaml)> = y.get("workflows").map().iter().filter(|(n, _)| n != "version").map(|(n, w)| (n, w)).collect();
+    let flows: Vec<(&String, &Yaml)> =
+        y.get("workflows").map().iter().filter(|(n, _)| n != "version").map(|(n, w)| (n, w)).collect();
     let mut all = Vec::new();
     let nothing = Yaml { line: 0, what: crate::yaml::What::Map(vec![]) };
     if flows.is_empty() {
@@ -91,7 +94,12 @@ impl<'a> Circle<'a> {
                 let only = s.get("filters").get("branches").get("only").texts();
                 if only.iter().any(|b| b != "main" && b != "master") {
                     let why = "A schedule here is about the main branch.";
-                    self.m.note(s.line, format!("schedule on {}", only.join(", ")), why, "Fetch and check out the other branch in the command.");
+                    self.m.note(
+                        s.line,
+                        format!("schedule on {}", only.join(", ")),
+                        why,
+                        "Fetch and check out the other branch in the command.",
+                    );
                 }
             }
         }
@@ -119,7 +127,12 @@ impl<'a> Circle<'a> {
             _ => {
                 self.m.d.when = Some("false".into());
                 let line = says.line.max(except.line);
-                self.m.note(line, "when", "Plumbline does not understand this condition, so this never runs for now.", "Write what it means in when.");
+                self.m.note(
+                    line,
+                    "when",
+                    "Plumbline does not understand this condition, so this never runs for now.",
+                    "Write what it means in when.",
+                );
             }
         }
     }
@@ -141,15 +154,37 @@ impl<'a> Circle<'a> {
                 own = format!("{}-{n}", id(&name));
                 n += 1;
             }
-            let needs: Vec<String> = with.get("requires").all().iter().filter_map(|r| r.text().or(r.map().first().map(|m| m.0.as_str())).map(Into::into)).collect();
+            let needs: Vec<String> = with
+                .get("requires")
+                .all()
+                .iter()
+                .filter_map(|r| r.text().or(r.map().first().map(|m| m.0.as_str())).map(Into::into))
+                .collect();
             if with.get("requires").list().iter().any(|r| !r.map().is_empty()) {
                 let why = "It asks how the job before it has to end, and here all of them have to succeed.";
-                self.m.note(with.get("requires").line, "requires", why, "Set after = \"failure\" or after = \"any\" if it is for that.");
+                self.m.note(
+                    with.get("requires").line,
+                    "requires",
+                    why,
+                    "Set after = \"failure\" or after = \"any\" if it is for that.",
+                );
             }
             ids.entry(name.clone()).or_default().push(own.clone());
             if with.get("type").is("approval") {
-                let ask = Ask { question: format!("Go on with {name}?"), options: vec!["Go on".into(), "Stop".into()], of: vec![], recommend: None, hours: None };
-                self.m.d.steps.push(Step { id: own, name: name.clone(), ask: Some(ask), needs: Some(vec![]), ..Step::default() });
+                let ask = Ask {
+                    question: format!("Go on with {name}?"),
+                    options: vec!["Go on".into(), "Stop".into()],
+                    of: vec![],
+                    recommend: None,
+                    hours: None,
+                };
+                self.m.d.steps.push(Step {
+                    id: own,
+                    name: name.clone(),
+                    ask: Some(ask),
+                    needs: Some(vec![]),
+                    ..Step::default()
+                });
             } else {
                 self.job(&job, &own, with);
             }
@@ -162,10 +197,16 @@ impl<'a> Circle<'a> {
             for n in needs {
                 match ids.get(&n) {
                     Some(i) => all.extend(i.clone()),
-                    None => self.m.note(line, format!("requires: {n}"), "There is no job of that name in this workflow.", "Correct it in needs."),
+                    None => self.m.note(
+                        line,
+                        format!("requires: {n}"),
+                        "There is no job of that name in this workflow.",
+                        "Correct it in needs.",
+                    ),
                 }
             }
-            let asked: Vec<&String> = all.iter().filter(|a| self.m.d.steps.iter().any(|s| s.id == **a && s.ask.is_some())).collect();
+            let asked: Vec<&String> =
+                all.iter().filter(|a| self.m.d.steps.iter().any(|s| s.id == **a && s.ask.is_some())).collect();
             // An answer is an answer, and only one of them means to go on.
             let agreed: Vec<String> = asked.iter().map(|a| format!("steps.{a}.output.answer == 'Go on'")).collect();
             let s = &mut self.m.d.steps[at];
@@ -176,7 +217,8 @@ impl<'a> Circle<'a> {
             s.needs = Some(all.clone());
         }
         // What was handed on through the workspace comes from all the steps before.
-        let needs: BTreeMap<String, Vec<String>> = self.m.d.steps.iter().map(|s| (s.id.clone(), s.needs.clone().unwrap_or_default())).collect();
+        let needs: BTreeMap<String, Vec<String>> =
+            self.m.d.steps.iter().map(|s| (s.id.clone(), s.needs.clone().unwrap_or_default())).collect();
         for s in &mut self.m.d.steps {
             if s.take != [HANDED_ON] {
                 continue;
@@ -202,10 +244,16 @@ impl<'a> Circle<'a> {
             all.extend(not?.into_iter().map(|n| format!("!({n})")));
             Some(all)
         };
-        let (Some(b), Some(t)) = (of("event.data.branch", y.get("branches")), of("event.data.tag", y.get("tags"))) else {
+        let (Some(b), Some(t)) = (of("event.data.branch", y.get("branches")), of("event.data.tag", y.get("tags")))
+        else {
             self.m.d.steps[at].when = Some("false".into());
             let why = "Plumbline does not read regular expressions, so this never runs for now.";
-            self.m.note(y.line, "filters", why, "Write a condition such as event.data.branch matches 'release/*' in when.");
+            self.m.note(
+                y.line,
+                "filters",
+                why,
+                "Write a condition such as event.data.branch matches 'release/*' in when.",
+            );
             return;
         };
         let mut b = b;
@@ -250,12 +298,21 @@ impl<'a> Circle<'a> {
             given.insert(n.clone(), format!("{MARK}{v}{MARK}"));
         }
         for c in with.get("context").texts() {
-            self.m.note(with.get("context").line, format!("context: {c}"), "It holds secrets that are not written in this file.", "Add them as secrets here, and name them in the step's secrets and in may.secrets.");
+            self.m.note(
+                with.get("context").line,
+                format!("context: {c}"),
+                "It holds secrets that are not written in this file.",
+                "Add them as secrets here, and name them in the step's secrets and in may.secrets.",
+            );
         }
         self.machine(&mut s, y, &given);
         let mut parts = Vec::new();
         for (k, v) in y.get("environment").map() {
-            parts.push(Part { run: format!("export {k}=\"{}\"", self.inside(v.text().unwrap_or_default(), &given, v.line)), lasts: true, ..Part::default() });
+            parts.push(Part {
+                run: format!("export {k}=\"{}\"", self.inside(v.text().unwrap_or_default(), &given, v.line)),
+                lasts: true,
+                ..Part::default()
+            });
         }
         let folder = y.get("working_directory").text().filter(|f| !f.starts_with(['~', '/']));
         for y in [with.get("pre-steps"), y.get("steps"), with.get("post-steps")] {
@@ -274,7 +331,14 @@ impl<'a> Circle<'a> {
         let run = script::write(&parts, &[]);
         self.variables(&mut s, &run, y.line);
         let mut before = String::new();
-        for (n, v) in [("CIRCLE_SHA1", "$COMMIT"), ("CIRCLE_BUILD_NUM", "$RUN_ID"), ("CIRCLE_WORKFLOW_ID", "$RUN_ID"), ("CIRCLE_WORKING_DIRECTORY", "$PWD"), ("CI", "true"), ("CIRCLECI", "true")] {
+        for (n, v) in [
+            ("CIRCLE_SHA1", "$COMMIT"),
+            ("CIRCLE_BUILD_NUM", "$RUN_ID"),
+            ("CIRCLE_WORKFLOW_ID", "$RUN_ID"),
+            ("CIRCLE_WORKING_DIRECTORY", "$PWD"),
+            ("CI", "true"),
+            ("CIRCLECI", "true"),
+        ] {
             if uses(&run, n) {
                 before.push_str(&format!("export {n}=\"{v}\"\n"));
             }
@@ -289,7 +353,11 @@ impl<'a> Circle<'a> {
         self.m.d.steps.push(s);
     }
     fn variables(&mut self, s: &mut Step, run: &str, line: usize) {
-        for (n, v) in [("CIRCLE_BRANCH", "{{ event.data.branch }}"), ("CIRCLE_TAG", "{{ event.data.tag }}"), ("CIRCLE_USERNAME", "{{ event.actor }}")] {
+        for (n, v) in [
+            ("CIRCLE_BRANCH", "{{ event.data.branch }}"),
+            ("CIRCLE_TAG", "{{ event.data.tag }}"),
+            ("CIRCLE_USERNAME", "{{ event.actor }}"),
+        ] {
             if uses(run, n) {
                 s.env.insert(n.into(), v.into());
             }
@@ -300,9 +368,24 @@ impl<'a> Circle<'a> {
                 s.env.insert(n, format!("{{{{ inputs.{} }}}}", id(name)));
             }
         }
-        for n in ["CIRCLE_PULL_REQUEST", "CIRCLE_PR_NUMBER", "CIRCLE_PROJECT_REPONAME", "CIRCLE_PROJECT_USERNAME", "CIRCLE_REPOSITORY_URL", "CIRCLE_TOKEN", "CIRCLE_NODE_INDEX", "CIRCLE_NODE_TOTAL", "CIRCLE_OIDC_TOKEN"] {
+        for n in [
+            "CIRCLE_PULL_REQUEST",
+            "CIRCLE_PR_NUMBER",
+            "CIRCLE_PROJECT_REPONAME",
+            "CIRCLE_PROJECT_USERNAME",
+            "CIRCLE_REPOSITORY_URL",
+            "CIRCLE_TOKEN",
+            "CIRCLE_NODE_INDEX",
+            "CIRCLE_NODE_TOTAL",
+            "CIRCLE_OIDC_TOKEN",
+        ] {
             if uses(run, n) {
-                self.m.note(line, format!("${n}"), "CircleCI sets this variable, and Plumbline has none like it.", "Set it in the step's env, or change the command.");
+                self.m.note(
+                    line,
+                    format!("${n}"),
+                    "CircleCI sets this variable, and Plumbline has none like it.",
+                    "Set it in the step's env, or change the command.",
+                );
             }
         }
         // Settings of the project there, which this file does not hold. Those that look like a
@@ -312,7 +395,10 @@ impl<'a> Circle<'a> {
             let rest = run[at..].trim_start_matches('{');
             let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(rest.len());
             let n = &rest[..end];
-            let made = s.env.contains_key(n) || run.contains(&format!("{n}=")) || n.starts_with("CIRCLE_") || n == "FORGE_TOKEN";
+            let made = s.env.contains_key(n)
+                || run.contains(&format!("{n}="))
+                || n.starts_with("CIRCLE_")
+                || n == "FORGE_TOKEN";
             if hints.iter().any(|h| n.ends_with(h)) && !made {
                 self.m.secret(s, n);
             }
@@ -326,7 +412,12 @@ impl<'a> Circle<'a> {
             s.without.push(e.map().iter().map(|(k, v)| (k.clone(), v.json())).collect());
         }
         if y.has("alias") {
-            self.m.note(y.line, "alias", "Steps wait for all of a matrix by its name.", "Check the needs of the steps after it.");
+            self.m.note(
+                y.line,
+                "alias",
+                "Steps wait for all of a matrix by its name.",
+                "Check the needs of the steps after it.",
+            );
         }
     }
     /// Where the job runs. The folder and shell of an executor are its own business.
@@ -349,40 +440,84 @@ impl<'a> Circle<'a> {
             "medium+" | "large" | "arm.large" => Size::Medium,
             s if s.contains("xlarge") => Size::Large,
             other => {
-                self.m.note(y.line, format!("resource_class: {other}"), "It is a machine of your own, or one that is not here.", "Set machines to the group of machines you added here, or size.");
+                self.m.note(
+                    y.line,
+                    format!("resource_class: {other}"),
+                    "It is a machine of your own, or one that is not here.",
+                    "Set machines to the group of machines you added here, or size.",
+                );
                 Size::Small
             }
         };
         if from.has("macos") || from.has("windows") || size.contains("windows") {
             s.when = Some("false".into());
             let why = "Machines here run Linux, so this never runs.";
-            self.m.note(from.line, "macos or windows", why, "Run it on Linux, or keep it in CircleCI and report its result with checks.report.");
+            self.m.note(
+                from.line,
+                "macos or windows",
+                why,
+                "Run it on Linux, or keep it in CircleCI and report its result with checks.report.",
+            );
         }
         if from.has("machine") {
-            self.m.note(from.get("machine").line, "machine", "It is a whole machine there, and a container here, with no Docker inside.", "Set the step's image to one that has what its commands need.");
+            self.m.note(
+                from.get("machine").line,
+                "machine",
+                "It is a whole machine there, and a container here, with no Docker inside.",
+                "Set the step's image to one that has what its commands need.",
+            );
         }
         for (n, d) in from.get("docker").list().iter().enumerate() {
             let image = self.template(d.get("image").text().unwrap_or_default(), &given, d.line);
             if d.has("auth") || d.has("aws_auth") {
-                self.m.note(d.line, format!("{image}: auth"), "A step only names its image.", "Use an image that anyone can fetch, or one that the machines can use.");
+                self.m.note(
+                    d.line,
+                    format!("{image}: auth"),
+                    "A step only names its image.",
+                    "Use an image that anyone can fetch, or one that the machines can use.",
+                );
             }
-            let env: Vec<(String, String)> = d.get("environment").map().iter().map(|(k, v)| (k.clone(), self.template(v.text().unwrap_or_default(), &given, v.line))).collect();
+            let env: Vec<(String, String)> = d
+                .get("environment")
+                .map()
+                .iter()
+                .map(|(k, v)| (k.clone(), self.template(v.text().unwrap_or_default(), &given, v.line)))
+                .collect();
             if n == 0 {
                 s.image = Some(image);
                 s.env.extend(env);
                 continue;
             }
-            let port = ["postgres:5432", "postgis:5432", "mysql:3306", "mariadb:3306", "redis:6379", "mongo:27017", "elasticsearch:9200", "rabbitmq:5672"]
-                .iter()
-                .filter_map(|p| p.split_once(':'))
-                .find(|(n, _)| image.contains(n))
-                .and_then(|(_, p)| p.parse().ok());
+            let port = [
+                "postgres:5432",
+                "postgis:5432",
+                "mysql:3306",
+                "mariadb:3306",
+                "redis:6379",
+                "mongo:27017",
+                "elasticsearch:9200",
+                "rabbitmq:5672",
+            ]
+            .iter()
+            .filter_map(|p| p.split_once(':'))
+            .find(|(n, _)| image.contains(n))
+            .and_then(|(_, p)| p.parse().ok());
             let port = port.unwrap_or_else(|| {
-                self.m.note(d.line, image.clone(), "It does not say on which port it answers.", "Set its port, which is 80 for now.");
+                self.m.note(
+                    d.line,
+                    image.clone(),
+                    "It does not say on which port it answers.",
+                    "Set its port, which is 80 for now.",
+                );
                 80
             });
             if d.has("command") || d.has("entrypoint") {
-                self.m.note(d.line, format!("{image}: command"), "It starts the way its image says.", "Set the service's run to the command, if it needs one.");
+                self.m.note(
+                    d.line,
+                    format!("{image}: command"),
+                    "It starts the way its image says.",
+                    "Set the service's run to the command, if it needs one.",
+                );
             }
             s.services.push(Service { image, port, env: env.into_iter().collect(), ..Service::default() });
         }
@@ -399,14 +534,24 @@ impl<'a> Circle<'a> {
         match name {
             "checkout" => {
                 if with.has("path") {
-                    self.m.note(line, "checkout: path", "A step starts in the folder with the commit.", "Copy it to where it is needed.");
+                    self.m.note(
+                        line,
+                        "checkout: path",
+                        "A step starts in the folder with the commit.",
+                        "Copy it to where it is needed.",
+                    );
                 }
             }
             "run" => {
                 let command = with.text().or(with.get("command").text()).unwrap_or_default();
-                let mut p = Part { title: self.words(with.get("name").text().unwrap_or_default(), given), ..Part::default() };
+                let mut p =
+                    Part { title: self.words(with.get("name").text().unwrap_or_default(), given), ..Part::default() };
                 p.run = self.shell(command, given, line, false);
-                p.folder = with.get("working_directory").text().filter(|f| *f != "~/project").map(|f| self.inside(f, given, line));
+                p.folder = with
+                    .get("working_directory")
+                    .text()
+                    .filter(|f| *f != "~/project")
+                    .map(|f| self.inside(f, given, line));
                 for (k, v) in with.get("environment").map() {
                     p.env.push((k.clone(), self.inside(v.text().unwrap_or_default(), given, v.line)));
                 }
@@ -417,26 +562,51 @@ impl<'a> Circle<'a> {
                 };
                 if with.get("background").is("true") {
                     let why = "It goes on in the background while the later parts run.";
-                    self.m.note(line, format!("background: {}", p.title), why, "Better make it a service of the step if it is a server.");
+                    self.m.note(
+                        line,
+                        format!("background: {}", p.title),
+                        why,
+                        "Better make it a service of the step if it is a server.",
+                    );
                     p.run = format!("{{\n{}\n}} &", p.run.trim_end());
                 }
                 if command.contains("circleci ") {
-                    self.m.note(line, "circleci", "This program is only on CircleCI's machines.", "Use split for sharing out tests, and otherwise write the command that does the same.");
+                    self.m.note(
+                        line,
+                        "circleci",
+                        "This program is only on CircleCI's machines.",
+                        "Use split for sharing out tests, and otherwise write the command that does the same.",
+                    );
                 }
                 if command.lines().any(|l| l.trim_start().starts_with("docker ")) {
-                    self.m.note(line, "docker", "A step runs in a container of its own and has no Docker inside.", "Build images with a program that needs none, such as buildah or kaniko.");
+                    self.m.note(
+                        line,
+                        "docker",
+                        "A step runs in a container of its own and has no Docker inside.",
+                        "Build images with a program that needs none, such as buildah or kaniko.",
+                    );
                 }
                 parts.push(p);
             }
             "setup_remote_docker" => {
-                self.m.note(line, name, "A step runs in a container of its own and has no Docker inside.", "Build images with a program that needs none, such as buildah or kaniko.");
+                self.m.note(
+                    line,
+                    name,
+                    "A step runs in a container of its own and has no Docker inside.",
+                    "Build images with a program that needs none, such as buildah or kaniko.",
+                );
             }
             "restore_cache" => {}
             "save_cache" => {
                 let key = with.get("key").text().unwrap_or_default();
-                let files: Vec<String> = key.split("checksum").skip(1).filter_map(|k| Some(k.split('"').nth(1)?.to_owned())).collect();
+                let files: Vec<String> =
+                    key.split("checksum").skip(1).filter_map(|k| Some(k.split('"').nth(1)?.to_owned())).collect();
                 let paths: Vec<String> = with.get("paths").texts().iter().map(|p| p.replace('~', "/root")).collect();
-                let name = id(paths.first().and_then(|p| p.trim_end_matches('/').rsplit('/').next()).unwrap_or("cache").trim_start_matches('.'));
+                let name = id(paths
+                    .first()
+                    .and_then(|p| p.trim_end_matches('/').rsplit('/').next())
+                    .unwrap_or("cache")
+                    .trim_start_matches('.'));
                 if !paths.is_empty() && !s.cache.iter().any(|c| c.name == name) {
                     s.cache.push(CacheOf { name, paths, key: files });
                 }
@@ -458,11 +628,21 @@ impl<'a> Circle<'a> {
                 s.take = vec![HANDED_ON.into()];
                 let at = with.get("at").text().unwrap_or(".");
                 if at != "." {
-                    self.m.note(line, format!("attach_workspace: at: {at}"), "Files that are taken are where they were in the step that kept them.", "Change the paths in the command if that was another folder.");
+                    self.m.note(
+                        line,
+                        format!("attach_workspace: at: {at}"),
+                        "Files that are taken are where they were in the step that kept them.",
+                        "Change the paths in the command if that was another folder.",
+                    );
                 }
             }
             "add_ssh_keys" => {
-                self.m.note(line, name, "Its keys are not written in this file.", "Add the key as a secret, name it in the step's secrets, and add it with ssh-add in the command.");
+                self.m.note(
+                    line,
+                    name,
+                    "Its keys are not written in this file.",
+                    "Add the key as a secret, name it in the step's secrets, and add it with ssh-add in the command.",
+                );
             }
             "when" | "unless" => self.either(s, parts, name, with, given),
             _ => self.command(s, parts, name, with, given, line),
@@ -481,7 +661,10 @@ impl<'a> Circle<'a> {
             None => {
                 let why = "Plumbline does not know whether it holds before the run, so these parts are left out.";
                 self.m.note(with.line, name, why, "Add their commands with an if of the shell.");
-                parts.push(Part { run: missing("decide whether to run what depends on a condition"), ..Part::default() });
+                parts.push(Part {
+                    run: missing("decide whether to run what depends on a condition"),
+                    ..Part::default()
+                });
             }
         }
     }
@@ -506,13 +689,23 @@ impl<'a> Circle<'a> {
         }
         let from = name.split('/').next().unwrap_or_default();
         let from = self.y.get("orbs").get(from).text().map(|o| format!(" ({o})")).unwrap_or_default();
-        self.m.note(line, format!("{name}{from}"), "It comes from an orb, which is kept by CircleCI and not in this file.", "Write the commands that do the same.");
+        self.m.note(
+            line,
+            format!("{name}{from}"),
+            "It comes from an orb, which is kept by CircleCI and not in this file.",
+            "Write the commands that do the same.",
+        );
     }
     fn keep(&mut self, s: &mut Step, path: &str, format: Option<&str>, line: usize) {
         let whole = path.trim_start_matches("~/project/").trim_start_matches("./").trim_end_matches('/');
         if whole.starts_with(['/', '~']) || whole.contains("..") || whole.contains(MARK) {
             let why = "Only files in the step's own folder can be kept, and by a fixed name.";
-            self.m.note(line, format!("path: {}", path.replace(MARK, "")), why, "Copy them to a folder of their own first, and keep that.");
+            self.m.note(
+                line,
+                format!("path: {}", path.replace(MARK, "")),
+                why,
+                "Copy them to a folder of their own first, and keep that.",
+            );
             return;
         }
         let last = whole.rsplit('/').next().unwrap_or_default();
@@ -535,7 +728,9 @@ impl<'a> Circle<'a> {
             let Some(end) = rest[at..].find(">>") else { break };
             let name = rest[at + 2..at + end].trim();
             // Otherwise it is text for a command, which the shell starts with the same signs.
-            if name.contains('\n') || !(name.starts_with("parameters.") || name.starts_with("pipeline.") || name.starts_with("matrix.")) {
+            if name.contains('\n')
+                || !(name.starts_with("parameters.") || name.starts_with("pipeline.") || name.starts_with("matrix."))
+            {
                 out.push_str(&rest[..at + 2]);
                 rest = &rest[at + 2..];
                 continue;
@@ -552,7 +747,12 @@ impl<'a> Circle<'a> {
                 n => given.get(n.trim_start_matches("parameters.").trim_start_matches("matrix.")).cloned(),
             };
             out.push_str(&value.unwrap_or_else(|| {
-                self.m.note(line, format!("<< {name} >>"), "Plumbline has no such value.", "Write what belongs there. The step stops at this place until you do.");
+                self.m.note(
+                    line,
+                    format!("<< {name} >>"),
+                    "Plumbline has no such value.",
+                    "Write what belongs there. The step stops at this place until you do.",
+                );
                 format!("{MARK}?{name}{MARK}")
             }));
             rest = &rest[at + end + 2..];
@@ -617,7 +817,11 @@ fn missing(what: &str) -> String {
 /// What it is called with, or the default. `outer` is for settings that are handed on.
 fn given(says: &Yaml, with: &Yaml, outer: &Given) -> Given {
     let hand = |text: &str| {
-        let name = text.trim().strip_prefix("<<").and_then(|t| t.strip_suffix(">>")).map(|t| t.trim().trim_start_matches("parameters."));
+        let name = text
+            .trim()
+            .strip_prefix("<<")
+            .and_then(|t| t.strip_suffix(">>"))
+            .map(|t| t.trim().trim_start_matches("parameters."));
         name.and_then(|n| outer.get(n).cloned()).unwrap_or_else(|| text.to_owned())
     };
     let mut all = Given::new();
@@ -691,7 +895,9 @@ fn pattern(what: &str, p: &str) -> Option<String> {
     if p.contains('\'') {
         return None;
     }
-    let Some(r) = p.strip_prefix('/').and_then(|p| p.strip_suffix('/')) else { return Some(format!("{what} == '{p}'")) };
+    let Some(r) = p.strip_prefix('/').and_then(|p| p.strip_suffix('/')) else {
+        return Some(format!("{what} == '{p}'"));
+    };
     // The whole name has to fit there, with or without these.
     let r = r.trim_start_matches('^').trim_end_matches('$').replace(".*", "*").replace("\\.", ".").replace("\\/", "/");
     // Versions, which are the usual reason to write one.

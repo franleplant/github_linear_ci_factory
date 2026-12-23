@@ -91,7 +91,10 @@ jobs:
     assert_eq!(publish.needs, Some(vec!["test".into()]));
     assert_eq!(publish.take, ["test"]);
     let when = "event.data.branch == 'main' && event.kind in ['branch.moved', 'tag.moved']";
-    assert_eq!(publish.when.as_deref(), Some(format!("({}) && ({})", when.split(" && ").next().unwrap(), when.split(" && ").nth(1).unwrap()).as_str()));
+    assert_eq!(
+        publish.when.as_deref(),
+        Some(format!("({}) && ({})", when.split(" && ").next().unwrap(), when.split(" && ").nth(1).unwrap()).as_str())
+    );
     // Only what it may reach is left to look at.
     assert_eq!(notes.len(), 1, "{notes:?}");
 }
@@ -124,7 +127,17 @@ jobs:
 "#,
     );
     let said = parts(&notes);
-    for p in ["issues", "write: contents", "id-token: write", "mac: runs-on: macos-14", "needs: mac", "a: uses: someone/magic", "${{ toJSON(github) }}", "if: hashFiles('x') != ''", "uses: ./.github/workflows/other.yml"] {
+    for p in [
+        "issues",
+        "write: contents",
+        "id-token: write",
+        "mac: runs-on: macos-14",
+        "needs: mac",
+        "a: uses: someone/magic",
+        "${{ toJSON(github) }}",
+        "if: hashFiles('x') != ''",
+        "uses: ./.github/workflows/other.yml",
+    ] {
         assert!(said.contains(&p), "{p} in {said:?}");
     }
     assert!(notes.iter().all(|n| !n.why.is_empty() && !n.instead.is_empty()));
@@ -177,7 +190,9 @@ jobs:
 /// Text from outside, such as a branch, is never read as a command.
 #[test]
 fn values_reach_a_command_only_as_values() {
-    let (d, _) = github("on: push\njobs: { a: { runs-on: ubuntu-latest, steps: [{ run: 'echo \"${{ github.ref_name }}\"' }] } }");
+    let (d, _) = github(
+        "on: push\njobs: { a: { runs-on: ubuntu-latest, steps: [{ run: 'echo \"${{ github.ref_name }}\"' }] } }",
+    );
     let s = &d.steps[0];
     let (name, value) = s.env.iter().next().unwrap();
     assert_eq!(value, "{{ event.data.branch }}");
@@ -255,12 +270,18 @@ workflows:
     assert_eq!(made.len(), 2);
     let (d, notes) = &made[0];
     let [test, hold, ship] = &d.steps[..] else { panic!("{:?}", d.steps) };
-    assert_eq!((test.image.as_deref(), test.services.len(), test.combinations().len()), (Some("node:{{ each.v }}"), 1, 2));
+    assert_eq!(
+        (test.image.as_deref(), test.services.len(), test.combinations().len()),
+        (Some("node:{{ each.v }}"), 1, 2)
+    );
     let run = test.run.as_ref().unwrap();
     let said = bash(&["-e"], run, &[("INPUT_DEEP", "false"), ("CIRCLE_BRANCH", "main"), ("HOME", "/h")]);
     assert_eq!(said, (true, "Hello /h team\n!\nfalse main\n".into()), "{run}");
     assert_eq!(test.env["INPUT_DEEP"], "{{ inputs.deep }}");
-    assert_eq!((test.cache[0].key.as_slice(), test.keep[1].format.as_deref()), (&["package-lock.json".to_owned()][..], Some("junit")));
+    assert_eq!(
+        (test.cache[0].key.as_slice(), test.keep[1].format.as_deref()),
+        (&["package-lock.json".to_owned()][..], Some("junit"))
+    );
     assert_eq!(hold.when.as_deref(), Some("(event.data.branch == 'main' || event.data.branch matches 'release/*')"));
     assert_eq!(ship.take, ["test"]);
     assert_eq!(ship.when.as_deref(), Some("((event.data.branch == 'main')) && steps.hold.output.answer == 'Go on'"));
@@ -280,13 +301,43 @@ fn what_is_no_pipeline_is_refused() {
 /// Bits of pipelines in any order.
 fn bits() -> impl Strategy<Value = String> {
     let word = prop::sample::select(vec![
-        "on", "push", "jobs", "a", "steps", "run", "uses", "if", "${{ matrix.x }}", "${{ secrets.K }}", "matrix", "strategy",
-        "actions/checkout@v4", "always()", "include", "needs", "'x'", "\"$(y)\"", "env", "with", "workflows", "version", "2.1",
-        "commands", "when", "<< parameters.p >>", "{{ x }}", "docker", "image", "\\", "'", "é", "&x", "*x",
+        "on",
+        "push",
+        "jobs",
+        "a",
+        "steps",
+        "run",
+        "uses",
+        "if",
+        "${{ matrix.x }}",
+        "${{ secrets.K }}",
+        "matrix",
+        "strategy",
+        "actions/checkout@v4",
+        "always()",
+        "include",
+        "needs",
+        "'x'",
+        "\"$(y)\"",
+        "env",
+        "with",
+        "workflows",
+        "version",
+        "2.1",
+        "commands",
+        "when",
+        "<< parameters.p >>",
+        "{{ x }}",
+        "docker",
+        "image",
+        "\\",
+        "'",
+        "é",
+        "&x",
+        "*x",
     ]);
-    let line = (0usize..5, prop::bool::ANY, word.clone(), word).prop_map(|(deep, list, k, v)| {
-        format!("{}{}{k}: {v}\n", "  ".repeat(deep), if list { "- " } else { "" })
-    });
+    let line = (0usize..5, prop::bool::ANY, word.clone(), word)
+        .prop_map(|(deep, list, k, v)| format!("{}{}{k}: {v}\n", "  ".repeat(deep), if list { "- " } else { "" }));
     prop::collection::vec(line, 0..12).prop_map(|l| l.concat())
 }
 proptest! {

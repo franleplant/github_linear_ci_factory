@@ -90,7 +90,9 @@ pub fn write(parts: &[Part], outputs: &[(String, String)]) -> String {
         let leaks = ["cd ", "exit", "set ", "export ", "trap ", "shopt ", "pushd ", "alias ", "source ", ". "];
         let alone = !p.env.is_empty()
             || p.folder.is_some()
-            || p.run.lines().any(|l| leaks.iter().any(|w| l.trim_start().starts_with(w) || l.contains(&format!("&& {w}"))));
+            || p.run
+                .lines()
+                .any(|l| leaks.iter().any(|w| l.trim_start().starts_with(w) || l.contains(&format!("&& {w}"))));
         let text = match (goes_on || p.may_fail, alone) {
             // An `if` or `||` around it would keep it from stopping at its first failure.
             (true, _) => {

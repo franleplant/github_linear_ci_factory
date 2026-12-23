@@ -7,7 +7,9 @@ use crate::yaml::Yaml;
 use crate::{Making, Note, id, variable};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
-use workflows::definition::{self as here, CacheOf, Definition, Input, InputKind, Keep, OverlapName, Service, Step, Trigger};
+use workflows::definition::{
+    self as here, CacheOf, Definition, Input, InputKind, Keep, OverlapName, Service, Step, Trigger,
+};
 
 const PULL: &str = "pull.tried";
 
@@ -68,7 +70,11 @@ impl Github<'_> {
     fn triggers(&mut self) {
         let on = self.y.get("on");
         let names: Vec<(String, Yaml)> = match on.map() {
-            [] => on.all().into_iter().filter_map(|n| Some((n.text()?.to_owned(), Yaml { line: n.line, ..on.clone() }))).collect(),
+            [] => on
+                .all()
+                .into_iter()
+                .filter_map(|n| Some((n.text()?.to_owned(), Yaml { line: n.line, ..on.clone() })))
+                .collect(),
             m => m.to_vec(),
         };
         let nothing = Yaml { line: 0, what: crate::yaml::What::Map(vec![]) };
@@ -76,7 +82,8 @@ impl Github<'_> {
             let line = y.line;
             // From a list there is only its name.
             let y = if y.map().is_empty() && name != "schedule" { &nothing } else { &y };
-            let on = |event: &str, when: Option<String>| Trigger { event: Some(event.into()), when, ..Trigger::default() };
+            let on =
+                |event: &str, when: Option<String>| Trigger { event: Some(event.into()), when, ..Trigger::default() };
             match name.as_str() {
                 "push" => {
                     let (branches, tags) = (
@@ -87,7 +94,12 @@ impl Github<'_> {
                     let (of_branch, of_tag) = (says("branches", "branches-ignore"), says("tags", "tags-ignore"));
                     if of_branch && branches.is_none() || of_tag && tags.is_none() {
                         let instead = "Add a condition such as event.data.branch matches 'release/*' to the trigger.";
-                        self.m.note(line, "push", "Plumbline does not read this pattern, so it starts for all of them.", instead);
+                        self.m.note(
+                            line,
+                            "push",
+                            "Plumbline does not read this pattern, so it starts for all of them.",
+                            instead,
+                        );
                     }
                     if of_branch || !of_tag {
                         self.m.d.on.push(on("branch.moved", branches));
@@ -102,13 +114,24 @@ impl Github<'_> {
                     self.paths(y, line, &name);
                     if y.has("branches") || y.has("branches-ignore") {
                         let why = "Here it runs for pull requests into every branch, because the event does not say which one it is.";
-                        self.m.note(line, format!("{name}: branches"), why, "Leave the check out of the rules of branches that do not need it.");
+                        self.m.note(
+                            line,
+                            format!("{name}: branches"),
+                            why,
+                            "Leave the check out of the rules of branches that do not need it.",
+                        );
                     }
                     let usual = ["opened", "synchronize", "reopened", "ready_for_review"];
-                    let other: Vec<String> = y.get("types").texts().into_iter().filter(|t| !usual.contains(&t.as_str())).collect();
+                    let other: Vec<String> =
+                        y.get("types").texts().into_iter().filter(|t| !usual.contains(&t.as_str())).collect();
                     if !other.is_empty() {
                         let why = "Here it runs when a pull request has new commits, and not for these.";
-                        self.m.note(line, format!("types: {}", other.join(", ")), why, "Add a trigger for each, such as pull.closed or pull.merged.");
+                        self.m.note(
+                            line,
+                            format!("types: {}", other.join(", ")),
+                            why,
+                            "Add a trigger for each, such as pull.closed or pull.merged.",
+                        );
                     }
                 }
                 "schedule" => {
@@ -127,7 +150,12 @@ impl Github<'_> {
                     self.inputs(y.get("inputs"));
                     if y.has("secrets") {
                         let why = "A workflow that runs another gives it no secrets here.";
-                        self.m.note(line, "workflow_call: secrets", why, "Set them where this workflow is, and name them in may.secrets.");
+                        self.m.note(
+                            line,
+                            "workflow_call: secrets",
+                            why,
+                            "Set them where this workflow is, and name them in may.secrets.",
+                        );
                     }
                     for (n, o) in y.get("outputs").map() {
                         let value = o.get("value").text().unwrap_or_default().replace("jobs.", "needs.");
@@ -146,7 +174,12 @@ impl Github<'_> {
                 }
                 "merge_group" => {
                     let why = "The merge queue here runs the checks of a pull request by itself.";
-                    self.m.note(line, "merge_group", why, "Nothing has to be done, if this workflow also runs for pull requests.");
+                    self.m.note(
+                        line,
+                        "merge_group",
+                        why,
+                        "Nothing has to be done, if this workflow also runs for pull requests.",
+                    );
                 }
                 other => {
                     let instead = "Choose the event that says the same from the list in the guide, and add it to on.";
@@ -203,7 +236,12 @@ impl Github<'_> {
             let ordinary = ["github.ref", "github.head_ref", "github.event.pull_request.number"];
             if !ordinary.iter().any(|o| group.contains(o)) {
                 let why = "Here, runs about the same branch or pull request count as the same.";
-                self.m.note(c.line, format!("group: {group}"), why, "Set subject to the same text for all of them if every run has to wait for the one before.");
+                self.m.note(
+                    c.line,
+                    format!("group: {group}"),
+                    why,
+                    "Set subject to the same text for all of them if every run has to wait for the one before.",
+                );
             }
         }
         let p = self.y.get("permissions");
@@ -221,7 +259,12 @@ impl Github<'_> {
         let writes: Vec<&str> = writes.into_iter().filter(|w| *w != "id-token").collect();
         if !writes.is_empty() {
             let why = "It may only read until you say what it can change.";
-            self.m.note(p.line, format!("write: {}", writes.join(", ")), why, "Add this repository to may.write, as repo: and its identifier.");
+            self.m.note(
+                p.line,
+                format!("write: {}", writes.join(", ")),
+                why,
+                "Add this repository to may.write, as repo: and its identifier.",
+            );
         }
     }
 
@@ -240,7 +283,12 @@ impl Github<'_> {
             if on.contains("macos") || on.contains("windows") {
                 self.gone.push(name.clone());
                 let instead = "Run it on Linux, or keep it in GitHub Actions and report its result with checks.report.";
-                self.m.note(j.get("runs-on").line, format!("{name}: runs-on: {on}"), "Machines here run Linux, so this job is left out.", instead);
+                self.m.note(
+                    j.get("runs-on").line,
+                    format!("{name}: runs-on: {on}"),
+                    "Machines here run Linux, so this job is left out.",
+                    instead,
+                );
             }
         }
         for (name, j) in jobs.map() {
@@ -271,7 +319,12 @@ impl Github<'_> {
         let (gone, needs): (Vec<String>, Vec<String>) = needs.into_iter().partition(|n| self.gone.contains(n));
         if !gone.is_empty() {
             let why = "It waited for a job that is left out, and does not any more.";
-            self.m.note(y.get("needs").line, format!("needs: {}", gone.join(", ")), why, "Make sure that it does not run too early.");
+            self.m.note(
+                y.get("needs").line,
+                format!("needs: {}", gone.join(", ")),
+                why,
+                "Make sure that it does not run too early.",
+            );
         }
         j.s.needs = Some(needs.iter().map(|n| id(n)).collect());
         if y.has("if") {
@@ -286,7 +339,12 @@ impl Github<'_> {
             let e = y.get("environment");
             let part = format!("environment: {}", e.text().or(e.get("name").text()).unwrap_or_default());
             let why = "If someone had to approve before this ran, nobody has to now.";
-            self.m.note(e.line, part, why, "Put a step before it that asks: ask = { question = \"Deploy?\", options = [\"Yes\", \"No\"] }.");
+            self.m.note(
+                e.line,
+                part,
+                why,
+                "Put a step before it that asks: ask = { question = \"Deploy?\", options = [\"Yes\", \"No\"] }.",
+            );
         }
         if y.has("uses") {
             let u = y.get("uses");
@@ -330,14 +388,32 @@ impl Github<'_> {
     /// Variables that are always set there.
     fn defaults(&mut self, s: &mut Step, run: &str, line: usize) {
         let made = |n: &str| run.contains(&format!("${{{n}")) || run.contains(&format!("${n}"));
-        for (n, v) in [("GITHUB_REF_NAME", "{{ event.data.branch }}"), ("GITHUB_REF", "refs/heads/{{ event.data.branch }}"), ("GITHUB_ACTOR", "{{ event.actor }}")] {
+        for (n, v) in [
+            ("GITHUB_REF_NAME", "{{ event.data.branch }}"),
+            ("GITHUB_REF", "refs/heads/{{ event.data.branch }}"),
+            ("GITHUB_ACTOR", "{{ event.actor }}"),
+        ] {
             if made(n) && !s.env.contains_key(n) {
                 s.env.insert(n.into(), v.into());
             }
         }
-        for n in ["GITHUB_REPOSITORY", "GITHUB_HEAD_REF", "GITHUB_BASE_REF", "GITHUB_EVENT_PATH", "GITHUB_EVENT_NAME", "GITHUB_API_URL", "GITHUB_SERVER_URL", "GITHUB_TOKEN"] {
+        for n in [
+            "GITHUB_REPOSITORY",
+            "GITHUB_HEAD_REF",
+            "GITHUB_BASE_REF",
+            "GITHUB_EVENT_PATH",
+            "GITHUB_EVENT_NAME",
+            "GITHUB_API_URL",
+            "GITHUB_SERVER_URL",
+            "GITHUB_TOKEN",
+        ] {
             if made(n) && !s.env.contains_key(n) && !run.contains(&format!("export {n}=")) {
-                self.m.note(line, format!("${n}"), "GitHub sets this variable, and Plumbline has none like it.", "Set it in the step's env, or change the command.");
+                self.m.note(
+                    line,
+                    format!("${n}"),
+                    "GitHub sets this variable, and Plumbline has none like it.",
+                    "Set it in the step's env, or change the command.",
+                );
             }
         }
     }
@@ -370,9 +446,18 @@ impl Github<'_> {
         let labels = on.texts();
         let known = |l: &String| l.starts_with("ubuntu") || l.starts_with("${{ matrix.") || l == "linux" || l == "x64";
         if !on.map().is_empty() || labels.iter().any(|l| !known(l)) {
-            let what = if labels.is_empty() { on.get("group").text().unwrap_or("group").to_owned() } else { labels.join(", ") };
+            let what = if labels.is_empty() {
+                on.get("group").text().unwrap_or("group").to_owned()
+            } else {
+                labels.join(", ")
+            };
             let why = "It ran on machines of your own, or on larger ones.";
-            self.m.note(on.line, format!("{name}: runs-on: {what}"), why, "Set size to medium or large, or machines to the group of machines you added here.");
+            self.m.note(
+                on.line,
+                format!("{name}: runs-on: {what}"),
+                why,
+                "Set size to medium or large, or machines to the group of machines you added here.",
+            );
         }
         let c = y.get("container");
         if let Some(i) = c.text().or(c.get("image").text()) {
@@ -384,18 +469,32 @@ impl Github<'_> {
             self.env(j, k, &text, v.line);
         }
         for what in ["credentials", "options", "volumes"].into_iter().filter(|w| c.has(w)) {
-            let instead = if what == "credentials" { "Use an image that anyone can fetch, or one from a registry that the machines can use." } else { "Leave it out, or do it in the command." };
+            let instead = if what == "credentials" {
+                "Use an image that anyone can fetch, or one from a registry that the machines can use."
+            } else {
+                "Leave it out, or do it in the command."
+            };
             self.m.note(c.get(what).line, format!("container: {what}"), "A step only names its image.", instead);
         }
         for (n, v) in y.get("services").map() {
-            let env = v.get("env").map().iter().map(|(k, v)| (k.clone(), v.text().unwrap_or_default().to_owned())).collect::<Vec<_>>();
+            let env = v
+                .get("env")
+                .map()
+                .iter()
+                .map(|(k, v)| (k.clone(), v.text().unwrap_or_default().to_owned()))
+                .collect::<Vec<_>>();
             let env: BTreeMap<String, String> = env.into_iter().map(|(k, t)| (k, self.template(&t, v.line))).collect();
             let ports = v.get("ports").texts();
             let split = |p: &String| p.split_once(':').map_or((p.clone(), p.clone()), |(a, b)| (a.into(), b.into()));
             let first = ports.first().map(split);
             let port = first.as_ref().and_then(|(_, p)| p.trim_end_matches("/tcp").parse().ok());
             if first.as_ref().is_some_and(|(a, b)| a != b) {
-                self.m.note(v.line, format!("{n}: ports"), "A service is reached at its own port here.", "Change the port in the command.");
+                self.m.note(
+                    v.line,
+                    format!("{n}: ports"),
+                    "A service is reached at its own port here.",
+                    "Change the port in the command.",
+                );
             }
             let image = self.template(v.get("image").text().unwrap_or_default(), v.line);
             let usual = |i: &str| match i.split([':', '@']).next()?.rsplit('/').next()? {
@@ -408,11 +507,21 @@ impl Github<'_> {
                 _ => None,
             };
             let port = port.or_else(|| usual(&image)).unwrap_or_else(|| {
-                self.m.note(v.line, format!("services: {n}"), "It does not say on which port it answers.", "Set its port, which is 80 for now.");
+                self.m.note(
+                    v.line,
+                    format!("services: {n}"),
+                    "It does not say on which port it answers.",
+                    "Set its port, which is 80 for now.",
+                );
                 80
             });
             if j.s.image.is_some() {
-                self.m.note(v.line, format!("services: {n}"), "A service is at localhost here, also for a job in a container.", format!("Replace the host {n} with localhost in the commands."));
+                self.m.note(
+                    v.line,
+                    format!("services: {n}"),
+                    "A service is at localhost here, also for a job in a container.",
+                    format!("Replace the host {n} with localhost in the commands."),
+                );
             }
             j.s.services.push(Service { image, env, port, ..Service::default() });
         }
@@ -425,7 +534,12 @@ impl Github<'_> {
         if m.text().is_some() || m.map().iter().any(|(_, v)| v.text().is_some_and(|t| t.contains("${{"))) {
             s.when = Some("false".into());
             let why = "Its settings are worked out while it runs, so this never runs for now.";
-            self.m.note(m.line, "matrix", why, "Write the settings in matrix, or give each the output of an earlier step that is a list.");
+            self.m.note(
+                m.line,
+                "matrix",
+                why,
+                "Write the settings in matrix, or give each the output of an earlier step that is a list.",
+            );
             return;
         }
         let mut all: BTreeMap<String, Vec<Value>> = BTreeMap::new();
@@ -434,15 +548,27 @@ impl Github<'_> {
         }
         // Systems that machines here do not have.
         for values in all.values_mut() {
-            let elsewhere = |v: &Value| v.as_str().is_some_and(|s| s.starts_with("macos-") || s.starts_with("windows-"));
+            let elsewhere =
+                |v: &Value| v.as_str().is_some_and(|s| s.starts_with("macos-") || s.starts_with("windows-"));
             if values.iter().any(elsewhere) {
-                let names: Vec<String> = values.iter().filter(|v| elsewhere(v)).filter_map(|v| v.as_str().map(Into::into)).collect();
+                let names: Vec<String> =
+                    values.iter().filter(|v| elsewhere(v)).filter_map(|v| v.as_str().map(Into::into)).collect();
                 values.retain(|v| !elsewhere(v));
-                self.m.note(m.line, names.join(", "), "Machines here run Linux, so these are left out.", "Keep those in GitHub Actions and report their result with checks.report.");
+                self.m.note(
+                    m.line,
+                    names.join(", "),
+                    "Machines here run Linux, so these are left out.",
+                    "Keep those in GitHub Actions and report their result with checks.report.",
+                );
             }
         }
         all.retain(|_, v| !v.is_empty());
-        let without: Vec<BTreeMap<String, Value>> = m.get("exclude").list().iter().map(|e| e.map().iter().map(|(k, v)| (k.clone(), v.json())).collect()).collect();
+        let without: Vec<BTreeMap<String, Value>> = m
+            .get("exclude")
+            .list()
+            .iter()
+            .map(|e| e.map().iter().map(|(k, v)| (k.clone(), v.json())).collect())
+            .collect();
         let include = m.get("include").list();
         if include.is_empty() {
             (s.matrix, s.without) = (all, without);
@@ -470,7 +596,12 @@ impl Github<'_> {
             s.each = Some(each.into_iter().map(Value::Object).collect());
         }
         if y.has("max-parallel") {
-            self.m.note(y.line, "max-parallel", "All of them start as soon as there are machines.", "Use fewer machines for this repository if that is too many at once.");
+            self.m.note(
+                y.line,
+                "max-parallel",
+                "All of them start as soon as there are machines.",
+                "Use fewer machines for this repository if that is too many at once.",
+            );
         }
     }
 
@@ -479,7 +610,8 @@ impl Github<'_> {
         let mut plain = true;
         for p in words::pieces(text) {
             if let Err(e) = p {
-                let found = words::read(e).and_then(|e| if let words::Expr::Path(p) = e { words::here(&p) } else { None });
+                let found =
+                    words::read(e).and_then(|e| if let words::Expr::Path(p) = e { words::here(&p) } else { None });
                 plain &= matches!(found, Some(Here::Known(_) | Here::Fixed(_)));
             }
         }
@@ -502,7 +634,9 @@ impl Github<'_> {
                 Ok(t) => out.push_str(t),
                 Err(e) => {
                     let found = match words::read(e) {
-                        Some(words::Expr::Path(p)) if p == ["github", "ref"] => Some("refs/heads/{{ event.data.branch }}".into()),
+                        Some(words::Expr::Path(p)) if p == ["github", "ref"] => {
+                            Some("refs/heads/{{ event.data.branch }}".into())
+                        }
                         Some(words::Expr::Path(p)) => match words::here(&p) {
                             Some(Here::Known(k)) => Some(format!("{{{{ {k} }}}}")),
                             Some(Here::Fixed(f)) => Some(f),
@@ -511,7 +645,12 @@ impl Github<'_> {
                         _ => None,
                     };
                     out.push_str(&found.unwrap_or_else(|| {
-                        self.m.note(line, format!("${{{{ {e} }}}}"), "Plumbline has no such value here.", "Write what belongs there in its place.");
+                        self.m.note(
+                            line,
+                            format!("${{{{ {e} }}}}"),
+                            "Plumbline has no such value here.",
+                            "Write what belongs there in its place.",
+                        );
                         "MISSING".into()
                     }));
                 }
@@ -533,7 +672,12 @@ impl Github<'_> {
             };
             let single = out.rsplit('\n').next().is_some_and(|l| l.matches('\'').count() % 2 == 1);
             if single && !inside {
-                self.m.note(line, format!("${{{{ {e} }}}}"), "It stands between single quotes, where the shell does not fill in values.", "Use double quotes around it.");
+                self.m.note(
+                    line,
+                    format!("${{{{ {e} }}}}"),
+                    "It stands between single quotes, where the shell does not fill in values.",
+                    "Use double quotes around it.",
+                );
             }
             let read = words::read(e);
             let found = match &read {
@@ -543,7 +687,8 @@ impl Github<'_> {
                 }
                 Some(words::Expr::Path(p)) => match words::here(p) {
                     Some(Here::Known(k)) => {
-                        let all: Vec<&str> = p.iter().map(String::as_str).filter(|x| *x != "github" && *x != "outputs").collect();
+                        let all: Vec<&str> =
+                            p.iter().map(String::as_str).filter(|x| *x != "github" && *x != "outputs").collect();
                         let n = variable(&all);
                         s.env.insert(n.clone(), format!("{{{{ {k} }}}}"));
                         Some(format!("${{{n}}}"))
@@ -578,7 +723,11 @@ impl Github<'_> {
 
     fn step(&mut self, job: &str, j: &mut Job, n: usize, y: &Yaml, of: &Yaml) {
         let line = y.line;
-        let mut part = Part { title: y.get("name").text().unwrap_or_default().to_owned(), id: y.get("id").text().map(Into::into), ..Part::default() };
+        let mut part = Part {
+            title: y.get("name").text().unwrap_or_default().to_owned(),
+            id: y.get("id").text().map(Into::into),
+            ..Part::default()
+        };
         part.may_fail = y.get("continue-on-error").is("true");
         if y.has("if") && !self.condition(j, &mut part, y.get("if")) {
             return;
@@ -597,14 +746,24 @@ impl Github<'_> {
             let (folder, shell) = (default("working-directory"), default("shell"));
             let run = self.fill(&mut j.s, run, y.get("run").line, false);
             if run.contains("<<") && (run.contains("GITHUB_ENV") || run.contains("GITHUB_OUTPUT")) {
-                self.m.note(line, "GITHUB_OUTPUT with <<", "Only values of one line are passed on between the parts of a step.", "Keep longer ones in a file.");
+                self.m.note(
+                    line,
+                    "GITHUB_OUTPUT with <<",
+                    "Only values of one line are passed on between the parts of a step.",
+                    "Keep longer ones in a file.",
+                );
             }
             part.folder = folder.map(|f| self.fill(&mut j.s, &f, line, true));
             part.run = match shell.as_deref() {
                 None | Some("bash" | "sh" | "bash -e {0}") => run,
                 Some("python") => format!("python3 - <<'PYTHON'\n{}\nPYTHON", run.trim_end()),
                 Some(other) => {
-                    self.m.note(line, format!("shell: {other}"), "Commands here are read by bash.", "Write the command for bash.");
+                    self.m.note(
+                        line,
+                        format!("shell: {other}"),
+                        "Commands here are read by bash.",
+                        "Write the command for bash.",
+                    );
                     missing(&format!("write the command for bash instead of {other}"))
                 }
             };
@@ -670,7 +829,9 @@ impl Github<'_> {
             "actions/setup-go" => Some(("go-version", "golang", "1")),
             "actions/setup-java" => Some(("java-version", "eclipse-temurin", "21")),
             "ruby/setup-ruby" => Some(("ruby-version", "ruby", "3")),
-            "dtolnay/rust-toolchain" | "actions-rs/toolchain" | "actions-rust-lang/setup-rust-toolchain" => Some(("toolchain", "rust", "1")),
+            "dtolnay/rust-toolchain" | "actions-rs/toolchain" | "actions-rust-lang/setup-rust-toolchain" => {
+                Some(("toolchain", "rust", "1"))
+            }
             "shivammathur/setup-php" => Some(("php-version", "php", "8")),
             "denoland/setup-deno" => Some(("deno-version", "denoland/deno", "latest")),
             "oven-sh/setup-bun" => Some(("bun-version", "oven/bun", "latest")),
@@ -678,22 +839,42 @@ impl Github<'_> {
             _ => None,
         };
         if let Some((key, image, usual)) = language {
-            let said = arg(key).or_else(|| (image == "rust").then(|| uses(y).1).filter(|v| v.starts_with(|c: char| c.is_ascii_digit())));
-            let lines: Vec<String> = said.iter().flat_map(|s| s.lines()).map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()).collect();
+            let said = arg(key).or_else(|| {
+                (image == "rust").then(|| uses(y).1).filter(|v| v.starts_with(|c: char| c.is_ascii_digit()))
+            });
+            let lines: Vec<String> =
+                said.iter().flat_map(|s| s.lines()).map(|s| s.trim().to_owned()).filter(|s| !s.is_empty()).collect();
             if lines.len() > 1 {
-                self.m.note(line, format!("{key}: {}", lines.join(", ")), "A step has one image, so only the first is there.", "Make a matrix with one image for each version.");
+                self.m.note(
+                    line,
+                    format!("{key}: {}", lines.join(", ")),
+                    "A step has one image, so only the first is there.",
+                    "Make a matrix with one image for each version.",
+                );
             }
             let version = match lines.first() {
                 Some(v) if v.contains("${{") => self.template(v, line),
                 Some(v) => {
-                    let v = v.trim_start_matches(['v', '^', '~', '=', '>', ' ']).trim_end_matches(".x").trim_end_matches("-dev");
+                    let v = v
+                        .trim_start_matches(['v', '^', '~', '=', '>', ' '])
+                        .trim_end_matches(".x")
+                        .trim_end_matches("-dev");
                     let v = v.trim_end_matches("/*").to_owned();
-                    if matches!(v.as_str(), "stable" | "oldstable" | "node" | "x" | "nightly" | "beta") { usual.into() } else { v }
+                    if matches!(v.as_str(), "stable" | "oldstable" | "node" | "x" | "nightly" | "beta") {
+                        usual.into()
+                    } else {
+                        v
+                    }
                 }
                 None => {
                     let file = arg(&format!("{key}-file"));
                     let part = file.map_or_else(|| action.to_owned(), |f| format!("{key}-file: {f}"));
-                    self.m.note(line, part, format!("The version is not written here, so it is {usual}."), "Set the version in the step's image.");
+                    self.m.note(
+                        line,
+                        part,
+                        format!("The version is not written here, so it is {usual}."),
+                        "Set the version in the step's image.",
+                    );
                     usual.into()
                 }
             };
@@ -702,7 +883,12 @@ impl Github<'_> {
                     j.s.image = Some(format!("{image}:{version}"));
                     j.image_from = Some(action.into());
                 }
-                Some(first) => self.m.note(line, action, format!("A step has one image, and that already comes from {first}."), "Use an image that has both, or install this one in the command."),
+                Some(first) => self.m.note(
+                    line,
+                    action,
+                    format!("A step has one image, and that already comes from {first}."),
+                    "Use an image that has both, or install this one in the command.",
+                ),
             }
             for (name, paths, key) in kept_by(action, arg("cache").as_deref()) {
                 cache(&mut j.s, name, paths, &[key]);
@@ -711,9 +897,19 @@ impl Github<'_> {
         }
         match action {
             "actions/checkout" => {
-                for (k, instead) in [("repository", "Clone it in the command, with a key if it is private."), ("ref", "Fetch and check out what you need in the command."), ("submodules", "Run git submodule update --init in the command."), ("lfs", "Run git lfs pull in the command.")] {
+                for (k, instead) in [
+                    ("repository", "Clone it in the command, with a key if it is private."),
+                    ("ref", "Fetch and check out what you need in the command."),
+                    ("submodules", "Run git submodule update --init in the command."),
+                    ("lfs", "Run git lfs pull in the command."),
+                ] {
                     if arg(k).is_some_and(|v| v != "false") {
-                        self.m.note(line, format!("checkout: {k}"), "A step starts with the commit that the run is about, and nothing else.", instead);
+                        self.m.note(
+                            line,
+                            format!("checkout: {k}"),
+                            "A step starts with the commit that the run is about, and nothing else.",
+                            instead,
+                        );
                     }
                 }
                 if arg("fetch-depth").is_some_and(|d| d == "0") {
@@ -723,22 +919,50 @@ impl Github<'_> {
                 }
             }
             "actions/cache" | "actions/cache/restore" => {
-                let paths: Vec<String> = arg("path").iter().flat_map(|p| p.lines()).map(|p| p.trim().replace('~', "/root")).filter(|p| !p.is_empty()).collect();
+                let paths: Vec<String> = arg("path")
+                    .iter()
+                    .flat_map(|p| p.lines())
+                    .map(|p| p.trim().replace('~', "/root"))
+                    .filter(|p| !p.is_empty())
+                    .collect();
                 let key = arg("key").unwrap_or_default();
-                let files: Vec<&str> = key.split('\'').skip(1).step_by(2).filter(|_| key.contains("hashFiles")).filter(|f| f.contains(['.', '/', '*'])).collect();
-                let name = id(paths.first().and_then(|p| p.trim_end_matches('/').rsplit('/').next()).unwrap_or("cache").trim_start_matches('.'));
+                let files: Vec<&str> = key
+                    .split('\'')
+                    .skip(1)
+                    .step_by(2)
+                    .filter(|_| key.contains("hashFiles"))
+                    .filter(|f| f.contains(['.', '/', '*']))
+                    .collect();
+                let name = id(paths
+                    .first()
+                    .and_then(|p| p.trim_end_matches('/').rsplit('/').next())
+                    .unwrap_or("cache")
+                    .trim_start_matches('.'));
                 let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
                 cache(&mut j.s, &name, &paths, &files);
             }
             "actions/cache/save" => {}
-            "Swatinem/rust-cache" => cache(&mut j.s, "cargo", &["/usr/local/cargo/registry", "target"], &["Cargo.lock"]),
-            "gradle/actions/setup-gradle" | "gradle/gradle-build-action" => cache(&mut j.s, "gradle", &["/root/.gradle/caches"], &["**/*.gradle*"]),
+            "Swatinem/rust-cache" => {
+                cache(&mut j.s, "cargo", &["/usr/local/cargo/registry", "target"], &["Cargo.lock"])
+            }
+            "gradle/actions/setup-gradle" | "gradle/gradle-build-action" => {
+                cache(&mut j.s, "gradle", &["/root/.gradle/caches"], &["**/*.gradle*"])
+            }
             "actions/upload-artifact" => {
                 let days = arg("retention-days").and_then(|d| d.parse().ok());
                 for path in arg("path").iter().flat_map(|p| p.lines()).map(str::trim).filter(|p| !p.is_empty()) {
                     let whole = path.trim_start_matches("./").trim_end_matches('/');
-                    if path.starts_with('!') || path.starts_with(['/', '~']) || path.contains("..") || path.contains("${{") {
-                        self.m.note(line, format!("path: {path}"), "Only files in the step's own folder can be kept, and by a fixed name.", "Copy them to a folder of their own first, and keep that.");
+                    if path.starts_with('!')
+                        || path.starts_with(['/', '~'])
+                        || path.contains("..")
+                        || path.contains("${{")
+                    {
+                        self.m.note(
+                            line,
+                            format!("path: {path}"),
+                            "Only files in the step's own folder can be kept, and by a fixed name.",
+                            "Copy them to a folder of their own first, and keep that.",
+                        );
                         continue;
                     }
                     let last = whole.rsplit('/').next().unwrap_or_default();
@@ -756,7 +980,12 @@ impl Github<'_> {
                 part.run = "pip install uv".into();
                 j.parts.push(part);
             }
-            "codecov/codecov-action" | "coverallsapp/github-action" | "codecov/test-results-action" | "dorny/test-reporter" | "mikepenz/action-junit-report" | "EnricoMi/publish-unit-test-result-action" => {
+            "codecov/codecov-action"
+            | "coverallsapp/github-action"
+            | "codecov/test-results-action"
+            | "dorny/test-reporter"
+            | "mikepenz/action-junit-report"
+            | "EnricoMi/publish-unit-test-result-action" => {
                 let instead = "Keep the file with its format, such as keep = [{ path = \"lcov.info\", format = \"lcov\" }], and Plumbline shows it.";
                 self.m.note(line, action, "Plumbline reads test results and coverage itself.", instead);
             }
@@ -777,7 +1006,12 @@ impl Github<'_> {
         from.retain(|(job, _)| j.s.needs.iter().flatten().any(|n| n == job));
         if from.is_empty() {
             let what = name.unwrap_or_else(|| "download-artifact".into());
-            self.m.note(line, format!("download: {what}"), "No earlier step that this one needs keeps it.", "Name the step that makes it in needs and in take.");
+            self.m.note(
+                line,
+                format!("download: {what}"),
+                "No earlier step that this one needs keeps it.",
+                "Name the step that makes it in needs and in take.",
+            );
             part.run = missing(&format!("take {what} from the step that makes it"));
             j.parts.push(part);
             return;
@@ -790,10 +1024,12 @@ impl Github<'_> {
         // There, what was kept starts at its own folder. Here it is where it was.
         let into = with.get("path").text().unwrap_or(".").trim_start_matches("./").trim_end_matches('/').to_owned();
         let [(_, path)] = &from[..] else { return };
-        let was = path.lines().next().unwrap_or_default().trim().trim_start_matches("./").trim_end_matches('/').to_owned();
+        let was =
+            path.lines().next().unwrap_or_default().trim().trim_start_matches("./").trim_end_matches('/').to_owned();
         if path.lines().count() == 1 && !was.contains(['*', '$']) && !into.contains('$') && was != into {
             let (was, into) = (literal(&was), literal(if into.is_empty() { "." } else { &into }));
-            part.run = format!("mkdir -p {into}\nif [ -d {was} ]; then cp -a {was}/. {into}/; else cp -a {was} {into}/; fi");
+            part.run =
+                format!("mkdir -p {into}\nif [ -d {was} ]; then cp -a {was}/. {into}/; else cp -a {was} {into}/; fi");
             j.parts.push(part);
         }
     }
@@ -848,20 +1084,45 @@ fn kept_by(action: &str, asked: Option<&str>) -> Vec<Kept> {
 /// Why a program is missing, and what does the same here.
 fn advice(action: &str) -> (&'static str, &'static str) {
     match action {
-        a if a.starts_with("./") => ("It is a program in this repository that is written for GitHub.", "Put its commands into a script, and run that."),
-        a if a.starts_with("docker/") => ("A step runs in a container of its own and has no Docker inside.", "Build the image with buildah or kaniko in the command."),
-        a if a.starts_with("docker://") => ("A step has one image for all it does.", "Make a step of its own with this image."),
+        a if a.starts_with("./") => (
+            "It is a program in this repository that is written for GitHub.",
+            "Put its commands into a script, and run that.",
+        ),
+        a if a.starts_with("docker/") => (
+            "A step runs in a container of its own and has no Docker inside.",
+            "Build the image with buildah or kaniko in the command.",
+        ),
+        a if a.starts_with("docker://") => {
+            ("A step has one image for all it does.", "Make a step of its own with this image.")
+        }
         "softprops/action-gh-release" | "actions/create-release" | "ncipollo/release-action" => {
             ("Releases are made here, and not on GitHub.", "Add a step with act = { op = \"code.create_release\" }.")
         }
-        "peter-evans/create-pull-request" => ("Pull requests are opened here, and not on GitHub.", "Push the branch in the command, and add a step with act = { op = \"pulls.open\" }."),
-        "actions/github-script" => ("It is a script that talks to GitHub.", "Do the same with a step that has act, which can do anything Plumbline can."),
-        "slackapi/slack-github-action" | "8398a7/action-slack" => ("Talk happens here.", "Add a step with act = { op = \"chat.post\" }, or call for Slack itself."),
-        a if a.starts_with("github/codeql-action") => ("It is a service of GitHub.", "Run a scanner in the command. Known vulnerabilities in dependencies are found by Plumbline."),
-        "actions/deploy-pages" | "actions/configure-pages" | "actions/upload-pages-artifact" => ("GitHub Pages is a service of GitHub.", "Publish the files with the command of whoever hosts them."),
-        a if a.starts_with("aws-actions/") || a.starts_with("google-github-actions/") || a.starts_with("azure/") => {
-            ("It signs in with an identity that GitHub gives out.", "Give the step a secret that the service accepts, and sign in with its own command.")
+        "peter-evans/create-pull-request" => (
+            "Pull requests are opened here, and not on GitHub.",
+            "Push the branch in the command, and add a step with act = { op = \"pulls.open\" }.",
+        ),
+        "actions/github-script" => (
+            "It is a script that talks to GitHub.",
+            "Do the same with a step that has act, which can do anything Plumbline can.",
+        ),
+        "slackapi/slack-github-action" | "8398a7/action-slack" => {
+            ("Talk happens here.", "Add a step with act = { op = \"chat.post\" }, or call for Slack itself.")
         }
-        _ => ("It is a program from GitHub's marketplace, which only runs there.", "Write the commands that do the same."),
+        a if a.starts_with("github/codeql-action") => (
+            "It is a service of GitHub.",
+            "Run a scanner in the command. Known vulnerabilities in dependencies are found by Plumbline.",
+        ),
+        "actions/deploy-pages" | "actions/configure-pages" | "actions/upload-pages-artifact" => {
+            ("GitHub Pages is a service of GitHub.", "Publish the files with the command of whoever hosts them.")
+        }
+        a if a.starts_with("aws-actions/") || a.starts_with("google-github-actions/") || a.starts_with("azure/") => (
+            "It signs in with an identity that GitHub gives out.",
+            "Give the step a secret that the service accepts, and sign in with its own command.",
+        ),
+        _ => (
+            "It is a program from GitHub's marketplace, which only runs there.",
+            "Write the commands that do the same.",
+        ),
     }
 }

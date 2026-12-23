@@ -138,20 +138,29 @@ impl Making {
             (&["cargo "], &["index.crates.io", "static.crates.io", "crates.io"]),
             (&["go "], &["proxy.golang.org", "sum.golang.org"]),
             (&["bundle ", "gem "], &["rubygems.org", "index.rubygems.org"]),
-            (&["mvn", "gradle"], &["repo.maven.apache.org", "repo1.maven.org", "plugins.gradle.org", "services.gradle.org"]),
-            (&["apt-get ", "apt "], &["deb.debian.org", "security.debian.org", "archive.ubuntu.com", "security.ubuntu.com"]),
+            (
+                &["mvn", "gradle"],
+                &["repo.maven.apache.org", "repo1.maven.org", "plugins.gradle.org", "services.gradle.org"],
+            ),
+            (
+                &["apt-get ", "apt "],
+                &["deb.debian.org", "security.debian.org", "archive.ubuntu.com", "security.ubuntu.com"],
+            ),
             (&["apk "], &["dl-cdn.alpinelinux.org"]),
             (&["composer "], &["repo.packagist.org", "packagist.org"]),
         ];
         let mut reach = std::collections::BTreeSet::new();
         for run in self.d.steps.iter().filter_map(|s| s.run.as_ref()) {
-            let says = |w: &str| run.match_indices(w).any(|(at, _)| !run[..at].ends_with(|c: char| c.is_alphanumeric() || c == '-'));
+            let says = |w: &str| {
+                run.match_indices(w).any(|(at, _)| !run[..at].ends_with(|c: char| c.is_alphanumeric() || c == '-'))
+            };
             for (_, hosts) in KNOWN.iter().filter(|(words, _)| words.iter().any(|w| says(w))) {
                 reach.extend(hosts.iter().map(|h| (*h).to_owned()));
             }
             for (at, _) in run.match_indices("https://") {
                 let rest = &run[at + 8..];
-                let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '.')).unwrap_or(rest.len());
+                let end =
+                    rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '.')).unwrap_or(rest.len());
                 let host = rest[..end].trim_end_matches('.');
                 if host.contains('.') && !rest[end..].starts_with('@') {
                     reach.insert(host.to_owned());
