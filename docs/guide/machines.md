@@ -75,6 +75,13 @@ plumbline machines say $MACHINE $KEY "$ATTEMPT" 0 "Compiling"
 plumbline machines renew $MACHINE $KEY "$ATTEMPT"
 ```
 
+An agent's step has no command of its own. The agent thinks elsewhere and asks for one errand after another, such as reading a file or running a program. Ask what is next, do it in the step's container, and say what came of it. This step has a command, so it is refused here:
+
+```sh
+plumbline machines errand $MACHINE $KEY "$ATTEMPT"   # refused
+plumbline machines errand-done $MACHINE $KEY "$ATTEMPT" 0 "All tests passed"   # refused
+```
+
 Say how it went. If the step was given to another machine in the meantime, `counted` is false and nothing changes.
 
 ```sh
