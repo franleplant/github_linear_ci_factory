@@ -135,8 +135,8 @@ def finish():
     main, top, result, link = (os.environ[x] for x in ("MAIN", "TOP", "RESULT", "LINK"))
     if result == "cancelled":
         return
+    git("fetch", "-q", "landing.bundle", "landing")
     if result == "success":
-        git("fetch", "-q", "landing.bundle", "landing")
         git("merge-base", "--is-ancestor", main, top)
         moved = run("git", "push", "origin", f"{top}:refs/heads/main", f"--force-with-lease=refs/heads/main:{main}", ok=True)
         if moved.returncode == 0:
@@ -150,7 +150,9 @@ def finish():
                 raise SystemExit("GitHub refused to move main.")
             print("main moved meanwhile. Testing again.")
     elif len(numbers) == 1:
-        out(numbers[0], f"These checks fail on main with only this pull request: {link}. Fix them.")
+        # What was pushed meanwhile was not tested, and stays in line.
+        if api(f"pulls/{numbers[0]}")["head"]["sha"] == git("rev-parse", f"{top}^2"):
+            out(numbers[0], f"These checks fail on main with only this pull request: {link}. Fix them.")
     else:
         half = numbers[: len(numbers) // 2]
         print("They fail together. Next:", names(half))
