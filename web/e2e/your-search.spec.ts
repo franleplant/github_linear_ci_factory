@@ -59,12 +59,16 @@ test("one search finds everything someone can read, and nothing else", { tag: "@
 test("what was written just now is found within a minute", async ({ page, request }) => {
   const boss = Agent.owner(request);
   await boss.use("tickets_create", { team: "shed", title: "A quokka on the slipway" });
+  await boss.use("documents_create", { team: "shed", title: "Animals at the shed", text: "A quokka lives here." });
   const written = Date.now();
   await expect(async () => {
-    expect((await boss.use("search_find", { text: "quokka" })).items).toHaveLength(1);
+    expect((await boss.use("search_find", { text: "quokka" })).items).toHaveLength(2);
   }).toPass({ timeout: 60_000 });
   expect(Date.now() - written).toBeLessThan(60_000);
   await signIn(page);
   await open(page, "search?q=quokka");
-  await expect(page.getByRole("list", { name: "Found" }).getByRole("listitem")).toHaveCount(1);
+  await expect(page.getByRole("list", { name: "Found" }).getByRole("listitem")).toHaveCount(2);
+  await page.getByRole("combobox", { name: "Kind" }).selectOption("Documents");
+  await page.getByRole("link", { name: "Animals at the shed" }).click();
+  await expect(page.getByRole("heading", { name: "Animals at the shed" })).toBeVisible();
 });
