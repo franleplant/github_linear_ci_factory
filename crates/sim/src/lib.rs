@@ -11,6 +11,7 @@ pub mod contract;
 pub mod evidence;
 pub mod faults;
 pub mod lab;
+pub mod mind;
 pub mod pulls;
 pub mod rng;
 pub mod runs;

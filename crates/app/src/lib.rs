@@ -31,7 +31,8 @@ pub fn registry() -> Registry {
     let r = pulls::connect(::pulls::register(r));
     let r = r.reaction(checks::on_branch).reaction(checks::on_check);
     let r = evidence::connect(::evidence::register(r));
-    workflows::register(r)
+    let r = workflows::register(r);
+    agents::register(r)
 }
 
 #[cfg(test)]
