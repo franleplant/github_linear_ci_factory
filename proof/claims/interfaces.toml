@@ -441,8 +441,7 @@ level = "tested"
 covers = "code"
 file = "crates/cli/tests/program.rs"
 check = "the_program_gives_the_same_results_as_the_api"
-limits = "About 1,500 random requests from one seed. On Linux, and as the program for Windows with `scripts/check.sh systems`, which uses Wine in place of Windows and runs only when named. On macOS it is only compiled, in the same check, and nothing was run on a Mac."
-completes = true
+limits = "About 1,500 random requests from one seed. On Linux, and as the program for Windows with `scripts/check.sh systems`, which uses Wine in place of Windows and runs only when named. On macOS it is only compiled, in the same check, and nothing was run on a Mac yet, so this does not complete MCP-17. `cargo test -p cli` on a Mac would."
 
 [[claim]]
 supports = ["MCP-2"]

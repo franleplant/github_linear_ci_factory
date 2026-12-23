@@ -11,7 +11,8 @@ fi
 export CARGO_INCREMENTAL=0
 rustup target add x86_64-pc-windows-gnu aarch64-apple-darwin x86_64-apple-darwin
 own=$(mktemp -d)
-export WINEPREFIX="$own/wine" WINEDEBUG=-all
+# Wine reads the words it is given as this locale says.
+export WINEPREFIX="$own/wine" WINEDEBUG=-all LC_ALL=C.UTF-8
 trap '"$WINE/bin/wineserver" -k || true; rm -rf "$own"' EXIT
 
 # Zig has the headers of macOS. It names systems in its own way, and does not know all of clang's options.
@@ -49,7 +50,9 @@ done
 )
 echo "It is built for Windows."
 # Stays while the tests run, so that each command starts at once.
+mkdir "$WINEPREFIX"
 "$WINE/bin/wineserver" -p </dev/null >/dev/null 2>&1
+"$WINE/bin/wine" wineboot -i </dev/null >/dev/null 2>&1
 export PROGRAM="$WINE/bin/wine $PWD/target/other/x86_64-pc-windows-gnu/debug/plumbline.exe"
 cargo test -q -p cli --test program --test offline --no-fail-fast "$@"
 echo "Its tests pass as the program for Windows."
