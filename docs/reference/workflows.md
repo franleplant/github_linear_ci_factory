@@ -30,6 +30,9 @@ It answers:
 | `definition` | {about, inputs, limits, may, name, on, outputs, steps, subject, when} | Optional. The same workflow as data, if the text could be read. |
 | `problems` | list of {field, line, message, step} |  |
 
+```sh
+plumbline workflows check team:core - < follow-up.toml
+```
 
 ## Workflow
 
@@ -59,6 +62,9 @@ It answers:
 | `version` | {at, by, definition, number, place, text, workflow} |  |
 | `workflow` | {about, created_at, created_by, id, listens, missed, name, owner, place, status, version} |  |
 
+```sh
+plumbline workflows get $FLOW --version 1
+```
 
 ## What it considered
 
@@ -87,6 +93,10 @@ It answers:
 | `items` | list of {at, event, id, outcome, place, replayed, seq, workflow} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+MISSED=$(plumbline workflows history $FLOW --missed --only items.0.id)
+plumbline workflows history $FLOW
+```
 
 ## Workflows
 
@@ -114,6 +124,9 @@ It answers:
 | `items` | list of {about, created_at, created_by, id, listens, missed, name, owner, place, status, version} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline workflows list team:core
+```
 
 ## Pause workflow
 
@@ -147,6 +160,9 @@ It answers:
 | `status` | on\|draft\|paused\|removed |  |
 | `version` | number | The version that runs. Versions count from 1. |
 
+```sh
+plumbline workflows pause $FLOW
+```
 
 ## Receive a web request
 
@@ -173,6 +189,9 @@ It answers:
 |---|---|---|
 | `received` | yes or no | Whether a run started, or why not, is for those who can see the workflow. |
 
+```sh
+plumbline workflows receive $HOOK deployed '{"version": "1.4"}' $SIGNATURE
+```
 
 ## Remove workflow
 
@@ -192,6 +211,9 @@ It takes:
 |---|---|---|
 | `workflow` | text |  |
 
+```sh
+plumbline workflows remove $FLOW
+```
 
 ## Replay event
 
@@ -242,6 +264,9 @@ It answers:
 | `worked` | number | Milliseconds spent running, up to `since`. Waiting and pauses do not count. |
 | `workflow` | text |  |
 
+```sh
+plumbline workflows replay $MISSED
+```
 
 ## Save workflow
 
@@ -277,6 +302,11 @@ It answers:
 | `status` | on\|draft\|paused\|removed |  |
 | `version` | number | The version that runs. Versions count from 1. |
 
+```sh
+HOOK=$(plumbline workflows save --place team:core - --only id < deployed.toml)
+plumbline workflows save --workflow $FLOW - < follow-up.toml
+FLOW=$(plumbline workflows save --place team:core - --only id < follow-up.toml)
+```
 
 ## Start
 
@@ -329,6 +359,11 @@ It answers:
 | `worked` | number | Milliseconds spent running, up to `since`. Waiting and pauses do not count. |
 | `workflow` | text |  |
 
+```sh
+RUN=$(plumbline workflows start $FLOW --inputs '{"what": "the new checkout"}' --only id)
+plumbline workflows start $FLOW
+RUN=$(plumbline workflows start $FLOW --only id)
+```
 
 ## Take over
 
@@ -362,6 +397,9 @@ It answers:
 | `status` | on\|draft\|paused\|removed |  |
 | `version` | number | The version that runs. Versions count from 1. |
 
+```sh
+plumbline workflows take-over $FLOW
+```
 
 ## Turn on
 
@@ -395,6 +433,11 @@ It answers:
 | `status` | on\|draft\|paused\|removed |  |
 | `version` | number | The version that runs. Versions count from 1. |
 
+```sh
+plumbline workflows turn-on $HOOK
+plumbline workflows turn-on $FLOW
+plumbline workflows turn-on $TELL
+```
 
 ## Versions
 
@@ -422,6 +465,9 @@ It answers:
 | `items` | list of {at, by, number} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline workflows versions $FLOW
+```
 
 ## Why it did or did not start
 
@@ -446,3 +492,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `considered` | list of {at, event, id, outcome, place, replayed, seq, workflow} |  |
+
+```sh
+plumbline workflows why 12
+```

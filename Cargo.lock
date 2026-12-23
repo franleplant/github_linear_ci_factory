@@ -401,6 +401,7 @@ dependencies = [
  "docs",
  "files",
  "getrandom 0.3.4",
+ "hmac 0.12.1",
  "kernel",
  "outgoing",
  "serde",
@@ -410,6 +411,7 @@ dependencies = [
  "sim",
  "tokio",
  "ureq",
+ "workflows",
 ]
 
 [[package]]

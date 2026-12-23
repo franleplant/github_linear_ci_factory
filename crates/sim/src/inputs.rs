@@ -10,7 +10,47 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Clone, Default)]
 pub struct Seen(BTreeMap<String, BTreeSet<String>>);
 
+/// A workflow that anyone can start and that uses most kinds of step.
+const WORKFLOW: &str = r#"
+name = "Try"
+on = [{ by_hand = true }, { event = "ticket.created", place = "team:core" }]
+may = { write = ["team:core"], secrets = ["NPM_TOKEN"] }
+[[steps]]
+id = "build"
+run = "make"
+[[steps]]
+id = "tell"
+act = { op = "tickets.create", input = { team = "core", title = "Built" } }
+"#;
+
 impl Seen {
+    /// What a request in an organization with a team called `core` can name. Fields whose text
+    /// has a form of its own would otherwise almost never be right.
+    pub fn first() -> Self {
+        let mut seen = Self::default();
+        let known = [
+            ("team", "core"),
+            ("place", "team:core"),
+            ("place", "org"),
+            ("budget", "org"),
+            ("budget", "team:core"),
+            ("text", WORKFLOW),
+            ("name", "NPM_TOKEN"),
+            ("value", "npm_0123456789"),
+            ("hash", "2c70e12b7a0646f92279f427c7b38e7334d8e5389cff167a1dc30e73f826b683"),
+            ("key", "key"),
+        ];
+        known.iter().for_each(|(field, text)| seen.add(field, text));
+        seen
+    }
+    /// The same as [`Seen::learn`], and that what an operation answers with, such as a `Run`, is
+    /// what a field called `run` asks for.
+    pub fn learn_from(&mut self, output: &Value, answer: &Value) {
+        self.learn(answer);
+        if let (Some(kind), Some(id)) = (output["title"].as_str(), answer["id"].as_str()) {
+            self.add(&kind.to_lowercase(), id);
+        }
+    }
     pub fn add(&mut self, field: &str, text: &str) {
         self.0.entry(field.into()).or_default().insert(text.into());
     }

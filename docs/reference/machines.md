@@ -34,6 +34,10 @@ It answers:
 | `place` | text | It does work only for this team or repository, or for all if this is `org`. |
 | `seen_at` | number | When it last took, reported or asked for work. |
 
+```sh
+OLD=$(plumbline machines add org "Old machine" $HASH --only id)
+MACHINE=$(plumbline machines add org "Build machine" $HASH --only id)
+```
 
 ## Find cache
 
@@ -64,6 +68,9 @@ It answers:
 | `exact` | yes or no | Not made again if so. |
 | `file` | text | Optional. To download with the machine's key. |
 
+```sh
+plumbline machines cache $MACHINE $KEY "$ATTEMPT" objects 5f2c
+```
 
 ## Finish step
 
@@ -92,6 +99,9 @@ It answers:
 |---|---|---|
 | `counted` | yes or no | False if the step was no longer this machine's to finish. |
 
+```sh
+plumbline machines finish $MACHINE $KEY "$ATTEMPT" true
+```
 
 ## Machines
 
@@ -119,10 +129,15 @@ It answers:
 | `items` | list of {answering, doing, machine} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline machines list org
+```
 
 ## Detach machine
 
 Detaches a machine. What it was doing is given to another.
+
+Has consequences that are hard to undo. Preview it first.
 
 | Through | Call |
 |---|---|
@@ -136,6 +151,9 @@ It takes:
 |---|---|---|
 | `machine` | text |  |
 
+```sh
+plumbline machines remove $OLD
+```
 
 ## Still working
 
@@ -162,6 +180,9 @@ It answers:
 | `go_on` | yes or no | If not, stop at once. The run was stopped or paused, or the step was given to another. |
 | `hold_until` | number |  |
 
+```sh
+plumbline machines renew $MACHINE $KEY "$ATTEMPT"
+```
 
 ## Write to the log
 
@@ -189,6 +210,9 @@ It answers:
 |---|---|---|
 | `parts` | number | How many parts there are now. |
 
+```sh
+plumbline machines say $MACHINE $KEY "$ATTEMPT" 0 "Compiling"
+```
 
 ## Secrets for a step
 
@@ -216,6 +240,9 @@ It answers:
 |---|---|---|
 | `values` | JSON |  |
 
+```sh
+plumbline machines secrets $MACHINE $KEY "$ATTEMPT"
+```
 
 ## Take work
 
@@ -242,6 +269,9 @@ It answers:
 |---|---|---|
 | `work` | {agent, attempt, cache, command, contents, env, hold_until, image, keep, kind, name, reach, secrets, services, size, take, until, workflow} | Optional. |
 
+```sh
+ATTEMPT=$(plumbline machines take $MACHINE $KEY --only work.attempt)
+```
 
 ## Is there work
 
@@ -267,3 +297,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `work` | yes or no |  |
+
+```sh
+plumbline machines waiting $MACHINE $KEY
+```

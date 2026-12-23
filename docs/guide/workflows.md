@@ -1,0 +1,129 @@
+# Workflows
+
+A workflow says what should happen when something else does: test every push, ask a person before a release, tell a team that something broke.
+
+## Write one
+
+A workflow is a short text. This one creates a ticket to tell people whenever a ticket is cancelled, and can also be started by hand.
+
+```toml
+# follow-up.toml
+name = "Follow up on cancelled tickets"
+about = "Creates a ticket to tell whoever was waiting."
+on = [{ by_hand = true }, { event = "ticket.closed", when = "event.data.category == 'cancelled'" }]
+inputs = [{ name = "what", default = "a cancelled ticket" }]
+may = { write = ["team:core"] }
+
+[[steps]]
+id = "create"
+act = { op = "tickets.create", input = { team = "core", title = "Tell whoever waited for {{ inputs.what }}" } }
+```
+
+`on` says what starts it: an event, a schedule, a web request, a person, or another workflow. `may` is the most it can do. Every step does one thing:
+
+| Step | What it does |
+|---|---|
+| `run` | A command on a machine. |
+| `agent` | Work for an agent. |
+| `act` | Anything that can be done in Plumbline. |
+| `ask` | A question for a person. |
+| `call` | A request to another service. |
+| `wait` | Waits for a time or an event. |
+| `workflow` | Runs another workflow. |
+
+Steps run one after the other unless `needs` says otherwise.
+
+## Check it, save it, and turn it on
+
+Checking finds mistakes and says in words what the workflow could do. A new workflow does nothing until someone turns it on.
+
+```sh
+plumbline workflows check team:core - < follow-up.toml
+FLOW=$(plumbline workflows save --place team:core - --only id < follow-up.toml)
+plumbline workflows turn-on $FLOW
+```
+
+Whoever first turns it on is accountable for it, and it can never do more than they can. If they leave, someone else takes over:
+
+```sh
+plumbline workflows take-over $FLOW
+```
+
+## Start it by hand
+
+```sh
+RUN=$(plumbline workflows start $FLOW --inputs '{"what": "the new checkout"}' --only id)
+plumbline runs get $RUN
+```
+
+[Runs](runs.md) shows how to follow a run, and what to do when one fails.
+
+## Change it
+
+Saving again makes a new version. Runs that have started keep the version they began with. To go back, save the older text again.
+
+```sh
+plumbline workflows save --workflow $FLOW - < follow-up.toml
+plumbline workflows versions $FLOW
+plumbline workflows get $FLOW --version 1
+plumbline workflows list team:core
+```
+
+## Why did it start, or not?
+
+Everything a workflow looked at is kept, with the run it started or the reason it did not. Ask for a workflow, or for one event by its position in the log.
+
+```sh
+plumbline workflows history $FLOW
+plumbline workflows why 12
+```
+
+## Pause it
+
+A paused workflow starts nothing, and keeps what it misses. After turning it on again, choose which of those to replay.
+
+```sh
+plumbline workflows pause $FLOW
+TICKET=$(plumbline tickets create core "Payments fail" --only id)
+plumbline tickets cancel $TICKET "Fixed by the bank"
+MISSED=$(plumbline workflows history $FLOW --missed --only items.0.id)
+plumbline workflows turn-on $FLOW
+plumbline workflows replay $MISSED
+```
+
+## Let another service start it
+
+The other service signs its requests with a [secret](secrets.md) that you share with it.
+
+```toml
+# deployed.toml
+name = "Note each release"
+on = [{ request = "deployed", signed_with = "SHOP" }]
+may = { write = ["team:core"], secrets = ["SHOP"] }
+
+[[steps]]
+id = "note"
+act = { op = "tickets.create", input = { team = "core", title = "Look at release {{ event.data.body.version }}" } }
+```
+
+```sh
+SHARED=$(openssl rand -hex 32)
+printf %s $SHARED | plumbline secrets set team:core SHOP --value -
+HOOK=$(plumbline workflows save --place team:core - --only id < deployed.toml)
+plumbline workflows turn-on $HOOK
+```
+
+It then sends `POST https://YOUR_SERVER/hooks/YOUR_ORGANIZATION/WORKFLOW/deployed`, with the signature in `X-Hub-Signature-256`. Services that already sign requests for GitHub work without changes. Try it yourself:
+
+```sh
+SIGNATURE=$(printf %s '{"version": "1.4"}' | openssl dgst -sha256 -hmac $SHARED -r | cut -d " " -f 1)
+plumbline workflows receive $HOOK deployed '{"version": "1.4"}' $SIGNATURE
+```
+
+## Remove it
+
+Its runs stop. The record of what they did stays.
+
+```sh
+plumbline workflows remove $FLOW
+```

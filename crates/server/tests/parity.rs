@@ -37,7 +37,7 @@ async fn every_operation_is_a_tool() {
 #[tokio::test(flavor = "multi_thread")]
 async fn every_route_gives_the_same_results() {
     let mut runs = Vec::new();
-    for seed in 0..48 {
+    for seed in 0..144 {
         runs.push(tokio::spawn(one_history(seed)));
     }
     let mut met: BTreeMap<String, (u32, u32)> = BTreeMap::new();
@@ -50,9 +50,10 @@ async fn every_route_gives_the_same_results() {
     }
     let all = app::registry().ops.len();
     let worked = met.values().filter(|(yes, _)| *yes > 0).count();
-    println!("{} operations, {worked} of them carried out at least once: {met:?}", met.len());
+    let (yes, no) = met.values().fold((0, 0), |(y, n), m| (y + m.0, n + m.1));
+    println!("{} operations, {worked} of them carried out at least once, {yes} yes, {no} no: {met:?}", met.len());
     assert_eq!(met.len(), all, "some operations were never asked for");
-    assert!(met.values().map(|m| m.0).sum::<u32>() > 500 && met.values().map(|m| m.1).sum::<u32>() > 500);
+    assert!(yes > 500 && no > 500 && worked * 2 > all);
 }
 
 async fn one_history(seed: u64) -> BTreeMap<String, (u32, u32)> {
@@ -62,12 +63,16 @@ async fn one_history(seed: u64) -> BTreeMap<String, (u32, u32)> {
         sides.push((way, Side::new().await));
     }
     let ops: Vec<_> = sides[0].1.engine.registry().ops.values().cloned().collect();
-    let mut seen = Seen::default();
-    seen.add("team", "core");
+    let mut seen = Seen::first();
+    let mut area = String::new();
     let mut met: BTreeMap<String, (u32, u32)> = BTreeMap::new();
     let mut keys: Vec<(String, String, Value)> = Vec::new();
-    for step in 0..80 {
-        let op = &ops[rng.below(ops.len())];
+    // As many tries for each, however many operations there are.
+    for step in 0..ops.len() {
+        // Half of the time something in the area where the last request worked, because there is
+        // something there now to work with.
+        let near: Vec<_> = ops.iter().filter(|o| o.name.starts_with(&area)).collect();
+        let op = if rng.one_in(2) { near[rng.below(near.len())] } else { &ops[rng.below(ops.len())] };
         let schema = Value::from(op.input.clone());
         let (mut name, mut input) = (op.name.to_owned(), inputs::make(&mut rng, &seen, &schema, &schema, ""));
         let mut how = How::default();
@@ -110,17 +115,25 @@ async fn one_history(seed: u64) -> BTreeMap<String, (u32, u32)> {
                 ),
             }
         }
+        let asked = name.clone();
         let m = met.entry(name).or_default();
         match first.unwrap() {
             Ok(v) => {
                 m.0 += 1;
-                seen.learn(&v);
+                area = asked.split_inclusive('.').next().unwrap_or_default().to_owned();
+                seen.learn_from(&Value::from(sides[0].1.engine.registry().ops[asked.as_str()].output.clone()), &v);
             }
             Err(e) => {
                 m.1 += 1;
                 // They revoked the access token they were using.
-                if who == "owner" && e["code"] == "sign_in" {
-                    break;
+                if e["code"] == "sign_in" {
+                    let mut gone = false;
+                    for (way, side) in &sides {
+                        gone = side.ask(*way, "owner", "access.me", &json!({}), &How::default()).await.is_err();
+                    }
+                    if gone {
+                        break;
+                    }
                 }
                 assert!(e["message"].as_str().is_some_and(|m| m.ends_with('.')), "a refusal is a sentence: {e}");
                 assert!(
@@ -191,8 +204,7 @@ async fn no_input_within_limits_tells_the_routes_apart() {
 async fn a_preview_changes_nothing_and_a_repeat_changes_nothing_more() {
     let mut rng = Rng(7);
     let mut s = Side::new().await;
-    let mut seen = Seen::default();
-    seen.add("team", "core");
+    let mut seen = Seen::first();
     let ops: Vec<_> = s.engine.registry().ops.values().filter(|o| !o.is_query()).cloned().collect();
     let mut done = BTreeMap::new();
     // As many tries for each, however many operations there are.
@@ -211,13 +223,12 @@ async fn a_preview_changes_nothing_and_a_repeat_changes_nothing_more() {
             let again = s.ask(Way::Mcp, "owner", op.name, &input, &how).await;
             // They revoked the access token they were using.
             if again.as_ref().is_err_and(|e| e["code"] == "sign_in") {
-                (s, seen) = (Side::new().await, Seen::default());
-                seen.add("team", "core");
+                (s, seen) = (Side::new().await, Seen::first());
                 continue;
             }
             assert_eq!(first, again, "{}", op.name);
             assert_eq!(after, s.history(), "{}: a repeat changed something", op.name);
-            seen.learn(v);
+            seen.learn_from(&Value::from(op.output.clone()), v);
             *done.entry(op.name).or_insert(0) += 1;
         }
     }

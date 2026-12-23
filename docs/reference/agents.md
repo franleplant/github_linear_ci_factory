@@ -26,6 +26,9 @@ It answers:
 |---|---|---|
 | `runs` | list of text | Runs that were paused by it and have not ended. |
 
+```sh
+plumbline agents lift-stop team:core --resume
+```
 
 ## Stop all agents
 
@@ -52,3 +55,7 @@ It answers:
 | `at` | number |  |
 | `by` | text |  |
 | `place` | text |  |
+
+```sh
+plumbline agents stop-all team:core
+```

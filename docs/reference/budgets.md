@@ -27,6 +27,9 @@ It answers:
 |---|---|---|
 | `budget` | {aside, id, limit, period, place, since, spent} | Optional. Absent when nobody set one, so there is no limit here. |
 
+```sh
+plumbline budgets get team:core
+```
 
 ## Set budget
 
@@ -57,3 +60,8 @@ It answers:
 | `place` | text |  |
 | `since` | number |  |
 | `spent` | number |  |
+
+```sh
+plumbline budgets set org 1000 --days 7
+plumbline budgets set team:core 200
+```

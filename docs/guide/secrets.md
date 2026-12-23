@@ -1,0 +1,43 @@
+# Secrets
+
+A secret is a password or key that a workflow needs. Nobody can read it back, on screen or through an agent.
+
+## Save one
+
+Give the value with a dash, so that it does not end up in the history of your shell. Here it is made up on the spot.
+
+```sh
+openssl rand -hex 32 | plumbline secrets set team:core SHOP_KEY --value -
+plumbline secrets list team:core
+```
+
+Save it again to replace the value. A secret of the organization can be limited to certain teams and repositories, and any secret to certain branches:
+
+```sh
+openssl rand -hex 32 | plumbline secrets set org DEPLOY_KEY --value - --only-for team:core --branches main
+```
+
+## Use it
+
+A step gets only the secrets it names, and its workflow has to allow them. They are environment variables of the same name.
+
+```toml
+may = { secrets = ["SHOP_KEY"] }
+
+[[steps]]
+id = "publish"
+run = "./publish --key-from-env SHOP_KEY"
+secrets = ["SHOP_KEY"]
+```
+
+If the value shows up in a log or a result, it is replaced there. A run that has read something from outside, such as code from someone without access, is given no secrets.
+
+Everyone who can change the code that a step runs could make it send the secret somewhere. Limit secrets that matter to protected branches.
+
+## Remove it
+
+Steps that name it fail from then on.
+
+```sh
+plumbline secrets remove team:core SHOP_KEY
+```

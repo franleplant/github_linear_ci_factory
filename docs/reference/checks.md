@@ -27,3 +27,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `checks` | list of {contents, name, reported_by, results, run, state, workflow} |  |
+
+```sh
+plumbline checks list $REPO 1111111111111111111111111111111111111111
+```

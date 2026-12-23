@@ -14,7 +14,10 @@ export function asCommand(op: string, fields: Record<string, Kind>, input: objec
     const say = (text: string) => (text.startsWith("--") ? words.push(`${option}=${text}`) : words.push(option, text));
     const kind = fields[field];
     if (value === null || value === undefined) continue;
-    if (kind === "text" && typeof value === "string") say(value);
+    // A dash by itself would be read as standard input.
+    const dash = (kind === "text" && value === "-") || (kind === "texts" && Array.isArray(value) && value.includes("-"));
+    if (dash) odd[field] = value;
+    else if (kind === "text" && typeof value === "string") say(value);
     else if (kind === "texts" && Array.isArray(value) && value.length > 0) value.forEach((v) => say(String(v)));
     else if (kind === "flag") words.push(value ? option : `${option}=false`);
     else if (kind === "json") say(JSON.stringify(value));

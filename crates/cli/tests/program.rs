@@ -34,7 +34,7 @@ fn a_command_says_exactly_what_its_request_says() {
             let words = command::arguments(op.name, &schema, &input);
             let mut how = How::default();
             let read = command::read(&words[2..], &schema, &mut how, &mut || Err("nothing to read".into()));
-            assert_eq!((read.unwrap().0, how), (input, How::default()), "{words:?}");
+            assert_eq!((read.unwrap().0, how), (command::plain(&input), How::default()), "{words:?}");
             asked += 1;
         }
     }

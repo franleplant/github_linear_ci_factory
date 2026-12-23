@@ -116,7 +116,7 @@ pub fn read(
             }
             let field = in_order.by_ref().find(|f| !input.contains_key(*f));
             let field = field.ok_or_else(|| format!("There is one value too many: {word}"))?;
-            give(&mut input, schema, field, word)?;
+            give(&mut input, schema, field, word, read_all)?;
             at += 1;
             continue;
         };
@@ -138,7 +138,7 @@ pub fn read(
                 input.insert(field, true.into());
             } else {
                 let v = value("a value")?;
-                give(&mut input, schema, &field, &v)?;
+                give(&mut input, schema, &field, &v, read_all)?;
             }
             continue;
         }
@@ -168,7 +168,17 @@ pub fn read(
     Ok((input.into(), at))
 }
 
-fn give(input: &mut Map<String, Value>, schema: &Value, field: &str, text: &str) -> Result<(), String> {
+/// A dash stands for all of standard input, without the line break that ends a file. That keeps a
+/// secret out of the list of commands, and lets a longer text come from a file.
+fn give(
+    input: &mut Map<String, Value>,
+    schema: &Value,
+    field: &str,
+    text: &str,
+    read_all: &mut dyn FnMut() -> Result<String, String>,
+) -> Result<(), String> {
+    let all = if text == "-" { Some(read_all()?) } else { None };
+    let text = all.as_deref().map_or(text, |t| t.strip_suffix("\r\n").or(t.strip_suffix('\n')).unwrap_or(t));
     let v = match kind(schema, &schema["properties"][field]) {
         Kind::Text => json!(text),
         Kind::Texts => {
@@ -191,6 +201,21 @@ pub fn quote(text: &str) -> String {
     if !text.is_empty() && text.chars().all(plain) { text.into() } else { format!("'{}'", text.replace('\'', "'\\''")) }
 }
 
+/// The same with whole numbers written as such, `5` and not `5.0`, which mean the same to every
+/// operation.
+#[allow(clippy::cast_possible_truncation)]
+pub fn plain(v: &Value) -> Value {
+    match v {
+        Value::Number(n) => match n.as_f64().filter(|f| n.is_f64() && f.fract() == 0.0 && f.abs() < 9e15) {
+            Some(f) => json!(f as i64),
+            None => v.clone(),
+        },
+        Value::Array(a) => a.iter().map(plain).collect(),
+        Value::Object(o) => o.iter().map(|(k, v)| (k.clone(), plain(v))).collect::<Map<_, _>>().into(),
+        _ => v.clone(),
+    }
+}
+
 /// The words of the command that asks for the same thing.
 pub fn arguments(op: &str, schema: &Value, input: &Value) -> Vec<String> {
     let mut out: Vec<String> = words(op).split(' ').map(Into::into).collect();
@@ -205,17 +230,21 @@ pub fn arguments(op: &str, schema: &Value, input: &Value) -> Vec<String> {
                 out.extend([option(field), text.to_owned()]);
             }
         };
+        // A dash by itself would be read as standard input.
+        let dash = |v: &Value| v == "-";
         match (how, v) {
             (_, Value::Null) => {}
-            (Some(Kind::Text), Value::String(s)) => say(s),
-            (Some(Kind::Texts), Value::Array(a)) if !a.is_empty() && a.iter().all(Value::is_string) => {
+            (Some(Kind::Text), Value::String(s)) if s != "-" => say(s),
+            (Some(Kind::Texts), Value::Array(a))
+                if !a.is_empty() && a.iter().all(Value::is_string) && !a.iter().any(dash) =>
+            {
                 a.iter().filter_map(Value::as_str).for_each(say);
             }
             (Some(Kind::Flag), Value::Bool(true)) => out.push(option(field)),
             (Some(Kind::Flag), Value::Bool(false)) => out.push(format!("{}=false", option(field))),
-            (Some(Kind::Json), v) => say(&v.to_string()),
+            (Some(Kind::Json), v) => say(&plain(v).to_string()),
             _ => {
-                odd.insert(field.clone(), v.clone());
+                odd.insert(field.clone(), plain(v));
             }
         }
     }

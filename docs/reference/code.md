@@ -71,6 +71,7 @@ It answers:
 
 ```sh
 plumbline code create web --description "The shop's website" --visibility private
+REPO=$(plumbline code create web --visibility private --only id)
 plumbline code create web
 ```
 

@@ -52,6 +52,9 @@ It answers:
 | `worked` | number | Milliseconds spent running, up to `since`. Waiting and pauses do not count. |
 | `workflow` | text |  |
 
+```sh
+plumbline runs cancel $RUN
+```
 
 ## Files of a run
 
@@ -79,6 +82,9 @@ It answers:
 | `items` | list of {about, at, attempt, file, format, hash, item, media, name, place, run, size, step, until} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline runs files $RUN
+```
 
 ## Run
 
@@ -109,6 +115,11 @@ It answers:
 | `run` | {about, alarm, asked_by, cause, cleanup_aside, contents, created_at, created_seq, depth, draws, ended_at, has_agent, id, inputs, limits, name, note, output, pause, place, since, started, started_at, state, untrusted, version, worked, workflow} |  |
 | `steps` | list of {aside, at, attempt, awaits, child, cost, decision, each, ended_at, failures, hold, id, item, items, kind, machines, name, note, offered, output, place, reused_from, run, runner, started_at, state, until} |  |
 
+```sh
+plumbline runs get $DOUBT --only run.note
+plumbline runs get $RUN --only run.note
+plumbline runs get $RUN
+```
 
 ## Runs
 
@@ -138,6 +149,9 @@ It answers:
 | `items` | list of {about, alarm, asked_by, cause, cleanup_aside, contents, created_at, created_seq, depth, draws, ended_at, has_agent, id, inputs, limits, name, note, output, pause, place, since, started, started_at, state, untrusted, version, worked, workflow} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline runs list --place team:core --open
+```
 
 ## Log
 
@@ -174,6 +188,10 @@ It answers:
 | `next` | number | Optional. Ask again from here for more. Absent when the step has ended and this was all of it. |
 | `total` | number |  |
 
+```sh
+plumbline runs log $RUN 0 --search "warning*"
+plumbline runs log $RUN 0 --at-error
+```
 
 ## Pause run
 
@@ -224,6 +242,9 @@ It answers:
 | `worked` | number | Milliseconds spent running, up to `since`. Waiting and pauses do not count. |
 | `workflow` | text |  |
 
+```sh
+plumbline runs pause $RUN
+```
 
 ## Say what happened
 
@@ -277,6 +298,9 @@ It answers:
 | `worked` | number | Milliseconds spent running, up to `since`. Waiting and pauses do not count. |
 | `workflow` | text |  |
 
+```sh
+plumbline runs record-step $DOUBT 0 true
+```
 
 ## Run again
 
@@ -328,6 +352,9 @@ It answers:
 | `worked` | number | Milliseconds spent running, up to `since`. Waiting and pauses do not count. |
 | `workflow` | text |  |
 
+```sh
+AGAIN=$(plumbline runs rerun $RUN --from-failed --only id)
+```
 
 ## Resume run
 
@@ -377,3 +404,7 @@ It answers:
 | `version` | number |  |
 | `worked` | number | Milliseconds spent running, up to `since`. Waiting and pauses do not count. |
 | `workflow` | text |  |
+
+```sh
+plumbline runs resume $RUN
+```

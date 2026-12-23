@@ -29,6 +29,9 @@ It answers:
 | `items` | list of {branches, id, name, only_for, place, set_at, set_by, used_at} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline secrets list team:core
+```
 
 ## Remove secret
 
@@ -49,6 +52,9 @@ It takes:
 | `name` | text |  |
 | `place` | text |  |
 
+```sh
+plumbline secrets remove team:core SHOP_KEY
+```
 
 ## Save secret
 
@@ -82,3 +88,9 @@ It answers:
 | `set_at` | number |  |
 | `set_by` | text |  |
 | `used_at` | number | Optional. |
+
+```sh
+openssl rand -hex 32 | plumbline secrets set org DEPLOY_KEY --value - --only-for team:core --branches main
+openssl rand -hex 32 | plumbline secrets set team:core SHOP_KEY --value -
+printf %s $SHARED | plumbline secrets set team:core SHOP --value -
+```

@@ -29,10 +29,16 @@ plumbline tickets create core "Update the logo"
 plumbline tickets create --team core --title "Update the logo"
 ```
 
-A field that is not simple text or a number is given as JSON. All fields can be given that way at once, also from standard input with a dash.
+A field that is not simple text or a number is given as JSON. All fields can be given that way at once.
 
 ```sh
 plumbline tickets create --input '{"team": "core", "title": "Update the favicon", "priority": 3}'
+```
+
+A dash in place of any value stands for what comes in on standard input. Use it for longer text from a file, and for anything secret, because other programs on your machine can see the words of a command.
+
+```sh
+printf %s "Three colors, no gradients." | plumbline tickets create core "Redraw the logo" --description -
 ```
 
 ## In scripts

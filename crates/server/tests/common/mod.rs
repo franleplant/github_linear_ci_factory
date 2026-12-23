@@ -13,6 +13,7 @@ use server::http;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tower::ServiceExt;
+use workflows::vault::Vault;
 
 pub const NEW: &str = "2026-07-28";
 pub const OLD: &str = "2025-11-25";
@@ -50,7 +51,7 @@ impl Side {
     /// `owner`, `guest` and `agent` each have a token, and there is a team called core.
     pub async fn new() -> Self {
         let store = Arc::new(MemStore::default());
-        let engine = Arc::new(app::engine(store.clone(), Files::memory()));
+        let engine = Arc::new(app::engine(store.clone(), Files::memory()).with(Vault::new(vec![[7; 32]]).unwrap()));
         let clock = Arc::new(AtomicU64::new(1000));
         let time = clock.clone();
         let router = http::router_at(engine.clone(), Arc::new(move || time.load(Ordering::SeqCst)), None);

@@ -6,6 +6,9 @@
 mod common;
 
 use common::{OWNER, Said, Server, run};
+use hmac::{Hmac, Mac};
+use kernel::log::sha256_hex;
+use sha2::Sha256;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// As much of a shell as the examples use: words, quotes, `$NAME`, `NAME=$(…)`, a variable for
@@ -13,6 +16,9 @@ use std::collections::{BTreeMap, BTreeSet};
 struct Shell {
     env: BTreeMap<String, String>,
     names: BTreeMap<String, String>,
+    /// Shown in the guide with their names in a comment on the first line.
+    files: BTreeMap<String, String>,
+    made: u32,
 }
 
 impl Shell {
@@ -55,25 +61,65 @@ impl Shell {
             keep = Some(name.to_owned());
             line = rest.strip_suffix(')').unwrap_or_else(|| panic!("no closing bracket: {rest}"));
         }
+        let (mut said, mut op) = (Said { code: 0, out: String::new(), err: String::new() }, String::new());
+        for part in line.split(" | ") {
+            assert_eq!(said.code, 0, "{line}\n{}", said.err);
+            (said, op) = self.command(part, &said.out);
+        }
+        if let Some(name) = keep {
+            self.names.insert(name, said.out.trim_end().to_owned());
+        }
+        (said, op)
+    }
+
+    fn command<'a>(&'a mut self, line: &str, mut input: &'a str) -> (Said, String) {
         let mut env = self.env.clone();
         let mut words = self.words(line);
         while let Some((name, value)) = words[0].split_once('=') {
             env.insert(name.into(), value.into());
             words.remove(0);
         }
-        assert_eq!(words.remove(0), "plumbline", "{line}");
-        let said = run(&words, "", &env);
-        if let Some(name) = keep {
-            self.names.insert(name, said.out.trim_end().to_owned());
+        let program = words.remove(0);
+        if program != "plumbline" {
+            return (Said { code: 0, out: self.other(&program, &words, input), err: String::new() }, String::new());
         }
+        if let Some(at) = words.iter().position(|w| w == "<") {
+            input = self.files.get(&words[at + 1]).unwrap_or_else(|| panic!("the guide does not show {line}"));
+            words.truncate(at);
+        }
+        let said = run(&words, input, &env);
         let mut plain = words.iter().filter(|w| !w.starts_with("--"));
         let op = plain.next().zip(plain.next()).map(|(a, b)| format!("{a}.{}", b.replace('-', "_")));
         (said, op.unwrap_or_default())
     }
+
+    /// The few other programs that examples use, as far as they use them.
+    fn other(&mut self, program: &str, words: &[String], input: &str) -> String {
+        let words: Vec<&str> = words.iter().map(String::as_str).collect();
+        match (program, &words[..]) {
+            ("printf", ["%s", text]) => (*text).to_owned(),
+            ("openssl", ["rand", "-hex", "32"]) => {
+                self.made += 1;
+                sha256_hex(&self.made.to_be_bytes()) + "\n"
+            }
+            ("openssl", ["dgst", "-sha256", "-r"]) => sha256_hex(input.as_bytes()) + " *stdin\n",
+            ("openssl", ["dgst", "-sha256", "-hmac", key, "-r"]) => {
+                let mut sum = Hmac::<Sha256>::new_from_slice(key.as_bytes()).unwrap();
+                sum.update(input.as_bytes());
+                sum.finalize().into_bytes().iter().map(|b| format!("{b:02x}")).collect::<String>() + " *stdin\n"
+            }
+            ("cut", ["-d", " ", "-f", "1"]) => input.split(' ').next().unwrap_or_default().to_owned() + "\n",
+            _ => panic!("the guides may use {program} {words:?} once this knows how"),
+        }
+    }
 }
 
+/// Blocks of `kind` in a page.
+fn blocks<'a>(text: &'a str, kind: &str) -> impl Iterator<Item = &'a str> {
+    text.split(&format!("```{kind}\n")).skip(1).filter_map(|b| b.split("\n```").next()).collect::<Vec<_>>().into_iter()
+}
 fn examples(text: &str) -> impl Iterator<Item = &str> {
-    text.split("```sh\n").skip(1).filter_map(|b| b.split("\n```").next()).flat_map(str::lines)
+    blocks(text, "sh").flat_map(str::lines)
 }
 
 /// Shown only as refused, until what they need is there. Take them out then, and show them working.
@@ -86,6 +132,7 @@ const NOT_YET: &[(&str, &str)] = &[
 fn every_example_in_the_guides_works() {
     let mut shown = BTreeSet::new();
     let mut ran = 0;
+    let mut wrong = Vec::new();
     for (page, text) in docs::PAGES.iter().filter(|(p, _)| p.starts_with("guide/")) {
         // Each guide starts in an organization with one team and nothing in it.
         let server = Server::start();
@@ -94,12 +141,18 @@ fn every_example_in_the_guides_works() {
         std::fs::create_dir_all(&folder).unwrap();
         let mut env = server.env();
         env.insert("PLUMBLINE_FOLDER".into(), folder.display().to_string());
-        let mut shell = Shell { env, names: [("TOKEN".to_owned(), OWNER.to_owned())].into() };
+        let named = |b: &str| Some((b.lines().next()?.strip_prefix("# ")?.to_owned(), b.to_owned()));
+        let files = blocks(text, "toml").filter_map(named).collect();
+        let names = [("TOKEN".to_owned(), OWNER.to_owned())].into();
+        let mut shell = Shell { env, names, files, made: 0 };
         for line in examples(text).filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
             let (said, op) = shell.line(line);
             server.nothing_answers();
             let refused = line.contains("# refused");
-            assert_eq!(said.code, u8::from(refused), "{page}: {line}\n{}{}", said.out, said.err);
+            if said.code != u8::from(refused) {
+                wrong.push(format!("{page}: {line}\n{}{}", said.out, said.err));
+                break;
+            }
             ran += 1;
             if !refused || NOT_YET.iter().any(|(o, _)| *o == op) {
                 shown.insert(op);
@@ -107,6 +160,7 @@ fn every_example_in_the_guides_works() {
         }
         std::fs::remove_dir_all(folder).unwrap();
     }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     println!("{ran} examples");
     let registry = app::registry();
     let missing: Vec<&&str> = registry.ops.keys().filter(|o| !shown.contains(**o)).collect();

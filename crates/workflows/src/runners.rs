@@ -172,7 +172,7 @@ impl Query for List {
     }
 }
 
-operation!(Remove: Which => Done, "machines.remove", "Detach machine", "Detaches a machine. What it was doing is given to another.");
+operation!(Remove: Which => Done, "machines.remove", "Detach machine", "Detaches a machine. What it was doing is given to another.", DESTRUCTIVE);
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "WhichMachine")]
 pub struct Which {

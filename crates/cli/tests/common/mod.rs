@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use workflows::outside::{Answer, Ask, Network, Outside, Unanswered};
+use workflows::vault::Vault;
 
 pub const OWNER: &str = "the-owners-secret";
 
@@ -24,6 +26,14 @@ pub struct Server {
     _runtime: tokio::runtime::Runtime,
 }
 
+/// A network where whatever is sent may have arrived, and nothing comes back.
+struct Silent;
+impl Network for Silent {
+    fn call(&self, _: &Ask) -> Result<Answer, Unanswered> {
+        Err(Unanswered { may_have_arrived: true, why: "The connection was lost.".into() })
+    }
+}
+
 pub struct Said {
     pub code: u8,
     pub out: String,
@@ -34,7 +44,11 @@ impl Server {
     /// An organization called `acme` with an owner, Sam, and nothing else.
     pub fn start() -> Self {
         let store = Arc::new(MemStore::default());
-        let engine = Arc::new(app::engine(store.clone(), Files::memory()));
+        let engine = Arc::new(
+            app::engine(store.clone(), Files::memory())
+                .with(Vault::new(vec![[7; 32]]).unwrap())
+                .with(Outside(Arc::new(Silent))),
+        );
         let clock = Arc::new(AtomicU64::new(1_800_000_000_000));
         let hash = sha256_hex(OWNER.as_bytes());
         let found = move |tx: &mut kernel::Tx| {
@@ -71,6 +85,14 @@ impl Server {
                 json!({ "at": now, "status": null, "problem": "It could not be reached.", "milliseconds": 1 });
             self.engine.finish_effect("acme", &e, attempt, now).unwrap();
         }
+        // Work that takes a while is left, so that there is time to look at it.
+        let r = self.engine.registry();
+        let turn = || {
+            let mut kinds = r.timers.keys().filter(|k| k.starts_with("workflows."));
+            let rang = kinds.any(|kind| self.engine.ring("acme", kind, now).unwrap());
+            rang || r.workers.values().any(|work| work(&self.engine, "acme", now).unwrap())
+        };
+        while turn() {}
     }
 
     pub fn env(&self) -> BTreeMap<String, String> {
