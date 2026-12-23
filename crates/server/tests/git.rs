@@ -1683,6 +1683,15 @@ fn results_are_used_again_tried_again_and_explained() {
     let step = &again["steps"][0];
     assert_eq!((&again["run"]["state"], &step["reused_from"]), (&json!("succeeded"), &first["run"]["id"]), "{again}");
     assert_eq!(ask("runs.files", json!({ "run": again["run"]["id"] }))["items"][0]["name"], "r.xml");
+    // So what it found is still current on this version, without anything having run.
+    let stands = |claim: &Value| {
+        let all = ask("evidence.properties", json!({ "repo": repo }))["properties"].clone();
+        let c = all.as_array().unwrap().iter().find(|p| p["claim"]["id"] == *claim).unwrap().clone();
+        (c["standing"]["supported"].clone(), c["support"][0]["result"]["current"].clone())
+    };
+    let claim = ask("evidence.add_claim", json!({ "repo": repo, "text": "A cart sums" }))["id"].clone();
+    ask("evidence.link", json!({ "repo": repo, "claim": claim, "check": "JUnit/sums", "reading": "It sums." }));
+    assert_eq!(stands(&claim), (json!(true), json!(true)));
     // Whoever repeats it wants it done.
     ask("runs.rerun", json!({ "run": again["run"]["id"] }));
     while s.engine.ring("acme", "workflows.queue", server::now()).unwrap() {}
@@ -1691,6 +1700,7 @@ fn results_are_used_again_tried_again_and_explained() {
     // Something it depends on changed, and broke it.
     l.commit("src/cart.ts", "two");
     let broken = push();
+    assert_eq!(stands(&claim), (json!(false), json!(false)));
     work(false, "src/cart.ts(7,1): error TS1: bad\n", &fail(7));
     let why = ask("runs.explain", json!({ "run": broken["run"]["id"] }));
     let _ = &why;
