@@ -296,6 +296,7 @@ impl Record for Run {
         let mut all = vec![
             index("workflow", (&self.workflow, latest, &self.id)),
             index("place", (&self.place.0, latest, &self.id)),
+            index("newest", (latest, &self.id)),
         ];
         if let Some(c) = &self.contents {
             all.push(index("contents", (&c.repo, &c.commit)));
@@ -306,6 +307,7 @@ impl Record for Run {
         if !self.state.is_final() {
             all.push(index("unfinished", (&self.workflow, &self.about, self.created_seq)));
             all.push(index("open", (&self.place.0, self.created_seq)));
+            all.push(index("going", (self.created_seq,)));
         }
         match self.state {
             RunState::Queued => all.push(index("queued", (&self.workflow, self.deploys.is_none(), self.created_seq))),
@@ -538,6 +540,10 @@ impl Record for Money {
     }
     fn scope(&self) -> Scope {
         self.place.clone()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        // Every run has one, which its own page shows.
+        if self.id.starts_with("run:") { Vec::new() } else { vec![index("place", (&self.place.0, &self.id))] }
     }
 }
 

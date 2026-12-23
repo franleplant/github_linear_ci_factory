@@ -196,18 +196,18 @@ impl Command for Set {
     }
 }
 
-operation!(List: ListIn => Page<Secret>, "secrets.list", "Secrets", "The secrets of a place, with their limits and when each was last used. Never their values.");
+operation!(List: ListIn => Page<Secret>, "secrets.list", "Secrets", "The secrets of a place, with their limits and when each was last used. Never their values. Of every place you can see, if you name none.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "SecretListIn")]
 pub struct ListIn {
-    pub place: Scope,
+    #[serde(default)]
+    pub place: Option<Scope>,
     #[serde(default)]
     pub after: Option<String>,
 }
 impl Query for List {
     fn run(v: &View, i: ListIn) -> Result<Page<Secret>, Fault> {
-        v.require(&i.place, Level::Read)?;
-        v.by("place", &(&i.place.0,), i.after.as_deref(), 100)
+        crate::ops::in_places(v, i.place.as_ref(), i.after.as_deref())
     }
 }
 

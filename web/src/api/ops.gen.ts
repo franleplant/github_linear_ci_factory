@@ -2062,6 +2062,15 @@ export interface Ops {
   /** Absent when nobody set one, so there is no limit here. */
   budget?: Budget | null;
 } };
+  /** The budgets of teams, repositories, workflows and the organization that you can see. Those of single runs are on the run. */
+  "budgets.list": { input: {
+  after?: string | null;
+  place?: Scope | null;
+}; output: {
+  items: (Budget)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
   /** Limits what a team, repository, workflow, run or the organization may spend. Work that does not fit is paused, not lost. */
   "budgets.set": { input: {
   /** `org`, `team:…`, `repo:…`, `workflow:…` or `run:…`. */
@@ -2716,10 +2725,10 @@ export interface Ops {
   /** False if the step was no longer this machine's to finish. */
   counted: boolean;
 } };
-  /** The machines attached to a place, whether each is answering, and what it is doing. */
+  /** The machines attached to a place, whether each is answering, and what it is doing. Of every place you can see, if you name none. */
   "machines.list": { input: {
   after?: string | null;
-  place: Scope;
+  place?: Scope | null;
 }; output: {
   items: (MachineList)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
@@ -3095,7 +3104,7 @@ export interface Ops {
   run: Run;
   steps: (StepRun)[];
 } };
-  /** Runs of a workflow or of a place, newest first. Give one of them. */
+  /** Runs of a workflow or of a place, newest first. All that you can see, if you name neither. */
   "runs.list": { input: {
   after?: string | null;
   /** Only those that have not ended, oldest first. */
@@ -3345,10 +3354,10 @@ export interface Ops {
   worked: number;
   workflow: string;
 } };
-  /** The secrets of a place, with their limits and when each was last used. Never their values. */
+  /** The secrets of a place, with their limits and when each was last used. Never their values. Of every place you can see, if you name none. */
   "secrets.list": { input: {
   after?: string | null;
-  place: Scope;
+  place?: Scope | null;
 }; output: {
   items: (Secret)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
@@ -3386,9 +3395,9 @@ export interface Ops {
   target?: string | null;
   used_at?: number | null;
 } };
-  /** Where a place deploys to: what is live on each, what is on its way, and what waits. */
+  /** Where a place deploys to: what is live on each, what is on its way, and what waits. Of every place you can see, if you name none. */
   "targets.list": { input: {
-  place: Scope;
+  place?: Scope | null;
 }; output: {
   targets: (TargetNow)[];
 } };
@@ -3701,10 +3710,10 @@ export interface Ops {
   times: number;
   workflow: string;
 } };
-  /** Tests that passed and failed on the same contents, with who looks after each and whether it is set aside. */
+  /** Tests that passed and failed on the same contents, with who looks after each and whether it is set aside. Of every place you can see, if you name none. */
   "tests.unreliable": { input: {
   after?: string | null;
-  place: Scope;
+  place?: Scope | null;
 }; output: {
   items: (UnreliableTest)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
@@ -5165,10 +5174,10 @@ export interface Ops {
   files: (WorkflowInCode)[];
   on_branch: (WorkflowOnBranch)[];
 } };
-  /** The workflows of a team, a repository or the organization, by name. */
+  /** The workflows of a team, a repository or the organization, by name. All that you can see, if you name no place. */
   "workflows.list": { input: {
   after?: string | null;
-  place: Scope;
+  place?: Scope | null;
 }; output: {
   items: (Workflow)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
@@ -5454,6 +5463,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.lift_stop": { title: "Lift emergency stop", about: "Lets agents work again. Runs that were paused stay paused unless you choose to continue them all.", query: false, destructive: false },
   "agents.stop_all": { title: "Stop all agents", about: "Stops all agent activity in a place at once. Every agent run there pauses, nothing is cleaned up, and no new one starts until it is lifted.", query: false, destructive: true },
   "budgets.get": { title: "Budget", about: "What a team, repository, workflow, run or the organization may spend, and has spent. Amounts are in millionths of a dollar.", query: true, destructive: false },
+  "budgets.list": { title: "Budgets", about: "The budgets of teams, repositories, workflows and the organization that you can see. Those of single runs are on the run.", query: true, destructive: false },
   "budgets.set": { title: "Set budget", about: "Limits what a team, repository, workflow, run or the organization may spend. Work that does not fit is paused, not lost.", query: false, destructive: false },
   "checks.list": { title: "Checks", about: "Every check on one exact version of a repository, with all of its results.", query: true, destructive: false },
   "code.branches": { title: "Branches", about: "A repository's branches, by name, with the commit each is at.", query: true, destructive: false },
@@ -5482,7 +5492,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "machines.add": { title: "Attach machine", about: "Attaches one of your own machines to run commands and agents. Then start the runner program on it with the same key.", query: false, destructive: false },
   "machines.cache": { title: "Find cache", about: "For the runner program: the cache to start a step from, and whether it is exactly the one asked for.", query: true, destructive: false },
   "machines.finish": { title: "Finish step", about: "For the runner program: says how a step went. Only the current holder's answer counts.", query: false, destructive: false },
-  "machines.list": { title: "Machines", about: "The machines attached to a place, whether each is answering, and what it is doing.", query: true, destructive: false },
+  "machines.list": { title: "Machines", about: "The machines attached to a place, whether each is answering, and what it is doing. Of every place you can see, if you name none.", query: true, destructive: false },
   "machines.remove": { title: "Detach machine", about: "Detaches a machine. What it was doing is given to another.", query: false, destructive: false },
   "machines.renew": { title: "Still working", about: "For the runner program: keeps its hold on a step, and learns whether to go on.", query: false, destructive: false },
   "machines.say": { title: "Write to the log", about: "For the runner program: adds to the log of a step it holds, in whole lines.", query: false, destructive: false },
@@ -5506,16 +5516,16 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "runs.explain": { title: "Why it failed", about: "The likely cause of each failed step, with the log lines, tests and changed files that support it. It is a suggestion and can be wrong.", query: true, destructive: false },
   "runs.files": { title: "Files of a run", about: "The files that the steps of a run left behind, and until when each is kept.", query: true, destructive: false },
   "runs.get": { title: "Run", about: "One run: what started it, every step with its state and output, what it cost, and the runs it led to.", query: true, destructive: false },
-  "runs.list": { title: "Runs", about: "Runs of a workflow or of a place, newest first. Give one of them.", query: true, destructive: false },
+  "runs.list": { title: "Runs", about: "Runs of a workflow or of a place, newest first. All that you can see, if you name neither.", query: true, destructive: false },
   "runs.log": { title: "Log", about: "What a step wrote, by line. Starts at its first error if asked, and can search.", query: true, destructive: false },
   "runs.pause": { title: "Pause run", about: "Stops a run for now. What was being done starts again when it is resumed.", query: false, destructive: false },
   "runs.record_step": { title: "Say what happened", about: "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.", query: false, destructive: false },
   "runs.rerun": { title: "Run again", about: "Makes a new run like a finished one, from the start or only from what did not succeed. The first run's record does not change.", query: false, destructive: false },
   "runs.resume": { title: "Resume run", about: "Lets a paused run go on from where it was.", query: false, destructive: false },
-  "secrets.list": { title: "Secrets", about: "The secrets of a place, with their limits and when each was last used. Never their values.", query: true, destructive: false },
+  "secrets.list": { title: "Secrets", about: "The secrets of a place, with their limits and when each was last used. Never their values. Of every place you can see, if you name none.", query: true, destructive: false },
   "secrets.remove": { title: "Remove secret", about: "Removes a secret and its value. Steps that name it fail from then on.", query: false, destructive: true },
   "secrets.set": { title: "Save secret", about: "Adds a secret for workflows to use, or replaces its value. Nobody can read the value back. Everyone who can change the code that runs with it, including scripts that a step calls, is trusted with it.", query: false, destructive: false },
-  "targets.list": { title: "Targets", about: "Where a place deploys to: what is live on each, what is on its way, and what waits.", query: true, destructive: false },
+  "targets.list": { title: "Targets", about: "Where a place deploys to: what is live on each, what is on its way, and what waits. Of every place you can see, if you name none.", query: true, destructive: false },
   "targets.remove": { title: "Remove target", about: "Removes a target with its secrets. What runs there goes on, and its history is kept.", query: false, destructive: true },
   "targets.set": { title: "Save target", about: "Adds somewhere to deploy to, such as production, or changes who approves deployments to it and which branches they can come from.", query: false, destructive: false },
   "teams.set_workflow": { title: "Change team workflow", about: "Replaces how a team works. Read it first, change what you want, and send all of it back.", query: false, destructive: false },
@@ -5531,7 +5541,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tests.results": { title: "Test results", about: "What each test of a run did, failures first, and what changed since an earlier version.", query: true, destructive: false },
   "tests.set_aside": { title: "Set test aside", about: "Lets a step pass although this unreliable test fails, until a date and for a reason. It is shown as a weakened check.", query: false, destructive: false },
   "tests.take_back": { title: "Count test again", about: "Ends the time in which a test's failures do not count.", query: false, destructive: false },
-  "tests.unreliable": { title: "Unreliable tests", about: "Tests that passed and failed on the same contents, with who looks after each and whether it is set aside.", query: true, destructive: false },
+  "tests.unreliable": { title: "Unreliable tests", about: "Tests that passed and failed on the same contents, with who looks after each and whether it is set aside. Of every place you can see, if you name none.", query: true, destructive: false },
   "tickets.accept": { title: "Accept text", about: "Says that a ticket's text, exactly as it is now, can be relied on, although it came from outside. Runs that read it may then use secrets. Takes a person with write access.", query: false, destructive: false },
   "tickets.apply": { title: "Change many tickets", about: "Creates, edits and links up to 500 tickets in one request. Either all of it happens or none of it. Give a new ticket a name to link others to it, as $name.", query: false, destructive: false },
   "tickets.cancel": { title: "Cancel ticket", about: "Closes a ticket without doing it. Whoever waits on it is told.", query: false, destructive: false },
@@ -5569,7 +5579,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "workflows.get": { title: "Workflow", about: "One workflow: its text, the same as data, what it may do, and what it may do in words.", query: true, destructive: false },
   "workflows.history": { title: "What it considered", about: "The events a workflow looked at, newest first, with the run each started or the reason it did not.", query: true, destructive: false },
   "workflows.in_code": { title: "Workflows in code", about: "The workflows that a repository keeps in its code: which wait to be accepted, which cannot be used and why, and what a branch says differently.", query: true, destructive: false },
-  "workflows.list": { title: "Workflows", about: "The workflows of a team, a repository or the organization, by name.", query: true, destructive: false },
+  "workflows.list": { title: "Workflows", about: "The workflows of a team, a repository or the organization, by name. All that you can see, if you name no place.", query: true, destructive: false },
   "workflows.pause": { title: "Pause workflow", about: "Stops a workflow from starting runs. Runs already started go on. Events it misses are kept, and can be replayed.", query: false, destructive: false },
   "workflows.receive": { title: "Receive a web request", about: "For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account.", query: false, destructive: false },
   "workflows.remove": { title: "Remove workflow", about: "Removes a workflow and stops its runs. The record of its runs is kept.", query: false, destructive: true },

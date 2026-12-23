@@ -51,6 +51,7 @@ pub(crate) fn register(r: Registry) -> Registry {
         .command::<RecordStep>()
         .query::<Checks>()
         .query::<Budgets>()
+        .query::<AllBudgets>()
         .command::<SetBudget>()
         .command::<StopAll>()
         .command::<Lift>()
@@ -336,18 +337,29 @@ impl Command for TakeOver {
     }
 }
 
-operation!(List: ListIn => Page<Workflow>, "workflows.list", "Workflows", "The workflows of a team, a repository or the organization, by name.");
+/// The records of one place, or of all that the reader can see. They have an index by place.
+pub(crate) fn in_places<R: Record>(v: &View, place: Option<&Scope>, after: Option<&str>) -> Result<Page<R>, Fault> {
+    match place {
+        Some(p) => {
+            v.require(p, Level::Read)?;
+            v.by("place", &(&p.0,), after, 100)
+        }
+        None => v.by("place", &(), after, 100),
+    }
+}
+
+operation!(List: ListIn => Page<Workflow>, "workflows.list", "Workflows", "The workflows of a team, a repository or the organization, by name. All that you can see, if you name no place.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "WorkflowListIn")]
 pub struct ListIn {
-    pub place: Scope,
+    #[serde(default)]
+    pub place: Option<Scope>,
     #[serde(default)]
     pub after: Option<String>,
 }
 impl Query for List {
     fn run(v: &View, i: ListIn) -> Result<Page<Workflow>, Fault> {
-        v.require(&i.place, Level::Read)?;
-        v.by("place", &(&i.place.0,), i.after.as_deref(), 100)
+        in_places(v, i.place.as_ref(), i.after.as_deref())
     }
 }
 
@@ -545,7 +557,7 @@ impl Command for Replay {
     }
 }
 
-operation!(Runs: RunsIn => Page<Run>, "runs.list", "Runs", "Runs of a workflow or of a place, newest first. Give one of them.");
+operation!(Runs: RunsIn => Page<Run>, "runs.list", "Runs", "Runs of a workflow or of a place, newest first. All that you can see, if you name neither.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct RunsIn {
     #[serde(default)]
@@ -570,7 +582,8 @@ impl Query for Runs {
                 v.require(&p, Level::Read)?;
                 v.by(if i.open { "open" } else { "place" }, &(&p.0,), after, 50)
             }
-            _ => Err(Fault::invalid("Give either a workflow or a place.")),
+            (None, None) => v.by(if i.open { "going" } else { "newest" }, &(), after, 50),
+            _ => Err(Fault::invalid("Give either a workflow or a place, not both.")),
         }
     }
 }
@@ -762,6 +775,22 @@ impl Query for Budgets {
     fn run(v: &View, i: BudgetIn) -> Result<BudgetOut, Fault> {
         v.require(&budget_place(v, &i.budget)?, Level::Read)?;
         Ok(BudgetOut { budget: v.get::<Money>(&i.budget)?.map(|m| m.at(v.now())) })
+    }
+}
+
+operation!(AllBudgets: AllBudgetsIn => Page<Money>, "budgets.list", "Budgets", "The budgets of teams, repositories, workflows and the organization that you can see. Those of single runs are on the run.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct AllBudgetsIn {
+    #[serde(default)]
+    pub place: Option<Scope>,
+    #[serde(default)]
+    pub after: Option<String>,
+}
+impl Query for AllBudgets {
+    fn run(v: &View, i: AllBudgetsIn) -> Result<Page<Money>, Fault> {
+        let mut page = in_places::<Money>(v, i.place.as_ref(), i.after.as_deref())?;
+        page.items = page.items.into_iter().map(|m| m.at(v.now())).collect();
+        Ok(page)
     }
 }
 

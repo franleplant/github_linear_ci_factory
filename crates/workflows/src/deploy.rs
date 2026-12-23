@@ -746,10 +746,11 @@ impl Command for RemoveTarget {
     }
 }
 
-operation!(Targets: TargetsIn => TargetsOut, "targets.list", "Targets", "Where a place deploys to: what is live on each, what is on its way, and what waits.");
+operation!(Targets: TargetsIn => TargetsOut, "targets.list", "Targets", "Where a place deploys to: what is live on each, what is on its way, and what waits. Of every place you can see, if you name none.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct TargetsIn {
-    pub place: Scope,
+    #[serde(default)]
+    pub place: Option<Scope>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct TargetsOut {
@@ -764,9 +765,15 @@ pub struct TargetNow {
 }
 impl Query for Targets {
     fn run(v: &View, i: TargetsIn) -> Result<TargetsOut, Fault> {
-        v.require(&i.place, Level::Read)?;
         let mut targets = Vec::new();
-        for t in v.list::<Target>(&(&i.place.0,), None, usize::MAX)?.items {
+        let of_places = match &i.place {
+            Some(p) => {
+                v.require(p, Level::Read)?;
+                v.list::<Target>(&(&p.0,), None, usize::MAX)?
+            }
+            None => v.list::<Target>(&(), None, usize::MAX)?,
+        };
+        for t in of_places.items {
             let of = |id: &Option<String>| id.as_ref().map(|d| v.get::<Deployment>(d)).transpose().map(Option::flatten);
             targets.push(TargetNow {
                 live: of(&t.live)?,

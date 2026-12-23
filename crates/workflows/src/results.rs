@@ -639,18 +639,18 @@ impl Query for History {
     }
 }
 
-operation!(Unreliable: UnreliableIn => Page<Unsteady>, "tests.unreliable", "Unreliable tests", "Tests that passed and failed on the same contents, with who looks after each and whether it is set aside.");
+operation!(Unreliable: UnreliableIn => Page<Unsteady>, "tests.unreliable", "Unreliable tests", "Tests that passed and failed on the same contents, with who looks after each and whether it is set aside. Of every place you can see, if you name none.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "UnreliableTestsIn")]
 pub struct UnreliableIn {
-    pub place: Scope,
+    #[serde(default)]
+    pub place: Option<Scope>,
     #[serde(default)]
     pub after: Option<String>,
 }
 impl Query for Unreliable {
     fn run(v: &View, i: UnreliableIn) -> Result<Page<Unsteady>, Fault> {
-        v.require(&i.place, Level::Read)?;
-        v.by("place", &(&i.place.0,), i.after.as_deref(), 100)
+        crate::ops::in_places(v, i.place.as_ref(), i.after.as_deref())
     }
 }
 

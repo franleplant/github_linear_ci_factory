@@ -141,11 +141,12 @@ impl Command for Add {
     }
 }
 
-operation!(List: ListIn => Page<Listed>, "machines.list", "Machines", "The machines attached to a place, whether each is answering, and what it is doing.");
+operation!(List: ListIn => Page<Listed>, "machines.list", "Machines", "The machines attached to a place, whether each is answering, and what it is doing. Of every place you can see, if you name none.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "MachineListIn")]
 pub struct ListIn {
-    pub place: Scope,
+    #[serde(default)]
+    pub place: Option<Scope>,
     #[serde(default)]
     pub after: Option<String>,
 }
@@ -159,8 +160,7 @@ pub struct Listed {
 }
 impl Query for List {
     fn run(v: &View, i: ListIn) -> Result<Page<Listed>, Fault> {
-        v.require(&i.place, Level::Read)?;
-        let page = v.by::<Machine>("place", &(&i.place.0,), i.after.as_deref(), 100)?;
+        let page = crate::ops::in_places::<Machine>(v, i.place.as_ref(), i.after.as_deref())?;
         let mut items = Vec::new();
         for m in page.items {
             items.push(Listed {
