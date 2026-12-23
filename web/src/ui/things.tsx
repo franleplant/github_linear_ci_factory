@@ -8,7 +8,7 @@ import { type ComponentType, createContext, type ReactNode, useContext } from "r
 import { Link, Navigate, useLocation, useParams } from "react-router";
 import type { Refused } from "../api/client";
 import { t } from "../text";
-import { Notice } from "./states";
+import { Notice, Waiting } from "./states";
 
 /** What is known about an object at a glance. */
 export type Glance = { title: string; status?: ReactNode };
@@ -92,9 +92,15 @@ export function Reference(p: { subject: string; plain?: boolean }) {
 /** The page of a permanent address. */
 export function At() {
   const { "*": rest = "" } = useParams();
-  const { hash } = useLocation();
+  const { search, hash } = useLocation();
   const { kind, id } = useKind(rest);
-  if (kind) return <Navigate to={kind.to(id) + hash} replace />;
+  if (kind)
+    return (
+      <>
+        <Navigate to={kind.to(id) + search + hash} replace />
+        <Waiting />
+      </>
+    );
   return <Notice title={t("Not here")}>{t("This address does not name anything Plumbline knows. Check that it was copied whole.")}</Notice>;
 }
 

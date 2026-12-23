@@ -6,6 +6,8 @@
 
 pub mod access;
 pub mod branch;
+pub mod chat;
+pub mod decision;
 pub mod graph;
 pub mod lease;
 pub mod tickets;

@@ -1,24 +1,30 @@
 // Text people and agents wrote, wherever it appears: descriptions, comments, messages, notes.
 import { useMemo } from "react";
+import highlight from "rehype-highlight";
 import Markdown, { type Components } from "react-markdown";
 import { Link } from "react-router";
 import remarkGfm from "remark-gfm";
-import { org } from "../api/client";
+import { org, useRead } from "../api/client";
 import { type Kind, Reference, useKinds } from "./things";
-import { WhoByName } from "./who";
+import { Who, WhoByName } from "./who";
 
 type Node = { type: string; value?: string; url?: string; children?: Node[] };
 
 const NAMED = /\b([a-z]+):([A-Za-z0-9_./-]*[A-Za-z0-9])/;
+/** Leaves no doubt which of two people with the same name. */
+const MEMBER = /(?<![\w@./])@member:([A-Za-z0-9]+)/;
+const PICTURE = /:([a-z0-9][a-z0-9_-]*):/;
 const PERSON = /(?<![\w@./])@([\p{L}\p{N}][\p{L}\p{N}_-]*)/u;
 
+type Part = { text: string } | { subject: string } | { name: string } | { member: string } | { picture: string };
+
 /** Splits text into plain parts and references. */
-export function references(text: string, kinds: Pick<Kind, "kind" | "written">[]): ({ text: string } | { subject: string } | { name: string })[] {
-  const out: ReturnType<typeof references> = [];
+export function references(text: string, kinds: Pick<Kind, "kind" | "written">[], pictures: ReadonlySet<string> = new Set()): Part[] {
+  const out: Part[] = [];
   let rest = text;
   while (rest) {
-    let best: { at: number; length: number; part: (typeof out)[number] } | undefined;
-    const offer = (m: RegExpExecArray | null, part: (typeof out)[number]) => {
+    let best: { at: number; length: number; part: Part } | undefined;
+    const offer = (m: RegExpExecArray | null, part: Part) => {
       if (m && (!best || m.index < best.at)) best = { at: m.index, length: m[0].length, part };
     };
     for (const k of kinds) {
@@ -27,6 +33,10 @@ export function references(text: string, kinds: Pick<Kind, "kind" | "written">[]
       const written = k.written?.exec(rest) ?? null;
       offer(written, { subject: `${k.kind}:${written?.[1]}` });
     }
+    const member = MEMBER.exec(rest);
+    offer(member, { member: member?.[1] ?? "" });
+    const picture = PICTURE.exec(rest);
+    if (pictures.has(picture?.[1] ?? "")) offer(picture, { picture: picture?.[1] ?? "" });
     const person = PERSON.exec(rest);
     offer(person, { name: person?.[1] ?? "" });
     if (!best) break;
@@ -39,7 +49,7 @@ export function references(text: string, kinds: Pick<Kind, "kind" | "written">[]
 }
 
 /** Turns references in text into links that carry the reference, outside code and other links. */
-function linkReferences(kinds: Kind[]) {
+function linkReferences(kinds: Kind[], pictures: ReadonlySet<string>) {
   const walk = (n: Node): void => {
     if (!n.children || n.type === "link" || n.type === "linkReference") return;
     n.children = n.children.flatMap((c): Node[] => {
@@ -47,9 +57,16 @@ function linkReferences(kinds: Kind[]) {
         walk(c);
         return [c];
       }
-      return references(c.value ?? "", kinds).map((r) => {
+      return references(c.value ?? "", kinds, pictures).map((r) => {
         if ("text" in r) return { type: "text", value: r.text };
-        const [url, value] = "subject" in r ? [`/at/${r.subject}`, r.subject] : [`/who/${encodeURIComponent(r.name)}`, `@${r.name}`];
+        const [url, value] =
+          "subject" in r
+            ? [`/at/${r.subject}`, r.subject]
+            : "name" in r
+              ? [`/who/${encodeURIComponent(r.name)}`, `@${r.name}`]
+              : "member" in r
+                ? [`/member/${r.member}`, `@member:${r.member}`]
+                : [`/emoji/${r.picture}`, `:${r.picture}:`];
         return { type: "link", url, children: [{ type: "text", value }] };
       });
     });
@@ -73,18 +90,32 @@ function pasted(href: string, kinds: Kind[]): string | undefined {
   return undefined;
 }
 
+/** The organization's own emoji, by name (CHAT-2). */
+export function useEmoji(): Map<string, string> {
+  const mine = useRead("chat.emoji", {});
+  return new Map(mine.data?.items.map((e) => [e.name, e.image]));
+}
+/** An emoji as it is kept: a character, or `:shipit:` for one of the organization's own. */
+export function Emoji(p: { of: string }) {
+  const image = useEmoji().get(p.of.replaceAll(":", ""));
+  return image ? <img className="emoji" src={image} alt={p.of} title={p.of} /> : <span className="emoji">{p.of}</span>;
+}
+
 /**
  * Shows Markdown. References such as `ticket:k3f9`, `#k3f9`, `@ada` and pasted addresses become
- * links with the object's title (NAV-9). Raw HTML is shown as text. Each paragraph takes its
+ * links with the object's title (NAV-9). Code that says its language is colored. Raw HTML is shown as text. Each paragraph takes its
  * direction from its own first letter (QUAL-9).
  */
 export function Said(p: { text: string }) {
   const kinds = useKinds();
-  const plugins = useMemo(() => [remarkGfm, linkReferences(kinds)], [kinds.map((k) => k.kind).join()]);
+  const pictures = [...useEmoji().keys()];
+  const plugins = useMemo(() => [remarkGfm, linkReferences(kinds, new Set(pictures))], [kinds.map((k) => k.kind).join(), pictures.join()]);
   const components: Components = {
     a: ({ href = "", children }) => {
       const subject = pasted(href, kinds);
       if (subject) return <Reference subject={subject} />;
+      if (href.startsWith("/member/")) return <Who id={href.slice(8)} />;
+      if (href.startsWith("/emoji/")) return <Emoji of={`:${href.slice(7)}:`} />;
       if (href.startsWith("/who/")) return <WhoByName name={decodeURIComponent(href.slice(5))} />;
       if (href.startsWith("/")) return <Link to={href}>{children}</Link>;
       return (
@@ -113,7 +144,7 @@ export function Said(p: { text: string }) {
   };
   return (
     <div className="said">
-      <Markdown remarkPlugins={plugins} components={components}>
+      <Markdown remarkPlugins={plugins} rehypePlugins={[[highlight, { detect: false }]]} components={components}>
         {p.text}
       </Markdown>
     </div>

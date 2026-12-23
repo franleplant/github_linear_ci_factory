@@ -24,9 +24,11 @@ name = "app"
 version = "0.1.0"
 dependencies = [
  "access",
+ "chat",
  "code",
  "files",
  "kernel",
+ "serde_json",
  "tickets",
 ]
 
@@ -260,6 +262,20 @@ dependencies = [
  "cfg-if",
  "cpufeatures 0.3.2",
  "rand_core",
+]
+
+[[package]]
+name = "chat"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "files",
+ "kernel",
+ "proptest",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

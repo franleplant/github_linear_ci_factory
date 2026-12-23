@@ -6,11 +6,11 @@ import { t } from "../text";
 export type Choice = { name: string; icon?: ReactNode; note?: string; chosen?: boolean; run: () => void };
 
 /** Further choices behind one button. Put the main action beside it and not inside. */
-export function Menu(p: { label?: string; button?: ReactNode; className?: string; choices: Choice[] }) {
+export function Menu(p: { label?: string; button?: ReactNode; className?: string; /** Reached in another way than with Tab. */ offTab?: boolean; choices: Choice[] }) {
   const name = p.label ?? t("More");
   return (
     <MenuTrigger>
-      <Button className={p.className ?? (p.button ? "button" : "icon-button")} {...(p.button ? {} : { "aria-label": name })}>
+      <Button excludeFromTabOrder={p.offTab ?? false} className={p.className ?? (p.button ? "button" : "icon-button")} {...(p.button ? {} : { "aria-label": name })}>
         {p.button ?? <Ellipsis aria-hidden="true" />}
       </Button>
       <Popover className="popover">

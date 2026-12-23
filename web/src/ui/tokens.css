@@ -24,6 +24,10 @@
   --warn-soft: light-dark(#f7ebd0, #33270c);
   --bad: light-dark(#b0281a, #ff9582);
   --bad-soft: light-dark(#fae3df, #3c1814);
+  /* Code: what the language says, what is quoted, and numbers. Quieter than a state. */
+  --code-word: light-dark(#5b3a8c, #c3a9ea);
+  --code-text: light-dark(#1d6464, #8fcfc9);
+  --code-number: light-dark(#8a3b1e, #eab08d);
   --shadow: light-dark(0 1px 2px rgb(22 25 26 / 0.06) , 0 0 #0000);
   --lift: 0 2px 6px rgb(0 0 0 / 0.08), 0 18px 48px rgb(0 0 0 / 0.2);
 

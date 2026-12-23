@@ -5,6 +5,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 pub mod access;
+pub mod chat;
 pub mod code;
 pub mod contract;
 pub mod faults;

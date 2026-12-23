@@ -1,5 +1,23 @@
 // Written by `cargo xtask generate` from the operation registry. Do not edit.
 
+export type About = {
+  can_manage: boolean;
+  can_write: boolean;
+  /** The log position of the newest change here. Pass it to `chat.changes`. */
+  changed: number;
+  channel?: Channel | null;
+  /** Whether you follow this thread or discussion. */
+  follows: boolean;
+  /** `channel:…`, `thread:…`, or an object such as `ticket:k3f9`. */
+  id: string;
+  /** Messages go after this many days. */
+  keep_days?: number | null;
+  /** The number of the newest message. Numbers go up by one, so a missing one shows. */
+  last: number;
+  /** What to call it, for you. */
+  name: string;
+  upto: number;
+};
 export type ActionName = "view" | "comment" | "view_transcript" | "edit" | "approve" | "start_workflow" | "answer_decision" | "accept_untrusted" | "change_workflow" | "manage_secrets" | "control_runs" | "change_policy" | "accept_rule_change";
 /** Who is asking, and every limit their authority passed through on the way here. */
 export type Actor = {
@@ -19,6 +37,31 @@ export type Actor = {
   run?: string | null;
   /** This run has executed or read untrusted content, so what it produces is untrusted (ACC-14). */
   untrusted?: boolean;
+};
+/** A message that is meant for someone in particular (CHAT-4, CHAT-11). */
+export type Alert = {
+  at: number;
+  by: string;
+  conversation: string;
+  /** Not before this time, because they are off or do not want to be disturbed. */
+  deliver_at: number;
+  member: string;
+  message: string;
+  n: number;
+  read: boolean;
+  why: Why;
+};
+export type Alerted = {
+  alert: Alert;
+  found: Found;
+};
+/** A file on a message. */
+export type Attached = {
+  id: string;
+  /** Such as `image/png`. */
+  media: string;
+  name: string;
+  size: number;
 };
 /** One command, with what it did. */
 export type AuditEntry = {
@@ -120,8 +163,74 @@ export type Caps = {
   operations?: (string)[] | null;
   places: Record<string, LevelName>;
 };
+/** An object as it is now, small enough to show inside a message. */
+export type Card = {
+  actions: (CardAction)[];
+  /** What it is, in the product's words, such as `Ticket`. */
+  kind: string;
+  /** Such as `ticket:k3f9`. */
+  object: string;
+  /** Its address in the web app. */
+  path: string;
+  state: string;
+  title: string;
+  tone: Tone;
+};
+/** Something to do to an object from wherever it is shown. */
+export type CardAction = {
+  input: unknown;
+  label: string;
+  /** The operation, such as `tickets.claim`, and what to give it. */
+  op: string;
+};
 /** The fixed categories. A team's own statuses each belong to one (PLAN-1). */
 export type Category = "triage" | "backlog" | "not_started" | "in_progress" | "in_review" | "done" | "cancelled" | "duplicate";
+export type Channel = {
+  /** Nothing can be added while it is archived. */
+  archived: boolean;
+  /** For direct messages: who is in it. */
+  between?: (string)[];
+  created_at: number;
+  created_by: string;
+  id: string;
+  /** Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. */
+  keep_days?: number | null;
+  kind: ChannelKind;
+  /** Empty for direct messages, which are called after who is in them. */
+  name: string;
+  /** What it is for. */
+  purpose: string;
+  /** What is going on now. */
+  topic: string;
+};
+export type ChannelKind = "public" | "private" | "direct";
+export type ChannelLine = {
+  bots_muted: boolean;
+  channel: Channel;
+  last_at: number;
+  /** How many of them are meant for you. */
+  mentions: number;
+  muted: boolean;
+  name: string;
+  /** How many messages you have not seen, leaving out muted ones. */
+  unread: number;
+  /** For direct messages, the others. */
+  with: (Writer)[];
+};
+export type ChannelMember = {
+  author: Writer;
+  level: LevelName;
+  presence?: PresenceNow | null;
+  /** The team they are here through. */
+  team?: string | null;
+};
+export type Choice = {
+  /** Choosing it approves something. It then cannot be what happens when nobody answers. */
+  approves?: boolean;
+  /** What happens if it is chosen. */
+  consequence?: string;
+  label: string;
+};
 /** One thing that has to be true for the ticket to be done. It becomes a claim on the pull request that addresses it (TKT-3). */
 export type Criterion = {
   /** An independent reviewer accepted that the evidence matches it (EV-26). */
@@ -139,6 +248,58 @@ export type CyclePlan = {
   first_day: string;
   /** 1 to 8. */
   weeks: number;
+};
+export type Decision = {
+  /** What the answer affects: a ticket, a pull request, a run. */
+  about: (string)[];
+  /** Who should answer. With nobody named, anyone with write access. */
+  ask: (string)[];
+  asked_at: number;
+  asked_by: string;
+  /** The option that was chosen, or taken when nobody answered. */
+  chosen?: number | null;
+  closed_at?: number | null;
+  closed_by?: string | null;
+  comment?: string;
+  conversation: string;
+  deadline?: number | null;
+  id: string;
+  /** An earlier decision that this one replaces. */
+  instead_of?: string | null;
+  message: string;
+  /** Only a person can answer it, with their own sign-in. */
+  needs_person: boolean;
+  on_silence: Silence;
+  options: (Choice)[];
+  place: Scope;
+  question: string;
+  /** The option that whoever asks would take, counted from 0. */
+  recommended?: number | null;
+  /** The run and step that wait for it. */
+  run?: string | null;
+  state: Outcome;
+  step?: string | null;
+};
+export type DecisionOut = {
+  asked_by: Writer;
+  /** Whether you can answer it now. */
+  can_answer: boolean;
+  closed_by?: Writer | null;
+  decision: Decision;
+};
+/** Something not sent yet, on every device of whoever wrote it. */
+export type Draft = {
+  at: number;
+  conversation: string;
+  member: string;
+  text: string;
+};
+export type Emoji = {
+  by: string;
+  /** The picture as a data address: `data:image/png;base64,…`. */
+  image: string;
+  /** Written between colons, as in `:shipit:`. */
+  name: string;
 };
 /** Something that happened. Workflows can start from any of these (WF-2), the screen and MCP clients follow them (MCP-11), and history is made of them (G13). */
 export type Event = {
@@ -208,11 +369,25 @@ export type Filter = {
   /** Only what waits on something. */
   waiting?: boolean;
 };
+/** A message on its own, away from its conversation. */
+export type Found = {
+  message: MessageShown;
+  /** What the conversation is called, for you. */
+  place_name: string;
+};
 /** Access given to a member or a team. */
 export type Grant = {
   level: LevelName;
   scope: Scope;
   subject: Subject;
+};
+/** Several members under one name to mention, across teams. */
+export type Group = {
+  created_by: string;
+  /** What to write after the @. */
+  handle: string;
+  members: (string)[];
+  name: string;
 };
 /** An event with when, by whom and where in the log it happened. */
 export type Happened = {
@@ -220,6 +395,13 @@ export type Happened = {
   at: number;
   event: Event;
   seq: number;
+};
+export type Has = "file" | "decision" | "reaction" | "link";
+export type Highlight = {
+  /** Its beginning. */
+  excerpt: string;
+  message: MessageShown;
+  why: Worth;
 };
 /** A time-limited hold on a ticket. */
 export type Hold = {
@@ -254,6 +436,17 @@ export type Invitation = {
   place?: Scope | null;
   role: RoleName;
 };
+/** A message that waits for its time. */
+export type Later = {
+  /** Milliseconds since 1970. */
+  at: number;
+  conversation: string;
+  files: (string)[];
+  id: string;
+  /** Why it could not be sent at that time. Schedule it again or cancel it. */
+  refused?: string | null;
+  text: string;
+};
 export type LevelName = "none" | "read" | "write" | "manage";
 export type LinkKind = "blocked_by" | "child_of" | "duplicate_of" | "found_while" | "related_to" | "replaces" | "pull_request" | "run" | "decision";
 /** Who may push to a branch directly. Merging a pull request is not a push. */
@@ -281,6 +474,113 @@ export type MemberCan = {
   sponsor: boolean;
 };
 export type MemberKind = "person" | "agent";
+export type Message = {
+  /** The person an agent wrote it for. */
+  asked_by?: string | null;
+  at: number;
+  /** It was written by an agent, a workflow or a connected program, not by a person on screen. */
+  automatic: boolean;
+  /** What was made from it, such as a ticket. */
+  became?: (string)[];
+  by: string;
+  /** The log position of its newest change, counting reactions and replies. */
+  changed: number;
+  channel?: string | null;
+  /** The program that wrote it for them. It is shown as posted by that program (ACC-11). */
+  client?: string | null;
+  /** `channel:…`, `thread:…`, or the object it is about. */
+  conversation: string;
+  decision?: string | null;
+  /** Who deleted it. Its text and files are gone. */
+  deleted_by?: string | null;
+  edited_at?: number | null;
+  /** Identifiers of files. Read them with `files.get`. */
+  files?: (string)[];
+  id: string;
+  /** Its place in the conversation, from 1. */
+  n: number;
+  /** Objects the text links to. */
+  objects?: (string)[];
+  /** Where the text came from, and whether agents may rely on it (ACC-14). */
+  origin: Origin;
+  /** The part of the object it is about, such as `pull:12#line-3`. Whoever owns the object keeps what that means. */
+  part?: string | null;
+  pinned?: boolean;
+  place: Scope;
+  progress?: Progress | null;
+  /** For a reply that was also sent to the channel: the message that repeats it there. */
+  repeated_in?: string | null;
+  /** This only repeats a reply from a thread, which has this identifier. */
+  repeats?: string | null;
+  /** How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. */
+  route?: string | null;
+  /** The run it came from. */
+  run?: string | null;
+  /** It is here because this object's discussion is followed here. Its thread is that discussion. */
+  shows?: string | null;
+  /** Markdown. `@ada` mentions, and `ticket:k3f9` links. */
+  text: string;
+  urgent?: boolean;
+};
+/** A message as one reader sees it. */
+export type MessageShown = {
+  /** The person an agent wrote it for. */
+  asked_by?: string | null;
+  at: number;
+  attached?: (Attached)[];
+  author: Writer;
+  /** It was written by an agent, a workflow or a connected program, not by a person on screen. */
+  automatic: boolean;
+  /** What was made from it, such as a ticket. */
+  became?: (string)[];
+  by: string;
+  /** The log position of its newest change, counting reactions and replies. */
+  changed: number;
+  channel?: string | null;
+  /** The program that wrote it for them. It is shown as posted by that program (ACC-11). */
+  client?: string | null;
+  /** The name of the program that posted it for them. */
+  client_name?: string | null;
+  /** `channel:…`, `thread:…`, or the object it is about. */
+  conversation: string;
+  decision?: string | null;
+  /** Who deleted it. Its text and files are gone. */
+  deleted_by?: string | null;
+  edited_at?: number | null;
+  /** Identifiers of files. Read them with `files.get`. */
+  files?: (string)[];
+  id: string;
+  /** Its place in the conversation, from 1. */
+  n: number;
+  /** Objects the text links to. */
+  objects?: (string)[];
+  /** Where the text came from, and whether agents may rely on it (ACC-14). */
+  origin: Origin;
+  /** The message in a thread that this repeats. */
+  original?: Message | null;
+  /** The part of the object it is about, such as `pull:12#line-3`. Whoever owns the object keeps what that means. */
+  part?: string | null;
+  pinned?: boolean;
+  place: Scope;
+  /** For a message that shows an object's discussion which you cannot read: only that there is a private conversation. */
+  private?: boolean;
+  progress?: Progress | null;
+  reactions: (Reacted)[];
+  /** For a reply that was also sent to the channel: the message that repeats it there. */
+  repeated_in?: string | null;
+  /** This only repeats a reply from a thread, which has this identifier. */
+  repeats?: string | null;
+  /** How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. */
+  route?: string | null;
+  /** The run it came from. */
+  run?: string | null;
+  /** It is here because this object's discussion is followed here. Its thread is that discussion. */
+  shows?: string | null;
+  /** Markdown. `@ada` mentions, and `ticket:k3f9` links. */
+  text: string;
+  thread?: ThreadInfo | null;
+  urgent?: boolean;
+};
 /** One move, as asked for. */
 export type Move = {
   /** Where it is now, as far as you know. Absent if it does not exist. The move is refused if it has moved since. */
@@ -311,11 +611,34 @@ export type Note = {
 };
 /** A Git object identifier: 40 hexadecimal digits. */
 export type Oid = string;
+/** Where one piece of content came from. Made by [`crate::Tx::origin`], and kept beside the content. */
+export type Origin = {
+  /** Identifies the exact content, which is what someone accepts. */
+  hash: string;
+  /** Absent when it was trusted from the start. */
+  untrusted?: Untrusted | null;
+};
+export type Outcome = "open" | "answered" | "withdrawn" | "expired";
 /** A place and its visibility. */
 export type Place = {
   name: string;
   scope: Scope;
   visibility: VisibilityName;
+};
+/** What others see about someone now. */
+export type PresenceNow = {
+  /** When messages reach them again, if they are quiet. */
+  back_at?: number | null;
+  emoji: string;
+  /** They are off, or do not want to be disturbed. */
+  quiet: boolean;
+  text: string;
+};
+/** A lengthy task told in one message that changes, instead of many (CHAT-8). */
+export type Progress = {
+  /** What is going on now, in a few words. */
+  note?: string;
+  state: TaskState;
 };
 /** What a ticket asks of its acceptance criteria before it is done. */
 export type Proof = "none" | "supported" | "accepted";
@@ -341,6 +664,14 @@ export type Pull = {
   waiting_since?: number | null;
 };
 export type PullState = "draft" | "open" | "queued" | "merged" | "closed";
+export type Reacted = {
+  count: number;
+  emoji: string;
+  /** Whether you are one of them. */
+  mine: boolean;
+  /** The first few, by name. */
+  names: (string)[];
+};
 /** Why someone has the level they have, one step for each thing that decided it (ACC-7). */
 export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "asked_by" | "limit";
 /** Why something was not done, in words the person or agent asking can act on (MCP-8). */
@@ -421,6 +752,10 @@ export type Shown = {
   through?: string | null;
   title: string;
 };
+/** What happens when the deadline passes without an answer. Silence never approves anything. */
+export type Silence = "stop" | "wait" | {
+  take: number;
+};
 export type StatusDef = {
   category: Category;
   /** Lower case, such as `ready_for_design`. Permanent, unlike the name. */
@@ -472,6 +807,14 @@ export type Target = {
   priority?: number;
   /** It has to be closed within this many hours. */
   resolve_hours?: number | null;
+};
+export type TaskState = "working" | "done" | "failed";
+export type ThreadInfo = {
+  /** Read it with `chat.read`. */
+  conversation: string;
+  last_at: number;
+  lately: (Writer)[];
+  replies: number;
 };
 export type Ticket = {
   assignee?: string | null;
@@ -554,11 +897,41 @@ export type TokenInfo = {
   member: string;
   name: string;
 };
+/** How a state is shown, next to its word. */
+export type Tone = "waiting" | "active" | "done" | "off";
 export type TypeDef = {
   id: string;
   name: string;
 };
+export type Unread = {
+  about: About;
+  count: number;
+  /** The first 20 you have not seen. */
+  messages: (MessageShown)[];
+};
+/** Why content is untrusted. */
+export type Untrusted = "author" | "run" | "outside";
+export type UrgentFrom = "people" | "nobody" | "anyone";
 export type VisibilityName = "public" | "organization" | "private" | "sealed";
+export type Why = "mention" | "group" | "everyone" | "direct" | "decision" | "not_sent";
+/** When someone works. Minutes are after midnight in their own time. */
+export type WorkingHours = {
+  /** 1 is Monday and 7 is Sunday. */
+  days: (number)[];
+  from: number;
+  /** Earlier than `from` when they work past midnight. */
+  to: number;
+  /** Minutes to add to UTC to get their time: -180 in Buenos Aires. */
+  utc_offset: number;
+};
+/** Why a message is worth reading first. */
+export type Worth = "mentions_you" | "open_decision" | "decided" | "became_work" | "urgent" | "pinned" | "discussed" | "question";
+/** Who wrote something, for readers who may not see the list of members, such as guests. */
+export type Writer = {
+  id: string;
+  kind: MemberKind;
+  name: string;
+};
 
 export interface Ops {
   /** Creates an agent with a sponsor, or adds a person who will sign in later. To invite a person, use access.invite. */
@@ -924,6 +1297,642 @@ export interface Ops {
   "access.withdraw_invitation": { input: {
   invitation: string;
 }; output: Record<string, never> };
+  /** Adds a picture that everyone in the organization can use as an emoji. */
+  "chat.add_emoji": { input: {
+  /** A PNG, GIF, JPEG or WebP picture of up to 64 KB, in base64. */
+  base64: string;
+  /** Written between colons: `shipit` for `:shipit:`. */
+  name: string;
+}; output: {
+  by: string;
+  /** The picture as a data address: `data:image/png;base64,…`. */
+  image: string;
+  /** Written between colons, as in `:shipit:`. */
+  name: string;
+} };
+  /** Adds members or whole teams to a channel. In a private channel, or for a guest or a team, this needs manage access. */
+  "chat.add_members": { input: {
+  channel: string;
+  members?: (string)[];
+  teams?: (string)[];
+}; output: Record<string, never> };
+  /** Closes a channel to new messages, or opens it again. Everything in it stays and can be searched. */
+  "chat.archive_channel": { input: {
+  /** False to open it again. */
+  archived: boolean;
+  channel: string;
+}; output: {
+  /** Nothing can be added while it is archived. */
+  archived: boolean;
+  /** For direct messages: who is in it. */
+  between?: (string)[];
+  created_at: number;
+  created_by: string;
+  id: string;
+  /** Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. */
+  keep_days?: number | null;
+  kind: ChannelKind;
+  /** Empty for direct messages, which are called after who is in them. */
+  name: string;
+  /** What it is for. */
+  purpose: string;
+  /** What is going on now. */
+  topic: string;
+} };
+  /** What happened in a conversation since you last read it: who wrote, what was decided or became work, and the messages that matter most. Every item is an original message, and nothing is written by a model. */
+  "chat.catch_up": { input: {
+  conversation: string;
+  /** Instead, everything written at this time or later. Milliseconds since 1970. */
+  from?: number | null;
+  /** The number of the last message you know. What you have read, if left out. */
+  since?: number | null;
+}; output: {
+  by: (Writer)[];
+  from_people: number;
+  /** The messages that matter most, in the order they were written. */
+  highlights: (Highlight)[];
+  messages: number;
+  /** Older messages that were not looked at, because there are too many. */
+  not_looked_at: number;
+  /** Objects that were linked, most often first. */
+  objects: (string)[];
+  since: number;
+} };
+  /** What was posted, edited, deleted or reacted to since you last looked. Ask again from the position you get, and nothing is missed or repeated, however long you were away. */
+  "chat.changes": { input: {
+  /** The position from the last answer, or 0 for everything. */
+  after: number;
+  conversation: string;
+  /** About how many messages to get at once. 100 if left out, and at most. */
+  limit?: number | null;
+}; output: {
+  about: About;
+  /** Pass as `after` next time. */
+  at: number;
+  /** Messages with lower numbers than this are no longer kept. */
+  first: number;
+  /** Each message as it is now, once, in the order they last changed. */
+  messages: (MessageShown)[];
+  /** There is more now. Ask again at once. */
+  more: boolean;
+  /** For a thread, the message it is under. */
+  root?: MessageShown | null;
+} };
+  /** A channel, who is in it, and how long its messages are kept. */
+  "chat.channel": { input: {
+  channel: string;
+}; output: {
+  bots_muted: boolean;
+  can_manage: boolean;
+  channel: Channel;
+  /** Whether you are in it. */
+  joined: boolean;
+  /** What applies now, from this channel's setting and the organization's. */
+  keep_days?: number | null;
+  members: (ChannelMember)[];
+  muted: boolean;
+  name: string;
+  teams: (string)[];
+  /** Pass as `expect` when changing the channel, to be refused if it changed in between. */
+  version: number;
+} };
+  /** Channels you can see, by name, whether or not you are in them. */
+  "chat.channels": { input: {
+  after?: string | null;
+  archived?: boolean;
+}; output: {
+  items: (Channel)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Creates a channel, with you managing it. Anyone in the organization can find and join it, unless it is private. */
+  "chat.create_channel": { input: {
+  members?: (string)[];
+  name: string;
+  /** Only for those invited. Not even owners of the organization see that it exists. */
+  private?: boolean;
+  /** What it is for. */
+  purpose?: string;
+  /** Everyone in these teams is in it, now and later. */
+  teams?: (string)[];
+}; output: {
+  /** Nothing can be added while it is archived. */
+  archived: boolean;
+  /** For direct messages: who is in it. */
+  between?: (string)[];
+  created_at: number;
+  created_by: string;
+  id: string;
+  /** Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. */
+  keep_days?: number | null;
+  kind: ChannelKind;
+  /** Empty for direct messages, which are called after who is in them. */
+  name: string;
+  /** What it is for. */
+  purpose: string;
+  /** What is going on now. */
+  topic: string;
+} };
+  /** Deletes a message you wrote, or any message in a place you manage. Its text and files are gone for good, and a mark says that it was there. */
+  "chat.delete": { input: {
+  message: string;
+}; output: Record<string, never> };
+  /** Deletes a group. Messages that mentioned it stay as they are. */
+  "chat.delete_group": { input: {
+  handle: string;
+}; output: Record<string, never> };
+  /** Messages you began and have not sent. */
+  "chat.drafts": { input: Record<string, never>; output: {
+  drafts: (Draft)[];
+} };
+  /** Changes a message you wrote. It is marked as edited. An agent also uses this to move its progress on, which is not marked. */
+  "chat.edit": { input: {
+  message: string;
+  progress?: Progress | null;
+  reaches?: number | null;
+  /** Stays as it is, if left out. */
+  text?: string | null;
+}; output: {
+  /** Members that the text mentions but who cannot read this conversation. They were not told. */
+  cannot_read: (string)[];
+  message: Message;
+  /** Names in the text that several members have. Nobody was told. Write `@member:` and the identifier. */
+  unclear: (string)[];
+} };
+  /** Changes a channel's name, purpose, topic, or how long its messages are kept. What you leave out stays as it is. Anyone who can write can set the topic. */
+  "chat.edit_channel": { input: {
+  channel: string;
+  /** Remove messages after this many days. 0 to follow the organization's setting again. */
+  keep_days?: number | null;
+  name?: string | null;
+  purpose?: string | null;
+  topic?: string | null;
+}; output: {
+  /** Nothing can be added while it is archived. */
+  archived: boolean;
+  /** For direct messages: who is in it. */
+  between?: (string)[];
+  created_at: number;
+  created_by: string;
+  id: string;
+  /** Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. */
+  keep_days?: number | null;
+  kind: ChannelKind;
+  /** Empty for direct messages, which are called after who is in them. */
+  name: string;
+  /** What it is for. */
+  purpose: string;
+  /** What is going on now. */
+  topic: string;
+} };
+  /** The organization's own emoji. */
+  "chat.emoji": { input: {
+  after?: string | null;
+}; output: {
+  items: (Emoji)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Follows a thread or an object's discussion, so that new replies show as unread, or stops that. Taking part follows by itself. */
+  "chat.follow": { input: {
+  conversation: string;
+  follow: boolean;
+}; output: Record<string, never> };
+  /** One message and the conversation it is in. */
+  "chat.get": { input: {
+  message: string;
+}; output: {
+  message: MessageShown;
+  /** What the conversation is called, for you. */
+  place_name: string;
+} };
+  /** Groups of members that can be mentioned under one name. */
+  "chat.groups": { input: {
+  after?: string | null;
+}; output: {
+  items: (Group)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Joins a public channel, so that you can write in it and see what is new. */
+  "chat.join_channel": { input: {
+  channel: string;
+}; output: {
+  /** Nothing can be added while it is archived. */
+  archived: boolean;
+  /** For direct messages: who is in it. */
+  between?: (string)[];
+  created_at: number;
+  created_by: string;
+  id: string;
+  /** Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. */
+  keep_days?: number | null;
+  kind: ChannelKind;
+  /** Empty for direct messages, which are called after who is in them. */
+  name: string;
+  /** What it is for. */
+  purpose: string;
+  /** What is going on now. */
+  topic: string;
+} };
+  /** Leaves a channel. You can join a public one again, but have to be invited to a private one. */
+  "chat.leave_channel": { input: {
+  channel: string;
+}; output: Record<string, never> };
+  /** Messages you can read that link to an object, show its discussion, or that it was made from, newest first. */
+  "chat.linked": { input: {
+  after?: string | null;
+  /** Such as `ticket:k3f9`. */
+  object: string;
+}; output: {
+  items: (Found)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Creates a ticket from a message, or from its whole thread. The ticket links back, and the message shows how the ticket is doing. What was written is copied, so everyone who can see the team can then read it. */
+  "chat.make_ticket": { input: {
+  message: string;
+  team: string;
+  /** The beginning of the message, if left out. */
+  title?: string | null;
+  /** Include the replies. */
+  with_thread?: boolean;
+}; output: {
+  /** The person an agent wrote it for. */
+  asked_by?: string | null;
+  at: number;
+  /** It was written by an agent, a workflow or a connected program, not by a person on screen. */
+  automatic: boolean;
+  /** What was made from it, such as a ticket. */
+  became?: (string)[];
+  by: string;
+  /** The log position of its newest change, counting reactions and replies. */
+  changed: number;
+  channel?: string | null;
+  /** The program that wrote it for them. It is shown as posted by that program (ACC-11). */
+  client?: string | null;
+  /** `channel:…`, `thread:…`, or the object it is about. */
+  conversation: string;
+  decision?: string | null;
+  /** Who deleted it. Its text and files are gone. */
+  deleted_by?: string | null;
+  edited_at?: number | null;
+  /** Identifiers of files. Read them with `files.get`. */
+  files?: (string)[];
+  id: string;
+  /** Its place in the conversation, from 1. */
+  n: number;
+  /** Objects the text links to. */
+  objects?: (string)[];
+  /** Where the text came from, and whether agents may rely on it (ACC-14). */
+  origin: Origin;
+  /** The part of the object it is about, such as `pull:12#line-3`. Whoever owns the object keeps what that means. */
+  part?: string | null;
+  pinned?: boolean;
+  place: Scope;
+  progress?: Progress | null;
+  /** For a reply that was also sent to the channel: the message that repeats it there. */
+  repeated_in?: string | null;
+  /** This only repeats a reply from a thread, which has this identifier. */
+  repeats?: string | null;
+  /** How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. */
+  route?: string | null;
+  /** The run it came from. */
+  run?: string | null;
+  /** It is here because this object's discussion is followed here. Its thread is that discussion. */
+  shows?: string | null;
+  /** Markdown. `@ada` mentions, and `ticket:k3f9` links. */
+  text: string;
+  urgent?: boolean;
+} };
+  /** Says that you have read a conversation up to a message. It never goes backwards, so several devices can say it in any order. */
+  "chat.mark_read": { input: {
+  conversation: string;
+  /** The number of the message. The newest, if left out. */
+  upto?: number | null;
+}; output: Record<string, never> };
+  /** Makes a message, and everything after it, unread for you again. */
+  "chat.mark_unread": { input: {
+  message: string;
+}; output: Record<string, never> };
+  /** Messages that mention you or were sent to you directly, newest first. Those held back while you are off are left out. */
+  "chat.mentions": { input: {
+  after?: string | null;
+}; output: {
+  items: (Alerted)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Chooses what you hear from a channel. Messages that mention you by name still reach you. */
+  "chat.mute_channel": { input: {
+  /** What agents, workflows and connected programs post. */
+  bots_muted: boolean;
+  channel: string;
+  /** Everything. */
+  muted: boolean;
+}; output: Record<string, never> };
+  /** Opens the direct conversation between you and up to 8 others, and creates it the first time. An agent's sponsor is always part of it. */
+  "chat.open_direct": { input: {
+  /** The others. Nobody, for notes to yourself. */
+  members: (string)[];
+}; output: {
+  /** Nothing can be added while it is archived. */
+  archived: boolean;
+  /** For direct messages: who is in it. */
+  between?: (string)[];
+  created_at: number;
+  created_by: string;
+  id: string;
+  /** Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. */
+  keep_days?: number | null;
+  kind: ChannelKind;
+  /** Empty for direct messages, which are called after who is in them. */
+  name: string;
+  /** What it is for. */
+  purpose: string;
+  /** What is going on now. */
+  topic: string;
+} };
+  /** Your channels, direct messages and threads, with what you have not read. */
+  "chat.overview": { input: Record<string, never>; output: {
+  channels: (ChannelLine)[];
+  direct: (ChannelLine)[];
+  /** Mentions and direct messages you have not read, leaving out those held back while you are off. */
+  mentions: number;
+  /** Threads and discussions you follow that have replies you have not seen, newest first. */
+  threads: (string)[];
+} };
+  /** Keeps a message at hand for everyone in the conversation, or stops that. */
+  "chat.pin": { input: {
+  message: string;
+  pinned?: boolean;
+}; output: Record<string, never> };
+  /** The messages pinned in a conversation, newest first. */
+  "chat.pinned": { input: {
+  conversation: string;
+}; output: {
+  messages: (MessageShown)[];
+} };
+  /** Posts a message to a channel, a thread, or the discussion of an object. Markdown works, @name mentions someone, and ticket:k3f9 links to an object. */
+  "chat.post": { input: {
+  /** `channel:…`, `thread:…` with the identifier of the message to reply to, or an object such as `ticket:k3f9`. */
+  conversation: string;
+  /** Identifiers of files you uploaded. */
+  files?: (string)[];
+  /** For a reply: show it in the channel as well. */
+  in_channel_too?: boolean;
+  /** For a lengthy task: post one message, and change it with `chat.edit` as the task goes on. */
+  progress?: Progress | null;
+  /** Needed to mention more than 20 people: how many you agree to reach. */
+  reaches?: number | null;
+  text?: string;
+  /** Reaches people who are off or do not want to be disturbed, if they allow it. */
+  urgent?: boolean;
+}; output: {
+  /** Members that the text mentions but who cannot read this conversation. They were not told. */
+  cannot_read: (string)[];
+  message: Message;
+  /** Names in the text that several members have. Nobody was told. Write `@member:` and the identifier. */
+  unclear: (string)[];
+} };
+  /** The current state of linked objects, and what can be done with each from here. */
+  "chat.previews": { input: {
+  /** Such as `ticket:k3f9`. At most 100. */
+  objects: (string)[];
+}; output: {
+  /** One for each object asked for, in the same order. Nothing, where you do not have access or there is no such object. */
+  cards: (Card | null)[];
+} };
+  /** Adds your reaction to a message, or takes it back. */
+  "chat.react": { input: {
+  /** An emoji, or one of the organization's own as `:shipit:`. */
+  emoji: string;
+  message: string;
+  /** False to take it back. */
+  on?: boolean;
+}; output: Record<string, never> };
+  /** Messages of a channel, a thread, or the discussion of an object, oldest first. Without a block you get the newest. */
+  "chat.read": { input: {
+  /** Which 50 messages: block 0 has numbers 1 to 50. The newest, if left out. */
+  block?: number | null;
+  /** `channel:…`, `thread:…` with the identifier of the message it is under, or an object such as `ticket:k3f9`. */
+  conversation: string;
+}; output: {
+  about: About;
+  block: number;
+  /** Whether there are earlier ones that are still kept. */
+  earlier: boolean;
+  messages: (MessageShown)[];
+  /** For a thread, the message it is under. */
+  root?: MessageShown | null;
+} };
+  /** Removes one of the organization's own emoji. Where it was used, its name shows instead. */
+  "chat.remove_emoji": { input: {
+  name: string;
+}; output: Record<string, never> };
+  /** Takes a member or a team out of a channel. What they wrote stays. */
+  "chat.remove_member": { input: {
+  channel: string;
+  who: Subject;
+}; output: Record<string, never> };
+  /** How many days messages are kept in each kind of channel. A channel can have a shorter time of its own. */
+  "chat.retention": { input: Record<string, never>; output: {
+  direct?: number | null;
+  private?: number | null;
+  public?: number | null;
+} };
+  /** Keeps what you are writing in a conversation, on all your devices. Nobody else sees it. */
+  "chat.save_draft": { input: {
+  conversation: string;
+  /** Empty to throw the draft away. */
+  text: string;
+}; output: Record<string, never> };
+  /** Creates a group of members to mention under one name, or changes who is in it. */
+  "chat.save_group": { input: {
+  /** What to write after the @: lower-case letters, digits and dashes. */
+  handle: string;
+  members: (string)[];
+  name: string;
+}; output: {
+  created_by: string;
+  /** What to write after the @. */
+  handle: string;
+  members: (string)[];
+  name: string;
+} };
+  /** Sends a message at a time you choose. Whether you may write there is checked again then, and you are told if it could not be sent. */
+  "chat.schedule": { input: {
+  /** Milliseconds since 1970, up to a year from now. */
+  at: number;
+  conversation: string;
+  files?: (string)[];
+  text: string;
+}; output: {
+  /** Milliseconds since 1970. */
+  at: number;
+  conversation: string;
+  files: (string)[];
+  id: string;
+  /** Why it could not be sent at that time. Schedule it again or cancel it. */
+  refused?: string | null;
+  text: string;
+} };
+  /** Your messages that wait for their time, and those that could not be sent. */
+  "chat.scheduled": { input: Record<string, never>; output: {
+  messages: (Later)[];
+} };
+  /** Messages you can read that have all of the words, newest first. Narrow it down by who wrote them, where, when, and what they have attached. */
+  "chat.search": { input: {
+  after?: string | null;
+  /** The member who wrote it. */
+  by?: string | null;
+  /** The channel it is in, threads included. */
+  channel?: string | null;
+  /** Written at or after this time. Milliseconds since 1970. */
+  from?: number | null;
+  has?: Has | null;
+  text?: string;
+  /** Written before this time. */
+  to?: number | null;
+}; output: {
+  items: (Found)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Sets your working hours, do not disturb, and whose urgent messages reach you all the same. What is held back arrives when you are back. */
+  "chat.set_quiet": { input: {
+  /** Hold everything back until then. Milliseconds since 1970. */
+  do_not_disturb_until?: number | null;
+  /** When you work. Outside these hours, messages wait until you are back. Leave it out to be reached at any time. */
+  hours?: WorkingHours | null;
+  urgent_from?: UrgentFrom;
+}; output: {
+  /** Hold everything back until then. */
+  do_not_disturb_until?: number | null;
+  emoji?: string;
+  hours?: WorkingHours | null;
+  member: string;
+  text?: string;
+  /** When the status ends. Milliseconds since 1970. */
+  until?: number | null;
+  /** Whose urgent messages reach them all the same. */
+  urgent_from?: UrgentFrom;
+} };
+  /** Sets how many days messages are kept in public channels, private channels and direct messages. Older ones are removed for good. Discussions of tickets, pull requests and runs are kept as long as those are. */
+  "chat.set_retention": { input: {
+  direct?: number | null;
+  private?: number | null;
+  public?: number | null;
+}; output: {
+  direct?: number | null;
+  private?: number | null;
+  public?: number | null;
+} };
+  /** Tells others what you are doing, until a time you choose. */
+  "chat.set_status": { input: {
+  emoji?: string;
+  /** Empty to clear the status. */
+  text?: string;
+  /** When it ends. Milliseconds since 1970. */
+  until?: number | null;
+}; output: {
+  /** Hold everything back until then. */
+  do_not_disturb_until?: number | null;
+  emoji?: string;
+  hours?: WorkingHours | null;
+  member: string;
+  text?: string;
+  /** When the status ends. Milliseconds since 1970. */
+  until?: number | null;
+  /** Whose urgent messages reach them all the same. */
+  urgent_from?: UrgentFrom;
+} };
+  /** Shows the discussion of a ticket, pull request or run as a thread in a channel. Replies in either place are the same messages. Only those with access to the object can read them. */
+  "chat.show_discussion": { input: {
+  channel: string;
+  /** Such as `ticket:k3f9`. */
+  object: string;
+}; output: {
+  /** The person an agent wrote it for. */
+  asked_by?: string | null;
+  at: number;
+  /** It was written by an agent, a workflow or a connected program, not by a person on screen. */
+  automatic: boolean;
+  /** What was made from it, such as a ticket. */
+  became?: (string)[];
+  by: string;
+  /** The log position of its newest change, counting reactions and replies. */
+  changed: number;
+  channel?: string | null;
+  /** The program that wrote it for them. It is shown as posted by that program (ACC-11). */
+  client?: string | null;
+  /** `channel:…`, `thread:…`, or the object it is about. */
+  conversation: string;
+  decision?: string | null;
+  /** Who deleted it. Its text and files are gone. */
+  deleted_by?: string | null;
+  edited_at?: number | null;
+  /** Identifiers of files. Read them with `files.get`. */
+  files?: (string)[];
+  id: string;
+  /** Its place in the conversation, from 1. */
+  n: number;
+  /** Objects the text links to. */
+  objects?: (string)[];
+  /** Where the text came from, and whether agents may rely on it (ACC-14). */
+  origin: Origin;
+  /** The part of the object it is about, such as `pull:12#line-3`. Whoever owns the object keeps what that means. */
+  part?: string | null;
+  pinned?: boolean;
+  place: Scope;
+  progress?: Progress | null;
+  /** For a reply that was also sent to the channel: the message that repeats it there. */
+  repeated_in?: string | null;
+  /** This only repeats a reply from a thread, which has this identifier. */
+  repeats?: string | null;
+  /** How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. */
+  route?: string | null;
+  /** The run it came from. */
+  run?: string | null;
+  /** It is here because this object's discussion is followed here. Its thread is that discussion. */
+  shows?: string | null;
+  /** Markdown. `@ada` mentions, and `ticket:k3f9` links. */
+  text: string;
+  urgent?: boolean;
+} };
+  /** Your own status, working hours, and do not disturb. */
+  "chat.status": { input: Record<string, never>; output: {
+  /** Hold everything back until then. */
+  do_not_disturb_until?: number | null;
+  emoji?: string;
+  hours?: WorkingHours | null;
+  member: string;
+  text?: string;
+  /** When the status ends. Milliseconds since 1970. */
+  until?: number | null;
+  /** Whose urgent messages reach them all the same. */
+  urgent_from?: UrgentFrom;
+} };
+  /** Everything you have not read, in one place, by conversation. */
+  "chat.unread": { input: {
+  /** Only threads and discussions you follow. */
+  threads_only?: boolean;
+}; output: {
+  conversations: (Unread)[];
+} };
+  /** Takes back a message that waits for its time. You get its text back. */
+  "chat.unschedule": { input: {
+  id: string;
+}; output: {
+  /** Milliseconds since 1970. */
+  at: number;
+  conversation: string;
+  files: (string)[];
+  id: string;
+  /** Why it could not be sent at that time. Schedule it again or cancel it. */
+  refused?: string | null;
+  text: string;
+} };
   /** A repository's branches, by name, with the commit each is at. */
   "code.branches": { input: {
   after?: string | null;
@@ -1066,6 +2075,158 @@ export interface Ops {
   items: (TagView)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** Chooses an option of an open decision. Only the first answer counts, and it cannot be changed. */
+  "decisions.answer": { input: {
+  /** Why, for whoever reads it later. */
+  comment?: string;
+  decision: string;
+  /** Counted from 0. */
+  option: number;
+}; output: {
+  /** What the answer affects: a ticket, a pull request, a run. */
+  about: (string)[];
+  /** Who should answer. With nobody named, anyone with write access. */
+  ask: (string)[];
+  asked_at: number;
+  asked_by: string;
+  /** The option that was chosen, or taken when nobody answered. */
+  chosen?: number | null;
+  closed_at?: number | null;
+  closed_by?: string | null;
+  comment?: string;
+  conversation: string;
+  deadline?: number | null;
+  id: string;
+  /** An earlier decision that this one replaces. */
+  instead_of?: string | null;
+  message: string;
+  /** Only a person can answer it, with their own sign-in. */
+  needs_person: boolean;
+  on_silence: Silence;
+  options: (Choice)[];
+  place: Scope;
+  question: string;
+  /** The option that whoever asks would take, counted from 0. */
+  recommended?: number | null;
+  /** The run and step that wait for it. */
+  run?: string | null;
+  state: Outcome;
+  step?: string | null;
+} };
+  /** Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time. */
+  "decisions.ask": { input: {
+  /** What the answer affects, such as `ticket:k3f9`. */
+  about?: (string)[];
+  /** Members who should answer. With nobody named, anyone with write access can. */
+  ask?: (string)[];
+  /** Where to ask: `channel:…`, `thread:…`, or the object it is about, such as `ticket:k3f9`. */
+  conversation: string;
+  /** Milliseconds since 1970. */
+  deadline?: number | null;
+  /** Ask in reply to this message, which then links to the decision. */
+  from_message?: string | null;
+  /** An earlier decision that this one replaces. */
+  instead_of?: string | null;
+  /** Only a person can answer, with their own sign-in. */
+  needs_person?: boolean;
+  /** What happens when nobody answers in time. */
+  on_silence?: Silence;
+  /** 2 to 9 options. */
+  options: (Choice)[];
+  question: string;
+  /** The option you would take, counted from 0. */
+  recommended?: number | null;
+}; output: {
+  /** What the answer affects: a ticket, a pull request, a run. */
+  about: (string)[];
+  /** Who should answer. With nobody named, anyone with write access. */
+  ask: (string)[];
+  asked_at: number;
+  asked_by: string;
+  /** The option that was chosen, or taken when nobody answered. */
+  chosen?: number | null;
+  closed_at?: number | null;
+  closed_by?: string | null;
+  comment?: string;
+  conversation: string;
+  deadline?: number | null;
+  id: string;
+  /** An earlier decision that this one replaces. */
+  instead_of?: string | null;
+  message: string;
+  /** Only a person can answer it, with their own sign-in. */
+  needs_person: boolean;
+  on_silence: Silence;
+  options: (Choice)[];
+  place: Scope;
+  question: string;
+  /** The option that whoever asks would take, counted from 0. */
+  recommended?: number | null;
+  /** The run and step that wait for it. */
+  run?: string | null;
+  state: Outcome;
+  step?: string | null;
+} };
+  /** A decision, its options, and how it ended. */
+  "decisions.get": { input: {
+  decision: string;
+}; output: {
+  asked_by: Writer;
+  /** Whether you can answer it now. */
+  can_answer: boolean;
+  closed_by?: Writer | null;
+  decision: Decision;
+} };
+  /** Decisions you can see, newest first: those still open, those waiting on you, or those about an object. */
+  "decisions.list": { input: {
+  /** Only those that affect this object, such as `ticket:k3f9`, open or not. */
+  about?: string | null;
+  after?: string | null;
+  /** Those that are over, instead of those still open. */
+  closed?: boolean;
+  /** Only those that name you. */
+  mine?: boolean;
+  /** Only those with all of these words in the question, an option or the comment. */
+  text?: string | null;
+}; output: {
+  items: (DecisionOut)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Closes a decision you asked for that is no longer needed. */
+  "decisions.withdraw": { input: {
+  decision: string;
+}; output: {
+  /** What the answer affects: a ticket, a pull request, a run. */
+  about: (string)[];
+  /** Who should answer. With nobody named, anyone with write access. */
+  ask: (string)[];
+  asked_at: number;
+  asked_by: string;
+  /** The option that was chosen, or taken when nobody answered. */
+  chosen?: number | null;
+  closed_at?: number | null;
+  closed_by?: string | null;
+  comment?: string;
+  conversation: string;
+  deadline?: number | null;
+  id: string;
+  /** An earlier decision that this one replaces. */
+  instead_of?: string | null;
+  message: string;
+  /** Only a person can answer it, with their own sign-in. */
+  needs_person: boolean;
+  on_silence: Silence;
+  options: (Choice)[];
+  place: Scope;
+  question: string;
+  /** The option that whoever asks would take, counted from 0. */
+  recommended?: number | null;
+  /** The run and step that wait for it. */
+  run?: string | null;
+  state: Outcome;
+  step?: string | null;
 } };
   /** Removes a file you uploaded and have not used anywhere. */
   "files.discard": { input: {
@@ -2364,6 +3525,54 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.tokens": { title: "Access tokens", about: "Access tokens of you or an agent you answer for: what each is limited to and when it was last used.", query: true, destructive: false },
   "access.who": { title: "Who did this", about: "The names to show beside something: the member, their sponsor if it is an agent, and the program that acted for them.", query: true, destructive: false },
   "access.withdraw_invitation": { title: "Withdraw invitation", about: "Stops an invitation from being accepted.", query: false, destructive: true },
+  "chat.add_emoji": { title: "Add emoji", about: "Adds a picture that everyone in the organization can use as an emoji.", query: false, destructive: false },
+  "chat.add_members": { title: "Add to channel", about: "Adds members or whole teams to a channel. In a private channel, or for a guest or a team, this needs manage access.", query: false, destructive: false },
+  "chat.archive_channel": { title: "Archive channel", about: "Closes a channel to new messages, or opens it again. Everything in it stays and can be searched.", query: false, destructive: false },
+  "chat.catch_up": { title: "Catch up", about: "What happened in a conversation since you last read it: who wrote, what was decided or became work, and the messages that matter most. Every item is an original message, and nothing is written by a model.", query: true, destructive: false },
+  "chat.changes": { title: "Changes in a conversation", about: "What was posted, edited, deleted or reacted to since you last looked. Ask again from the position you get, and nothing is missed or repeated, however long you were away.", query: true, destructive: false },
+  "chat.channel": { title: "Channel details", about: "A channel, who is in it, and how long its messages are kept.", query: true, destructive: false },
+  "chat.channels": { title: "Channels", about: "Channels you can see, by name, whether or not you are in them.", query: true, destructive: false },
+  "chat.create_channel": { title: "New channel", about: "Creates a channel, with you managing it. Anyone in the organization can find and join it, unless it is private.", query: false, destructive: false },
+  "chat.delete": { title: "Delete message", about: "Deletes a message you wrote, or any message in a place you manage. Its text and files are gone for good, and a mark says that it was there.", query: false, destructive: true },
+  "chat.delete_group": { title: "Delete group", about: "Deletes a group. Messages that mentioned it stay as they are.", query: false, destructive: true },
+  "chat.drafts": { title: "Drafts", about: "Messages you began and have not sent.", query: true, destructive: false },
+  "chat.edit": { title: "Edit message", about: "Changes a message you wrote. It is marked as edited. An agent also uses this to move its progress on, which is not marked.", query: false, destructive: false },
+  "chat.edit_channel": { title: "Edit channel", about: "Changes a channel's name, purpose, topic, or how long its messages are kept. What you leave out stays as it is. Anyone who can write can set the topic.", query: false, destructive: false },
+  "chat.emoji": { title: "Emoji", about: "The organization's own emoji.", query: true, destructive: false },
+  "chat.follow": { title: "Follow", about: "Follows a thread or an object's discussion, so that new replies show as unread, or stops that. Taking part follows by itself.", query: false, destructive: false },
+  "chat.get": { title: "Message", about: "One message and the conversation it is in.", query: true, destructive: false },
+  "chat.groups": { title: "Groups", about: "Groups of members that can be mentioned under one name.", query: true, destructive: false },
+  "chat.join_channel": { title: "Join channel", about: "Joins a public channel, so that you can write in it and see what is new.", query: false, destructive: false },
+  "chat.leave_channel": { title: "Leave channel", about: "Leaves a channel. You can join a public one again, but have to be invited to a private one.", query: false, destructive: false },
+  "chat.linked": { title: "Mentioned in", about: "Messages you can read that link to an object, show its discussion, or that it was made from, newest first.", query: true, destructive: false },
+  "chat.make_ticket": { title: "Make a ticket", about: "Creates a ticket from a message, or from its whole thread. The ticket links back, and the message shows how the ticket is doing. What was written is copied, so everyone who can see the team can then read it.", query: false, destructive: false },
+  "chat.mark_read": { title: "Mark as read", about: "Says that you have read a conversation up to a message. It never goes backwards, so several devices can say it in any order.", query: false, destructive: false },
+  "chat.mark_unread": { title: "Mark as unread", about: "Makes a message, and everything after it, unread for you again.", query: false, destructive: false },
+  "chat.mentions": { title: "Mentions", about: "Messages that mention you or were sent to you directly, newest first. Those held back while you are off are left out.", query: true, destructive: false },
+  "chat.mute_channel": { title: "Mute channel", about: "Chooses what you hear from a channel. Messages that mention you by name still reach you.", query: false, destructive: false },
+  "chat.open_direct": { title: "New direct message", about: "Opens the direct conversation between you and up to 8 others, and creates it the first time. An agent's sponsor is always part of it.", query: false, destructive: false },
+  "chat.overview": { title: "Chat", about: "Your channels, direct messages and threads, with what you have not read.", query: true, destructive: false },
+  "chat.pin": { title: "Pin", about: "Keeps a message at hand for everyone in the conversation, or stops that.", query: false, destructive: false },
+  "chat.pinned": { title: "Pinned", about: "The messages pinned in a conversation, newest first.", query: true, destructive: false },
+  "chat.post": { title: "Send", about: "Posts a message to a channel, a thread, or the discussion of an object. Markdown works, @name mentions someone, and ticket:k3f9 links to an object.", query: false, destructive: false },
+  "chat.previews": { title: "Previews", about: "The current state of linked objects, and what can be done with each from here.", query: true, destructive: false },
+  "chat.react": { title: "React", about: "Adds your reaction to a message, or takes it back.", query: false, destructive: false },
+  "chat.read": { title: "Conversation", about: "Messages of a channel, a thread, or the discussion of an object, oldest first. Without a block you get the newest.", query: true, destructive: false },
+  "chat.remove_emoji": { title: "Remove emoji", about: "Removes one of the organization's own emoji. Where it was used, its name shows instead.", query: false, destructive: true },
+  "chat.remove_member": { title: "Remove from channel", about: "Takes a member or a team out of a channel. What they wrote stays.", query: false, destructive: false },
+  "chat.retention": { title: "How long messages are kept", about: "How many days messages are kept in each kind of channel. A channel can have a shorter time of its own.", query: true, destructive: false },
+  "chat.save_draft": { title: "Save draft", about: "Keeps what you are writing in a conversation, on all your devices. Nobody else sees it.", query: false, destructive: false },
+  "chat.save_group": { title: "Save group", about: "Creates a group of members to mention under one name, or changes who is in it.", query: false, destructive: false },
+  "chat.schedule": { title: "Send later", about: "Sends a message at a time you choose. Whether you may write there is checked again then, and you are told if it could not be sent.", query: false, destructive: false },
+  "chat.scheduled": { title: "Scheduled", about: "Your messages that wait for their time, and those that could not be sent.", query: true, destructive: false },
+  "chat.search": { title: "Search messages", about: "Messages you can read that have all of the words, newest first. Narrow it down by who wrote them, where, when, and what they have attached.", query: true, destructive: false },
+  "chat.set_quiet": { title: "Set quiet times", about: "Sets your working hours, do not disturb, and whose urgent messages reach you all the same. What is held back arrives when you are back.", query: false, destructive: false },
+  "chat.set_retention": { title: "Set how long messages are kept", about: "Sets how many days messages are kept in public channels, private channels and direct messages. Older ones are removed for good. Discussions of tickets, pull requests and runs are kept as long as those are.", query: false, destructive: true },
+  "chat.set_status": { title: "Set status", about: "Tells others what you are doing, until a time you choose.", query: false, destructive: false },
+  "chat.show_discussion": { title: "Follow in channel", about: "Shows the discussion of a ticket, pull request or run as a thread in a channel. Replies in either place are the same messages. Only those with access to the object can read them.", query: false, destructive: false },
+  "chat.status": { title: "Your status", about: "Your own status, working hours, and do not disturb.", query: true, destructive: false },
+  "chat.unread": { title: "Unread", about: "Everything you have not read, in one place, by conversation.", query: true, destructive: false },
+  "chat.unschedule": { title: "Do not send", about: "Takes back a message that waits for its time. You get its text back.", query: false, destructive: false },
   "code.branches": { title: "Branches", about: "A repository's branches, by name, with the commit each is at.", query: true, destructive: false },
   "code.create": { title: "New repository", about: "Creates an empty repository, with you managing it. Push to it with Git, or add files here.", query: false, destructive: false },
   "code.push": { title: "Move branches", about: "Creates, moves or deletes branches and tags, to commits that are already in the repository. The rules for each branch apply, as with git push.", query: false, destructive: true },
@@ -2374,6 +3583,11 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.rules": { title: "Branch rules", about: "What has to be true before branches change: who can push, checks, approvals, evidence, and the merge queue.", query: true, destructive: false },
   "code.set_rule": { title: "Set branch rule", about: "Adds a rule for branches, or changes one. All rules that cover a branch apply together. Every change is recorded.", query: false, destructive: true },
   "code.tags": { title: "Tags", about: "A repository's tags, by name.", query: true, destructive: false },
+  "decisions.answer": { title: "Answer", about: "Chooses an option of an open decision. Only the first answer counts, and it cannot be changed.", query: false, destructive: false },
+  "decisions.ask": { title: "Ask for a decision", about: "Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time.", query: false, destructive: false },
+  "decisions.get": { title: "Decision", about: "A decision, its options, and how it ended.", query: true, destructive: false },
+  "decisions.list": { title: "Decisions", about: "Decisions you can see, newest first: those still open, those waiting on you, or those about an object.", query: true, destructive: false },
+  "decisions.withdraw": { title: "Withdraw", about: "Closes a decision you asked for that is no longer needed.", query: false, destructive: false },
   "files.discard": { title: "Discard upload", about: "Removes a file you uploaded and have not used anywhere.", query: false, destructive: false },
   "files.get": { title: "File", about: "What a file is, and its contents if it is small. Larger files have an address to download from.", query: true, destructive: false },
   "files.put": { title: "Upload file", about: "Uploads a small file that only you can see, to then use in a message, comment or release. Larger files go to the upload address.", query: false, destructive: false },
@@ -2412,14 +3626,38 @@ export const events: Record<string, string> = {
   "branch.moved": "Commits were pushed or merged to a branch, or a branch was created.",
   "branch_rule.changed": "A rule for branches was added, changed or removed.",
   "branch_rule.would_refuse": "A rule that only reports would have refused a change to a branch.",
+  "channel.archived": "A channel was archived, or opened again.",
+  "channel.changed": "A channel's name, topic, purpose or settings changed.",
+  "channel.created": "A channel or direct conversation was created.",
+  "channel.joined": "Someone joined a channel or was added to it.",
+  "channel.left": "Someone left a channel or was removed from it.",
+  "chat.draft": "A draft or scheduled message of yours changed. Only you see this.",
+  "chat.read": "You read a conversation, or changed whether you follow it. Only you see this.",
+  "chat.retention": "How long messages are kept changed.",
   "check.reported": "A check passed or failed on an exact version of the code.",
+  "decision.answered": "A decision was made by choosing an option.",
+  "decision.asked": "A decision was asked for.",
+  "decision.expired": "Nobody answered a decision in time, and what was announced for that case applies.",
+  "decision.withdrawn": "A decision is no longer needed.",
+  "emoji.changed": "One of the organization's own emoji was added or removed.",
+  "group.changed": "A group that can be mentioned was changed or deleted.",
   "invitation.accepted": "Someone accepted an invitation.",
   "invitation.sent": "Someone was invited to the organization.",
   "invitation.withdrawn": "An invitation was withdrawn.",
   "member.added": "Someone joined the organization, or an agent was created.",
   "member.changed": "A member's name, description or picture changed.",
+  "member.presence": "Someone changed their status, working hours, or do not disturb.",
   "member.removed": "Someone left the organization or was removed from it.",
   "member.role_changed": "A member was given another role in the organization.",
+  "message.became": "Something was made from a message, such as a ticket.",
+  "message.deleted": "A message was deleted.",
+  "message.discussion_shown": "The discussion of an object is now followed in a channel.",
+  "message.edited": "A message was edited, or a task it reports on moved on.",
+  "message.expired": "Messages reached the end of the time they are kept, and were removed.",
+  "message.mentioned": "A message mentioned members, by name or as part of a team, group or channel.",
+  "message.pinned": "A message was pinned or unpinned.",
+  "message.posted": "A message, reply or comment was posted.",
+  "message.reacted": "Someone reacted to a message, or took a reaction back.",
   "organization.changed": "A setting of the whole organization changed.",
   "repository.changed": "A repository was renamed, or its settings changed.",
   "repository.created": "A repository was created.",

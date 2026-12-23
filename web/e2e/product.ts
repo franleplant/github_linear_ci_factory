@@ -25,9 +25,12 @@ async function signInTo(page: Page, name: string, token: string): Promise<void> 
 export class Agent {
   private readonly request: APIRequestContext;
   private readonly token: string;
-  private constructor(request: APIRequestContext, token: string) {
+  /** Which member it is. */
+  readonly id: string;
+  private constructor(request: APIRequestContext, token: string, id = "") {
     this.request = request;
     this.token = token;
+    this.id = id;
   }
 
   /** The organization's owner, through an access token. */
@@ -43,7 +46,7 @@ export class Agent {
     const token = randomBytes(32).toString("hex");
     const hash = createHash("sha256").update(token).digest("hex");
     await boss.use("access_add_token", { name: "e2e", hash, member: member.id });
-    return new Agent(request, token);
+    return new Agent(request, token, member.id);
   }
 
   async use(tool: string, input: object): Promise<any> {
