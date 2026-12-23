@@ -80,7 +80,7 @@ fn thing(v: &View, subject: &str) -> Result<Option<Thing>, Fault> {
         "repo" => v.get::<Repo>(&id)?.filter(|r| r.state != RepoState::Deleted).map(|r| Thing {
             place: r.scope(),
             text: r.description.clone(),
-            who: vec![r.created_by.clone()],
+            who: vec![r.created_by.member.clone()],
             open: None,
             at: r.created_at,
             title: r.name,

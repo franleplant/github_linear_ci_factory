@@ -1,11 +1,11 @@
 // What the pages of a repository share.
-import { ArrowRight, GitBranch, type LucideIcon, Search } from "lucide-react";
+import { Archive, ArrowRight, GitBranch, type LucideIcon, Search } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useRead } from "../../api/client";
-import type { CommitView, RepoView, VisibilityName } from "../../api/ops.gen";
+import type { CommitView, Included, RepoView, VisibilityName } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Dialog, Follow, Page, Row, Rows, Tabs, Tag, Time, useCommand } from "../../ui";
+import { Dialog, Follow, Page, Reference, Row, Rows, Tabs, Tag, Time, useCommand } from "../../ui";
 import * as links from "./links";
 
 /** The branch, tag or commit this page is about, if its address names one. */
@@ -18,13 +18,17 @@ export function Visibility(p: { repo: RepoView }) {
   return <Tag>{words[p.repo.visibility]}</Tag>;
 }
 
-export function RepoPage(p: { repo: RepoView; at: "files" | "commits" | "branches" | "rules"; version?: string | undefined; /** The file or folder on the page. */ path?: string; actions?: ReactNode; children: ReactNode }) {
+export function RepoPage(p: { repo: RepoView; at: "files" | "commits" | "branches" | "releases" | "dependencies" | "rules" | "security" | "settings"; version?: string | undefined; /** The file or folder on the page. */ path?: string; actions?: ReactNode; children: ReactNode }) {
   const { name } = p.repo;
   const tabs = [
     { key: "files", to: links.files(name, "", p.version), name: t("Files") },
     { key: "commits", to: links.view("commits", name, "", p.version), name: t("Commits") },
     { key: "branches", to: `${links.home(name)}/branches`, name: t("Branches") },
+    { key: "releases", to: links.releases(name), name: t("Releases") },
+    { key: "dependencies", to: `${links.home(name)}/dependencies`, name: t("Dependencies") },
     { key: "rules", to: `${links.home(name)}/rules`, name: t("Rules") },
+    { key: "security", to: `${links.home(name)}/security`, name: t("Security") },
+    { key: "settings", to: `${links.home(name)}/settings`, name: t("Settings") },
   ];
   return (
     <Page
@@ -40,6 +44,11 @@ export function RepoPage(p: { repo: RepoView; at: "files" | "commits" | "branche
       }
       tabs={<Tabs label={t("Parts of the repository")} at={tabs.find((x) => x.key === p.at)?.to ?? ""} tabs={tabs} />}
     >
+      {p.repo.state === "archived" && (
+        <p className="muted archived">
+          <Archive aria-hidden="true" /> {t("This repository is archived. It can be read, and not changed.")}
+        </p>
+      )}
       {p.children}
     </Page>
   );
@@ -226,3 +235,15 @@ export function CommitRows(p: { repo: RepoView; commits: CommitView[]; label: st
   );
 }
 export const Arrow = () => <ArrowRight className="flip" aria-hidden="true" />;
+
+/** The pull request that brought something, where its evidence is, and the tickets it was for. */
+export function Behind(p: { why: Included }) {
+  return (
+    <span className="behind">
+      <Reference subject={p.why.subject} />
+      {p.why.tickets.map((x) => (
+        <Reference key={x} subject={x} plain />
+      ))}
+    </span>
+  );
+}

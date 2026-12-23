@@ -166,7 +166,7 @@ A rule that only reports would have refused a change to a branch.
 | `repo` | text |  |
 | `branch` | text |  |
 | `rule` | text |  |
-| `missing` | list of queue\|evidence\|{checks}\|{approvals}\|permission_to_push\|{no_merge_commit}\|history\|permission_to_delete\|{accepted_rules} |  |
+| `missing` | list of queue\|evidence\|{checks}\|{approvals}\|permission_to_push\|{no_merge_commit}\|{signature}\|history\|permission_to_delete\|{accepted_rules} |  |
 
 
 ## budget.set
@@ -1005,6 +1005,59 @@ A check failed and then passed on exactly the same contents.
 | `run` | text |  |
 
 
+## release.changed
+
+The notes or files of a release changed, or a draft was saved.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `release` | text |  |
+
+
+## release.deleted
+
+A release was deleted. Its tag stays.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `release` | text |  |
+
+
+## release.published
+
+A version of a repository was released.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `release` | text |  |
+| `tag` | text |  |
+| `commit` | text |  |
+
+
+## repository.arrived
+
+A repository from another organization is here, or could not be taken over.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `arrived` | yes or no |  |
+
+
+## repository.change_accepted
+
+A person accepted a change to a file that decides what automation may do.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `from` | text | Optional. |
+| `to` | text | Optional. |
+
+
 ## repository.changed
 
 A repository was renamed, or its settings changed.
@@ -1021,6 +1074,177 @@ A repository was created.
 | Field | Value | |
 |---|---|---|
 | `repo` | text |  |
+
+
+## repository.deleted
+
+A repository was deleted. It can be restored for 30 days.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+
+
+## repository.file_locked
+
+Someone locked a file that cannot be merged.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `lock` | text |  |
+
+
+## repository.file_unlocked
+
+A locked file can be changed by others again.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `lock` | text |  |
+| `of` | text | Who had locked it. |
+
+
+## repository.forked
+
+Someone made a copy of a repository.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `fork` | text |  |
+
+
+## repository.mirror_set
+
+A repository is kept in step with another Git host.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `direction` | from\|to |  |
+
+
+## repository.mirror_state
+
+A mirror stopped working, or works again.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `direction` | from\|to |  |
+| `works` | yes or no |  |
+
+
+## repository.mirror_stopped
+
+A repository is no longer kept in step with another Git host.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `direction` | from\|to |  |
+
+
+## repository.moved
+
+Another organization took a repository over.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `org` | text |  |
+
+
+## repository.packages_changed
+
+The packages that a repository uses changed, and were compared with what is known about them.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+
+
+## repository.restored
+
+A deleted repository was brought back.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+
+
+## repository.secret_allowed
+
+Someone allowed a credential to be in a repository.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `secret` | text |  |
+
+
+## repository.secret_found
+
+A credential was found in a repository's history.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `secret` | text |  |
+| `kind` | text | What kind of credential it is. |
+
+
+## repository.transfer_offered
+
+A repository can be taken over by another organization, or no longer.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `open` | yes or no |  |
+
+
+## repository.visibility_changed
+
+More or fewer people can see a repository.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `from` | public\|organization\|private\|sealed |  |
+| `to` | public\|organization\|private\|sealed |  |
+
+
+## repository.vulnerabilities_found
+
+Packages that a repository uses turned out to have known vulnerabilities.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `count` | number | How many that were not known before. |
+
+
+## repository.vulnerabilities_gone
+
+Known vulnerabilities are not in a repository any more, because its packages changed or an advisory did.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `count` | number |  |
+
+
+## repository.vulnerability_dismissed
+
+Someone said that a known vulnerability does no harm in a repository.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `vulnerability` | text |  |
 
 
 ## run.changed
@@ -1090,6 +1314,26 @@ A step of a run was given a secret.
 | `secret` | text |  |
 | `run` | text |  |
 | `step` | text |  |
+
+
+## signing_key.added
+
+A member added a key that their signatures are recognized by.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+| `key` | text | Its fingerprint. |
+
+
+## signing_key.removed
+
+A key stopped being recognized.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+| `key` | text |  |
 
 
 ## step.agent

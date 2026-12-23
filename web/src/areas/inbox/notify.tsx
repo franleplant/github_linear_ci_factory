@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useNavigate } from "react-router";
 import { org, useRead } from "../../api/client";
-import type { Arrival } from "../../api/ops.gen";
+import type { InboxArrival } from "../../api/ops.gen";
 import { fromServer } from "../../text";
 import { useKinds, useNames } from "../../ui";
 
@@ -47,7 +47,7 @@ export function Arrivals() {
     if (after === undefined) setAfter(data.seen);
     for (const i of fresh) shown.current.add(`${i.seq} ${i.about} ${i.what}`);
     if (fresh.length === 0) return;
-    const show = (i: Arrival) => {
+    const show = (i: InboxArrival) => {
       const what = fromServer(i.what);
       const n = new Notification(i.title ?? i.about, {
         body: i.by ? `${names(i.by.member)}: ${what}` : what,

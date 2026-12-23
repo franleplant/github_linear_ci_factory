@@ -1,12 +1,16 @@
-import { CornerDownLeft, Download, File as FileIcon, FileSymlink, Folder as FolderIcon, FolderGit2, Link2, UserRoundPen } from "lucide-react";
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { CornerDownLeft, Download, File as FileIcon, FileSymlink, Folder as FolderIcon, FolderGit2, FilePlus, Link2, Pencil, TextSearch, Trash2, UserRoundPen } from "lucide-react";
+import { Fragment, type ReactNode, useCallback, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { cloneUrl, rawUrl, useRead } from "../../api/client";
+import { cloneUrl, org, rawUrl, useRead } from "../../api/client";
 import type { Ops, RepoView, What } from "../../api/ops.gen";
-import { number, plural, t } from "../../text";
+import { number, plural, rich, t } from "../../text";
 import { Code, CodeSnippet, Diagram, Dialog, Loaded, Menu, Notice, Said, Time, rangeHash, rangeIn, toast, useCommand } from "../../ui";
 import { Notebook } from "./Notebook";
-import { FileFinder, PathLinks, RepoPage, VersionFinder, short, useAt } from "./parts";
+import { DeleteFile, UploadFiles, useBranch } from "./Edit";
+import { AboutFile } from "./Owned";
+import { Names, SearchBox, hasNames } from "./Search";
+import { ForkButton, Forked } from "./Settings";
+import { Behind, FileFinder, PathLinks, RepoPage, VersionFinder, short, useAt } from "./parts";
 import * as links from "./links";
 
 type BlameView = Ops["code.blame"]["output"];
@@ -15,28 +19,76 @@ type FolderView = Ops["code.folder"]["output"];
 
 const icons: Record<What, typeof FileIcon> = { folder: FolderIcon, file: FileIcon, program: FileIcon, link: FileSymlink, submodule: FolderGit2 };
 
+/** The ways to reach a repository with Git. SSH only where this installation has it. */
+function useAddresses(repo: RepoView): { name: string; url: string; about: ReactNode }[] {
+  const ssh = useRead("code.ssh", {}).data;
+  const keys = <Link to="/code/~keys">{t("a key you have added")}</Link>;
+  return [
+    { name: t("HTTPS"), url: cloneUrl(repo.name), about: t("Git asks for a password. Give it an access token, with any user name.") },
+    ...(ssh
+      ? [
+          {
+            name: t("SSH"),
+            url: `${ssh.address}/${org()}/${encodeURIComponent(repo.name)}.git`,
+            about: (
+              <>
+                {rich("Git signs in with {key}. When you first connect, it shows the fingerprint of this server, which has to be:", { key: keys })} <span className="mono fingerprint">{ssh.fingerprint}</span>
+              </>
+            ),
+          },
+        ]
+      : []),
+  ];
+}
+
 /** What to do with a repository that nothing was pushed to. */
 function Empty(p: { repo: RepoView }) {
-  const url = cloneUrl(p.repo.name);
+  const all = useAddresses(p.repo);
   return (
     <Notice title={t("Nothing has been pushed yet")}>
-      <p>{t("Push a project you already have. Git asks for a password: give it an access token, with any user name.")}</p>
-      <CodeSnippet language="sh" text={`git remote add origin ${url}\ngit push -u origin ${p.repo.default_branch}`} />
+      <p>{t("Push a project you already have.")}</p>
+      {all.map((a) => (
+        <Fragment key={a.name}>
+          <p>
+            <strong>{a.name}</strong>. {a.about}
+          </p>
+          <CodeSnippet language="sh" text={`git remote add origin ${a.url}\ngit push -u origin ${p.repo.default_branch}`} />
+        </Fragment>
+      ))}
     </Notice>
   );
 }
 
 function Clone(p: { repo: RepoView }) {
-  const url = cloneUrl(p.repo.name);
-  const copy = async () => {
+  const [open, setOpen] = useState(false);
+  const all = useAddresses(p.repo);
+  const copy = async (url: string) => {
     await navigator.clipboard.writeText(url);
     toast({ text: t("Address copied") });
   };
   return (
-    <button type="button" className="button" title={t("The address is {url}", { url })} onClick={() => void copy()}>
-      <Link2 aria-hidden="true" />
-      {t("Copy address for Git")}
-    </button>
+    <>
+      <button type="button" className="button" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        <Link2 aria-hidden="true" />
+        {t("Clone")}
+      </button>
+      <Dialog open={open} label={t("Clone {name}", { name: p.repo.name })} onClose={() => setOpen(false)}>
+        <div className="clone">
+          {all.map((a) => (
+            <section key={a.name}>
+              <header>
+                <h3>{a.name}</h3>
+                <button type="button" className="button" aria-label={t("Copy the {way} address", { way: a.name })} onClick={() => void copy(a.url)}>
+                  {t("Copy address")}
+                </button>
+              </header>
+              <CodeSnippet language="sh" text={`git clone ${a.url}`} />
+              <p className="muted small">{a.about}</p>
+            </section>
+          ))}
+        </div>
+      </Dialog>
+    </>
   );
 }
 
@@ -129,7 +181,7 @@ function Picture(p: { repo: RepoView; file: FileView }) {
   );
 }
 
-const size = (n: number): string => (n < 1000 ? plural(n, { one: "{n} byte", other: "{n} bytes" }) : number(n / (n < 1e6 ? 1000 : 1e6), { style: "unit", unit: n < 1e6 ? "kilobyte" : "megabyte", maximumFractionDigits: 1 }));
+export const size = (n: number): string => (n < 1000 ? plural(n, { one: "{n} byte", other: "{n} bytes" }) : number(n / (n < 1e6 ? 1000 : 1e6), { style: "unit", unit: n < 1e6 ? "kilobyte" : "megabyte", maximumFractionDigits: 1 }));
 
 /** Who wrote each group of lines, for beside the code. */
 function useAuthors(repo: RepoView, blame: BlameView | undefined): ((line: number) => ReactNode) | undefined {
@@ -149,6 +201,35 @@ function useAuthors(repo: RepoView, blame: BlameView | undefined): ((line: numbe
       );
     };
   }, [repo.name, blame]);
+}
+
+/** The commits behind the marked lines, with the pull requests and tickets that explain them. */
+function Reasons(p: { repo: RepoView; blame: BlameView; here: { from: number; to: number } }) {
+  const { blame, here } = p;
+  const pieces = blame.pieces.filter((x) => x.line <= here.to && x.line + x.count > here.from);
+  const commits = [...new Set(pieces.flatMap((x) => x.commit ?? []))].flatMap((id) => blame.commits[id] ?? []);
+  if (commits.length === 0) return <p className="muted small">{t("These lines are older than was looked at.")}</p>;
+  return (
+    <section className="reasons" aria-label={t("Why these lines are here")}>
+      <h3>{here.from === here.to ? t("Why this line is here") : t("Why these lines are here")}</h3>
+      <ul>
+        {commits.map((c) => {
+          const why = blame.brought[c.id];
+          return (
+            <li key={c.id}>
+              <Link to={links.commit(p.repo.name, c.id)} dir="auto">
+                {c.title || t("No message")}
+              </Link>
+              <span className="muted small">
+                <bdi>{c.author.name}</bdi>, <Time at={c.author.at} />
+              </span>
+              {why ? <Behind why={why} /> : <span className="muted small">{t("Added without a pull request")}</span>}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 }
 
 function GoToLine(p: { onGo: (line: number) => void }) {
@@ -186,8 +267,19 @@ function OneFile(p: { repo: RepoView; path: string; at: string | undefined; file
   const canBePretty = pretty.test(path) && file.text != null;
   const plain = useLocation().search.includes("plain=");
   const isPretty = canBePretty && !p.authors && !plain && !here;
-  const blame = useRead("code.blame", { repo: repo.id, at: file.commit, path }, p.authors && file.text != null);
-  const beside = useAuthors(repo, blame.data);
+  const branch = useBranch(repo, at);
+  const [deleting, setDeleting] = useState(false);
+  const [name, setName] = useState<string>();
+  const named = hasNames(path);
+  useCommand(named && file.text != null ? { id: "look-up", name: t("Look up a name"), keys: "n", icon: <TextSearch aria-hidden="true" />, run: () => setName(getSelection()?.toString().trim() ?? "") } : null);
+  const edit = links.view("edit", repo.name, path, at);
+  // An edit on screen would put the contents in the repository itself.
+  const editable = branch && file.text != null && file.large == null;
+  useCommand(editable ? { id: "edit-file", name: t("Edit this file"), keys: "e", icon: <Pencil aria-hidden="true" />, run: () => void go(edit) } : null);
+  const blame = useRead("code.blame", { repo: repo.id, at: file.commit, path }, (p.authors || here !== undefined) && file.text != null);
+  const about = useRead("code.about_path", { repo: repo.id, at: file.commit, path }).data;
+  const critical = useMemo(() => about?.critical.flatMap((c) => c.lines ?? []), [about]);
+  const beside = useAuthors(repo, p.authors ? blame.data : undefined);
   const onHere = useCallback((r: { from: number; to: number }) => void go({ hash: rangeHash(r), search: location.search }, { replace: true, preventScrollReset: true }), [go]);
   const lines = file.text == null ? 0 : file.text.split("\n").length - (file.text.endsWith("\n") ? 1 : 0);
   // The commit and not the branch, so that it shows these same lines for good.
@@ -207,6 +299,7 @@ function OneFile(p: { repo: RepoView; path: string; at: string | undefined; file
           {file.text != null && <>{plural(lines, { one: "{n} line", other: "{n} lines" })}, </>}
           {size(file.size)}
           {file.what === "program" && <>, {t("can be run")}</>}
+          {file.large && <>, {t("kept with Git LFS")}</>}
           {here && <>. {here.from === here.to ? t("Line {n} is marked", { n: here.from }) : t("Lines {from} to {to} are marked", here)}</>}
         </span>
         <div className="actions">
@@ -221,6 +314,18 @@ function OneFile(p: { repo: RepoView; path: string; at: string | undefined; file
               {p.authors ? t("Hide authors") : t("Who wrote this")}
             </Link>
           )}
+          {editable && (
+            <Link className="button" to={edit} aria-keyshortcuts="e">
+              <Pencil aria-hidden="true" />
+              {t("Edit")}
+            </Link>
+          )}
+          {named && file.text != null && (
+            <button type="button" className="button" aria-keyshortcuts="n" title={t("Or click a name in the code")} onClick={() => setName(getSelection()?.toString().trim() ?? "")}>
+              <TextSearch aria-hidden="true" />
+              {t("Look up a name")}
+            </button>
+          )}
           <button type="button" className="button" onClick={() => void lasting()}>
             <Link2 aria-hidden="true" />
             {t("Copy lasting link")}
@@ -229,18 +334,30 @@ function OneFile(p: { repo: RepoView; path: string; at: string | undefined; file
             choices={[
               { name: t("History of this file"), run: () => void go(links.view("commits", repo.name, path, at)) },
               { name: t("Download"), icon: <Download aria-hidden="true" />, run: () => open(raw) },
+              ...(branch ? [{ name: t("Delete this file"), icon: <Trash2 aria-hidden="true" />, run: () => setDeleting(true) }] : []),
             ]}
           />
+          {deleting && branch && <DeleteFile repo={repo} branch={branch} path={path} from={file.commit} onClose={() => setDeleting(false)} />}
         </div>
       </header>
+      {about && <AboutFile {...about} />}
+      {file.large === false && (
+        <Notice title={t("Only a pointer to a large file")}>
+          <p>{t("Its real contents were never uploaded. Whoever has them can run git lfs push --all origin.")}</p>
+        </Notice>
+      )}
       {file.text != null ? (
         isPretty ? (
           <Pretty repo={repo} file={file} at={at} text={file.text} />
         ) : (
           <>
             <GoToLine onGo={(n) => onHere({ from: n, to: n })} />
+            {here && blame.data && <Reasons repo={repo} blame={blame.data} here={here} />}
             {p.authors && blame.isPending && <p className="muted small">{t("Looking through history")}</p>}
-            <Code text={file.text} path={path} here={here} onHere={onHere} {...(beside ? { beside } : {})} />
+            <div className={name === undefined ? "without-names" : "with-names"}>
+              <Code text={file.text} path={path} here={here} onHere={onHere} marked={critical} {...(beside ? { beside } : {})} {...(named ? { onName: setName } : {})} />
+              {name !== undefined && <Names repo={repo} path={path} name={name} onName={setName} onClose={() => setName(undefined)} />}
+            </div>
           </>
         )
       ) : file.media.startsWith("image/") ? (
@@ -271,8 +388,14 @@ export function Files(p: { repo: RepoView; authors?: boolean }) {
   const input = { repo: repo.id, at: at ?? null, path };
   const folder = useRead("code.folder", input, !repo.empty && !p.authors);
   // A path that is no folder is refused as such, and one that is not there as missing.
-  const isFile = p.authors || folder.error?.refusal.code === "invalid";
+  // Asking again, as when something was pushed, forgets the refusal for a moment. The page must not.
+  const here = `${at}:${path}`;
+  const [known, setKnown] = useState<string>();
+  const refused = folder.error?.refusal.code === "invalid";
+  if (refused && known !== here) setKnown(here);
+  const isFile = p.authors || refused || (known === here && !folder.data);
   const file = useRead("code.file", input, !repo.empty && isFile);
+  const branch = useBranch(repo, at);
   if (repo.empty)
     return (
       <RepoPage repo={repo} at="files">
@@ -285,6 +408,16 @@ export function Files(p: { repo: RepoView; authors?: boolean }) {
       <PathLinks repo={repo} path={path} at={at} />
       <span className="actions">
         <FileFinder repo={repo} at={at} />
+        {branch && !isFile && (
+          <>
+            <Link className="button" to={links.view("add", repo.name, path, at)}>
+              <FilePlus aria-hidden="true" />
+              {t("Add a file")}
+            </Link>
+            {folder.data && <UploadFiles repo={repo} branch={branch} folder={path} from={folder.data.commit} />}
+          </>
+        )}
+        {!path && <ForkButton repo={repo} />}
         {!path && <Clone repo={repo} />}
       </span>
     </div>
@@ -292,6 +425,8 @@ export function Files(p: { repo: RepoView; authors?: boolean }) {
   return (
     <RepoPage repo={repo} at="files" version={at} path={path}>
       {!path && repo.description && <p dir="auto">{repo.description}</p>}
+      {!path && !isFile && repo.forked_from && <Forked repo={repo} branch={at ?? repo.default_branch} />}
+      {!path && !isFile && <SearchBox repo={repo.name} />}
       {top}
       {isFile ? (
         <Loaded read={file}>{(f) => <OneFile repo={repo} path={path} at={at} file={f} authors={p.authors ?? false} />}</Loaded>

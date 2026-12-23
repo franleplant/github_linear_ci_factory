@@ -451,6 +451,7 @@ impl Command for Choose {
 
 /// Something new for a notification of the browser.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "InboxArrival")]
 pub struct Arrival {
     /// The object, such as `pull:12`.
     pub about: String,
