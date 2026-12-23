@@ -17,13 +17,76 @@ check = "a_later_claim_shuts_out_the_earlier_one"
 limits = "All inputs, for one step, until a ticket was claimed 2^64 times."
 
 [[claim]]
-supports = ["G3", "G4", "TKT-11"]
-claim = "Agents on two servers get the answers a separately written model gives, through crashes, lost replies and jumps in time."
+supports = ["G3", "TKT-12"]
+claim = "Taking a ticket over shuts out whoever held it."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/lease.rs"
+check = "taking_over_shuts_out_the_earlier_holder"
+limits = "All inputs, for one step, until a ticket was claimed 2^64 times."
+
+[[claim]]
+supports = ["TKT-24"]
+claim = "A stopped clock never runs out, and starts again at full length."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/lease.rs"
+check = "a_stopped_clock_starts_again_at_full_length"
+limits = "All inputs, for one step."
+
+[[claim]]
+supports = ["TKT-24"]
+claim = "Whatever happens, the clock of a hold runs exactly while the holder has something to do."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/tickets.rs"
+check = "the_clock_runs_only_when_the_holder_has_something_to_do"
+limits = "All inputs, for one event. What a pull request needs is reported by its area, which does not exist yet."
+
+[[claim]]
+supports = ["G4", "TKT-9"]
+claim = "A ticket is ready only when it is not started, not held, not put off, and waits on nothing."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/tickets.rs"
+check = "ready_means_every_condition_holds"
+limits = "All inputs. That these inputs are kept current is tested, in the simulation."
+
+[[claim]]
+supports = ["LIFE-3"]
+claim = "Nothing that happens moves a ticket in a way the lifecycle table does not list."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/tickets.rs"
+check = "events_only_make_listed_moves"
+limits = "All inputs, for one event. Moves that people make by hand are held to the same table when they are saved."
+
+[[claim]]
+supports = ["PLAN-10", "TKT-3"]
+claim = "A ticket completes by itself only when its pull requests merged, its criteria are supported, and nothing it waits on is unfinished."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/tickets.rs"
+check = "a_ticket_completes_only_when_everything_is_met"
+limits = "All inputs, for one event. Whether a criterion is supported is reported by the evidence area, which does not exist yet."
+
+[[claim]]
+supports = ["G3", "G4", "G5", "TKT-7", "TKT-9", "TKT-11", "TKT-12", "TKT-24", "PLAN-10", "LIFE-3"]
+claim = "Agents on two servers get the answers a separately written model gives, through crashes, lost replies and jumps in time, while pull requests open, need work, merge and close."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/simulation.rs"
 check = "tickets_agree_with_the_model_through_failures"
-limits = "400 seeds of 60 steps, up to 9 tickets and 3 agents. Pull requests, dates, runs and decisions are not in the first slice."
+limits = "400 seeds of 80 steps, up to 12 tickets, 4 pull requests and 3 agents. The simulation reports pull requests itself. Waits on runs and decisions, temporary tickets and moves between teams are not in it."
+
+[[claim]]
+supports = ["G3", "G4", "G5", "TKT-5", "TKT-7", "TKT-11", "TKT-12", "LIFE-3"]
+claim = "The product accepts and refuses what the proved ticket rules do, and leaves every ticket in the same state."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/oracle.rs"
+check = "the_product_agrees_with_the_proved_ticket_rules"
+limits = "600 random histories of 60 requests, one at a time, with up to 7 tickets. Backlog, triage, assignment and waits on pull requests are not in the proved rules. A late holder cancelling a ticket nobody holds is left out, because the rules allow it and TKT-23 does not."
 
 [[claim]]
 supports = ["G3", "QUAL-3"]
@@ -41,7 +104,16 @@ level = "tested"
 covers = "code"
 file = "crates/rules/tests/graph.rs"
 check = "a_link_is_refused_exactly_when_it_would_make_work_impossible"
-limits = "4,000 random graphs of 7 tickets. Waits through pull requests are not in the first slice."
+limits = "Random graphs of a few tickets and pull requests."
+
+[[claim]]
+supports = ["G4", "G5", "TKT-5", "TKT-7"]
+claim = "What a ticket waits on, and which links close a circle, are what the proved rule says."
+level = "tested"
+covers = "code"
+file = "crates/rules/tests/graph.rs"
+check = "a_ticket_waits_on_exactly_what_the_proved_rule_says"
+limits = "Random graphs of a few tickets and pull requests, against the rule written out again from the Lean text."
 
 [[claim]]
 supports = ["G15", "MCP-5"]
@@ -51,3 +123,21 @@ covers = "code"
 file = "web/e2e/tickets.spec.ts"
 check = "a person plans work, and an agent claims and finishes it over MCP while they watch"
 limits = "A script plays the agent. No model is involved."
+
+[[claim]]
+supports = ["TKT-3", "TKT-12", "TKT-13", "TKT-23"]
+claim = "An agent hands work over with a note, the earlier holder is refused, and work without evidence cannot be called done."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/tickets.spec.ts"
+check = "an agent hands a ticket over with a note, and it is done only once its criteria are supported"
+limits = "Scripts play the agents. No evidence is attached, because its area does not exist yet."
+
+[[claim]]
+supports = ["TKT-7"]
+claim = "A link that would close a circle is refused, and the page shows the circle."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/tickets.spec.ts"
+check = "a circle of waits is refused, and work can be found from the keyboard"
+limits = "One circle of two tickets."

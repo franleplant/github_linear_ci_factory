@@ -1,489 +1,923 @@
+//! Creating, reading, editing and linking tickets.
+
+use crate::flow::Flow;
+use crate::life::{self, load, may_move, mine};
+use crate::links::{self, On, check, refresh, ripple};
 use crate::model::*;
-use kernel::tx::Page;
+use crate::temporary::StepDone;
+use crate::{dates, operation};
+use kernel::tx::{Happened, Page};
 use kernel::*;
-use rules::graph::{self, NewLink};
-use rules::lease::{self, LeaseError};
+use rules::graph::Change;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
-
-macro_rules! operation {
-    ($name:ident: $in:ty => $out:ty, $op:literal, $title:literal, $about:literal) => {
-        pub struct $name;
-        impl Operation for $name {
-            const NAME: &'static str = $op;
-            const TITLE: &'static str = $title;
-            const ABOUT: &'static str = $about;
-            type In = $in;
-            type Out = $out;
-        }
-    };
-}
+use serde_json::Value;
+use std::collections::BTreeMap;
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct Which {
     pub ticket: String,
 }
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct Changed {}
 
-/// A ticket the actor can change.
-fn mine(tx: &Tx, id: &str) -> Result<Ticket, Fault> {
-    let t = tx.get::<Ticket>(&id.to_owned())?.ok_or_else(|| Fault::not_found("such ticket"))?.at(tx.now());
-    tx.require(&t.scope(), Level::Write)?;
-    Ok(t)
+fn check_title(title: &str) -> Result<String, Fault> {
+    let title = title.trim();
+    if title.is_empty() || title.chars().count() > 500 {
+        return Err(Fault::invalid("A title has 1 to 500 characters."));
+    }
+    Ok(title.into())
+}
+/// Lower case, with - between words, so that one label is not written in three ways.
+fn tidy(words: &[String]) -> Vec<String> {
+    let mut all: Vec<String> = words
+        .iter()
+        .map(|w| w.split_whitespace().collect::<Vec<_>>().join("-").to_lowercase())
+        .filter(|w| !w.is_empty())
+        .map(|w| w.chars().take(60).collect())
+        .collect();
+    all.sort();
+    all.dedup();
+    all
+}
+fn check_member(tx: &Tx, id: &str) -> Result<(), Fault> {
+    match tx.get::<Member>(&id.to_owned())? {
+        Some(m) if m.active => Ok(()),
+        _ => Err(Fault::not_found("such active member")),
+    }
 }
 
-fn lease_fault(e: LeaseError, t: &Ticket) -> Fault {
-    let hold = json!({ "hold": t.hold });
-    match (e, &t.hold) {
-        (_, Some(h)) => {
-            Fault::conflict(format!("{} holds this ticket now. Pick another, or wait until they release it.", h.holder))
+/// What can be set on a ticket, whether new or not. What is left out stays as it is.
+#[derive(Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Fields {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// `task`, `bug`, `feature`, `epic`, `chore`, or one of the team's own.
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    /// 0 is urgent, 4 is lowest.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub priority: Option<u8>,
+    /// A member's identifier. Someone who only assigns a ticket does not hold it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub assignee: Option<String>,
+    /// All of its labels.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub labels: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub estimate: Option<u32>,
+    /// `YYYY-MM-DD`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start: Option<String>,
+    /// `YYYY-MM-DD`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub due: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub milestone: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cycle: Option<String>,
+    /// Repositories the work is in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repositories: Option<Vec<String>>,
+    /// What someone needs to be able to do to take it, such as `rust` or `design`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub needs: Option<Vec<String>>,
+    /// The team's own fields. `null` clears one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fields: Option<BTreeMap<String, Value>>,
+    /// All of its acceptance criteria, one sentence each. Those whose words do not change keep
+    /// their evidence.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub criteria: Option<Vec<String>>,
+    /// What the ticket asks of its criteria before it is done.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proof: Option<Proof>,
+}
+
+/// Sets what is given, after checking it.
+fn apply(tx: &mut Tx, t: &mut Ticket, title: Option<String>, f: Fields) -> Result<(), Fault> {
+    let flow = Flow::of(tx, &t.team)?;
+    if let Some(title) = title {
+        t.title = check_title(&title)?;
+    }
+    if let Some(d) = f.description {
+        if d.len() > 200_000 {
+            return Err(Fault::invalid("A description has at most 200,000 bytes. Put longer text in a document."));
         }
-        _ => Fault::conflict("Your hold on this ticket has ended. Claim it again to go on."),
+        t.description = d;
     }
-    .with(hold)
+    if let Some(k) = f.kind {
+        flow.check_type(&k)?;
+        t.kind = k;
+    }
+    if let Some(p) = f.priority {
+        if p > 4 {
+            return Err(Fault::invalid("Priority goes from 0, urgent, to 4, lowest."));
+        }
+        t.priority = p;
+    }
+    if let Some(a) = f.assignee {
+        check_member(tx, &a)?;
+        if let Some(h) = t.hold.as_ref().filter(|h| h.holder != a) {
+            return Err(Fault::conflict(format!(
+                "{} holds this ticket. Wait until they release it, or take it over if you manage the team.",
+                h.holder
+            )));
+        }
+        t.assignee = Some(a);
+    }
+    if let Some(l) = f.labels {
+        t.labels = tidy(&l);
+    }
+    if let Some(e) = f.estimate {
+        t.estimate = Some(e);
+    }
+    for (to, date) in [(&mut t.start, f.start), (&mut t.due, f.due)] {
+        if let Some(d) = date {
+            dates::parse(&d)?;
+            *to = Some(d);
+        }
+    }
+    if let (Some(s), Some(d)) = (&t.start, &t.due)
+        && s > d
+    {
+        return Err(Fault::invalid("The start date is after the due date."));
+    }
+    if f.project.is_some() {
+        t.project = f.project;
+    }
+    if f.milestone.is_some() {
+        t.milestone = f.milestone;
+    }
+    if f.cycle.is_some() {
+        t.cycle = f.cycle;
+    }
+    if let Some(mut r) = f.repositories {
+        r.sort();
+        r.dedup();
+        t.repositories = r;
+    }
+    if let Some(n) = f.needs {
+        t.needs = tidy(&n);
+    }
+    for (id, v) in f.fields.unwrap_or_default() {
+        if v.is_null() {
+            t.fields.remove(&id);
+        } else {
+            flow.check_field(&id, &v)?;
+            t.fields.insert(id, v);
+        }
+    }
+    if let Some(texts) = f.criteria {
+        let mut old = std::mem::take(&mut t.criteria);
+        for text in texts.iter().map(|c| c.trim()).filter(|c| !c.is_empty()) {
+            // The same words are the same criterion, wherever it is moved to in the list.
+            t.criteria.push(match old.iter().position(|c| c.text == text) {
+                Some(i) => old.remove(i),
+                None => Criterion { id: tx.new_id()[..6].into(), text: text.into(), supported: false, accepted: false },
+            });
+        }
+        if t.criteria.len() > 100 {
+            return Err(Fault::invalid("A ticket has at most 100 acceptance criteria. Split the work."));
+        }
+    }
+    if let Some(p) = f.proof {
+        t.proof = p;
+    }
+    Ok(())
+}
+/// Notes which fields differ from `before`, and when they changed.
+fn differences(tx: &Tx, t: &mut Ticket, before: &Value) -> Result<Vec<String>, Fault> {
+    let after = serde_json::to_value(&*t)?;
+    let mut changed = Vec::new();
+    for (name, v) in after.as_object().into_iter().flatten() {
+        if before.get(name) == Some(v) || ["changed", "updated_at", "hold", "waiting", "later"].contains(&name.as_str())
+        {
+            continue;
+        }
+        changed.push(name.clone());
+    }
+    for name in &changed {
+        t.changed.insert(name.clone(), tx.seq());
+    }
+    if !changed.is_empty() {
+        t.updated_at = tx.now();
+        if tx.actor().untrusted || tx.level(&t.scope())? < Level::Write {
+            t.untrusted = true;
+        }
+    }
+    Ok(changed)
 }
 
-/// A held ticket changes only through its holder, or someone who manages the team (TKT-23).
-fn may_move(tx: &Tx, t: &Ticket, epoch: Option<u64>) -> Result<(), Fault> {
-    let held = match (&t.hold, epoch) {
-        (None, None) => return Ok(()),
-        (_, Some(e)) => lease::check(&t.lease(), &tx.actor().member, e, tx.now()),
-        (Some(_), None) => Err(LeaseError::Held),
-    };
-    match held {
-        Err(e) if tx.level(&t.scope())? < Level::Manage => Err(lease_fault(e, t)),
-        _ => Ok(()),
-    }
-}
-
-/// What a ticket waits on, whether or not the reader can see it.
-fn waiting(tx: &mut Tx, id: &String) -> Result<Vec<String>, Fault> {
-    tx.as_system("work in places the actor cannot see still has to finish", |tx| {
-        Ok(graph::waiting_on(id, &mut Stored(tx))?.into_iter().collect())
-    })
-}
-
-/// Refuses if the ticket waits on anything unfinished (TKT-5).
-fn still_waits(tx: &mut Tx, id: &String, what: &str) -> Result<(), Fault> {
-    let on = waiting(tx, id)?;
-    if on.is_empty() {
-        return Ok(());
-    }
-    let mut seen = Vec::new();
-    for id in &on {
-        seen.extend(tx.get::<Ticket>(id)?.map(|t| t.id));
-    }
-    let hidden = on.len() - seen.len();
-    Err(Fault::conflict(format!("This ticket {what} waits on other work."))
-        .with(json!({ "waiting_on": seen, "hidden": hidden })))
-}
-
-operation!(Create: CreateIn => Ticket, "tickets.create", "New ticket", "Creates a ticket in a team, ready to start unless you put it in the backlog.");
+operation!(Create: CreateIn => Ticket, "tickets.create", "New ticket", "Creates a ticket in a team, ready to start unless you put it in the backlog. From someone without write access it waits in triage. While you hold another ticket, the new one is linked to it as found along the way.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct CreateIn {
     pub team: String,
     pub title: String,
-    #[serde(default)]
-    pub description: String,
-    /// 0 is urgent, 4 is lowest. 2 if left out.
-    #[serde(default)]
-    pub priority: Option<u8>,
+    #[serde(flatten)]
+    pub set: Fields,
+    /// Accepted but not wanted yet, so not ready.
     #[serde(default)]
     pub backlog: bool,
+    /// Tickets that have to finish before this one can start.
+    #[serde(default)]
+    pub blocked_by: Vec<String>,
+    /// The ticket this is a part of.
+    #[serde(default)]
+    pub parent: Option<String>,
+    /// The ticket someone was working on when they found this. Worked out from what you hold if
+    /// left out.
+    #[serde(default)]
+    pub found_while: Option<String>,
+    /// It has nothing to do with the ticket you hold.
+    #[serde(default)]
+    pub unrelated: bool,
+    /// Yours alone for this many hours, then removed, leaving a line on the parent, which it needs.
+    /// For an agent's own steps.
+    #[serde(default)]
+    pub temporary_hours: Option<u32>,
 }
 impl Command for Create {
     fn run(tx: &mut Tx, i: CreateIn) -> Result<Ticket, Fault> {
-        let title = i.title.trim();
-        if title.is_empty() || title.chars().count() > 500 {
-            return Err(Fault::invalid("A title has 1 to 500 characters."));
+        let place = Scope::team(&i.team);
+        tx.require(&place, Level::Read)?;
+        if tx.actor().member.is_empty() {
+            return Err(Fault::refuse(kernel::op::RefusalCode::SignIn, "Sign in to open a ticket."));
         }
-        let priority = i.priority.unwrap_or(2);
-        if priority > 4 {
-            return Err(Fault::invalid("Priority goes from 0, urgent, to 4, lowest."));
+        let inside = tx.level(&place)? >= Level::Write;
+        let given =
+            !i.blocked_by.is_empty() || i.parent.is_some() || i.set.assignee.is_some() || i.temporary_hours.is_some();
+        if !inside && given {
+            return Err(Fault::conflict(
+                "Without write access to this team you can say what the ticket is, and the team decides the rest. Leave out links, assignee and temporary_hours.",
+            ));
         }
-        tx.require(&Scope::team(&i.team), Level::Write)?;
-        // Short to read out loud, longer only when a short one is taken (TKT-4).
-        let long = tx.new_id();
-        let mut n = 5;
-        while n < long.len() && tx.is_taken::<Ticket>(&long[..n].to_owned())? {
-            n += 1;
-        }
-        let t = Ticket {
-            id: long[..n].to_owned(),
-            team: i.team,
-            title: title.into(),
-            description: i.description,
-            status: if i.backlog { Status::Backlog } else { Status::NotStarted },
-            priority,
-            created_by: tx.actor().member.clone(),
-            created_at: tx.now(),
-            created_seq: tx.seq(),
-            parent: None,
-            hold: None,
-            claims: 0,
-        };
-        tx.put(&t)?;
-        tx.emit(&t.scope(), &t.subject(), &Created { ticket: t.id.clone() })?;
-        Ok(t)
+        create(tx, i, inside)
     }
 }
+pub fn create(tx: &mut Tx, i: CreateIn, inside: bool) -> Result<Ticket, Fault> {
+    let title = check_title(&i.title)?;
+    let flow = Flow::of(tx, &i.team)?;
+    // Short to read out loud, longer only when a short one is taken (TKT-4).
+    let long = tx.new_id();
+    let mut n = 5;
+    while n < long.len() && tx.is_taken::<Ticket>(&long[..n].to_owned())? {
+        n += 1;
+    }
+    let category = match (inside, i.backlog) {
+        (false, _) => Category::Triage,
+        (true, true) => Category::Backlog,
+        (true, false) => Category::NotStarted,
+    };
+    let working_on = match (&i.found_while, i.unrelated || !inside) {
+        (Some(t), _) => {
+            Some(tx.get::<Ticket>(t)?.ok_or_else(|| Fault::not_found("such ticket to have found this in"))?.id)
+        }
+        (None, true) => None,
+        // A step of the ticket at hand is a part of it, and not something found along the way.
+        (None, false) => held_by_actor(tx)?.filter(|t| i.parent.as_ref() != Some(t)),
+    };
+    let mut t = Ticket {
+        id: long[..n].to_owned(),
+        team: i.team,
+        title,
+        description: String::new(),
+        kind: flow.types.first().map(|t| t.id.clone()).unwrap_or_default(),
+        category,
+        status: flow.first(category),
+        priority: 2,
+        assignee: None,
+        labels: vec![],
+        estimate: None,
+        start: None,
+        due: None,
+        project: None,
+        milestone: None,
+        cycle: None,
+        rolled_over: 0,
+        repositories: vec![],
+        needs: vec![],
+        fields: BTreeMap::new(),
+        criteria: vec![],
+        proof: flow.proof,
+        created_by: tx.actor().member.clone(),
+        created_at: tx.now(),
+        created_seq: tx.seq(),
+        updated_at: tx.now(),
+        closed_at: None,
+        parent: None,
+        duplicate_of: None,
+        hold: None,
+        claims: 0,
+        put_off: None,
+        waiting: false,
+        later: 0,
+        reopened: 0,
+        reason: None,
+        completed_anyway: false,
+        temporary_until: None,
+        summary: None,
+        untrusted: tx.actor().untrusted || !inside,
+        home: String::new(),
+        changed: BTreeMap::new(),
+    };
+    apply(tx, &mut t, None, i.set)?;
+    t.changed.clear();
+    if let Some(hours) = i.temporary_hours {
+        if i.parent.is_none() {
+            return Err(Fault::invalid(
+                "A temporary ticket needs a parent, where its result is kept when it is removed.",
+            ));
+        }
+        if !(1..=24 * 30).contains(&hours) {
+            return Err(Fault::invalid("A temporary ticket lasts from 1 to 720 hours."));
+        }
+        let until = tx.now() + u64::from(hours) * 3_600_000;
+        t.temporary_until = Some(until);
+        tx.at("tickets.temporary", &t.scope(), serde_json::json!({ "ticket": t.id }), until)?;
+    }
+    let save = |tx: &mut Tx| {
+        tx.put(&t)?;
+        life::record_new(tx, &t)
+    };
+    if inside {
+        save(tx)?;
+    } else {
+        tx.as_system("anyone who can read a team may ask it for something, and it lands in triage", save)?;
+    }
+    tx.emit(&t.scope(), &t.subject(), &said::Created { ticket: t.id.clone() })?;
+    if let Some(member) = &t.assignee {
+        tx.emit(&t.scope(), &t.subject(), &said::Assigned { ticket: t.id.clone(), member: Some(member.clone()) })?;
+    }
+    let link = |tx: &mut Tx, kind, other| link(tx, LinkIn { ticket: t.id.clone(), kind, other, epoch: None });
+    for other in i.blocked_by {
+        link(tx, LinkKind::BlockedBy, other)?;
+    }
+    if let Some(p) = i.parent {
+        link(tx, LinkKind::ChildOf, p)?;
+    }
+    if let Some(other) = working_on {
+        link(tx, LinkKind::FoundWhile, other)?;
+    }
+    tx.get::<Ticket>(&t.id)?.ok_or_else(|| Fault::not_found("such ticket"))
+}
+/// What the actor is working on: the ticket they hold and claimed last.
+fn held_by_actor(tx: &Tx) -> Result<Option<String>, Fault> {
+    let me = tx.actor().member.clone();
+    let held = tx.by::<Ticket>("holder", &(&me,), None, 100)?.items;
+    let now = tx.now();
+    Ok(held.into_iter().filter(|t| !t.has_expired(now)).max_by_key(|t| t.changed.get("status").copied()).map(|t| t.id))
+}
 
-operation!(Get: Which => Detail, "tickets.get", "Ticket", "One ticket, what it waits on, and what waits on it.");
+operation!(Get: Which => Detail, "tickets.get", "Ticket", "One ticket with what it waits on, what waits on it, its parts, its pull requests, and where the work stands.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct Detail {
     pub ticket: Ticket,
-    pub blocked_by: Vec<Ticket>,
-    pub blocks: Vec<Ticket>,
-    pub children: Vec<Ticket>,
+    /// It can be started now.
+    pub ready: bool,
+    pub parent: Option<Brief>,
+    pub blocked_by: Vec<Brief>,
+    pub blocks: Vec<Brief>,
+    pub children: Vec<Brief>,
+    /// Links that carry information and hold nothing up, from this ticket and to it.
+    pub relations: Vec<Related>,
+    /// Pull requests, runs, and decisions it was told to wait on.
+    pub waits_on: Vec<links::Shown>,
+    /// Pull requests that close it.
+    pub pulls: Vec<Pull>,
+    /// What is left of temporary tickets that were removed.
+    pub steps: Vec<StepDone>,
+    /// The latest note for whoever works on it next.
+    pub note: Option<Note>,
+    /// Done, although not all of its criteria are supported by evidence (PLAN-8).
+    pub done_without_support: bool,
     /// Pass as `expect` when changing the ticket, to be refused if it changed in between.
     pub version: u64,
 }
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct Related {
+    pub kind: RelationKind,
+    /// The link is from this ticket to the other. Otherwise it is the other way round.
+    pub outgoing: bool,
+    pub ticket: Brief,
+}
+pub fn briefs(v: &View, ids: Vec<String>) -> Result<Vec<Brief>, Fault> {
+    let mut out = Vec::new();
+    for id in ids {
+        out.extend(v.get::<Ticket>(&id)?.map(|t| t.brief(v.now())));
+    }
+    Ok(out)
+}
 impl Query for Get {
     fn run(v: &View, i: Which) -> Result<Detail, Fault> {
+        const MANY: usize = 1000;
         let now = v.now();
-        let ticket = v.get::<Ticket>(&i.ticket)?.ok_or_else(|| Fault::not_found("such ticket"))?.at(now);
-        let see = |ids: Vec<String>| -> Result<Vec<Ticket>, Fault> {
-            let mut out = Vec::new();
-            for id in ids {
-                out.extend(v.get::<Ticket>(&id)?.map(|t| t.at(now)));
+        let mut ticket = v.get::<Ticket>(&i.ticket)?.ok_or_else(|| Fault::not_found("such ticket"))?.at(now);
+        Flow::of(v, &ticket.team)?.fit(&mut ticket);
+        let id = ticket.id.clone();
+        let up = v.list::<Block>(&(&id,), None, MANY)?.items;
+        let down = v.by::<Block>("blocker", &(&id,), None, MANY)?.items;
+        let mut relations = Vec::new();
+        for (outgoing, all) in
+            [(true, v.list::<Relation>(&(&id,), None, MANY)?), (false, v.by::<Relation>("other", &(&id,), None, MANY)?)]
+        {
+            for r in all.items {
+                let other = if outgoing { r.other } else { r.ticket };
+                if let Some(t) = v.get::<Ticket>(&other)? {
+                    relations.push(Related { kind: r.kind, outgoing, ticket: t.brief(now) });
+                }
             }
-            Ok(out)
-        };
-        let up = v.list::<Block>(&(&i.ticket,), None, 1000)?.items;
-        let down = v.by::<Block>("blocker", &(&i.ticket,), None, 1000)?.items;
-        let children = v.by::<Ticket>("parent", &(&i.ticket,), None, 1000)?.items;
+        }
+        for t in v.by::<Ticket>("duplicate", &(&id,), None, MANY)?.items {
+            relations.push(Related { kind: RelationKind::Duplicates, outgoing: false, ticket: t.brief(now) });
+        }
+        if let Some(t) = ticket.duplicate_of.as_ref().map(|d| v.get::<Ticket>(d)).transpose()?.flatten() {
+            relations.push(Related { kind: RelationKind::Duplicates, outgoing: true, ticket: t.brief(now) });
+        }
+        let outside =
+            v.list::<Await>(&(&id,), None, MANY)?.items.into_iter().map(|a| (On::Outside(a.on, a.id), a.ticket));
         Ok(Detail {
-            blocked_by: see(up.into_iter().map(|b| b.blocker).collect())?,
-            blocks: see(down.into_iter().map(|b| b.blocked).collect())?,
-            children: children.into_iter().map(|t| t.at(now)).collect(),
+            ready: ticket.is_ready(now),
+            parent: briefs(v, ticket.parent.iter().cloned().collect())?.pop(),
+            blocked_by: briefs(v, up.into_iter().map(|b| b.blocker).collect())?,
+            blocks: briefs(v, down.into_iter().map(|b| b.blocked).collect())?,
+            children: v.by::<Ticket>("parent", &(&id,), None, MANY)?.items.iter().map(|t| t.brief(now)).collect(),
+            relations,
+            waits_on: links::show(v, &id, outside)?.0,
+            pulls: v.by::<Pull>("closes", &(&id,), None, MANY)?.items,
+            steps: v.list::<StepDone>(&(&id,), None, MANY)?.items,
+            note: v.list::<Note>(&(&id,), None, 1)?.items.pop(),
+            done_without_support: ticket.done_without_support(),
             version: v.version(&ticket.subject())?,
             ticket,
         })
     }
 }
 
-operation!(List: ListIn => Page<Ticket>, "tickets.list", "Tickets", "A team's tickets, most urgent first and then oldest first.");
+/// What to leave out of a list. Everything given has to match.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct Filter {
+    /// Only these categories.
+    pub categories: Vec<Category>,
+    /// Only these of the team's statuses.
+    pub statuses: Vec<String>,
+    /// Only these types.
+    pub types: Vec<String>,
+    /// All of these labels.
+    pub labels: Vec<String>,
+    pub assignee: Option<String>,
+    /// Only tickets nobody is assigned to.
+    pub unassigned: bool,
+    pub repository: Option<String>,
+    pub project: Option<String>,
+    pub cycle: Option<String>,
+    pub parent: Option<String>,
+    /// At least this urgent. 0 is urgent, 4 is lowest.
+    pub priority: Option<u8>,
+    /// Words that are all in the title or description.
+    pub text: String,
+    /// Only what can be started now.
+    pub ready: bool,
+    /// Only what waits on something.
+    pub waiting: bool,
+}
+impl Filter {
+    pub fn matches(&self, t: &Ticket, now: u64) -> bool {
+        let is = |want: &Option<String>, has: &Option<String>| want.is_none() || want == has;
+        let any = |want: &[String], has: &String| want.is_empty() || want.contains(has);
+        let words = || {
+            let all = format!("{} {} {}", t.id, t.title, t.description).to_lowercase();
+            self.text.to_lowercase().split_whitespace().all(|w| all.contains(w))
+        };
+        (self.categories.is_empty() || self.categories.contains(&t.category))
+            && any(&self.statuses, &t.status)
+            && any(&self.types, &t.kind)
+            && self.labels.iter().all(|l| t.labels.contains(l))
+            && is(&self.assignee, &t.assignee)
+            && !(self.unassigned && t.assignee.is_some())
+            && self.repository.as_ref().is_none_or(|r| t.repositories.contains(r))
+            && is(&self.project, &t.project)
+            && is(&self.cycle, &t.cycle)
+            && is(&self.parent, &t.parent)
+            && self.priority.is_none_or(|p| t.priority <= p)
+            && (!self.ready || t.is_ready(now))
+            && (!self.waiting || t.waiting)
+            && words()
+    }
+}
+
+operation!(List: ListIn => Page<Brief>, "tickets.list", "Tickets", "Tickets without their texts: open ones most urgent first and then oldest first, or closed ones latest first. Name a team, a project, a cycle, a parent, or an assignee to look in.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ListIn {
-    pub team: String,
-    /// Finished and cancelled tickets instead of open ones.
+    /// Look in this team. It can be left out if `filter` names a project, cycle, parent, or assignee.
     #[serde(default)]
-    pub finished: bool,
+    pub team: Option<String>,
+    /// Closed tickets instead of open ones.
+    #[serde(default)]
+    pub closed: bool,
+    #[serde(default)]
+    pub filter: Filter,
+    /// Temporary tickets, which agents make for their own steps, instead of the others.
+    #[serde(default)]
+    pub temporary: bool,
+    /// About how many to return. 100 if left out, 500 at most.
+    #[serde(default)]
+    pub limit: Option<usize>,
     #[serde(default)]
     pub after: Option<String>,
 }
 impl Query for List {
-    fn run(v: &View, i: ListIn) -> Result<Page<Ticket>, Fault> {
-        v.require(&Scope::team(&i.team), Level::Read)?;
-        let mut page = v.by::<Ticket>("open", &(&i.team, i.finished), i.after.as_deref(), 100)?;
-        page.items = page.items.into_iter().map(|t| t.at(v.now())).collect();
-        Ok(page)
+    fn run(v: &View, i: ListIn) -> Result<Page<Brief>, Fault> {
+        /// How many to look at before answering with what there is so far.
+        const LOOK: usize = 5000;
+        let limit = i.limit.unwrap_or(100).clamp(1, 500);
+        let f = &i.filter;
+        let narrow = [("parent", &f.parent), ("cycle", &f.cycle), ("project", &f.project), ("assignee", &f.assignee)];
+        let by = narrow.into_iter().find_map(|(name, id)| Some((name, id.clone()?)));
+        let flow = i.team.as_ref().map(|t| {
+            v.require(&Scope::team(t), Level::Read)?;
+            Flow::of(v, t)
+        });
+        let flow = flow.transpose()?;
+        let (index, within) = match (by, &i.team) {
+            (Some(by), _) => by,
+            (None, Some(team)) => (if i.temporary { "temporary" } else { "listed" }, team.clone()),
+            (None, None) => {
+                return Err(Fault::invalid(
+                    "Say where to look: a team, or a project, cycle, parent or assignee in the filter.",
+                ));
+            }
+        };
+        let (mut items, mut after, mut looked) = (Vec::new(), i.after, 0);
+        loop {
+            let page = v.by::<Ticket>(index, &(&within, i.closed), after.as_deref(), limit)?;
+            looked += page.items.len();
+            for t in page.items {
+                let mut t = t.at(v.now());
+                if let Some(flow) = &flow {
+                    flow.fit(&mut t);
+                }
+                let here = i.team.as_ref().is_none_or(|team| *team == t.team);
+                if here && i.temporary == t.temporary_until.is_some() && f.matches(&t, v.now()) {
+                    items.push(t.brief(v.now()));
+                }
+            }
+            after = page.next;
+            if after.is_none() || items.len() >= limit || looked >= LOOK {
+                return Ok(Page { items, next: after });
+            }
+        }
     }
 }
 
-operation!(Ready: ReadyIn => ReadyOut, "tickets.ready", "Ready work", "Tickets that can be started now: not started, not held, and waiting on nothing. Most urgent first, then oldest.");
+operation!(History: HistoryIn => Vec<Happened>, "tickets.history", "Ticket history", "Everything that happened to a ticket, latest first, with who did it, for whom, and through which route.");
 #[derive(Serialize, Deserialize, JsonSchema)]
-pub struct ReadyIn {
-    pub team: String,
-    /// 20 if left out, 100 at most.
+pub struct HistoryIn {
+    pub ticket: String,
+    /// Continue after this log position, from the last one you saw.
     #[serde(default)]
-    pub limit: Option<usize>,
+    pub before: Option<u64>,
 }
-#[derive(Serialize, Deserialize, JsonSchema)]
-pub struct ReadyOut {
-    pub tickets: Vec<Ticket>,
-}
-impl Query for Ready {
-    fn run(v: &View, i: ReadyIn) -> Result<ReadyOut, Fault> {
-        v.require(&Scope::team(&i.team), Level::Read)?;
-        let tickets = v.as_system("work in places the reader cannot see still has to finish", |v| {
-            ready(v, &i.team, i.limit.unwrap_or(20).min(100))
-        })?;
-        Ok(ReadyOut { tickets })
+impl Query for History {
+    fn run(v: &View, i: HistoryIn) -> Result<Vec<Happened>, Fault> {
+        let t = v.get::<Ticket>(&i.ticket)?.ok_or_else(|| Fault::not_found("such ticket"))?;
+        v.history(&t.subject(), i.before, 50)
     }
-}
-fn ready(v: &View, team: &str, limit: usize) -> Result<Vec<Ticket>, Fault> {
-    let order = |t: &Ticket| (t.priority, t.created_seq);
-    let can_start = |t: &Ticket| Ok::<_, Fault>(graph::waiting_on(&t.id, &mut Stored(v))?.is_empty());
-    let mut found = Vec::new();
-    // Holds that ran out, earliest first.
-    let mut after = None;
-    // Usually the first one has not run out, so one is enough to see that none has.
-    let mut size = 1;
-    'expired: loop {
-        let page = v.by::<Ticket>("held", &(team,), after.as_deref(), size)?;
-        size = 100;
-        for t in page.items {
-            let t = t.at(v.now());
-            if t.hold.is_some() {
-                break 'expired;
-            }
-            if t.status == Status::NotStarted && can_start(&t)? {
-                found.push(t);
-            }
-        }
-        after = page.next;
-        if after.is_none() {
-            break;
-        }
-    }
-    // Enough free tickets that nothing further down could belong in the answer.
-    let mut free = 0;
-    let mut after = None;
-    while free < limit {
-        let page = v.by::<Ticket>("free", &(team,), after.as_deref(), (limit - free).min(100))?;
-        for t in page.items {
-            if can_start(&t)? {
-                free += 1;
-                found.push(t);
-            }
-        }
-        after = page.next;
-        if after.is_none() {
-            break;
-        }
-    }
-    found.sort_by_key(order);
-    found.truncate(limit);
-    Ok(found)
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
+operation!(Update: UpdateIn => Ticket, "tickets.update", "Edit ticket", "Changes what a ticket says. Only what you send changes, and anyone with write access can do it while someone else holds the ticket.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct UpdateIn {
+    pub ticket: String,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(flatten)]
+    pub set: Fields,
+    /// Fields to empty: `assignee`, `estimate`, `start`, `due`, `project`, `milestone`, or `cycle`.
+    #[serde(default)]
+    pub clear: Vec<String>,
+}
+impl Command for Update {
+    fn run(tx: &mut Tx, i: UpdateIn) -> Result<Ticket, Fault> {
+        update(tx, i)
+    }
+}
+pub fn update(tx: &mut Tx, i: UpdateIn) -> Result<Ticket, Fault> {
+    let mut t = mine(tx, &i.ticket)?;
+    let assignee = t.assignee.clone();
+    let before = serde_json::to_value(&t)?;
+    for name in &i.clear {
+        match name.as_str() {
+            "assignee" if t.hold.is_some() => {
+                return Err(Fault::conflict("The assignee of a held ticket is its holder. Release it instead."));
+            }
+            "assignee" => t.assignee = None,
+            "estimate" => t.estimate = None,
+            "start" => t.start = None,
+            "due" => t.due = None,
+            "project" => (t.project, t.milestone) = (None, None),
+            "milestone" => t.milestone = None,
+            "cycle" => t.cycle = None,
+            other => {
+                return Err(Fault::invalid(format!("\"{other}\" cannot be emptied. Set it to something instead.")));
+            }
+        }
+    }
+    apply(tx, &mut t, i.title, i.set)?;
+    let fields = differences(tx, &mut t, &before)?;
+    if fields.is_empty() {
+        return Ok(t);
+    }
+    life::sign_of_life(tx, &mut t);
+    tx.put(&t)?;
+    if t.assignee != assignee {
+        let e = said::Assigned { ticket: t.id.clone(), member: t.assignee.clone() };
+        tx.emit(&t.scope(), &t.subject(), &e)?;
+    }
+    let settles = fields.iter().any(|f| f == "criteria" || f == "proof");
+    tx.emit(&t.scope(), &t.subject(), &said::Changed { ticket: t.id.clone(), fields })?;
+    // Asking less of a ticket can be what completes it.
+    if settles && tx.as_system("what an edit leads to", |tx| life::settle(tx, &t.id, false))? {
+        ripple(tx, On::Ticket(t.id.clone()))?;
+    }
+    load(tx, &t.id)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LinkKind {
     /// `ticket` waits until `other` is finished.
     BlockedBy,
-    /// `other` becomes the parent of `ticket`.
+    /// `other` becomes the parent of `ticket`, and waits until it is finished.
     ChildOf,
+    /// `ticket` is closed, and counts as finished when `other` does.
+    DuplicateOf,
+    /// `ticket` was found while someone worked on `other`. Holds nothing up.
+    FoundWhile,
+    /// Holds nothing up.
+    RelatedTo,
+    /// `ticket` takes the place of `other`. Holds nothing up.
+    Replaces,
+    /// `ticket` waits until the pull request `other` is merged.
+    PullRequest,
+    /// `ticket` waits until the run `other` is over.
+    Run,
+    /// `ticket` waits until the decision `other` is made.
+    Decision,
 }
-#[derive(Serialize, Deserialize, JsonSchema)]
+impl LinkKind {
+    fn relation(self) -> Option<RelationKind> {
+        match self {
+            LinkKind::FoundWhile => Some(RelationKind::FoundWhile),
+            LinkKind::RelatedTo => Some(RelationKind::RelatedTo),
+            LinkKind::Replaces => Some(RelationKind::Replaces),
+            _ => None,
+        }
+    }
+    fn outside(self) -> Option<OutsideKind> {
+        match self {
+            LinkKind::PullRequest => Some(OutsideKind::PullRequest),
+            LinkKind::Run => Some(OutsideKind::Run),
+            LinkKind::Decision => Some(OutsideKind::Decision),
+            _ => None,
+        }
+    }
+    fn name(self) -> String {
+        serde_json::to_value(self).ok().and_then(|v| Some(v.as_str()?.to_owned())).unwrap_or_default()
+    }
+}
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub struct LinkIn {
     pub ticket: String,
     pub kind: LinkKind,
     pub other: String,
+    /// Needed to close a ticket you hold as a duplicate.
+    #[serde(default)]
+    pub epoch: Option<u64>,
 }
-#[derive(Serialize, Deserialize, JsonSchema)]
-pub struct Changed {}
 
-operation!(Link: LinkIn => Changed, "tickets.link", "Link tickets", "Makes a ticket wait on another, or gives it a parent. Refused if work could then never be started.");
+operation!(Link: LinkIn => Changed, "tickets.link", "Link tickets", "Links a ticket to another, or makes it wait on a pull request, a run, or a decision. Refused if work would then wait on itself in a circle.");
 impl Command for Link {
     fn run(tx: &mut Tx, i: LinkIn) -> Result<Changed, Fault> {
-        let mut t = mine(tx, &i.ticket)?;
-        let other = tx.get::<Ticket>(&i.other)?.ok_or_else(|| Fault::not_found("such other ticket"))?;
-        let link = match i.kind {
-            LinkKind::BlockedBy => NewLink::Blocks { blocker: other.id.clone(), blocked: t.id.clone() },
-            LinkKind::ChildOf if t.parent.as_ref() == Some(&other.id) => return Ok(Changed {}),
-            LinkKind::ChildOf if t.parent.is_some() => {
-                return Err(Fault::conflict("This ticket already has a parent. Remove that link first."));
-            }
-            LinkKind::ChildOf => {
-                tx.require(&other.scope(), WRITE)?;
-                NewLink::Parent { parent: other.id.clone(), child: t.id.clone() }
-            }
-        };
-        let cycle = tx.as_system("a cycle through places the actor cannot see is still a cycle", |tx| {
-            graph::cycle(&link, &mut Stored(tx))
-        })?;
-        if let Some(cycle) = cycle {
-            let mut seen = Vec::new();
-            for id in cycle {
-                // Say that something is in the way without saying what, where it is private.
-                seen.push(tx.get::<Ticket>(&id)?.map(|t| t.id));
-            }
-            return Err(Fault::conflict(
-                "This would make tickets wait on each other in a circle, so none of them could start.",
-            )
-            .with(json!({ "cycle": seen })));
-        }
-        match i.kind {
-            LinkKind::BlockedBy => {
-                tx.put(&Block { blocker: other.id.clone(), blocked: t.id.clone(), team: t.team.clone() })?
-            }
-            LinkKind::ChildOf => {
-                t.parent = Some(other.id.clone());
-                tx.put(&t)?;
-            }
-        }
-        tx.emit(&t.scope(), &t.subject(), &Linked { ticket: t.id.clone(), other: other.id })?;
-        Ok(Changed {})
+        link(tx, i)
     }
 }
+pub fn link(tx: &mut Tx, i: LinkIn) -> Result<Changed, Fault> {
+    let mut t = mine(tx, &i.ticket)?;
+    let (place, id) = (t.scope(), t.id.clone());
+    let done = |tx: &mut Tx, other: String| {
+        tx.emit(&place, &subject(&id), &said::Linked { ticket: id.clone(), other, kind: i.kind.name() })
+    };
+    if let Some(on) = i.kind.outside() {
+        let key = (on.name().to_owned(), i.other.clone());
+        let seen = if on == OutsideKind::PullRequest {
+            tx.get::<Pull>(&i.other)?.is_some()
+        } else {
+            tx.get::<Outside>(&key)?.is_some()
+        };
+        if !seen {
+            return Err(Fault::not_found(&format!("such {}", on.words())));
+        }
+        let new = Await { ticket: t.id.clone(), on, id: i.other.clone(), team: t.team.clone() };
+        if tx.get::<Await>(&new.key())?.is_some() {
+            return Ok(Changed {});
+        }
+        if on == OutsideKind::PullRequest {
+            check(tx, &Change::Awaits { ticket: t.id.clone(), pull: i.other.clone() })?;
+        }
+        tx.put(&new)?;
+        done(tx, i.other)?;
+        refresh(tx, &[&t.id])?;
+        return Ok(Changed {});
+    }
+    let other = tx.get::<Ticket>(&i.other)?.ok_or_else(|| Fault::not_found("such other ticket"))?;
+    if let Some(kind) = i.kind.relation() {
+        if other.id == t.id {
+            return Err(Fault::invalid("A ticket cannot be linked to itself."));
+        }
+        let new = Relation { ticket: t.id.clone(), kind, other: other.id.clone(), team: t.team.clone() };
+        if tx.get::<Relation>(&new.key())?.is_none() {
+            tx.put(&new)?;
+            done(tx, other.id)?;
+        }
+        return Ok(Changed {});
+    }
+    match i.kind {
+        LinkKind::BlockedBy => {
+            let new = Block { blocker: other.id.clone(), blocked: t.id.clone(), team: t.team.clone() };
+            if tx.get::<Block>(&new.key())?.is_some() {
+                return Ok(Changed {});
+            }
+            check(tx, &Change::Blocks { blocker: other.id.clone(), blocked: t.id.clone() })?;
+            tx.put(&new)?;
+            done(tx, other.id)?;
+            refresh(tx, &[&t.id])?;
+        }
+        LinkKind::ChildOf => {
+            if t.parent.as_ref() == Some(&other.id) {
+                return Ok(Changed {});
+            }
+            if t.parent.is_some() {
+                return Err(Fault::conflict("This ticket already has a parent. Remove that link first."));
+            }
+            tx.require(&other.scope(), Level::Write)?;
+            check(tx, &Change::Parent { parent: other.id.clone(), child: t.id.clone() })?;
+            t.parent = Some(other.id.clone());
+            t.changed.insert("parent".into(), tx.seq());
+            tx.put(&t)?;
+            done(tx, other.id.clone())?;
+            refresh(tx, &[&t.id, &other.id])?;
+        }
+        _ => {
+            may_move(tx, &t, i.epoch)?;
+            if t.category.is_closed() {
+                return Err(Fault::conflict("This ticket is already closed. Reopen it first.")
+                    .with(serde_json::json!({ "category": t.category })));
+            }
+            check(tx, &Change::Duplicate { duplicate: t.id.clone(), original: other.id.clone() })?;
+            t.duplicate_of = Some(other.id.clone());
+            let e = said::Linked { ticket: t.id.clone(), other: other.id, kind: i.kind.name() };
+            tx.emit(&t.scope(), &t.subject(), &e)?;
+            let t = life::close(tx, t, Category::Duplicate, Cause::MarkedDuplicate, None)?;
+            refresh(tx, &[&t.id])?;
+        }
+    }
+    Ok(Changed {})
+}
 
-operation!(Unlink: LinkIn => Changed, "tickets.unlink", "Remove link", "Removes a link between two tickets.");
+operation!(Unlink: LinkIn => Changed, "tickets.unlink", "Remove link", "Removes a link of a ticket. A ticket closed as a duplicate is reopened instead.");
 impl Command for Unlink {
     fn run(tx: &mut Tx, i: LinkIn) -> Result<Changed, Fault> {
-        let mut t = mine(tx, &i.ticket)?;
+        unlink(tx, i)
+    }
+}
+pub fn unlink(tx: &mut Tx, i: LinkIn) -> Result<Changed, Fault> {
+    let mut t = mine(tx, &i.ticket)?;
+    if let Some(on) = i.kind.outside() {
+        match tx.get::<Await>(&(t.id.clone(), on.name().into(), i.other.clone()))? {
+            Some(a) => tx.remove(&a)?,
+            None => return Ok(Changed {}),
+        }
+    } else if let Some(kind) = i.kind.relation() {
+        let gone = Relation { ticket: t.id.clone(), kind, other: i.other.clone(), team: t.team.clone() };
+        match tx.get::<Relation>(&gone.key())? {
+            Some(r) => tx.remove(&r)?,
+            None => return Ok(Changed {}),
+        }
+    } else {
         match i.kind {
             LinkKind::BlockedBy => match tx.get::<Block>(&(t.id.clone(), i.other.clone()))? {
                 Some(b) => tx.remove(&b)?,
                 None => return Ok(Changed {}),
             },
             LinkKind::ChildOf if t.parent.as_ref() == Some(&i.other) => {
+                if t.temporary_until.is_some() {
+                    return Err(Fault::conflict("A temporary ticket stays with its parent, where its result is kept."));
+                }
                 t.parent = None;
+                t.changed.insert("parent".into(), tx.seq());
                 tx.put(&t)?;
             }
-            LinkKind::ChildOf => return Ok(Changed {}),
+            LinkKind::DuplicateOf if t.duplicate_of.as_ref() == Some(&i.other) => {
+                return Err(Fault::conflict("This ticket was closed as a duplicate. Reopen it to take that back."));
+            }
+            _ => return Ok(Changed {}),
         }
-        tx.emit(&t.scope(), &t.subject(), &Unlinked { ticket: t.id.clone(), other: i.other })?;
-        Ok(Changed {})
     }
-}
-
-const MINUTE: u64 = 60_000;
-/// How long a hold lasts. People's do not run out unless they ask for that (TKT-12).
-fn duration(tx: &Tx, minutes: Option<u64>) -> Result<u64, Fault> {
-    let me: Option<Member> = tx.get(&tx.actor().member.clone())?;
-    match minutes {
-        Some(m @ 1..=1440) => Ok(m * MINUTE),
-        Some(_) => Err(Fault::invalid("A hold lasts from 1 to 1440 minutes.")),
-        None if me.is_some_and(|m| m.kind == MemberKind::Person) => Ok(u64::MAX),
-        None => Ok(30 * MINUTE),
+    let e = said::Unlinked { ticket: t.id.clone(), other: i.other.clone(), kind: i.kind.name() };
+    tx.emit(&t.scope(), &t.subject(), &e)?;
+    refresh(tx, &[&t.id])?;
+    if i.kind == LinkKind::ChildOf {
+        refresh(tx, &[&i.other])?;
     }
+    Ok(Changed {})
 }
 
-fn take(tx: &mut Tx, mut t: Ticket, minutes: Option<u64>) -> Result<Ticket, Fault> {
-    let length = duration(tx, minutes)?;
-    let me = tx.actor().member.clone();
-    let l = lease::claim(&t.lease(), t.claims, me.clone(), tx.now(), length).map_err(|e| lease_fault(e, &t))?;
-    t.claims = l.epoch;
-    t.hold = Some(l.into());
-    t.status = Status::InProgress;
-    tx.put(&t)?;
-    tx.emit(&t.scope(), &t.subject(), &Claimed { ticket: t.id.clone(), holder: me, epoch: t.claims })?;
-    Ok(t)
-}
-
-operation!(Claim: ClaimIn => Ticket, "tickets.claim", "Claim", "Takes a ticket that is ready, so that nobody else works on it. The answer has the epoch to quote when changing it.");
+operation!(PutOff: PutOffIn => Ticket, "tickets.put_off", "Put off", "Keeps a ticket and its parts from being ready until a time. Anyone who holds it keeps it.");
 #[derive(Serialize, Deserialize, JsonSchema)]
-pub struct ClaimIn {
+pub struct PutOffIn {
     pub ticket: String,
-    /// How long to hold it without renewing. For agents, 30 if left out. For people, no limit.
+    /// Milliseconds since 1970. Leave it out to take the date away.
     #[serde(default)]
-    pub minutes: Option<u64>,
+    pub until: Option<u64>,
 }
-impl Command for Claim {
-    fn run(tx: &mut Tx, i: ClaimIn) -> Result<Ticket, Fault> {
-        let t = mine(tx, &i.ticket)?;
-        if t.hold.is_some() {
-            return Err(lease_fault(LeaseError::Held, &t));
-        }
-        if t.status != Status::NotStarted {
-            return Err(Fault::conflict("Only a ticket that is not started can be claimed.")
-                .with(json!({ "status": t.status })));
-        }
-        still_waits(tx, &t.id, "cannot be started while it")?;
-        take(tx, t, i.minutes)
-    }
-}
-
-operation!(ClaimNext: ClaimNextIn => ClaimNextOut, "tickets.claim_next", "Claim next", "Claims the first ready ticket of a team in one step. No ticket in the answer means nothing is ready.");
-#[derive(Serialize, Deserialize, JsonSchema)]
-pub struct ClaimNextIn {
-    pub team: String,
-    #[serde(default)]
-    pub minutes: Option<u64>,
-}
-#[derive(Serialize, Deserialize, JsonSchema)]
-pub struct ClaimNextOut {
-    pub ticket: Option<Ticket>,
-}
-impl Command for ClaimNext {
-    fn run(tx: &mut Tx, i: ClaimNextIn) -> Result<ClaimNextOut, Fault> {
-        tx.require(&Scope::team(&i.team), WRITE)?;
-        let first =
-            tx.as_system("work in places the actor cannot see still has to finish", |tx| ready(tx, &i.team, 1))?;
-        let ticket = first.into_iter().next().map(|t| take(tx, t, i.minutes)).transpose()?;
-        Ok(ClaimNextOut { ticket })
-    }
-}
-
-#[derive(Serialize, Deserialize, JsonSchema)]
-pub struct HeldIn {
-    pub ticket: String,
-    /// From when you claimed it.
-    pub epoch: u64,
-}
-operation!(Renew: RenewIn => Ticket, "tickets.renew", "Renew hold", "Keeps your hold on a ticket for longer.");
-#[derive(Serialize, Deserialize, JsonSchema)]
-pub struct RenewIn {
-    pub ticket: String,
-    pub epoch: u64,
-    #[serde(default)]
-    pub minutes: Option<u64>,
-}
-impl Command for Renew {
-    fn run(tx: &mut Tx, i: RenewIn) -> Result<Ticket, Fault> {
+impl Command for PutOff {
+    fn run(tx: &mut Tx, i: PutOffIn) -> Result<Ticket, Fault> {
         let mut t = mine(tx, &i.ticket)?;
-        let length = duration(tx, i.minutes)?;
-        let l =
-            lease::renew(&t.lease(), &tx.actor().member, i.epoch, tx.now(), length).map_err(|e| lease_fault(e, &t))?;
-        t.hold = Some(l.into());
+        if t.put_off == i.until {
+            return Ok(t);
+        }
+        t.put_off = i.until;
+        t.updated_at = tx.now();
+        t.changed.insert("put_off".into(), tx.seq());
         tx.put(&t)?;
-        Ok(t)
+        tx.emit(&t.scope(), &t.subject(), &said::Changed { ticket: t.id.clone(), fields: vec!["put_off".into()] })?;
+        refresh(tx, &[&t.id])?;
+        load(tx, &t.id)
     }
 }
 
-operation!(Release: HeldIn => Ticket, "tickets.release", "Release", "Gives a ticket you hold back, so that someone else can take it.");
-impl Command for Release {
-    fn run(tx: &mut Tx, i: HeldIn) -> Result<Ticket, Fault> {
-        let mut t = mine(tx, &i.ticket)?;
-        may_move(tx, &t, Some(i.epoch))?;
-        if let Some(h) = t.hold.take() {
-            t.status = Status::NotStarted;
-            tx.put(&t)?;
-            tx.emit(&t.scope(), &t.subject(), &Released { ticket: t.id.clone(), holder: h.holder })?;
-        }
-        Ok(t)
-    }
-}
-
-fn close(tx: &mut Tx, mut t: Ticket, epoch: Option<u64>, status: Status) -> Result<Ticket, Fault> {
-    if t.status.is_finished() {
-        return Err(Fault::conflict("This ticket is already finished.").with(json!({ "status": t.status })));
-    }
-    may_move(tx, &t, epoch)?;
-    t.status = status;
-    t.hold = None;
-    tx.put(&t)?;
-    tx.emit(&t.scope(), &t.subject(), &Closed { ticket: t.id.clone(), status })?;
-    Ok(t)
-}
-
-operation!(Finish: HeldIn => Ticket, "tickets.finish", "Finish", "Marks a ticket you hold as done.");
-impl Command for Finish {
-    fn run(tx: &mut Tx, i: HeldIn) -> Result<Ticket, Fault> {
-        let t = mine(tx, &i.ticket)?;
-        may_move(tx, &t, Some(i.epoch))?;
-        still_waits(tx, &t.id, "cannot be done while it")?;
-        close(tx, t, Some(i.epoch), Status::Done)
-    }
-}
-
-operation!(Cancel: CancelIn => Ticket, "tickets.cancel", "Cancel ticket", "Closes a ticket without doing it.");
+operation!(Move: MoveIn => Ticket, "tickets.move", "Move to another team", "Moves a ticket to another team. Its identifier, links and history stay. Fields the new team does not have are dropped.");
 #[derive(Serialize, Deserialize, JsonSchema)]
-pub struct CancelIn {
+pub struct MoveIn {
     pub ticket: String,
+    pub team: String,
     /// Needed when you hold it.
     #[serde(default)]
     pub epoch: Option<u64>,
 }
-impl Command for Cancel {
-    fn run(tx: &mut Tx, i: CancelIn) -> Result<Ticket, Fault> {
-        let t = mine(tx, &i.ticket)?;
-        close(tx, t, i.epoch, Status::Cancelled)
-    }
-}
-
-operation!(Reopen: Which => Ticket, "tickets.reopen", "Reopen", "Opens a finished or cancelled ticket again.");
-impl Command for Reopen {
-    fn run(tx: &mut Tx, i: Which) -> Result<Ticket, Fault> {
+impl Command for Move {
+    fn run(tx: &mut Tx, i: MoveIn) -> Result<Ticket, Fault> {
         let mut t = mine(tx, &i.ticket)?;
-        if !t.status.is_finished() {
-            return Err(Fault::conflict("This ticket is not finished."));
+        tx.require(&Scope::team(&i.team), Level::Write)?;
+        may_move(tx, &t, i.epoch)?;
+        if t.team == i.team {
+            return Ok(t);
         }
-        t.status = Status::NotStarted;
+        let from = std::mem::replace(&mut t.team, i.team.clone());
+        let flow = Flow::of(tx, &i.team)?;
+        flow.fit(&mut t);
+        if t.hold.is_some() {
+            t.home = flow.first(Category::NotStarted);
+        }
+        if flow.check_type(&t.kind).is_err() {
+            t.kind = flow.types.first().map(|t| t.id.clone()).unwrap_or_default();
+        }
+        t.fields.retain(|id, v| flow.check_field(id, v).is_ok());
+        t.cycle = None;
+        t.updated_at = tx.now();
+        t.changed.insert("team".into(), tx.seq());
         tx.put(&t)?;
-        tx.emit(&t.scope(), &t.subject(), &Reopened { ticket: t.id.clone() })?;
+        // What belongs to the ticket goes where the ticket is, so that who can see it stays the same.
+        let id = &t.id;
+        for mut b in tx.list::<Block>(&(id,), None, usize::MAX)?.items {
+            b.team.clone_from(&i.team);
+            tx.put(&b)?;
+        }
+        for mut r in tx.list::<Relation>(&(id,), None, usize::MAX)?.items {
+            r.team.clone_from(&i.team);
+            tx.put(&r)?;
+        }
+        for mut a in tx.list::<Await>(&(id,), None, usize::MAX)?.items {
+            a.team.clone_from(&i.team);
+            tx.put(&a)?;
+        }
+        for mut n in tx.list::<Note>(&(id,), None, usize::MAX)?.items {
+            n.team.clone_from(&i.team);
+            tx.put(&n)?;
+        }
+        for mut m in tx.list::<Moved>(&(id,), None, usize::MAX)?.items {
+            m.team.clone_from(&i.team);
+            tx.put(&m)?;
+        }
+        for place in [Scope::team(&from), t.scope()] {
+            let e = said::MovedTeam { ticket: t.id.clone(), from: from.clone(), to: i.team.clone() };
+            tx.emit(&place, &t.subject(), &e)?;
+        }
         Ok(t)
     }
 }

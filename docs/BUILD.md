@@ -11,7 +11,7 @@ How the rest is split so that many threads can work at once. Each row is one thr
 | 1. Accounts and access | `crates/access`, `kernel/src/access.rs`, `rules/src/{access,trust}.rs`, sign-in | ACC, G8, G9, trust in ACC-14 | nothing |
 | 2. Interface | `web/src/{ui,shell}`, command menu, themes, phone, accessibility | NAV-1, NAV-7, NAV-9, QUAL-6 to QUAL-12 | nothing |
 | 3. Code hosting | `crates/code`, Git over HTTPS and SSH, file store | CODE | nothing |
-| 4. Tickets and planning | `crates/tickets`, `rules/src/{graph,lease}.rs`, documents | TKT, PLAN, LIFE-3, G3 to G5 | Waits through pull requests need thread 8. Take links as a trait until then |
+| 4. Tickets and planning | `crates/tickets`, `rules/src/{graph,lease,tickets}.rs`, documents | TKT, PLAN, LIFE-3, G3 to G5 | Pull requests, runs, decisions and evidence tell tickets what changed through `tickets::outside` |
 | 5. Workflows and runners | `crates/workflows`, `crates/runner`, `rules/src/{runs,budget}.rs` | WF, CI, LIFE-4, LIFE-5, LIFE-7, G10, G11, G14, G16 | Checkout needs thread 3. Start with steps that need no code |
 | 6. Chat | `crates/chat` | CHAT, LIFE-6, G12 | nothing |
 | 7. MCP, API, and command line | `crates/server`, `crates/cli`, reference documentation | MCP, G15, QUAL-13 | nothing |

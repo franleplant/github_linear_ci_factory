@@ -41,18 +41,22 @@ fn histories<T: Send>(usual: u64, one: impl Fn(u64) -> T + Sync) -> (Vec<T>, boo
 #[test]
 fn tickets_agree_with_the_model_through_failures() {
     let mut total = tickets::Tally::default();
-    let (done, enough) = histories(400, |seed| tickets::run(seed, 60));
+    let (done, enough) = histories(400, |seed| tickets::run(seed, 80));
     for t in done {
-        total.accepted += t.accepted;
-        total.refused += t.refused;
-        total.repeated += t.repeated;
-        total.expired += t.expired;
+        total.add(t);
     }
     println!("{total:?}");
     // A simulation that never reaches the interesting cases proves nothing.
     if enough {
         assert!(
-            total.accepted > 1000 && total.refused > 1000 && total.repeated > 1000 && total.expired > 50,
+            total.accepted > 5000
+                && total.refused > 2000
+                && total.repeated > 2000
+                && total.expired > 500
+                && total.circles > 500
+                && total.completed > 300
+                && total.by_pulls > 100
+                && total.stopped > 500,
             "{total:?}"
         );
     }

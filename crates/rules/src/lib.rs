@@ -7,4 +7,5 @@
 pub mod access;
 pub mod graph;
 pub mod lease;
+pub mod tickets;
 pub mod trust;

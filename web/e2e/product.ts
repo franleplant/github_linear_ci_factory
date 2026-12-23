@@ -24,6 +24,11 @@ export class Agent {
     this.token = token;
   }
 
+  /** The owner, through MCP. */
+  static owner(request: APIRequestContext): Agent {
+    return new Agent(request, owner);
+  }
+
   /** Adds an agent sponsored by the owner, with write access to a team, all through MCP. */
   static async join(request: APIRequestContext, name: string, team: string): Promise<Agent> {
     const boss = new Agent(request, owner);
