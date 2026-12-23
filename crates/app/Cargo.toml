@@ -12,3 +12,4 @@ workspace = true
 kernel.workspace = true
 tickets.workspace = true
 access.workspace = true
+docs.workspace = true

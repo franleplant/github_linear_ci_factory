@@ -47,7 +47,7 @@ export function Act<O extends OpName>(p: {
   primary?: boolean;
   onDone?: (output: Ops[O]["output"]) => void;
 }) {
-  const act = useAct(p.op);
+  const act = useAct(p.op, p.input);
   const [copied, setCopied] = useState(false);
   const click = async (alt: boolean) => {
     if (alt) {

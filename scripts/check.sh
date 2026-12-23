@@ -29,6 +29,8 @@ web() {
     return 1
   fi
   (cd web && npm run -s build)
+  # A command shown on screen has to be the one the program itself would write.
+  cargo xtask commands | node web/test/commands.ts
 }
 e2e() { packages; scripts/e2e.sh; }
 spec() { if [ -x spec/check.sh ]; then spec/check.sh; else echo "spec/check.sh is not here yet"; fi; }

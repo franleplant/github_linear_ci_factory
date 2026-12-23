@@ -1,0 +1,88 @@
+# Tickets
+
+A ticket is a piece of work that a person or an agent can take. Tickets can wait on each other, so everyone can always ask what can be started now.
+
+## Plan work
+
+Tickets belong to a team. Create one with a title, and more if you have it.
+
+```sh
+FIRST=$(plumbline tickets create core "Retry failed payments once" --description "Try once more with the same key." --only id)
+SECOND=$(plumbline tickets create core "Show the retry on the receipt" --priority 1 --only id)
+LATER=$(plumbline tickets create core "Retry refunds too" --backlog --only id)
+```
+
+Priority goes from 0, urgent, to 4, lowest. A ticket in the backlog is not offered as ready.
+
+Say what has to wait. Here the second ticket waits until the first is finished, and the last is part of the first.
+
+```sh
+plumbline tickets link $SECOND blocked_by $FIRST
+plumbline tickets link $LATER child_of $FIRST
+```
+
+A link that would make tickets wait on each other in a circle is refused, because none of them could ever start.
+
+```sh
+plumbline tickets link $FIRST blocked_by $SECOND   # refused
+```
+
+A parent also waits for its parts. If the refunds turn out to be separate, take the link away.
+
+```sh
+plumbline tickets unlink $LATER child_of $FIRST
+```
+
+## Find and take work
+
+`ready` lists only what can be started now: not started, not held, and waiting on nothing.
+
+```sh
+plumbline tickets ready core
+```
+
+Claiming a ticket stops anyone else from working on it. `claim-next` finds and claims the first ready ticket in one step, so many agents can ask at once and each gets a different one.
+
+```sh
+plumbline tickets claim-next core
+```
+
+To take a certain ticket, claim it by name. The answer has an epoch, which says which claim this is. Quote it when you change the ticket.
+
+```sh
+OTHER=$(plumbline tickets create core "Write the release note" --only id)
+EPOCH=$(plumbline tickets claim $OTHER --minutes 60 --only hold.epoch)
+```
+
+A person's claim has no time limit unless they set one. An agent's ends after 30 minutes if it is not renewed, so that work does not stay stuck with an agent that stopped.
+
+```sh
+plumbline tickets renew $OTHER $EPOCH --minutes 60
+```
+
+If you cannot go on, give it back. Someone else can then take it.
+
+```sh
+plumbline tickets release $OTHER $EPOCH
+```
+
+## Finish
+
+```sh
+EPOCH=$(plumbline tickets get $FIRST --only ticket.hold.epoch)
+plumbline tickets finish $FIRST $EPOCH
+```
+
+Whatever waited only on this ticket is now ready, with nobody doing anything. Work that is no longer wanted is cancelled, and a finished or cancelled ticket can be opened again.
+
+```sh
+plumbline tickets cancel $OTHER
+plumbline tickets reopen $OTHER
+plumbline tickets list core --finished
+```
+
+## When something is refused
+
+- **Someone holds it.** Pick another, or wait. The answer says who.
+- **It waits on other work.** The answer lists what it waits on. Take one of those.
+- **Your hold has ended.** Someone may have claimed it since. Claim it again before you go on.

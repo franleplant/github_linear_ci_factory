@@ -53,3 +53,67 @@ covers = "code"
 file = "crates/server/tests/parity.rs"
 check = "both_supported_versions_work_and_others_are_refused"
 limits = "Not yet tried with the common clients."
+
+[[claim]]
+supports = ["MCP-17", "G15", "MCP-1"]
+claim = "The command line program gives the same answers, refusals, and history as the API, for any operation."
+level = "tested"
+covers = "code"
+file = "crates/cli/tests/program.rs"
+check = "the_program_gives_the_same_results_as_the_api"
+limits = "600 random requests from one seed, against a real server on a real port with a store in memory."
+
+[[claim]]
+supports = ["MCP-17"]
+claim = "Answers are laid out for people unless a program asks for JSON or one field, and exit codes tell a refusal from a mistake and from no connection."
+level = "tested"
+covers = "code"
+file = "crates/cli/tests/program.rs"
+check = "mistakes_are_explained_and_told_apart"
+limits = "Chosen examples. The workflow runs these on Linux, macOS, and Windows for each pull request, but landing waits only for Linux."
+
+[[claim]]
+supports = ["MCP-4"]
+claim = "The command shown for any request asks for exactly that request."
+level = "tested"
+covers = "code"
+file = "crates/cli/tests/program.rs"
+check = "a_command_says_exactly_what_its_request_says"
+limits = "300 random inputs for each operation. Quoting is for POSIX shells and not for cmd.exe. The web app writes commands with its own function, which check.sh compares with this one for 40 inputs of each operation."
+
+[[claim]]
+supports = ["MCP-4"]
+claim = "In every area on screen, a person can copy what the page shows and offers as an MCP request, a command, or an API request."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/parity.spec.ts"
+check = "whatever is on screen can be copied as a call, and the call gives the same"
+limits = "Opens each area's first page. Runs one copied command."
+completes = true
+
+[[claim]]
+supports = ["MCP-2", "QUAL-13"]
+claim = "Anyone can read the parity page and the documentation without signing in."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/parity.spec.ts"
+check = "anyone can read the documentation and see what agents can do, without signing in"
+limits = "The page is generated, and the web stage of check.sh fails when it is out of date. It finds uses on screen by an operation's name in the source."
+
+[[claim]]
+supports = ["QUAL-13"]
+claim = "Every operation has an example in a guide, and every example works in the current version."
+level = "tested"
+covers = "code"
+file = "crates/cli/tests/guides.rs"
+check = "every_example_in_the_guides_works"
+limits = "Checks that each works or is refused as the guide says, and not what the answer contains. Requests shown for the HTTP API are not run."
+
+[[claim]]
+supports = ["QUAL-13"]
+claim = "Every area has a guide and a reference."
+level = "tested"
+covers = "code"
+file = "crates/cli/tests/guides.rs"
+check = "every_area_has_a_guide_that_starts_by_saying_what_it_is"
+limits = "Whether a guide is good needs a reader. Areas that do not exist yet have none."

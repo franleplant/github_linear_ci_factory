@@ -1,8 +1,9 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { NavLink, Navigate, Route, Routes, useNavigate } from "react-router";
+import { Link, NavLink, Navigate, Route, Routes, useNavigate } from "react-router";
 import { type Refused, org, signIn, signOut, useLive, useRead } from "../api/client";
 import { areas } from "../areas";
 import { Dialog, RefusalText } from "../ui";
+import { Calls } from "../ui/Calls";
 import "./shell.css";
 
 function SignIn() {
@@ -33,6 +34,9 @@ function SignIn() {
         <button type="submit" className="button primary">
           Sign in
         </button>
+        <Link to="/help" className="small">
+          Read the documentation
+        </Link>
       </form>
     </div>
   );
@@ -117,6 +121,10 @@ function SignedIn(p: { name: string }) {
           <button type="button" className="button quiet" onClick={() => setMenu(true)}>
             Find <kbd className="mono">Ctrl K</kbd>
           </button>
+          <Calls />
+          <Link to="/help" className="button quiet">
+            Help
+          </Link>
           <button type="button" className="button quiet wide" onClick={() => void signOut().then(() => location.reload())}>
             {p.name} <span>Sign out</span>
           </button>

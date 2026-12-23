@@ -94,18 +94,26 @@ pub fn client(r: &Registry) -> Result<String, String> {
             type_of(&input)?,
             type_of(&output)?
         );
+        let fields: Map<String, Value> = input["properties"]
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(f, s)| (f.clone(), format!("{:?}", cli::command::kind(&input, s)).to_lowercase().into()))
+            .collect();
         let _ = writeln!(
             facts,
-            "  \"{}\": {{ title: {:?}, about: {:?}, query: {}, destructive: {} }},",
+            "  \"{}\": {{ title: {:?}, about: {:?}, query: {}, destructive: {}, needs: {}, fields: {} }},",
             op.name,
             op.title,
             op.about,
             op.is_query(),
-            op.destructive
+            op.destructive,
+            serde_json::json!(cli::command::needed(&input)),
+            Value::Object(fields)
         );
     }
     let types: String = names.into_values().collect();
     Ok(format!(
-        "// Written by `cargo xtask generate` from the operation registry. Do not edit.\n\n{types}\nexport interface Ops {{\n{ops}}}\nexport type OpName = keyof Ops;\n\nexport const ops: Record<OpName, {{ title: string; about: string; query: boolean; destructive: boolean }}> = {{\n{facts}}};\n"
+        "// Written by `cargo xtask generate` from the operation registry. Do not edit.\nimport type {{ Kind }} from \"./command\";\n\n{types}\nexport interface Ops {{\n{ops}}}\nexport type OpName = keyof Ops;\n\nexport const ops: Record<OpName, {{ title: string; about: string; query: boolean; destructive: boolean; needs: string[]; fields: Record<string, Kind> }}> = {{\n{facts}}};\n"
     ))
 }
