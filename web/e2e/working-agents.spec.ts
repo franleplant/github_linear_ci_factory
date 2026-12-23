@@ -62,7 +62,7 @@ test("a person connects a model, describes an agent, and watches it work on a ne
     await expect(page.getByRole("heading", { name: "Sorter" })).toBeVisible();
     await page.screenshot({ path: "../evidence-out/agent.png", fullPage: true });
 
-    await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Agents" }).click();
+    await page.getByRole("navigation", { name: "Main screens" }).getByRole("link", { name: "Agents" }).click();
     await say(page, "Now the workflow that gives Sorter its work. Sam draws it.");
     await page.getByRole("link", { name: "New workflow" }).click();
     await page.getByLabel("Where it belongs").selectOption("Support");
@@ -93,7 +93,7 @@ test("a person connects a model, describes an agent, and watches it work on a ne
     await say(page, "It does nothing until it is turned on.");
     await page.getByRole("button", { name: "Turn on" }).click();
     await expect(page.getByRole("button", { name: "Pause workflow" })).toBeVisible();
-    await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Agents" }).click();
+    await page.getByRole("navigation", { name: "Main screens" }).getByRole("link", { name: "Agents" }).click();
     await say(page, "Now every new Support ticket goes to Sorter. Someone reports a problem.");
     await owner.use("tickets_create", { team: "support", title: "Export does nothing" });
 
