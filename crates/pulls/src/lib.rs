@@ -22,5 +22,5 @@ pub use others::Others;
 use kernel::Registry;
 
 pub fn register(r: Registry) -> Registry {
-    ops::register(model::register_events(r)).reaction(life::react)
+    ops::register(model::register_events(r)).reaction(life::react).timer("pulls.look", life::look_now)
 }

@@ -82,10 +82,42 @@ fn once<T: PartialEq>(all: Vec<T>) -> Vec<T> {
     out
 }
 
+/// The tickets it closes, if whoever links them can see them.
+fn tickets(v: &View, named: Vec<String>) -> Result<Vec<String>, Fault> {
+    let named = once(named.into_iter().map(|t| t.trim_start_matches("ticket:").to_owned()).collect());
+    for t in &named {
+        if v.place_of(&format!("ticket:{t}"))?.is_none() {
+            return Err(Fault::not_found("such ticket to close"));
+        }
+    }
+    Ok(named)
+}
+/// Leaves out links to what the reader may not know about, and says how many there were.
+fn seen(v: &View, mut p: Pull) -> Result<(Pull, u32), Fault> {
+    let all = p.closes.len() + p.after.len();
+    let known = |s: String| Ok::<_, Fault>(v.place_of(&s)?.is_some());
+    let (mut closes, mut after) = (Vec::new(), Vec::new());
+    for t in std::mem::take(&mut p.closes) {
+        if known(format!("ticket:{t}"))? {
+            closes.push(t);
+        }
+    }
+    for a in std::mem::take(&mut p.after) {
+        if known(subject(a))? {
+            after.push(a);
+        }
+    }
+    (p.closes, p.after) = (closes, after);
+    let hidden = all - p.closes.len() - p.after.len();
+    Ok((p, hidden as u32))
+}
+
 /// A pull request with everything needed to judge it.
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct Detail {
     pub pull: Pull,
+    /// How many tickets and pull requests it is linked to that you cannot see.
+    pub hidden_links: u32,
     /// What is still needed before it can merge. Empty when nothing is, or when it is finished.
     pub needed: Vec<Item>,
     /// It merges through the queue.
@@ -110,6 +142,7 @@ pub struct Detail {
 pub fn show(v: &View, p: Pull) -> Result<Detail, Fault> {
     let s =
         v.as_system("what is missing does not depend on who looks", |v| ready::standing(v, &p, &Asking::default()))?;
+    let (pull, hidden_links) = seen(v, p.clone())?;
     Ok(Detail {
         needed: if p.state.is_finished() { vec![] } else { ready::visible(v, s.items)? },
         needs_queue: s.needs_queue,
@@ -121,7 +154,8 @@ pub fn show(v: &View, p: Pull) -> Result<Detail, Fault> {
         access: v.level(&p.scope())?.into(),
         reverted_by: v.by::<Pull>("reverts", &(p.id,), None, 100)?.items.into_iter().map(|p| p.id).collect(),
         version: v.version(&p.subject())?,
-        pull: p,
+        hidden_links,
+        pull,
     })
 }
 
@@ -161,7 +195,7 @@ impl Command for Create {
         }
         let into = i.into.unwrap_or_else(|| repo.default_branch.clone());
         let title = title(&i.title)?;
-        let closes = once(i.closes);
+        let closes = tickets(tx, i.closes)?;
         intent(&i.description, &closes)?;
         let head = change::tip(tx, &from, &i.branch)?
             .ok_or_else(|| Fault::not_found("branch with that name to take the change from"))?;
@@ -171,11 +205,7 @@ impl Command for Create {
         if (&from.id, &i.branch) == (&repo.id, &into) {
             return Err(Fault::invalid("A pull request goes from one branch to another. Choose a different one."));
         }
-        let open = tx.by::<Pull>("from", &(&from.id, &i.branch), None, usize::MAX)?.items;
-        if let Some(p) = open.iter().find(|p| p.repo == repo.id && p.into == into) {
-            return Err(Fault::conflict(format!("Pull request {} already proposes this branch for {into}.", p.id))
-                .with(serde_json::json!({ "pull": p.id })));
-        }
+        alone(tx, &Branch { repo: from.id.clone(), branch: i.branch.clone() }, &repo.id, &into)?;
         let after = i.after;
         let origin = tx.origin(&repo.scope(), &[&title, &i.description], None)?;
         let write = tx.level(&repo.scope())? >= Level::Write;
@@ -202,6 +232,7 @@ impl Command for Create {
                 after: vec![],
                 reviewers: vec![],
                 auto: None,
+                needs_work: i.draft,
                 rules_accepted: None,
                 trial: None,
                 created_at: tx.now(),
@@ -222,6 +253,15 @@ impl Command for Create {
         let e = Created { pull: p.id, repo: p.repo.clone(), into: p.into.clone(), draft: i.draft };
         tx.emit(&p.scope(), &p.subject(), &e)?;
         show(tx, p)
+    }
+}
+/// One open pull request for each pair of branches, so that nobody reviews the same thing twice.
+fn alone(v: &View, from: &Branch, repo: &str, into: &str) -> Result<(), Fault> {
+    let open = v.by::<Pull>("from", &(&from.repo, &from.branch), None, usize::MAX)?.items;
+    match open.iter().find(|p| p.repo == repo && p.into == into) {
+        Some(p) => Err(Fault::conflict(format!("Pull request {} already proposes this branch for {into}.", p.id))
+            .with(serde_json::json!({ "pull": p.id }))),
+        None => Ok(()),
     }
 }
 /// The pull requests to wait for, if they exist and none waits for this one.
@@ -316,7 +356,7 @@ impl Query for List {
                 repo_name: change::repo(v, &pull.repo)?.name,
                 changes_requested: now.iter().any(|r| r.verdict == Verdict::RequestChanges && !answered(r)),
                 approvals: now.iter().filter(|r| r.verdict == Verdict::Approve).count() as u32,
-                pull,
+                pull: seen(v, pull)?.0,
             });
         }
         Ok(Page { items, next: at })
@@ -421,13 +461,19 @@ impl Command for Edit {
             p.described = p.head;
         }
         if let Some(c) = i.closes {
-            p.closes = once(c);
+            // What they cannot see stays: they were never shown it, so leaving it out says nothing.
+            let (shown, _) = seen(tx, p.clone())?;
+            p.closes.retain(|t| !shown.closes.contains(t));
+            p.closes.extend(tickets(tx, c)?);
             p.links_count = tx.level(&p.scope())? >= Level::Write;
         }
         intent(&p.description, &p.closes)?;
         p.origin = tx.origin(&p.scope(), &[&p.title, &p.description], Some(&p.origin))?;
         if let Some(a) = i.after {
-            p.after = waits(tx, &p, a)?;
+            let (shown, _) = seen(tx, p.clone())?;
+            let mut all: Vec<u64> = p.after.iter().filter(|a| !shown.after.contains(a)).copied().collect();
+            all.extend(waits(tx, &p, a)?);
+            p.after = all;
         }
         if let Some(into) = i.into.filter(|into| *into != p.into) {
             let repo = change::repo(tx, &p.repo)?;
@@ -436,6 +482,9 @@ impl Command for Edit {
             }
             if (&p.from.repo, &p.from.branch) == (&p.repo, &into) {
                 return Err(Fault::invalid("A pull request goes from one branch to another. Choose a different one."));
+            }
+            if !p.state.is_finished() {
+                alone(tx, &p.from, &p.repo, &into)?;
             }
             p.into = into;
             tx.as_system("it is judged by the rules of its new target", |tx| {
@@ -478,6 +527,9 @@ operation!(Reopen: Which => Detail, "pulls.reopen", "Reopen", "Opens a closed pu
 impl Command for Reopen {
     fn run(tx: &mut Tx, i: Which) -> Result<Detail, Fault> {
         let mut p = get(tx, i.pull)?;
+        if p.state == State::Closed {
+            alone(tx, &p.from, &p.repo, &p.into)?;
+        }
         act(tx, &mut p, Cause::Reopened { as_draft: false }, None)?;
         let head = life::head_of(tx, &p)?.filter(|h| *h != p.head);
         tx.as_system("reopening takes up what was pushed since", |tx| match head {

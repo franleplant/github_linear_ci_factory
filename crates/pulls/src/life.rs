@@ -250,16 +250,35 @@ pub fn left_queue(tx: &mut Tx, id: u64, reason: &str) -> Result<(), Fault> {
     by_itself(tx, &mut p, Cause::LeftQueue, Some(reason.into()))
 }
 
-/// Something about it changed that may have made it ready. Merges or queues it if someone asked
-/// for that. Other areas call this when evidence or tickets change.
+/// Something about it changed. Notes whether it waits on its author now, and merges or queues it
+/// if someone asked for that and nothing is missing. Other areas call this when evidence or
+/// tickets change.
 pub fn touched(tx: &mut Tx, id: u64) -> Result<(), Fault> {
-    let Some(mut p) = tx.get::<Pull>(&id)?.filter(|p| p.state == State::Open) else { return Ok(()) };
-    let Some(auto) = p.auto.clone() else { return Ok(()) };
-    let asking = Asking { unattended: true, ..Asking::default() };
-    change::refresh(tx, &mut p)?;
-    tx.put(&p)?;
+    let Some(mut p) = tx.get::<Pull>(&id)?.filter(|p| matches!(p.state, State::Draft | State::Open)) else {
+        return Ok(());
+    };
+    let auto = p.auto.clone();
+    if auto.is_some() {
+        // Checks have to run on what will land, and nobody is there to ask for that.
+        change::refresh(tx, &mut p)?;
+        tx.put(&p)?;
+    } else if let t @ Some(_) = change::trial(tx, &p)?
+        && t != p.trial
+    {
+        // Checks that report on this find the pull request by it.
+        p.trial = t;
+        tx.put(&p)?;
+    }
+    let asking = Asking { unattended: auto.is_some(), ..Asking::default() };
     let s = ready::standing(tx, &p, &asking)?;
-    if !s.items.is_empty() || tx.level_for(&auto.by, &p.scope())? < Level::Write {
+    if s.needs_work() != p.needs_work {
+        p.needs_work = s.needs_work();
+        tx.put(&p)?;
+        let e = WorkNeeded { pull: p.id, repo: p.repo.clone(), needs_work: p.needs_work };
+        tx.emit(&p.scope(), &p.subject(), &e)?;
+    }
+    let Some(auto) = auto.filter(|_| s.items.is_empty()) else { return Ok(()) };
+    if tx.level_for(&auto.by, &p.scope())? < Level::Write {
         return Ok(());
     }
     match others(tx)?.enqueue {
@@ -270,6 +289,20 @@ pub fn touched(tx: &mut Tx, id: u64) -> Result<(), Fault> {
         _ if s.needs_queue => Ok(()),
         _ => merge(tx, &mut p, &asking, None),
     }
+}
+/// The same, right after this commit. A busy branch has many pull requests, and whoever moves it
+/// should not wait for all of them to be looked at.
+fn touch_soon(tx: &mut Tx, p: &Pull) -> Result<(), Fault> {
+    tx.at("pulls.look", &p.scope(), json!({ "pull": p.id }), tx.now()).map(drop)
+}
+pub(crate) fn look_now(tx: &mut Tx, payload: &serde_json::Value) -> Result<(), Fault> {
+    if let Some(id) = payload["pull"].as_u64() {
+        return touched(tx, id);
+    }
+    for p in tx.by::<Pull>("all", &(false,), None, usize::MAX)?.items {
+        touch_soon(tx, &p)?;
+    }
+    Ok(())
 }
 
 /// Takes it out of the queue because it is no longer what was queued (MQ-14).
@@ -298,25 +331,43 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
                 let e = Updated { pull: p.id, repo: p.repo.clone(), version: p.versions, head: to };
                 tx.emit(&p.scope(), &p.subject(), &e)?;
             }
-            for p in at(tx, "into", &repo, &branch)?.into_iter().filter(|p| p.auto.is_some()) {
+            for p in at(tx, "into", &repo, &branch)? {
+                touch_soon(tx, &p)?;
+            }
+        }
+        "branch.deleted" => {
+            for p in at(tx, "into", &text("repo"), &text("branch"))? {
+                touch_soon(tx, &p)?;
+            }
+        }
+        "branch_rule.changed" => {
+            for p in tx.by::<Pull>("repo", &(text("repo"), false), None, usize::MAX)?.items {
+                touch_soon(tx, &p)?;
+            }
+        }
+        // Whoever approved or asked for changes may count now, or not any more.
+        "access.given"
+        | "member.changed"
+        | "member.role_changed"
+        | "member.removed"
+        | "agent.sponsor_changed"
+        | "team.joined"
+        | "team.left" => {
+            tx.at("pulls.look", &Scope::org(), json!({}), tx.now())?;
+        }
+        "check.reported" => {
+            for p in tx.by::<Pull>("tree", &(text("repo"), text("tree")), None, usize::MAX)?.items {
                 touched(tx, p.id)?;
             }
         }
-        "check.reported" | "branch_rule.changed" => {
-            let repo = text("repo");
-            for p in tx.by::<Pull>("auto", &(&repo,), None, usize::MAX)?.items {
-                let tree = p.trial.as_ref().and_then(|t| t.tree).map(|t| t.to_string());
-                if e.kind == "branch_rule.changed" || tree == Some(text("tree")) {
-                    touched(tx, p.id)?;
-                }
-            }
-        }
-        "pull.updated"
+        "pull.created"
+        | "pull.updated"
         | "pull.edited"
         | "pull.moved"
         | "pull.reviewed"
         | "pull.review_set_aside"
         | "pull.accepted"
+        | "pull.review_asked"
         | "pull.auto_merge" => {
             if let Some(id) = e.data["pull"].as_u64() {
                 touched(tx, id)?;

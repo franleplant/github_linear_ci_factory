@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "PullRequestState")]
 pub enum State {
     Draft,
     Open,
@@ -45,6 +46,7 @@ impl From<rule::State> for State {
 
 /// A branch, which can be in a fork.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "PullBranch")]
 pub struct Branch {
     pub repo: String,
     pub branch: String,
@@ -68,6 +70,7 @@ impl From<&Actor> for Contributor {
 
 /// Someone who was asked to review.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ReviewAsked")]
 pub struct Asked {
     pub who: Subject,
     pub by: String,
@@ -77,6 +80,7 @@ pub struct Asked {
 
 /// What a merge would come to, as it was last worked out. It says nothing once either side moved.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "MergeTrial")]
 pub struct Trial {
     /// Where the target branch was.
     pub onto: Oid,
@@ -94,6 +98,7 @@ pub struct Trial {
 
 /// How a condition for merging was met (PR-17).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "MergeConditionMet")]
 pub struct Met {
     /// The branch rule that asked for it. Absent if it always applies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -105,6 +110,7 @@ pub struct Met {
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "MergeCondition")]
 pub enum Condition {
     /// These passed on exactly the contents that merged.
     Checks {
@@ -135,6 +141,7 @@ pub struct Passed {
     pub run: String,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ApprovalGiven")]
 pub struct Given {
     pub by: Author,
     pub review: u64,
@@ -194,6 +201,7 @@ pub struct RulesAccepted {
 
 /// A proposed change to a branch.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "PullRequest")]
 pub struct Pull {
     /// Counts up through the organization.
     pub id: u64,
@@ -228,6 +236,8 @@ pub struct Pull {
     pub after: Vec<u64>,
     pub reviewers: Vec<Asked>,
     pub auto: Option<Auto>,
+    /// Something it still needs waits on its author (TKT-24), as of the last look.
+    pub needs_work: bool,
     pub rules_accepted: Option<RulesAccepted>,
     pub trial: Option<Trial>,
     /// Milliseconds since 1970.
@@ -280,6 +290,9 @@ impl Record for Pull {
                 let (kind, id) = a.who.parts();
                 all.push(index("reviewer", (kind, id, newest)));
             }
+            if let Some(tree) = self.trial.as_ref().and_then(|t| t.tree) {
+                all.push(index("tree", (&self.repo, tree.to_string())));
+            }
             if self.auto.is_some() {
                 all.push(index("auto", (&self.repo,)));
             }
@@ -310,6 +323,7 @@ impl Record for Counter {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "VersionWhy")]
 pub enum Why {
     Opened,
     Pushed,
@@ -321,6 +335,7 @@ pub enum Why {
 
 /// The commits of a pull request at one time (PR-5).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "PullVersion")]
 pub struct Version {
     pub pull: u64,
     pub repo: String,
@@ -470,5 +485,6 @@ events! {
     }
     Accepted "pull.accepted" "A person accepted content from outside, or a change to the rules for judging changes." { pull: u64, repo: String, head: Oid }
     AutoMerge "pull.auto_merge" "Someone asked for a pull request to merge once it is ready, or took that back." { pull: u64, repo: String, on: bool }
+    WorkNeeded "pull.needs_work" "Something a pull request still needs waits on its author, or nothing does any more." { pull: u64, repo: String, needs_work: bool }
     Reverted "pull.reverted" "A merged pull request was taken back by another one." { pull: u64, repo: String, by: u64 }
 }

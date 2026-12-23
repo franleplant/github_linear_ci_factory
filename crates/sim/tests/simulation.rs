@@ -8,7 +8,7 @@ use kernel::store::MemStore;
 use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
-use sim::{access, code, tickets, trust, world};
+use sim::{access, code, pulls, tickets, trust, world};
 use std::sync::Arc;
 
 /// Runs one history for each seed. Set SIM_SEED to replay one, or SIM_SEEDS to try more. Says
@@ -161,7 +161,8 @@ fn any_change_to_history_shows() {
 #[test]
 fn an_outsider_cannot_tell_what_is_there() {
     let build = |secret: bool| {
-        let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
+        let files = Files::memory();
+        let engine = app::engine(Arc::new(MemStore::default()), files.clone());
         let w = world::found(&engine, "r");
         let boss = Actor::member(&w.owner, "api");
         let ask = |op: &str, input, now| world::ask(&engine, "r", &boss, op, input, None, now).unwrap().output;
@@ -172,7 +173,17 @@ fn an_outsider_cannot_tell_what_is_there() {
         let team = if secret { "hidden" } else { "elsewhere" };
         ask("access.create_team", json!({ "name": "H", "handle": team, "visibility": "private" }), 1);
         let repo = if secret { "secret-code" } else { "other-code" };
-        ask("code.create", json!({ "name": repo, "visibility": "private" }), 1);
+        let repo = ask("code.create", json!({ "name": repo, "visibility": "private" }), 1)["id"].clone();
+        if secret {
+            let push = |branch, parents: &[objects::Oid], text| {
+                let p =
+                    world::Pushing { repo: repo.as_str().unwrap(), branch, from: None, parents, files: &[("a", text)] };
+                world::push(&engine, &files, "r", &boss, &p, 1).unwrap()
+            };
+            let first = push("main", &[], "1");
+            push("topic", &[first], "2");
+            ask("pulls.create", json!({ "repo": repo, "branch": "topic", "title": "P", "description": "D" }), 1);
+        }
         let t = ask("tickets.create", json!({ "team": team, "title": "Secret" }), 1)["id"].as_str().unwrap().to_owned();
         (engine, guest, t)
     };
@@ -187,6 +198,7 @@ fn an_outsider_cannot_tell_what_is_there() {
                     "ticket": t, "other": t, "team": "hidden", "place": "team:hidden", "kind": "blocked_by", "epoch": 1,
                     "title": "T", "name": "N", "handle": "new", "hash": "a".repeat(64), "to": { "member": guest }, "level": "read",
                     "repo": "secret-code", "rule": { "pattern": "main" }, "id": "none", "moves": [{ "name": "refs/heads/x" }],
+                    "pull": 1, "branch": "topic", "review": 1, "reason": "R", "head": "0".repeat(40), "who": [], "on": true, "closes": [t],
                 })
             };
             let a = world::ask(&with, "r", &actor, op.name, input(&ticket), None, 5);
@@ -225,5 +237,18 @@ proptest! {
         actor.caps.push(kernel::Caps::only(cap.0));
         let (got, _) = engine.look("r", actor, 1, |v| v.level(&Scope::team("h"))).unwrap();
         prop_assert_eq!(got, own.0.min(sponsor.0).min(cap.0));
+    }
+}
+
+#[test]
+fn pull_requests_merge_exactly_when_nothing_is_missing_through_failures() {
+    let (done, many) = histories(300, |seed| pulls::run(seed, 150));
+    let mut t = pulls::Tally::default();
+    done.into_iter().for_each(|d| t.add(d));
+    println!("{t:?}");
+    if many {
+        let merged = t.opened > 700 && t.merged > 100 && t.by_itself > 80 && t.waived > 8;
+        let ruled = t.held > 300 && t.discounted > 1000 && t.approved > 60 && t.checked > 50 && t.conflicts > 500;
+        assert!(merged && ruled, "{t:?}");
     }
 }

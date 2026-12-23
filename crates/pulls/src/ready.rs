@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "NeededWhat")]
 pub enum What {
     Draft,
     BranchGone,
@@ -41,6 +42,7 @@ pub enum What {
 /// Whose move it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "NeededFrom")]
 pub enum Waits {
     Author,
     Reviewers,
@@ -54,12 +56,14 @@ pub enum Waits {
 }
 /// The operation that settles it, and what to give it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "NeededAction")]
 pub struct Resolve {
     pub op: String,
     pub input: Value,
 }
 /// One thing that is still needed.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "Needed")]
 pub struct Item {
     pub what: What,
     /// What is needed, in plain words.
@@ -349,11 +353,7 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
             );
         }
     }
-    let below = v
-        .by::<Pull>("from", &(&p.repo, &p.into), None, 10)?
-        .items
-        .into_iter()
-        .find(|b| b.id != p.id && b.repo == p.repo);
+    let below = below(v, p)?;
     if let Some(b) = below.filter(|b| !p.after.contains(&b.id)) {
         items.push(
             item(
@@ -394,6 +394,12 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
         repo,
         rules,
     })
+}
+
+/// The open pull request that this one builds on, because it goes into its branch (PR-12).
+pub fn below(v: &View, p: &Pull) -> Result<Option<Pull>, Fault> {
+    let all = v.by::<Pull>("from", &(&p.repo, &p.into), None, usize::MAX)?.items;
+    Ok(all.into_iter().find(|b| b.id != p.id && b.repo == p.repo))
 }
 
 fn overlay<'a>(s: &'a code::packs::Reader, l: Option<&Landing>) -> With<'a, code::packs::Reader> {

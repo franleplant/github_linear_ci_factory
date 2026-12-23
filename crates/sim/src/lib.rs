@@ -8,6 +8,7 @@ pub mod access;
 pub mod code;
 pub mod contract;
 pub mod faults;
+pub mod pulls;
 pub mod rng;
 pub mod tickets;
 pub mod trust;
