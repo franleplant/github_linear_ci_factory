@@ -339,7 +339,7 @@ test("a change is proposed from a copy of the repository", async ({ page, reques
 });
 
 test("critical code comes first with its reason, and its owners are suggested", { tag: "@film" }, async ({ page, request }) => {
-  const { boss, main, repo } = await shop(request, "kiosk", {
+  const { boss, main, repo } = await shop(request, "fruit-stand", {
     ".forge/critical": "src/cart.ts#total -- It decides what people pay.\n",
     ".forge/owners": "src/cart.ts @core\n",
   });
@@ -349,7 +349,7 @@ test("critical code comes first with its reason, and its owners are suggested", 
   const more = Array.from({ length: 40 }, (_, i) => `export const step${i} = ${i};`).join("\n");
   main.commit("Take a tenth off", { "src/cart.ts": cart(false).replace("x.price * x.count), 0)", "x.price * x.count), 0) * 0.9"), "src/steps.ts": `${more}\n` });
   main.git("push", "-q", "origin", "discount");
-  const { pull } = await boss.use("pulls_create", { repo: "kiosk", branch: "discount", title: "Take a tenth off", description: "For the opening week." });
+  const { pull } = await boss.use("pulls_create", { repo: "fruit-stand", branch: "discount", title: "Take a tenth off", description: "For the opening week." });
 
   await open(page, `pulls/${pull.id}`);
   await say(page, "This change touches the total that people pay. Priya owns that code, so Priya is suggested as a reviewer.");
