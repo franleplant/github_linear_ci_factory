@@ -105,9 +105,12 @@ pub fn on_reported(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
 pub struct Trust;
 impl Code for Trust {
     fn files(&self, v: &View, repo: &str, commit: &str) -> Result<Vec<String>, Fault> {
-        let (Some(r), Ok(id)) = (v.get::<Repo>(&repo.to_owned())?, commit.parse::<Oid>()) else { return Ok(Vec::new()) };
+        let (Some(r), Ok(id)) = (v.get::<Repo>(&repo.to_owned())?, commit.parse::<Oid>()) else {
+            return Ok(Vec::new());
+        };
         let code = r.reader(v)?;
-        let mut open = std::collections::VecDeque::from([(String::new(), code.commit(id).map_err(code::packs::fault)?.tree)]);
+        let mut open =
+            std::collections::VecDeque::from([(String::new(), code.commit(id).map_err(code::packs::fault)?.tree)]);
         let mut found = Vec::new();
         while let Some((folder, tree)) = open.pop_front() {
             for e in code.tree(tree).map_err(code::packs::fault)? {

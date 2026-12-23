@@ -232,6 +232,9 @@ pub struct Pause {
     /// When it is cancelled if nobody resumes it. The clock stands still in an emergency stop.
     pub until: u64,
     pub was_cancelling: bool,
+    /// Other runs wait because of it, and the owner was told (WF-11).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub told: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -259,6 +262,9 @@ pub struct Run {
     pub cause: Cause,
     /// Runs about the same subject take turns (WF-11).
     pub about: String,
+    /// The earlier run that has to end before this one starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ahead: Option<String>,
     /// The contents its checks speak about.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contents: Option<Contents>,
@@ -523,6 +529,9 @@ pub struct Considered {
     /// The event as conditions saw it.
     pub event: Value,
     pub outcome: Outcome,
+    /// The run that led to the event, if one did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
     /// The run started from it later, on purpose.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replayed: Option<String>,
@@ -702,6 +711,8 @@ events! {
     TakenOver "workflow.taken_over" "Someone else became accountable for a workflow." { workflow: String, owner: String }
     Broke "workflow.broke" "A step of a workflow failed that did not fail before. It is said once, and not again for each run until the step has succeeded." { workflow: String, step: String, run: String, owner: String }
     WorksAgain "workflow.works_again" "A step of a workflow that had failed succeeded." { workflow: String, step: String, run: String }
+    HeldUp "workflow.held_up" "A paused run of a workflow keeps later ones waiting. It is said once for each pause." { workflow: String, run: String, waiting: String, owner: String }
+    Looped "workflow.looped" "Workflows started each other so many times in a row that the next one was not started." { workflow: String, run: String, owner: String }
     RunMoved "run.changed" "A run was queued, started, or is waiting, paused or stopping." { run: String, workflow: String, state: RunState }
     RunEnded "run.finished" "A run succeeded, failed, or was cancelled." { run: String, workflow: String, state: RunState }
     StepMoved "step.changed" "A step of a run started, ended, or is waiting." { run: String, step: String, item: u64, state: StepState }

@@ -236,3 +236,8 @@
 .asks p { margin: 0; }
 .component-help { white-space: pre-line; }
 .component-help + .field { margin-block-start: var(--s3); }
+
+/* Runs that led to each other */
+.chain { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); margin: 0; padding: 0; list-style: none; color: var(--muted); }
+.chain li + li::before { content: "›"; margin-inline-end: var(--s2); }
+.chain li:last-child { color: var(--text); font-weight: 560; }

@@ -23,7 +23,9 @@ export function Catalog() {
   return (
     <>
       <p className="muted">{t("Steps and workflows that you can use in yours. A workflow is added when it can be called: write called = true under what starts it.")}</p>
-      <input type="search" aria-label={t("Find a component")} placeholder={t("Find a component")} value={search} onChange={(e) => setSearch(e.target.value)} />
+      <div className="test-tools">
+        <input type="search" aria-label={t("Find a component")} placeholder={t("Find a component")} value={search} onChange={(e) => setSearch(e.target.value)} />
+      </div>
       <Loaded read={read}>
         {(r) => {
           const shown = r.items.filter(fits);

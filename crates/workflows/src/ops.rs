@@ -635,8 +635,31 @@ pub struct RunDetail {
     /// What it spent and what is set aside, in millionths of a dollar.
     pub money: Option<Money>,
     pub led_to: Vec<Run>,
+    /// The runs that led to this one, the first of them first.
+    pub led_by: Vec<LedBy>,
     /// Pass as `expect` when changing the run.
     pub at: u64,
+}
+/// A run in a chain of runs that started each other.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct LedBy {
+    pub run: String,
+    /// The workflow's name.
+    pub name: String,
+}
+/// Follows a run back to where it began (WF-13), as far as the reader can see.
+fn led_by(v: &View, r: &Run) -> Result<Vec<LedBy>, Fault> {
+    let mut all = Vec::new();
+    let mut next = r.cause.run.clone();
+    // An event that a run caused is never older than it, so this ends. The depth says when.
+    while let Some(before) = next.take().filter(|_| all.len() as u64 <= rules::runs::DEPTH) {
+        if let Some(b) = v.get::<Run>(&before)? {
+            next = b.cause.run;
+            all.push(LedBy { run: b.id, name: b.name });
+        }
+    }
+    all.reverse();
+    Ok(all)
 }
 impl Query for GetRun {
     fn run(v: &View, i: WhichRun) -> Result<RunDetail, Fault> {
@@ -646,6 +669,7 @@ impl Query for GetRun {
             definition: crate::trial::definition(v, &r)?,
             money: v.get(&format!("run:{}", r.id))?,
             led_to: v.by("cause", &(&r.id,), None, 100)?.items,
+            led_by: led_by(v, &r)?,
             at: v.version(&run_subject(&r.id))?,
             run: r,
         })

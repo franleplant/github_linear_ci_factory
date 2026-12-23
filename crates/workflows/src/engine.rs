@@ -272,6 +272,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         note: String::new(),
         cause: s.cause,
         about,
+        ahead: None,
         contents: s.contents,
         inputs: s.inputs,
         output: Value::Null,
@@ -413,12 +414,25 @@ pub fn start_queued(tx: &mut Tx, workflow: &str) -> Result<(), Fault> {
                 let paused = ahead.as_ref().is_some_and(|a| a.state == RunState::Paused);
                 let what = if paused { "is paused" } else { "has not ended" };
                 let note = format!("Waiting its turn: an earlier run about {} {what}.", named(&run.about));
+                let Some(ahead) = ahead else { continue };
+                if let Some(p) = ahead.pause.as_ref().filter(|p| !p.told) {
+                    let owner = tx.get::<Workflow>(&ahead.workflow)?.map(|w| w.owner).unwrap_or_default();
+                    let held = HeldUp {
+                        workflow: ahead.workflow.clone(),
+                        run: ahead.id.clone(),
+                        waiting: run.id.clone(),
+                        owner,
+                    };
+                    tx.emit(&ahead.place, &run_subject(&ahead.id), &held)?;
+                    tx.put(&Run { pause: Some(Pause { told: true, ..p.clone() }), ..ahead.clone() })?;
+                }
                 if run.note != note {
-                    tx.put(&Run { note, ..run })?;
+                    tx.put(&Run { note, ahead: Some(ahead.id), ..run })?;
                 }
                 continue;
             }
             let mut doing = Doing::load(tx, &run.id)?;
+            doing.run.ahead = None;
             doing.begin(tx)?;
             doing.save(tx)?;
         }
@@ -470,7 +484,10 @@ pub fn pause(tx: &mut Tx, run: &str, cause: PauseCause, by: Option<String>) -> R
         return Ok(false);
     }
     let children = doing.children();
+    let (workflow, place) = (doing.run.workflow.clone(), doing.run.place.clone());
     doing.save(tx)?;
+    // Those in line behind it say what they wait for.
+    tx.at(QUEUE, &place, json!({ "workflow": workflow }), tx.now())?;
     for child in children {
         pause(tx, &child, PauseCause::Parent, None)?;
     }
@@ -986,8 +1003,14 @@ impl Doing {
         let was_cancelling = self.run.state == RunState::Cancelling;
         self.set(tx, to)?;
         let now = tx.now();
-        self.run.pause =
-            Some(Pause { cause, by, at: now, until: now.saturating_add(self.run.limits.paused()), was_cancelling });
+        self.run.pause = Some(Pause {
+            cause,
+            by,
+            at: now,
+            until: now.saturating_add(self.run.limits.paused()),
+            was_cancelling,
+            told: false,
+        });
         self.run.note = match cause {
             PauseCause::Person => "Paused by hand.",
             PauseCause::Budget => "Paused, because its budget cannot cover the next step.",
@@ -1513,7 +1536,12 @@ impl Doing {
         }
         Err(broken("a step that does nothing"))
     }
-    fn child(&self, tx: &mut Tx, c: &crate::definition::Child, given: BTreeMap<String, Value>) -> Result<Result<String, String>, Fault> {
+    fn child(
+        &self,
+        tx: &mut Tx,
+        c: &crate::definition::Child,
+        given: BTreeMap<String, Value>,
+    ) -> Result<Result<String, String>, Fault> {
         let missing = || Ok(Err("There is no such workflow, or this one has no access to it.".into()));
         let Some(w) = tx.get::<Workflow>(&c.id)? else { return missing() };
         let me = self.actor();
@@ -1535,7 +1563,10 @@ impl Doing {
             };
             // Its owner may have taken something away from it for a reason.
             if !crate::in_code::widens(Some(&d), &old.definition, &w.place).is_empty() {
-                return Ok(Err(format!("Version {n} of {} could do more than the one in force. Use version {}.", w.name, w.version)));
+                return Ok(Err(format!(
+                    "Version {n} of {} could do more than the one in force. Use version {}.",
+                    w.name, w.version
+                )));
             }
             old.definition
         };

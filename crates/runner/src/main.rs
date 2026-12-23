@@ -85,8 +85,8 @@ fn main() -> ExitCode {
 type Options<'a> = BTreeMap<&'a str, &'a str>;
 fn options<'a>(args: &[&'a str]) -> Result<Options<'a>> {
     let known = [
-        "server", "org", "machine", "key-file", "dir", "at-once", "image", "mirror", "ca", "inside", "only", "input", "event",
-        "results", "keep",
+        "server", "org", "machine", "key-file", "dir", "at-once", "image", "mirror", "ca", "inside", "only", "input",
+        "event", "results", "keep",
     ];
     let pair = |p: &[&'a str]| match p {
         [name, value] => name.strip_prefix("--").filter(|n| known.contains(n)).map(|n| (n, *value)),

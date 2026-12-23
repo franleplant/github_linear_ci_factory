@@ -24,7 +24,11 @@ pub fn registry() -> Registry {
     let r = files::register(r);
     let r = tickets::register(r);
     let r = code::register(r);
-    let r = r.reaction(checks::on_branch).reaction(checks::on_check).reaction(checks::on_reported).reaction(unreliable::on_unreliable);
+    let r = r
+        .reaction(checks::on_branch)
+        .reaction(checks::on_check)
+        .reaction(checks::on_reported)
+        .reaction(unreliable::on_unreliable);
     let r = workflows::register(r);
     agents::register(r)
 }

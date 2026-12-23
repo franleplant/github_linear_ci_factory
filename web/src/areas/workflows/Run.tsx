@@ -6,7 +6,7 @@ import { fileUrl, useRead } from "../../api/client";
 import type { Artifact, LikelyCause, Ops, Run, RunPauseCause, StepRun } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, shortDate, t } from "../../text";
 import { Act, Facts, Loaded, More, ObjectPage, Reference, Section, Side, StatusMark, Tag, Time, Who, useNow } from "../../ui";
-import { Cause, Commit, Lasted, PlaceName, Told, Took, Untrusted, dollars, eventOf, itemName, size } from "./common";
+import { Cause, Commit, Lasted, PlaceName, PlainLink, Told, Took, Untrusted, dollars, eventOf, itemName, size } from "./common";
 import { Log, lineAddress } from "./Log";
 import { RunMark, StepMark } from "./marks";
 import { OpenTerminal } from "./Previews";
@@ -356,8 +356,24 @@ export function OneRun() {
             )}
             {run.note && !run.pause && (
               <p className="run-note" data-state={run.state}>
-                <Told text={run.note} />
+                <Told text={run.note} /> {run.ahead && <PlainLink to={`/workflows/run/${run.ahead}`}>{t("Open that run")}</PlainLink>}
               </p>
+            )}
+            {d.led_by.length > 1 && (
+              <nav aria-label={t("What led here")}>
+                <ol className="chain">
+                  {d.led_by.map((r) => (
+                    <li key={r.run}>
+                      <PlainLink to={`/workflows/run/${r.run}`}>
+                        <bdi>{r.name}</bdi>
+                      </PlainLink>
+                    </li>
+                  ))}
+                  <li aria-current="page">
+                    <bdi>{run.name}</bdi>
+                  </li>
+                </ol>
+              </nav>
             )}
             <Conditions run={run} definition={definition} />
             {run.state === "failed" && !run.trial && <Why run={run} />}

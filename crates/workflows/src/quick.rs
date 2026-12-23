@@ -70,13 +70,35 @@ impl Query for Propose {
 
 /// The files whose contents matter.
 const READ: [&str; 14] = [
-    "package.json", ".nvmrc", ".node-version", "go.mod", "pyproject.toml", ".python-version", "Gemfile.lock",
-    ".ruby-version", "Makefile", "requirements.txt", "uv.lock", "Cargo.toml", "composer.json", "global.json",
+    "package.json",
+    ".nvmrc",
+    ".node-version",
+    "go.mod",
+    "pyproject.toml",
+    ".python-version",
+    "Gemfile.lock",
+    ".ruby-version",
+    "Makefile",
+    "requirements.txt",
+    "uv.lock",
+    "Cargo.toml",
+    "composer.json",
+    "global.json",
 ];
 /// Folders with code of others, or that only stand for something.
 const PASSED: [&str; 12] = [
-    "node_modules", "vendor", "third_party", "examples", "example", "fixtures", "testdata", "test", "tests", "docs",
-    "dist", "templates",
+    "node_modules",
+    "vendor",
+    "third_party",
+    "examples",
+    "example",
+    "fixtures",
+    "testdata",
+    "test",
+    "tests",
+    "docs",
+    "dist",
+    "templates",
 ];
 
 /// The folder, with a slash at its end unless it is the top, and the name. None if it is not looked at.
@@ -143,7 +165,8 @@ impl Way {
 fn node(f: &Folder) -> Option<Way> {
     let package: serde_json::Value = serde_json::from_str(f.text("package.json")).ok()?;
     let script = |n: &str| package["scripts"][n].as_str().filter(|s| !s.contains("no test specified")).is_some();
-    let wanted: Vec<&str> = ["lint", "typecheck", "type-check", "build", "test"].into_iter().filter(|s| script(s)).collect();
+    let wanted: Vec<&str> =
+        ["lint", "typecheck", "type-check", "build", "test"].into_iter().filter(|s| script(s)).collect();
     if wanted.is_empty() {
         return None;
     }
@@ -158,7 +181,11 @@ fn node(f: &Folder) -> Option<Way> {
     } else if f.has("yarn.lock") {
         w.reach.push("registry.yarnpkg.com");
         w.reach.push("repo.yarnpkg.com");
-        w.run(&["npm install --global --force corepack@latest", "corepack enable", "yarn install --immutable || yarn install --frozen-lockfile"]);
+        w.run(&[
+            "npm install --global --force corepack@latest",
+            "corepack enable",
+            "yarn install --immutable || yarn install --frozen-lockfile",
+        ]);
         w.key = vec!["yarn.lock"];
         "yarn run"
     } else if let Some(lock) = f.first(&["bun.lock", "bun.lockb"]) {
@@ -235,14 +262,21 @@ fn python(f: &Folder) -> Option<Way> {
         w.key = vec!["poetry.lock"];
         start = "poetry run ";
     } else {
-        let lists = ["requirements.txt", "requirements-dev.txt", "requirements-test.txt", "dev-requirements.txt", "test-requirements.txt"];
+        let lists = [
+            "requirements.txt",
+            "requirements-dev.txt",
+            "requirements-test.txt",
+            "dev-requirements.txt",
+            "test-requirements.txt",
+        ];
         for l in lists.into_iter().filter(|l| f.has(l)) {
             w.commands.push(format!("pip install -r {l}"));
             w.key.push(l);
         }
         if project.contains_key("build-system") || about.is_some() || f.has("setup.py") {
             let extra = about.and_then(|p| p.get("optional-dependencies")?.as_table());
-            let extra = ["test", "tests", "testing", "dev"].into_iter().find(|e| extra.is_some_and(|x| x.contains_key(*e)));
+            let extra =
+                ["test", "tests", "testing", "dev"].into_iter().find(|e| extra.is_some_and(|x| x.contains_key(*e)));
             w.commands.push(extra.map_or("pip install -e .".into(), |e| format!("pip install -e '.[{e}]'")));
             w.key.extend(f.first(&["pyproject.toml", "setup.py"]));
         }
@@ -397,7 +431,11 @@ fn write(found: &[(String, String, String, Way)]) -> String {
     );
     let reach: BTreeSet<&str> = found.iter().flat_map(|f| f.3.reach.iter().copied()).collect();
     if !reach.is_empty() {
-        let _ = write!(t, "\n# Where the steps fetch what they need. They cannot reach anything else.\n[may]\nreach = [{}]\n", list(reach));
+        let _ = write!(
+            t,
+            "\n# Where the steps fetch what they need. They cannot reach anything else.\n[may]\nreach = [{}]\n",
+            list(reach)
+        );
     }
     for (step, folder, from, w) in found {
         let _ = write!(t, "\n# From {from}\n[[steps]]\nid = \"{step}\"\n");
@@ -416,13 +454,21 @@ fn write(found: &[(String, String, String, Way)]) -> String {
             let paths = paths.iter().map(|p| if p.starts_with('/') { (*p).to_owned() } else { format!("{folder}{p}") });
             let key = w.key.iter().map(|k| format!("{folder}{k}"));
             // One name for each folder, as the caches of two would replace each other.
-            let _ = writeln!(t, "cache = [{{ name = \"{step}-{name}\", paths = [{}], key = [{}] }}]", list(paths), list(key));
+            let _ = writeln!(
+                t,
+                "cache = [{{ name = \"{step}-{name}\", paths = [{}], key = [{}] }}]",
+                list(paths),
+                list(key)
+            );
         }
         if let Some(j) = w.junit {
             let _ = writeln!(t, "keep = [{{ path = \"{folder}{j}\", format = \"junit\" }}]");
         }
         let check = if found.len() == 1 { "tests" } else { step.as_str() };
-        let _ = write!(t, "# Reported for each version. Branch rules can require it by this name.\ncheck = \"{check}\"\nminutes = 30\n");
+        let _ = write!(
+            t,
+            "# Reported for each version. Branch rules can require it by this name.\ncheck = \"{check}\"\nminutes = 30\n"
+        );
     }
     t
 }
@@ -444,7 +490,10 @@ mod tests {
             ("Cargo.lock", ""),
             ("crates/a/Cargo.toml", ""),
             ("rustfmt.toml", ""),
-            ("web/package.json", r#"{"scripts":{"test":"vitest","build":"vite build","start":"x"},"engines":{"node":">=22.1"}}"#),
+            (
+                "web/package.json",
+                r#"{"scripts":{"test":"vitest","build":"vite build","start":"x"},"engines":{"node":">=22.1"}}"#,
+            ),
             ("web/package-lock.json", ""),
             ("web/node_modules/x/package.json", "{}"),
             ("tools/package.json", r#"{"scripts":{"test":"echo \"Error: no test specified\" && exit 1"}}"#),
@@ -465,15 +514,49 @@ mod tests {
     }
 
     const NAMES: [&str; 34] = [
-        "package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", ".nvmrc", "Cargo.toml", "Cargo.lock",
-        "rust-toolchain.toml", "clippy.toml", "rustfmt.toml", "go.mod", "go.sum", "pyproject.toml", "uv.lock", "poetry.lock",
-        "requirements.txt", "setup.py", "manage.py", "test_a.py", "tests/test_b.py", ".python-version", "pom.xml", "gradlew",
-        "build.gradle", "gradle/wrapper/gradle-wrapper.jar", "Gemfile", ".rspec", ".ruby-version", "composer.json", "phpunit.xml",
-        "global.json", "Makefile", "Rakefile",
+        "package.json",
+        "package-lock.json",
+        "pnpm-lock.yaml",
+        "yarn.lock",
+        "bun.lock",
+        ".nvmrc",
+        "Cargo.toml",
+        "Cargo.lock",
+        "rust-toolchain.toml",
+        "clippy.toml",
+        "rustfmt.toml",
+        "go.mod",
+        "go.sum",
+        "pyproject.toml",
+        "uv.lock",
+        "poetry.lock",
+        "requirements.txt",
+        "setup.py",
+        "manage.py",
+        "test_a.py",
+        "tests/test_b.py",
+        ".python-version",
+        "pom.xml",
+        "gradlew",
+        "build.gradle",
+        "gradle/wrapper/gradle-wrapper.jar",
+        "Gemfile",
+        ".rspec",
+        ".ruby-version",
+        "composer.json",
+        "phpunit.xml",
+        "global.json",
+        "Makefile",
+        "Rakefile",
     ];
     const FOLDERS: [&str; 7] = ["", "web/", "a/b/", "$(touch x)/", "a\"b/", "a.b/", "-n/"];
     const TEXTS: [&str; 8] = [
-        "", "22", "22; touch x", "\"\"\"\n[[steps]]\nid = \"bad\"", "go 1.23\"\n", "test: x\ncheck:",
+        "",
+        "22",
+        "22; touch x",
+        "\"\"\"\n[[steps]]\nid = \"bad\"",
+        "go 1.23\"\n",
+        "test: x\ncheck:",
         r#"{"scripts":{"test":"$(touch x)","lint":"l"},"engines":{"node":"20\"\nrun"}}"#,
         "[project]\nrequires-python = \">=3.11'\"\n[project.optional-dependencies]\ndev = []\n",
     ];

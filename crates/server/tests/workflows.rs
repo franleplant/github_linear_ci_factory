@@ -447,17 +447,26 @@ fn an_unreliable_test_gets_a_ticket_only_where_its_name_may_be_known() {
             .system("r", "test", 5, move |tx| {
                 for u in &all {
                     tx.put(u)?;
-                    let e = workflows::model::TestUnreliable { workflow: u.workflow.clone(), step: "t".into(), run: "f".into() };
+                    let e = workflows::model::TestUnreliable {
+                        workflow: u.workflow.clone(),
+                        step: "t".into(),
+                        run: "f".into(),
+                    };
                     tx.emit(&u.place, "workflow:w", &e)?;
                 }
                 Ok(Value::Null)
             })
             .unwrap();
         let known = s.must("tests.unreliable", json!({ "place": place }))["items"].clone();
-        let tickets: Vec<Value> = known.as_array().unwrap().iter().filter(|u| u["workflow"] == w).map(|u| u["ticket"].clone()).collect();
+        let tickets: Vec<Value> =
+            known.as_array().unwrap().iter().filter(|u| u["workflow"] == w).map(|u| u["ticket"].clone()).collect();
         assert_eq!(tickets.len(), tests.len());
         assert!(tickets.iter().all(|t| *t == tickets[0]), "one for all of them: {tickets:?}");
-        if tickets[0].is_null() { None } else { Some(s.must("tickets.get", json!({ "ticket": tickets[0] }))["ticket"].clone()) }
+        if tickets[0].is_null() {
+            None
+        } else {
+            Some(s.must("tickets.get", json!({ "ticket": tickets[0] }))["ticket"].clone())
+        }
     };
     let repo = |name: &str, visibility: &str| s.must("code.create", json!({ "name": name, "visibility": visibility }));
 
@@ -493,7 +502,10 @@ fn a_problem_is_told_once_until_it_is_over() {
             s.machine("machines.finish", json!({ "attempt": work["attempt"], "ok": ok })).unwrap();
             s.tick();
         }
-        let about = events().into_iter().skip(before).filter(|e| ["workflow.broke", "workflow.works_again"].contains(&&*e.event.kind));
+        let about = events()
+            .into_iter()
+            .skip(before)
+            .filter(|e| ["workflow.broke", "workflow.works_again"].contains(&&*e.event.kind));
         about.map(|e| format!("{} {}", e.event.kind, e.event.data["step"].as_str().unwrap())).collect::<Vec<_>>()
     };
     assert_eq!(run(true, true), [""; 0]);
@@ -511,7 +523,9 @@ fn a_problem_is_told_once_until_it_is_over() {
 #[test]
 fn a_component_changes_nowhere_until_its_user_says_so() {
     let s = Site::new();
-    let save = |workflow: &serde_json::Value, text: &str| s.must("workflows.save", json!({ "workflow": workflow, "text": text }));
+    let save = |workflow: &serde_json::Value, text: &str| {
+        s.must("workflows.save", json!({ "workflow": workflow, "text": text }))
+    };
     let shared = |say: &str| {
         format!(
             "name = 'Greet'\nabout = 'Greets'\nhelp = 'Say whom.'\non = [{{ called = true }}]\n\
@@ -533,7 +547,8 @@ fn a_component_changes_nowhere_until_its_user_says_so() {
         s.must("workflows.start", json!({ "workflow": two }));
         s.tick();
         let who = s.machine("machines.take", json!({ "doing": [] })).unwrap()["work"].clone();
-        s.machine("machines.finish", json!({ "attempt": who["attempt"], "ok": true, "output": { "name": "Ada" } })).unwrap();
+        s.machine("machines.finish", json!({ "attempt": who["attempt"], "ok": true, "output": { "name": "Ada" } }))
+            .unwrap();
         s.tick();
         let work = s.machine("machines.take", json!({ "doing": [] })).unwrap()["work"].clone();
         s.machine("machines.finish", json!({ "attempt": work["attempt"], "ok": true })).unwrap();
@@ -550,12 +565,80 @@ fn a_component_changes_nowhere_until_its_user_says_so() {
     assert!(second.contains("echo bye") && second.contains("Bo") && second.contains("coldly"), "{second}");
 
     let page = s.must("components.get", json!({ "component": g, "version": 1 }));
-    assert_eq!((&page["help"], &page["newest"], &page["used_by"][0]["versions"]), (&json!("Say whom."), &json!(2), &json!([2])));
+    assert_eq!(
+        (&page["help"], &page["newest"], &page["used_by"][0]["versions"]),
+        (&json!("Say whom."), &json!(2), &json!([2]))
+    );
     let listed = s.must("components.list", json!({ "search": "greet" }))["items"].clone();
     assert_eq!((listed.as_array().unwrap().len(), &listed[0]["as_step"]), (1, &json!(true)));
 
-    let wrong = |text: &str| s.must("workflows.check", json!({ "place": "team:core", "text": text }))["problems"].to_string();
+    let wrong =
+        |text: &str| s.must("workflows.check", json!({ "place": "team:core", "text": text }))["problems"].to_string();
     assert!(wrong(&uses(2, "")).contains("whom"));
     assert!(wrong(&uses(3, "whom = 'x'")).contains("There is no component"));
     assert!(wrong(&uses(2, "whom = '{{ steps.nobody.output }}'")).contains("nobody"));
+}
+
+/// WF-13: workflows that start each other end by themselves, and the last run shows how it came to that.
+#[test]
+fn a_loop_ends_and_shows_the_whole_chain() {
+    let s = Site::new();
+    let a = s.workflow(
+        "name = 'A'\non = [{ event = 'run.finished' }, { by_hand = true }]\n[[steps]]\nid = 'a'\nrun = 'a'\n",
+    );
+    s.must("workflows.start", json!({ "workflow": a }));
+    s.tick();
+    for _ in 0..20 {
+        let work = s.machine("machines.take", json!({ "doing": [] })).unwrap()["work"].clone();
+        if !work.is_null() {
+            s.machine("machines.finish", json!({ "attempt": work["attempt"], "ok": true })).unwrap();
+        }
+        s.tick();
+    }
+    let runs = s.must("runs.list", json!({ "workflow": a }))["items"].clone();
+    assert_eq!(runs.as_array().unwrap().len(), 9, "{runs:#}");
+    let last = s.must("runs.get", json!({ "run": runs[0]["id"] }));
+    assert_eq!(last["led_by"].as_array().unwrap().len(), 8);
+    assert_eq!(last["led_by"][0]["run"], runs[8]["id"]);
+    let latest = s.must("workflows.history", json!({ "workflow": a }))["items"][0].clone();
+    assert_eq!((&latest["outcome"]["not"]["reason"], &latest["from"]), (&json!("loop"), &runs[0]["id"]));
+    let events = s.engine.look("r", s.boss.clone(), 5, |v| v.events(0, usize::MAX)).unwrap().0.0;
+    let told: Vec<_> = events.iter().filter(|e| e.event.kind == "workflow.looped").collect();
+    assert_eq!((told.len(), &told[0].event.data["owner"]), (1, &json!(s.boss.member)));
+}
+
+/// WF-11: a paused run holds up those about the same thing, which say so, and the owner hears it once.
+#[test]
+fn a_paused_run_that_holds_others_up_is_told_once() {
+    let s = Site::new();
+    let w = s.workflow("name = 'W'\non = [{ by_hand = true }]\n[[steps]]\nid = 'a'\nrun = 'a'\n");
+    let start = || {
+        let r = s.must("workflows.start", json!({ "workflow": w }))["id"].clone();
+        s.tick();
+        r
+    };
+    let get = |r: &serde_json::Value| s.must("runs.get", json!({ "run": r }))["run"].clone();
+    let told = || {
+        let events = s.engine.look("r", s.boss.clone(), 5, |v| v.events(0, usize::MAX)).unwrap().0.0;
+        events.iter().filter(|e| e.event.kind == "workflow.held_up").count()
+    };
+    let (first, second) = (start(), start());
+    assert!(get(&second)["note"].as_str().unwrap().contains("has not ended") && told() == 0);
+    s.must("runs.pause", json!({ "run": first }));
+    s.tick();
+    let third = start();
+    for r in [&second, &third] {
+        assert!(get(r)["note"].as_str().unwrap().contains("is paused"), "{}", get(r));
+        assert_eq!(get(r)["ahead"], first);
+    }
+    assert_eq!(told(), 1);
+    // The next pause is news again.
+    s.must("runs.resume", json!({ "run": first }));
+    s.tick();
+    s.must("runs.pause", json!({ "run": first }));
+    s.tick();
+    assert_eq!(told(), 2);
+    s.must("runs.cancel", json!({ "run": first }));
+    s.tick();
+    assert_eq!((&get(&second)["state"], get(&second).get("ahead")), (&json!("running"), None));
 }

@@ -44,7 +44,17 @@ pub fn on_unreliable(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             assignee: on_team.then(|| w.owner.clone()),
             ..Fields::default()
         };
-        let i = CreateIn { team, title, set, backlog: false, blocked_by: vec![], parent: None, found_while: None, unrelated: true, temporary_hours: None };
+        let i = CreateIn {
+            team,
+            title,
+            set,
+            backlog: false,
+            blocked_by: vec![],
+            parent: None,
+            found_while: None,
+            unrelated: true,
+            temporary_hours: None,
+        };
         let ticket = tickets::ops::create(tx, i, true)?.id;
         for u in new {
             tx.put(&Unsteady { ticket: Some(ticket.clone()), ..u })?;
@@ -64,7 +74,8 @@ fn team(v: &View, w: &Workflow) -> Result<Option<String>, Fault> {
     if let Some(("team", id)) = w.place.0.split_once(':') {
         return Ok(Some(id.to_owned()));
     }
-    let own: Vec<String> = v.by::<TeamMember>("member", &(&w.owner,), None, 100)?.items.into_iter().map(|m| m.team).collect();
+    let own: Vec<String> =
+        v.by::<TeamMember>("member", &(&w.owner,), None, 100)?.items.into_iter().map(|m| m.team).collect();
     let given = v.list::<Grant>(&(&w.place.0,), None, usize::MAX)?.items;
     let given: Vec<String> = given
         .into_iter()
@@ -75,6 +86,7 @@ fn team(v: &View, w: &Workflow) -> Result<Option<String>, Fault> {
         return Ok(Some(t.clone()));
     }
     let everyone = w.place == Scope::org()
-        || v.get::<Place>(&w.place.0)?.is_some_and(|p| matches!(p.visibility, Visibility::Organization | Visibility::Public));
+        || v.get::<Place>(&w.place.0)?
+            .is_some_and(|p| matches!(p.visibility, Visibility::Organization | Visibility::Public));
     Ok(if everyone { own.into_iter().next() } else { None })
 }

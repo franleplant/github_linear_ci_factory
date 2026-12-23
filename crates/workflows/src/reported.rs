@@ -43,7 +43,9 @@ impl Command for Report {
         let place = Scope::repo(&i.repo);
         tx.require(&place, Level::Write)?;
         if tx.actor().run.is_some() {
-            return Err(Fault::invalid("A step of a workflow is a check of its own. Give it a name with `check` in the workflow."));
+            return Err(Fault::invalid(
+                "A step of a workflow is a check of its own. Give it a name with `check` in the workflow.",
+            ));
         }
         let name = i.name.trim();
         if name.is_empty() || name.len() > 100 || name.chars().any(char::is_control) {

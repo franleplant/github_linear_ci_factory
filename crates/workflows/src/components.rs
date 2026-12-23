@@ -101,7 +101,12 @@ fn expand(mut d: Definition, find: impl Fn(&str) -> Option<Definition>) -> (Defi
             continue;
         }
         let Some(c) = find(&name) else {
-            say("uses", format!("There is no component {name}, or you do not have access to it. The catalog lists those you can use."));
+            say(
+                "uses",
+                format!(
+                    "There is no component {name}, or you do not have access to it. The catalog lists those you can use."
+                ),
+            );
             continue;
         };
         let inner = match single(&c) {
@@ -147,10 +152,16 @@ fn expand(mut d: Definition, find: impl Fn(&str) -> Option<Definition>) -> (Defi
         (rest.id, rest.name, rest.needs, rest.after) = (blank.id, blank.name, blank.needs, blank.after);
         (rest.when, rest.each, rest.matrix, rest.without) = (blank.when, blank.each, blank.matrix, blank.without);
         (rest.may_fail, rest.cleanup, rest.check, rest.take) = (blank.may_fail, blank.cleanup, blank.check, blank.take);
-        (rest.keep, rest.minutes, rest.retries, rest.machines) = (blank.keep, blank.minutes, blank.retries, blank.machines);
+        (rest.keep, rest.minutes, rest.retries, rest.machines) =
+            (blank.keep, blank.minutes, blank.retries, blank.machines);
         (rest.size, rest.uses, rest.with) = (blank.size, blank.uses, blank.with);
         if rest != Step::default() {
-            say("uses", format!("{name} already says what this step does. Leave out everything else but where it is in the workflow, its limits, and what to keep and take."));
+            say(
+                "uses",
+                format!(
+                    "{name} already says what this step does. Leave out everything else but where it is in the workflow, its limits, and what to keep and take."
+                ),
+            );
         }
         // It gets no access of its own: whoever turns this workflow on has to see all of it here.
         let mut add = |field: &str, all: Vec<String>, had: &BTreeSet<&str>| {
@@ -162,9 +173,11 @@ fn expand(mut d: Definition, find: impl Fn(&str) -> Option<Definition>) -> (Defi
         add("may.reach", reach.cloned().collect(), &BTreeSet::new());
         let had = d.may.secrets.iter().map(String::as_str).collect();
         add("may.secrets", c.may.secrets.clone(), &had);
-        for (field, need, have) in
-            [("may.read", &c.may.read, &d.may.read), ("may.write", &c.may.write, &d.may.write), ("may.manage", &c.may.manage, &d.may.manage)]
-        {
+        for (field, need, have) in [
+            ("may.read", &c.may.read, &d.may.read),
+            ("may.write", &c.may.write, &d.may.write),
+            ("may.manage", &c.may.manage, &d.may.manage),
+        ] {
             let more = d.may.write.iter().chain(&d.may.manage).filter(|_| field != "may.manage");
             let had = have.iter().chain(more).map(|s| s.0.as_str()).collect();
             add(field, need.iter().map(|s| s.0.clone()).collect(), &had);
@@ -174,7 +187,10 @@ fn expand(mut d: Definition, find: impl Fn(&str) -> Option<Definition>) -> (Defi
     (d, wrong)
 }
 /// Fills in the defaults. A value with `{{ }}` is only known in a run.
-fn given(inputs: &[Input], with: &BTreeMap<String, serde_json::Value>) -> Result<BTreeMap<String, serde_json::Value>, String> {
+fn given(
+    inputs: &[Input],
+    with: &BTreeMap<String, serde_json::Value>,
+) -> Result<BTreeMap<String, serde_json::Value>, String> {
     let open = |v: &serde_json::Value| v.as_str().is_some_and(|s| s.contains("{{"));
     let known: Vec<Input> = inputs.iter().filter(|i| !with.get(&i.name).is_some_and(open)).cloned().collect();
     let plain = with.iter().filter(|(k, v)| !(open(v) && inputs.iter().any(|i| i.name == **k)));
@@ -187,7 +203,8 @@ fn given(inputs: &[Input], with: &BTreeMap<String, serde_json::Value>) -> Result
 /// The components that a workflow uses in some way, without their versions.
 pub(crate) fn used(d: &Definition) -> Vec<String> {
     let names = d.steps.iter().filter_map(|s| s.uses.as_deref().and_then(parts)).map(|p| p.0.to_owned());
-    let all: BTreeSet<String> = names.chain(d.steps.iter().filter_map(|s| s.workflow.as_ref()).map(|c| c.id.clone())).collect();
+    let all: BTreeSet<String> =
+        names.chain(d.steps.iter().filter_map(|s| s.workflow.as_ref()).map(|c| c.id.clone())).collect();
     all.into_iter().collect()
 }
 pub(crate) fn indexes(uses: &[String]) -> impl Iterator<Item = (&'static str, Vec<u8>)> {
@@ -248,7 +265,9 @@ impl Query for Catalog {
             items.extend(built_in(id, None).map(|(d, _, n)| shown(id, &d, n, None)));
         }
         if let Some(s) = i.search.map(|s| s.to_lowercase()) {
-            items.retain(|c| s.split_whitespace().all(|w| format!("{} {} {}", c.id, c.name, c.about).to_lowercase().contains(w)));
+            items.retain(|c| {
+                s.split_whitespace().all(|w| format!("{} {} {}", c.id, c.name, c.about).to_lowercase().contains(w))
+            });
         }
         Ok(CatalogOut { items })
     }
@@ -300,7 +319,12 @@ impl Query for One {
         for w in v.by::<Workflow>("uses", &(&i.component,), None, 100)?.items {
             let d = crate::engine::version(v, &w.id, w.version)?.definition;
             let named = d.steps.iter().filter_map(|s| s.uses.as_deref().and_then(parts)).filter(|p| p.0 == i.component);
-            let pinned = d.steps.iter().filter_map(|s| s.workflow.as_ref()).filter(|c| c.id == i.component).filter_map(|c| c.version);
+            let pinned = d
+                .steps
+                .iter()
+                .filter_map(|s| s.workflow.as_ref())
+                .filter(|c| c.id == i.component)
+                .filter_map(|c| c.version);
             let versions: BTreeSet<u64> = named.map(|p| p.1).chain(pinned).collect();
             used_by.push(ComponentUser { workflow: w.id, name: w.name, versions: versions.into_iter().collect() });
         }
@@ -335,11 +359,14 @@ fn example(c: &Component, d: &Definition) -> String {
         .map(|i| match i.kind {
             crate::definition::InputKind::Number => format!("{} = 1", i.name),
             crate::definition::InputKind::YesNo => format!("{} = true", i.name),
-            crate::definition::InputKind::Choice => format!("{} = {:?}", i.name, i.options.first().map_or("", String::as_str)),
+            crate::definition::InputKind::Choice => {
+                format!("{} = {:?}", i.name, i.options.first().map_or("", String::as_str))
+            }
             crate::definition::InputKind::Text => format!("{} = \"\"", i.name),
         })
         .collect();
-    let given = |field: &str| if asked.is_empty() { String::new() } else { format!("{field} = {{ {} }}", asked.join(", ")) };
+    let given =
+        |field: &str| if asked.is_empty() { String::new() } else { format!("{field} = {{ {} }}", asked.join(", ")) };
     if c.as_step {
         let with = given("with");
         let step = if c.built_in { &c.id } else { "shared" };
@@ -370,23 +397,43 @@ mod tests {
             for n in 1..=versions.len() as u64 {
                 let (d, text, _) = built_in(id, Some(n)).unwrap();
                 assert_eq!(whole(&text).1, [""; 0], "{id}");
-                assert!(!d.about.is_empty() && !d.help.trim().is_empty() && d.inputs.iter().all(|i| !i.about.is_empty()), "{id}");
+                assert!(
+                    !d.about.is_empty() && !d.help.trim().is_empty() && d.inputs.iter().all(|i| !i.about.is_empty()),
+                    "{id}"
+                );
                 let c = shown(id, &d, n, None);
                 assert!(c.as_step, "{id}");
                 let (used, wrong) = whole(&start(&d, &example(&c, &d)).unwrap());
                 assert_eq!(wrong, [""; 0], "{id}");
-                assert_eq!((used.steps[0].kind(), used.steps[0].uses.clone()), (d.steps[0].kind(), Some(format!("{id}@{n}"))));
+                assert_eq!(
+                    (used.steps[0].kind(), used.steps[0].uses.clone()),
+                    (d.steps[0].kind(), Some(format!("{id}@{n}")))
+                );
             }
         }
     }
     #[test]
     fn what_a_component_needs_is_asked_of_whoever_uses_it() {
         let step = |more: &str| whole(&format!("name = 'W'\n[[steps]]\nid = 'a'\nuses = 'node-test@1'\n{more}")).1;
-        assert_eq!(step(""), ["may.reach: node-test@1 needs registry.npmjs.org. Add it to may.reach, so that whoever turns this on sees it."]);
+        assert_eq!(
+            step(""),
+            [
+                "may.reach: node-test@1 needs registry.npmjs.org. Add it to may.reach, so that whoever turns this on sees it."
+            ]
+        );
         assert!(step("with = { nodes = '22' }")[0].contains("There is no input called nodes."));
         assert!(step("run = 'x'").iter().any(|p| p.contains("already says what this step does")));
-        assert!(step("with = { node = '{{ inputs.version }}' }").iter().any(|p| p == "with: There is no input called version."), "{:?}", step("with = { node = '{{ inputs.version }}' }"));
-        assert!(whole("name = 'W'\n[[steps]]\nid = 'a'\nuses = 'nothing@1'\n").1[0].contains("There is no component nothing@1"));
+        assert!(
+            step("with = { node = '{{ inputs.version }}' }")
+                .iter()
+                .any(|p| p == "with: There is no input called version."),
+            "{:?}",
+            step("with = { node = '{{ inputs.version }}' }")
+        );
+        assert!(
+            whole("name = 'W'\n[[steps]]\nid = 'a'\nuses = 'nothing@1'\n").1[0]
+                .contains("There is no component nothing@1")
+        );
         assert!(whole("name = 'W'\n[[steps]]\nid = 'a'\nuses = 'node-test'\n").1[0].contains("and its version"));
     }
 }

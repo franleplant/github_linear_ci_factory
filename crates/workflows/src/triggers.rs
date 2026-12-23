@@ -135,7 +135,12 @@ fn consider(
         }
         Err(why) => Err(why),
     };
+    if let (Err((Reason::Loop, _)), Some(p)) = (&outcome, parent) {
+        let looped = Looped { workflow: w.id.clone(), run: p.id.clone(), owner: w.owner.clone() };
+        tx.emit(&w.place, &subject(&w.id), &looped)?;
+    }
     let considered = Considered {
+        from: parent.map(|p| p.id.clone()),
         id: tx.new_id(),
         workflow: w.id.clone(),
         place: w.place.clone(),

@@ -782,18 +782,36 @@ fn a_workflow_runs_here_for_the_files_as_they_are_now() {
 #[ignore = "fetches container images: scripts/check.sh runner"]
 fn what_is_proposed_for_a_repository_works() {
     let shops: [(&str, &str, &[(&str, &str)]); 3] = [
-        ("node", "docker.io/library/node:24", &[
-            ("package.json", r#"{"name":"shop","version":"1.0.0","scripts":{"build":"tsc --version","test":"node --test"},"devDependencies":{"typescript":"5.9.2"}}"#),
-            ("shop.test.js", "require('node:test')('adds up', () => require('node:assert').equal(GOOD, 5));\n"),
-        ]),
-        ("python", "docker.io/library/python:3.13", &[
-            ("requirements.txt", "iniconfig==2.1.0\n"),
-            ("tests/test_shop.py", "import iniconfig\ndef test_adds_up():\n    assert GOOD == 5\n"),
-        ]),
-        ("go", "docker.io/library/golang:1.24", &[
-            ("go.mod", "module shop\n\ngo 1.24\n"),
-            ("shop_test.go", "package shop\n\nimport \"testing\"\n\nfunc TestAddsUp(t *testing.T) {\n\tif n := GOOD; n != 5 {\n\t\tt.Fatal(n)\n\t}\n}\n"),
-        ]),
+        (
+            "node",
+            "docker.io/library/node:24",
+            &[
+                (
+                    "package.json",
+                    r#"{"name":"shop","version":"1.0.0","scripts":{"build":"tsc --version","test":"node --test"},"devDependencies":{"typescript":"5.9.2"}}"#,
+                ),
+                ("shop.test.js", "require('node:test')('adds up', () => require('node:assert').equal(GOOD, 5));\n"),
+            ],
+        ),
+        (
+            "python",
+            "docker.io/library/python:3.13",
+            &[
+                ("requirements.txt", "iniconfig==2.1.0\n"),
+                ("tests/test_shop.py", "import iniconfig\ndef test_adds_up():\n    assert GOOD == 5\n"),
+            ],
+        ),
+        (
+            "go",
+            "docker.io/library/golang:1.24",
+            &[
+                ("go.mod", "module shop\n\ngo 1.24\n"),
+                (
+                    "shop_test.go",
+                    "package shop\n\nimport \"testing\"\n\nfunc TestAddsUp(t *testing.T) {\n\tif n := GOOD; n != 5 {\n\t\tt.Fatal(n)\n\t}\n}\n",
+                ),
+            ],
+        ),
     ];
     let try_it = |(kind, image, files): &(&str, &str, &[(&str, &str)])| {
         let folder = Path::new("/var/tmp").join(format!("runner-quick-{kind}-{}", std::process::id()));
@@ -812,7 +830,8 @@ fn what_is_proposed_for_a_repository_works() {
             }
             std::fs::write(folder.join("checks.toml"), &text).unwrap();
             let mut c = Command::new(env!("CARGO_BIN_EXE_runner"));
-            c.args(["try", "checks.toml", "--dir", &format!("/var/tmp/runner-tests-quick-{kind}")]).current_dir(&folder);
+            c.args(["try", "checks.toml", "--dir", &format!("/var/tmp/runner-tests-quick-{kind}")])
+                .current_dir(&folder);
             if let Ok(ca) = std::env::var("SSL_CERT_FILE") {
                 c.args(["--ca", &ca]);
             }
@@ -838,19 +857,52 @@ fn what_is_proposed_for_a_repository_works() {
 fn built_in_components_do_what_they_say() {
     // The name, what it is given, what it may reach, and a file with a good and a bad content.
     let all = [
-        ("node-test", "", "'registry.npmjs.org'", "a.test.js", "require('node:test')('a', () => {});", "require('node:test')('a', () => { throw 1 });"),
-        ("shell-check", "folder = '.'", "", "a.sh", "#!/bin/sh\necho \"$1\"\n", "#!/bin/sh\nif [ $1 = ]; then echo; fi\n"),
+        (
+            "node-test",
+            "",
+            "'registry.npmjs.org'",
+            "a.test.js",
+            "require('node:test')('a', () => {});",
+            "require('node:test')('a', () => { throw 1 });",
+        ),
+        (
+            "shell-check",
+            "folder = '.'",
+            "",
+            "a.sh",
+            "#!/bin/sh\necho \"$1\"\n",
+            "#!/bin/sh\nif [ $1 = ]; then echo; fi\n",
+        ),
         ("find-secrets", "", "", "a.txt", "nothing\n", concat!("aws = AKIA", "Z7QH3VLKD5XWN2TB\n")),
-        ("web-check", "url = 'https://registry.npmjs.org/ms', holds = 'HOLDS'", "'registry.npmjs.org'", "a.txt", "x", "x"),
-        ("python-test", "", "'pypi.org', 'files.pythonhosted.org'", "test_a.py", "def test_a(): pass\n", "def test_a(): assert False\n"),
+        (
+            "web-check",
+            "url = 'https://registry.npmjs.org/ms', holds = 'HOLDS'",
+            "'registry.npmjs.org'",
+            "a.txt",
+            "x",
+            "x",
+        ),
+        (
+            "python-test",
+            "",
+            "'pypi.org', 'files.pythonhosted.org'",
+            "test_a.py",
+            "def test_a(): pass\n",
+            "def test_a(): assert False\n",
+        ),
     ];
     let try_it = |(id, with, reach, file, good, bad): (&str, &str, &str, &str, &str, &str)| {
         let folder = Path::new("/var/tmp").join(format!("runner-component-{id}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         assert!(Command::new("git").args(["init", "-q"]).current_dir(&folder).status().unwrap().success());
-        std::fs::write(folder.join("package.json"), r#"{"name":"a","version":"1.0.0","scripts":{"test":"node --test"}}"#).unwrap();
-        let lock = r#"{"name":"a","version":"1.0.0","lockfileVersion":3,"packages":{"":{"name":"a","version":"1.0.0"}}}"#;
+        std::fs::write(
+            folder.join("package.json"),
+            r#"{"name":"a","version":"1.0.0","scripts":{"test":"node --test"}}"#,
+        )
+        .unwrap();
+        let lock =
+            r#"{"name":"a","version":"1.0.0","lockfileVersion":3,"packages":{"":{"name":"a","version":"1.0.0"}}}"#;
         std::fs::write(folder.join("package-lock.json"), lock).unwrap();
         for (content, holds, fine) in [(good, "conversion utility", true), (bad, "surely not there", false)] {
             std::fs::write(folder.join(file), content).unwrap();
@@ -861,7 +913,8 @@ fn built_in_components_do_what_they_say() {
             std::fs::write(folder.join("w.toml"), text).unwrap();
             let mut c = Command::new(env!("CARGO_BIN_EXE_runner"));
             c.args(["try", "w.toml", "--mirror", "mirror.gcr.io"])
-                .args(["--dir", &format!("/var/tmp/runner-tests-component-{id}")]).current_dir(&folder);
+                .args(["--dir", &format!("/var/tmp/runner-tests-component-{id}")])
+                .current_dir(&folder);
             if let Ok(ca) = std::env::var("SSL_CERT_FILE") {
                 c.args(["--ca", &ca]);
             }

@@ -304,6 +304,7 @@ function OneConsidered(p: { event: ConsideredEvent }) {
             <>
               <StatusMark mark="empty">{reasons[outcome.not.reason]}</StatusMark>
               <span className="small">{fromServer(outcome.not.why)}</span>
+              {outcome.not.reason === "loop" && p.event.from && <PlainLink to={`/workflows/run/${p.event.from}`}>{t("Show the whole chain")}</PlainLink>}
             </>
           )
         )}
