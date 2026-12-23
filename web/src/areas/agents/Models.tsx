@@ -93,11 +93,11 @@ function ConnectOther(p: { provider?: Provider }) {
       <TextField name="name" label={t("What to call it")} required autoFocus defaultValue={p.provider?.name ?? ""} maxLength={60} />
       <TextField name="address" label={t("Address")} type="url" required mono defaultValue={p.provider?.address ?? ""} hint={t("Where it speaks the chat completions protocol. It usually ends in /v1.")} />
       <TextField name="key" label={t("API key")} type="password" mono hint={p.provider?.has_key ? t("Leave it empty to keep the one there is.") : t("Leave it empty if your service asks for none.")} />
-      <div className="side-by-side">
+      <div className="agents-side-by-side">
         <TextField name="model" label={t("Model, as the service calls it")} required mono defaultValue={m?.name ?? ""} />
         <TextField name="title" label={t("Its name for people")} defaultValue={m?.title ?? ""} />
       </div>
-      <div className="side-by-side">
+      <div className="agents-side-by-side">
         <TextField name="context" label={t("Tokens it can take in")} type="number" required defaultValue={String(m?.context ?? 128_000)} />
         <TextField name="output" label={t("Tokens it can write")} type="number" required defaultValue={String(m?.output ?? 8_000)} />
       </div>
@@ -110,7 +110,7 @@ function ConnectOther(p: { provider?: Provider }) {
         <span>{t("It costs money for each token")}</span>
       </label>
       {paid && (
-        <div className="side-by-side">
+        <div className="agents-side-by-side">
           <TextField name="input" label={t("Dollars for a million tokens in")} required defaultValue={String(m?.costs?.input ?? "")} />
           <TextField name="written" label={t("Dollars for a million tokens out")} required defaultValue={String(m?.costs?.output ?? "")} />
         </div>

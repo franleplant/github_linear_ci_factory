@@ -60,14 +60,14 @@ test("a person has two versions of an agent do the same past tasks, and learns w
     // Nothing they did was kept.
     expect(await tickets()).toBe(reports.length);
 
-    const first = page.locator("ol.compared > li").first();
+    const first = page.locator("ol.agent-compared > li").first();
     await first.scrollIntoViewIfNeeded();
     await expect(first.getByRole("link", { name: /^Look into this report: / })).toBeVisible();
     await expect(first.getByText("Finding out which browser it was")).toBeVisible();
     await look(page);
     await say(page, "That is what the agents say of themselves. Lena reads what they did, and disagrees on some.");
     for (let n = 0; n < 3; n++) {
-      const task = page.locator("ol.compared > li").nth(n);
+      const task = page.locator("ol.agent-compared > li").nth(n);
       await task.getByRole("button", { name: "Version 1 did it better" }).click();
       await expect(task.getByText("Lena")).toBeVisible();
     }
