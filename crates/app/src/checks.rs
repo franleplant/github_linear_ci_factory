@@ -2,7 +2,8 @@
 //! relied on, and the results of checks about it.
 
 use ::pulls::Pull;
-use code::model::{BranchDeleted, BranchMoved, HEADS, Ref, Repo};
+use code::model::{BranchDeleted, BranchMoved, Changed, HEADS, Ref, Repo, RepoState};
+use kernel::access::Copy;
 use kernel::{Event, EventType, Fault, Scope, Tx, View};
 use objects::object::Mode;
 use objects::{Oid, Source, walk};
@@ -27,12 +28,17 @@ pub fn on_branch(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let why = "the repository's own workflows follow its branches";
     let Some((repo, files)) = tx.as_system(why, |tx| {
         let Some(repo) = tx.get::<Repo>(&repo.to_owned())? else { return Ok(None) };
-        let to = e.data["to"].as_str().and_then(|t| t.parse::<Oid>().ok());
+        if is_outside(tx, &repo)? {
+            return Ok(None);
+        }
         if deleted {
             workflows::doors::branch_gone(tx, &repo.id, branch)?;
             workflows::trouble::branch_gone(tx, &repo.id, branch)?;
         }
-        let files = to.map(|to| read(tx, &repo, to)).transpose()?.unwrap_or_default();
+        let at = |k: &str| e.data[k].as_str().and_then(|t| t.parse::<Oid>().ok());
+        // What was accepted only counts where it takes effect.
+        let from = at("from").filter(|_| branch == repo.default_branch);
+        let files = at("to").map(|to| read(tx, &repo, from, to)).transpose()?.unwrap_or_default();
         Ok(Some((repo, files)))
     })?
     else {
@@ -46,10 +52,31 @@ pub fn on_branch(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         in_code::settle(tx, &repo.id, &files)
     }
 }
-fn read(v: &View, repo: &Repo, commit: Oid) -> Result<Vec<CodeFile>, Fault> {
+/// Another branch may be the default one now, and what it has is then in force.
+pub fn on_repository(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let Some(id) = e.data["repo"].as_str().filter(|_| e.kind == Changed::KIND) else { return Ok(()) };
+    let id = id.to_owned();
+    let found = tx.as_system("the repository's own workflows follow its default branch", |tx| {
+        let Some(repo) = tx.get::<Repo>(&id)?.filter(|r| r.state == RepoState::Active) else { return Ok(None) };
+        let head = code::gate::current(tx, &repo, &format!("{HEADS}{}", repo.default_branch))?;
+        match head {
+            Some(head) if !is_outside(tx, &repo)? => read(tx, &repo, None, head.target()).map(Some),
+            _ => Ok(None),
+        }
+    })?;
+    found.map_or(Ok(()), |files| in_code::settle(tx, &id, &files))
+}
+/// Whether it is the copy of someone who is no member. Nothing runs for them on the organization's
+/// machines.
+fn is_outside(v: &View, repo: &Repo) -> Result<bool, Fault> {
+    Ok(v.get::<Copy>(&repo.scope().0)?.is_some())
+}
+/// The workflows at a commit, and who accepted what changed in them since `from`.
+fn read(v: &View, repo: &Repo, from: Option<Oid>, commit: Oid) -> Result<Vec<CodeFile>, Fault> {
     let code = repo.reader(v)?;
     let damaged = |e| code::packs::fault(e);
     let tree = code.commit(commit).map_err(damaged)?.tree;
+    let before = from.map(|c| Ok::<_, Fault>(code.commit(c).map_err(damaged)?.tree)).transpose()?;
     let Some(folder) = walk::at_path(&code, tree, FOLDER).map_err(damaged)? else { return Ok(Vec::new()) };
     if folder.mode != Mode::Folder {
         return Ok(Vec::new());
@@ -63,7 +90,10 @@ fn read(v: &View, repo: &Repo, commit: Oid) -> Result<Vec<CodeFile>, Fault> {
         let bytes = code.blob(e.id).map_err(damaged)?;
         // Cut short it cannot be read, which its page then says.
         let text = String::from_utf8_lossy(&bytes[..bytes.len().min(LARGEST)]).into_owned();
-        files.push(CodeFile { path: format!("{FOLDER}/{name}"), text, accepted_by: None });
+        let path = format!("{FOLDER}/{name}");
+        let old = before.map(|t| walk::at_path(&code, t, &path).map_err(damaged)).transpose()?.flatten();
+        let accepted = code::accept::accepted(v, repo, &path, old.map(|o| o.id), Some(e.id))?;
+        files.push(CodeFile { path, text, accepted_by: accepted.map(|a| a.by.member) });
     }
     Ok(files)
 }
@@ -249,6 +279,12 @@ impl Code for Trust {
         };
         let all = objects::diff::trees(&code, old, Some(new.tree)).map_err(damaged)?;
         Ok(all.into_iter().map(|c| c.path).collect())
+    }
+    fn is_at_rest(&self, v: &View, place: &Scope) -> Result<bool, Fault> {
+        let Some(id) = place.0.strip_prefix("repo:") else { return Ok(false) };
+        v.as_system("only whether something starts is learned from it", |v| {
+            Ok(v.get::<Repo>(&id.to_owned())?.is_some_and(|r| r.state != RepoState::Active))
+        })
     }
     fn is_trusted(&self, v: &View, repo: &str, commit: &str) -> Result<bool, Fault> {
         v.as_system("whether a run may be given secrets depends on it", |v| {

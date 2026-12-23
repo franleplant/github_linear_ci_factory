@@ -62,7 +62,7 @@ impl Site {
         let engine = Arc::new(engine.with(Vault::new(vec![[1; 32]]).unwrap()).with(front).with(doors));
         let boss = Actor::member(&world::found(&engine, "acme").owner, "api");
         let host = Host::new(engine.clone(), &folder.join("copies")).unwrap();
-        let app = server::http::router(engine.clone(), None).merge(server::git::routes(engine.clone(), host));
+        let app = server::http::router(engine.clone(), None).merge(server::git::routes(engine.clone(), Arc::new(host)));
         let app = app.layer(axum::middleware::from_fn_with_state(engine.clone(), server::doors::before));
         runtime.spawn(async { axum::serve(listener, app).await.unwrap() });
         server::upkeep::start(&engine, Post::new(None, None, None).unwrap());

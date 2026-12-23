@@ -2,11 +2,13 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods)]
 
+use code::packs::Packs;
 use files::store::Files;
 use githost::Host;
 use kernel::log::sha256_hex;
 use kernel::store::MemStore;
 use kernel::{Actor, Engine, Fault, Scope};
+use objects::{Kind, Object};
 use serde_json::{Value, json};
 use sim::world;
 use std::path::{Path, PathBuf};
@@ -19,6 +21,9 @@ struct Site {
     folder: PathBuf,
     at: String,
     boss: Actor,
+    ssh: u16,
+    mirrors: server::mirror::Mirrors,
+    host: Arc<Host>,
     _runtime: tokio::runtime::Runtime,
 }
 impl Drop for Site {
@@ -36,24 +41,36 @@ impl Site {
         let folder = std::env::temp_dir().join(format!("git-{}-{n}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let files = Files::directory(&folder.join("files")).unwrap();
-        let engine = Arc::new(more(app::engine(Arc::new(MemStore::default()), files)));
+        let signing = server::signing::open(&folder.join("signing-key")).unwrap();
+        let vault = workflows::vault::Vault::new(vec![[7; 32]]).unwrap();
+        let mirroring = code::mirror::Mirroring { seals: Arc::new(server::mirror::Sealed(vault)), local: true };
+        let engine = app::engine(Arc::new(MemStore::default()), files).with(signing).with(mirroring);
+        let engine = Arc::new(more(engine));
         let boss = Actor::member(&world::found(&engine, "acme").owner, "api");
-        let host = Host::new(engine.clone(), &folder.join("copies")).unwrap();
-        let app = server::http::router(engine.clone(), None).merge(server::git::routes(engine.clone(), host));
+        let host = Arc::new(Host::new(engine.clone(), &folder.join("copies")).unwrap());
+        let out = network::ToGit::new(std::collections::BTreeSet::new(), true);
+        let mirrors = server::mirror::Mirrors::new(engine.clone(), host.clone(), out).unwrap();
+        let app = server::http::router(engine.clone(), None).merge(server::git::routes(engine.clone(), host.clone()));
+        let key = server::ssh::HostKey::open(&folder.join("ssh-host-key")).unwrap();
         let runtime = tokio::runtime::Runtime::new().unwrap();
         let listener = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
         let at = listener.local_addr().unwrap().to_string();
+        let address: Arc<str> = format!("http://{at}").into();
+        let large = server::lfs::Site { engine: engine.clone(), passes: Some(key.passes()), address: address.clone() };
+        let app = app.merge(server::lfs::routes(large));
         runtime.spawn(async { axum::serve(listener, app).await.unwrap() });
-        let s = Site { engine, folder, at, boss, _runtime: runtime };
+        let door = runtime.block_on(tokio::net::TcpListener::bind("127.0.0.1:0")).unwrap();
+        let ssh = door.local_addr().unwrap().port();
+        runtime.spawn(server::ssh::serve(door, engine.clone(), host.clone(), address, key));
+        let s = Site { engine, folder, at, boss, ssh, mirrors, host, _runtime: runtime };
         s.ask("access.add_token", json!({ "name": "boss", "hash": sha256_hex(b"boss") })).unwrap();
         s
     }
     fn ask(&self, op: &str, input: Value) -> Result<Value, Fault> {
-        world::ask(&self.engine, "acme", &self.boss, op, input, None, server::now()).map(|r| r.output)
+        self.ask_as(&self.boss, op, input)
     }
-    fn ask_as(&self, member: &str, op: &str, input: Value) -> Result<Value, Fault> {
-        let who = Actor { member: member.to_owned(), ..self.boss.clone() };
-        world::ask(&self.engine, "acme", &who, op, input, None, server::now()).map(|r| r.output)
+    fn ask_as(&self, who: &Actor, op: &str, input: Value) -> Result<Value, Fault> {
+        world::ask(&self.engine, "acme", who, op, input, None, server::now()).map(|r| r.output)
     }
     /// A member whose token is their name, with a level in a repository.
     fn member(&self, name: &str, repo: &str, level: &str) -> String {
@@ -83,6 +100,26 @@ impl Site {
         l.try_git(&[&["clone", "-q"], options, &[&url, into]].concat())?;
         Ok(Local { home: self.folder.clone(), at: self.folder.join(into) })
     }
+}
+
+/// Makes a key, and gives the public part and how git uses it.
+fn ssh_key(s: &Site, name: &str, kind: &[&str]) -> (String, String) {
+    let at = s.folder.join(name);
+    let made = Command::new("ssh-keygen").args(["-q", "-N", "", "-C", "", "-t"]).args(kind).arg("-f").arg(&at).output();
+    assert!(made.unwrap().status.success());
+    let hosts = s.folder.join("known_hosts");
+    let public = std::fs::read_to_string(s.folder.join("ssh-host-key")).unwrap();
+    let host = ssh_key_of(&public);
+    std::fs::write(&hosts, format!("[127.0.0.1]:{} {host}\n", s.ssh)).unwrap();
+    let uses = format!(
+        "ssh -F none -o IdentitiesOnly=yes -o BatchMode=yes -o UserKnownHostsFile={} -o StrictHostKeyChecking=yes -i {}",
+        hosts.display(),
+        at.display()
+    );
+    (std::fs::read_to_string(at.with_extension("pub")).unwrap(), uses)
+}
+fn ssh_key_of(private: &str) -> String {
+    signatures::Signer::read(private).unwrap().key().unwrap().text
 }
 
 struct Local {
@@ -193,6 +230,338 @@ fn git_shows_a_repository_only_to_those_who_can_read_it() {
     assert!(r.try_git(&["fetch"]).unwrap_err().contains("not found"));
 }
 
+/// CODE-7: anyone who can read code can have a copy, keep it up to date, and change only that.
+#[test]
+fn a_fork_is_its_owners_and_keeps_up_with_the_original() {
+    let s = Site::new();
+    let ask = |op: &str, input: Value| s.ask(op, input).unwrap_or_else(|e| panic!("{op}: {e:?}"));
+    let open = s.create("open", "public");
+    let place = format!("repo:{}", open["id"].as_str().unwrap());
+    let l = s.local("open");
+    l.git(&["remote", "add", "origin", &s.url("boss", "open")]);
+    let one = l.commit("a", "one\n");
+    l.commit(
+        ".forge/workflows/t.toml",
+        "name = 'T'\non = [{ event = 'branch.moved' }]\n[[steps]]\nid = 't'\nrun = 'x'\n",
+    );
+    l.git(&["tag", "v1"]);
+    l.git(&["push", "-q", "origin", "main", "v1"]);
+
+    // Someone who is no member.
+    let id = s.member("far", &place, "none");
+    let who = id.clone();
+    let outside = move |tx: &mut kernel::Tx| {
+        let m = tx.get::<kernel::Member>(&who)?.unwrap();
+        let kind = kernel::MemberKind::Person;
+        tx.put(&kernel::Member { role: kernel::Role::Outsider, kind, sponsor: None, ..m })?;
+        Ok(Value::Null)
+    };
+    s.engine.system("acme", "test", server::now(), outside).unwrap();
+    let far = Actor::member(&id, "api");
+    let l2 = s.clone("far", "open", "original", &[]).unwrap();
+    l2.commit("b", "b");
+    assert!(l2.try_git(&["push", "origin", "main"]).unwrap_err().contains("403"));
+    let fork = s.ask_as(&far, "code.fork", json!({ "repo": "open", "name": "far-open" })).unwrap();
+    assert_eq!((&fork["forked_from"], &fork["access"]), (&json!("open"), &json!("write")));
+    assert!(s.ask_as(&far, "code.fork", json!({ "repo": "open", "name": "another" })).is_err());
+    let f = s.clone("far", "far-open", "fork", &[]).unwrap();
+    assert_eq!(f.git(&["rev-parse", "HEAD"]), l.git(&["rev-parse", "v1"]));
+    f.git(&["fsck", "--full"]);
+    f.commit("c", "c");
+    f.git(&["push", "-q", "origin", "HEAD:mine"]);
+    // Nothing runs for them, and nothing they do shows up in the original.
+    let runs = |place: &str| ask("runs.list", json!({ "place": place }))["items"].as_array().unwrap().len();
+    assert_eq!(runs(&format!("repo:{}", fork["id"].as_str().unwrap())), 0);
+    assert_eq!(ask("code.branches", json!({ "repo": "open" }))["items"].as_array().unwrap().len(), 1);
+    // It gives them nothing else.
+    for (op, input) in [
+        ("code.set_rule", json!({ "repo": "far-open", "rule": { "pattern": "main" } })),
+        ("code.archive", json!({ "repo": "far-open" })),
+        (
+            "access.give",
+            json!({ "place": format!("repo:{}", fork["id"].as_str().unwrap()), "to": { "member": id }, "level": "manage" }),
+        ),
+    ] {
+        assert!(s.ask_as(&far, op, input).is_err(), "{op}");
+    }
+
+    // The original goes on.
+    let two = l.commit("a", "two\n");
+    l.git(&["push", "-q", "origin", "main"]);
+    let compare = |branch: &str| {
+        let c = s.ask_as(&far, "code.compare_fork", json!({ "repo": "far-open", "branch": branch })).unwrap();
+        (c["behind"].as_u64().unwrap(), c["ahead"].as_u64().unwrap())
+    };
+    assert_eq!(compare("main"), (1, 0));
+    s.ask_as(&far, "code.sync_fork", json!({ "repo": "far-open" })).unwrap();
+    assert_eq!(compare("main"), (0, 0));
+    f.git(&["fetch", "-q"]);
+    assert_eq!(f.git(&["rev-parse", "origin/main"]), two);
+    // Commits on both sides are never thrown away.
+    f.git(&["reset", "-q", "--hard", "origin/main"]);
+    f.commit("d", "d");
+    f.git(&["push", "-q", "origin", "HEAD:main"]);
+    s.ask_as(&far, "code.sync_fork", json!({ "repo": "far-open" })).unwrap();
+    l.commit("a", "three\n");
+    l.git(&["push", "-q", "origin", "main"]);
+    assert_eq!(compare("main"), (1, 1));
+    s.ask_as(&far, "code.sync_fork", json!({ "repo": "far-open" })).unwrap();
+    assert_eq!(compare("main"), (0, 2));
+    f.git(&["fetch", "-q"]);
+    assert_eq!(f.git(&["show", "origin/main:a"]), "three");
+    assert_eq!(f.git(&["show", "origin/main:d"]), "d");
+    f.git(&["fsck", "--strict"]);
+    // Two changes to the same line are for a person to settle.
+    f.git(&["reset", "-q", "--hard", "origin/main"]);
+    f.commit("a", "mine\n");
+    f.git(&["push", "-q", "origin", "HEAD:main"]);
+    l.commit("a", "theirs\n");
+    l.git(&["push", "-q", "origin", "main"]);
+    let e = s.ask_as(&far, "code.sync_fork", json!({ "repo": "far-open" })).unwrap_err();
+    assert!(format!("{e:?}").contains("Both changed a in ways"), "{e:?}");
+
+    // The copy stays when the original closes, and says nothing about it any more.
+    ask("code.set_visibility", json!({ "repo": "open", "visibility": "private", "confirm": "open" }));
+    let seen = s.ask_as(&far, "code.repository", json!({ "repo": "far-open" })).unwrap();
+    assert_eq!(seen["forked_from"], Value::Null);
+    assert!(s.ask_as(&far, "code.sync_fork", json!({ "repo": "far-open" })).is_err());
+    s.clone("", "far-open", "anyone", &[]).unwrap().git(&["cat-file", "-e", &one]);
+    s.ask_as(&far, "code.delete", json!({ "repo": "far-open", "confirm": "far-open" })).unwrap();
+    assert!(s.clone("far", "far-open", "gone", &[]).is_err());
+}
+
+/// Mirrors whatever is due, and gives how each mirror does.
+fn mirrored(s: &Site, repo: &str) -> Vec<Value> {
+    while s.mirrors.work("acme").unwrap() {}
+    s.ask("code.mirrors", json!({ "repo": repo })).unwrap().as_array().unwrap().clone()
+}
+
+/// CODE-15: branches of another host come here, and are that host's.
+#[test]
+fn a_mirror_follows_another_host_and_leaves_the_rest_alone() {
+    let (there, s) = (Site::new(), Site::new());
+    there.create("up", "private");
+    let l = there.local("up");
+    l.git(&["remote", "add", "origin", &there.url("boss", "up")]);
+    l.commit("a", "a\n");
+    l.git(&["tag", "-a", "v1", "-m", "One"]);
+    l.git(&["branch", "old"]);
+    l.git(&["push", "-q", "origin", "main", "old", "v1"]);
+
+    let ask = |op: &str, input: Value| s.ask(op, input).unwrap_or_else(|e| panic!("{op}: {e:?}"));
+    let port = there.at.rsplit(':').next().unwrap();
+    let url = |repo: &str| format!("http://localhost:{port}/git/acme/{repo}");
+    let set = |more: Value| {
+        let mut input = json!({ "repo": "down", "direction": "from", "url": url("up"), "user": "me" });
+        input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        ask("code.set_mirror", input);
+        mirrored(&s, "down").remove(0)
+    };
+    let repo = s.create("down", "organization");
+    // Whatever goes wrong is said, and so is what to do.
+    let m = set(json!({ "secret": "wrong" }));
+    assert_eq!(m["state"], "failing");
+    assert!(m["problem"].as_str().unwrap().contains("refused the name and password"), "{m}");
+    let m = set(json!({ "secret": "boss" }));
+    assert_eq!((&m["state"], &m["known"], &m["problem"]), (&json!("in_step"), &json!(3), &Value::Null), "{m}");
+    let d = s.clone("boss", "down", "down", &[]).unwrap();
+    assert_eq!(d.git(&["rev-parse", "origin/main", "origin/old", "v1"]), l.git(&["rev-parse", "main", "old", "v1"]));
+
+    // Nobody changes or protects here what is decided there.
+    d.commit("b", "b\n");
+    let e = d.try_git(&["push", "origin", "main"]).unwrap_err();
+    assert!(e.contains("main is decided by localhost"), "{e}");
+    assert!(d.try_git(&["push", "origin", "main:new"]).is_err());
+    let rule = |pattern: &str| {
+        s.ask("code.set_rule", json!({ "repo": "down", "rule": { "pattern": pattern, "push": "nobody" } }))
+    };
+    assert!(format!("{:?}", rule("main").unwrap_err()).contains("cannot be protected here"));
+    rule("*").unwrap();
+    let branch = |name: &str| ask("code.branches", json!({ "repo": "down", "starting": name }))["items"][0].clone();
+    assert_eq!(
+        (&branch("main")["protected"], &branch("main")["decided_by"]),
+        (&json!(false), &json!(format!("localhost:{port}")))
+    );
+    // What strangers wrote elsewhere is no reason to trust it here.
+    let id = repo["id"].as_str().unwrap().to_owned();
+    let is_trusted = |name: &'static str| {
+        let id = id.clone();
+        let look = |v: &kernel::View| {
+            v.as_system("a test", |v| {
+                let r = v.get::<code::Ref>(&(id.clone(), format!("refs/heads/{name}")))?.unwrap();
+                v.is_trusted(&Scope::repo(&id), r.origin())
+            })
+        };
+        s.engine.look("acme", Actor::nobody("system"), server::now(), look).unwrap().0
+    };
+    assert!(!is_trusted("main"));
+
+    // It follows, also backwards, and when a branch goes.
+    l.git(&["commit", "-q", "--amend", "-m", "Again"]);
+    l.git(&["push", "-q", "--force", "origin", "main"]);
+    l.git(&["push", "-q", "origin", ":old", "main:old/new"]);
+    ask("code.mirror_now", json!({ "repo": "down", "direction": "from" }));
+    let m = mirrored(&s, "down").remove(0);
+    assert_eq!((&m["state"], &m["known"]), (&json!("in_step"), &json!(3)), "{m}");
+    d.git(&["fetch", "-q", "--prune"]);
+    assert_eq!(d.git(&["rev-parse", "origin/main", "origin/old/new"]), l.git(&["rev-parse", "main", "main"]));
+    assert!(d.try_git(&["rev-parse", "--verify", "origin/old"]).is_err());
+
+    // For one branch only, the others are ours again.
+    let m = set(json!({ "branches": ["main"] }));
+    assert_eq!((&m["state"], &m["known"]), (&json!("in_step"), &json!(1)), "{m}");
+    ask(
+        "code.remove_rule",
+        json!({ "repo": "down", "id": ask("code.rules", json!({ "repo": "down" }))["rules"][0]["id"] }),
+    );
+    d.git(&["push", "-q", "origin", "HEAD:ours"]);
+    assert!(d.try_git(&["push", "-f", "origin", "main"]).is_err());
+
+    // One that has its own commits here is not taken over.
+    let m = set(json!({ "branches": ["main", "ours"] }));
+    assert_eq!(m["state"], "in_step");
+    l.git(&["push", "-q", "origin", "main:ours"]);
+    ask("code.mirror_now", json!({ "repo": "down", "direction": "from" }));
+    let m = mirrored(&s, "down").remove(0);
+    assert!(m["problem"].as_str().unwrap().contains("ours here has commits that the other host does not"), "{m}");
+    assert_eq!(branch("ours")["commit"], d.git(&["rev-parse", "main"]));
+
+    ask("code.stop_mirror", json!({ "repo": "down", "direction": "from" }));
+    d.git(&["push", "-q", "-f", "origin", "main"]);
+    // Nothing that is due later brings it back.
+    assert!(mirrored(&s, "down").is_empty());
+}
+
+/// CODE-15: branches here go to another host, whose own changes are not overwritten.
+#[test]
+fn a_mirror_sends_what_changes_here_and_overwrites_nothing() {
+    let (there, s) = (Site::new(), Site::new());
+    there.create("copy", "private");
+    there.create("trap", "private");
+    let repo = s.create("own", "public");
+    let place = format!("repo:{}", repo["id"].as_str().unwrap());
+    s.member("dev", &place, "write");
+    let port = there.at.rsplit(':').next().unwrap();
+    let ask = |op: &str, input: Value| s.ask(op, input).unwrap_or_else(|e| panic!("{op}: {e:?}"));
+    let set = |to: &str, secret: Option<&str>| {
+        let url = format!("http://localhost:{port}/git/acme/{to}");
+        ask("code.set_mirror", json!({ "repo": "own", "direction": "to", "url": url, "user": "me", "secret": secret }));
+    };
+    set("copy", Some("boss"));
+    let l = s.local("own");
+    l.git(&["remote", "add", "origin", &s.url("dev", "own")]);
+    l.commit("a", "a\n");
+    l.git(&["push", "-q", "origin", "main", "main:gone"]);
+    let sync = || {
+        ask("code.mirror_now", json!({ "repo": "own", "direction": "to" }));
+        mirrored(&s, "own").remove(0)
+    };
+    let m = sync();
+    assert_eq!((&m["state"], &m["known"]), (&json!("in_step"), &json!(2)), "{m}");
+    let c = there.clone("boss", "copy", "copy", &[]).unwrap();
+    assert_eq!(c.git(&["rev-parse", "origin/main", "origin/gone"]), l.git(&["rev-parse", "main", "main"]));
+
+    // Rewritten and deleted here is so there as well.
+    l.git(&["commit", "-q", "--amend", "-m", "Again"]);
+    l.git(&["push", "-q", "-f", "origin", "main", ":gone"]);
+    // A push asks for it by itself, a moment later.
+    std::thread::sleep(std::time::Duration::from_millis(2100));
+    let m = mirrored(&s, "own").remove(0);
+    assert_eq!((&m["state"], &m["known"]), (&json!("in_step"), &json!(1)), "{m}");
+    c.git(&["fetch", "-q", "--prune"]);
+    assert_eq!(
+        c.git(&["for-each-ref", "--format=%(objectname)", "refs/remotes/origin/main"]),
+        l.git(&["rev-parse", "main"])
+    );
+    assert!(c.try_git(&["rev-parse", "--verify", "origin/gone"]).is_err());
+
+    // Somebody works there. Their work stays, and it is said.
+    c.git(&["reset", "-q", "--hard", "origin/main"]);
+    let theirs = c.commit("t", "theirs\n");
+    c.git(&["push", "-q", "origin", "main", "main:extra"]);
+    l.commit("b", "b\n");
+    l.git(&["push", "-q", "origin", "main"]);
+    let m = sync();
+    assert!(m["problem"].as_str().unwrap().contains("main: it was changed there"), "{m}");
+    let now = there.ask("code.branches", json!({ "repo": "copy" })).unwrap()["items"].clone();
+    assert_eq!((&now[0]["name"], &now[1]["commit"]), (&json!("extra"), &json!(theirs)));
+
+    // Who may not manage it does not see where it goes, and nobody sees the password.
+    let dev = Actor::member(
+        ask("code.branches", json!({ "repo": "own" }))["items"][0]["moved_by"]["member"].as_str().unwrap(),
+        "api",
+    );
+    let seen = s.ask_as(&dev, "code.mirrors", json!({ "repo": "own" })).unwrap();
+    assert_eq!((&seen[0]["url"], &seen[0]["user"]), (&Value::Null, &Value::Null));
+    assert!(s.ask_as(&dev, "code.stop_mirror", json!({ "repo": "own", "direction": "to" })).is_err());
+    assert!(!m.to_string().contains("boss\""), "{m}");
+    // The password goes only to the address it was given for.
+    set("trap", None);
+    let m = mirrored(&s, "own").remove(0);
+    assert!(
+        m["problem"].as_str().unwrap().contains("do not open it") || m["problem"].as_str().unwrap().contains("refused"),
+        "{m}"
+    );
+    // Archived, it rests, and nothing is lost.
+    ask("code.archive", json!({ "repo": "own" }));
+    assert!(mirrored(&s, "own")[0]["problem"].is_string());
+}
+
+/// CODE-2 and CODE-16, with the ordinary git program.
+#[test]
+fn a_repository_can_be_renamed_archived_deleted_and_brought_back() {
+    let s = Site::new();
+    let ask = |op: &str, input: Value| s.ask(op, input).unwrap_or_else(|e| panic!("{op}: {e:?}"));
+    let repo = s.create("first", "private");
+    let place = format!("repo:{}", repo["id"].as_str().unwrap());
+    s.member("dev", &place, "write");
+    let l = s.local("first");
+    l.git(&["remote", "add", "origin", &s.url("dev", "first")]);
+    l.commit("a", "a\n");
+    let flow = |every: &str| {
+        format!("name = '{every}'\non = [{{ event = 'branch.moved' }}]\n[[steps]]\nid = 't'\nrun = 'x'\n")
+    };
+    l.commit(".forge/workflows/t.toml", &flow("Old"));
+    l.git(&["push", "-q", "origin", "main"]);
+
+    ask("code.edit_repository", json!({ "repo": "first", "name": "second" }));
+    l.commit("a", "b\n");
+    l.git(&["push", "-q", "origin", "main"]);
+    assert_eq!(ask("code.repository", json!({ "repo": "first" }))["name"], "second");
+    // Nobody can take the old name and with it the old links.
+    assert!(s.ask("code.create", json!({ "name": "First" })).is_err());
+
+    // Another default branch brings its own workflows.
+    l.git(&["checkout", "-q", "-b", "next"]);
+    l.commit(".forge/workflows/t.toml", &flow("New"));
+    l.git(&["push", "-q", "origin", "next"]);
+    let name = || ask("workflows.list", json!({ "place": place }))["items"][0]["name"].clone();
+    assert_eq!(name(), "Old");
+    assert!(s.ask("code.edit_repository", json!({ "repo": "second", "default_branch": "none" })).is_err());
+    ask("code.edit_repository", json!({ "repo": "second", "default_branch": "next" }));
+    assert_eq!(name(), "New");
+    let fresh = s.clone("dev", "second", "fresh", &[]).unwrap();
+    assert_eq!(fresh.git(&["rev-parse", "--abbrev-ref", "HEAD"]), "next");
+
+    ask("code.archive", json!({ "repo": "second" }));
+    l.commit("a", "c\n");
+    let e = l.try_git(&["push", "origin", "next"]).unwrap_err();
+    assert!(e.contains("archived"), "{e}");
+    s.clone("dev", "second", "still", &[]).unwrap();
+    ask("code.unarchive", json!({ "repo": "second" }));
+    l.git(&["push", "-q", "origin", "next"]);
+
+    let is = |name: &str| s.ask("code.delete", json!({ "repo": "second", "confirm": name }));
+    assert!(is("first").is_err());
+    is("second").unwrap();
+    assert!(l.try_git(&["fetch"]).unwrap_err().contains("not found"));
+    let gone = ask("code.deleted", json!({}));
+    ask("code.restore", json!({ "repo": gone[0]["repo"] }));
+    l.git(&["fetch", "-q"]);
+    let all = l.git(&["rev-parse", "HEAD"]);
+    assert_eq!(l.git(&["rev-parse", "origin/next"]), all);
+}
+
 #[test]
 fn a_push_is_judged_by_the_rules_for_the_branch() {
     let s = Site::new();
@@ -274,7 +643,11 @@ fn a_reported_check_counts_only_from_the_service_that_the_rule_names() {
     };
     refused();
     let report = |who: &str, commit: &str, name: &str, state: &str| {
-        s.ask_as(who, "checks.report", json!({ "repo": id, "commit": commit, "name": name, "state": state }))
+        s.ask_as(
+            &Actor::member(who, "api"),
+            "checks.report",
+            json!({ "repo": id, "commit": commit, "name": name, "state": state }),
+        )
     };
     // Somebody else under the same name, the service under another, one that goes on, and one that failed.
     report(&ada, &commit, "licenses", "passed").unwrap();
@@ -295,6 +668,500 @@ fn a_reported_check_counts_only_from_the_service_that_the_rule_names() {
     // For the next version it has to report again.
     a.commit("c", "c");
     refused();
+}
+
+#[test]
+fn owners_and_critical_code_come_from_files_in_the_repository() {
+    let s = Site::new();
+    let id = s.create("app", "organization")["id"].as_str().unwrap().to_owned();
+    s.member("ada", &format!("repo:{id}"), "write");
+    let a = s.local("a");
+    a.commit("src/pay.rs", "fn fee() -> u32 {\n    1\n}\n\nfn pay() {\n    charge();\n}\n");
+    a.commit("docs/a.md", "a\n");
+    a.commit(".forge/owners", "src/ @ada\n*.rs @nobody\nlib/ @ada\n");
+    a.commit(
+        ".forge/critical",
+        "src/pay.rs#pay -- moves money\nsrc/pay.rs:1-3 -- sets the price\nsrc/pay.rs#gone -- was here\n",
+    );
+    // Lines are those at the commit that marked them, wherever they are by now.
+    let moved = "// What it costs.\nfn fee() -> u32 {\n    1\n}\n\nfn pay() {\n    charge();\n}\n";
+    a.commit("src/pay.rs", moved);
+    a.git(&["remote", "add", "origin", &s.url("boss", "app")]);
+    a.git(&["push", "-q", "origin", "main"]);
+
+    let o = s.ask("code.owners", json!({ "repo": "app" })).unwrap();
+    assert_eq!((&o["file"], &o["unowned"]), (&json!(".forge/owners"), &json!(4)), "{o}");
+    let said: Vec<_> = o["problems"].as_array().unwrap().iter().map(|p| p["text"].as_str().unwrap()).collect();
+    assert_eq!(said, ["Nobody here is called @nobody.", "Nothing here is covered by lib/."]);
+    let c = s.ask("code.critical", json!({ "repo": "app" })).unwrap();
+    assert_eq!(c["marks"].as_array().unwrap().len(), 3);
+    assert_eq!(c["problems"].as_array().unwrap().iter().map(|p| p["line"].as_u64().unwrap()).collect::<Vec<_>>(), [3]);
+    let about = s.ask("code.about_path", json!({ "repo": "app", "path": "src/pay.rs" })).unwrap();
+    let parts: Vec<_> = about["critical"].as_array().unwrap().iter().map(|c| c["lines"].clone()).collect();
+    assert_eq!(parts, [json!({ "from": 6, "to": 8 }), json!({ "from": 2, "to": 4 })], "{about}");
+
+    // A rule asks for more where a change touches it, and not elsewhere.
+    let rule = json!({ "pattern": "main", "push": "writers", "critical": { "approvals": 2 } });
+    s.ask("code.set_rule", json!({ "repo": "app", "rule": rule })).unwrap();
+    a.git(&["remote", "set-url", "origin", &s.url("ada", "app")]);
+    a.commit("src/pay.rs", &moved.replace("What it costs", "The price"));
+    a.commit("docs/a.md", "b\n");
+    a.git(&["push", "-q", "origin", "main"]);
+    let charge = a.commit("src/pay.rs", &moved.replace("charge()", "charge_twice()"));
+    let e = a.try_git(&["push", "origin", "main"]).unwrap_err();
+    assert!(e.contains("main needs 2 approving reviews"), "{e}");
+    // Taking the mark away in the same push does not help (CODE-17), and is itself a change to
+    // the rules.
+    a.commit(".forge/critical", "");
+    let e = a.try_git(&["push", "origin", "main"]).unwrap_err();
+    assert!(e.contains("main needs 2 approving reviews") && e.contains(".forge/critical"), "{e}");
+    a.git(&["push", "-q", "origin", &format!("{charge}:refs/heads/topic")]);
+}
+
+#[test]
+fn only_a_person_who_manages_accepts_a_change_to_what_automation_may_do() {
+    let s = Site::new();
+    s.create("app", "organization");
+    let a = s.local("a");
+    a.commit("w", "one\n");
+    let (one, two) = (a.git(&["rev-parse", "HEAD:w"]), "0".repeat(40));
+    a.git(&["remote", "add", "origin", &s.url("boss", "app")]);
+    a.git(&["push", "-q", "origin", "main"]);
+    let accept =
+        |to: &str| s.ask("code.accept", json!({ "repo": "app", "path": ".forge/workflows/w", "to": to.trim() }));
+    // This test speaks with a token, which is a program and not the person (ACC-11).
+    let e = accept(&one).unwrap_err();
+    assert!(format!("{e:?}").contains("sign"), "{e:?}");
+    assert!(accept(&two).is_err());
+}
+
+#[test]
+fn a_credential_does_not_get_in_unless_someone_who_manages_allows_it() {
+    let s = Site::new();
+    let id = s.create("app", "organization")["id"].as_str().unwrap().to_owned();
+    let ada = Actor::member(&s.member("ada", &format!("repo:{id}"), "write"), "api");
+    let a = s.local("a");
+    let start = a.commit("README.md", "hello\n");
+    a.git(&["remote", "add", "origin", &s.url("ada", "app")]);
+    a.git(&["push", "-q", "origin", "main"]);
+
+    // Taking it out again in a later commit leaves it in the history.
+    let key = ["AKIA", "Q7WXN2PLR5TVZK3M"].concat();
+    let bad = a.commit("deploy/env", &format!("REGION=eu\nKEY={key}\n"));
+    a.commit("deploy/env", "REGION=eu\n");
+    let e = a.try_git(&["push", "origin", "main", "main:refs/heads/other"]).unwrap_err();
+    assert!(e.contains("an AWS access key in deploy/env, line 2 ("), "{e}");
+    assert!(!e.contains(&key), "{e}");
+    let code = e.split("line 2 (").nth(1).unwrap()[..16].to_owned();
+    let branches = s.ask("code.branches", json!({ "repo": "app" })).unwrap();
+    assert_eq!(branches["items"].as_array().unwrap().len(), 1);
+    assert_eq!(branches["items"][0]["commit"], json!(start));
+
+    // Neither on screen, nor in a message.
+    let edit = |text: &str, message: &str| {
+        let changes = json!([{ "do": "write", "path": "README.md", "text": text }]);
+        s.ask("code.edit", json!({ "repo": "app", "from": start, "message": message, "changes": changes }))
+    };
+    for e in [edit(&key, "Edit"), edit("ok", &format!("Use {key}"))] {
+        let e = format!("{:?}", e.unwrap_err());
+        assert!(e.contains(&code) && !e.contains(&key), "{e}");
+    }
+
+    let allow = |who: &Actor, reason: &str| {
+        s.ask_as(who, "code.allow_secret", json!({ "repo": "app", "secret": code, "reason": reason }))
+    };
+    assert!(allow(&ada, "It was replaced").is_err());
+    assert!(allow(&s.boss, " ").is_err());
+    allow(&s.boss, "It was replaced").unwrap();
+    a.git(&["push", "-q", "origin", "main"]);
+    let found = s.ask("code.secrets", json!({ "repo": "app" })).unwrap();
+    let f = &found["items"][0];
+    assert_eq!((&f["from"]["path"], &f["from"]["commit"]), (&json!("deploy/env"), &json!(bad)), "{found}");
+    assert_eq!((&f["allowed"]["reason"], &f["seen"]["line"]), (&json!("It was replaced"), &json!(2)));
+}
+
+#[test]
+fn what_was_there_before_is_looked_through_too() {
+    let s = Site::new();
+    let id = s.create("app", "organization")["id"].as_str().unwrap().to_owned();
+    let a = s.local("a");
+    a.commit("README.md", "hello\n");
+    a.git(&["remote", "add", "origin", &s.url("boss", "app")]);
+    a.git(&["push", "-q", "origin", "main"]);
+    let look = || {
+        let mut n = 0;
+        while code::secrets::look_through(&s.engine, "acme", server::now()).unwrap() {
+            n += 1;
+        }
+        n
+    };
+    // A push is looked through as it comes.
+    assert_eq!(look(), 0);
+
+    // As if it had come before anyone looked.
+    let key = ["AKIA", "Q7WXN2PLR5TVZK3M"].concat();
+    let new = Object::new(Kind::Blob, format!("\n\n{key}").into_bytes());
+    let object = new.id();
+    let kept =
+        s.engine.look("acme", s.boss.clone(), 1, |v| v.service::<Arc<Packs>>()?.keep(&id, std::slice::from_ref(&new)));
+    let pack = kept.unwrap().0;
+    let put = move |tx: &mut kernel::Tx| {
+        tx.put(&pack)?;
+        Ok(Value::Null)
+    };
+    s.engine.act("acme", "test", s.boss.clone(), 1, put).unwrap();
+    assert_eq!(look(), 1);
+    let found = s.ask("code.secrets", json!({ "repo": "app" })).unwrap();
+    let f = &found["items"][0];
+    assert_eq!((&f["seen"]["object"], &f["seen"]["line"]), (&json!(object), &json!(3)), "{found}");
+    assert_eq!(f["allowed"], Value::Null);
+    assert_eq!(look(), 0);
+}
+
+#[test]
+fn a_release_has_a_signed_tag_notes_from_what_changed_and_files() {
+    let s = Site::new();
+    let id = s.create("app", "organization")["id"].as_str().unwrap().to_owned();
+    let reader = Actor::member(&s.member("ada", &format!("repo:{id}"), "read"), "api");
+    let a = s.local("a");
+    a.git(&["remote", "add", "origin", &s.url("boss", "app")]);
+    let first = a.commit("one", "1");
+    a.git(&["tag", "v1"]);
+    a.git(&["push", "-q", "origin", "main", "v1"]);
+    let release = |i: Value| s.ask("code.create_release", i);
+    let one = release(json!({ "repo": "app", "tag": "v1", "notes": "First." })).unwrap();
+    assert_eq!((&one["commit"], &one["title"], &one["since"]), (&json!(first), &json!("v1"), &Value::Null));
+
+    let second = a.commit("two *bold*", "2");
+    a.git(&["push", "-q", "origin", "main"]);
+    let d = s.ask("code.draft_notes", json!({ "repo": "app", "tag": "v2", "at": "main" })).unwrap();
+    let notes = format!("## What changed\n\n- two bold ({})\n", &second[..10]);
+    assert_eq!((&d["since"], &d["notes"]), (&json!("v1"), &json!(notes)));
+
+    // A draft is for those who can write, and makes no tag.
+    let file = |name: &str| s.ask("files.put", json!({ "name": name, "base64": "aGk=" })).unwrap()["id"].clone();
+    let app = file("app.tar");
+    let new = json!({ "repo": "app", "tag": "v2", "title": "Two", "at": "main", "draft": true, "files": [app] });
+    let draft = release(new.clone()).unwrap();
+    let seen = |who: &Actor| {
+        s.ask_as(who, "code.releases", json!({ "repo": "app" })).unwrap()["items"].as_array().unwrap().len()
+    };
+    assert_eq!((seen(&s.boss), seen(&reader)), (2, 1));
+    assert_eq!(a.git(&["ls-remote", "--tags", "origin"]).lines().count(), 1);
+    assert!(format!("{:?}", release(new).unwrap_err()).contains("already"));
+
+    let edit = |who: &Actor, more: Value| {
+        let mut i = json!({ "repo": "app", "release": draft["id"], "tag": "v2", "title": "Two", "notes": notes, "files": [app] });
+        i.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        s.ask_as(who, "code.edit_release", i)
+    };
+    assert!(edit(&reader, json!({ "publish": true })).is_err());
+    // What was on main when the draft was made, and not what came later.
+    a.commit("three", "3");
+    a.git(&["push", "-q", "origin", "main"]);
+    let r = edit(&s.boss, json!({ "publish": true })).unwrap();
+    assert_eq!((&r["commit"], &r["since"]), (&json!(second), &one["id"]));
+    assert_eq!(seen(&reader), 2);
+    assert_eq!(s.ask_as(&reader, "files.get", json!({ "file": app })).unwrap()["base64"], json!("aGk="));
+    a.git(&["fetch", "-q", "--tags"]);
+    assert_eq!(a.git(&["rev-parse", "v2^{commit}"]), second);
+    assert_eq!(a.git(&["cat-file", "-t", "v2"]), "tag");
+    let tags = s.ask("code.tags", json!({ "repo": "app" })).unwrap();
+    let v2 = tags["items"].as_array().unwrap().iter().find(|t| t["name"] == "v2").unwrap().clone();
+    assert!(v2["signed"].to_string().contains("plumbline"), "{v2}");
+
+    // Its tag stays, and a file that is taken out is gone.
+    assert!(edit(&s.boss, json!({ "tag": "v3" })).is_err());
+    assert!(edit(&s.boss, json!({ "files": [app, file("app.tar")] })).is_err());
+    edit(&s.boss, json!({ "files": [] })).unwrap();
+    assert!(s.ask("files.get", json!({ "file": app })).is_err());
+    s.ask("code.delete_release", json!({ "repo": "app", "release": "v2" })).unwrap();
+    assert_eq!(seen(&s.boss), 1);
+    assert_eq!(a.git(&["ls-remote", "--tags", "origin"]).lines().count(), 3);
+}
+
+#[test]
+fn git_works_over_ssh_with_the_keys_someone_added() {
+    let s = Site::new();
+    let app = s.create("app", "private")["id"].as_str().unwrap().to_owned();
+    s.create("open", "public");
+    let ada = s.member("ada", &format!("repo:{app}"), "read");
+    let (mine, with_mine) = ssh_key(&s, "mine", &["ed25519"]);
+    let (hers, with_hers) = ssh_key(&s, "hers", &["ecdsa"]);
+    let (old, with_old) = ssh_key(&s, "old", &["rsa", "-b", "2048"]);
+    let add = |who: &Actor, name: &str, key: &str| {
+        s.ask_as(who, "code.add_key", json!({ "name": name, "key": key })).unwrap()
+    };
+    add(&s.boss, "laptop", &mine);
+    let hers = add(&Actor::member(&ada, "api"), "desk", &hers);
+    let url = |repo: &str| format!("ssh://git@127.0.0.1:{}/acme/{repo}.git", s.ssh);
+    let using = |ssh: &str| format!("core.sshCommand={ssh}");
+
+    let a = s.local("a");
+    for i in 0..20 {
+        a.commit(&format!("f{i}.txt"), &format!("{i}\n").repeat(5000));
+    }
+    a.git(&["config", "core.sshCommand", &with_mine]);
+    a.git(&["remote", "add", "origin", &url("app")]);
+    a.git(&["push", "origin", "main"]);
+    assert!(a.git(&["push", "origin", "main"]).is_empty(), "nothing is left to push");
+
+    // She can read, and with a part of the history, but not push.
+    let whole = |c: &str, more: &[&str]| {
+        let l = Local { home: s.folder.clone(), at: s.folder.clone() };
+        let to = s.folder.join(c);
+        let at = to.to_str().unwrap();
+        l.try_git(&[&["-c", &using(&with_hers), "clone", "-q"], more, &[&url("app"), at]].concat())?;
+        Ok::<_, String>(Local { home: s.folder.clone(), at: to })
+    };
+    let b = whole("b", &[]).unwrap();
+    assert_eq!(b.git(&["rev-parse", "HEAD"]), a.git(&["rev-parse", "HEAD"]));
+    let c = whole("c", &["--depth", "2", "--filter=blob:none"]).unwrap();
+    assert_eq!(c.git(&["rev-list", "--count", "HEAD"]), "2");
+    b.git(&["config", "core.sshCommand", &with_hers]);
+    b.commit("hers.txt", "hers\n");
+    let e = b.try_git(&["push", "origin", "main"]).unwrap_err();
+    assert!(e.contains("access"), "{e}");
+
+    // A key nobody added is not let in, and one that was removed is not any more.
+    let ask = |ssh: &str, repo: &str| a.try_git(&["-c", &using(ssh), "ls-remote", &url(repo)]);
+    assert!(ask(&with_old, "open").unwrap_err().contains("Permission denied"));
+    add(&s.boss, "old", &old);
+    ask(&with_old, "app").unwrap();
+    assert!(ask(&with_hers, "app").is_ok());
+    assert!(ask(&with_hers, "nothing").unwrap_err().contains("no such"));
+    let f = hers["fingerprint"].clone();
+    s.ask_as(&Actor::member(&ada, "api"), "code.remove_key", json!({ "fingerprint": f })).unwrap();
+    assert!(ask(&with_hers, "app").unwrap_err().contains("Permission denied"));
+
+    // There is nothing else to run.
+    let run = |what: &str| {
+        let mut words = with_mine.split(' ');
+        let mut c = Command::new(words.next().unwrap());
+        let o = c.args(words).args(["-p", &s.ssh.to_string(), "git@127.0.0.1", what]).output().unwrap();
+        (o.status.code(), String::from_utf8_lossy(&o.stderr).into_owned())
+    };
+    let (status, text) = run("cat /etc/passwd");
+    assert!(status == Some(1) && text.contains("Only Git"), "{text}");
+    let used = s.ask("code.keys", json!({})).unwrap();
+    assert!(used.as_array().unwrap().iter().all(|k| k["last_used"].is_u64()), "{used}");
+}
+
+/// With the ordinary git-lfs program, over both ways to connect.
+#[test]
+fn large_files_are_kept_beside_the_repository() {
+    let s = Site::new();
+    let app = s.create("app", "private")["id"].as_str().unwrap().to_owned();
+    s.create("other", "organization");
+    let ada = s.member("ada", &format!("repo:{app}"), "read");
+    let (mine, with_mine) = ssh_key(&s, "mine", &["ed25519"]);
+    s.ask("code.add_key", json!({ "name": "laptop", "key": mine })).unwrap();
+    let big: Vec<u8> = (0..3_000_000_u32).flat_map(|n| n.wrapping_mul(2_654_435_761).to_le_bytes()).collect();
+    let png = [b"\x89PNG\r\n\x1a\n".as_slice(), &[0; 100]].concat();
+
+    let a = s.local("a");
+    a.git(&["lfs", "install", "--local"]);
+    a.git(&["lfs", "track", "*.bin", "*.png"]);
+    std::fs::write(a.at.join("model.bin"), &big).unwrap();
+    std::fs::write(a.at.join("logo.png"), &png).unwrap();
+    a.commit("README.md", "Large\n");
+    a.git(&["remote", "add", "origin", &s.url("boss", "app")]);
+    a.git(&["push", "-q", "origin", "main"]);
+    // What git itself has is a few lines.
+    assert!(a.git(&["cat-file", "-s", "HEAD:model.bin"]).parse::<u64>().unwrap() < 200);
+
+    let b = s.clone("ada", "app", "b", &[]).unwrap();
+    b.git(&["lfs", "install", "--local"]);
+    b.git(&["lfs", "pull"]);
+    assert!(std::fs::read(b.at.join("model.bin")).unwrap() == big);
+
+    // Over SSH, where git-lfs is told to go to HTTPS with a pass.
+    a.git(&["config", "core.sshCommand", &with_mine]);
+    a.git(&["remote", "add", "ssh", &format!("ssh://git@127.0.0.1:{}/acme/app.git", s.ssh)]);
+    let more = [big.as_slice(), b"more"].concat();
+    std::fs::write(a.at.join("model.bin"), &more).unwrap();
+    a.commit("README.md", "Larger\n");
+    a.git(&["push", "-q", "ssh", "main"]);
+    b.git(&["pull", "-q"]);
+    b.git(&["lfs", "pull"]);
+    assert!(std::fs::read(b.at.join("model.bin")).unwrap() == more);
+
+    // On screen it is the file, not the pointer.
+    let f = |path: &str| s.ask("code.file", json!({ "repo": "app", "path": path })).unwrap();
+    assert_eq!((&f("model.bin")["size"], &f("model.bin")["large"]), (&json!(more.len()), &json!(true)));
+    assert_eq!(f("logo.png")["media"], "image/png");
+
+    // Knowing the hash is not having the file: another repository does not give it away.
+    let hash = sha256_hex(&more);
+    let there = format!("http://{}/git/acme/other/info/lfs/objects/batch", s.at);
+    let asked = json!({ "operation": "download", "objects": [{ "oid": hash, "size": more.len() }] }).to_string();
+    let get = |url: &str| {
+        let mut c = Command::new("curl");
+        c.args(["-s", "-u", "me:boss", "-H", "content-type: application/vnd.git-lfs+json", "-d", &asked, url]);
+        serde_json::from_slice::<Value>(&c.output().unwrap().stdout).unwrap()
+    };
+    assert_eq!(get(&there)["objects"][0]["error"]["code"], 404);
+    assert!(get(&there.replace("/other/", "/app/"))["objects"][0]["actions"]["download"].is_object());
+
+    // Locks: she can read, but not lock. A lock keeps others from pushing changes to the file.
+    a.git(&["lfs", "lock", "logo.png"]);
+    assert!(b.git(&["lfs", "locks"]).contains("logo.png"));
+    assert!(b.try_git(&["lfs", "lock", "model.bin"]).is_err());
+    let write = json!({ "place": format!("repo:{app}"), "to": { "member": ada }, "level": "write" });
+    s.ask("access.give", write).unwrap();
+    assert!(b.try_git(&["lfs", "lock", "logo.png"]).unwrap_err().contains("locked"));
+    std::fs::write(b.at.join("logo.png"), b"mine").unwrap();
+    b.commit("x", "x");
+    b.git(&["config", "lfs.locksverify", "true"]);
+    let e = b.try_git(&["push", "origin", "main"]).unwrap_err();
+    assert!(e.contains("locked files"), "{e}");
+    a.git(&["lfs", "unlock", "--force", "logo.png"]);
+    b.git(&["push", "-q", "origin", "main"]);
+}
+
+/// A key is not a way around the limits of the token it was added with.
+#[test]
+fn a_key_added_with_a_limited_token_is_limited_too() {
+    let s = Site::new();
+    s.create("app", "private");
+    let caps = json!({ "elsewhere": "read", "places": { Scope::member(&s.boss.member).0: "write" } });
+    let token =
+        json!({ "name": "small", "hash": sha256_hex(b"small"), "caps": caps, "expires": server::now() + 60_000 });
+    s.ask("access.add_token", token).unwrap();
+    let small = s.engine.sign_in("acme", "small", "api", server::now()).unwrap();
+    let (key, _) = ssh_key(&s, "k", &["ed25519"]);
+    let k = s.ask_as(&small, "code.add_key", json!({ "name": "k", "key": key })).unwrap();
+    let (f, now) = (k["fingerprint"].as_str().unwrap(), server::now());
+    let who = app::sign_in_with_key(&s.engine, "acme", f, now).unwrap().unwrap();
+    assert_eq!((&who.member, &who.caps), (&s.boss.member, &small.caps));
+    assert!(app::sign_in_with_key(&s.engine, "acme", f, now + 61_000).unwrap().is_none());
+}
+
+#[test]
+fn code_is_found_in_every_repository_the_searcher_can_read() {
+    let s = Site::new();
+    let app = s.create("app", "private")["id"].as_str().unwrap().to_owned();
+    let lib = s.create("lib", "organization")["id"].as_str().unwrap().to_owned();
+    let (ada, eve) = (
+        Actor::member(&s.member("ada", &format!("repo:{app}"), "read"), "api"),
+        Actor::member(&s.member("eve", &format!("repo:{lib}"), "read"), "api"),
+    );
+    let index = || while code::search::index(&s.engine, "acme", server::now()).unwrap() {};
+    let a = s.local("a");
+    a.commit("src/wallet.rs", "pub struct Wallet;\nimpl Wallet {\n    pub fn pay(&self) {}\n}\n");
+    a.commit("src/main.rs", "fn main() {\n    // pay is not used here\n    Wallet.pay();\n}\n");
+    a.commit("web/pay.ts", "export function pay() {}\n");
+    a.commit("data.bin", "pay\0");
+    a.git(&["remote", "add", "origin", &s.url("boss", "app")]);
+    a.git(&["push", "-q", "origin", "main"]);
+    let b = s.local("b");
+    b.commit("lib.rs", "pub fn charge() {}\n// We Pay later: naïve pay\n");
+    b.git(&["remote", "add", "origin", &s.url("boss", "lib")]);
+    b.git(&["push", "-q", "origin", "main"]);
+
+    let find = |who: &Actor, query: &str| {
+        let r = s.ask_as(who, "code.search", json!({ "query": query })).unwrap();
+        let one = |m: &Value| {
+            let line =
+                m["lines"].as_array().unwrap().iter().map(|l| l["line"].to_string()).collect::<Vec<_>>().join(",");
+            let line = m["symbol"]["line"].as_u64().map_or(line, |l| l.to_string());
+            format!("{}/{}:{line}", m["repo_name"].as_str().unwrap(), m["path"].as_str().unwrap())
+        };
+        let mut all: Vec<String> = r["items"].as_array().unwrap().iter().map(one).collect();
+        all.sort();
+        all
+    };
+    // Not yet, and it says so.
+    let r = s.ask("code.search", json!({ "query": "pay" })).unwrap();
+    assert_eq!((&r["items"], &r["waiting"]), (&json!([]), &json!(["app", "lib"])));
+    index();
+    assert_eq!(find(&ada, "pay"), ["app/src/main.rs:2,3", "app/src/wallet.rs:3", "app/web/pay.ts:1", "lib/lib.rs:2"]);
+    assert_eq!(find(&eve, "pay"), ["lib/lib.rs:2"]);
+    assert_eq!(find(&ada, "pay lang:rust repo:app"), ["app/src/main.rs:2,3", "app/src/wallet.rs:3"]);
+    assert_eq!(find(&ada, "/fn \\w+\\(\\)/"), ["app/src/main.rs:1", "lib/lib.rs:1"]);
+    assert_eq!(find(&ada, "symbol:Wallet.pay"), ["app/src/wallet.rs:3"]);
+    assert_eq!(find(&ada, "path:data"), ["app/data.bin:"]);
+    let r = s.ask("code.search", json!({ "query": "\"naïve pay\"" })).unwrap();
+    assert_eq!(r["items"][0]["lines"][0]["at"], json!([{ "from": 17, "to": 26 }]), "{r}");
+    assert!(s.ask("code.search", json!({ "query": "/(/" })).is_err());
+
+    let look = |who: &Actor, name: &str, path: &str| {
+        let r = s.ask_as(who, "code.look_up", json!({ "repo": "app", "name": name, "path": path })).unwrap();
+        let one = |m: &Value| {
+            let line = m["symbol"]["line"].as_u64().or(m["lines"][0]["line"].as_u64()).unwrap();
+            format!("{}:{line}", m["path"].as_str().unwrap())
+        };
+        let list = |k: &str| r[k].as_array().unwrap().iter().map(one).collect::<Vec<_>>();
+        (list("defined"), list("used"))
+    };
+    // Rust's and not TypeScript's, and where it is said in a comment is no use of it.
+    assert_eq!(look(&ada, "pay", "src/main.rs"), (vec!["src/wallet.rs:3".into()], vec!["src/main.rs:3".into()]));
+    // Nothing here defines it, but another repository does.
+    assert_eq!(look(&ada, "charge", "src/main.rs"), (vec!["lib.rs:1".into()], vec![]));
+
+    // It follows what is pushed: changed, moved and deleted.
+    a.git(&["rm", "-q", "web/pay.ts"]);
+    a.git(&["mv", "src/wallet.rs", "src/purse.rs"]);
+    a.commit("src/main.rs", "fn main() {}\n");
+    a.git(&["push", "-q", "origin", "main"]);
+    index();
+    assert_eq!(find(&ada, "pay repo:app"), ["app/src/purse.rs:3"]);
+    assert_eq!(find(&ada, "path:src repo:app"), ["app/src/main.rs:", "app/src/purse.rs:"]);
+}
+
+/// The index after many pushes says the same as one made at once from the last of them, and stays
+/// in few parts.
+#[test]
+fn the_index_follows_any_number_of_changes() {
+    let s = Site::new();
+    let id = s.create("app", "organization")["id"].as_str().unwrap().to_owned();
+    let index = || while code::search::index(&s.engine, "acme", server::now()).unwrap() {};
+    let mut rng = sim::rng::Rng(7);
+    let mut files: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+    let mut tip = Value::Null;
+    for step in 0..60 {
+        let mut changes = Vec::new();
+        for n in 0..1 + rng.below(6) {
+            let path = format!("d{}/f{}", rng.below(4), rng.below(12));
+            if changes.iter().any(|c: &Value| c["path"] == json!(path)) {
+                continue;
+            }
+            if files.contains_key(&path) && rng.one_in(3) && files.len() > 3 {
+                files.remove(&path);
+                changes.push(json!({ "do": "delete", "path": path }));
+            } else {
+                let text = format!("word{} step{step}n{n}", rng.below(5));
+                let how = if files.insert(path.clone(), text.clone()).is_some() { "write" } else { "add" };
+                changes.push(json!({ "do": how, "path": path, "text": text }));
+            }
+        }
+        let i = json!({ "repo": "app", "from": tip, "message": "x", "changes": changes });
+        tip = s.ask("code.edit", i).unwrap()["commit"].clone();
+        // Sometimes several pushes come before the index gets to them.
+        if rng.one_in(3) {
+            continue;
+        }
+        index();
+        for w in 0..5 {
+            let word = format!("word{w}");
+            let mut found: Vec<String> = Vec::new();
+            let mut after = Value::Null;
+            loop {
+                let r = s.ask("code.search", json!({ "query": word, "after": after })).unwrap();
+                found.extend(r["items"].as_array().unwrap().iter().map(|m| m["path"].as_str().unwrap().to_owned()));
+                after = r["next"].clone();
+                if after.is_null() {
+                    break;
+                }
+            }
+            found.sort();
+            let expected: Vec<String> = files.iter().filter(|f| f.1.starts_with(&word)).map(|f| f.0.clone()).collect();
+            assert_eq!(found, expected, "step {step}, {word}");
+        }
+    }
+    let kept = |v: &kernel::View| v.get::<code::search::Indexed>(&id);
+    let parts = s.engine.look("acme", s.boss.clone(), 1, kept).unwrap().0.unwrap().parts;
+    assert!(parts.len() < 8, "{}", parts.len());
 }
 
 #[test]
@@ -377,6 +1244,45 @@ fn a_server_that_lost_its_copies_goes_on_from_the_log() {
 }
 
 /// What the screen reads is what git says about the same repository (CODE-3, CODE-4).
+#[test]
+fn a_repository_can_have_another_inside_as_a_submodule() {
+    let s = Site::new();
+    s.create("app", "private");
+    s.create("lib", "private");
+    let lib = s.local("lib");
+    let one = lib.commit("pay.py", "x = 1\n");
+    lib.git(&["push", "-q", &s.url("boss", "lib"), "main"]);
+    let a = s.clone("boss", "app", "a", &[]).unwrap();
+    // Git finds it beside, with the same name and password.
+    a.git(&["submodule", "--quiet", "add", "../lib.git", "parts/lib"]);
+    a.git(&["commit", "-qm", "Use the library"]);
+    a.git(&["push", "-q", "origin", "HEAD:main"]);
+    let b = s.clone("boss", "app", "b", &["--recurse-submodules"]).unwrap();
+    assert_eq!(std::fs::read_to_string(b.at.join("parts/lib/pay.py")).unwrap(), "x = 1\n");
+    let inside = s.ask("code.folder", json!({ "repo": "app", "path": "parts" })).unwrap();
+    assert_eq!((&inside["items"][0]["name"], &inside["items"][0]["what"]), (&json!("lib"), &json!("submodule")));
+    let shown = s.ask("code.file", json!({ "repo": "app", "path": "parts/lib" })).unwrap();
+    assert_eq!((&shown["what"], &shown["id"]), (&json!("submodule"), &json!(one)));
+}
+
+#[test]
+fn what_is_too_large_or_not_text_is_offered_as_a_file() {
+    let s = Site::new();
+    s.create("app", "public");
+    let a = s.local("a");
+    let large = "a line of a very long file\n".repeat(200_000);
+    a.commit("large.txt", &large);
+    a.commit("data.bin", "a\0b");
+    a.git(&["push", "-q", &s.url("boss", "app"), "main"]);
+    for (path, size) in [("large.txt", large.len()), ("data.bin", 3)] {
+        let f = s.ask("code.file", json!({ "repo": "app", "path": path })).unwrap();
+        assert_eq!((&f["text"], &f["size"]), (&Value::Null, &json!(size)), "{path}");
+        let url = format!("http://{}/raw/acme/app/{path}?at=main", s.at);
+        let got = Command::new("curl").args(["-s", &url]).output().unwrap().stdout;
+        assert_eq!(got.len(), size, "{path}");
+    }
+}
+
 #[test]
 fn looking_at_code_shows_what_git_shows() {
     let s = Site::new();
@@ -469,6 +1375,144 @@ fn looking_at_code_shows_what_git_shows() {
     assert!(raw("stranger", "README.md?at=main").starts_with("http/1.1 404"));
 }
 
+#[test]
+fn an_edit_on_screen_is_one_commit_that_git_finds_signed() {
+    let s = Site::new();
+    s.create("app", "private");
+    let edit = |i: Value| {
+        let mut i = i;
+        i["repo"] = json!("app");
+        s.ask("code.edit", i)
+    };
+    let says = |r: Result<Value, Fault>| match r {
+        Err(Fault::Refused(r)) => r.message,
+        other => panic!("{other:?}"),
+    };
+    let add = |path: &str, text: &str| json!({ "do": "add", "path": path, "text": text });
+    let first = edit(json!({ "message": "Start", "changes": [add("a.txt", "one\n"), add("src/run.sh", "echo\n"), add("src/deep/b", "b")] })).unwrap();
+    let a = s.clone("boss", "app", "a", &[]).unwrap();
+    assert_eq!(a.git(&["ls-files"]), "a.txt\nsrc/deep/b\nsrc/run.sh");
+    assert_eq!(a.git(&["log", "-1", "--format=%s|%an|%cn"]), "Start|Owner|Plumbline");
+
+    // Git, given Plumbline's public key, finds the signature good.
+    let key = std::fs::read_to_string(s.folder.join("signing-key")).unwrap();
+    let public = signatures::Signer::read(&key).unwrap().key().unwrap().text;
+    std::fs::write(s.folder.join("allowed"), format!("signing@plumbline.invalid {public}\n")).unwrap();
+    let allowed = s.folder.join("allowed");
+    a.git(&["config", "gpg.ssh.allowedSignersFile", allowed.to_str().unwrap()]);
+    a.git(&["verify-commit", "HEAD"]);
+    let signed = |c: &Value| s.ask("code.commit", json!({ "repo": "app", "commit": c })).unwrap()["signed"].clone();
+    assert_eq!(signed(&first["commit"]), json!({ "state": "by_plumbline" }));
+
+    // A program stays one, a folder moves with what is in it, and an empty folder goes.
+    std::fs::set_permissions(a.at.join("src/run.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    a.git(&["commit", "-qam", "Make it run"]);
+    a.git(&["push", "-q", "origin", "main"]);
+    let from = a.git(&["rev-parse", "HEAD"]);
+    let second = edit(json!({ "from": from, "message": "Move things", "changes": [
+        { "do": "write", "path": "src/run.sh", "text": "echo two\n" },
+        { "do": "move", "path": "src", "to": "lib" },
+        { "do": "move", "path": "lib/deep/b", "to": "b" },
+        { "do": "delete", "path": "a.txt" },
+    ] }))
+    .unwrap();
+    a.git(&["pull", "-q"]);
+    assert_eq!(
+        a.git(&["ls-files", "-s"]).lines().map(|l| [&l[..6], &l[50..]].concat()).collect::<Vec<_>>(),
+        ["100644b", "100755lib/run.sh"]
+    );
+    assert_eq!(std::fs::read_to_string(a.at.join("lib/run.sh")).unwrap(), "echo two\n");
+    a.git(&["fsck", "--strict"]);
+
+    // Someone who looked at an older version cannot undo what others did to the same file, but can
+    // change another.
+    let write = |text: &str| json!([{ "do": "write", "path": "lib/run.sh", "text": text }]);
+    let now = &second["commit"];
+    edit(json!({ "from": now, "message": "Mine", "changes": write("mine\n") })).unwrap();
+    let late = says(edit(json!({ "from": now, "message": "Theirs", "changes": write("theirs\n") })));
+    assert!(late.contains("lib/run.sh"), "{late}");
+    edit(json!({ "from": now, "message": "Another file", "changes": [add("c", "c")] })).unwrap();
+    // Or put it beside, from what they saw.
+    let beside =
+        edit(json!({ "from": now, "new_branch": "theirs", "message": "Theirs", "changes": write("theirs\n") }))
+            .unwrap();
+    assert_eq!(beside["branch"], "theirs");
+    a.git(&["fetch", "-q"]);
+    assert_eq!(a.git(&["rev-parse", "origin/theirs^"]), now.as_str().unwrap());
+
+    for (changes, why) in [
+        (json!([add("b", "x")]), "already"),
+        (json!([add("b/c", "x")]), "is a file"),
+        (json!([add("../up", "x")]), "cannot be the path"),
+        (json!([add(".git/hooks/x", "x")]), "cannot be the path"),
+        (json!([{ "do": "delete", "path": "gone" }]), "nothing at gone"),
+        (json!([{ "do": "write", "path": "lib", "text": "" }]), "folder"),
+        (json!([{ "do": "move", "path": "lib", "to": "lib/in" }]), "into itself"),
+        (json!([{ "do": "write", "path": "b", "text": "b" }]), "changes nothing"),
+    ] {
+        let said = says(edit(json!({ "from": now, "message": "No", "changes": changes })));
+        assert!(said.contains(why), "{said}");
+    }
+    let rules = json!({ "repo": "app", "rule": { "pattern": "main", "push": "nobody" } });
+    s.ask("code.set_rule", rules).unwrap();
+    let said = says(edit(json!({ "from": now, "message": "No", "changes": [add("d", "d")] })));
+    assert!(said.contains("open a pull request"), "{said}");
+}
+
+#[test]
+fn commits_and_tags_show_who_signed_them() {
+    let s = Site::new();
+    let repo = s.create("app", "private");
+    let ana = s.member("ana", &format!("repo:{}", repo["id"].as_str().unwrap()), "write");
+    let a = s.clone("ana", "app", "a", &[]).unwrap();
+    let made =
+        Command::new("ssh-keygen").args(["-q", "-N", "", "-t", "ed25519", "-f"]).arg(s.folder.join("key")).status();
+    assert!(made.unwrap().success());
+    let public = std::fs::read_to_string(s.folder.join("key.pub")).unwrap();
+    a.git(&["config", "gpg.format", "ssh"]);
+    a.git(&["config", "user.signingkey", s.folder.join("key").to_str().unwrap()]);
+    a.git(&["commit", "-q", "--allow-empty", "-m", "Plain"]);
+    a.git(&["commit", "-q", "--allow-empty", "-S", "-m", "Signed"]);
+    a.git(&["tag", "-s", "v1", "-m", "First version"]);
+    // A signature moved to a commit that says something else.
+    let raw = a.git(&["cat-file", "commit", "HEAD"]).replace("\nSigned", "\nForged") + "\n";
+    std::fs::write(a.at.join("forged"), raw).unwrap();
+    let forged = a.git(&["hash-object", "-t", "commit", "-w", "forged"]);
+    a.git(&["branch", "forged", &forged]);
+    a.git(&["push", "-q", "origin", "main", "v1", "forged"]);
+
+    let state = |c: &str| {
+        let c = a.git(&["rev-parse", c]);
+        s.ask("code.commit", json!({ "repo": "app", "commit": c })).unwrap()["signed"].clone()
+    };
+    assert_eq!(state("main~1")["state"], "no");
+    assert_eq!(state("main")["state"], "unknown");
+    let key = s.ask("code.add_key", json!({ "name": "Laptop", "key": public, "member": ana })).unwrap();
+    let id = &key["fingerprint"];
+    assert_eq!(state("main"), json!({ "state": "by", "member": ana, "key": id }));
+    assert_eq!(state("forged"), json!({ "state": "wrong", "key": id }));
+    let tags = s.ask("code.tags", json!({ "repo": "app" })).unwrap();
+    assert_eq!(
+        (&tags["items"][0]["signed"]["member"], &tags["items"][0]["message"]),
+        (&json!(ana), &json!("First version"))
+    );
+    // Nobody else can claim it.
+    s.ask("code.add_key", json!({ "name": "Mine", "key": public })).unwrap_err();
+
+    // A branch that takes only signed commits.
+    s.ask("code.set_rule", json!({ "repo": "app", "rule": { "pattern": "main", "push": "writers", "signed": true } }))
+        .unwrap();
+    a.git(&["commit", "-q", "--allow-empty", "-m", "Forgot to sign"]);
+    let said = a.try_git(&["push", "-q", "origin", "main"]).unwrap_err();
+    assert!(said.contains("takes only signed commits"), "{said}");
+    a.git(&["commit", "-q", "--amend", "--allow-empty", "-S", "-m", "Signed too"]);
+    a.git(&["push", "-q", "origin", "main"]);
+    s.ask("code.edit", json!({ "repo": "app", "from": a.git(&["rev-parse", "HEAD"]), "message": "On screen", "changes": [{ "do": "add", "path": "x", "text": "x" }] })).unwrap();
+
+    s.ask("code.remove_key", json!({ "fingerprint": id })).unwrap();
+    assert_eq!(state("main"), json!({ "state": "removed", "member": ana, "key": id }));
+}
+
 /// WF-5, CODE-17, CODE-18: the repository's own workflows, over real pushes.
 #[test]
 fn workflows_in_a_repository_follow_its_branches_and_cannot_widen_themselves() {
@@ -532,6 +1576,22 @@ fn workflows_in_a_repository_follow_its_branches_and_cannot_widen_themselves() {
     assert!(ask("workflows.in_code", json!({ "repo": repo }))["files"][0]["problem"].is_string());
     let edit = json!({ "workflow": w, "text": text("four", "") });
     assert!(format!("{:?}", s.ask("workflows.save", edit)).contains("kept in its repository"));
+
+    // A person who manages can accept a change while it is reviewed. It then counts from the moment
+    // it lands, and only exactly that change.
+    let blob = |at: &str| l.git(&["rev-parse", &format!("{at}:{file}")]);
+    let now = blob("HEAD");
+    l.commit(file, &text("five", "may = { reach = ['example.com', 'example.org'] }"));
+    push("try");
+    let person = Actor { in_person: true, ..Actor::member(&s.boss.member, "web") };
+    let change = json!({ "repo": "shop", "path": file, "from": now, "to": blob("HEAD") });
+    world::insist(&s.engine, "acme", &person, "code.accept", change, "accept", server::now()).unwrap();
+    push("main");
+    let state = ask("workflows.in_code", json!({ "repo": repo }))["files"][0].clone();
+    assert_eq!((&state["waits"], &state["problem"]), (&Value::Null, &Value::Null), "{state}");
+    l.commit(file, &text("six", "may = { reach = ['example.com', 'example.org', 'example.net'] }"));
+    push("main");
+    assert!(ask("workflows.in_code", json!({ "repo": repo }))["files"][0]["waits"].is_object());
 
     // Removed from the code, it is removed.
     let before = runs().len();
@@ -943,8 +2003,12 @@ fn a_merge_queue_waits_for_what_another_service_reports() {
         let testing = log.iter().rev().find(|e| e.event.kind == "queue.testing").unwrap();
         let commit = testing.event.data["commit"].clone();
         let report = |who: &str, state: &str| {
-            s.ask_as(who, "checks.report", json!({ "repo": id, "commit": commit, "name": "licenses", "state": state }))
-                .unwrap();
+            s.ask_as(
+                &Actor::member(who, "api"),
+                "checks.report",
+                json!({ "repo": id, "commit": commit, "name": "licenses", "state": state }),
+            )
+            .unwrap();
             s.settle();
             ask("pulls.get", json!({ "pull": pull }))["pull"].clone()
         };
@@ -959,4 +2023,95 @@ fn a_merge_queue_waits_for_what_another_service_reports() {
         tested.push(commit);
     }
     assert_ne!(tested[0], tested[1]);
+}
+
+/// CODE-1, QUAL-2: a busy repository stays quick to read, and loses nothing by it.
+#[test]
+fn many_small_pushes_are_put_together_and_nothing_is_lost() {
+    let s = Site::new();
+    let repo = s.create("busy", "private")["id"].as_str().unwrap().to_owned();
+    let l = s.local("busy");
+    l.git(&["remote", "add", "origin", &s.url("boss", "busy")]);
+    let packs = || {
+        let id = repo.clone();
+        let look = move |v: &kernel::View| Ok(v.list::<code::model::Pack>(&(&id,), None, usize::MAX)?.items);
+        s.engine.look("acme", s.boss.clone(), server::now(), look).unwrap().0
+    };
+    let tidy = || while s.host.tidy("acme", server::now()).unwrap() {};
+    let mut most = 0;
+    for n in 0..70 {
+        l.commit(&format!("f{}", n % 7), &format!("{n}\n"));
+        l.git(&["push", "-q", "origin", "main"]);
+        // Something nobody has a branch for any more is kept as well, because links lead to it.
+        if n % 10 == 0 {
+            l.git(&["push", "-q", "-f", "origin", "main~0:refs/heads/gone"]);
+            l.git(&["push", "-q", "origin", ":gone"]);
+        }
+        tidy();
+        most = most.max(packs().len());
+    }
+    let left = packs();
+    assert!(most <= 32 && left.len() < 32, "{most} at most, {} in the end", left.len());
+    // Five clones at once while they are put together again.
+    for n in 0..40 {
+        l.commit("more", &format!("{n}\n"));
+        l.git(&["push", "-q", "origin", "main"]);
+    }
+    std::thread::scope(|t| {
+        for n in 0..5 {
+            let (s, l) = (&s, &l);
+            t.spawn(move || {
+                let c = s.clone("boss", "busy", &format!("c{n}"), &[]).unwrap();
+                c.git(&["fsck", "--strict"]);
+                assert_eq!(c.git(&["rev-list", "--objects", "HEAD"]), l.git(&["rev-list", "--objects", "HEAD"]));
+            });
+        }
+        t.spawn(tidy);
+    });
+    let after = packs();
+    assert!(after.len() < 32 && after.iter().all(|p| p.looked == code::secrets::LOOKED), "{after:?}");
+    let files = std::fs::read_dir(s.folder.join(format!("copies/copies/acme/{repo}.git/objects/pack"))).unwrap();
+    let _ = s.clone("boss", "busy", "last", &[]).unwrap();
+    assert_eq!(files.count(), 2 * after.len(), "the working copy follows");
+}
+
+/// CODE-16, with the ordinary git program at the old address.
+#[test]
+fn git_follows_a_repository_to_another_organization() {
+    let s = Site::new();
+    s.create("app", "public");
+    let l = s.local("app");
+    l.git(&["remote", "add", "origin", &s.url("boss", "app")]);
+    l.commit("a", "one\n");
+    l.git(&["tag", "-a", "v1", "-m", "One"]);
+    l.git(&["push", "-q", "origin", "main", "v1"]);
+    let there = Actor { in_person: true, ..Actor::member(&world::found(&s.engine, "beta").owner, "web") };
+    let beta = |op: &str, input: Value| {
+        world::ask(&s.engine, "beta", &there, op, input, None, server::now()).unwrap_or_else(|e| panic!("{op}: {e:?}"))
+    };
+    beta("access.add_token", json!({ "name": "beta", "hash": sha256_hex(b"beta") }));
+
+    let secret = "s".repeat(40);
+    let person = Actor { in_person: true, ..s.boss.clone() };
+    let offer = json!({ "repo": "app", "hash": sha256_hex(secret.as_bytes()), "confirm": "app" });
+    s.ask_as(&person, "code.offer_transfer", offer).unwrap();
+    beta("code.take_over", json!({ "code": format!("acme.{secret}"), "name": "ours" }));
+    while code::transfer::work(&s.engine, "beta", server::now()).unwrap() {}
+    beta("code.set_visibility", json!({ "repo": "ours", "visibility": "public", "confirm": "ours" }));
+
+    // Someone who knows only the old address gets what is new at the other one.
+    let old = s.clone("", "app", "by-old", &[]).unwrap();
+    let new = s.folder.join("by-new");
+    let at = format!("http://x:beta@{}/git/beta/ours.git", s.at);
+    l.git(&["clone", "-q", &at, new.to_str().unwrap()]);
+    let new = Local { home: s.folder.clone(), at: new };
+    let two = new.commit("a", "two\n");
+    new.git(&["push", "-q", "origin", "main"]);
+    old.git(&["pull", "-q"]);
+    assert_eq!(old.git(&["rev-parse", "HEAD"]), two);
+    assert_eq!(old.git(&["describe", "HEAD~1"]), "v1");
+    old.git(&["fsck", "--strict"]);
+    // Nothing reaches what was left behind.
+    l.commit("a", "three\n");
+    assert!(l.try_git(&["push", "-q", "origin", "main"]).is_err());
 }

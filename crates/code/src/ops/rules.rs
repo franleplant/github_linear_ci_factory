@@ -55,7 +55,7 @@ fn sensible(r: &BranchRule) -> Result<(), Fault> {
     if r.reported.iter().any(|c| bad(&c.check)) || r.reported.len() > 100 {
         return Err(Fault::invalid("A rule has at most 100 reported checks, each with a name."));
     }
-    if r.approvals > 20 {
+    if r.approvals_for(true) > 20 {
         return Err(Fault::invalid("A rule can ask for at most 20 approvals."));
     }
     Ok(())
@@ -99,6 +99,15 @@ impl Command for SetRule {
             if tx.get::<Member>(&c.by)?.is_none() {
                 return Err(Fault::not_found("the member who is to report this check"));
             }
+        }
+        // A pattern may cover others as well, and then holds for those.
+        if objects::names::is_ref_name(&i.rule.pattern)
+            && let Some(host) = crate::mirror::decided_by(tx, &repo.id, &format!("{HEADS}{}", i.rule.pattern))?
+        {
+            return Err(Fault::conflict(format!(
+                "{} is decided by {host}, so it cannot be protected here. Protect it there, or stop the mirror first.",
+                i.rule.pattern
+            )));
         }
         let old = i.id.map(|id| current(tx, &repo, id)).transpose()?;
         save(tx, &repo, old, i.rule, false)

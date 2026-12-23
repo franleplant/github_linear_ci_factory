@@ -8,7 +8,7 @@ use crate::faults::FaultyStore;
 use crate::rng::Rng;
 use crate::world::{self, World};
 use kernel::log::sha256_hex;
-use kernel::{Actor, Engine, Fault, View};
+use kernel::{Actor, Engine, Fault, Scope, View};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -53,6 +53,9 @@ impl Tally {
 /// Code that can be relied on and is on every branch.
 struct Good;
 impl Code for Good {
+    fn is_at_rest(&self, _: &View, _: &Scope) -> Result<bool, Fault> {
+        Ok(false)
+    }
     fn files(&self, _: &View, _: &str, _: &str) -> Result<Vec<String>, Fault> {
         Ok(Vec::new())
     }

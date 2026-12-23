@@ -4,6 +4,7 @@
 // The one place that knows the real time and real randomness.
 #![allow(clippy::disallowed_methods)]
 
+pub mod advisories;
 pub mod auth;
 pub mod backup;
 pub mod catalog;
@@ -13,12 +14,17 @@ pub mod follow;
 pub mod front;
 pub mod git;
 pub mod http;
+pub mod lfs;
 pub mod machines;
 pub mod mail;
 pub mod mcp;
+pub mod mirror;
 pub mod outgoing;
 pub mod outside;
+pub mod s3;
 pub mod scim;
+pub mod signing;
+pub mod ssh;
 pub mod sso;
 pub mod upkeep;
 pub mod who;

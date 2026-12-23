@@ -7,11 +7,20 @@ use flate2::write::ZlibEncoder;
 use sha1::{Digest, Sha1};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, BufReader, Read, Write};
+use std::sync::Arc;
 
 /// Bytes that can be read from any point.
 pub trait Bytes: Send + Sync {
     fn size(&self) -> u64;
     fn read_at(&self, at: u64, into: &mut [u8]) -> io::Result<usize>;
+}
+impl Bytes for std::fs::File {
+    fn size(&self) -> u64 {
+        self.metadata().map_or(0, |m| m.len())
+    }
+    fn read_at(&self, at: u64, into: &mut [u8]) -> io::Result<usize> {
+        std::os::unix::fs::FileExt::read_at(self, into, at)
+    }
 }
 impl Bytes for Vec<u8> {
     fn size(&self) -> u64 {
@@ -188,6 +197,26 @@ impl<B: Bytes> Pack<B> {
         Ok(Some(u64::from_be_bytes(b)))
     }
 
+    /// Where each object is, in the order they are stored.
+    pub fn places(&self) -> Result<Vec<u64>> {
+        let count = self.count() as usize;
+        let mut b = vec![0; count * 4];
+        exactly(&self.index, TABLE + count as u64 * 24, &mut b)?;
+        let mut out: Vec<u64> =
+            b.chunks_exact(4).map(|c| u64::from(u32::from_be_bytes([c[0], c[1], c[2], c[3]]))).collect();
+        for at in out.iter_mut().filter(|at| **at >> 31 != 0) {
+            let mut b = [0; 8];
+            exactly(&self.index, TABLE + count as u64 * 28 + (*at & 0x7fff_ffff) * 8, &mut b)?;
+            *at = u64::from_be_bytes(b);
+        }
+        out.sort_unstable();
+        Ok(out)
+    }
+    /// For reading many objects, best in the order they are stored.
+    pub fn in_turn(&self) -> InTurn<'_, B> {
+        InTurn { pack: self, new: BTreeMap::new(), old: BTreeMap::new(), filled: 0 }
+    }
+
     /// Reads the head of what is stored at `at`: what it is, its size, and where its data starts.
     fn head(&self, at: u64) -> Result<(Stored, u64, u64)> {
         let mut b = [0; 48];
@@ -309,6 +338,75 @@ impl<B: Bytes> Pack<B> {
             }
         }
         Err(Damaged::new("an object built on itself"))
+    }
+}
+
+/// How many bytes to remember of what was read lately.
+const LATELY: usize = 64 << 20;
+type Kept = BTreeMap<u64, Arc<Object>>;
+/// Reads many objects, and remembers those that others are likely to be built on.
+pub struct InTurn<'a, B> {
+    pack: &'a Pack<B>,
+    new: Kept,
+    old: Kept,
+    filled: usize,
+}
+impl<B: Bytes> InTurn<'_, B> {
+    fn keep(&mut self, at: u64, o: &Arc<Object>) {
+        self.filled += o.data.len() + 100;
+        if self.filled > LATELY {
+            self.old = std::mem::take(&mut self.new);
+            self.filled = o.data.len() + 100;
+        }
+        self.new.insert(at, o.clone());
+    }
+    /// The same as [`Pack::read`] gives.
+    pub fn read(&mut self, at: u64) -> Result<Arc<Object>> {
+        let mut changes = Vec::new();
+        let mut next = at;
+        let mut o = loop {
+            if let Some(o) = self.new.get(&next).or_else(|| self.old.get(&next)) {
+                break o.clone();
+            }
+            let (stored, size, start) = self.pack.head(next)?;
+            let data = self.pack.inflate(start, size)?;
+            match self.pack.base(stored)? {
+                Ok(kind) => {
+                    let o = Arc::new(Object { kind, data });
+                    self.keep(next, &o);
+                    break o;
+                }
+                Err(base) => {
+                    changes.push((next, data));
+                    next = base;
+                }
+            }
+            if changes.len() > DEEPEST {
+                return Err(Damaged::new("an object built on itself"));
+            }
+        };
+        while let Some((at, c)) = changes.pop() {
+            o = Arc::new(Object { kind: o.kind, data: apply(&o.data, &c)? });
+            self.keep(at, &o);
+        }
+        Ok(o)
+    }
+    /// Everything at these places except folders and what is larger than `most`.
+    pub fn each(&mut self, places: &[u64], most: u64, mut f: impl FnMut(&Object)) -> Result<()> {
+        for at in places {
+            let (stored, size, _) = self.pack.head(*at)?;
+            let wanted = match stored {
+                Stored::Whole(kind) => kind != Kind::Tree && size <= most,
+                _ => {
+                    let (kind, size) = self.pack.header(*at)?;
+                    kind != Kind::Tree && size <= most
+                }
+            };
+            if wanted {
+                f(self.read(*at)?.as_ref());
+            }
+        }
+        Ok(())
     }
 }
 
