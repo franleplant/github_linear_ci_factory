@@ -708,6 +708,16 @@ A group that can be mentioned was changed or deleted.
 | `group` | text |  |
 
 
+## import.moved
+
+An import was started, is ready to look at, began to write, stopped, finished or failed.
+
+| Field | Value | |
+|---|---|---|
+| `import` | text |  |
+| `state` | writing\|done\|failed\|reading\|ready\|stopped |  |
+
+
 ## inbox.changed
 
 Something arrived in an inbox, came back, or was cleared.
@@ -953,6 +963,17 @@ Messages reached the end of the time they are kept, and were removed.
 |---|---|---|
 | `conversation` | text |  |
 | `upto` | number |  |
+
+
+## message.imported
+
+An import brought a message from another service, or a change to it.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `import` | text |  |
 
 
 ## message.mentioned
@@ -2194,6 +2215,16 @@ A hold on a ticket ran out, so others can take it.
 |---|---|---|
 | `ticket` | text |  |
 | `holder` | text |  |
+
+
+## ticket.imported
+
+An import brought a ticket from another service, or changes to it.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `import` | text |  |
 
 
 ## ticket.late

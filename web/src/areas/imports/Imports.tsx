@@ -55,7 +55,7 @@ function FileField(p: { label: string; hint?: string; accept: string[] }) {
       {p.hint && <span className="hint">{p.hint}</span>}
       <input type="hidden" name="file" value={state.id ?? ""} />
       <input ref={input} type="file" accept={p.accept.join(",")} aria-label={p.label} hidden onChange={(e) => void pick(e.target.files?.[0])} />
-      <span className="chosen">
+      <span className="import-file">
         <button type="button" className="button" aria-busy={state.busy} onClick={() => input.current?.click()}>
           <Paperclip aria-hidden="true" />
           {state.name ? t("Choose another file") : t("Choose file")}
@@ -91,7 +91,7 @@ function NewImport() {
       <p className="muted">{t("This only reads. You see what it found before anything is written.")}</p>
       <SelectField name="from" label={t("From")} options={all.map((s) => ({ value: s.from, name: s.name }))} onChange={setChosen} />
       {source && source.files.length > 0 && <FileField key={source.from} label={t("File")} hint={t(source.how)} accept={source.files} />}
-      <SelectField name="team" label={t("Into the team")} options={teams.data?.items.map((x) => ({ value: x.handle, name: x.name })) ?? []} />
+      <SelectField name="team" label={t("Into the team")} options={teams.data?.items.map((x) => ({ value: x.scope.replace("team:", ""), name: x.name })) ?? []} />
       <TextField name="name" label={t("Name")} hint={t("The name of the file, if you leave this empty.")} maxLength={200} />
     </FormButton>
   );
@@ -166,7 +166,7 @@ function Counts(p: { of: Import }) {
   if (all.length === 0) return null;
   const written = p.of.state !== "ready" && p.of.state !== "reading";
   return (
-    <table className="counts">
+    <table className="import-counts">
       <thead>
         <tr>
           <th scope="col">{t("What")}</th>
@@ -212,7 +212,7 @@ function PersonRow(p: { of: ImportedPerson }) {
           <span className="muted">{how}</span>
         </>
       }
-      status={k.member ? <Who id={k.member} /> : <StatusMark mark="open">{t("Nobody")}</StatusMark>}
+      status={k.member ? <Who id={k.member} /> : <StatusMark mark="empty">{t("Nobody")}</StatusMark>}
       actions={
         <FormButton
           op="imports.match_person"
@@ -245,7 +245,7 @@ function Detail(p: { of: Import; tab: string }) {
     return (
       <Pages op="imports.missed" of={i} label={t("Not imported")} none={t("Nothing was left out.")}>
         {(m) => (
-          <li key={`${m.key} ${m.part} ${m.why}`} className="missed">
+          <li key={`${m.key} ${m.part} ${m.why}`} className="import-missed">
             <strong className="mono">{m.part ? `${m.key}: ${m.part}` : m.key}</strong>
             <span>{t(m.why)}</span>
             {m.instead && <span className="muted">{t(m.instead)}</span>}
@@ -257,7 +257,7 @@ function Detail(p: { of: Import; tab: string }) {
     return (
       <Pages op="imports.conflicts" of={i} label={t("Conflicts")} none={t("Nothing was changed on both sides.")}>
         {(c) => (
-          <li key={`${c.key} ${c.field}`} className="missed">
+          <li key={`${c.key} ${c.field}`} className="import-missed">
             <span>
               <Reference subject={c.subject} /> <span className="muted">{c.field}</span>
             </span>
@@ -375,9 +375,9 @@ function One() {
           {i.state === "ready" && i.round === 1 && i.elsewhere && (
             <div className="notice boxed" role="status">
               <strong>{t("Some of this is here already")}</strong>
-              <p>{plural(i.elsewhere[1], { one: "Another import brought {n} of these tickets. If you go on, it exists twice.", other: "Another import brought {n} of these tickets. If you go on, they exist twice." })}</p>
+              <p>{plural(i.elsewhere.count, { one: "Another import brought {n} of these tickets. If you go on, it exists twice.", other: "Another import brought {n} of these tickets. If you go on, they exist twice." })}</p>
               <p>
-                <Link to={`/imports/${i.elsewhere[0]}`}>{t("Look at that import, and repeat it instead")}</Link>
+                <Link to={`/imports/${i.elsewhere.import}`}>{t("Look at that import, and repeat it instead")}</Link>
               </p>
             </div>
           )}

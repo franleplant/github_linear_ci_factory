@@ -63,7 +63,7 @@ A ticket that is in progress there is in progress here only if whoever holds it 
 Everything remembers where it came from:
 
 ```sh
-TICKET=$(plumbline tickets list core --only items.0.id)
+TICKET=$(plumbline tickets list --team core --only items.0.id)
 plumbline imports of ticket:$TICKET
 ```
 
@@ -79,7 +79,7 @@ plumbline imports begin $IMPORT
 Leave out `--file` to read the last file again. What someone changed here is never undone. Say that you rename a ticket here:
 
 ```sh
-TICKET=$(plumbline tickets list core --only items.0.id)
+TICKET=$(plumbline tickets list --team core --only items.0.id)
 plumbline tickets update $TICKET --title "Pay by any card"
 ```
 

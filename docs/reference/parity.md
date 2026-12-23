@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-477 views and actions. 417 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+492 views and actions. 431 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -38,7 +38,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Become sponsor | access | `access_set_sponsor` | `plumbline access set-sponsor` |
 | Single sign-on | access | `access_single_sign_on` | `plumbline access single-sign-on` |
 | Team | access | `access_team` | `plumbline access team` |
-| Teams | access, agents, chat, everywhere, evidence, home, outgoing, plans, pulls, tickets | `access_teams` | `plumbline access teams` |
+| Teams | access, agents, chat, everywhere, evidence, home, imports, outgoing, plans, pulls, tickets | `access_teams` | `plumbline access teams` |
 | Access tokens | access | `access_tokens` | `plumbline access tokens` |
 | Who did this | access, everywhere | `access_who` | `plumbline access who` |
 | Withdraw invitation | access | `access_withdraw_invitation` | `plumbline access withdraw-invitation` |
@@ -339,6 +339,26 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | How much needs you | home | `home_count` | `plumbline home count` |
 | Look at what needs you | home | `home_look` | `plumbline home look` |
 | Now | home | `home_show` | `plumbline home show` |
+
+## imports
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Accept import | imports | `imports_accept` | `plumbline imports accept` |
+| Import | imports | `imports_begin` | `plumbline imports begin` |
+| Import conflicts | imports | `imports_conflicts` | `plumbline imports conflicts` |
+| Import | imports | `imports_get` | `plumbline imports get` |
+| What was found | imports | `imports_items` | `plumbline imports items` |
+| Imports | imports | `imports_list` | `plumbline imports list` |
+| Match person | imports | `imports_match_person` | `plumbline imports match-person` |
+| Not imported | imports | `imports_missed` | `plumbline imports missed` |
+| Imported from | Not on screen | `imports_of` | `plumbline imports of` |
+| People in an import | imports | `imports_people` | `plumbline imports people` |
+| Repeat import | imports | `imports_repeat` | `plumbline imports repeat` |
+| Settle conflict | imports | `imports_settle_conflict` | `plumbline imports settle-conflict` |
+| Import sources | imports | `imports_sources` | `plumbline imports sources` |
+| Read import | imports | `imports_start` | `plumbline imports start` |
+| Stop import | imports | `imports_stop` | `plumbline imports stop` |
 
 ## inbox
 
@@ -699,6 +719,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Accept change to rules. Accepts exactly one change to a file that decides what automation may do, such as a workflow that asks for more than it had. A person who manages the repository has to do this. Until then the earlier version stays in force.
 - Transfer repository. Makes a code with which someone in another organization can take a repository over, within 7 days. Once they do, it is theirs: code, branches, releases and rules move, old addresses lead there, and nobody here can change it. Pull requests and tickets stay here, and open pull requests are closed.
 - Take over repository. Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.
+- Accept import. Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.
 - Accept commits from outside. Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.
 - Accept change to rules. Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.
 - Show to everyone. Puts a comment by a program or agent among those of people, with your name on it.

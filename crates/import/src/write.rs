@@ -212,7 +212,9 @@ fn step(tx: &mut Tx, n: &Next, few: usize, left: Option<&(usize, String)>) -> Re
 /// Which item it was. A defect in one of them must not hold up the others either.
 fn marked(f: Fault, k: usize) -> Fault {
     let f = match f {
-        Fault::Broken(why) => Fault::conflict(format!("Something went wrong with it: {why}.")),
+        Fault::Broken(why) => {
+            Fault::conflict(format!("Plumbline could not save it: {why}. Report this to whoever runs the server."))
+        }
         f => f,
     };
     match f {

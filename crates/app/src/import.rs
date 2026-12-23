@@ -153,7 +153,9 @@ impl Target for Areas {
                 }
                 match l.kind {
                     LinkKind::DuplicateOf => arrive::duplicate(tx, &l.ticket, &l.other)?,
-                    _ => drop(link(tx, l)?),
+                    _ => {
+                        link(tx, l)?;
+                    }
                 }
                 Ok(subject)
             }

@@ -350,7 +350,7 @@ fn a_person_can_be_matched_afterwards_and_a_second_import_of_the_same_is_noticed
     assert!(o.tickets().values().all(|t| t["created_by"]["member"] == ada.as_str()));
 
     let other = o.read(&shop());
-    assert_eq!(other["elsewhere"], json!([i, 5]));
+    assert_eq!(other["elsewhere"], json!({ "import": i, "count": 5 }));
     assert!(o.no("imports.begin", json!({ "import": other["id"] })).contains("already"));
 }
 

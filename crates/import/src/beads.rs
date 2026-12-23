@@ -72,7 +72,7 @@ pub fn read(file: &str, after: Option<&str>) -> Result<Batch, String> {
         match serde_json::from_str::<Issue>(line) {
             Ok(i) if !i.record.is_empty() && i.record != "issue" => out.missed.push(missed(
                 &format!("line {}", n + 1),
-                &format!("This is a {} of Beads and not an issue.", i.record),
+                &format!("This is a {} of Beads and not work to do.", i.record),
                 Some("Give what agents have to remember to the memory of the team."),
             )),
             Ok(i) if !i.id.is_empty() => issue(i, &mut out, &mut people),

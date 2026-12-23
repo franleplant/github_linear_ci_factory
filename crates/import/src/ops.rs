@@ -344,11 +344,12 @@ impl Command for Begin {
             State::Done => return Err(Fault::conflict("It is done. Repeat it to bring in what changed since.")),
             State::Failed => return Err(Fault::conflict("It failed. Repeat it, or start another one.")),
         }
-        if let (Some((other, n)), false, 1) = (&i.elsewhere, b.twice, i.round) {
+        if let (Some(e), false, 1) = (&i.elsewhere, b.twice, i.round) {
             let m = format!(
-                "{n} of these were already brought in by the import {other}. Repeat that one instead, or set `twice` to have them here twice."
+                "{} of these were already brought in by the import {}. Repeat that one instead, or set `twice` to have them here twice.",
+                e.count, e.import
             );
-            return Err(Fault::conflict(m).with(serde_json::json!({ "import": other, "count": n })));
+            return Err(Fault::conflict(m).with(e));
         }
         enter(tx, &mut i, State::Writing)?;
         write::ask(tx, &i)?;

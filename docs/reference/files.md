@@ -84,4 +84,6 @@ It answers:
 
 ```sh
 FILE=$(plumbline files put note.txt aGVsbG8K --only id)
+FILE=$(plumbline files put issues.jsonl $ISSUES --only id)
+FILE=$(plumbline files put changed.jsonl $CHANGED --only id)
 ```

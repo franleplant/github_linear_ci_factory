@@ -84,8 +84,15 @@ pub struct Import {
     /// Who accepted what it brought, so that agents can rely on it.
     pub accepted: Option<Accepted>,
     /// How many of the items it found were already brought in by another import, and by which.
-    pub elsewhere: Option<(String, u64)>,
+    pub elsewhere: Option<Elsewhere>,
     pub next: At,
+}
+/// Another import that brought some of the same.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ImportedElsewhere")]
+pub struct Elsewhere {
+    pub import: String,
+    pub count: u64,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "ImportAccepted")]

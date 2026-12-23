@@ -131,8 +131,8 @@ pub fn on_read(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), Fault
     for key in f.keys {
         let all = tx.by::<Arrived>("key", &(&key,), None, 20)?.items;
         if let Some(other) = all.into_iter().find(|x| x.import != i.id) {
-            let n = i.elsewhere.as_ref().map_or(0, |e| e.1);
-            i.elsewhere = Some((other.import, n + 1));
+            let count = i.elsewhere.as_ref().map_or(0, |e| e.count) + 1;
+            i.elsewhere = Some(Elsewhere { import: other.import, count });
         }
     }
     if f.next.is_some() {

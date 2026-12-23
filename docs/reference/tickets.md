@@ -739,6 +739,7 @@ It answers:
 ```sh
 plumbline tickets list --team core --closed
 plumbline tickets list --team core --filter '{"cycle": "core-1"}'
+TICKET=$(plumbline tickets list --team core --only items.0.id)
 ```
 
 ## Move to another team
