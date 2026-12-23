@@ -170,7 +170,7 @@ function Tested(p: { test: QueueTestShown; branch: string }) {
                   : fromServer("evidence" in trouble ? trouble.evidence.why : trouble.refused.why)}
         </p>
       )}
-      {test.redefined.length > 0 && <p>{t("The change to these workflows was accepted, so they run as this version has them: {files}", { files: test.redefined.join(", ") })}</p>}
+      {(test.redefined ?? []).length > 0 && <p>{t("The change to these workflows was accepted, so they run as this version has them: {files}", { files: (test.redefined ?? []).join(", ") })}</p>}
       {test.proving && <p>{t("Evidence that the branch asks for is being made again on this version. What people read and what was recorded counts from before.")}</p>}
       <Checks test={p.test} tries />
     </Anchored>
