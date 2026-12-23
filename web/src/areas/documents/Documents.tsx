@@ -58,7 +58,7 @@ export function DocumentRows(p: { label: string; documents: DocBrief[] }) {
             <span className="ticket-meta">
               {d.open_comments > 0 && <span>{plural(d.open_comments, { one: "1 comment", other: "{n} comments" })}</span>}
               <By of={d.changed_by} />
-              <Time at={d.changed_at} />
+              <Time at={d.changed_at} style="age" />
             </span>
           }
         />

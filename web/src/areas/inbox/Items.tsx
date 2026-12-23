@@ -14,7 +14,7 @@ type Doing = { clear: (item: InboxItem) => void; putOff: (item: InboxItem) => vo
 function Said(p: { n: Notification; about: string }) {
   const { n } = p;
   return (
-    <span className="inbox-said">
+    <span className="inbox-said finger">
       <span dir="auto">{fromServer(n.what)}</span>
       {n.times > 1 && <span className="muted">{plural(n.times, { one: "{n} time", other: "{n} times" })}</span>}
       {n.by && <By of={n.by} />}
