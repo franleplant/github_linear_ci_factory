@@ -210,7 +210,7 @@ function Reasons(p: { repo: RepoView; blame: BlameView; here: { from: number; to
   const commits = [...new Set(pieces.flatMap((x) => x.commit ?? []))].flatMap((id) => blame.commits[id] ?? []);
   if (commits.length === 0) return <p className="muted small">{t("These lines are older than was looked at.")}</p>;
   return (
-    <section className="reasons" aria-label={t("Why these lines are here")}>
+    <section className="code-reasons" aria-label={t("Why these lines are here")}>
       <h3>{here.from === here.to ? t("Why this line is here") : t("Why these lines are here")}</h3>
       <ul>
         {commits.map((c) => {
