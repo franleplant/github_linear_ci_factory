@@ -447,6 +447,10 @@ pub fn one(tx: &mut Tx, to: &Into, item: &Item) -> Result<Became, Fault> {
         }
         if let Some(c) = open {
             tx.remove(&c)?;
+            // They took their change back, so ours can be told after all.
+            if to.import.step.is_some() && our != &a.ours[field] {
+                crate::step::due(tx, id, &a.subject)?;
+            }
         }
     }
     if taken.is_empty() {
@@ -600,6 +604,21 @@ fn gone(tx: &mut Tx, mut i: Import) -> Result<Value, Fault> {
     tx.put(&i)?;
     ask(tx, &i)?;
     Ok(Value::Null)
+}
+
+/// Someone made it here what it is there, and so there is no conflict any more.
+pub fn agreed(tx: &mut Tx, to: &Into, subject: &str) -> Result<(), Fault> {
+    let Some(mut a) = to.there(tx, subject)? else { return Ok(()) };
+    let all = tx.list::<Conflict>(&(&a.import, &a.key), None, usize::MAX)?.items;
+    if all.is_empty() {
+        return Ok(());
+    }
+    let now = tx.service::<Targets>()?.0.now(tx, a.what, subject)?.unwrap_or_default();
+    for c in all.into_iter().filter(|c| now[&c.field] == c.theirs) {
+        (a.ours[&c.field], a.theirs[&c.field]) = (c.theirs.clone(), c.theirs.clone());
+        tx.remove(&c)?;
+    }
+    tx.put(&a)
 }
 
 /// A person decided a conflict.

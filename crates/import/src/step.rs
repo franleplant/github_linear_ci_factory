@@ -103,6 +103,7 @@ pub fn noticed(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             continue;
         }
         for subject in &all {
+            write::agreed(tx, &to, subject)?;
             due(tx, &i.id, subject)?;
         }
         // While it reads, writes or sends, this one's turn comes by itself.
