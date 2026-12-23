@@ -116,7 +116,7 @@ function Task(p: { x: ComparisonOut; task: ComparedTask; number: number }) {
       <h3>
         {number(p.number)}. <Link to={`/agents/run/${task.past}`} dir="auto">{task.task}</Link>
       </h3>
-      <div className="attempts">
+      <div className="agent-tries">
         <Attempt version={x.first} one={task.first} />
         <Attempt version={x.second} one={task.second} />
       </div>
@@ -222,7 +222,7 @@ function Results(p: { x: ComparisonOut }) {
         </div>
       </Section>
       <Section title={differ.length > 0 && !all ? t("Tasks that went differently") : t("Tasks")}>
-        <ol className="compared">
+        <ol className="agent-compared">
           {shown.map((c) => (
             <Task key={c.past} x={x} task={c} number={x.tasks.indexOf(c) + 1} />
           ))}

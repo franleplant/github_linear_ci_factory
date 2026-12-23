@@ -182,8 +182,8 @@
 .describe .form { padding: 0; }
 
 /* Two versions on the same tasks. */
-.compared { list-style: none; padding: 0; display: grid; gap: var(--s6); }
-.compared h3 { font-size: var(--body); font-weight: 560; }
-.attempts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--s4) var(--s6); margin-block: var(--s2); }
+.agent-compared { list-style: none; padding: 0; display: grid; gap: var(--s6); }
+.agent-compared h3 { font-size: var(--body); font-weight: 560; }
+.agent-tries { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--s4) var(--s6); margin-block: var(--s2); }
 .attempt { display: grid; align-content: start; gap: var(--s1); }
 .judged { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
