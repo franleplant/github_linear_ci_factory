@@ -156,6 +156,7 @@ export function Comparison(p: { repo: RepoView }) {
   const to = q.get("to") ?? repo.default_branch;
   const read = useRead("code.compare", { repo: repo.id, from, to }, !repo.empty);
   // Only a branch can be proposed, and only what goes into a branch.
+  // The first page: what is typed narrows them down.
   const one = useRead("code.branches", { repo: repo.id, starting: to }, !repo.empty);
   const other = useRead("code.branches", { repo: repo.id, starting: from }, !repo.empty);
   const both = one.data?.items.some((b) => b.name === to) && other.data?.items.some((b) => b.name === from);

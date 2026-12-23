@@ -1,5 +1,5 @@
 // Who was asked to review, what they said, and who else could (PR-7).
-import { useRead, useAct } from "../../api/client";
+import { useAct, useAll, useRead } from "../../api/client";
 import type { Review, Subject } from "../../api/ops.gen";
 import { plural, t } from "../../text";
 import { Act, Picker, RefusalText, Side, StatusMark, Who, useMembers } from "../../ui";
@@ -23,7 +23,7 @@ export function Reviewers(p: { detail: Detail; me: string | undefined }) {
   // Those who came by themselves count as much.
   const others: Subject[] = [...now.keys()].filter((m) => !asked.some((a) => isMember(a) && a.member === m)).map((member) => ({ member }));
   const members = useMembers();
-  const teams = useRead("access.teams", {}, may).data?.items ?? [];
+  const teams = useAll("access.teams", {}, may).data?.items ?? [];
   const suggested = (useRead("pulls.suggest_reviewers", { pull: x.id }, may && x.state !== "draft").data?.reviewers ?? [])
     .filter((s) => s.member !== p.me && !asked.some((a) => isMember(a) && a.member === s.member))
     .slice(0, 3);

@@ -1,7 +1,7 @@
 // Who can do what in a place, and giving it. Every area with places of its own shows this same
 // part, so that access is read and changed the same way for a team, a repository and a channel.
 import { type ReactNode, useState } from "react";
-import { useAct, useRead } from "../api/client";
+import { useAct, useAll, useRead } from "../api/client";
 import type { LevelName, Subject, Taken, VisibilityName } from "../api/ops.gen";
 import { rich, t } from "../text";
 import { Act } from "./act";
@@ -37,7 +37,7 @@ export function subjectFrom(key: string): Subject {
 
 /** Teams by handle. */
 export function useTeams(): Map<string, string> {
-  const teams = useRead("access.teams", {});
+  const teams = useAll("access.teams", {});
   return new Map(teams.data?.items.map((x) => [x.scope.slice("team:".length), x.name]));
 }
 /** People, agents and teams to choose from. Their values become a `Subject` with `subjectFrom`. */

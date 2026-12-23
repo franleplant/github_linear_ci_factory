@@ -1264,7 +1264,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/authors.rs"
 check = "a_workflow_stays_within_the_agent_that_added_it_until_a_person_accepts_it"
-limits = "Chosen examples, one for each rule, in the other tests of the same file. Workflows in a repository are not in it. What an agent spends through a workflow is counted by the area for agents."
+limits = "Chosen examples, one for each rule, in the other tests of the same file. Workflows in a repository have a claim of their own. What an agent spends through a workflow is counted by the area for agents."
 
 [[claim]]
 supports = ["CODE-18", "ACC-14"]
@@ -1283,3 +1283,12 @@ covers = "code"
 file = "web/e2e/workflows.spec.ts"
 check = "a person sees what an agent had a part in, and accepts it"
 limits = "One agent and one person who may do everything. Accepting together is tested without a browser."
+
+[[claim]]
+supports = ["CODE-18", "WF-5"]
+claim = "For workflows kept in a repository: what someone wrote on a branch waits, if the workflow can do something that they may not, until a person accepts it. That holds whoever merges it, and approving the pull request does not count as accepting. What an agent may do itself takes effect, and the agent counts from then on."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/authors.rs"
+check = "an_agent_counts_for_what_it_wrote_on_a_branch_until_a_person_accepts_it"
+limits = "Chosen examples, with a person who may do less in the test before it. If someone merges an agent's branch with their own git and the text of the workflow comes out different, nothing says that the agent had a part in it. What an agent spends through a workflow is counted by the area for agents."

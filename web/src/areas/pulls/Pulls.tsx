@@ -2,7 +2,7 @@
 import { ChevronDown, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import type { Listed, Ops } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { CheckField, Form, Loaded, Menu, More, Notice, Page, Picker, Reference, Tabs, TextField } from "../../ui";
@@ -53,7 +53,7 @@ function List(p: { view: View }) {
   const [query, setQuery] = useSearchParams();
   const repo = query.get("repo");
   const me = useRead("access.me", {}).data?.id;
-  const repos = useRead("code.repositories", {}).data?.items ?? [];
+  const repos = useAll("code.repositories", {}).data?.items ?? [];
   const here = repos.find((r) => r.id === repo || r.name === repo);
   const asked: Asked = {
     ...(repo ? { repo } : {}),
@@ -124,8 +124,8 @@ function New() {
   const { state } = useLocation();
   const [said] = useState(() => (state ?? {}) as { title?: string; why?: string });
   const [asked, fork] = [query.get("repo"), query.get("from")];
-  const repos = useRead("code.repositories", {});
-  // Asked for by name, as the list has only the first ones.
+  const repos = useAll("code.repositories", {});
+  // Asked for by name, as reading the whole list can take longer.
   const named = useRead("code.repository", { repo: asked ?? "" }, asked !== null);
   const other = useRead("code.repository", { repo: fork ?? "" }, fork !== null);
   if (asked !== null && !named.data) return <Loaded read={named}>{() => null}</Loaded>;

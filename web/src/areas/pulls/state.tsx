@@ -1,7 +1,7 @@
 // How pull requests look wherever they appear, and what they still need in few words.
 import { Link } from "react-router";
 import type { FileKind, Listed, Needed, NeededFrom, PullRequest, Subject, Verdict } from "../../api/ops.gen";
-import { useRead } from "../../api/client";
+import { useAll } from "../../api/client";
 import { fromServer, plural, t } from "../../text";
 import { By, type Mark, Rows, StatusMark, Tag, Time, type Tone, Who } from "../../ui";
 import type { Detail } from "./types";
@@ -85,7 +85,7 @@ export const kinds: Record<FileKind, string> = {
 export const isMember = (s: Subject): s is { member: string } => "member" in s;
 export const same = (a: Subject, b: Subject): boolean => JSON.stringify(a) === JSON.stringify(b);
 export function Party(p: { who: Subject }) {
-  const teams = useRead("access.teams", {}, !isMember(p.who)).data;
+  const teams = useAll("access.teams", {}, !isMember(p.who)).data;
   if (isMember(p.who)) return <Who id={p.who.member} />;
   const scope = `team:${p.who.team}`;
   return <bdi>{teams?.items.find((x) => x.scope === scope)?.name ?? t("A team")}</bdi>;

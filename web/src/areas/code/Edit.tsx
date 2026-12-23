@@ -18,6 +18,7 @@ export const canWrite = (repo: RepoView): boolean => (repo.access === "write" ||
 /** The branch someone is looking at. Undefined at a tag or commit, where nothing can be changed. */
 export function useBranch(repo: RepoView, at: string | undefined) {
   const name = at ?? repo.default_branch;
+  // The first page begins with the name itself, if there is such a branch.
   const read = useRead("code.branches", { repo: repo.id, starting: name }, canWrite(repo) && !repo.empty);
   // What another host decides is only looked at here.
   return read.data?.items.find((b) => b.name === name && !b.decided_by);

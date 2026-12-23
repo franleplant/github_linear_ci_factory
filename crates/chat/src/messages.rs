@@ -232,9 +232,9 @@ pub fn touch(tx: &mut Tx, m: &mut Message) -> Result<(), Fault> {
     Ok(())
 }
 
-/// Adds a message at the end of a conversation.
-fn append(tx: &mut Tx, s: &Spot, who: &Actor, new: Message) -> Result<Message, Fault> {
-    let mut c = line(tx, &s.id)?.unwrap_or(Conversation {
+/// A conversation in which nobody has written yet.
+pub(crate) fn begin(s: &Spot) -> Conversation {
+    Conversation {
         id: s.id.clone(),
         place: s.place.clone(),
         channel: s.channel.as_ref().map(|c| c.id.clone()),
@@ -245,7 +245,12 @@ fn append(tx: &mut Tx, s: &Spot, who: &Actor, new: Message) -> Result<Message, F
         last_at: 0,
         changed: 0,
         lately: vec![],
-    });
+    }
+}
+
+/// Adds a message at the end of a conversation.
+fn append(tx: &mut Tx, s: &Spot, who: &Actor, new: Message) -> Result<Message, Fault> {
+    let mut c = line(tx, &s.id)?.unwrap_or_else(|| begin(s));
     let n = chat::next(c.last).ok_or_else(|| Fault::conflict("This conversation is full."))?;
     let m = Message { n, conversation: s.id.clone(), ..new };
     c.last = n;

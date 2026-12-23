@@ -141,6 +141,72 @@ fn remember(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     }
     Ok(())
 }
+/// Which pull requests brought which tests, found out from what the queue tested. A group fails for
+/// everyone in it, and a test that one of them brings cannot be asked of the others (MQ-4).
+#[derive(Default)]
+struct Origins {
+    /// The versions that each failed run stood on, the first one without a pull request.
+    lines: BTreeMap<String, Vec<(Option<u64>, String)>>,
+    /// The tests of a step on a version, and whether those are all.
+    tests: BTreeMap<(String, String), (BTreeSet<String>, bool)>,
+}
+impl Origins {
+    /// Whether one of these failures shows that this test came with someone else, who has not
+    /// merged. Once they have, it is there for everyone.
+    fn is_of_another(&mut self, v: &View, one: &Failure, all: &[Failure], c: &FailedCase) -> Result<bool, Fault> {
+        for f in all.iter().filter(|f| f.pull == one.pull) {
+            let line = match self.lines.get(&f.run) {
+                Some(l) => l.clone(),
+                None => {
+                    let l = line_of(v, f)?;
+                    self.lines.insert(f.run.clone(), l.clone());
+                    l
+                }
+            };
+            let mut had = Vec::new();
+            for (_, commit) in &line {
+                let at = (commit.clone(), c.step.clone());
+                if !self.tests.contains_key(&at) {
+                    let on = Contents { repo: f.repo.clone(), commit: commit.clone() };
+                    self.tests.insert(at.clone(), results::tests_of(v, &on, &f.workflow, &c.step)?);
+                }
+                let (tests, complete) = &self.tests[&at];
+                had.push(if tests.contains(&c.test) { Some(true) } else { complete.then_some(false) });
+            }
+            let Some(range) = rules::queue::brought(&had) else { continue };
+            let by: Vec<u64> = line[range].iter().filter_map(|(p, _)| *p).collect();
+            let mut open = !by.contains(&f.pull);
+            for p in by {
+                open &= v.get::<::pulls::Pull>(&p)?.is_some_and(|p| p.state != ::pulls::State::Merged);
+            }
+            if open {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+}
+/// What a run that failed in the queue was about: each version it stood on, and whose it was.
+/// Nothing if it was about something else.
+fn line_of(v: &View, f: &Failure) -> Result<Vec<(Option<u64>, String)>, Fault> {
+    let Some(c) = v.get::<Run>(&f.run)?.and_then(|r| r.contents) else { return Ok(vec![]) };
+    let on = |commit: &str| -> Result<Option<Test>, Fault> {
+        Ok(v.by::<Test>("commit", &(&f.repo, commit), None, usize::MAX)?.items.into_iter().next_back())
+    };
+    let (mut line, mut at) = (Vec::new(), c.commit);
+    // Those ahead of it in the queue were tested as groups of their own.
+    while let Some(t) = on(&at)?.filter(|t| !t.parts.is_empty() && line.len() < LONGEST) {
+        line.extend(t.parts.iter().rev().map(|p| (Some(p.pull), p.commit.to_string())));
+        at = t.onto.to_string();
+    }
+    if !line.is_empty() {
+        line.push((None, at));
+        line.reverse();
+    }
+    Ok(line)
+}
+/// How many versions are looked at to find who brought a test.
+const LONGEST: usize = 200;
 /// Everything that failed in a workflow for a pull request, or for an earlier one with the same
 /// contents, in runs other than one, unless someone
 /// has accepted since that it can no longer be tried.
@@ -150,8 +216,12 @@ fn failed(v: &View, pull: u64, workflow: &str, but: &str) -> Result<Vec<FailedCa
     for p in with_earlier(v, pull)? {
         found.extend(v.list::<Failure>(&(p, workflow), None, usize::MAX)?.items);
     }
+    let mut origins = Origins::default();
     for f in found.iter().filter(|f| f.run != but) {
         for c in results::failed(v, &f.run)? {
+            if origins.is_of_another(v, f, &found, &c)? {
+                continue;
+            }
             if v.get::<LetGo>(&(pull, named(workflow, &c).key()))?.is_none_or(|l| l.at < f.at) {
                 all.push(c);
             }
