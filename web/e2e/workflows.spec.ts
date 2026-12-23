@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, look, say, test } from "./film";
 import { Machine } from "./stand-in";
-import { Agent, open, signIn } from "./product";
+import { Agent, goTo, open, signIn } from "./product";
 import { Repository } from "./repository";
 
 const checks = `name = "Check the shop"
@@ -40,7 +40,7 @@ test("a workflow is written with help, runs live, fails, and is run again from t
   const machine = await Machine.attach(request, owner, "builder-1", "team:storefront");
   await signIn(page);
   await say(page, "Sam wants the shop to be built and tested by itself.");
-  await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Workflows" }).click();
+  await goTo(page, "Workflows");
   await open(page, "workflows/all?in=team:storefront");
   await page.getByRole("link", { name: "New workflow" }).click();
   const text = page.getByRole("textbox", { name: "The workflow as text" });
