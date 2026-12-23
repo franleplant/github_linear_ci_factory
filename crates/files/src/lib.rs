@@ -133,6 +133,7 @@ pub struct PutIn {
     /// Such as `before.png`.
     pub name: String,
     /// The contents, in base64. At most 2 MB; send a larger file to `POST /files/{organization}?name=…`.
+    #[schemars(extend("contentEncoding" = "base64"))]
     pub base64: String,
 }
 impl Operation for Put {

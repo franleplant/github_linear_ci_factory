@@ -271,6 +271,9 @@ It answers:
 |---|---|---|
 | `schema` | JSON |  |
 
+```sh
+plumbline workflows language
+```
 
 ## Workflows
 
@@ -652,6 +655,9 @@ It answers:
 |---|---|---|
 | `text` | text |  |
 
+```sh
+plumbline workflows rewrite team:core - --definition '{"name": "Tell everyone", "on": [{"by_hand": true}], "steps": [{"id": "tell", "act": {"op": "tickets.create", "input": {"team": "core", "title": "Look here"}}}]}' < note.toml
+```
 
 ## Save workflow
 
@@ -765,8 +771,8 @@ It answers:
 
 ```sh
 RUN=$(plumbline workflows start $FLOW --inputs '{"what": "the new checkout"}' --only id)
-plumbline workflows start $FLOW
-RUN=$(plumbline workflows start $TEST --only id)
+plumbline workflows start $FLOW --contents "{\"repo\": \"$SHOP\", \"commit\": \"$FIRST\"}"
+plumbline workflows start $FLOW --contents "{\"repo\": \"$SHOP\", \"commit\": \"$SECOND\"}"
 ```
 
 ## Take over

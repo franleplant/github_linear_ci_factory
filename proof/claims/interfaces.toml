@@ -104,21 +104,22 @@ limits = "The page is generated, and the web stage of check.sh fails when it is 
 
 [[claim]]
 supports = ["QUAL-13"]
-claim = "Every operation has an example in a guide except those listed as owed, and every example works in the current version."
+claim = "Every operation has an example in a guide, and every example works in the current version."
 level = "tested"
 covers = "code"
 file = "crates/cli/tests/guides.rs"
 check = "every_example_in_the_guides_works"
-limits = "Operations that arrived before their guide are listed in OWED in the test, and have none yet. Checks that each works or is refused as the guide says, and not what the answer contains. Requests shown for the HTTP API are not run."
+limits = "Operations in NOT_YET in the test, each with a reason, can only be shown as refused there, such as those that a person confirms. Checks that each example works or is refused as the guide says, and not what the answer contains. Requests shown for the HTTP API are not run."
+completes = true
 
 [[claim]]
 supports = ["QUAL-13"]
-claim = "Every area has a reference, and a guide unless it is listed as owed."
+claim = "Every area has a reference and a guide."
 level = "tested"
 covers = "code"
 file = "crates/cli/tests/guides.rs"
 check = "every_area_has_a_guide_that_starts_by_saying_what_it_is"
-limits = "Whether a guide is good needs a reader. Areas in OWED in the test have no guide yet."
+limits = "Whether a guide is good needs a reader."
 
 [[claim]]
 supports = ["MCP-11"]
