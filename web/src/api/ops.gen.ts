@@ -15607,6 +15607,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
