@@ -149,8 +149,22 @@ a.row-main:focus-visible { outline: none; }
 .object .columns { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--s6); align-items: start; }
 .object .main { display: grid; gap: var(--s6); align-content: start; min-inline-size: 0; }
 .object aside { display: grid; gap: var(--s5); align-content: start; padding: var(--s5); border-radius: var(--radius-large); background: var(--surface); }
+.beside { display: grid; gap: var(--s4); align-content: start; }
 .object aside:empty { display: none; }
-.object .columns:has(aside:empty) { grid-template-columns: minmax(0, 1fr); }
+.object .columns:has(aside:empty):not(:has(.body)) { grid-template-columns: minmax(0, 1fr); }
+/* A body floats free of everything around it. */
+.body { position: relative; block-size: 280px; margin-block-start: calc(-1 * var(--s6)); }
+.body canvas { display: block; inline-size: 100%; block-size: 100%; touch-action: pan-y; }
+.body[data-flat="true"] canvas { display: none; }
+.body > :is(i, span) { --unit: 140px; position: absolute; inset-block-start: calc(50% - var(--y) * var(--unit)); inset-inline-start: calc(50% + var(--x) * var(--unit)); translate: -50% -50%; }
+[dir="rtl"] .body > :is(i, span) { inset-inline-start: calc(50% - var(--x) * var(--unit)); translate: 50% -50%; }
+.body > i { inline-size: calc(2 * var(--r) * var(--unit)); aspect-ratio: 1; border: 1.5px solid var(--edge); border-radius: 50%; }
+.body > i::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--pearl); opacity: var(--solid); }
+.body > i[data-broken="true"] { border: 3px dashed var(--bad); }
+.body > span[data-name] { --at: calc(50% + var(--x) * var(--unit)); inset-inline-start: clamp(112px, var(--at), calc(100% - 112px)); translate: -50% calc(-100% - 6px); }
+[dir="rtl"] .body > span[data-name] { --at: calc(50% - var(--x) * var(--unit)); translate: 50% calc(-100% - 6px); }
+/* Drawn by the style, because the same words are on the page already. */
+.body > span::after { content: attr(data-name); display: block; inline-size: max-content; max-inline-size: 220px; padding: 5px 12px; border-radius: 16px; background: var(--raised); color: var(--text); box-shadow: var(--lift); font-size: var(--small); line-height: 1.35; pointer-events: none; }
 .page section { display: grid; gap: var(--s2); min-inline-size: 0; }
 .page section > header { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); }
 .side-block { font-size: var(--small); }
@@ -204,6 +218,8 @@ a.code-number:hover, button.code-number:hover { color: var(--text); }
 @media (max-width: 720px) {
   .page { gap: var(--s4); padding: var(--s4) var(--s4) var(--s6); }
   .object .columns { grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
+  .body { block-size: 230px; margin-block-start: calc(-1 * var(--s3)); }
+  .body > :is(i, span) { --unit: 115px; }
   .overlay { padding: var(--s4) var(--s2); }
   /* What it is on the first line, and the rest under its name. */
   .row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 0; }

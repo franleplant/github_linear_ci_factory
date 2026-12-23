@@ -73,6 +73,7 @@ The first four areas are on the phone's bar. The others are under More.
 |---|---|
 | A list, settings, a board | `Page` with `title`, `actions`, `tabs` |
 | One object | `ObjectPage`. State under the title, actions at the top end, facts at the side, conversation at the bottom. Every area, always there. |
+| An object made of parts that are more or less sure: claims, criteria, checks | `Body`, given to `ObjectPage` as `body`. The core is the object, and each part has a `solid` from 0, only said, to 1, proved. `broken` cracks and comes loose, `alive` is being worked on. It repeats what the page says in words, never adds to it, and comes to rest by itself. |
 | Reading | `useRead(op, input)` in a `Loaded`. It stays current by itself. |
 | One action | `Act`. It has the operation's name and key, is in the command menu, shows refusals, and can be copied as an MCP request. |
 | An action that needs input | `FormButton`, or `Form` on a page, with `TextField`, `SelectField`, `CheckField`, `Picker` |

@@ -1,7 +1,7 @@
 // How every page is laid out, so that the same thing is in the same place in all areas (NAV-1).
 import { useQueries } from "@tanstack/react-query";
 import { ChevronRight, Link2 } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useSyncExternalStore } from "react";
 import { Link, useLocation } from "react-router";
 import { org } from "../api/client";
 import { t } from "../text";
@@ -82,6 +82,13 @@ function Connected(p: { subject: string }) {
   );
 }
 
+const narrow = matchMedia("(max-width: 720px)");
+const useNarrow = (): boolean =>
+  useSyncExternalStore((l) => {
+    narrow.addEventListener("change", l);
+    return () => narrow.removeEventListener("change", l);
+  }, () => narrow.matches);
+
 /**
  * The page of one object. Its state is under its title, what can be done with it is at the top
  * end, facts and connections are at the side, and its conversation is at the bottom.
@@ -97,16 +104,20 @@ export function ObjectPage(p: {
   /** Short facts beside the state. */
   facts?: ReactNode;
   actions?: ReactNode;
+  /** A `Body`, where the object is made of parts that are more or less sure. */
+  body?: ReactNode;
   tabs?: ReactNode;
   side?: ReactNode;
   children?: ReactNode;
 }) {
   useTitle(p.title);
   const Discussion = useAreas().find((a) => a.discussion)?.discussion;
+  const small = useNarrow();
   const copy = () => void copyLink(p.subject);
   useCommand({ id: "copy-link", name: t("Copy link"), keys: "y", icon: <Link2 aria-hidden="true" />, run: copy });
   return (
     <article className="page object">
+      {small && p.body}
       <header>
         <div>
           <Crumbs crumbs={p.crumbs} />
@@ -135,10 +146,13 @@ export function ObjectPage(p: {
             </Section>
           )}
         </div>
-        <aside aria-label={t("Details")}>
-          {p.side}
-          <Connected subject={p.subject} />
-        </aside>
+        <div className="beside">
+          {!small && p.body}
+          <aside aria-label={t("Details")}>
+            {p.side}
+            <Connected subject={p.subject} />
+          </aside>
+        </div>
       </div>
     </article>
   );

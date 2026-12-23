@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { type Refused, useAct, useActNow, useRead, useStart } from "../../api/client";
 import { type Category, type Happened, type LinkKind, type Ops, type Project, events } from "../../api/ops.gen";
 import { list, plural, rich, t } from "../../text";
-import { Act, By, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers } from "../../ui";
+import { Act, Body, By, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers } from "../../ui";
 import { ConflictsOf } from "./Conflicts";
 import { promiseFacts } from "./Flagged";
 import { Exchange } from "./Outside";
@@ -72,6 +72,22 @@ function Criteria(p: { ticket: Ticket }) {
         </p>
       )}
     </Section>
+  );
+}
+
+/** The ticket and what it has to make true, as solid as the evidence for it, and what it waits on. */
+function TicketBody(p: { detail: Detail }) {
+  const x = p.detail.ticket;
+  const done = x.category === "done";
+  const waits = p.detail.blocked_by.filter((b) => !isClosed(b.category));
+  return (
+    <Body
+      core={{ id: x.id, name: x.title, solid: done ? 1 : x.hold ? 0.65 : 0.3, alive: x.hold !== undefined && x.hold !== null && !done }}
+      parts={[
+        ...x.criteria.map((c) => ({ id: c.id, name: `${c.text} (${c.accepted ? t("Supported, reviewed") : c.supported ? t("Supported") : t("No evidence")})`, solid: c.accepted ? 1 : c.supported ? 0.7 : 0.04 })),
+        ...waits.map((b) => ({ id: b.id, name: t("Waits on {ticket}", { ticket: b.title }), solid: 0.04 })),
+      ]}
+    />
   );
 }
 
@@ -475,6 +491,7 @@ export function One() {
               </>
             }
             actions={<Actions detail={d} mine={mine} />}
+            body={<TicketBody detail={d} />}
             side={
               <>
                 <Details detail={d} mine={mine} />
