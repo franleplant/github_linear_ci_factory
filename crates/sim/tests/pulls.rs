@@ -339,6 +339,95 @@ fn someone_who_took_part_does_not_approve_it() {
     assert_eq!(hers["not"], "contributed");
 }
 
+/// CODE-4: from a line to the reasons for it. CODE-12: the same for what a release has.
+#[test]
+fn a_line_leads_to_the_pull_request_and_tickets_behind_it() {
+    let o = Org::new();
+    let ada = o.add("Ada", "person", Some("write"));
+    o.ok(&o.boss, "access.create_team", json!({ "name": "H", "handle": "h", "visibility": "private" }));
+    let hidden = o.ok(&o.boss, "tickets.create", json!({ "team": "h", "title": "Secret" }))["id"].clone();
+    let known = o.ticket("Known");
+    let (p, head) = o.propose(&o.boss, "one", json!({ "closes": [hidden, known] }));
+    let tip = o.merge(&o.boss, p, head).unwrap()["pull"]["landed"]["commit"].clone();
+    let on = |who: &Actor, path: &str| o.ok(who, "code.blame", json!({ "repo": o.repo, "path": path }));
+
+    let (all, some) = (
+        json!([format!("ticket:{}", hidden.as_str().unwrap()), format!("ticket:{known}")]),
+        json!([format!("ticket:{known}")]),
+    );
+    for (who, tickets) in [(&o.boss, &all), (&ada, &some)] {
+        let b = on(who, "one");
+        let line = b["pieces"][0]["commit"].as_str().unwrap().to_owned();
+        let why = &b["brought"][&line];
+        assert_eq!(
+            (&why["subject"], &why["title"], &why["tickets"]),
+            (&json!(format!("pull:{p}")), &json!("A change"), tickets)
+        );
+        // The merge itself came with it too.
+        let c = o.ok(who, "code.commit", json!({ "repo": o.repo, "commit": tip }));
+        assert_eq!(c["brought"], *why);
+    }
+    // What was pushed without one says nothing.
+    assert_eq!(on(&ada, "a")["brought"], json!({}));
+
+    let release = json!({ "repo": o.repo, "tag": "v1", "at": "main" });
+    let made = o.ok(&ada, "code.create_release", release);
+    assert_eq!((&made["pulls"][0]["subject"], &made["pulls"][0]["tickets"]), (&json!(format!("pull:{p}")), &some));
+    // Editing it does not lose what the editor cannot see.
+    o.ok(&ada, "code.edit_release", json!({ "repo": o.repo, "release": "v1", "tag": "v1", "title": "One" }));
+    let seen = o.ok(&o.boss, "code.get_release", json!({ "repo": o.repo, "release": "v1" }));
+    assert_eq!(seen["pulls"][0]["tickets"], all);
+}
+
+/// CODE-10: a rule can ask for more where critical code changes, and only there.
+#[test]
+fn critical_code_needs_the_approvals_that_its_rule_asks_for() {
+    let o = Org::new();
+    let (ada, eve) = (o.add("Ada", "person", Some("write")), o.add("Eve", "person", Some("write")));
+    let write = |from: Oid, onto: Option<&str>, path: &str, text: &str| {
+        let changes = json!([{ "do": "add", "path": path, "text": text }]);
+        let input = json!({ "repo": o.repo, "from": from, "new_branch": onto, "message": "Edit", "changes": changes });
+        o.ok(&o.boss, "code.edit", input)["commit"].as_str().unwrap().parse::<Oid>().unwrap()
+    };
+    let main = write(o.main, None, ".forge/critical", "money/** -- moves money\n");
+    let rule = json!({ "pattern": "main", "approvals": 1, "critical": { "approvals": 2 } });
+    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule }));
+    let propose = |branch: &str, path: &str| {
+        let head = write(main, Some(branch), path, "new");
+        let input = json!({ "repo": o.repo, "branch": branch, "title": "A change", "description": "Why." });
+        (o.ok(&o.boss, "pulls.create", input)["pull"]["id"].as_u64().unwrap(), head)
+    };
+    let approve = |who: &Actor, p: u64, head: Oid| o.ok(who, "pulls.approve", json!({ "pull": p, "head": head }));
+
+    let (plain, plain_head) = propose("plain", "docs");
+    let (risky, risky_head) = propose("risky", "money/pay");
+    approve(&ada, plain, plain_head);
+    approve(&ada, risky, risky_head);
+    assert_eq!((o.needs(plain), o.needs(risky)), (vec![], vec!["approvals".to_owned()]));
+    assert!(o.merge(&o.boss, risky, risky_head).is_err());
+    approve(&eve, risky, risky_head);
+    let landed = o.merge(&o.boss, risky, risky_head).unwrap()["pull"]["landed"].clone();
+    assert_eq!(landed["met"][0]["what"]["approvals"]["asked"], json!(2));
+    o.settle();
+    o.merge(&o.boss, plain, plain_head).unwrap();
+}
+
+/// TKT-15 and FAC-5: agents get what a repository says, as it is on its default branch.
+#[test]
+fn guidance_follows_the_default_branch() {
+    let o = Org::new();
+    let told = |path: &str| o.at(10, &o.boss, "tickets.guidance", json!({ "repository": o.repo, "path": path }));
+    let one = o.push(&o.boss, "main", Some(o.main), &[o.main], &[("CLAUDE.md", "Use tabs."), ("a", "1")]);
+    assert_eq!(told("CLAUDE.md").unwrap()["text"], "Use tabs.");
+    assert!(told("a").is_err());
+    // Another branch says nothing until it is the default one.
+    o.push(&o.boss, "next", None, &[one], &[("AGENTS.md", "Use spaces.")]);
+    assert!(told("AGENTS.md").is_err());
+    o.ok(&o.boss, "code.edit_repository", json!({ "repo": o.repo, "default_branch": "next" }));
+    assert_eq!(told("AGENTS.md").unwrap()["text"], "Use spaces.");
+    assert!(told("CLAUDE.md").is_err());
+}
+
 impl Org {
     /// What a branch has in it, by name.
     fn on(&self, branch: &str) -> Vec<(String, String)> {
