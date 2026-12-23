@@ -5,8 +5,9 @@
 mod common;
 
 use evidence::change::{FileChange, files, pieces};
-use evidence::critical::{Reason, few, judge, marks};
+use evidence::critical::{Reason, few, judge};
 use evidence::impact::{Affects, Revert, effects, revert};
+use evidence::links::Marked;
 use evidence::weakened::{Weakened, warnings};
 
 fn change(before: &[(&str, &str)], after: &[(&str, &str)]) -> Vec<FileChange> {
@@ -157,8 +158,14 @@ fn a_few_pieces_are_picked_each_with_a_reason() {
     assert_eq!((shown[0].piece.name.as_deref(), &shown[0].reasons[..]), (Some("charge"), &[Reason::Money][..]));
     assert_eq!((shown[0].piece.from, shown[0].piece.to, &shown[0].piece.changed[..]), (5, 8, &[(7, 7)][..]));
 
-    let marked =
-        judge(&c, &marks("src/shop.rs#label -- Printed on every box"), &|p| Some(p.name.as_deref() != Some("charge")));
+    let label = Marked {
+        path: "src/shop.rs".into(),
+        name: Some("label".into()),
+        lines: Some((10, 12)),
+        gone: false,
+        why: "Printed on every box".into(),
+    };
+    let marked = judge(&c, &[label], &|p| Some(p.name.as_deref() != Some("charge")));
     let shown = few(&marked);
     assert_eq!(shown[0].reasons, [Reason::Marked("Printed on every box".into())]);
     assert_eq!(shown[1].reasons, [Reason::Money, Reason::NotCovered]);
