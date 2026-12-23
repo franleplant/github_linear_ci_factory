@@ -339,6 +339,47 @@ fn someone_who_took_part_does_not_approve_it() {
     assert_eq!(hers["not"], "contributed");
 }
 
+/// PR-6: a run cannot have its change approved by a run that it started, however many are between
+/// them. A reviewer that people set up for every pull request is not started by the run.
+#[test]
+fn a_run_does_not_choose_who_approves_its_change() {
+    let o = Org::new();
+    let [maker, other] = ["Maker", "Other"].map(|n| o.add(n, "agent", Some("write")));
+    let rule = json!({ "pattern": "main", "approvals": 1, "review": { "agents": "always", "same_sponsor": true } });
+    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule }));
+    let place = format!("repo:{}", o.repo);
+    let flow = |name: &str, on: &str| {
+        let text = format!("name = '{name}'\non = [{on}]\n[[steps]]\nid = 'x'\nrun = 'make'\n");
+        let w = o.ok(&o.boss, "workflows.save", json!({ "place": place, "text": text }))["id"].clone();
+        o.ok(&o.boss, "workflows.turn_on", json!({ "workflow": w }));
+        w
+    };
+    let (help, _) = (flow("Help", "{ by_hand = true }"), flow("Review", "{ event = 'pull.created' }"));
+    let within = |who: &Actor, run: &Value| Actor { run: Some(run["id"].as_str().unwrap().into()), ..who.clone() };
+    let start = |who: &Actor| o.ok(who, "workflows.start", json!({ "workflow": help }));
+    let making = within(&maker, &start(&maker));
+    let (p, head) = o.propose(&making, "one", json!({}));
+    let not = |who: &Actor| {
+        let input = json!({ "pull": p, "head": head });
+        o.ok(who, "pulls.approve", input)["approvals"].as_array().unwrap().last().unwrap()["not"].clone()
+    };
+    let helper = within(&other, &start(&making));
+    assert_eq!(not(&helper), "took_part");
+    assert_eq!(not(&within(&other, &start(&helper))), "took_part");
+    assert_eq!(o.needs(p), ["approvals"]);
+
+    let (e, r) = (&o.engine, o.engine.registry());
+    while r.timers.keys().any(|kind| e.ring("r", kind, 10).unwrap())
+        || r.workers.values().any(|w| w(e, "r", 10).unwrap())
+    {}
+    let all = o.ok(&o.boss, "runs.list", json!({ "place": place }))["items"].clone();
+    let review = all.as_array().unwrap().iter().find(|r| r["name"] == "Review").unwrap();
+    let cause = o.ok(&o.boss, "runs.get", json!({ "run": review["id"] }))["run"]["cause"].clone();
+    assert_eq!((&cause["by"], cause["run"].as_str()), (&json!("event"), making.run.as_deref()));
+    assert_eq!(not(&within(&other, review)), Value::Null);
+    assert!(o.needs(p).is_empty());
+}
+
 /// TKT-23: the branch of a held ticket is its holder's, whether the branch has a pull request or
 /// only the ticket's name.
 #[test]

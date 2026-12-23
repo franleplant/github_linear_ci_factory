@@ -12,10 +12,12 @@ use kernel::*;
 use std::collections::BTreeSet;
 use tickets::links::On;
 use tickets::model::{Pull as Known, PullState, Ticket};
+use workflows::model::{Cause, Run, StartedBy};
 
 pub fn others() -> Others {
     Others {
         waits,
+        started_by,
         evidence: crate::evidence::lacks,
         enqueue: Some(::queue::enqueue),
         chat: Some(Chat { post, change }),
@@ -32,6 +34,15 @@ fn post(tx: &mut Tx, to: &str, text: &str, part: Option<String>) -> Result<::pul
 fn change(tx: &mut Tx, message: &str, text: &str) -> Result<(), Fault> {
     let i = chat::messages::EditIn { message: message.into(), text: Some(text.into()), progress: None, reaches: None };
     chat::messages::Edit::<Product>::run(tx, i).map(|_| ())
+}
+
+/// The run that started another on purpose. One that starts because of an event was not chosen by
+/// whoever caused the event, but by the people who turned its workflow on.
+fn started_by(v: &View, run: &str) -> Result<Option<String>, Fault> {
+    let cause = v.get::<Run>(&run.to_owned())?.map(|r| r.cause);
+    let chosen =
+        |c: &Cause| matches!(c.by, StartedBy::Hand | StartedBy::Workflow) || c.replays.is_some() || c.repeats.is_some();
+    Ok(cause.filter(chosen).and_then(|c| c.run))
 }
 
 fn waits(v: &View, p: &Pull) -> Result<Vec<Wait>, Fault> {
