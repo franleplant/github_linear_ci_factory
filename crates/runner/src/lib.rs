@@ -26,6 +26,8 @@ use std::fmt::Display;
 pub enum Trouble {
     /// The step failed for this reason.
     Failed(String),
+    /// It ran to its end, and its command said that it failed.
+    Command(String),
     /// The server wants the step stopped, or cannot be reached any more.
     Stopped,
 }

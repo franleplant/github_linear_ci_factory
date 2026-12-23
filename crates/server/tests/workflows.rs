@@ -183,3 +183,57 @@ fn a_secret_for_some_branches_or_places_is_given_to_no_other() {
     assert!(!given && note.contains("main"), "{note}");
     assert!(limited(json!({})).0);
 }
+
+/// ACC-14, CI-4: what an untrusted run leaves behind is a way in, if a trusted one starts from it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_trusted_run_never_starts_from_what_an_untrusted_one_saved() {
+    let s = Site::new();
+    let id = s.workflow(
+        "name = 'W'\non = [{ by_hand = true }, { request = 'go', signed_with = 'HOOK' }]\nmay = { secrets = ['HOOK'] }\n\
+         [[steps]]\nid = 'a'\nrun = 'true'\ncache = [{ name = 'deps', paths = ['deps'] }]\n",
+    );
+    let machine = s.must("machines.list", json!({ "place": "org" }))["items"][0]["machine"]["id"].clone();
+    let take = || {
+        s.tick();
+        s.machine("machines.take", json!({})).unwrap()["work"]["attempt"].clone()
+    };
+    let find = |a: &Value| {
+        s.machine("machines.cache", json!({ "attempt": a, "name": "deps", "wanted": sha256_hex(b"k") })).unwrap()["file"].clone()
+    };
+    let end = |a: &Value| s.machine("machines.finish", json!({ "attempt": a, "ok": true })).unwrap();
+    let save = async |a: &Value| {
+        let at =
+            format!("run={}&at=0&item=0&attempt=1&cache=deps&key={}", a["run"].as_str().unwrap(), sha256_hex(b"k"));
+        let r = Request::post(format!("/machines/r/files?{at}"))
+            .header("authorization", format!("Machine {}:key", machine.as_str().unwrap()))
+            .body(Body::from("planted"));
+        let r = server::http::router(s.engine.clone(), None).oneshot(r.unwrap()).await.unwrap();
+        assert_eq!(r.status(), StatusCode::OK);
+    };
+
+    assert_eq!(s.hook(&format!("{id}/go"), "1", "{}", HOOK).await, StatusCode::ACCEPTED);
+    let outside = take();
+    save(&outside).await;
+    let planted = find(&outside);
+    assert!(planted.is_string());
+    end(&outside);
+
+    s.must("workflows.start", json!({ "workflow": id }));
+    let own = take();
+    assert_eq!(find(&own), Value::Null);
+    // Nor by naming the file.
+    let r = Request::get(format!(
+        "/machines/r/files/{}?run={}&at=0&item=0&attempt=1",
+        planted.as_str().unwrap(),
+        own["run"].as_str().unwrap()
+    ))
+    .header("authorization", format!("Machine {}:key", machine.as_str().unwrap()))
+    .body(Body::empty());
+    let r = server::http::router(s.engine.clone(), None).oneshot(r.unwrap()).await.unwrap();
+    assert_eq!(r.status(), StatusCode::NOT_FOUND);
+    // The other way round is safe.
+    save(&own).await;
+    let good = find(&own);
+    end(&own);
+    assert!(good.is_string() && good != planted);
+}

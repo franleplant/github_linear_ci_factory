@@ -412,3 +412,183 @@ fn looking_at_code_shows_what_git_shows() {
     s.member("stranger", &format!("repo:{}", other["id"].as_str().unwrap()), "read");
     assert!(raw("stranger", "README.md?at=main").starts_with("http/1.1 404"));
 }
+
+/// WF-5, CODE-17, CODE-18: the repository's own workflows, over real pushes.
+#[test]
+fn workflows_in_a_repository_follow_its_branches_and_cannot_widen_themselves() {
+    let s = Site::new();
+    let ask = |op: &str, input: Value| s.ask(op, input).unwrap_or_else(|e| panic!("{op}: {e:?}"));
+    let repo = s.create("shop", "private")["id"].clone();
+    let place = format!("repo:{}", repo.as_str().unwrap());
+    s.member("dev", &place, "write");
+    let l = s.local("shop");
+    l.git(&["remote", "add", "origin", &s.url("dev", "shop")]);
+    let push = |branch: &str| {
+        l.git(&["push", "-q", "origin", &format!("HEAD:{branch}")]);
+        l.git(&["rev-parse", "HEAD"])
+    };
+    let file = ".forge/workflows/test.toml";
+    let text = |command: &str, more: &str| {
+        format!(
+            "# Kept as it is.\nname = 'Test'\non = [{{ event = 'branch.moved' }}]\n{more}\n\
+             [[steps]]\nid = 'test'\nrun = '{command}'\ncheck = 'tests'\n"
+        )
+    };
+    let runs = || {
+        let all = ask("runs.list", json!({ "place": place }))["items"].as_array().unwrap().clone();
+        let line = |r: &Value| (r["contents"]["commit"].as_str().unwrap().to_owned(), r["version"].as_u64().unwrap());
+        all.iter().map(line).collect::<Vec<_>>()
+    };
+
+    // It only reads its own repository, so it runs at once, also for the push that brought it.
+    l.commit(file, &text("one", ""));
+    let first = push("main");
+    assert_eq!(runs(), [(first.clone(), 1)]);
+    let kept = ask("workflows.in_code", json!({ "repo": repo }));
+    let w = kept["files"][0]["workflow"].clone();
+    let shown = ask("workflows.get", json!({ "workflow": w }));
+    assert_eq!((&shown["workflow"]["status"], &shown["workflow"]["path"]), (&json!("on"), &json!(file)));
+    assert!(shown["version"]["text"].as_str().unwrap().starts_with("# Kept as it is."));
+
+    // Another command for the check, on a branch: both versions say what they find.
+    l.commit(file, &text("two", ""));
+    let changed = push("try");
+    assert_eq!(runs()[..2], [(changed.clone(), 2), (changed.clone(), 1)]);
+
+    // More access, on a branch and then on the default branch: the earlier version stays in force.
+    l.commit(file, &text("three", "may = { reach = ['example.com'] }"));
+    let wide = push("try");
+    assert_eq!(runs()[..2], [(wide.clone(), 1), (changed, 2)]);
+    let on = ask("workflows.in_code", json!({ "repo": repo, "branch": "try" }));
+    assert_eq!(on["on_branch"][0]["widens"], json!(["It could reach example.com."]));
+    let wide = push("main");
+    assert_eq!(runs()[0], (wide.clone(), 1));
+    let waits = ask("workflows.in_code", json!({ "repo": repo }))["files"][0]["waits"].clone();
+    assert_eq!(waits["widens"], json!(["It could reach example.com."]));
+    let accept = |version: &Value| s.ask("workflows.accept", json!({ "workflow": w, "version": version }));
+    assert!(accept(&json!(2)).is_err());
+    assert_eq!(accept(&waits["version"]).unwrap()["version"], waits["version"]);
+
+    // Mistakes change nothing, and are explained.
+    l.commit(file, "name = ");
+    let bad = push("main");
+    assert_eq!(runs()[0], (bad, waits["version"].as_u64().unwrap()));
+    assert!(ask("workflows.in_code", json!({ "repo": repo }))["files"][0]["problem"].is_string());
+    let edit = json!({ "workflow": w, "text": text("four", "") });
+    assert!(format!("{:?}", s.ask("workflows.save", edit)).contains("kept in its repository"));
+
+    // Removed from the code, it is removed.
+    let before = runs().len();
+    l.git(&["rm", "-q", file]);
+    l.commit("other", "x");
+    push("main");
+    assert_eq!(runs().len(), before);
+    assert_eq!(ask("workflows.list", json!({ "place": place }))["items"], json!([]));
+}
+
+/// CI-4, CI-7, CI-8, CI-9 and MQ-5: a result is used again only while nothing it depends on changed, a
+/// recorded case is tried again whatever the command says, and a failure is explained by what changed.
+#[test]
+fn results_are_used_again_tried_again_and_explained() {
+    let s = Site::new();
+    let ask = |op: &str, input: Value| s.ask(op, input).unwrap_or_else(|e| panic!("{op}: {e:?}"));
+    let repo = s.create("shop", "private")["id"].clone();
+    let place = format!("repo:{}", repo.as_str().unwrap());
+    let l = s.local("shop");
+    l.git(&["remote", "add", "origin", &s.url("boss", "shop")]);
+    let machine = ask("machines.add", json!({ "place": place, "name": "M", "hash": sha256_hex(b"key") }))["id"].clone();
+    let id = machine.as_str().unwrap();
+    let as_machine = |op: &str, mut input: Value| {
+        input["machine"] = machine.clone();
+        input["key"] = "key".into();
+        ask(op, input)
+    };
+    l.commit(
+        ".forge/workflows/test.toml",
+        "name = 'Test'\non = [{ event = 'branch.moved' }]\n[[steps]]\nid = 'test'\nrun = 'make test'\nretries = 1\n\
+         retry_seconds = 1\nreuse = ['src/**', 'Makefile']\nkeep = [{ path = 'r.xml', format = 'junit' }]\n",
+    );
+    l.commit("src/cart.ts", "one");
+    let push = || {
+        l.git(&["push", "-q", "origin", "HEAD:main"]);
+        while s.engine.ring("acme", "workflows.queue", server::now()).unwrap() {}
+        let run = ask("runs.list", json!({ "place": place }))["items"][0]["id"].clone();
+        ask("runs.get", json!({ "run": run }))
+    };
+    let of = |run: &Value| ask("runs.get", json!({ "run": run["run"]["id"] }));
+    // Does the waiting step: says something, leaves results, and ends.
+    let work = |ok: bool, said: &str, cases: &str| {
+        let took = as_machine("machines.take", json!({}))["work"].clone();
+        let a = &took["attempt"];
+        assert!(a.is_object(), "nothing to do");
+        as_machine("machines.say", json!({ "attempt": a, "part": 0, "text": said }));
+        let xml = format!("<testsuite name='cart'>{cases}</testsuite>");
+        let at = format!(
+            "http://{}/machines/acme/files?run={}&at={}&item={}&attempt={}&keep=0&name=r.xml",
+            s.at,
+            a["run"].as_str().unwrap(),
+            a["at"],
+            a["item"],
+            a["attempt"]
+        );
+        let sent = Command::new("curl")
+            .args([
+                "-sf",
+                "--noproxy",
+                "*",
+                "-H",
+                &format!("Authorization: Machine {id}:key"),
+                "--data-binary",
+                &xml,
+                &at,
+            ])
+            .output()
+            .unwrap();
+        assert!(sent.status.success(), "{sent:?}");
+        let note = if ok { "" } else { "The command ended with code 1." };
+        as_machine("machines.finish", json!({ "attempt": a, "ok": ok, "note": note, "by_command": !ok }));
+        took
+    };
+    let pass = "<testcase name='adds'/><testcase name='sums'><properties><property name='seed' value='42'/></properties></testcase>";
+    let fail = |seed: u64| {
+        format!(
+            "<testcase name='adds'/><testcase name='sums'><properties><property name='seed' value='{seed}'/></properties>\
+             <failure message='expected 2'>at src/cart.ts:7:1</failure></testcase>"
+        )
+    };
+
+    let first = push();
+    work(true, "fine\n", pass);
+    assert_eq!(of(&first)["run"]["state"], "succeeded");
+
+    // Something it does not depend on changed.
+    l.commit("README.md", "words");
+    let again = push();
+    let step = &again["steps"][0];
+    assert_eq!((&again["run"]["state"], &step["reused_from"]), (&json!("succeeded"), &first["run"]["id"]), "{again}");
+    assert_eq!(ask("runs.files", json!({ "run": again["run"]["id"] }))["items"][0]["name"], "r.xml");
+    // Whoever repeats it wants it done.
+    ask("runs.rerun", json!({ "run": again["run"]["id"] }));
+    while s.engine.ring("acme", "workflows.queue", server::now()).unwrap() {}
+    assert_eq!(work(true, "fine\n", pass)["cases"], Value::Null);
+
+    // Something it depends on changed, and broke it.
+    l.commit("src/cart.ts", "two");
+    let broken = push();
+    work(false, "src/cart.ts(7,1): error TS1: bad\n", &fail(7));
+    let why = ask("runs.explain", json!({ "run": broken["run"]["id"] }));
+    let _ = &why;
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    while s.engine.ring("acme", "workflows.alarm", server::now()).unwrap() {}
+    // The case is given to the next attempt. It passes with another seed, and says that all is well.
+    let took = work(true, "src/cart.ts(7,1): error TS1: bad\n", &format!("{}{}", pass, fail(7)));
+    assert_eq!(took["cases"], json!([{ "step": "test", "test": "cart > sums", "seed": "7" }]));
+    let r = of(&broken);
+    assert_eq!(r["run"]["state"], "failed", "{r}");
+    assert!(r["steps"][0]["note"].as_str().unwrap().contains("1 recorded cases failed again"), "{r}");
+    let why = ask("runs.explain", json!({ "run": broken["run"]["id"] }));
+    let cause = &why["causes"][0];
+    assert_eq!((&why["suggestion"], &cause["kind"]), (&json!(true), &json!("change")), "{why}");
+    assert_eq!(cause["files"][0], json!({ "path": "src/cart.ts", "line": 7, "changed": true }), "{why}");
+    assert_eq!((&cause["tests"], &cause["lines"][0]["n"]), (&json!(["cart > sums"]), &json!(1)), "{why}");
+}
