@@ -21,7 +21,12 @@ const MOST: usize = 200;
 const MERGED: usize = 1000;
 
 pub fn desk() -> Desk {
-    Desk { needs, kinds: &["ticket", "pull", "decision", "deployment", "flag", "rule", "rule_proposal"], doing, finished }
+    Desk {
+        needs,
+        kinds: &["ticket", "pull", "decision", "deployment", "flag", "rule", "rule_proposal"],
+        doing,
+        finished,
+    }
 }
 fn action(op: &str, input: Value) -> Action {
     Action { label: None, op: op.into(), input, then: None, recommended: false }

@@ -350,7 +350,7 @@ fn a_run_does_not_choose_who_approves_its_change() {
     let o = Org::new();
     let [maker, other] = ["Maker", "Other"].map(|n| o.add(n, "agent", Some("write")));
     let rule = json!({ "pattern": "main", "approvals": 1, "review": { "agents": "always", "same_sponsor": true } });
-    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule }));
+    o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule, "reason": "Owners look." }));
     let place = format!("repo:{}", o.repo);
     let flow = |name: &str, on: &str| {
         let text = format!("name = '{name}'\non = [{on}]\n[[steps]]\nid = 'x'\nrun = 'make'\n");

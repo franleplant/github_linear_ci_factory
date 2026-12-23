@@ -1014,5 +1014,8 @@ fn a_proposed_rule_waits_for_whoever_manages_the_place_and_its_proposer_hears_wh
     assert_eq!(o.inbox(&o.boss)[0].1, ["Someone asked about this rule."]);
     let answer = json!({ "rule": rule, "question": r["questions"][0]["id"], "text": "Yes." });
     o.ok(&o.boss, "rules.answer", answer);
-    assert_eq!((o.inbox(&o.boss), &o.inbox(&ada)[0].1[0]), (vec![], &"Your question about this rule was answered.".to_owned()));
+    assert_eq!(
+        (o.inbox(&o.boss), &o.inbox(&ada)[0].1[0]),
+        (vec![], &"Your question about this rule was answered.".to_owned())
+    );
 }
