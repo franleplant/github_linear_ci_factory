@@ -283,7 +283,7 @@ It answers:
 |---|---|---|
 | `head` | text | The last commit of the pull request. |
 | `from` | text | Optional. The commit on the target branch that the files are compared with. With `since`, the last commit of that version. |
-| `files` | list of {path, moved_from, before, after, id_before, id_after, lines_added, lines_removed, kind} | Most worth reading first. |
+| `files` | list of {path, moved_from, before, after, id_before, id_after, lines_added, lines_removed, kind, critical} | Most worth reading first: critical code, then by what a file is for. |
 | `total` | number | How many files changed in all, if not all are listed. |
 | `moved` | list of {from, from_line, to, to_line, lines} |  |
 | `mixed` | list of text | With `since`: what came from the target branch meanwhile could not be told apart in these files, so some of it may be shown too. |
@@ -1266,7 +1266,7 @@ plumbline pulls stack $TARTS
 
 ## Suggest reviewers
 
-People who know the files a pull request changes and are not too busy with other reviews, with the reasons.
+People who own or know the files a pull request changes and are not too busy with other reviews, with the reasons.
 
 Changes nothing.
 
@@ -1286,7 +1286,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `reviewers` | list of {member, knows, files, waiting} | Best first, 5 at most. |
+| `reviewers` | list of {member, knows, files, owns, waiting} | Best first, 5 at most. |
 
 ```sh
 plumbline pulls suggest-reviewers $PULL

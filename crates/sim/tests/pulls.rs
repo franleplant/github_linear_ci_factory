@@ -843,6 +843,46 @@ fn moved_lines_are_told_from_new_ones() {
     );
 }
 
+#[test]
+fn critical_code_comes_first_and_its_owners_are_asked_first() {
+    let mut o = Org::new();
+    let boss = &o.boss;
+    let [ada, bo, cy] = ["Ada", "Bo", "Cy"].map(|n| o.add(n, "person", Some("write")));
+    o.ok(boss, "access.create_team", json!({ "name": "Money", "handle": "money" }));
+    o.ok(boss, "access.add_to_team", json!({ "team": "money", "member": bo.member }));
+    o.ok(boss, "access.add_to_team", json!({ "team": "money", "member": ada.member }));
+    let pay = "fn pay() {\n    one();\n}\n\nfn log() {\n    two();\n}\n\nfn old() {}\n";
+    let marks = "pay.rs#pay -- Moves money.\npay.rs#old -- Used by banks.\n";
+    let owners = "pay.rs @money\n";
+    let start = [("a", "1"), ("pay.rs", pay), (".forge/critical", marks), (".forge/owners", owners)];
+    o.main = o.push(boss, "main", Some(o.main), &[o.main], &start);
+
+    // Ada changes marked and unmarked code, and takes the marks and the owners away.
+    let new = "use x;\n\nfn pay() {\n    more();\n}\n\nfn log() {\n    two();\n}\n";
+    let more = "word\n".repeat(30);
+    o.push(&ada, "own", None, &[o.main], &[("a", "1"), ("pay.rs", new), ("big.rs", &more)]);
+    let p = o.open(&ada, "own", "main");
+    let c = o.ok(&cy, "pulls.changes", json!({ "pull": p }));
+    let files = c["files"].as_array().unwrap();
+    assert_eq!(files[0]["path"], "pay.rs", "before larger files, and before the rules it changes");
+    let pay = |symbol: &str, from: u32, to: u32, reason: &str, gone: bool| json!({ "path": "pay.rs", "reason": reason, "symbol": symbol, "lines": { "from": from, "to": to }, "gone": gone });
+    let expected = json!([pay("pay", 3, 5, "Moves money.", false), pay("old", 9, 9, "Used by banks.", true)]);
+    assert_eq!(files[0]["critical"], expected);
+    assert!(files[1..].iter().all(|f| f["critical"] == json!([])));
+
+    // Its owners are suggested although nobody has worked on it, but not its author.
+    let s = o.ok(&cy, "pulls.suggest_reviewers", json!({ "pull": p }));
+    let expected = json!({ "member": bo.member, "knows": 0, "files": 0, "owns": 1, "waiting": 0 });
+    assert_eq!(s["reviewers"][0], expected);
+    assert!(!s["reviewers"].as_array().unwrap().iter().any(|r| r["member"] == json!(ada.member)));
+
+    // The same is said after it merged.
+    let (head, before) = (o.head(p), files[0].clone());
+    o.ok(boss, "pulls.accept_rules", json!({ "pull": p, "head": head }));
+    o.merge(&ada, p, head).unwrap();
+    assert_eq!(o.ok(&cy, "pulls.changes", json!({ "pull": p }))["files"][0], before);
+}
+
 /// CODE-11: a branch that takes only signed commits takes every way of merging, because what
 /// Plumbline makes is signed.
 #[test]
@@ -851,9 +891,7 @@ fn whatever_a_merge_makes_is_signed() {
     let signer = signatures::Signer::from_seed(&[1; 32]).unwrap();
     o.engine = o.engine.with(app::Signing::with(signer).unwrap());
     let commit = |branch: &str| o.ok(&o.boss, "code.commit", json!({ "repo": o.repo, "commit": branch }));
-    let state = |branch: &str| {
-        commit(branch)["signed"]["state"].as_str().unwrap().to_owned()
-    };
+    let state = |branch: &str| commit(branch)["signed"]["state"].as_str().unwrap().to_owned();
     // On screen, so signed as well.
     let edit = |branch: &str, new: Option<&str>, file: &str| {
         let change = json!({ "do": "add", "path": file, "text": file });

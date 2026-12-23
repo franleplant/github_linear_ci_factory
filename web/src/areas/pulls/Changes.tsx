@@ -3,9 +3,9 @@ import { Check, ChevronDown, Columns2, Rows2 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { useAct, useRead } from "../../api/client";
-import type { Changed, Line, MovedLines, Ops } from "../../api/ops.gen";
+import type { Changed, Line, MovedLines, Ops, TouchedCode } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { ChangedLines, type ChangedRange, Counts, Loaded, Menu, Notice, Reference, Tag, setPrefs, useCommand, usePrefs } from "../../ui";
+import { ChangedLines, type ChangedRange, Counts, Loaded, Menu, Notice, Reference, StatusMark, Tag, setPrefs, useCommand, usePrefs } from "../../ui";
 import { CommentOnLines, type Comments, StartComment, Suggestions, ThreadBox, useComments } from "./Comments";
 import { kinds, tabOf } from "./state";
 import type { Detail } from "./types";
@@ -61,6 +61,11 @@ function Lines(p: { detail: Detail; file: Changed; since: number | undefined; mo
   }, [from, read.data !== undefined]);
   const wide = useWide();
   const at = movesOf(p.moved, p.file);
+  const isCritical = (l: Line) =>
+    p.file.critical.some((c) => {
+      const n = c.gone ? l.before : l.after;
+      return c.lines != null && n != null && n >= c.lines.from && n <= c.lines.to;
+    });
   const texts = (r: ChangedRange, d: Ops["pulls.diff"]["output"]): string =>
     (d.parts ?? [])
       .flat()
@@ -104,6 +109,7 @@ function Lines(p: { detail: Detail; file: Changed; since: number | undefined; mo
               here={here}
               onHere={pick}
               moved={(l) => at(l) !== undefined}
+              marked={isCritical}
               beside={(l) => {
                 const m = at(l);
                 return m?.start && <span className="moved-note">{m.text}</span>;
@@ -133,6 +139,22 @@ function useWide(): boolean {
   return wide;
 }
 
+/** Which critical code a file's changes touch, and why it is critical. */
+function CriticalNotes(p: { critical: TouchedCode[] }) {
+  if (p.critical.length === 0) return null;
+  return (
+    <ul className="critical-notes">
+      {p.critical.map((c, i) => (
+        <li key={i}>
+          <StatusMark mark="warn" tone="wait">
+            {c.symbol ? <span className="mono">{c.symbol}</span> : !c.lines ? t("All of this file") : c.lines.from === c.lines.to ? t("Line {n}", { n: c.lines.from }) : t("Lines {from} to {to}", c.lines)} {c.gone ? t("was critical and is gone:") : t("is critical:")} <span dir="auto">{c.reason}</span>
+          </StatusMark>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function OneFile(p: { detail: Detail; file: Changed; since: number | undefined; moved: MovedLines[]; comments: Comments; first: boolean; viewed: boolean; onViewed: (yes: boolean) => void; repo: string | undefined }) {
   const { file, viewed } = p;
   const { hash } = useLocation();
@@ -153,9 +175,11 @@ function OneFile(p: { detail: Detail; file: Changed; since: number | undefined; 
         {!file.before && <Tag tone="good">{t("New")}</Tag>}
         {!file.after && <Tag tone="bad">{t("Deleted")}</Tag>}
         {file.moved_from && <Tag>{t("Moved")}</Tag>}
+        {file.critical.length > 0 && <Tag tone="wait">{t("Critical")}</Tag>}
         {said > 0 && <Tag tone="active">{plural(said, { one: "{n} open comment", other: "{n} open comments" })}</Tag>}
         <Counts added={file.lines_added} removed={file.lines_removed} />
       </summary>
+      <CriticalNotes critical={file.critical} />
       <div className="change-tools">
         <label className="viewed">
           <input
@@ -243,8 +267,11 @@ function Files(p: { detail: Detail; me: string | undefined; out: Out; since: num
   // What was pressed shows at once, before the server has answered.
   const [pressed, setPressed] = useState<Record<string, boolean>>({});
   const isViewed = (f: Changed) => pressed[f.path] ?? marks.some((m) => m.path === f.path && (m.id ?? null) === (f.id_after ?? null));
-  const written = files.filter((f) => f.kind === "generated");
-  const own = files.filter((f) => f.kind !== "generated");
+  // Critical code is always shown, whoever wrote it.
+  const written = files.filter((f) => f.kind === "generated" && f.critical.length === 0);
+  const own = files.filter((f) => !written.includes(f));
+  const groupOf = (f: Changed) => (f.critical.length > 0 ? t("Critical code") : kinds[f.kind]);
+  const many = own.some((f) => groupOf(f) !== kinds.code);
   const shown = byPath ? [...own].sort((a, b) => (a.path < b.path ? -1 : 1)) : own;
   const viewed = own.filter(isViewed).length;
   const sum = (k: "lines_added" | "lines_removed") => files.reduce((n, f) => n + (f[k] ?? 0), 0);
@@ -295,11 +322,12 @@ function Files(p: { detail: Detail; me: string | undefined; out: Out; since: num
         )}
         <Suggestions pull={pull} comments={comments} />
         {shown.map((f, i) => {
-          const head = !byPath && f.kind !== above && f.kind !== "code";
-          above = f.kind;
+          const group = groupOf(f);
+          const head = !byPath && many && group !== above;
+          above = group;
           return (
             <div key={f.path} className="change-group">
-              {(head || (!byPath && i === 0 && f.kind === "code" && own.some((x) => x.kind !== "code"))) && <h2>{kinds[f.kind]}</h2>}
+              {head && <h2>{group}</h2>}
               {one(f, i < OPEN)}
             </div>
           );

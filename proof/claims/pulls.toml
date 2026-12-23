@@ -258,3 +258,12 @@ covers = "code"
 file = "crates/sim/tests/pulls.rs"
 check = "what_happens_to_commits_from_outside_is_from_outside_until_they_are_accepted"
 limits = "One chosen story, up to the event that starts checks. What a run may do then is shown by the area for workflows."
+
+[[claim]]
+supports = ["PR-7", "PR-10"]
+claim = "Files that touch critical code come first with the reasons, also when the change takes the marks away, and people who own the changed files are suggested as reviewers."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "critical_code_comes_first_and_its_owners_are_asked_first"
+limits = "One chosen change, with marks on definitions by name and one owning team. How the page shows it is not part of this."

@@ -144,6 +144,8 @@ type Around = {
   under?: (line: Line) => ReactNode;
   /** Whether a changed line only came from, or went to, somewhere else. */
   moved?: (line: Line) => boolean;
+  /** Whether a line is in code that is marked as critical. */
+  marked?: (line: Line) => boolean;
   /** Both versions next to each other, and not one above the other. */
   split?: boolean;
   /** Marked lines. Without `onHere`, lines cannot be marked. */
@@ -206,6 +208,7 @@ function Part(p: Around & { lines: Line[]; path: string }) {
     return {
       "data-change": l.before == null ? "added" : l.after == null ? "removed" : undefined,
       "data-moved": p.moved?.(l) || undefined,
+      "data-marked": p.marked?.(l) || undefined,
       "data-here": p.here && at != null && at >= p.here.from && at <= p.here.to,
     };
   };

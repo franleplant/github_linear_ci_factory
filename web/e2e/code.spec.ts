@@ -1,8 +1,12 @@
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, look, say, test } from "./film";
 import { Project } from "./git";
 import { Keys, signUp } from "./person";
-import { open, signIn } from "./product";
+import { open, org, signIn } from "./product";
 
 const pay = (tries: number) => `//! Payments, and what happens when one fails.
 

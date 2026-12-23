@@ -67,13 +67,14 @@ export function Reviewers(p: { detail: Detail; me: string | undefined }) {
         <>
           {suggested.length > 0 && (
             <div className="suggested">
-              <h3>{t("They know these files")}</h3>
+              <h3>{t("They own or know these files")}</h3>
               <ul className="reviewers">
                 {suggested.map((s) => (
                     <li key={s.member}>
                       <Who id={s.member} />
                       <span className="muted">
-                        {s.knows > 0 ? plural(s.knows, { one: "Worked on them once.", other: "Worked on them {n} times." }) : t("Owns some of them.")}{" "}
+                        {s.owns > 0 && plural(s.owns, { one: "Owns {n} of them.", other: "Owns {n} of them." })}{" "}
+                        {s.knows > 0 && plural(s.knows, { one: "Worked on them once.", other: "Worked on them {n} times." })}{" "}
                         {s.waiting > 0 ? plural(s.waiting, { one: "{n} review waits for them.", other: "{n} reviews wait for them." }) : t("No reviews wait for them.")}
                       </span>
                       <Act op="pulls.ask_review" input={{ pull: x.id, who: [{ member: s.member }] }} label={t("Ask")} />

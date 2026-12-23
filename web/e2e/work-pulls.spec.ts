@@ -66,7 +66,7 @@ test.beforeEach(({ context }) => context.addCookies(ana.cookies));
 
 type Shop = { boss: Agent; lin: Agent; repo: string; main: Project; own: Project };
 /** A repository where changes need an approval and settled comments, and an agent who can push to it. */
-async function shop(request: APIRequestContext, name: string): Promise<Shop> {
+async function shop(request: APIRequestContext, name: string, more: Record<string, string> = {}): Promise<Shop> {
   const boss = Agent.owner(request);
   await boss.use("access_create_team", { name: "Core", handle: "core" }).catch(() => undefined);
   const lin = await Agent.join(request, `Lin ${name}`, "core");
@@ -75,7 +75,7 @@ async function shop(request: APIRequestContext, name: string): Promise<Shop> {
   await boss.use("access_give", { place: `repo:${repo}`, to: { member: ana.id }, level: "write" });
   await boss.use("access_give", { place: "team:core", to: { member: ana.id }, level: "manage" });
   const main = new Project(name);
-  main.commit("Start the shop", { "src/cart.ts": cart(false), "src/util.ts": money + "\n" + util, "test/cart.test.ts": spec("300"), "package-lock.json": lock("1.0"), "README.md": "# Shop\n" });
+  main.commit("Start the shop", { "src/cart.ts": cart(false), "src/util.ts": money + "\n" + util, "test/cart.test.ts": spec("300"), "package-lock.json": lock("1.0"), "README.md": "# Shop\n", ...more });
   main.git("push", "-q", "origin", "main");
   await boss.use("code_set_rule", { repo, rule: { pattern: "main", push: "nobody", approvals: 1, review: { threads: true } } });
   const own = new Project(name, "Lin", lin.token);
@@ -333,4 +333,31 @@ test("a change is proposed from a copy of the repository", async ({ page, reques
   await open(page, "pulls/new?repo=original&from=nobodys&branch=greeting");
   await expect(page.getByText("That copy cannot be seen")).toBeVisible();
   await expect(page.getByRole("button", { name: "Open pull request" })).toHaveCount(0);
+});
+
+test("critical code comes first with its reason, and its owners are suggested", async ({ page, request }) => {
+  const { boss, main, repo } = await shop(request, "till", {
+    ".forge/critical": "src/cart.ts#total -- It decides what people pay.\n",
+    ".forge/owners": "src/cart.ts @core\n",
+  });
+  await boss.use("access_add_to_team", { team: "core", member: priya.id });
+  await boss.use("access_give", { place: `repo:${repo}`, to: { member: priya.id }, level: "write" });
+  main.git("checkout", "-q", "-b", "discount");
+  const more = Array.from({ length: 40 }, (_, i) => `export const step${i} = ${i};`).join("\n");
+  main.commit("Take a tenth off", { "src/cart.ts": cart(false).replace("x.price * x.count), 0)", "x.price * x.count), 0) * 0.9"), "src/steps.ts": `${more}\n` });
+  main.git("push", "-q", "origin", "discount");
+  const { pull } = await boss.use("pulls_create", { repo: "till", branch: "discount", title: "Take a tenth off", description: "For the opening week." });
+
+  await open(page, `pulls/${pull.id}`);
+  const priyas = page.getByRole("listitem").filter({ hasText: "Priya Nair" });
+  await expect(priyas.getByText("Owns 1 of them.")).toBeVisible();
+  await tab(page, "Code").click();
+  await expect(page.getByRole("heading", { name: "Critical code" })).toBeVisible();
+  await expect(page.locator("details.change").first()).toHaveAttribute("id", "file-src/cart.ts");
+  await expect(file(page, "src/cart.ts").getByText("total is critical: It decides what people pay.")).toBeVisible();
+  // Only the marked lines have the mark beside them.
+  const marked = file(page, "src/cart.ts").locator('.code-line[data-marked="true"]');
+  await expect(marked.filter({ hasText: "* 0.9" })).toHaveCount(1);
+  await expect(marked.filter({ hasText: "receipt" })).toHaveCount(0);
+  await shot(page, "critical");
 });

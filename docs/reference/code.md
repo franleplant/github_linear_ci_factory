@@ -883,6 +883,9 @@ It answers:
 | `text` | text | Optional. Absent if it is not text or too large to show. It can be downloaded either way. |
 | `large` | yes or no | Optional. It is kept with Git LFS, and all this is about its real contents. False if those were never uploaded, so there is only a pointer to them. |
 
+```sh
+plumbline code file web --path shop/prices.toml
+```
 
 ## Locked files
 
@@ -902,9 +905,6 @@ It takes:
 |---|---|---|
 | `repo` | text |  |
 
-```sh
-plumbline code file web --path shop/prices.toml
-```
 
 ## All files
 
