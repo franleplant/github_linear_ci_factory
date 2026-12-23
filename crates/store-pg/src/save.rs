@@ -66,7 +66,7 @@ impl PgStore {
 
     /// Whether nobody has used this database yet.
     pub fn is_empty(&self) -> Result<bool, StoreError> {
-        self.with(|c, _, _| {
+        self.with(&self.writes, |c, _, _| {
             let row = c.query_one("select not exists (select 1 from realm) and not exists (select 1 from log)", &[]);
             Ok(row.map_err(unavailable)?.get(0))
         })

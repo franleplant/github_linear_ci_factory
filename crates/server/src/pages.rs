@@ -13,7 +13,7 @@ use crate::http::work;
 use crate::live::{Follower, Live, next};
 use axum::response::sse::Event;
 use kernel::log::sha256_hex;
-use kernel::watch::Watched;
+use kernel::watch::{Lately, Watched};
 use kernel::{Actor, Engine, Fault};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -61,6 +61,7 @@ struct Room {
     watched: Watched,
     /// The version of the state up to which it is known which keys were written.
     at: Option<u64>,
+    lately: Lately,
     next: u64,
     /// Rung when a question is due although nothing was committed.
     due: Arc<Notify>,
@@ -164,8 +165,7 @@ impl Pages {
                 room.forget(old);
             }
             let at = *room.at.get_or_insert(a.version);
-            // Something was written since this was read, and it is too late to compare.
-            let again = if a.version < at { Again::Due } else { Again::No };
+            let again = if room.lately.touches(&a.from, a.version, at) { Again::Due } else { Again::No };
             let id = room.next;
             room.next += 1;
             let q = Question {
@@ -210,7 +210,7 @@ impl Pages {
             if let Some(since) = since {
                 let (engine, org) = (Arc::clone(&self.engine), realm.clone());
                 if let Ok(w) = work(move || engine.written(&org, since)).await {
-                    self.note(&realm, w.version, w.keys.as_deref());
+                    self.note(&realm, since, w.version, w.keys);
                 }
             }
             let later = self.start(&realm);
@@ -222,10 +222,10 @@ impl Pages {
         }
     }
     /// Marks what has to be worked out again. `written` is nothing if nobody knows any more.
-    fn note(&self, realm: &str, version: u64, written: Option<&[Vec<u8>]>) {
+    fn note(&self, realm: &str, since: u64, version: u64, written: Option<Vec<Vec<u8>>>) {
         let mut rooms = self.rooms();
         let Some(room) = rooms.get_mut(realm) else { return };
-        let touched = match written {
+        let touched = match &written {
             Some(keys) => room.watched.touched(keys),
             None => room.watched.all().collect(),
         };
@@ -237,6 +237,7 @@ impl Pages {
         }
         // The storage can be another machine now, which was behind.
         room.at = Some(version);
+        room.lately.add(since, version, written);
     }
     /// Begins to work out what is due, and says when to look for the next.
     fn start(self: &Arc<Self>, realm: &str) -> Option<Instant> {
@@ -288,7 +289,8 @@ impl Pages {
                     say(json!({ "number": q.number, "seq": a.seq, "current": a.version, "output": a.output }))
                 });
                 q.has = has;
-                if room.at.is_some_and(|at| a.version < at) {
+                // Much else is written while one answer is worked out. Only what it was made from counts.
+                if room.at.is_some_and(|at| room.lately.touches(&a.from, a.version, at)) {
                     q.again = Again::Due;
                     room.due.notify_one();
                 } else {

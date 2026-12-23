@@ -17,14 +17,17 @@ use known::Known;
 use postgres::types::ToSql;
 use postgres::{Client, Config, NoTls, SimpleQueryMessage, Statement};
 use std::cell::RefCell;
-use std::collections::BTreeMap;
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 pub struct PgStore {
     config: Config,
-    pool: Mutex<Pool>,
-    returned: Condvar,
+    /// For looking, and for changing things. Apart, because every command of an organization waits
+    /// for the one that is being carried out, and that one must not wait for those who only look.
+    reads: Pool,
+    writes: Pool,
     bell: Bell,
     known: Mutex<BTreeMap<String, Arc<Mutex<Known>>>>,
 }
@@ -35,15 +38,73 @@ const ORGANIZATIONS: usize = 64;
 
 /// How many connections one server uses at most, apart from two for [`Bell`]. Postgres allows 100
 /// in all if nobody changed that.
-const CONNECTIONS: usize = 20;
+const READS: usize = 16;
+const WRITES: usize = 6;
 /// How long to wait for one of them before saying that storage cannot be reached.
 const PATIENCE: Duration = Duration::from_secs(10);
 
-#[derive(Default)]
+/// Connections that are used in turn. Whoever waits longest gets the next.
 struct Pool {
+    most: usize,
+    now: Mutex<Places>,
+}
+#[derive(Default)]
+struct Places {
     idle: Vec<Connection>,
     /// Idle or in use.
     open: usize,
+    /// Each gets a connection, or a place to open one.
+    waiting: VecDeque<Sender<Option<Connection>>>,
+}
+impl Pool {
+    fn new(most: usize) -> Self {
+        Pool { most, now: Mutex::default() }
+    }
+    fn now(&self) -> MutexGuard<'_, Places> {
+        self.now.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+    /// A connection, or nothing if the caller may open one.
+    fn take(&self) -> Result<Option<Connection>, StoreError> {
+        let told = {
+            let mut p = self.now();
+            if let Some(c) = p.idle.pop() {
+                return Ok(Some(c));
+            }
+            if p.open < self.most {
+                p.open += 1;
+                return Ok(None);
+            }
+            let (tell, told) = channel();
+            p.waiting.push_back(tell);
+            told
+        };
+        if let Ok(c) = told.recv_timeout(PATIENCE) {
+            return Ok(c);
+        }
+        // Given only while the pool is locked, so it is either here by now or never comes.
+        let _now = self.now();
+        told.try_recv().map_err(|_| StoreError::Unavailable("every connection to the database is in use".into()))
+    }
+    fn give_back(&self, mut c: Option<Connection>) {
+        let mut p = self.now();
+        while let Some(next) = p.waiting.pop_front() {
+            match next.send(c) {
+                Ok(()) => return,
+                // They gave up.
+                Err(back) => c = back.0,
+            }
+        }
+        match c {
+            Some(c) => p.idle.push(c),
+            None => p.open -= 1,
+        }
+    }
+    /// Closes all that nobody uses.
+    fn close_idle(&self) {
+        let mut p = self.now();
+        p.open -= p.idle.len();
+        p.idle.clear();
+    }
 }
 
 /// Statements already prepared on a connection, so that most reads take one round trip.
@@ -84,10 +145,11 @@ impl PgStore {
         let mut config: Config = url.parse().map_err(unavailable)?;
         impatient(&mut config);
         let bell = Bell::new(&config);
-        let store = PgStore { config, pool: Mutex::default(), returned: Condvar::new(), bell, known: Mutex::default() };
+        let (reads, writes) = (Pool::new(READS), Pool::new(WRITES));
+        let store = PgStore { config, reads, writes, bell, known: Mutex::default() };
         // Two servers may start at once, and `create if not exists` is not safe against that.
         let sql = format!("begin; select pg_advisory_xact_lock(7203951); {} commit;", include_str!("schema.sql"));
-        store.with(|c, _, _| c.batch_execute(&sql).map_err(unavailable))?;
+        store.with(&store.writes, |c, _, _| c.batch_execute(&sql).map_err(unavailable))?;
         Ok(store)
     }
 
@@ -114,39 +176,23 @@ impl PgStore {
         self.known.lock().unwrap_or_else(PoisonError::into_inner).clear();
     }
 
-    fn pool(&self) -> MutexGuard<'_, Pool> {
-        self.pool.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
     /// Runs `f` on a connection of its own. `f` sets the flag once it has begun something that must
     /// not be repeated. If an old connection turns out to be broken before that, as all of them are
     /// after Postgres restarted or another machine took over, a new one is tried.
     fn with<T>(
         &self,
+        pool: &Pool,
         mut f: impl FnMut(&mut Client, &Prepared, &mut bool) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
-        let (mut pool, waited) = self
-            .returned
-            .wait_timeout_while(self.pool(), PATIENCE, |p| p.idle.is_empty() && p.open >= CONNECTIONS)
-            .unwrap_or_else(PoisonError::into_inner);
-        if waited.timed_out() {
-            return Err(StoreError::Unavailable("every connection to the database is in use".into()));
-        }
-        let old = pool.idle.pop();
-        if old.is_none() {
-            pool.open += 1;
-        }
-        drop(pool);
+        let old = pool.take()?;
         // Gives the place back however this ends, also when `f` panics.
-        let mut place = Place { store: self, keep: None };
+        let mut place = Place { pool, keep: None };
         if let Some(mut c) = old {
             let mut begun = false;
             match f(&mut c.client, &c.prepared, &mut begun) {
                 Err(_) if !begun => {
                     self.forget();
-                    let mut pool = self.pool();
-                    pool.open -= pool.idle.len();
-                    pool.idle.clear();
+                    pool.close_idle();
                 }
                 // After a failure the connection may be in any state, so it is not used again.
                 result => {
@@ -171,18 +217,12 @@ impl PgStore {
 
 /// One of the connections that may be open.
 struct Place<'a> {
-    store: &'a PgStore,
+    pool: &'a Pool,
     keep: Option<Connection>,
 }
 impl Drop for Place<'_> {
     fn drop(&mut self) {
-        let mut pool = self.store.pool();
-        match self.keep.take() {
-            Some(c) => pool.idle.push(c),
-            None => pool.open -= 1,
-        }
-        drop(pool);
-        self.store.returned.notify_one();
+        self.pool.give_back(self.keep.take());
     }
 }
 
@@ -353,7 +393,7 @@ impl Snapshot for Reader<'_> {
 
 impl Store for PgStore {
     fn transact(&self, realm: &str, decide: &mut Decide) -> Result<(), StoreError> {
-        let done = self.with(|client, prepared, begun| {
+        let done = self.with(&self.writes, |client, prepared, begun| {
             let version = match begin(client, "", realm, "for update")? {
                 Some(v) => v,
                 None => {
@@ -413,7 +453,7 @@ impl Store for PgStore {
     }
 
     fn read(&self, realm: &str, look: &mut Look) -> Result<(), StoreError> {
-        self.with(|client, prepared, begun| {
+        self.with(&self.reads, |client, prepared, begun| {
             let version = begin(client, "isolation level repeatable read read only", realm, "")?;
             *begun = true;
             // Before the first command there is nothing to know.
@@ -426,9 +466,53 @@ impl Store for PgStore {
     fn realms(&self) -> Result<Vec<String>, StoreError> {
         // A realm that was only asked about has a row to lock and no log.
         let sql = "select id from realm where exists (select 1 from log where realm = id) order by id collate \"C\"";
-        self.with(|client, _, _| Ok(client.query(sql, &[]).map_err(unavailable)?.iter().map(|r| r.get(0)).collect()))
+        self.with(&self.reads, |client, _, _| {
+            Ok(client.query(sql, &[]).map_err(unavailable)?.iter().map(|r| r.get(0)).collect())
+        })
     }
     fn listen(&self, heard: Heard) {
         self.bell.listen(heard);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whoever comes when a place is free again does not overtake those who already wait.
+    #[test]
+    fn places_go_to_whoever_waits_longest() {
+        let pool = Pool::new(1);
+        assert!(pool.take().unwrap().is_none());
+        let order = Mutex::new(Vec::new());
+        std::thread::scope(|s| {
+            for n in 0..5 {
+                let (pool, order) = (&pool, &order);
+                s.spawn(move || {
+                    assert!(pool.take().unwrap().is_none());
+                    order.lock().unwrap().push(n);
+                    pool.give_back(None);
+                });
+                while pool.now().waiting.len() <= n {
+                    std::thread::yield_now();
+                }
+            }
+            pool.give_back(None);
+        });
+        assert_eq!(order.into_inner().unwrap(), [0, 1, 2, 3, 4]);
+        assert_eq!(pool.now().open, 0);
+    }
+    #[test]
+    fn a_place_given_to_someone_who_left_goes_to_the_next() {
+        let pool = Pool::new(1);
+        assert!(pool.take().unwrap().is_none());
+        drop({
+            let (tell, told) = channel();
+            pool.now().waiting.push_back(tell);
+            told
+        });
+        pool.give_back(None);
+        assert_eq!(pool.now().open, 0);
+        assert!(pool.take().unwrap().is_none());
     }
 }
