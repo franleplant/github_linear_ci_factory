@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { call, org, useRead } from "../api/client";
-import type { Member } from "../api/ops.gen";
-import { t } from "../text";
+import type { Author, Member } from "../api/ops.gen";
+import { rich, t } from "../text";
+import { Reference } from "./things";
 
 /** Members by identifier. */
 export function useMembers(): Map<string, Member> {
@@ -47,13 +48,13 @@ export function Avatar(p: { member: Pick<Member, "id" | "name" | "kind"> | undef
   );
 }
 
-function Shown(p: { member: Pick<Member, "id" | "name" | "kind"> | undefined; name: string }) {
+function Shown(p: { member: Pick<Member, "id" | "name" | "kind"> | undefined; name: string; sponsor?: string | null | undefined }) {
   const agent = p.member?.kind === "agent";
   return (
     <span className="who">
       <Avatar member={p.member} />
       <bdi>{p.name}</bdi>
-      {agent && <span className="tag">{t("Agent")}</span>}
+      {agent && <span className="tag"><span>{p.sponsor ? rich("Agent for {sponsor}", { sponsor: <bdi key="sponsor">{p.sponsor}</bdi> }) : t("Agent")}</span></span>}
     </span>
   );
 }
@@ -63,8 +64,7 @@ function Through(p: { member: string; client: string }) {
   return <span className="tag">{who.data?.client ? t("Through {program}", { program: who.data.client }) : t("Through a program")}</span>;
 }
 /**
- * A member, with picture and whether it is an agent. For who did something, give the `client` of the
- * actor too.
+ * A member, with picture and whether it is an agent. For who did or wrote something, use `By`.
  */
 export function Who(p: { id: string; client?: string | null | undefined }) {
   const members = useRead("access.members", {});
@@ -77,6 +77,24 @@ export function Who(p: { id: string; client?: string | null | undefined }) {
       <Shown member={member} name={member?.name ?? t("Someone")} />
       {/* What an agent does is always done by a program. */}
       {p.client && member?.kind === "person" && <Through member={p.id} client={p.client} />}
+    </>
+  );
+}
+/**
+ * Who did or wrote something: a person, and the program if one acted for them (ACC-11), or an agent
+ * with who answers for it, and the run it came from (ACC-5).
+ */
+export function By(p: { of: Pick<Author, "member" | "client" | "run"> }) {
+  const { member, client, run } = p.of;
+  const known = useMembers().get(member);
+  const { data } = useRead("access.who", { member }, member !== "");
+  const m = data ? { id: member, name: data.name, kind: data.kind } : known;
+  return (
+    <>
+      <Shown member={m} name={m?.name ?? t("Someone")} sponsor={data?.sponsor} />
+      {/* What an agent does is always done by a program. */}
+      {client && m?.kind === "person" && <Through member={member} client={client} />}
+      {run && <Reference subject={`run:${run}`} plain />}
     </>
   );
 }

@@ -1,7 +1,10 @@
 //! A small organization to act in.
 
 use access::members::Founder;
+use code::packs::Packs;
+use files::store::Files;
 use kernel::{Actor, Engine, Fault, Reply, Request};
+use objects::{Commit, Entry, Mode, Object, Oid, Person};
 use serde_json::{Value, json};
 
 pub struct World {
@@ -57,4 +60,37 @@ pub fn found(engine: &Engine, realm: &str) -> World {
     insist(engine, realm, &actor, "access.create_team", json!({ "name": "Core", "handle": "core" }), "team", 1)
         .unwrap();
     World { owner, team: "core".into() }
+}
+
+/// Commits files as someone and moves a branch there, as `git push` does. Gives the new commit.
+pub struct Pushing<'a> {
+    pub repo: &'a str,
+    pub branch: &'a str,
+    /// Where the branch is now.
+    pub from: Option<Oid>,
+    pub parents: &'a [Oid],
+    /// Everything in the new version: names, without folders, and what is in them.
+    pub files: &'a [(&'a str, &'a str)],
+}
+pub fn push(e: &Engine, kept: &Files, realm: &str, who: &Actor, p: &Pushing, now: u64) -> Result<Oid, Fault> {
+    let blobs: Vec<Object> =
+        p.files.iter().map(|f| Object::new(objects::Kind::Blob, f.1.as_bytes().to_vec())).collect();
+    let entry = |(f, o): (&(&str, &str), &Object)| Entry { mode: Mode::File, name: f.0.into(), id: o.id() };
+    let tree = Object::from_tree(p.files.iter().zip(&blobs).map(entry).collect());
+    let me = Person { name: "Someone".into(), email: "a@x".into(), at: now as i64, zone: 0 };
+    let commit = Object::from_commit(&Commit {
+        tree: tree.id(),
+        parents: p.parents.to_vec(),
+        author: me.clone(),
+        committer: me,
+        signature: None,
+        message: format!("Change at {now}"),
+    });
+    let id = commit.id();
+    let pack = Packs::new(kept.clone()).keep(p.repo, &[blobs, vec![tree, commit]].concat())?;
+    let receive = move |tx: &mut kernel::Tx| Ok(code::ops::push::received(tx, pack)?.id.into());
+    let received = e.act(realm, "code.receive", who.clone(), now, receive)?.output;
+    let moves = json!([{ "name": format!("refs/heads/{}", p.branch), "from": p.from, "to": id }]);
+    ask(e, realm, who, "code.push", json!({ "repo": p.repo, "moves": moves, "received": received }), None, now)?;
+    Ok(id)
 }
