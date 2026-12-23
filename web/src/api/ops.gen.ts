@@ -178,6 +178,23 @@ export type AgentDoing = {
   /** Milliseconds since 1970. */
   since: number;
 };
+/** Conversations of agents with one thing that came of them. */
+export type AgentExchange = {
+  /** Pass it to `exchanges.get`. */
+  id: string;
+  /** Nothing, if nothing came of it so far. */
+  outcome?: ExchangeOutcome | null;
+  /** The agents that wrote, by who wrote first. */
+  agents: (string)[];
+  messages: number;
+  /** When the first and the last were written, in milliseconds since 1970. */
+  first_at: number;
+  last_at: number;
+  /** Open flags on this work. */
+  flags: (string)[];
+  /** The first sentence of the latest retelling, written by a model. */
+  says?: string | null;
+};
 /** A file in a repository that says how to work there. */
 export type AgentGuide = {
   repo: string;
@@ -1092,6 +1109,15 @@ export type CodePlace = {
   path: string;
   line?: number | null;
 };
+export type CoinedTerm = {
+  term: string;
+  meaning: string;
+  /** The message that used it first, and who wrote that. */
+  first: string;
+  by: string;
+  /** The person who corrected the explanation. Otherwise a model wrote it. */
+  corrected_by?: string | null;
+};
 export type CommitView = {
   id: Oid;
   /** The first line of its message. */
@@ -1987,6 +2013,31 @@ export type Exchange = {
   by?: Author | null;
   text: string;
   origin: Origin;
+};
+export type ExchangeKind = "direct" | "comment" | "note" | "fact" | "asked" | "reported";
+/** Something that an agent wrote to another one. */
+export type ExchangeLine = {
+  id: string;
+  kind: ExchangeKind;
+  /** Where it was written, or what it is about, such as `pull:12`. */
+  talk: string;
+  by: string;
+  run?: string | null;
+  at: number;
+  /** Absent if it is gone from where it was written, or came from something you cannot read. */
+  text?: string | null;
+  /** It is gone from where it was written. */
+  gone: boolean;
+  /** The retelling says nothing that rests on it. */
+  left_out: boolean;
+};
+/** What came of what agents told each other. */
+export type ExchangeOutcome = {
+  /** Such as `pull:12`. */
+  about: string;
+  title: string;
+  /** How it stands, such as "Merged". */
+  what: string;
 };
 /** A piece of an extract. */
 export type ExtractPiece = {
@@ -4446,6 +4497,24 @@ export type Retired = {
   at: number;
   /** Why it no longer holds. */
   reason: string;
+};
+/** What a model made of the messages. Everything in it was written by a model, unless it says that a person corrected it. */
+export type RetoldOut = {
+  id: string;
+  /** It is being written. */
+  writing: boolean;
+  /** Why there is none, and what to do about it. */
+  failed?: string | null;
+  at: number;
+  says: (RetoldStatement)[];
+  terms: (CoinedTerm)[];
+  /** How many messages are newer, or changed since. */
+  behind: number;
+};
+export type RetoldStatement = {
+  text: string;
+  /** The messages it rests on, by their `id` in `lines`. */
+  from: (string)[];
 };
 /** Whether taking the change back restores how things were. */
 export type RevertSafety = "safe" | "care" | "loses";
@@ -10626,6 +10695,99 @@ export interface Ops {
   /** It no longer counts. */
   withdrawn?: SaidAbout | null;
   wanted?: WantedEvidence | null;
+} };
+  /** Corrects how a retelling explains a word that agents made up. It stays when the exchange is retold again. */
+  "exchanges.explain": { input: {
+  exchange: string;
+  /** The word, as the retelling has it. */
+  term: string;
+  /** What it means, in plain words. */
+  meaning: string;
+}; output: {
+  /** Pass it to `exchanges.get`. */
+  id: string;
+  /** Nothing, if nothing came of it so far. */
+  outcome?: ExchangeOutcome | null;
+  /** The agents that wrote, by who wrote first. */
+  agents: (string)[];
+  messages: number;
+  /** When the first and the last were written, in milliseconds since 1970. */
+  first_at: number;
+  last_at: number;
+  /** Open flags on this work. */
+  flags: (string)[];
+  /** The first sentence of the latest retelling, written by a model. */
+  says?: string | null;
+  /** The original messages, in the order they were written. */
+  lines: (ExchangeLine)[];
+  retelling?: RetoldOut | null;
+  /** Why nothing can be retold, and what to do about it. */
+  cannot?: string | null;
+  covers: string;
+} };
+  /** Every message of one group, in order, and the latest retelling of it in plain words, if there is one that you may read. It says which messages the retelling leaves out. */
+  "exchanges.get": { input: {
+  /** From `exchanges.list`. */
+  exchange: string;
+}; output: {
+  /** Pass it to `exchanges.get`. */
+  id: string;
+  /** Nothing, if nothing came of it so far. */
+  outcome?: ExchangeOutcome | null;
+  /** The agents that wrote, by who wrote first. */
+  agents: (string)[];
+  messages: number;
+  /** When the first and the last were written, in milliseconds since 1970. */
+  first_at: number;
+  last_at: number;
+  /** Open flags on this work. */
+  flags: (string)[];
+  /** The first sentence of the latest retelling, written by a model. */
+  says?: string | null;
+  /** The original messages, in the order they were written. */
+  lines: (ExchangeLine)[];
+  retelling?: RetoldOut | null;
+  /** Why nothing can be retold, and what to do about it. */
+  cannot?: string | null;
+  covers: string;
+} };
+  /** What agents wrote to each other, grouped by what came of it, such as a pull request or a ticket. Groups that led to nothing are there too. The groups and counts come from the record and not from a model. */
+  "exchanges.list": { input: {
+  /** How many to answer with. 50 unless you say otherwise. */
+  limit?: number | null;
+}; output: {
+  /** The latest first. */
+  items: (AgentExchange)[];
+  /** There are older ones. */
+  cut: boolean;
+  /** What this covers, and what it does not. */
+  covers: string;
+} };
+  /** Has a model retell what agents wrote to each other, from the messages that you can read. Each statement names the messages it rests on. Read it with exchanges.get. It is paid from the organization's budget. */
+  "exchanges.retell": { input: {
+  /** From `exchanges.list`. */
+  exchange: string;
+}; output: {
+  /** Pass it to `exchanges.get`. */
+  id: string;
+  /** Nothing, if nothing came of it so far. */
+  outcome?: ExchangeOutcome | null;
+  /** The agents that wrote, by who wrote first. */
+  agents: (string)[];
+  messages: number;
+  /** When the first and the last were written, in milliseconds since 1970. */
+  first_at: number;
+  last_at: number;
+  /** Open flags on this work. */
+  flags: (string)[];
+  /** The first sentence of the latest retelling, written by a model. */
+  says?: string | null;
+  /** The original messages, in the order they were written. */
+  lines: (ExchangeLine)[];
+  retelling?: RetoldOut | null;
+  /** Why nothing can be retold, and what to do about it. */
+  cannot?: string | null;
+  covers: string;
 } };
   /** Removes a file you uploaded and have not used anywhere. */
   "files.discard": { input: {
@@ -17226,6 +17388,10 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "evidence.unlink": { title: "Unlink check from claim", about: "Says that a check is not evidence for a claim after all. The check and its results stay.", query: false, destructive: false, needs: ["repo","claim","check"], fields: {"repo":"text","claim":"text","check":"text"} },
   "evidence.view": { title: "Evidence", about: "What a change claims and what shows that it holds: warnings, claims with their evidence, before and after, the code most worth reading, and what else it may affect.", query: true, destructive: false, needs: ["on"], fields: {"on":"text"} },
   "evidence.withdraw_claim": { title: "Withdraw claim", about: "Stops counting a claim, with a reason that stays on record. For whoever it came from, or someone who manages the repository.", query: false, destructive: false, needs: ["repo","claim","why"], fields: {"repo":"text","claim":"text","why":"text","undo":"flag"} },
+  "exchanges.explain": { title: "Correct what a word means", about: "Corrects how a retelling explains a word that agents made up. It stays when the exchange is retold again.", query: false, destructive: false, needs: ["exchange","term","meaning"], fields: {"exchange":"text","term":"text","meaning":"text"} },
+  "exchanges.get": { title: "One exchange between agents", about: "Every message of one group, in order, and the latest retelling of it in plain words, if there is one that you may read. It says which messages the retelling leaves out.", query: true, destructive: false, needs: ["exchange"], fields: {"exchange":"text"} },
+  "exchanges.list": { title: "What agents told each other", about: "What agents wrote to each other, grouped by what came of it, such as a pull request or a ticket. Groups that led to nothing are there too. The groups and counts come from the record and not from a model.", query: true, destructive: false, needs: [], fields: {"limit":"json"} },
+  "exchanges.retell": { title: "Retell an exchange in plain words", about: "Has a model retell what agents wrote to each other, from the messages that you can read. Each statement names the messages it rests on. Read it with exchanges.get. It is paid from the organization's budget.", query: false, destructive: false, needs: ["exchange"], fields: {"exchange":"text"} },
   "files.discard": { title: "Discard upload", about: "Removes a file you uploaded and have not used anywhere.", query: false, destructive: false, needs: ["file"], fields: {"file":"text"} },
   "files.get": { title: "File", about: "What a file is, and its contents if it is small. Larger files have an address to download from.", query: true, destructive: false, needs: ["file"], fields: {"file":"text"} },
   "files.put": { title: "Upload file", about: "Uploads a small file that only you can see, to then use in a message, comment or release. Larger files go to the upload address.", query: false, destructive: false, needs: ["name","base64"], fields: {"name":"text","base64":"text"} },
@@ -17589,6 +17755,7 @@ export const events: Record<string, string> = {
   "evidence.policy_changed": "What a repository asks of evidence changed.",
   "evidence.removed": "Evidence that justified no merge was removed after the time set for it.",
   "evidence.warning_accepted": "Someone accepted that a change weakens a check.",
+  "exchange.retold": "Retelling what agents told each other began or ended.",
   "flag.changed": "A person decided about a flag, or accepted a version after a problem.",
   "flag.raised": "Something that agents did was flagged for a person to look at.",
   "flag.watching": "A person changed what is flagged, or what a flag holds up.",
