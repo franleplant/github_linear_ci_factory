@@ -65,6 +65,9 @@ impl Code for Good {
     fn is_trusted(&self, _: &View, _: &str, _: &str) -> Result<bool, Fault> {
         Ok(true)
     }
+    fn was_accepted(&self, _: &View, _: &Value) -> Result<bool, Fault> {
+        Ok(false)
+    }
     fn fingerprint(&self, _: &View, _: &str, _: &str, _: &[String]) -> Result<Option<String>, Fault> {
         Ok(None)
     }
