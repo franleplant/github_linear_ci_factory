@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Every check, or only the ones named: rust postgres kani web e2e spec runner evidence.
+# e2e-1 and e2e-2 are the halves of e2e.
 # There is also speed, which only main runs, after landing, because a busy machine can fail it.
 # CI and scripts/land.sh run this same file, so passing here is passing there.
 #
@@ -9,6 +10,8 @@
 set -euo pipefail
 . "$(dirname "$0")/env.sh"
 cd "$(dirname "$0")/.."
+# Installs the toolchain if it is not there. Checks side by side would each try, and break it.
+cargo --version >/dev/null
 
 rust() {
   cargo fmt --all --check
@@ -41,8 +44,13 @@ web() {
     return 1
   fi
   (cd web && npm run -s build)
+  # A command shown on screen has to be the one the program itself would write.
+  cargo xtask commands | node web/test/commands.ts
 }
 e2e() { scripts/e2e.sh; }
+# The same in two halves, for two machines. Each needs all the scripts first, for the content they leave.
+e2e-1() { scripts/e2e.sh --shard=1/2; }
+e2e-2() { scripts/e2e.sh --shard=2/2; }
 spec() {
   # The models and proofs are slow and read few files. The mark sits next to the oracle they build,
   # so that skipping them never leaves an oracle from another version.
@@ -116,7 +124,7 @@ together=() alone=()
 for stage in "$@"; do
   case "$stage" in
     rust | kani | web | spec | runner | evidence) together+=("$stage") ;;
-    postgres | e2e | speed) alone+=("$stage") ;;
+    postgres | e2e | e2e-1 | e2e-2 | speed) alone+=("$stage") ;;
     *) echo "No check called $stage" >&2; exit 2 ;;
   esac
 done

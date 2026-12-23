@@ -39,8 +39,14 @@ pub(crate) async fn who(e: &Shared, org: &str, h: &HeaderMap, bearer_route: &'st
     work(move || in_organization(&e, &org, shown, bearer_route, false)).await
 }
 /// Who asks for an operation, and in which log it runs.
-pub(crate) async fn who_runs(e: &Shared, org: &str, h: &HeaderMap, op: &str) -> Result<(String, Actor), Fault> {
-    let (e, org, shown, op) = (e.clone(), org.to_owned(), shown(org, h, "api"), op.to_owned());
+pub(crate) async fn who_runs(
+    e: &Shared,
+    org: &str,
+    h: &HeaderMap,
+    op: &str,
+    route: &'static str,
+) -> Result<(String, Actor), Fault> {
+    let (e, org, shown, op) = (e.clone(), org.to_owned(), shown(org, h, route), op.to_owned());
     work(move || {
         let info = e.registry().ops.get(op.as_str());
         if let (true, Shown::Device(d)) = (info.is_some_and(|o| o.personal), &shown) {
@@ -48,8 +54,8 @@ pub(crate) async fn who_runs(e: &Shared, org: &str, h: &HeaderMap, op: &str) -> 
             return Ok((ACCOUNTS.into(), of_account(&e, &s)?));
         }
         let acts = info.is_some_and(|o| !o.is_query());
-        let actor = in_organization(&e, &org, shown, "api", acts)?;
-        place(&e, &org, actor, &op, now())
+        let actor = in_organization(&e, &org, shown, route, acts)?;
+        place(&e, &org, actor, &op, e.now())
     })
     .await
 }
@@ -85,13 +91,13 @@ fn of_account(e: &Engine, s: &Session) -> Result<Actor, Fault> {
     Ok(Actor { in_person, device: Some(s.id()), ..Actor::member(&s.account, "web") })
 }
 
-fn in_organization(e: &Engine, org: &str, shown: Shown, route: &'static str, acts: bool) -> Result<Actor, Fault> {
+fn in_organization(e: &Shared, org: &str, shown: Shown, route: &'static str, acts: bool) -> Result<Actor, Fault> {
     if org == ACCOUNTS {
         return Err(Fault::not_found("such organization"));
     }
     let cookie = match shown {
         Shown::Nothing => return Ok(Actor::nobody(route)),
-        Shown::Token(t, route) => return e.sign_in(org, &t, route, now()),
+        Shown::Token(t, route) => return e.sign_in(org, &t, route, e.now()),
         Shown::Device(d) => d,
     };
     // Being signed out is no reason to refuse what everyone can see.

@@ -52,7 +52,7 @@ pub fn connect(r: Registry) -> Registry {
 fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     let pull = || e.data["pull"].as_u64().unwrap_or_default();
     match e.kind.as_str() {
-        "pull.created" | "pull.updated" | "pull.edited" | "pull.moved" | "pull.needs_work" => {
+        "pull.created" | "pull.updated" | "pull.edited" | "pull.moved" | "pull.retargeted" | "pull.needs_work" => {
             let Some(p) = tx.get::<Pull>(&pull())? else { return Ok(()) };
             let opened = e.kind == "pull.created" || (e.kind == "pull.moved" && e.data["from"] == "draft");
             let by = tx.actor().clone();

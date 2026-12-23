@@ -166,7 +166,7 @@ impl Command for CreateOrganization {
     }
 }
 /// First parts of addresses that are not organizations.
-const RESERVED: [&str; 14] = [
+const RESERVED: [&str; 18] = [
     op::ACCOUNTS,
     "account",
     "api",
@@ -175,9 +175,13 @@ const RESERVED: [&str; 14] = [
     "files",
     "git",
     "health",
+    "help",
+    "hooks",
     "join",
+    "machines",
     "mcp",
     "new",
+    "oauth",
     "scim",
     "sign-in",
     "sign-out",

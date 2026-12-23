@@ -10,6 +10,10 @@ workspace = true
 
 [dependencies]
 app.workspace = true
+cli.workspace = true
+server.workspace = true
+sim.workspace = true
+docs.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true

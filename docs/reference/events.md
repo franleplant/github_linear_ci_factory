@@ -1,0 +1,1709 @@
+<!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
+# Reference: events
+
+What Plumbline records as having happened. Workflows can start from any of these, clients can follow them, and web requests can carry them.
+
+## access.given
+
+A member or team was given a new access level to a place, higher or lower.
+
+| Field | Value | |
+|---|---|---|
+| `to` | {member}\|{team} |  |
+| `level` | none\|read\|write\|manage |  |
+
+
+## account.created
+
+Someone signed up.
+
+
+## account.deleted
+
+Someone deleted their account.
+
+
+## account.recovered
+
+Someone got their account back, and every other way into it was closed.
+
+
+## account.recovery_started
+
+Someone who has only the email address asked for an account back.
+
+| Field | Value | |
+|---|---|---|
+| `ready` | number |  |
+
+
+## account.recovery_stopped
+
+The person whose account it is stopped a recovery.
+
+
+## account.signed_in
+
+Someone signed in on a device, or confirmed that it is them.
+
+| Field | Value | |
+|---|---|---|
+| `device` | text |  |
+
+
+## account.signed_out
+
+A device was signed out.
+
+| Field | Value | |
+|---|---|---|
+| `device` | text |  |
+
+
+## account.way_in_added
+
+A passkey, password or email address was added to an account.
+
+| Field | Value | |
+|---|---|---|
+| `what` | text |  |
+
+
+## account.way_in_removed
+
+A passkey, password or email address was removed from an account.
+
+| Field | Value | |
+|---|---|---|
+| `what` | text |  |
+
+
+## agent.saved
+
+An agent was described, or its description was changed.
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `version` | number |  |
+
+
+## agent.sponsor_changed
+
+Someone else became accountable for an agent.
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `sponsor` | {member}\|{team} |  |
+
+
+## agent.steered
+
+Someone told a working agent something, or changed what it may spend.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `at` | number |  |
+| `item` | number |  |
+
+
+## agent.worked
+
+An agent went a step further in a run.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `at` | number |  |
+| `item` | number |  |
+| `entry` | number |  |
+
+
+## branch.deleted
+
+A branch was deleted.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+| `from` | text |  |
+
+
+## branch.moved
+
+Commits were pushed or merged to a branch, or a branch was created.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+| `from` | text | Optional. Absent when the branch is new. |
+| `to` | text |  |
+| `rewritten` | yes or no | Commits that were on the branch no longer are. |
+
+
+## branch_rule.changed
+
+A rule for branches was added, changed or removed.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `rule` | text |  |
+| `version` | number |  |
+| `checks_removed` | list of text | Checks that were required before and are not any more. |
+
+
+## branch_rule.would_refuse
+
+A rule that only reports would have refused a change to a branch.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+| `rule` | text |  |
+| `missing` | list of queue\|evidence\|{checks}\|{approvals}\|permission_to_push\|{no_merge_commit}\|history\|permission_to_delete\|{accepted_rules} |  |
+
+
+## budget.set
+
+Someone changed how much may be spent.
+
+| Field | Value | |
+|---|---|---|
+| `budget` | text |  |
+
+
+## check.finished
+
+A check gave a result about an exact version.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `commit` | text |  |
+| `name` | text |  |
+| `passed` | yes or no |  |
+| `run` | text | Optional. |
+
+
+## check.reported
+
+A check passed or failed on an exact version of the code.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `check` | text |  |
+| `tree` | text |  |
+| `passed` | yes or no |  |
+
+
+## cycle.ended
+
+A cycle of a team ended, and its unfinished tickets went on to the next.
+
+| Field | Value | |
+|---|---|---|
+| `cycle` | text |  |
+| `rolled_over` | number |  |
+
+
+## cycle.planned
+
+The coming cycles of a team were laid out, or changed.
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+
+
+## cycle.started
+
+A cycle of a team began.
+
+| Field | Value | |
+|---|---|---|
+| `cycle` | text |  |
+
+
+## document.archived
+
+A document was put away, or brought back.
+
+| Field | Value | |
+|---|---|---|
+| `document` | text |  |
+| `archived` | yes or no |  |
+
+
+## document.changed
+
+The text of a document changed. While someone types, this comes several times a minute.
+
+| Field | Value | |
+|---|---|---|
+| `document` | text |  |
+| `version` | number |  |
+
+
+## document.comment_resolved
+
+A comment on a document was settled, or opened again.
+
+| Field | Value | |
+|---|---|---|
+| `document` | text |  |
+| `comment` | text |  |
+| `resolved` | yes or no |  |
+
+
+## document.commented
+
+Someone commented on a document or replied to a comment.
+
+| Field | Value | |
+|---|---|---|
+| `document` | text |  |
+| `comment` | text |  |
+
+
+## document.created
+
+A document was created.
+
+| Field | Value | |
+|---|---|---|
+| `document` | text |  |
+
+
+## document.renamed
+
+A document has a new title.
+
+| Field | Value | |
+|---|---|---|
+| `document` | text |  |
+
+
+## emergency.lifted
+
+An emergency stop was lifted. Runs it paused can be continued.
+
+| Field | Value | |
+|---|---|---|
+| `place` | text |  |
+
+
+## emergency.stopped
+
+All agent activity in a place was stopped at once.
+
+| Field | Value | |
+|---|---|---|
+| `place` | text |  |
+
+
+## inbox.changed
+
+Something arrived in an inbox, came back, or was cleared.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+
+
+## inbox.follow_changed
+
+Someone chose what they follow.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+
+
+## initiative.changed
+
+A larger goal for projects was edited.
+
+| Field | Value | |
+|---|---|---|
+| `initiative` | text |  |
+
+
+## initiative.created
+
+A larger goal for projects was created.
+
+| Field | Value | |
+|---|---|---|
+| `initiative` | text |  |
+
+
+## invitation.accepted
+
+Someone accepted an invitation.
+
+| Field | Value | |
+|---|---|---|
+| `invitation` | text |  |
+| `member` | text |  |
+
+
+## invitation.sent
+
+Someone was invited to the organization.
+
+| Field | Value | |
+|---|---|---|
+| `invitation` | text |  |
+| `role` | owner\|admin\|member\|guest\|outsider |  |
+
+
+## invitation.withdrawn
+
+An invitation was withdrawn.
+
+| Field | Value | |
+|---|---|---|
+| `invitation` | text |  |
+
+
+## machine.added
+
+A machine was attached to run work.
+
+| Field | Value | |
+|---|---|---|
+| `machine` | text |  |
+
+
+## machine.removed
+
+A machine was detached and gets no more work.
+
+| Field | Value | |
+|---|---|---|
+| `machine` | text |  |
+
+
+## member.added
+
+Someone joined the organization, or an agent was created.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+
+
+## member.changed
+
+A member's name, description or picture changed.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+
+
+## member.removed
+
+Someone left the organization or was removed from it.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+| `paused_agents` | number |  |
+
+
+## member.role_changed
+
+A member was given another role in the organization.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+| `from` | owner\|admin\|member\|guest\|outsider |  |
+| `to` | owner\|admin\|member\|guest\|outsider |  |
+
+
+## memory.accepted
+
+A person said that a fact from outside can be relied on.
+
+| Field | Value | |
+|---|---|---|
+| `fact` | text |  |
+
+
+## memory.confirmed
+
+Someone said that a saved fact still holds.
+
+| Field | Value | |
+|---|---|---|
+| `fact` | text |  |
+
+
+## memory.corrected
+
+A saved fact was corrected.
+
+| Field | Value | |
+|---|---|---|
+| `fact` | text |  |
+
+
+## memory.restored
+
+A retired fact holds again.
+
+| Field | Value | |
+|---|---|---|
+| `fact` | text |  |
+
+
+## memory.retired
+
+A saved fact no longer holds.
+
+| Field | Value | |
+|---|---|---|
+| `fact` | text |  |
+
+
+## memory.saved
+
+A lasting fact was saved.
+
+| Field | Value | |
+|---|---|---|
+| `fact` | text |  |
+
+
+## organization.changed
+
+A setting of the whole organization changed.
+
+| Field | Value | |
+|---|---|---|
+| `trusts_members` | yes or no |  |
+
+
+## organization.provisioning_changed
+
+Whether the identity provider can add and remove members changed.
+
+| Field | Value | |
+|---|---|---|
+| `on` | yes or no |  |
+
+
+## organization.single_sign_on_changed
+
+How members sign in through the identity provider changed.
+
+| Field | Value | |
+|---|---|---|
+| `on` | yes or no |  |
+| `required` | yes or no |  |
+
+
+## outgoing.changed
+
+An address that is told what happens was added, changed or removed.
+
+| Field | Value | |
+|---|---|---|
+| `address` | text |  |
+| `removed` | yes or no | It no longer exists. |
+
+
+## outgoing.stopped
+
+Plumbline stopped sending to an address, because nothing had reached it for days or it asked to be left alone.
+
+| Field | Value | |
+|---|---|---|
+| `address` | text |  |
+
+
+## project.changed
+
+A project was edited.
+
+| Field | Value | |
+|---|---|---|
+| `project` | text |  |
+| `fields` | list of text |  |
+
+
+## project.created
+
+A project was created.
+
+| Field | Value | |
+|---|---|---|
+| `project` | text |  |
+
+
+## project.ended
+
+A project was done or cancelled.
+
+| Field | Value | |
+|---|---|---|
+| `project` | text |  |
+| `state` | active\|paused\|done\|cancelled\|planned |  |
+
+
+## project.update_posted
+
+Someone said how a project is going.
+
+| Field | Value | |
+|---|---|---|
+| `project` | text |  |
+| `health` | on_track\|at_risk\|off_track |  |
+
+
+## proposal.asked
+
+Someone asked for a goal to be broken into tickets. A workflow can start an agent on this.
+
+| Field | Value | |
+|---|---|---|
+| `proposal` | text |  |
+| `ticket` | text | Optional. |
+| `writer` | text | Optional. |
+
+
+## proposal.created
+
+The tickets of a proposal were created.
+
+| Field | Value | |
+|---|---|---|
+| `proposal` | text |  |
+| `tickets` | list of text |  |
+
+
+## proposal.dropped
+
+A proposal for tickets was dropped.
+
+| Field | Value | |
+|---|---|---|
+| `proposal` | text |  |
+
+
+## proposal.written
+
+Tickets were proposed for a goal, or the proposal was edited.
+
+| Field | Value | |
+|---|---|---|
+| `proposal` | text |  |
+
+
+## provider.connected
+
+A model provider was connected, or its settings were changed.
+
+| Field | Value | |
+|---|---|---|
+| `provider` | text |  |
+
+
+## provider.disconnected
+
+A model provider was disconnected.
+
+| Field | Value | |
+|---|---|---|
+| `provider` | text |  |
+
+
+## pull.accepted
+
+A person accepted content from outside, or a change to the rules for judging changes.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `head` | text |  |
+
+
+## pull.auto_merge
+
+Someone asked for a pull request to merge once it is ready, or took that back.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `on` | yes or no |  |
+
+
+## pull.created
+
+A pull request was opened, perhaps as a draft.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `into` | text |  |
+| `draft` | yes or no |  |
+
+
+## pull.edited
+
+A pull request's title, description, links or target branch changed.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+
+
+## pull.handed_over
+
+Someone asked an agent to settle something about a pull request.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `request` | number |  |
+| `to` | text |  |
+
+
+## pull.merged
+
+A pull request was merged.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `into` | text |  |
+| `commit` | text |  |
+| `automatic` | yes or no |  |
+| `bypassed` | yes or no |  |
+
+
+## pull.moved
+
+A pull request was marked ready or not ready, queued, taken out of the queue, closed, or reopened.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `from` | draft\|open\|merged\|closed\|queued |  |
+| `to` | draft\|open\|merged\|closed\|queued |  |
+| `reason` | text | Optional. Why it left the queue, if it did. |
+
+
+## pull.needs_work
+
+Something a pull request still needs waits on its author, or nothing does any more.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `needs_work` | yes or no |  |
+
+
+## pull.request_ended
+
+An agent answered what it was asked on a pull request, or does not have to any more.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `request` | number |  |
+| `to` | text |  |
+| `state` | asked\|taken_back\|answered\|over |  |
+
+
+## pull.retargeted
+
+What a pull request built on has merged, so it goes into the same branch as that did.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `from` | text |  |
+| `to` | text |  |
+| `after` | number |  |
+
+
+## pull.reverted
+
+A merged pull request was taken back by another one.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `by` | number |  |
+
+
+## pull.review_asked
+
+Someone was asked to review a pull request.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `who` | {member}\|{team} |  |
+
+
+## pull.review_set_aside
+
+A review no longer counts.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `review` | number |  |
+
+
+## pull.reviewed
+
+Someone approved a pull request, asked for changes, or commented on it.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `review` | number |  |
+| `verdict` | approve\|request_changes\|comment |  |
+
+
+## pull.tried
+
+The files a pull request would leave on its target branch are ready for checks to run on.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `commit` | text | Has exactly those files. |
+| `tree` | text |  |
+| `head` | text | The last commit of the pull request. |
+| `onto` | text |  |
+
+
+## pull.updated
+
+A pull request has new commits.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `version` | number |  |
+| `head` | text |  |
+
+
+## queue.added
+
+A pull request, or a stack of them, was added to a merge queue.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+| `entry` | text |  |
+| `pulls` | list of number |  |
+
+
+## queue.cases_let_go
+
+Someone accepted that tests which failed before for a pull request can no longer be tried again.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `pull` | number |  |
+| `count` | number |  |
+
+
+## queue.changed
+
+Someone changed how a merge queue works.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+
+
+## queue.explained
+
+It was found out which other pull request an entry did not go together with.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+| `entry` | text |  |
+| `with` | list of number |  |
+
+
+## queue.frozen
+
+Merging through a queue was frozen for a time. Testing goes on.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+| `until` | number |  |
+
+
+## queue.merged
+
+An entry of a merge queue reached its branch.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+| `entry` | text |  |
+| `pulls` | list of number |  |
+| `commit` | text |  |
+
+
+## queue.moved
+
+An entry's priority changed, or it was put ahead of all others.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+| `entry` | text |  |
+| `pulls` | list of number |  |
+| `priority` | low\|normal\|high |  |
+| `urgent` | yes or no |  |
+
+
+## queue.paused
+
+A merge queue was paused. It tests and merges nothing.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+
+
+## queue.removed
+
+An entry left a merge queue without merging.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+| `entry` | text |  |
+| `pulls` | list of number |  |
+| `cause` | check_failed\|timed_out\|branch_gone\|untried\|conflict\|nothing_left\|policy\|changed\|by_hand |  |
+
+
+## queue.resumed
+
+A paused merge queue goes on.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+
+
+## queue.tested
+
+All checks passed on a combined version, or one failed for good.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+| `commit` | text |  |
+| `test` | text |  |
+| `passed` | yes or no |  |
+
+
+## queue.testing
+
+A combined version is ready for checks to run on: exactly what would be on the branch.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+| `commit` | text | Has exactly those files. |
+| `tree` | text |  |
+| `onto` | text | The commit before it on the branch. |
+| `test` | text |  |
+| `pulls` | list of number |  |
+
+
+## queue.thawed
+
+A freeze was ended early.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+
+
+## queue.try_allowed
+
+Someone allowed one more try for a pull request that failed too often in a merge queue.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+| `pull` | number |  |
+
+
+## queue.unreliable_check
+
+A check failed and then passed on exactly the same contents.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+| `commit` | text |  |
+| `check` | text |  |
+| `run` | text |  |
+
+
+## repository.changed
+
+A repository was renamed, or its settings changed.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+
+
+## repository.created
+
+A repository was created.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+
+
+## run.changed
+
+A run was queued, started, or is waiting, paused or stopping.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `workflow` | text |  |
+| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
+
+
+## run.finished
+
+A run succeeded, failed, or was cancelled.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `workflow` | text |  |
+| `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
+
+
+## secret.removed
+
+A secret was removed.
+
+| Field | Value | |
+|---|---|---|
+| `secret` | text |  |
+
+
+## secret.set
+
+A secret was added, or its value or limits were changed.
+
+| Field | Value | |
+|---|---|---|
+| `secret` | text |  |
+
+
+## secret.used
+
+A step of a run was given a secret.
+
+| Field | Value | |
+|---|---|---|
+| `secret` | text |  |
+| `run` | text |  |
+| `step` | text |  |
+
+
+## step.agent
+
+A run handed a step to an agent, or handed it back after a pause.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `at` | number |  |
+| `item` | number |  |
+| `attempt` | number |  |
+
+
+## step.asks
+
+A run asked for a decision and waits for it.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `at` | number |  |
+| `item` | number |  |
+| `attempt` | number |  |
+
+
+## step.changed
+
+A step of a run started, ended, or is waiting.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `step` | text |  |
+| `item` | number |  |
+| `state` | pending\|running\|waiting\|succeeded\|failed\|skipped\|cancelled\|unknown |  |
+
+
+## tag.deleted
+
+A tag was deleted.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `tag` | text |  |
+| `from` | text |  |
+
+
+## tag.moved
+
+A tag was created or moved.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `tag` | text |  |
+| `from` | text | Optional. |
+| `to` | text |  |
+
+
+## team.changed
+
+A team's name or visibility changed.
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `visibility` | public\|organization\|private\|sealed |  |
+
+
+## team.created
+
+A team was created.
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+
+
+## team.joined
+
+A member was added to a team.
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `member` | text |  |
+
+
+## team.left
+
+A member left a team or was taken out of it.
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `member` | text |  |
+
+
+## team.reviews_changed
+
+A team changed how it shares reviews among its members.
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `each` | number |  |
+
+
+## team.workflow_changed
+
+Someone changed how a team works.
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+
+
+## template.removed
+
+A ticket template was removed.
+
+| Field | Value | |
+|---|---|---|
+| `template` | text |  |
+
+
+## template.saved
+
+A ticket template was saved.
+
+| Field | Value | |
+|---|---|---|
+| `template` | text |  |
+
+
+## template.used
+
+Tickets were created from a template.
+
+| Field | Value | |
+|---|---|---|
+| `template` | text |  |
+| `tickets` | list of text |  |
+
+
+## test.set_aside
+
+Someone decided that a test's failures do not count for a while.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `step` | text |  |
+
+
+## test.taken_back
+
+A test's failures count again.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `step` | text |  |
+
+
+## test.unreliable
+
+A test passed and failed on the same contents for the first time.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `step` | text |  |
+| `run` | text |  |
+
+
+## ticket.accepted
+
+A person said that a ticket's text can be relied on, although it came from outside.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+
+## ticket.assigned
+
+A ticket was assigned to someone, or to no one.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `member` | text | Optional. |
+
+
+## ticket.at_risk
+
+A ticket is close to missing a target of its team.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `promise` | answer\|resolve\|review |  |
+| `due` | number |  |
+
+
+## ticket.blocker_cancelled
+
+Something a ticket waited on was cancelled and will not be done.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `other` | text |  |
+
+
+## ticket.changed
+
+Someone edited a ticket.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `fields` | list of text |  |
+
+
+## ticket.claimed
+
+Someone claimed a ticket and holds it.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `holder` | text |  |
+| `epoch` | number |  |
+
+
+## ticket.closed
+
+A ticket was finished, cancelled, or closed as a duplicate.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+
+
+## ticket.conflict
+
+An edit made offline could not be combined with what others did.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `conflict` | text |  |
+| `field` | text |  |
+
+
+## ticket.conflict_settled
+
+Someone decided what to do with an edit made offline.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `conflict` | text |  |
+| `field` | text |  |
+| `taken` | yes or no |  |
+
+
+## ticket.created
+
+A ticket was created.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+
+## ticket.hold_expired
+
+A hold on a ticket ran out, so others can take it.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `holder` | text |  |
+
+
+## ticket.late
+
+A ticket missed a target of its team.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `promise` | answer\|resolve\|review |  |
+| `due` | number |  |
+
+
+## ticket.linked
+
+A ticket was linked to another, or to something it waits on.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `other` | text |  |
+| `kind` | text |  |
+
+
+## ticket.moved
+
+A ticket changed status.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `from` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `to` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `status` | text |  |
+| `cause` | planned\|claimed\|hold_ended\|taken_over\|review_started\|review_ended\|completed\|finished\|cancelled\|marked_duplicate\|reopened\|by_hand |  |
+
+
+## ticket.moved_team
+
+A ticket moved from one team to another.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `from` | text |  |
+| `to` | text |  |
+
+
+## ticket.must_wait
+
+A ticket that someone holds waits on something again.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `holder` | text |  |
+
+
+## ticket.noted
+
+The holder wrote down where the work stands.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+
+## ticket.ready
+
+What a ticket waited on has finished, so it can be started.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+
+## ticket.released
+
+The holder gave a ticket back.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `holder` | text |  |
+
+
+## ticket.reopened
+
+A closed ticket was opened again.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+
+## ticket.repeat_skipped
+
+A ticket was not created on its schedule, and why.
+
+| Field | Value | |
+|---|---|---|
+| `schedule` | text |  |
+| `reason` | still_open\|no_access |  |
+
+
+## ticket.repeated
+
+A ticket was created on its schedule.
+
+| Field | Value | |
+|---|---|---|
+| `schedule` | text |  |
+| `ticket` | text |  |
+
+
+## ticket.review_waits
+
+The pull request of a ticket has waited on others for longer than its team wants.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `pull` | text |  |
+
+
+## ticket.schedule_removed
+
+A ticket that repeated no longer does.
+
+| Field | Value | |
+|---|---|---|
+| `schedule` | text |  |
+
+
+## ticket.schedule_saved
+
+Someone set up a ticket that repeats, or changed it.
+
+| Field | Value | |
+|---|---|---|
+| `schedule` | text |  |
+
+
+## ticket.step_removed
+
+A temporary ticket was removed, leaving a line on its parent.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `step` | text |  |
+
+
+## ticket.submitted
+
+Someone outside the organization sent a ticket.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+
+## ticket.submitter_told
+
+The team told whoever submitted a ticket something.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+
+## ticket.submitter_wrote
+
+Whoever submitted a ticket added something.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+
+## ticket.summarized
+
+A closed ticket was summarized, so that it costs less to read.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+
+## ticket.support_changed
+
+The evidence for an acceptance criterion changed.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `criterion` | text |  |
+| `supported` | yes or no |  |
+| `accepted` | yes or no |  |
+
+
+## ticket.taken_over
+
+Someone with manage access took a ticket over from its holder.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `from` | text |  |
+| `holder` | text |  |
+| `epoch` | number |  |
+
+
+## ticket.unlinked
+
+A link of a ticket was removed.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `other` | text |  |
+| `kind` | text |  |
+
+
+## token.added
+
+A member created an access token.
+
+| Field | Value | |
+|---|---|---|
+| `client` | text |  |
+
+
+## token.revoked
+
+An access token was revoked.
+
+| Field | Value | |
+|---|---|---|
+| `client` | text |  |
+
+
+## view.pinned
+
+Someone pinned or unpinned a view.
+
+| Field | Value | |
+|---|---|---|
+| `view` | text |  |
+| `pinned` | yes or no |  |
+
+
+## view.removed
+
+A view of tickets was removed.
+
+| Field | Value | |
+|---|---|---|
+| `view` | text |  |
+
+
+## view.saved
+
+A view of tickets was saved or changed.
+
+| Field | Value | |
+|---|---|---|
+| `view` | text |  |
+
+
+## work.ended
+
+Something that takes a while finished, failed or was cancelled.
+
+| Field | Value | |
+|---|---|---|
+| `work` | text |  |
+| `state` | going\|finished\|cancelled\|failed |  |
+
+
+## work.started
+
+Something that takes a while was started.
+
+| Field | Value | |
+|---|---|---|
+| `work` | text |  |
+
+
+## workflow.accepted
+
+Someone accepted that a workflow can do more than before.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `version` | number |  |
+
+
+## workflow.paused
+
+A workflow was paused. It starts nothing until it is resumed.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+
+
+## workflow.removed
+
+A workflow was removed. Its runs are kept.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+
+
+## workflow.saved
+
+A workflow was created, or a new version of it was saved.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `version` | number |  |
+
+
+## workflow.taken_over
+
+Someone else became accountable for a workflow.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `owner` | text |  |
+
+
+## workflow.turned_on
+
+A workflow was turned on, or resumed after a pause.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `version` | number |  |
+
+
+## workflow.waiting
+
+A workflow in a repository was changed to do more than before. Someone who manages the repository has to accept it.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `version` | number |  |
