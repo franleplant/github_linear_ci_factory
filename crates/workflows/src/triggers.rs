@@ -100,7 +100,7 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         }
         if w.status == Status::Draft {
             // Only this branch has it, so whoever brought it there answers for it.
-            w.owner.clone_from(&o.by);
+            w.owner.clone_from(&o.by.member);
         }
         consider(tx, &w, &d, o.version, &on, StartedBy::Event, e, &event, parent.as_ref())?;
     }

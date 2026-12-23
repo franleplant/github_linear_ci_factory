@@ -50,7 +50,7 @@ fn may_steer(v: &View, run: &Run, s: &Session) -> Result<bool, Fault> {
     let level = v.level(&run.place)?;
     let agent = v.as_system("who answers for it", |v| v.get::<Member>(&s.agent))?;
     let sponsor = agent.map(|a| answers_for(v, &a)).transpose()?.unwrap_or(false);
-    let started = run.cause.member.as_ref() == Some(me);
+    let started = run.cause.author.as_ref().is_some_and(|a| a.member == *me);
     Ok(level >= Level::Manage || (level >= Level::Read && sponsor) || (level >= Level::Write && started))
 }
 

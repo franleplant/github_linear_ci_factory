@@ -624,7 +624,7 @@ impl Command for Replay {
         let cause = Cause {
             by: StartedBy::Event,
             event: c.event.clone(),
-            member: Some(tx.actor().member.clone()),
+            author: Some(tx.actor().author()),
             run: tx.actor().run.clone(),
             repeats: first,
             replays: Some(c.id.clone()),

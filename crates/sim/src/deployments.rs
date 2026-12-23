@@ -177,7 +177,7 @@ impl Sim {
         let under_way = d.as_ref().is_some_and(|d| {
             matches!(d.state, S::InProgress | S::Paused | S::RollingBack)
                 && w["attempt"]["run"] == json!(d.doing)
-                && d.approvals.iter().any(|a| a.approved && a.by == self.eve.member)
+                && d.approvals.iter().any(|a| a.approved && a.by.member == self.eve.member)
         });
         assert!(!given || under_way, "seed {}: the secret was given for {d:?}", self.seed);
         assert_eq!(given, under_way && w["command"] != "make", "seed {}: {w} {d:?}", self.seed);
@@ -255,7 +255,7 @@ impl Sim {
             assert!(live.is_empty(), "seed {seed}: {live:?}");
         }
         for d in &all {
-            let approved = d.approvals.iter().any(|a| a.approved && a.by == self.eve.member);
+            let approved = d.approvals.iter().any(|a| a.approved && a.by.member == self.eve.member);
             assert!(d.runs.is_empty() || approved, "seed {seed}: {d:?} went out without approval");
         }
         // Of the runs of one deployment, at most one works at a time.
