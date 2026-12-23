@@ -104,10 +104,17 @@ pub enum Action {
     AcceptUntrusted,
     ChangeWorkflow,
     ManageSecrets,
+    /// Which workflows get a secret (CODE-18).
+    AllowSecret,
     /// Open a terminal in a run, stop anyone's run.
     ControlRuns,
-    /// Policy, critical markings, code owners and access.
-    ChangePolicy,
+    /// Who may do what at a place, and what else its managers decide that is not a rule.
+    ChangeAccess,
+    /// Policy, critical markings and code owners: whatever lasts and can refuse or hold up what
+    /// someone does. An agent can only propose it (FAC-28).
+    ChangeRules,
+    /// A flag on a run whose actions a person should look at (FAC-30).
+    CloseFlag,
     /// A change to a pull request's own rules, a wider workflow, or a bypass the policy names.
     AcceptRuleChange,
 }
@@ -133,14 +140,24 @@ pub fn needs(action: Action) -> Level {
         }
         Action::ChangeWorkflow
         | Action::ManageSecrets
+        | Action::AllowSecret
         | Action::ControlRuns
-        | Action::ChangePolicy
+        | Action::ChangeAccess
+        | Action::ChangeRules
+        | Action::CloseFlag
         | Action::AcceptRuleChange => Level::Manage,
     }
 }
 
 pub fn needs_person(action: Action) -> bool {
-    matches!(action, Action::AcceptUntrusted | Action::AcceptRuleChange)
+    matches!(
+        action,
+        Action::AcceptUntrusted
+            | Action::AllowSecret
+            | Action::ChangeRules
+            | Action::CloseFlag
+            | Action::AcceptRuleChange
+    )
 }
 
 /// The table in ACC-13. `in_person` is a person confirming with their own sign-in, never a token,
@@ -193,6 +210,13 @@ pub fn may_give(g: Giving) -> Result<(), NotGiven> {
     } else {
         Ok(())
     }
+}
+
+/// Whether someone may be the reason that another has less at a place than before. An agent never
+/// takes manage access from a person (ACC-13), or it could leave a place without anyone who can
+/// correct it.
+pub fn may_lower(giver_is_agent: bool, of_a_person: bool, before: Level, after: Level) -> bool {
+    !(giver_is_agent && of_a_person && before == Level::Manage && after < Level::Manage)
 }
 
 pub fn rank(role: Role) -> u8 {
@@ -325,7 +349,7 @@ mod proofs {
     }
 
     fn action() -> Action {
-        match kani::any::<u8>() % 13 {
+        match kani::any::<u8>() % 16 {
             0 => Action::View,
             1 => Action::Comment,
             2 => Action::ViewTranscript,
@@ -337,7 +361,10 @@ mod proofs {
             8 => Action::ChangeWorkflow,
             9 => Action::ManageSecrets,
             10 => Action::ControlRuns,
-            11 => Action::ChangePolicy,
+            11 => Action::ChangeAccess,
+            12 => Action::ChangeRules,
+            13 => Action::CloseFlag,
+            14 => Action::AllowSecret,
             _ => Action::AcceptRuleChange,
         }
     }
@@ -407,6 +434,16 @@ mod proofs {
             assert!(g.giver == Level::Manage && g.after <= g.giver);
             assert!(!(g.giver_is_agent && g.to_itself) || g.after <= g.before);
         }
+    }
+
+    /// ACC-13. All cases: whatever agents do, a person who manages a place still does.
+    #[kani::proof]
+    fn no_agent_takes_manage_access_from_a_person() {
+        let (before, after) = (level(), level());
+        if may_lower(true, true, before, after) && before == Level::Manage {
+            assert!(after == Level::Manage);
+        }
+        assert!(may_lower(false, kani::any(), before, after));
     }
 
     /// ACC-12, ACC-13. All cases.

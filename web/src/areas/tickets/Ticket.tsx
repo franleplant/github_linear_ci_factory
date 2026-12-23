@@ -48,9 +48,27 @@ function WhyNot(p: { ticket: Ticket }) {
   );
 }
 
-function Criteria(p: { ticket: Ticket }) {
+type Closer = Detail["pulls"][number];
+function Stands(p: { state: Closer["state"] }) {
+  switch (p.state) {
+    case "merged":
+      return <StatusMark mark="done" tone="good">{t("Merged")}</StatusMark>;
+    case "queued":
+      return <StatusMark mark="half">{t("In the merge queue")}</StatusMark>;
+    case "open":
+      return <StatusMark mark="half">{t("Open for review")}</StatusMark>;
+    case "draft":
+      return <StatusMark mark="dashed">{t("Draft")}</StatusMark>;
+    case "closed":
+      return <StatusMark mark="crossed">{t("Closed without merging")}</StatusMark>;
+  }
+}
+
+function Criteria(p: { ticket: Ticket; pulls: Closer[] }) {
   const { criteria, proof } = p.ticket;
   if (criteria.length === 0) return null;
+  const landed = p.pulls.some((x) => x.state === "merged") && p.pulls.every((x) => x.state === "merged" || x.state === "closed");
+  const open = !["done", "cancelled", "duplicate"].includes(p.ticket.category);
   return (
     <Section title={t("Acceptance criteria")}>
       <ul className="criteria">
@@ -67,8 +85,9 @@ function Criteria(p: { ticket: Ticket }) {
           </li>
         ))}
       </ul>
-      {proof !== "none" && (
+      {proof !== "none" && open && (
         <p className="muted small">
+          {landed && <>{t("The code is merged.")} </>}
           {proof === "supported" ? t("It can be done once evidence supports each of these.") : t("It can be done once someone independent accepted the evidence for each of these.")}
         </p>
       )}
@@ -476,7 +495,7 @@ export function One() {
             )}
             {x.description ? <Said text={x.description} /> : !d.compact && <p className="muted">{t("No description.")}</p>}
             {x.category === "not_started" && !d.ready && <WhyNot ticket={x} />}
-            <Criteria ticket={x} />
+            <Criteria ticket={x} pulls={d.pulls} />
             <EvidenceOf subject={`ticket:${x.id}`} />
             {d.from_outside && <Exchange ticket={x} from={d.from_outside} />}
             <LatestNote detail={d} mine={mine} />
@@ -485,7 +504,7 @@ export function One() {
                 <ul className="plain">
                   {d.pulls.map((pull) => (
                     <li key={pull.id}>
-                      <Reference subject={`pull:${pull.id}`} />
+                      <Reference subject={`pull:${pull.id}`} /> <Stands state={pull.state} />
                     </li>
                   ))}
                 </ul>

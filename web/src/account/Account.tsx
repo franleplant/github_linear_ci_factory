@@ -248,7 +248,7 @@ export function You(p: Mine) {
       </Section>
       <Section title={t("Delete your account")}>
         {a.deletion && a.deletion !== "started" ? (
-          <p>{t("Your account is still here, because you are the only owner of {organizations}. Make someone else an owner there, and delete it again.", { organizations: list(a.deletion.needs_owner) })}</p>
+          <p>{t("Your account is still here, because you are the only owner of {organizations}. Make another person an owner there, and delete it again.", { organizations: list(a.deletion.needs_owner) })}</p>
         ) : (
           <p className="muted">{t("You leave every organization, and your name is taken off what you did there. The work itself stays.")}</p>
         )}

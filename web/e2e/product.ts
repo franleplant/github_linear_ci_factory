@@ -62,6 +62,17 @@ async function usePasskey(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Sign in with a passkey" }).click();
 }
 
+/** Does what only a person may do, as Sam in a window of their own, so that it is not in the recording. */
+export async function inPerson(page: Page, tool: string, input: object): Promise<void> {
+  const window = await page.context().browser()?.newContext();
+  if (!window) throw new Error("There is no browser to open another window in.");
+  const sam = await window.newPage();
+  await signIn(sam);
+  const answer = await sam.request.post(`/api/v1/${org}/${tool.replace("_", ".")}`, { data: input });
+  expect(answer.ok(), await answer.text()).toBe(true);
+  await window.close();
+}
+
 export class Agent {
   private readonly request: APIRequestContext;
   /** Also its password for Git. */

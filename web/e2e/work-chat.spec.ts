@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
-import type { APIRequestContext, Cookie, Page } from "@playwright/test";
+import type { APIRequestContext, Browser, Cookie, Page } from "@playwright/test";
 import { expect, look, say, test } from "./film";
+import { type Line, Mind } from "./mind";
 import { Keys, mail, signUp } from "./person";
-import { Agent, open, org, signIn, signInToEmpty } from "./product";
+import { Agent, EMPTY, open, org, signIn, signInToEmpty } from "./product";
 
 /** The team these scripts use, whether or not another script made it before. */
 async function core(request: APIRequestContext): Promise<Agent> {
@@ -318,6 +319,35 @@ test("everyone sees who can read a conversation with an agent, and a new sponsor
   await expect(says(page, "Hello again")).toBeVisible();
 });
 
+test("a run asks a person, and goes on with the answer", { tag: "@film" }, async ({ page, request }) => {
+  const sam = await core(request);
+  const text = `name = "Release"
+
+[[on]]
+by_hand = true
+
+[[steps]]
+id = "ship"
+ask = { question = "Ship version 12 to customers?", options = ["Ship", "Hold"], recommend = "Ship", hours = 24 }
+`;
+  const { id: workflow } = await sam.use("workflows_save", { place: "team:core", text });
+  await sam.use("workflows_turn_on", { workflow });
+  await signIn(page);
+  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Talk" }).click();
+  await say(page, "A release is running by itself. It gets to a step that a person has to decide.");
+  const { id: run } = await sam.use("workflows_start", { workflow });
+  await page.getByRole("link", { name: "Decisions" }).click();
+  const asked = page.getByRole("group", { name: "Decision" }).filter({ hasText: "Ship version 12 to customers?" });
+  await expect(asked).toBeVisible();
+  await say(page, "The question reaches Sam in chat, and the run waits. No answer would never count as a yes.");
+  expect((await sam.use("runs_get", { run })).run.state).toBe("waiting");
+  await asked.getByRole("button", { name: /^Ship/ }).click();
+  await expect.poll(async () => (await sam.use("runs_get", { run })).run.state).toBe("succeeded");
+  await page.getByRole("link", { name: "Closed", exact: true }).click();
+  await expect(asked).toContainText("Decided: Ship");
+  await say(page, "Sam answered, and the release went on at once. Who decided, and when, stays on record.");
+});
+
 test("a channel is shared with another organization, which decides who joins", async ({ browser, page, request }) => {
   const sam = await core(request);
   const { id: channel } = await sam.use("chat_create_channel", { name: "joint-launch", purpose: "What both companies launch together" });
@@ -333,7 +363,7 @@ test("a channel is shared with another organization, which decides who joins", a
   const theirs = await browser.newContext();
   const there = await theirs.newPage();
   await signInToEmpty(there);
-  await there.goto("/empty/chat/settings");
+  await there.goto(`/${EMPTY}/chat/settings`);
   await there.getByRole("button", { name: "Enter a code" }).click();
   const field = there.getByRole("textbox", { name: "Code from the other organization" });
   await field.fill(code.slice(0, -1));
@@ -355,33 +385,43 @@ test("a channel is shared with another organization, which decides who joins", a
 
 test.describe("a channel of two companies", () => {
   let cookies: Cookie[] = [];
-  const there = async (request: APIRequestContext, op: string, input: object) => {
-    const answer = await request.post(`/api/v1/empty/${op}`, { headers: { authorization: `Bearer ${process.env.E2E_EMPTY_TOKEN}` }, data: input });
-    expect(answer.ok(), await answer.text()).toBe(true);
-    return (await answer.json()).output;
+  /** What Sam does in the other organization, with a browser of their own. */
+  const there = async (browser: Browser, work: (use: (op: string, input: object) => Promise<any>) => Promise<void>) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await signInToEmpty(page);
+    await work(async (op, input) => {
+      const answer = await page.request.post(`/api/v1/${EMPTY}/${op}`, { data: input });
+      expect(answer.ok(), await answer.text()).toBe(true);
+      return (await answer.json()).output;
+    });
+    await context.close();
   };
   let before = "";
   // Before the film begins: Rhea has an account, and administers the other organization.
-  test.beforeAll(async ({ browser, request }) => {
-    const use = (op: string, input: object) => there(request, op, input);
-    before = (await use("access.organization", {})).name;
-    await use("access.change_organization", { name: "Harbor" });
-    await use("access.invite", { email: "rhea@example.com" });
-    const link = /http\S+\/join\/\S+/.exec((await mail("rhea@example.com", /invited you/)).body)?.[0] ?? "";
-    const context = await browser.newContext();
-    const page = await context.newPage();
-    await Keys.on(page);
-    await page.goto(link);
-    await signUp(page, "Rhea", "rhea@example.com");
-    await page.getByRole("button", { name: /^Join/ }).click();
-    await expect(page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true })).toBeVisible();
-    const { items } = await use("access.members", {});
-    await use("access.set_role", { member: items.find((m: { name: string }) => m.name === "Rhea").id, role: "admin" });
-    cookies = await context.cookies();
-    await context.close();
+  test.beforeAll(async ({ browser }) => {
+    await there(browser, async (use) => {
+      before = (await use("access.organization", {})).name;
+      await use("access.change_organization", { name: "Harbor" });
+      await use("access.invite", { email: "rhea@example.com" });
+      const link = /http\S+\/join\/\S+/.exec((await mail("rhea@example.com", /invited you/)).body)?.[0] ?? "";
+      const context = await browser.newContext();
+      const page = await context.newPage();
+      await Keys.on(page);
+      await page.goto(link);
+      await signUp(page, "Rhea", "rhea@example.com");
+      await page.getByRole("button", { name: /^Join/ }).click();
+      await expect(page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true })).toBeVisible();
+      const { items } = await use("access.members", {});
+      await use("access.set_role", { member: items.find((m: { name: string }) => m.name === "Rhea").id, role: "admin" });
+      cookies = await context.cookies();
+      await context.close();
+    });
   });
-  test.afterAll(async ({ request }) => {
-    await there(request, "access.change_organization", { name: before });
+  test.afterAll(async ({ browser }) => {
+    await there(browser, async (use) => {
+      await use("access.change_organization", { name: before });
+    });
   });
 
   test("two companies talk in one channel, and each decides who of its own is there", { tag: "@film" }, async ({ page, request }) => {
@@ -392,7 +432,7 @@ test.describe("a channel of two companies", () => {
     const share = await sam.use("chat_share_channel", { channel, hash: createHash("sha256").update(secret).digest("hex") });
 
     await page.context().addCookies(cookies);
-    await page.goto("/empty/chat/settings");
+    await page.goto(`/${EMPTY}/chat/settings`);
     await say(page, "Rhea runs Harbor. Sam's company has shared a channel, and sent her a code.");
     await page.getByRole("button", { name: "Enter a code" }).click();
     await page.getByRole("textbox", { name: "Code from the other organization" }).evaluate((e, code) => {
@@ -421,4 +461,53 @@ test.describe("a channel of two companies", () => {
     await expect(says(page, "test together")).toHaveCount(0);
     await say(page, "Either side can end it. Sam's company does, and Rhea cannot read it any more.");
   });
+});
+
+/** What the stand-in model says to someone who asks it to look into slow exports. */
+const scouting: Line[] = [
+  { uses: [["plan", { milestones: [{ text: "Look for work about exports", done: false }, { text: "Open what is missing", done: false }] }]] },
+  { uses: [["use", { operation: "tickets.list", input: { team: "core", text: "export" } }]] },
+  { uses: [["plan", { milestones: [{ text: "Look for work about exports", done: true }, { text: "Open what is missing", done: false }] }]] },
+  { uses: [["use", { operation: "tickets.create", input: { team: "core", title: "Exports of more than 10,000 rows time out" } }]] },
+  { uses: [["finish", { outcome: "done", summary: "Nobody was working on this, so I opened a ticket with what you both found.", attention: ["Someone has to say how large an export may be."] }]] },
+];
+
+test("an agent that is mentioned does the work, and answers in the thread", { tag: "@film" }, async ({ page, request }) => {
+  const sam = await core(request);
+  const mind = new Mind((turn) => scouting[Math.min(turn, scouting.length - 1)] as Line, process.env.RECORD === "1" ? 4000 : 200);
+  const provider = await sam.use("providers_connect", {
+    kind: "compatible",
+    name: "Models for chat",
+    address: await mind.start(),
+    models: [{ name: "helper-large", context: 100_000, output: 4000, costs: { input: 1, output: 5 } }],
+  });
+  try {
+    const text = `name = "Finder"\nabout = "Looks into things"\nmodel = "helper-large"\ntools = ["tickets.*"]\nmay = { write = ["team:core"] }\ninstructions = "Look first, then open what is missing."\n`;
+    await sam.use("agents_save", { text });
+    const eve = await Agent.join(request, "Eve", "core");
+    await signIn(page);
+    await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Talk" }).click();
+    const channel = await newChannel(page, "exports", "Everything about getting data out");
+    await sam.use("chat_add_members", { channel, members: [eve.id] });
+    await eve.use("chat_post", { conversation: `channel:${channel}`, text: "Large exports fail since last week. Small ones are fine." });
+    await expect(says(page, "Large exports fail")).toBeVisible();
+    await say(page, "Finder is an agent. Sam mentions it, just like a colleague.");
+    await write(page, "Write to exports", "@finder is anyone on this? If not, open a ticket.");
+    await page.getByRole("link", { name: "1 reply" }).click();
+    const thread = page.getByLabel("Thread", { exact: true });
+    const answer = thread.getByRole("article", { name: /^Finder/ });
+    await say(page, "It answers in the thread. While it works, this one message says how far it is.");
+    await expect(answer).toContainText("Nobody was working on this", { timeout: 60_000 });
+    await expect(answer).toContainText("Done");
+    await expect(answer).toHaveCount(1);
+    expect(mind.heard[0]?.messages.some((m) => m.content.includes("Large exports fail"))).toBe(true);
+    await say(page, "Now the same message is the answer. Finder saw only what everyone in this channel may see.");
+    const { items } = await sam.use("tickets_list", { team: "core" });
+    expect(items.some((x: { title: string }) => x.title.startsWith("Exports of more than"))).toBe(true);
+    await look(page);
+    await page.screenshot({ path: "../evidence-out/mention.png" });
+  } finally {
+    await sam.use("providers_disconnect", { provider: provider.id });
+    mind.stop();
+  }
 });
