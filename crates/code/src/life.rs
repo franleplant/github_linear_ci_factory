@@ -8,7 +8,6 @@ use crate::large::{FileLock, LargeFile};
 use crate::mirror::Mirror;
 use crate::model::*;
 use crate::packs::{Packs, Reader, fault};
-use crate::releases::Release;
 use crate::search;
 use crate::secrets::Credential;
 use crate::transfer::{MovedTo, Offer};
@@ -247,7 +246,7 @@ pub(crate) fn purge(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
         clear::<Ref>,
         clear::<Rule>,
         clear::<RuleVersion>,
-        clear::<Release>,
+        crate::releases::forget,
         clear::<LargeFile>,
         clear::<FileLock>,
         clear::<Accepted>,

@@ -340,6 +340,21 @@ export async function keepProviderSecret(secret: string): Promise<void> {
 export const asMcp = (op: OpName, input: unknown): string => mcp(op, input as object);
 export const titleOf = (op: OpName): string => t(ops[op].title);
 
+/**
+ * `useRead` for what is kept up to date in parts, such as a conversation, of which only what
+ * changed is asked for. `gather` makes the calls and returns everything known.
+ */
+export function useGathered<O extends OpName, T>(op: O, input: Ops[O]["input"], gather: () => Promise<T>, enabled = true) {
+  return useQuery<T, Refused>({
+    queryKey: [op, input] as QueryKey,
+    queryFn: gather,
+    retry: (_, e) => again(e),
+    retryDelay: (n) => Math.min(500 * 2 ** n, 5000),
+    networkMode: "always",
+    structuralSharing: false,
+    enabled,
+  });
+}
 /** The shape of an input or of an event, as JSON Schema. Only the parts that forms use. */
 export type Shape = { type?: string | string[]; description?: string; properties?: Record<string, Shape>; required?: string[] };
 export type Catalog = { ops: { name: OpName; input: Shape }[]; events: { kind: string; about: string; data: Shape }[] };

@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 serde_json.workspace = true
+chat.workspace = true
 kernel.workspace = true
 tickets.workspace = true
 access.workspace = true

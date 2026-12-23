@@ -187,6 +187,81 @@ Someone changed how much may be spent.
 | `budget` | text |  |
 
 
+## channel.archived
+
+A channel was archived, or opened again.
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+| `archived` | yes or no |  |
+
+
+## channel.changed
+
+A channel's name, topic, purpose or settings changed.
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+
+
+## channel.created
+
+A channel or direct conversation was created.
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+
+
+## channel.joined
+
+Someone joined a channel or was added to it.
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+| `member` | text |  |
+
+
+## channel.left
+
+Someone left a channel or was removed from it.
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+| `member` | text |  |
+
+
+## chat.draft
+
+A draft or scheduled message of yours changed. Only you see this.
+
+| Field | Value | |
+|---|---|---|
+| `conversation` | text |  |
+
+
+## chat.read
+
+You read a conversation, or changed whether you follow it. Only you see this.
+
+| Field | Value | |
+|---|---|---|
+| `conversation` | text |  |
+
+
+## chat.retention
+
+How long messages are kept changed.
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text | Optional. |
+
+
 ## check.finished
 
 A check gave a result about an exact version.
@@ -198,19 +273,6 @@ A check gave a result about an exact version.
 | `name` | text |  |
 | `passed` | yes or no |  |
 | `run` | text | Optional. |
-
-
-## check.received
-
-Another service reported how its check goes on an exact version. It does not say that a check that ran here passed.
-
-| Field | Value | |
-|---|---|---|
-| `repo` | text |  |
-| `commit` | text |  |
-| `name` | text |  |
-| `by` | text |  |
-| `passed` | yes or no | Optional. |
 
 
 ## check.reported
@@ -425,28 +487,55 @@ A cycle of a team began.
 | `cycle` | text |  |
 
 
-## deployment.moved
+## decision.answered
 
-A deployment changed state, such as awaiting approval, live, or rolled back.
-
-| Field | Value | |
-|---|---|---|
-| `deployment` | text |  |
-| `target` | text |  |
-| `repo` | text |  |
-| `commit` | text |  |
-| `state` | in_progress\|paused\|live\|rolling_back\|rolled_back\|failed\|waiting\|approval\|replaced\|rejected\|withdrawn |  |
-
-
-## deployment.went_on
-
-Something about a deployment changed, but not its state, such as how much of it is out.
+A decision was made by choosing an option.
 
 | Field | Value | |
 |---|---|---|
-| `deployment` | text |  |
-| `target` | text |  |
-| `parts` | number |  |
+| `decision` | text |  |
+| `about` | list of text |  |
+| `option` | number |  |
+| `run` | text | Optional. |
+| `step` | text | Optional. |
+
+
+## decision.asked
+
+A decision was asked for.
+
+| Field | Value | |
+|---|---|---|
+| `decision` | text |  |
+| `about` | list of text |  |
+| `ask` | list of text |  |
+| `run` | text | Optional. |
+
+
+## decision.expired
+
+Nobody answered a decision in time, and what was announced for that case applies.
+
+| Field | Value | |
+|---|---|---|
+| `decision` | text |  |
+| `about` | list of text |  |
+| `option` | number | Optional. |
+| `stop` | yes or no |  |
+| `run` | text | Optional. |
+| `step` | text | Optional. |
+
+
+## decision.withdrawn
+
+A decision is no longer needed.
+
+| Field | Value | |
+|---|---|---|
+| `decision` | text |  |
+| `about` | list of text |  |
+| `run` | text | Optional. |
+| `step` | text | Optional. |
 
 
 ## document.archived
@@ -526,6 +615,15 @@ All agent activity in a place was stopped at once.
 | `place` | text |  |
 
 
+## emoji.changed
+
+One of the organization's own emoji was added or removed.
+
+| Field | Value | |
+|---|---|---|
+| `emoji` | text |  |
+
+
 ## evidence.arrived
 
 A tool's results came in for a version of the code.
@@ -580,6 +678,15 @@ Someone accepted that a change weakens a check.
 | `repo` | text |  |
 | `on` | text |  |
 | `warning` | text |  |
+
+
+## group.changed
+
+A group that can be mentioned was changed or deleted.
+
+| Field | Value | |
+|---|---|---|
+| `group` | text |  |
 
 
 ## inbox.changed
@@ -683,6 +790,15 @@ A member's name, description or picture changed.
 | `member` | text |  |
 
 
+## member.presence
+
+Someone changed their status, working hours, or do not disturb.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+
+
 ## member.removed
 
 Someone left the organization or was removed from it.
@@ -758,6 +874,107 @@ A lasting fact was saved.
 | `fact` | text |  |
 
 
+## message.became
+
+Something was made from a message, such as a ticket.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `object` | text |  |
+
+
+## message.deleted
+
+A message was deleted.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `moderated` | yes or no |  |
+
+
+## message.discussion_shown
+
+The discussion of an object is now followed in a channel.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `object` | text |  |
+
+
+## message.edited
+
+A message was edited, or a task it reports on moved on.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+
+
+## message.expired
+
+Messages reached the end of the time they are kept, and were removed.
+
+| Field | Value | |
+|---|---|---|
+| `conversation` | text |  |
+| `upto` | number |  |
+
+
+## message.mentioned
+
+A message mentioned members, by name or as part of a team, group or channel.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `members` | list of text |  |
+| `by_name` | list of text |  |
+
+
+## message.pinned
+
+A message was pinned or unpinned.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `pinned` | yes or no |  |
+
+
+## message.posted
+
+A message, reply or comment was posted.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `n` | number |  |
+| `by` | text |  |
+| `automatic` | yes or no |  |
+
+
+## message.reacted
+
+Someone reacted to a message, or took a reaction back.
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `conversation` | text |  |
+| `emoji` | text |  |
+| `added` | yes or no |  |
+
+
 ## organization.changed
 
 A setting of the whole organization changed.
@@ -803,27 +1020,6 @@ Plumbline stopped sending to an address, because nothing had reached it for days
 | Field | Value | |
 |---|---|---|
 | `address` | text |  |
-
-
-## preview.changed
-
-A preview of a change, or a terminal in a step, was started, opened or closed.
-
-| Field | Value | |
-|---|---|---|
-| `door` | text |  |
-| `kind` | preview\|terminal |  |
-| `about` | text |  |
-| `state` | open\|closed\|starting |  |
-
-
-## preview.entered
-
-Someone went into a preview or a terminal.
-
-| Field | Value | |
-|---|---|---|
-| `door` | text |  |
 
 
 ## project.changed
@@ -1677,24 +1873,6 @@ A tag was created or moved.
 | `to` | text |  |
 
 
-## target.removed
-
-A target was removed.
-
-| Field | Value | |
-|---|---|---|
-| `target` | text |  |
-
-
-## target.set
-
-Somewhere to deploy to was added, or its policy was changed.
-
-| Field | Value | |
-|---|---|---|
-| `target` | text |  |
-
-
 ## team.changed
 
 A team's name or visibility changed.
@@ -2214,57 +2392,12 @@ Something that takes a while was started.
 
 ## workflow.accepted
 
-Someone accepted a change to a workflow that waited.
+Someone accepted that a workflow can do more than before.
 
 | Field | Value | |
 |---|---|---|
 | `workflow` | text |  |
 | `version` | number |  |
-
-
-## workflow.broke
-
-A step of a workflow failed that did not fail before. It is said once, and not again for each run until the step has succeeded.
-
-| Field | Value | |
-|---|---|---|
-| `workflow` | text |  |
-| `step` | text |  |
-| `run` | text |  |
-| `owner` | text |  |
-
-
-## workflow.declined
-
-A change to a workflow that waited was declined. The version before it stays in force.
-
-| Field | Value | |
-|---|---|---|
-| `workflow` | text |  |
-| `version` | number |  |
-
-
-## workflow.held_up
-
-A paused run of a workflow keeps later ones waiting. It is said once for each pause.
-
-| Field | Value | |
-|---|---|---|
-| `workflow` | text |  |
-| `run` | text |  |
-| `waiting` | text |  |
-| `owner` | text |  |
-
-
-## workflow.looped
-
-Workflows started each other so many times in a row that the next one was not started.
-
-| Field | Value | |
-|---|---|---|
-| `workflow` | text |  |
-| `run` | text |  |
-| `owner` | text |  |
 
 
 ## workflow.paused
@@ -2283,16 +2416,6 @@ A workflow was removed. Its runs are kept.
 | Field | Value | |
 |---|---|---|
 | `workflow` | text |  |
-
-
-## workflow.review_set
-
-Whether changes to a workflow need a second person was changed.
-
-| Field | Value | |
-|---|---|---|
-| `workflow` | text |  |
-| `reviewed` | yes or no |  |
 
 
 ## workflow.saved
@@ -2327,20 +2450,9 @@ A workflow was turned on, or resumed after a pause.
 
 ## workflow.waiting
 
-A workflow was changed, and the change waits until someone who manages the place accepts it.
+A workflow in a repository was changed to do more than before. Someone who manages the repository has to accept it.
 
 | Field | Value | |
 |---|---|---|
 | `workflow` | text |  |
 | `version` | number |  |
-
-
-## workflow.works_again
-
-A step of a workflow that had failed succeeded.
-
-| Field | Value | |
-|---|---|---|
-| `workflow` | text |  |
-| `step` | text |  |
-| `run` | text |  |

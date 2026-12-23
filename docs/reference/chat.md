@@ -1,0 +1,1277 @@
+<!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
+# Reference: chat
+
+Everything that can be done with chat.
+
+## Add emoji
+
+Adds a picture that everyone in the organization can use as an emoji.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_add_emoji` |
+| Command line | `plumbline chat add-emoji` |
+| API | `POST /api/v1/ORGANIZATION/chat.add_emoji` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `name` | text | Written between colons: `shipit` for `:shipit:`. |
+| `base64` | text | A PNG, GIF, JPEG or WebP picture of up to 64 KB, in base64. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `name` | text | Written between colons, as in `:shipit:`. |
+| `image` | text | The picture as a data address: `data:image/png;base64,…`. |
+| `by` | text |  |
+
+
+## Add to channel
+
+Adds members or whole teams to a channel. In a private channel, or for a guest or a team, this needs manage access.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_add_members` |
+| Command line | `plumbline chat add-members` |
+| API | `POST /api/v1/ORGANIZATION/chat.add_members` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+| `members` | list of text | Optional. |
+| `teams` | list of text | Optional. |
+
+
+## Archive channel
+
+Closes a channel to new messages, or opens it again. Everything in it stays and can be searched.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_archive_channel` |
+| Command line | `plumbline chat archive-channel` |
+| API | `POST /api/v1/ORGANIZATION/chat.archive_channel` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+| `archived` | yes or no | False to open it again. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `kind` | public\|private\|direct |  |
+| `name` | text | Empty for direct messages, which are called after who is in them. |
+| `purpose` | text | What it is for. |
+| `topic` | text | What is going on now. |
+| `created_by` | text |  |
+| `created_at` | number |  |
+| `archived` | yes or no | Nothing can be added while it is archived. |
+| `keep_days` | number | Optional. Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. |
+| `between` | list of text | Optional. For direct messages: who is in it. |
+
+
+## Catch up
+
+What happened in a conversation since you last read it: who wrote, what was decided or became work, and the messages that matter most. Every item is an original message, and nothing is written by a model.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_catch_up` |
+| Command line | `plumbline chat catch-up` |
+| API | `POST /api/v1/ORGANIZATION/chat.catch_up` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `conversation` | text |  |
+| `since` | number | Optional. The number of the last message you know. What you have read, if left out. |
+| `from` | number | Optional. Instead, everything written at this time or later. Milliseconds since 1970. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `since` | number |  |
+| `messages` | number |  |
+| `from_people` | number |  |
+| `by` | list of {id, name, kind} |  |
+| `objects` | list of text | Objects that were linked, most often first. |
+| `highlights` | list of {why, message, excerpt} | The messages that matter most, in the order they were written. |
+| `not_looked_at` | number | Older messages that were not looked at, because there are too many. |
+
+
+## Changes in a conversation
+
+What was posted, edited, deleted or reacted to since you last looked. Ask again from the position you get, and nothing is missed or repeated, however long you were away.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_changes` |
+| Command line | `plumbline chat changes` |
+| API | `POST /api/v1/ORGANIZATION/chat.changes` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `conversation` | text |  |
+| `after` | number | The position from the last answer, or 0 for everything. |
+| `limit` | number | Optional. About how many messages to get at once. 100 if left out, and at most. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `about` | {id, name, channel, last, upto, follows, can_write, can_manage, keep_days, changed} |  |
+| `root` | {id, conversation, n, place, channel, by, at, text, automatic, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} | Optional. For a thread, the message it is under. |
+| `messages` | list of {id, conversation, n, place, channel, by, at, text, automatic, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} | Each message as it is now, once, in the order they last changed. |
+| `at` | number | Pass as `after` next time. |
+| `more` | yes or no | There is more now. Ask again at once. |
+| `first` | number | Messages with lower numbers than this are no longer kept. |
+
+
+## Channel details
+
+A channel, who is in it, and how long its messages are kept.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_channel` |
+| Command line | `plumbline chat channel` |
+| API | `POST /api/v1/ORGANIZATION/chat.channel` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `channel` | {id, kind, name, purpose, topic, created_by, created_at, archived, keep_days, between} |  |
+| `name` | text |  |
+| `members` | list of {author, level, team, presence} |  |
+| `teams` | list of text |  |
+| `joined` | yes or no | Whether you are in it. |
+| `muted` | yes or no |  |
+| `bots_muted` | yes or no |  |
+| `keep_days` | number | Optional. What applies now, from this channel's setting and the organization's. |
+| `can_manage` | yes or no |  |
+| `version` | number | Pass as `expect` when changing the channel, to be refused if it changed in between. |
+
+
+## Channels
+
+Channels you can see, by name, whether or not you are in them.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_channels` |
+| Command line | `plumbline chat channels` |
+| API | `POST /api/v1/ORGANIZATION/chat.channels` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `archived` | yes or no | Optional. |
+| `after` | text | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {id, kind, name, purpose, topic, created_by, created_at, archived, keep_days, between} |  |
+| `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+
+## New channel
+
+Creates a channel, with you managing it. Anyone in the organization can find and join it, unless it is private.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_create_channel` |
+| Command line | `plumbline chat create-channel` |
+| API | `POST /api/v1/ORGANIZATION/chat.create_channel` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `name` | text |  |
+| `purpose` | text | Optional. What it is for. |
+| `private` | yes or no | Optional. Only for those invited. Not even owners of the organization see that it exists. |
+| `teams` | list of text | Optional. Everyone in these teams is in it, now and later. |
+| `members` | list of text | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `kind` | public\|private\|direct |  |
+| `name` | text | Empty for direct messages, which are called after who is in them. |
+| `purpose` | text | What it is for. |
+| `topic` | text | What is going on now. |
+| `created_by` | text |  |
+| `created_at` | number |  |
+| `archived` | yes or no | Nothing can be added while it is archived. |
+| `keep_days` | number | Optional. Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. |
+| `between` | list of text | Optional. For direct messages: who is in it. |
+
+
+## Delete message
+
+Deletes a message you wrote, or any message in a place you manage. Its text and files are gone for good, and a mark says that it was there.
+
+Has consequences that are hard to undo. Preview it first.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_delete` |
+| Command line | `plumbline chat delete` |
+| API | `POST /api/v1/ORGANIZATION/chat.delete` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+
+
+## Delete group
+
+Deletes a group. Messages that mentioned it stay as they are.
+
+Has consequences that are hard to undo. Preview it first.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_delete_group` |
+| Command line | `plumbline chat delete-group` |
+| API | `POST /api/v1/ORGANIZATION/chat.delete_group` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `handle` | text |  |
+
+
+## Drafts
+
+Messages you began and have not sent.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_drafts` |
+| Command line | `plumbline chat drafts` |
+| API | `POST /api/v1/ORGANIZATION/chat.drafts` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `drafts` | list of {member, conversation, text, at} |  |
+
+
+## Edit message
+
+Changes a message you wrote. It is marked as edited. An agent also uses this to move its progress on, which is not marked.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_edit` |
+| Command line | `plumbline chat edit` |
+| API | `POST /api/v1/ORGANIZATION/chat.edit` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `text` | text | Optional. Stays as it is, if left out. |
+| `progress` | {state, note} | Optional. |
+| `reaches` | number | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `message` | {id, conversation, n, place, channel, by, at, text, automatic, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned} |  |
+| `cannot_read` | list of text | Members that the text mentions but who cannot read this conversation. They were not told. |
+| `unclear` | list of text | Names in the text that several members have. Nobody was told. Write `@member:` and the identifier. |
+
+
+## Edit channel
+
+Changes a channel's name, purpose, topic, or how long its messages are kept. What you leave out stays as it is. Anyone who can write can set the topic.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_edit_channel` |
+| Command line | `plumbline chat edit-channel` |
+| API | `POST /api/v1/ORGANIZATION/chat.edit_channel` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+| `name` | text | Optional. |
+| `purpose` | text | Optional. |
+| `topic` | text | Optional. |
+| `keep_days` | number | Optional. Remove messages after this many days. 0 to follow the organization's setting again. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `kind` | public\|private\|direct |  |
+| `name` | text | Empty for direct messages, which are called after who is in them. |
+| `purpose` | text | What it is for. |
+| `topic` | text | What is going on now. |
+| `created_by` | text |  |
+| `created_at` | number |  |
+| `archived` | yes or no | Nothing can be added while it is archived. |
+| `keep_days` | number | Optional. Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. |
+| `between` | list of text | Optional. For direct messages: who is in it. |
+
+
+## Emoji
+
+The organization's own emoji.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_emoji` |
+| Command line | `plumbline chat emoji` |
+| API | `POST /api/v1/ORGANIZATION/chat.emoji` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `after` | text | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {name, image, by} |  |
+| `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+
+## Follow
+
+Follows a thread or an object's discussion, so that new replies show as unread, or stops that. Taking part follows by itself.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_follow` |
+| Command line | `plumbline chat follow` |
+| API | `POST /api/v1/ORGANIZATION/chat.follow` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `conversation` | text |  |
+| `follow` | yes or no |  |
+
+
+## Message
+
+One message and the conversation it is in.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_get` |
+| Command line | `plumbline chat get` |
+| API | `POST /api/v1/ORGANIZATION/chat.get` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `message` | {id, conversation, n, place, channel, by, at, text, automatic, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} |  |
+| `place_name` | text | What the conversation is called, for you. |
+
+
+## Groups
+
+Groups of members that can be mentioned under one name.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_groups` |
+| Command line | `plumbline chat groups` |
+| API | `POST /api/v1/ORGANIZATION/chat.groups` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `after` | text | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {handle, name, members, created_by} |  |
+| `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+
+## Join channel
+
+Joins a public channel, so that you can write in it and see what is new.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_join_channel` |
+| Command line | `plumbline chat join-channel` |
+| API | `POST /api/v1/ORGANIZATION/chat.join_channel` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `kind` | public\|private\|direct |  |
+| `name` | text | Empty for direct messages, which are called after who is in them. |
+| `purpose` | text | What it is for. |
+| `topic` | text | What is going on now. |
+| `created_by` | text |  |
+| `created_at` | number |  |
+| `archived` | yes or no | Nothing can be added while it is archived. |
+| `keep_days` | number | Optional. Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. |
+| `between` | list of text | Optional. For direct messages: who is in it. |
+
+
+## Leave channel
+
+Leaves a channel. You can join a public one again, but have to be invited to a private one.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_leave_channel` |
+| Command line | `plumbline chat leave-channel` |
+| API | `POST /api/v1/ORGANIZATION/chat.leave_channel` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+
+
+## Mentioned in
+
+Messages you can read that link to an object, show its discussion, or that it was made from, newest first.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_linked` |
+| Command line | `plumbline chat linked` |
+| API | `POST /api/v1/ORGANIZATION/chat.linked` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `object` | text | Such as `ticket:k3f9`. |
+| `after` | text | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {message, place_name} |  |
+| `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+
+## Make a ticket
+
+Creates a ticket from a message, or from its whole thread. The ticket links back, and the message shows how the ticket is doing. What was written is copied, so everyone who can see the team can then read it.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_make_ticket` |
+| Command line | `plumbline chat make-ticket` |
+| API | `POST /api/v1/ORGANIZATION/chat.make_ticket` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `team` | text |  |
+| `title` | text | Optional. The beginning of the message, if left out. |
+| `with_thread` | yes or no | Optional. Include the replies. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `conversation` | text | `channel:…`, `thread:…`, or the object it is about. |
+| `n` | number | Its place in the conversation, from 1. |
+| `place` | text |  |
+| `channel` | text | Optional. |
+| `by` | text |  |
+| `at` | number |  |
+| `text` | text | Markdown. `@ada` mentions, and `ticket:k3f9` links. |
+| `automatic` | yes or no | It was written by an agent, a workflow or a connected program, not by a person on screen. |
+| `route` | text | Optional. How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. |
+| `client` | text | Optional. The program that wrote it for them. It is shown as posted by that program. |
+| `run` | text | Optional. The run it came from. |
+| `asked_by` | text | Optional. The person an agent wrote it for. |
+| `origin` | {hash, untrusted} | Where the text came from, and whether agents may rely on it. |
+| `urgent` | yes or no | Optional. |
+| `edited_at` | number | Optional. |
+| `deleted_by` | text | Optional. Who deleted it. Its text and files are gone. |
+| `changed` | number | The log position of its newest change, counting reactions and replies. |
+| `files` | list of text | Optional. Identifiers of files. Read them with `files.get`. |
+| `objects` | list of text | Optional. Objects the text links to. |
+| `shows` | text | Optional. It is here because this object's discussion is followed here. Its thread is that discussion. |
+| `part` | text | Optional. The part of the object it is about, such as `pull:12#line-3`. Whoever owns the object keeps what that means. |
+| `repeats` | text | Optional. This only repeats a reply from a thread, which has this identifier. |
+| `repeated_in` | text | Optional. For a reply that was also sent to the channel: the message that repeats it there. |
+| `decision` | text | Optional. |
+| `became` | list of text | Optional. What was made from it, such as a ticket. |
+| `progress` | {state, note} | Optional. |
+| `pinned` | yes or no | Optional. |
+
+
+## Mark as read
+
+Says that you have read a conversation up to a message. It never goes backwards, so several devices can say it in any order.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_mark_read` |
+| Command line | `plumbline chat mark-read` |
+| API | `POST /api/v1/ORGANIZATION/chat.mark_read` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `conversation` | text |  |
+| `upto` | number | Optional. The number of the message. The newest, if left out. |
+
+
+## Mark as unread
+
+Makes a message, and everything after it, unread for you again.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_mark_unread` |
+| Command line | `plumbline chat mark-unread` |
+| API | `POST /api/v1/ORGANIZATION/chat.mark_unread` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+
+
+## Mentions
+
+Messages that mention you or were sent to you directly, newest first. Those held back while you are off are left out.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_mentions` |
+| Command line | `plumbline chat mentions` |
+| API | `POST /api/v1/ORGANIZATION/chat.mentions` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `after` | text | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {alert, found} |  |
+| `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+
+## Mute channel
+
+Chooses what you hear from a channel. Messages that mention you by name still reach you.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_mute_channel` |
+| Command line | `plumbline chat mute-channel` |
+| API | `POST /api/v1/ORGANIZATION/chat.mute_channel` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+| `muted` | yes or no | Everything. |
+| `bots_muted` | yes or no | What agents, workflows and connected programs post. |
+
+
+## New direct message
+
+Opens the direct conversation between you and up to 8 others, and creates it the first time. An agent's sponsor is always part of it.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_open_direct` |
+| Command line | `plumbline chat open-direct` |
+| API | `POST /api/v1/ORGANIZATION/chat.open_direct` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `members` | list of text | The others. Nobody, for notes to yourself. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `kind` | public\|private\|direct |  |
+| `name` | text | Empty for direct messages, which are called after who is in them. |
+| `purpose` | text | What it is for. |
+| `topic` | text | What is going on now. |
+| `created_by` | text |  |
+| `created_at` | number |  |
+| `archived` | yes or no | Nothing can be added while it is archived. |
+| `keep_days` | number | Optional. Messages go after this many days. The organization's own setting applies too, and the shorter of the two counts. |
+| `between` | list of text | Optional. For direct messages: who is in it. |
+
+
+## Chat
+
+Your channels, direct messages and threads, with what you have not read.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_overview` |
+| Command line | `plumbline chat overview` |
+| API | `POST /api/v1/ORGANIZATION/chat.overview` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `channels` | list of {channel, name, with, unread, mentions, muted, bots_muted, last_at} |  |
+| `direct` | list of {channel, name, with, unread, mentions, muted, bots_muted, last_at} |  |
+| `threads` | list of text | Threads and discussions you follow that have replies you have not seen, newest first. |
+| `mentions` | number | Mentions and direct messages you have not read, leaving out those held back while you are off. |
+
+
+## Pin
+
+Keeps a message at hand for everyone in the conversation, or stops that.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_pin` |
+| Command line | `plumbline chat pin` |
+| API | `POST /api/v1/ORGANIZATION/chat.pin` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `pinned` | yes or no | Optional. |
+
+
+## Pinned
+
+The messages pinned in a conversation, newest first.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_pinned` |
+| Command line | `plumbline chat pinned` |
+| API | `POST /api/v1/ORGANIZATION/chat.pinned` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `conversation` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `messages` | list of {id, conversation, n, place, channel, by, at, text, automatic, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} |  |
+
+
+## Send
+
+Posts a message to a channel, a thread, or the discussion of an object. Markdown works, @name mentions someone, and ticket:k3f9 links to an object.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_post` |
+| Command line | `plumbline chat post` |
+| API | `POST /api/v1/ORGANIZATION/chat.post` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `conversation` | text | `channel:…`, `thread:…` with the identifier of the message to reply to, or an object such as `ticket:k3f9`. |
+| `text` | text | Optional. |
+| `files` | list of text | Optional. Identifiers of files you uploaded. |
+| `in_channel_too` | yes or no | Optional. For a reply: show it in the channel as well. |
+| `urgent` | yes or no | Optional. Reaches people who are off or do not want to be disturbed, if they allow it. |
+| `reaches` | number | Optional. Needed to mention more than 20 people: how many you agree to reach. |
+| `progress` | {state, note} | Optional. For a lengthy task: post one message, and change it with `chat.edit` as the task goes on. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `message` | {id, conversation, n, place, channel, by, at, text, automatic, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned} |  |
+| `cannot_read` | list of text | Members that the text mentions but who cannot read this conversation. They were not told. |
+| `unclear` | list of text | Names in the text that several members have. Nobody was told. Write `@member:` and the identifier. |
+
+
+## Previews
+
+The current state of linked objects, and what can be done with each from here.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_previews` |
+| Command line | `plumbline chat previews` |
+| API | `POST /api/v1/ORGANIZATION/chat.previews` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `objects` | list of text | Such as `ticket:k3f9`. At most 100. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `cards` | list of {object, kind, title, state, tone, path, actions} | One for each object asked for, in the same order. Nothing, where you do not have access or there is no such object. |
+
+
+## React
+
+Adds your reaction to a message, or takes it back.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_react` |
+| Command line | `plumbline chat react` |
+| API | `POST /api/v1/ORGANIZATION/chat.react` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `message` | text |  |
+| `emoji` | text | An emoji, or one of the organization's own as `:shipit:`. |
+| `on` | yes or no | Optional. False to take it back. |
+
+
+## Conversation
+
+Messages of a channel, a thread, or the discussion of an object, oldest first. Without a block you get the newest.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_read` |
+| Command line | `plumbline chat read` |
+| API | `POST /api/v1/ORGANIZATION/chat.read` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `conversation` | text | `channel:…`, `thread:…` with the identifier of the message it is under, or an object such as `ticket:k3f9`. |
+| `block` | number | Optional. Which 50 messages: block 0 has numbers 1 to 50. The newest, if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `about` | {id, name, channel, last, upto, follows, can_write, can_manage, keep_days, changed} |  |
+| `block` | number |  |
+| `messages` | list of {id, conversation, n, place, channel, by, at, text, automatic, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} |  |
+| `earlier` | yes or no | Whether there are earlier ones that are still kept. |
+| `root` | {id, conversation, n, place, channel, by, at, text, automatic, route, client, run, asked_by, origin, urgent, edited_at, deleted_by, changed, files, objects, shows, part, repeats, repeated_in, decision, became, progress, pinned, author, attached, client_name, reactions, thread, private, original} | Optional. For a thread, the message it is under. |
+
+
+## Remove emoji
+
+Removes one of the organization's own emoji. Where it was used, its name shows instead.
+
+Has consequences that are hard to undo. Preview it first.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_remove_emoji` |
+| Command line | `plumbline chat remove-emoji` |
+| API | `POST /api/v1/ORGANIZATION/chat.remove_emoji` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `name` | text |  |
+
+
+## Remove from channel
+
+Takes a member or a team out of a channel. What they wrote stays.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_remove_member` |
+| Command line | `plumbline chat remove-member` |
+| API | `POST /api/v1/ORGANIZATION/chat.remove_member` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+| `who` | {member}\|{team} |  |
+
+
+## How long messages are kept
+
+How many days messages are kept in each kind of channel. A channel can have a shorter time of its own.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_retention` |
+| Command line | `plumbline chat retention` |
+| API | `POST /api/v1/ORGANIZATION/chat.retention` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `public` | number | Optional. |
+| `private` | number | Optional. |
+| `direct` | number | Optional. |
+
+
+## Save draft
+
+Keeps what you are writing in a conversation, on all your devices. Nobody else sees it.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_save_draft` |
+| Command line | `plumbline chat save-draft` |
+| API | `POST /api/v1/ORGANIZATION/chat.save_draft` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `conversation` | text |  |
+| `text` | text | Empty to throw the draft away. |
+
+
+## Save group
+
+Creates a group of members to mention under one name, or changes who is in it.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_save_group` |
+| Command line | `plumbline chat save-group` |
+| API | `POST /api/v1/ORGANIZATION/chat.save_group` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `handle` | text | What to write after the @: lower-case letters, digits and dashes. |
+| `name` | text |  |
+| `members` | list of text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `handle` | text | What to write after the @. |
+| `name` | text |  |
+| `members` | list of text |  |
+| `created_by` | text |  |
+
+
+## Send later
+
+Sends a message at a time you choose. Whether you may write there is checked again then, and you are told if it could not be sent.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_schedule` |
+| Command line | `plumbline chat schedule` |
+| API | `POST /api/v1/ORGANIZATION/chat.schedule` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `conversation` | text |  |
+| `text` | text |  |
+| `files` | list of text | Optional. |
+| `at` | number | Milliseconds since 1970, up to a year from now. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `conversation` | text |  |
+| `text` | text |  |
+| `files` | list of text |  |
+| `at` | number | Milliseconds since 1970. |
+| `refused` | text | Optional. Why it could not be sent at that time. Schedule it again or cancel it. |
+
+
+## Scheduled
+
+Your messages that wait for their time, and those that could not be sent.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_scheduled` |
+| Command line | `plumbline chat scheduled` |
+| API | `POST /api/v1/ORGANIZATION/chat.scheduled` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `messages` | list of {id, conversation, text, files, at, refused} |  |
+
+
+## Search messages
+
+Messages you can read that have all of the words, newest first. Narrow it down by who wrote them, where, when, and what they have attached.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_search` |
+| Command line | `plumbline chat search` |
+| API | `POST /api/v1/ORGANIZATION/chat.search` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `text` | text | Optional. |
+| `by` | text | Optional. The member who wrote it. |
+| `channel` | text | Optional. The channel it is in, threads included. |
+| `from` | number | Optional. Written at or after this time. Milliseconds since 1970. |
+| `to` | number | Optional. Written before this time. |
+| `has` | file\|decision\|reaction\|link | Optional. |
+| `after` | text | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {message, place_name} |  |
+| `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+
+## Set quiet times
+
+Sets your working hours, do not disturb, and whose urgent messages reach you all the same. What is held back arrives when you are back.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_set_quiet` |
+| Command line | `plumbline chat set-quiet` |
+| API | `POST /api/v1/ORGANIZATION/chat.set_quiet` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `hours` | {days, from, to, utc_offset} | Optional. When you work. Outside these hours, messages wait until you are back. Leave it out to be reached at any time. |
+| `do_not_disturb_until` | number | Optional. Hold everything back until then. Milliseconds since 1970. |
+| `urgent_from` | people\|nobody\|anyone | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+| `emoji` | text | Optional. |
+| `text` | text | Optional. |
+| `until` | number | Optional. When the status ends. Milliseconds since 1970. |
+| `hours` | {days, from, to, utc_offset} | Optional. |
+| `do_not_disturb_until` | number | Optional. Hold everything back until then. |
+| `urgent_from` | people\|nobody\|anyone | Optional. Whose urgent messages reach them all the same. |
+
+
+## Set how long messages are kept
+
+Sets how many days messages are kept in public channels, private channels and direct messages. Older ones are removed for good. Discussions of tickets, pull requests and runs are kept as long as those are.
+
+Has consequences that are hard to undo. Preview it first.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_set_retention` |
+| Command line | `plumbline chat set-retention` |
+| API | `POST /api/v1/ORGANIZATION/chat.set_retention` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `public` | number | Optional. |
+| `private` | number | Optional. |
+| `direct` | number | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `public` | number | Optional. |
+| `private` | number | Optional. |
+| `direct` | number | Optional. |
+
+
+## Set status
+
+Tells others what you are doing, until a time you choose.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_set_status` |
+| Command line | `plumbline chat set-status` |
+| API | `POST /api/v1/ORGANIZATION/chat.set_status` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `text` | text | Optional. Empty to clear the status. |
+| `emoji` | text | Optional. |
+| `until` | number | Optional. When it ends. Milliseconds since 1970. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+| `emoji` | text | Optional. |
+| `text` | text | Optional. |
+| `until` | number | Optional. When the status ends. Milliseconds since 1970. |
+| `hours` | {days, from, to, utc_offset} | Optional. |
+| `do_not_disturb_until` | number | Optional. Hold everything back until then. |
+| `urgent_from` | people\|nobody\|anyone | Optional. Whose urgent messages reach them all the same. |
+
+
+## Follow in channel
+
+Shows the discussion of a ticket, pull request or run as a thread in a channel. Replies in either place are the same messages. Only those with access to the object can read them.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_show_discussion` |
+| Command line | `plumbline chat show-discussion` |
+| API | `POST /api/v1/ORGANIZATION/chat.show_discussion` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `channel` | text |  |
+| `object` | text | Such as `ticket:k3f9`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `conversation` | text | `channel:…`, `thread:…`, or the object it is about. |
+| `n` | number | Its place in the conversation, from 1. |
+| `place` | text |  |
+| `channel` | text | Optional. |
+| `by` | text |  |
+| `at` | number |  |
+| `text` | text | Markdown. `@ada` mentions, and `ticket:k3f9` links. |
+| `automatic` | yes or no | It was written by an agent, a workflow or a connected program, not by a person on screen. |
+| `route` | text | Optional. How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. |
+| `client` | text | Optional. The program that wrote it for them. It is shown as posted by that program. |
+| `run` | text | Optional. The run it came from. |
+| `asked_by` | text | Optional. The person an agent wrote it for. |
+| `origin` | {hash, untrusted} | Where the text came from, and whether agents may rely on it. |
+| `urgent` | yes or no | Optional. |
+| `edited_at` | number | Optional. |
+| `deleted_by` | text | Optional. Who deleted it. Its text and files are gone. |
+| `changed` | number | The log position of its newest change, counting reactions and replies. |
+| `files` | list of text | Optional. Identifiers of files. Read them with `files.get`. |
+| `objects` | list of text | Optional. Objects the text links to. |
+| `shows` | text | Optional. It is here because this object's discussion is followed here. Its thread is that discussion. |
+| `part` | text | Optional. The part of the object it is about, such as `pull:12#line-3`. Whoever owns the object keeps what that means. |
+| `repeats` | text | Optional. This only repeats a reply from a thread, which has this identifier. |
+| `repeated_in` | text | Optional. For a reply that was also sent to the channel: the message that repeats it there. |
+| `decision` | text | Optional. |
+| `became` | list of text | Optional. What was made from it, such as a ticket. |
+| `progress` | {state, note} | Optional. |
+| `pinned` | yes or no | Optional. |
+
+
+## Your status
+
+Your own status, working hours, and do not disturb.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_status` |
+| Command line | `plumbline chat status` |
+| API | `POST /api/v1/ORGANIZATION/chat.status` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+| `emoji` | text | Optional. |
+| `text` | text | Optional. |
+| `until` | number | Optional. When the status ends. Milliseconds since 1970. |
+| `hours` | {days, from, to, utc_offset} | Optional. |
+| `do_not_disturb_until` | number | Optional. Hold everything back until then. |
+| `urgent_from` | people\|nobody\|anyone | Optional. Whose urgent messages reach them all the same. |
+
+
+## Unread
+
+Everything you have not read, in one place, by conversation.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_unread` |
+| Command line | `plumbline chat unread` |
+| API | `POST /api/v1/ORGANIZATION/chat.unread` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `threads_only` | yes or no | Optional. Only threads and discussions you follow. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `conversations` | list of {about, messages, count} |  |
+
+
+## Do not send
+
+Takes back a message that waits for its time. You get its text back.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_unschedule` |
+| Command line | `plumbline chat unschedule` |
+| API | `POST /api/v1/ORGANIZATION/chat.unschedule` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `conversation` | text |  |
+| `text` | text |  |
+| `files` | list of text |  |
+| `at` | number | Milliseconds since 1970. |
+| `refused` | text | Optional. Why it could not be sent at that time. Schedule it again or cancel it. |

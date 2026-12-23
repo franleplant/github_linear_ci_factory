@@ -169,6 +169,7 @@ dependencies = [
  "access",
  "activity",
  "agents",
+ "chat",
  "code",
  "docs",
  "evidence",
@@ -640,6 +641,20 @@ dependencies = [
  "cipher 0.4.4",
  "poly1305 0.8.0",
  "zeroize",
+]
+
+[[package]]
+name = "chat"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "files",
+ "kernel",
+ "proptest",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

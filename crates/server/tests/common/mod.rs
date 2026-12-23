@@ -106,6 +106,19 @@ impl Side {
         for op in ["workflows.turn_on", "workflows.start"] {
             made.push((op, self.must(op, flow.clone()).await));
         }
+        made.push(("code.create", self.must("code.create", json!({ "name": "site" })).await));
+        let mut from = Value::Null;
+        for (path, branch) in [("README.md", Value::Null), ("next.md", json!("next"))] {
+            let change = json!({ "do": "add", "path": path, "text": "# Site\n" });
+            let edit =
+                json!({ "repo": "site", "from": from, "new_branch": branch, "message": "Begin", "changes": [change] });
+            let done = self.must("code.edit", edit).await;
+            from = done["commit"].clone();
+            made.push(("code.edit", done));
+        }
+        for (field, text) in [("repo", "site"), ("branch", "main"), ("branch", "next")] {
+            seen.add(field, text);
+        }
         for title in ["One", "Two"] {
             let ticket = json!({ "team": "core", "title": title });
             made.push(("tickets.create", self.must("tickets.create", ticket).await));
