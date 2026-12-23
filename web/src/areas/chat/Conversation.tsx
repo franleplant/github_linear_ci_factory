@@ -6,6 +6,7 @@ import type { Card, MessageShown } from "../../api/ops.gen";
 import { language, list, plural, t } from "../../text";
 import { Avatar, Loaded, Notice, Said, useMembers, useNames } from "../../ui";
 import { Composer } from "./Composer";
+import { NewDirect, others } from "./Direct";
 import { Cards, Message, type Place, posted } from "./Message";
 import { type Talk, type Waiting, blockOf, isNear, useLooking, useMe, useOutbox, useTalk, visits } from "./talk";
 import "./chat.css";
@@ -279,6 +280,7 @@ function Typed(p: { talk: Talk; at?: number | null; inline: boolean; inThread: b
           <p className="remark small" role="status">
             {out.remark.cannot_read.length > 0 && t("{names} cannot read this place, so they were not told.", { names: list(out.remark.cannot_read.map(name)) })}{" "}
             {out.remark.unclear.length > 0 && t("Nobody was told by {names}: it fits several people or nobody.", { names: list(out.remark.unclear.map((x) => `@${x}`)) })}
+            {about.channel?.kind === "direct" && out.remark.cannot_read.length > 0 && <NewDirect from={[...others(about.channel, me), ...out.remark.cannot_read]} label={t("Start a conversation with them")} />}
             <button type="button" className="button quiet" onClick={out.forget}>
               {t("Close")}
             </button>

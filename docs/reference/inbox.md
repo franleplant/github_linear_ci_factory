@@ -1,7 +1,37 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: inbox
 
-Everything that can be done with inbox.
+Everything that can be done with inbox. [The guide](../guide/inbox.md) explains how it fits together.
+
+## What just arrived
+
+What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `inbox_arrived` |
+| Command line | `plumbline inbox arrived` |
+| API | `POST /api/v1/ORGANIZATION/inbox.arrived` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `after` | number | Optional. `seen` from the last time. Left out at first, which returns nothing but `seen`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {about, title, what, kind, by, seq} | Oldest first, from the last ten minutes at most. |
+| `seen` | number |  |
+
+```sh
+plumbline inbox arrived --after $LAST
+LAST=$(plumbline inbox arrived --only seen)
+```
 
 ## Bring back
 
@@ -25,6 +55,43 @@ It answers:
 |---|---|---|
 | `changed` | list of text | The items that changed, by the objects they are about. |
 
+```sh
+plumbline inbox bring-back ticket:$TICKET
+```
+
+## Change notification settings
+
+Chooses what reaches you in the app, in the browser, by email and in the daily summary, when that summary is sent, and whether taking part in something follows it.
+
+| Through | Call |
+|---|---|
+| MCP | `inbox_choose` |
+| Command line | `plumbline inbox choose` |
+| API | `POST /api/v1/ORGANIZATION/inbox.choose` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `routes` | list of {kind, source, routes} | Optional. The ways to change. Those left out stay as they are. |
+| `reset` | yes or no | Optional. Forget every way chosen before, and then change `routes`. |
+| `follow_by_taking_part` | yes or no | Optional. Whether taking part in something follows it from now on. |
+| `summary` | {hour, zone} | Optional. When the daily summary goes out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `routes` | list of {kind, source, routes, chosen} | One for each kind and source. |
+| `follow_by_taking_part` | yes or no | Taking part in something follows it. |
+| `summary` | {hour, zone} |  |
+| `next_summary` | number | Optional. When the next summary goes out, in milliseconds since 1970. Absent if there is nothing in it yet. |
+
+```sh
+plumbline inbox choose --reset
+plumbline inbox choose --summary '{"hour": 7, "zone": "Europe/Lisbon"}'
+plumbline inbox choose --routes '[{"kind": "request", "source": "agent", "routes": {"app": true, "browser": false, "email": true, "summary": false}}]'
+```
 
 ## Clear
 
@@ -49,6 +116,10 @@ It answers:
 |---|---|---|
 | `changed` | list of text | The items that changed, by the objects they are about. |
 
+```sh
+plumbline inbox clear $SEEN
+plumbline inbox clear $SEEN --about ticket:$TICKET
+```
 
 ## Count your inbox
 
@@ -69,10 +140,13 @@ It answers:
 | `open` | number |  |
 | `waiting` | number | Those with something that waits for you to do it. |
 
+```sh
+plumbline inbox count
+```
 
 ## Follow or mute
 
-Chooses what you hear of a ticket, project, pull request, workflow, repository, or a path in a repository. What was chosen nearest to an object counts: the object itself, then what it is in.
+Chooses what you hear of a ticket, project, document, pull request, workflow, repository, or a path in a repository. What was chosen nearest to an object counts: the object itself, then what it is in.
 
 | Through | Call |
 |---|---|
@@ -98,10 +172,14 @@ It answers:
 | `chosen` | yes or no | You chose it. Otherwise it came from taking part. |
 | `at` | number | Optional. Milliseconds since 1970. |
 
+```sh
+plumbline inbox follow ticket:$TICKET automatic
+plumbline inbox follow ticket:$TICKET mute
+```
 
 ## What you follow
 
-Everything you follow, muted, or chose not to follow, and what taking part made you follow.
+Everything you follow, muted, or chose not to follow, and what taking part made you follow. The latest comes first.
 
 Changes nothing.
 
@@ -125,6 +203,9 @@ It answers:
 | `items` | list of {subject, title, following, through, chosen, at} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline inbox following
+```
 
 ## Whether you follow it
 
@@ -155,6 +236,9 @@ It answers:
 | `chosen` | yes or no | You chose it. Otherwise it came from taking part. |
 | `at` | number | Optional. Milliseconds since 1970. |
 
+```sh
+plumbline inbox follows ticket:$TICKET
+```
 
 ## Inbox
 
@@ -185,6 +269,11 @@ It answers:
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 | `seen` | number | Pass it on when clearing, so that what arrives after you read this is not cleared with it. |
 
+```sh
+SEEN=$(plumbline inbox list --only seen)
+plumbline inbox list --part later
+plumbline inbox list
+```
 
 ## Put off
 
@@ -208,3 +297,32 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `changed` | list of text | The items that changed, by the objects they are about. |
+
+```sh
+plumbline inbox put-off ticket:$TICKET 4102444800000
+```
+
+## Notification settings
+
+What reaches you in the app, in the browser, by email and in the daily summary, for each kind of thing and whoever caused it.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `inbox_settings` |
+| Command line | `plumbline inbox settings` |
+| API | `POST /api/v1/ORGANIZATION/inbox.settings` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `routes` | list of {kind, source, routes, chosen} | One for each kind and source. |
+| `follow_by_taking_part` | yes or no | Taking part in something follows it. |
+| `summary` | {hour, zone} |  |
+| `next_summary` | number | Optional. When the next summary goes out, in milliseconds since 1970. Absent if there is nothing in it yet. |
+
+```sh
+plumbline inbox settings
+```

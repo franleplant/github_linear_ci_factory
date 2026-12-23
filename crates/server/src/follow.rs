@@ -66,6 +66,8 @@ pub async fn follow(
         loop {
             // Whether they are still signed in is checked again each time, as access is.
             match who(&s, &org, &h, "api").await {
+                // They are no member any more. Whoever follows asks again, and hears that.
+                Ok(a) if a.member != actor.member => return,
                 Ok(a) => actor = a,
                 Err(Fault::Store(_)) => {}
                 Err(_) => return,
@@ -132,6 +134,7 @@ pub async fn listen(s: Shared, org: String, bearer: HeaderMap, address: String, 
         let mut seen: Option<(u64, u64)> = None;
         loop {
             match who(&s, &org, &bearer, "mcp").await {
+                Ok(a) if a.member != actor.member => return,
                 Ok(a) => actor = a,
                 Err(Fault::Store(_)) => {}
                 // The access token ended, so this does too.

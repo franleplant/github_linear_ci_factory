@@ -423,7 +423,7 @@ export function Files(p: { repo: RepoView; authors?: boolean }) {
     </div>
   );
   return (
-    <RepoPage repo={repo} at="files" version={at}>
+    <RepoPage repo={repo} at="files" version={at} path={path}>
       {!path && repo.description && <p dir="auto">{repo.description}</p>}
       {!path && !isFile && repo.forked_from && <Forked repo={repo} branch={at ?? repo.default_branch} />}
       {!path && !isFile && <SearchBox repo={repo.name} />}

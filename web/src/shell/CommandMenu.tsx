@@ -49,13 +49,23 @@ function Inside(p: { onClose: () => void }) {
     .filter((c) => fits(c.name, words) && !seen.has(c.name) && seen.add(c.name))
     .map((c) => ({ ...c, group: c.id.startsWith("go:") ? t("Go to") : c.id.startsWith("set:") ? t("Settings") : t("On this page") }));
   const order = [t("On this page"), t("Go to"), t("Settings")];
-  lines.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
+  // What came last is nearest on the page itself. Places keep the order of the menu at the side.
+  const place = (l: Line) => (l.group === order[0] ? 0 : commands.findLastIndex((c) => c.id === l.id));
+  lines.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group) || place(a) - place(b));
   for (const f of answers.flatMap((a) => a.data ?? [])) {
     const kind = kinds.find((k) => f.subject.startsWith(`${k.kind}:`));
     if (!kind) continue;
     const name = f.subject.slice(kind.kind.length + 1);
     lines.push({ id: f.subject, group: t("Found"), name: f.title, icon: <kind.icon aria-hidden="true" />, end: f.status, run: () => void go(kind.to(name)) });
   }
+  if (wanted)
+    lines.push({
+      id: "search",
+      group: t("Look further"),
+      name: t("Search everything for “{text}”", { text: text.trim() }),
+      icon: <Search aria-hidden="true" />,
+      run: () => void go(`/search?q=${encodeURIComponent(text.trim())}`),
+    });
   const chosen = Math.min(at, lines.length - 1);
   useEffect(() => {
     document.getElementById(`${id}-${chosen}`)?.scrollIntoView({ block: "nearest" });

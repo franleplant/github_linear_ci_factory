@@ -208,7 +208,7 @@ export function SearchMessages() {
   const places = [...(channels.data?.channels ?? []).map((c) => ({ id: c.channel.id, name: `#${c.name}` })), ...(channels.data?.direct ?? []).map((c) => ({ id: c.channel.id, name: c.name }))];
   return (
     <Page title={t("Search messages")}>
-      <search className="search">
+      <search className="chat-search">
         <div className="field chat-with-icon">
           <Search aria-hidden="true" />
           <input type="search" autoFocus aria-label={t("Words")} placeholder={t("Words, in any order")} defaultValue={get("q")} dir="auto" onChange={(e) => set("q", e.target.value)} />

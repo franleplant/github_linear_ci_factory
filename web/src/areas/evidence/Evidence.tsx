@@ -536,7 +536,8 @@ function One() {
                 <ul className="plain-list">
                   {v.claims.map((c) => (
                     <li key={c.claim.id} className="shows">
-                      <Link to={`/evidence/c/${c.claim.id}`} dir="auto">
+                      {/* What a ticket asks for is on the ticket, and has no page of its own. */}
+                      <Link to={"ticket" in c.claim.from ? `/at/ticket:${c.claim.from.ticket.ticket}` : `/evidence/c/${c.claim.id}`} dir="auto">
                         {c.claim.text}
                       </Link>
                       <span className="muted" dir="auto">

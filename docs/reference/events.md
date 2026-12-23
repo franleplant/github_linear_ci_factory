@@ -206,6 +206,15 @@ A channel's name, topic, purpose or settings changed.
 | `channel` | text |  |
 
 
+## channel.connected
+
+A channel of another organization was connected, or something about it changed.
+
+| Field | Value | |
+|---|---|---|
+| `share` | text |  |
+
+
 ## channel.created
 
 A channel or direct conversation was created.
@@ -233,6 +242,16 @@ Someone left a channel or was removed from it.
 |---|---|---|
 | `channel` | text |  |
 | `member` | text |  |
+
+
+## channel.shared
+
+A channel was offered to another organization, or how it is shared changed.
+
+| Field | Value | |
+|---|---|---|
+| `share` | text |  |
+| `channel` | text |  |
 
 
 ## chat.draft
@@ -701,6 +720,15 @@ Something arrived in an inbox, came back, or was cleared.
 ## inbox.follow_changed
 
 Someone chose what they follow.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+
+
+## inbox.settings_changed
+
+Someone chose what reaches them, and how.
 
 | Field | Value | |
 |---|---|---|
@@ -1750,6 +1778,24 @@ A run succeeded, failed, or was cancelled.
 | `run` | text |  |
 | `workflow` | text |  |
 | `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
+
+
+## search.answered
+
+Looking for the answer to a question came further, or ended.
+
+| Field | Value | |
+|---|---|---|
+| `question` | text |  |
+
+
+## search.asked
+
+Someone asked a question about what they can read.
+
+| Field | Value | |
+|---|---|---|
+| `question` | text |  |
 
 
 ## secret.removed
