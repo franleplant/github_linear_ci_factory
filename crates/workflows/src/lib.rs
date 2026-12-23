@@ -6,13 +6,17 @@
 
 pub mod definition;
 pub mod engine;
+pub mod explain;
 pub mod expr;
 pub mod hide;
+pub mod in_code;
 pub mod kept;
 pub mod logs;
 pub mod model;
 pub mod ops;
 pub mod outside;
+pub mod results;
+mod reuse;
 pub mod runners;
 pub mod schedule;
 pub mod secrets;
@@ -30,9 +34,13 @@ pub fn register(r: Registry) -> Registry {
     let r = secrets::register(r);
     let r = logs::register(r);
     let r = kept::register(r);
+    let r = in_code::register(r);
+    let r = results::register(r);
+    let r = explain::register(r);
     runners::register(r)
         .command::<triggers::Receive>()
         .reaction(triggers::on_event)
+        .reaction(engine::on_leaving)
         .timer(engine::QUEUE, engine::on_queue)
         .timer(engine::ALARM, engine::on_alarm)
         .timer(triggers::SCHEDULE, triggers::on_due)

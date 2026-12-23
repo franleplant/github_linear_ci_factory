@@ -1,0 +1,19 @@
+.ask-why { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--s3); align-items: end; }
+.ask-one { display: grid; grid-template-columns: minmax(0, 40ch) auto; justify-content: start; gap: var(--s3); align-items: end; }
+.answer { display: grid; gap: var(--s2); padding-block: var(--s2); max-inline-size: 72ch; }
+/* Each limit follows from the one above it, so they hang on the line. */
+.steps { list-style: none; padding-block: 0; padding-inline: var(--s4) 0; display: grid; gap: var(--s1); border-inline-start: 1px solid var(--edge); }
+.steps li { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); align-items: center; }
+.picture-field { display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center; }
+.picture-field .button:focus-within { outline: 2px solid var(--chalk); outline-offset: 2px; }
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s3); align-items: end; }
+.audit-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s3); }
+.audit-head .status { white-space: normal; }
+.audit { list-style: none; padding: 0; border-block-start: 1px solid var(--line); }
+.audit-entry { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: var(--s3); padding-block: var(--s2); border-block-end: 1px solid var(--line); }
+.audit-by { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s2); }
+.audit-about { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); font-size: var(--small); }
+@media (max-width: 720px) {
+  .ask-why, .ask-one, .audit-entry { grid-template-columns: minmax(0, 1fr); }
+  .audit-entry { gap: 0; }
+}

@@ -85,6 +85,8 @@ key() {
   # shellcheck disable=SC2046
   echo "$1-$(git ls-tree -r HEAD -- $(reads "$1") | sha256sum | cut -d' ' -f1)"
 }
+# Installs the pinned Rust if it is missing. Checks that start together would each try to, and collide.
+cargo --version >/dev/null
 checked="$(git rev-parse --path-format=absolute --git-common-dir)/checked"
 logs=$(mktemp -d)
 running=()

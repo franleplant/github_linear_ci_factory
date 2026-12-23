@@ -67,7 +67,7 @@ function TeamPage(p: Showing & { actions?: ReactNode; children: ReactNode }) {
               label={t("Choose a team")}
               button={
                 <>
-                  {here?.name ?? team} <ChevronDown aria-hidden="true" />
+                  <bdi>{here?.name ?? team}</bdi> <ChevronDown aria-hidden="true" />
                 </>
               }
               choices={teams.map((x) => ({ name: x.name, chosen: idOf(x) === team, run: () => void go(`/tickets/${idOf(x)}/${view}`) }))}
