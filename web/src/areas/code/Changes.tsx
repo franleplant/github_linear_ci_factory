@@ -101,6 +101,7 @@ export function OneCommit(p: { repo: RepoView }) {
       {(c) => (
         <ObjectPage
           subject={`commit:${repo.id}/${c.id}`}
+          id={short(c.id)}
           title={c.title || t("No message")}
           crumbs={[
             { name: t("Code"), to: "/code" },
@@ -122,7 +123,7 @@ export function OneCommit(p: { repo: RepoView }) {
             <Side title={t("Details")}>
               <Facts
                 facts={[
-                  [t("Commit"), <span key="c" className="mono">{short(c.id)}</span>],
+                  [t("Commit"), <span key="c" className="mono">{c.id}</span>],
                   ...c.parents.map((x): [string, ReactNode] => [
                     t("After"),
                     <Link key={x} className="mono" to={links.commit(repo.name, x)}>

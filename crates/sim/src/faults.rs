@@ -1,7 +1,7 @@
 //! A store that fails the way real ones do.
 
 use crate::rng::Rng;
-use kernel::store::{Decide, Look, MemStore, Store, StoreError};
+use kernel::store::{Decide, Heard, Look, MemStore, Store, StoreError};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -81,5 +81,8 @@ impl Store for FaultyStore {
     }
     fn realms(&self) -> Result<Vec<String>, StoreError> {
         self.inner.realms()
+    }
+    fn listen(&self, heard: Heard) {
+        self.inner.listen(heard);
     }
 }

@@ -104,7 +104,7 @@ An operation may use the file store directly, through `view.service::<Files>()`,
 
 Postgres holds two tables: key and value pairs, and the log. The meaning of keys belongs to the kernel, which also keeps every index in step with its record.
 
-`transact` locks the organization's row before reading. Any server can serve any organization, no server is a leader, and a server that dies loses its lock with its connection. Durability, replicas, and backup are Postgres's own (QUAL-5, ADM-10).
+`transact` locks the organization's row before reading. Any server can serve any organization, no server is a leader, and a server that dies loses its lock with its connection. After a commit every server is told which organization to look at again (`Store::listen`), so waiting for a change needs no asking. The notice is only a hint and can be lost, so whoever waits also looks now and then. Durability, replicas, and backup are Postgres's own (QUAL-5, ADM-10).
 
 The file store is a directory or any S3-compatible service. With the latter, each server keeps the blocks it read lately on its own disk, because reading code asks for many small pieces. Search indexes, usage reports, and similar are built from the log by followers and can be rebuilt from it at any time.
 
