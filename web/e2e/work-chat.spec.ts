@@ -168,7 +168,7 @@ test("nothing is lost, repeated or out of order when the connection drops", { ta
 
 test("someone who was away sees what matters first, and is not disturbed while off", { tag: "@film" }, async ({ page, request }) => {
   const sam = await core(request);
-  const lin = await Agent.join(request, "Lin", "core");
+  const lin = await Agent.join(request, "Linnea", "core");
   const ada = await Agent.join(request, "Rui", "core");
   const { id: channel } = await sam.use("chat_create_channel", { name: "release-9", purpose: "Getting version 9 out", members: [lin.id, ada.id] });
   const at = `channel:${channel}`;
@@ -225,7 +225,7 @@ test("someone who was away sees what matters first, and is not disturbed while o
   await page.getByRole("link", { name: "Search", exact: true }).click();
   await say(page, "Finding what someone said about the old address.");
   await page.getByRole("searchbox", { name: "Words" }).fill("old address");
-  await page.getByLabel("From", { exact: true }).selectOption({ label: "Lin" });
+  await page.getByLabel("From", { exact: true }).selectOption({ label: "Linnea" });
   await expect(page.locator(".excerpt")).toHaveCount(1);
   await page.screenshot({ path: "../evidence-out/chat-search.png" });
   await say(page, "By words, person, place, date, and what is attached.");
