@@ -194,6 +194,17 @@ pub struct Auto {
     pub at: u64,
 }
 
+/// It was taken out of the merge queue. This waits on the author until it has new commits or is
+/// queued again (TKT-24).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct LeftQueue {
+    /// Why, in plain words.
+    pub reason: String,
+    pub head: Oid,
+    /// Milliseconds since 1970.
+    pub at: u64,
+}
+
 /// A person who manages the repository accepted what this change does to how changes are judged.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct RulesAccepted {
@@ -242,6 +253,8 @@ pub struct Pull {
     /// Something it still needs waits on its author (TKT-24), as of the last look.
     pub needs_work: bool,
     pub rules_accepted: Option<RulesAccepted>,
+    #[serde(default)]
+    pub left_queue: Option<LeftQueue>,
     pub trial: Option<Trial>,
     /// Milliseconds since 1970.
     pub created_at: u64,
@@ -360,6 +373,9 @@ impl Record for Version {
     }
     fn scope(&self) -> Scope {
         Scope::repo(&self.repo)
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        vec![index("head", (&self.repo, self.head.to_string()))]
     }
 }
 
