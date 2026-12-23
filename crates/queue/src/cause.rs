@@ -49,7 +49,7 @@ pub fn before(v: &View, w: &Working, e: &Entry, group: usize) -> Result<Before, 
     while let Some(tip) = at.filter(|_| merged.len() < BACK) {
         let landed = v.by::<Pull>("landed", &(&w.line.repo, tip.to_string()), None, 1)?.items.pop();
         let Some((l, p)) = landed.and_then(|p| Some((p.landed.clone()?, p))) else { break };
-        merged.push((Queued { pull: p.id, head: p.head }, l.before, l.commit));
+        merged.push((Queued { pull: p.id, head: p.head, own: String::new() }, l.before, l.commit));
         if l.at >= e.at {
             since = merged.len();
         }

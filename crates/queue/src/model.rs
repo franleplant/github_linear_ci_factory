@@ -65,13 +65,14 @@ pub struct Settings {
     pub retries: u32,
     /// How many times later entries may go ahead of one.
     pub overtakes: u32,
-    /// How many times the same commits can be queued. No limit, if absent. Pull requests that merge
-    /// with no person involved always have one.
-    pub same_contents: Option<u32>,
+    /// How many times a pull request can be removed for a failed or timed-out check before its own
+    /// contents have to change. No limit, if absent. Those that merge with no person involved
+    /// always have one.
+    pub failures: Option<u32>,
     /// A test that takes longer than this has failed.
     pub test_minutes: u32,
 }
-pub const SAME_CONTENTS: u32 = 3;
+pub const FAILURES: u32 = 3;
 impl Default for Settings {
     fn default() -> Self {
         Settings {
@@ -81,7 +82,7 @@ impl Default for Settings {
             at_once: 3,
             retries: 1,
             overtakes: 3,
-            same_contents: Some(SAME_CONTENTS),
+            failures: Some(FAILURES),
             test_minutes: 60,
         }
     }
@@ -167,6 +168,9 @@ impl Record for Line {
 pub struct Queued {
     pub pull: u64,
     pub head: Oid,
+    /// Stands for what the pull request itself changes. It stays the same when the branch moves on,
+    /// and when a new commit changes nothing.
+    pub own: String,
 }
 
 /// Why an entry left without merging.
@@ -187,6 +191,13 @@ pub enum Cause {
     BranchGone,
     /// Someone took it out.
     ByHand,
+}
+
+impl Cause {
+    /// Whether it counts towards the limit on queueing the same contents (MQ-5).
+    pub fn is_failure(self) -> bool {
+        matches!(self, Cause::CheckFailed | Cause::TimedOut)
+    }
 }
 
 /// Why an entry is not in the queue any more, with what shows it (MQ-4).
@@ -351,6 +362,10 @@ pub struct Check {
     /// It cannot be tried again, although the limit would allow it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub over: bool,
+    /// This run passed without trying again what failed before for one of the pull requests, so it
+    /// does not count, and the check runs once more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redo: Option<String>,
 }
 impl Check {
     pub fn verdict(&self, retries: u32) -> Verdict {

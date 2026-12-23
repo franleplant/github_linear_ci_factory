@@ -26,6 +26,9 @@ pub struct Others {
     pub stop: fn(&mut Tx, repo: &str, commit: &str) -> Result<(), Fault>,
     /// What all runs on a version cost so far, in millionths of a dollar.
     pub cost: fn(&View, repo: &str, commit: &str) -> Result<u64, Fault>,
+    /// Whether a run tried again everything that failed before for these pull requests, in the
+    /// workflow it is a run of (MQ-5).
+    pub covers: fn(&View, run: &str, pulls: &[u64]) -> Result<bool, Fault>,
     /// The runs on a version, by identifier.
     pub runs: fn(&View, repo: &str, commit: &str) -> Result<Vec<String>, Fault>,
 }
@@ -37,6 +40,7 @@ impl Default for Others {
             again: |_, _| Ok(Err("Nothing here can run it again.".into())),
             stop: |_, _, _| Ok(()),
             cost: |_, _, _| Ok(0),
+            covers: |_, _, _| Ok(true),
             runs: |_, _, _| Ok(vec![]),
         }
     }

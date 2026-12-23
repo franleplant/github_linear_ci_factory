@@ -467,6 +467,13 @@ impl Working {
             }
             return Ok(());
         }
+        for c in &t.checks {
+            let at = c.tries.iter().find(|t| t.passed).map_or(tx.now(), |t| t.at);
+            // Something failed for one of them in the meantime, in some other run.
+            if !build::counts(tx, &t, &c.passed_in().unwrap_or_default(), at)? {
+                return self.dissolve(tx, 0, "A test that failed before has to pass first.");
+            }
+        }
         let rules = gate::rules_for(tx, &self.repo, &t.branch)?;
         let merge = self.together(tx, &rules, &entries)?;
         for (e, all) in &entries {
@@ -730,27 +737,31 @@ pub(crate) fn named(pulls: &[u64]) -> String {
 /// Puts a pull request in the queue of its branch, for whoever asked it to merge once it is ready.
 /// The pull request already says that it is queued.
 pub fn enqueue(tx: &mut Tx, p: &Pull, by: &Actor) -> Result<(), Fault> {
-    let pulls = vec![Queued { pull: p.id, head: p.head }];
-    let times = queued_before(tx, p.id, p.head)?;
-    let limit = settings(tx, &p.repo, &p.into)?.same_contents.unwrap_or(SAME_CONTENTS);
+    let repo = change::repo(tx, &p.repo)?;
+    let onto = change::tip(tx, &repo, &p.into)?.unwrap_or(p.head);
+    let own = build::own(tx, &repo, onto, p.head)?;
+    let times = failed_before(tx, p.id, &own, u64::MAX)?;
+    let limit = settings(tx, &p.repo, &p.into)?.failures.unwrap_or(FAILURES);
+    let pulls = vec![Queued { pull: p.id, head: p.head, own }];
     let e = new_entry(tx, &p.repo, &p.into, pulls, by.clone(), true);
     if times >= limit as usize {
         // It cannot be refused here, because whatever made it ready has happened.
         return pulls::life::left_queue(tx, p.id, &too_often(times));
     }
-    let repo = change::repo(tx, &p.repo)?;
     add(tx, &repo, e).map(drop)
 }
 pub(crate) fn settings(v: &View, repo: &str, branch: &str) -> Result<Settings, Fault> {
     Ok(v.get::<Line>(&(repo.to_owned(), branch.to_owned()))?.map_or_else(Settings::default, |l| l.settings))
 }
 pub(crate) fn too_often(times: usize) -> String {
-    format!("These exact commits were queued {times} times. Push a change before you queue it again.")
+    format!("It failed {times} times with exactly these changes. Change something in it before you queue it again.")
 }
-/// How many times a pull request was queued with exactly these commits (MQ-5).
-pub(crate) fn queued_before(v: &View, pull: u64, head: objects::Oid) -> Result<usize, Fault> {
+/// How many times a pull request had to leave before a time because it failed with the same
+/// contents of its own (MQ-5).
+pub(crate) fn failed_before(v: &View, pull: u64, own: &str, before: u64) -> Result<usize, Fault> {
     let all = v.by::<Entry>("pull", &(pull, true), None, usize::MAX)?.items;
-    Ok(all.iter().filter(|e| e.pulls.iter().any(|q| q.pull == pull && q.head == head)).count())
+    let failed = |e: &&Entry| e.at < before && e.removal.as_ref().is_some_and(|r| r.cause.is_failure());
+    Ok(all.iter().filter(failed).filter(|e| e.pulls.iter().any(|q| q.pull == pull && q.own == own)).count())
 }
 pub(crate) fn new_entry(
     tx: &mut Tx,
@@ -823,9 +834,14 @@ pub fn is_ours(v: &View, repo: &str, commit: &str) -> Result<bool, Fault> {
 pub fn result(tx: &mut Tx, repo: &str, commit: &str, check: &str, passed: bool, run: &str) -> Result<(), Fault> {
     for mut t in live(tx, repo, commit)? {
         let (scope, at) = (t.scope(), tx.now());
+        let counts = !passed || build::counts(tx, &t, run, at)?;
         let Some(c) = t.checks.iter_mut().find(|c| c.name == check) else { continue };
         let before = c.is_unreliable();
-        c.tries.push(Try { run: run.into(), passed, silent: false, at });
+        if counts {
+            c.tries.push(Try { run: run.into(), passed, silent: false, at });
+        } else {
+            c.redo = Some(run.into());
+        }
         let unreliable = c.is_unreliable() && !before;
         tx.put(&t)?;
         if unreliable {
@@ -854,12 +870,13 @@ pub fn run_ended(tx: &mut Tx, run: &str) -> Result<(), Fault> {
     for mut t in live(tx, &r.repo, &r.commit)? {
         let Some(line) = tx.get::<Line>(&(t.repo.clone(), t.branch.clone()))? else { continue };
         let (retries, at) = (line.settings.retries, tx.now());
-        for c in t.checks.iter_mut().filter(|c| r.silent.contains(&c.name)) {
+        let open = |c: &&mut Check| c.verdict(retries) == Verdict::Testing;
+        for c in t.checks.iter_mut().filter(|c| r.silent.contains(&c.name)).filter(open) {
             c.tries.push(Try { run: run.into(), passed: false, silent: true, at });
         }
         let again = |c: &Check| {
             let last = c.tries.last().is_some_and(|t| !t.passed && t.run == run);
-            last && c.verdict(retries) == Verdict::Testing
+            (last || c.redo.as_deref() == Some(run)) && c.verdict(retries) == Verdict::Testing
         };
         let names: Vec<String> = t.checks.iter().filter(|c| again(c)).map(|c| c.name.clone()).collect();
         if !names.is_empty() {

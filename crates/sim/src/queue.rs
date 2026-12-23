@@ -70,7 +70,7 @@ const REALM: &str = "queue";
 const MINUTE: u64 = 60_000;
 const RETRIES: usize = 1;
 const OVERTAKES: u32 = 2;
-const TIMES: usize = 3;
+const TIMES: usize = 2;
 const TEST_MINUTES: u64 = 60;
 
 fn three_ways(base: Contents, ours: Contents, theirs: Contents) -> Option<Contents> {
@@ -97,8 +97,8 @@ struct Pull {
     auto: bool,
     merged: bool,
     closed: bool,
-    /// How many times these commits were queued.
-    times: usize,
+    /// What it had in it each time it left because a check failed or took too long.
+    failures: Vec<Contents>,
     entry: Option<String>,
 }
 impl Pull {
@@ -107,6 +107,10 @@ impl Pull {
     }
     fn files(&self) -> Contents {
         *self.versions.last().unwrap()
+    }
+    /// It failed too often to be queued with what it has in it now.
+    fn is_worn_out(&self) -> bool {
+        self.failures.iter().filter(|f| **f == self.files()).count() >= TIMES
     }
 }
 struct Waiting {
@@ -278,7 +282,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
     s.rule("rule");
     let most = 1 + s.rng.below(4);
     let settings = json!({ "repo": s.repo, "most": most, "least": 1 + s.rng.below(most), "wait_minutes": s.rng.below(4),
-        "at_once": 1 + s.rng.below(3), "retries": RETRIES, "overtakes": OVERTAKES, "same_contents": TIMES,
+        "at_once": 1 + s.rng.below(3), "retries": RETRIES, "overtakes": OVERTAKES, "failures": TIMES,
         "test_minutes": TEST_MINUTES });
     s.ask(&s.boss.clone(), "queue.set", settings, "settings").unwrap();
     for step in 1..=steps {
@@ -406,7 +410,7 @@ impl Sim {
                     auto: false,
                     merged: false,
                     closed: false,
-                    times: 0,
+                    failures: vec![],
                     entry: None,
                 });
             }
@@ -503,7 +507,7 @@ impl Sim {
                     let p = &mut self.m.pulls[i];
                     p.versions.push(files);
                     // What was asked for still stands. An approval was for the commits before.
-                    (p.head, p.approved, p.times) = (head, false, 0);
+                    (p.head, p.approved) = (head, false);
                 }
                 if let Some(e) = entry {
                     self.m.expected.insert(e, Cause::Changed);
@@ -531,15 +535,19 @@ impl Sim {
                     assert!(same);
                 }
             }
-            _ => self.queue(i, step),
+            _ => {
+                // People try again.
+                let failed = open.iter().find(|i| !self.m.pulls[**i].failures.is_empty() && self.rng.one_in(2));
+                self.queue(failed.copied().unwrap_or(i), step);
+            }
         }
     }
     fn queue(&mut self, i: usize, step: usize) {
         let p = &self.m.pulls[i];
         let lands = self.m.on_top(p, self.m.main).is_some_and(|f| f != self.m.main);
         let fits = p.entry.is_none() && lands && self.m.allowed(p);
-        self.t.worn_out += usize::from(fits && p.times >= TIMES);
-        let ok = fits && p.times < TIMES;
+        self.t.worn_out += usize::from(fits && p.is_worn_out());
+        let ok = fits && !p.is_worn_out();
         let input = json!({ "pull": p.id, "head": p.head });
         if let Some(e) = self.expect(&self.ada.clone(), "queue.add", input, step, ok) {
             self.enters(i, e["entry"]["id"].as_str().unwrap().into());
@@ -549,7 +557,6 @@ impl Sim {
         let end = self.m.line.len();
         self.m.insert(Waiting { id: id.clone(), pull, priority: 1, urgent: false, overtaken: 0 }, end);
         self.m.pulls[pull].entry = Some(id);
-        self.m.pulls[pull].times += 1;
         self.t.queued += 1;
     }
     fn ring(&mut self) {
@@ -634,6 +641,13 @@ impl Sim {
             }
             assert_eq!(self.contents(to), self.m.main, "{at}: the branch does not have what it should");
             assert!(self.m.all_good(self.m.main), "{at}: the branch is broken: {:?}", self.m.main);
+            // A pass counts only within the limit, or if it was there before.
+            for t in tests.iter().filter(|t| t.commit == to && !t.asks) {
+                for c in t.checks.iter().filter(|c| c.before.is_none()) {
+                    let failed = c.tries.iter().take_while(|t| !t.passed).count();
+                    assert!(failed <= RETRIES, "{at}: {} passed too late", c.name);
+                }
+            }
             self.t.retried += usize::from(self.m.chance.keys().any(|k| k.0 == self.m.main));
             self.m.tip = to;
         }
@@ -698,6 +712,10 @@ impl Sim {
         }
         self.m.seen.insert(e.id.clone());
         self.m.leaves(&e.id);
+        if r.cause.is_failure() {
+            let files = self.m.pulls[i].files();
+            self.m.pulls[i].failures.push(files);
+        }
     }
     /// Those that were queued because someone asked for that once they are ready.
     fn arrivals(&mut self, entries: &[Entry], tests: &[Test], at: &str) {
@@ -714,7 +732,7 @@ impl Sim {
                 self.left(entries.iter().find(|e| e.id == old).unwrap(), tests, at);
             }
             let p = &self.m.pulls[i];
-            assert!(e.automatic && p.auto && p.times < TIMES && p.entry.is_none(), "{at}: {} queued itself", p.id);
+            assert!(e.automatic && p.auto && !p.is_worn_out() && p.entry.is_none(), "{at}: {} queued itself", p.id);
             assert!(self.m.allowed(p), "{at}: {} was not ready", p.id);
             self.enters(i, e.id);
         }

@@ -409,9 +409,10 @@ pub struct Detail {
     pub row: Row,
     /// Every test it was in, oldest first, and those that looked for the cause of its failure.
     pub tests: Vec<Shown>,
-    /// How many times these commits were queued, this time included.
-    pub times: u32,
-    /// How many times they can be.
+    /// How many times it had to leave before because a check failed or took too long, with the same
+    /// contents of its own.
+    pub failed_before: u32,
+    /// After how many times it is refused until its contents change.
     pub limit: Option<u32>,
 }
 fn detail(v: &View, e: Entry) -> Result<Detail, Fault> {
@@ -436,21 +437,18 @@ fn detail(v: &View, e: Entry) -> Result<Detail, Fault> {
         let later = v.by::<Test>("asks", &(&e.id,), None, usize::MAX)?.items;
         tests.extend(later.into_iter().filter(|t| t.at >= from));
     }
-    let times = match e.pulls.first() {
-        Some(q) => {
-            let before = v.by::<Entry>("pull", &(q.pull,), None, usize::MAX)?.items;
-            before.iter().filter(|o| o.at <= e.at && o.pulls.contains(q)).count() as u32
-        }
+    let failed_before = match e.pulls.first() {
+        Some(q) => line::failed_before(v, q.pull, &q.own, e.at)? as u32,
         None => 0,
     };
-    let limit = if e.automatic { settings.same_contents.or(Some(SAME_CONTENTS)) } else { settings.same_contents };
+    let limit = if e.automatic { settings.failures.or(Some(FAILURES)) } else { settings.failures };
     let row = match Working::load(v, &e.repo, &e.branch)?.filter(|_| !e.state.is_final()) {
         Some(w) => rows(v, &w)?.into_iter().find(|r| r.entry.id == e.id),
         None => None,
     };
     let row = row.map_or_else(|| ended(v, e), Ok)?;
     let tests = tests.into_iter().map(|t| shown(v, t, settings.retries)).collect::<Result<_, _>>()?;
-    Ok(Detail { row, tests, times, limit })
+    Ok(Detail { row, tests, failed_before, limit })
 }
 operation!(One: OneIn => Detail, "queue.entry", "Queue entry", "One entry of a merge queue: where it stands and why, every test it was in, and everything that happened to it.");
 impl Query for One {
@@ -570,14 +568,18 @@ impl Command for Add {
             }
             None => None,
         };
-        let limit = line::settings(tx, &repo.id, &branch)?.same_contents;
+        let limit = line::settings(tx, &repo.id, &branch)?.failures;
+        let mut below = pulls::change::tip(tx, &repo, &branch)?.unwrap_or(chain[0].head);
+        let mut queued = Vec::new();
         for p in &chain {
-            let times = line::queued_before(tx, p.id, p.head)?;
+            let own = build::own(tx, &repo, below, p.head)?;
+            let times = line::failed_before(tx, p.id, &own, u64::MAX)?;
             if limit.is_some_and(|l| times >= l as usize) {
                 return Err(Fault::conflict(line::too_often(times)));
             }
+            queued.push(Queued { pull: p.id, head: p.head, own });
+            below = p.head;
         }
-        let queued = chain.iter().map(|p| Queued { pull: p.id, head: p.head }).collect();
         let mut e = new_entry(tx, &repo.id, &branch, queued, tx.actor().clone(), false);
         e.bypass = bypass;
         missing(tx, &e)?;
@@ -864,10 +866,11 @@ pub struct SetIn {
     /// How many times later entries may go ahead of one, up to 100.
     #[serde(default)]
     pub overtakes: Option<u32>,
-    /// How many times the same commits can be queued. 0 for no limit, except for pull requests that
-    /// merge with no person involved.
+    /// How many times a pull request can leave because a check failed or took too long, before its
+    /// own contents have to change. 0 for no limit, except for those that merge with no person
+    /// involved.
     #[serde(default)]
-    pub same_contents: Option<u32>,
+    pub failures: Option<u32>,
     /// A test that takes longer than this has failed. At most a day.
     #[serde(default)]
     pub test_minutes: Option<u32>,
@@ -892,8 +895,8 @@ impl Command for Set {
             set(&mut s.retries, i.retries, 0, 10, "The number of further tries");
             set(&mut s.overtakes, i.overtakes, 0, 100, "The number of times one can be overtaken");
             set(&mut s.test_minutes, i.test_minutes, 1, 1440, "The longest test in minutes");
-            if let Some(n) = i.same_contents {
-                s.same_contents = Some(n).filter(|n| *n > 0);
+            if let Some(n) = i.failures {
+                s.failures = Some(n).filter(|n| *n > 0);
             }
             if s.least > s.most {
                 wrong = wrong.or(Some("The smallest group cannot be larger than the largest.".into()));

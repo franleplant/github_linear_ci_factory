@@ -1,13 +1,14 @@
 //! Puts queued pull requests on top of a branch, one after the other, just as they will land.
 
 use crate::model::*;
+use crate::others::others;
 use code::Repo;
 use code::checks;
 use code::gate;
 use code::model::{Method, Rule};
 use code::packs::fault;
 use kernel::*;
-use objects::{Oid, Source};
+use objects::{Oid, Source, walk};
 use pulls::Pull;
 use pulls::change;
 use pulls::ready::{self, Asking, Item, Standing, What};
@@ -33,17 +34,47 @@ pub fn checks_for(v: &View, t: &Test, names: Vec<String>) -> Result<Vec<Check>, 
     let mut out = Vec::new();
     for name in names {
         let known = v.get::<checks::CheckResult>(&(t.repo.clone(), tree.clone(), name.clone()))?;
+        let known = match known.filter(|k| k.passed) {
+            Some(k) if counts(v, t, &k.run, k.at)? => Some(k.run),
+            _ => None,
+        };
         let tries = last.and_then(|o| o.checks.iter().find(|c| c.name == name)).map(|c| c.tries.clone());
-        let tries = tries.unwrap_or_default();
-        out.push(Check {
-            before: known.filter(|k| k.passed).map(|k| k.run),
-            name,
-            carried: tries.len() as u32,
-            tries,
-            over: false,
-        });
+        let mut tries: Vec<Try> = tries.unwrap_or_default();
+        for i in (0..tries.len()).rev() {
+            if tries[i].passed && !counts(v, t, &tries[i].run, tries[i].at)? {
+                tries.remove(i);
+            }
+        }
+        out.push(Check { before: known, name, carried: tries.len() as u32, tries, over: false, redo: None });
     }
     Ok(out)
+}
+
+/// Whether a pass counts for a test. Whatever failed before for a pull request in it has to have
+/// been tried again, since that was queued (MQ-5).
+pub fn counts(v: &View, t: &Test, run: &str, at: u64) -> Result<bool, Fault> {
+    let mut pulls = Vec::new();
+    for id in &t.entries {
+        let e = crate::line::entry(v, id)?;
+        for q in &e.pulls {
+            if !v.list::<Failure>(&(q.pull,), None, 1)?.items.is_empty() {
+                if at < e.at {
+                    return Ok(false);
+                }
+                pulls.push(q.pull);
+            }
+        }
+    }
+    Ok(pulls.is_empty() || (others(v)?.covers)(v, run, &pulls)?)
+}
+/// What a pull request changes by itself, on top of `below` (MQ-5).
+pub fn own(v: &View, repo: &Repo, below: Oid, head: Oid) -> Result<String, Fault> {
+    let s = repo.reader(v)?;
+    let base = walk::merge_bases(&s, below, head).map_err(fault)?.first().copied();
+    let base = base.map(|b| s.commit(b)).transpose().map_err(fault)?.map(|c| c.tree);
+    let all = objects::diff::trees(&s, base, Some(s.commit(head).map_err(fault)?.tree)).map_err(fault)?;
+    let text: Vec<String> = all.iter().map(|c| format!("{:?}{:?}", c.path, c.after)).collect();
+    Ok(kernel::log::sha256_hex(text.join("\n").as_bytes())[..16].to_owned())
 }
 
 /// A queued pull request as it lands. All of a stack goes into the queue's branch, and what they

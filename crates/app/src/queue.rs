@@ -11,7 +11,7 @@ use workflows::model::{Cause, Check, Contents, FailedCase, Money, Run, RunEnded,
 use workflows::results;
 
 pub fn others() -> Others {
-    Others { ended, again, stop, cost, runs }
+    Others { ended, again, stop, cost, covers, runs }
 }
 pub fn connect(r: Registry) -> Registry {
     r.reaction(remember)
@@ -40,6 +40,7 @@ fn again(tx: &mut Tx, run: &str) -> Result<Result<String, String>, Fault> {
     let Some(w) = tx.get::<Workflow>(&old.workflow)?.filter(|w| w.status == Status::On) else { return gone() };
     let mut cases = results::failed(tx, &old.id)?;
     cases.extend(old.cases.iter().cloned());
+    let known = cases.clone();
     let cause = Cause { by: StartedBy::Plumbline, repeats: Some(old.id.clone()), ..old.cause.clone() };
     let s = Start {
         cases,
@@ -51,7 +52,10 @@ fn again(tx: &mut Tx, run: &str) -> Result<Result<String, String>, Fault> {
     };
     Ok(match engine::start(tx, &w, old.version, s)? {
         Ok(new) => {
-            engine::keep_successes(tx, &old, &new)?;
+            // What passed did so without the cases that are new, so then all of it is done again.
+            if new.cases.iter().all(|c| known.contains(c)) {
+                engine::keep_successes(tx, &old, &new)?;
+            }
             Ok(new.id)
         }
         Err((_, why)) => Err(why),
@@ -115,17 +119,33 @@ fn remember(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     }
     Ok(())
 }
+/// Everything that failed for a pull request in a workflow, in runs other than one.
+fn failed(v: &View, pull: u64, workflow: &str, but: &str) -> Result<Vec<FailedCase>, Fault> {
+    let mut all = Vec::new();
+    for f in v.list::<Failure>(&(pull, workflow), None, usize::MAX)?.items.iter().filter(|f| f.run != but) {
+        all.extend(results::failed(v, &f.run)?);
+    }
+    Ok(all)
+}
 /// What has to pass again in a run on a version that the queue tests.
 pub fn cases(v: &View, workflow: &str, c: &Contents) -> Result<Vec<FailedCase>, Fault> {
     let mut all = BTreeSet::new();
     for t in v.by::<Test>("commit", &(&c.repo, &c.commit), None, usize::MAX)?.items {
         for e in &t.entries {
             for pull in ::queue::line::entry(v, e)?.ids() {
-                for f in v.list::<Failure>(&(pull, workflow), None, usize::MAX)?.items {
-                    all.extend(results::failed(v, &f.run)?);
-                }
+                all.extend(failed(v, pull, workflow, "")?);
             }
         }
     }
     Ok(all.into_iter().collect())
+}
+/// A run tries its own failures again by itself.
+fn covers(v: &View, run: &str, pulls: &[u64]) -> Result<bool, Fault> {
+    let Some(r) = v.get::<Run>(&run.to_owned())? else { return Ok(false) };
+    for pull in pulls {
+        if failed(v, *pull, &r.workflow, &r.id)?.iter().any(|c| !r.cases.contains(c)) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }

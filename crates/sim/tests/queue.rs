@@ -194,6 +194,27 @@ fn one_that_fails_by_itself_is_not_blamed_on_others() {
     assert_eq!((&r["with"], &r["text"]), (&json!([]), &json!("test failed on main, whatever was ahead of it.")));
 }
 
+/// MQ-2: several are tested at once, each on top of those ahead, and none has to be tested twice.
+#[test]
+fn tests_run_at_the_same_time_on_top_of_each_other() {
+    let o = Org::new(json!({ "most": 1, "at_once": 3, "wait_minutes": 0 }));
+    let all = ["x", "y", "z"].map(|n| o.propose(n, &[(n, "1")]));
+    let e = all.map(|p| o.queue(p));
+    o.settle();
+    let mut running = o.running();
+    running.sort_by_key(|c| o.files_of(*c).len());
+    let files: Vec<_> = running.iter().map(|c| o.files_of(*c).len()).collect();
+    assert_eq!(files, [2, 3, 4]);
+    // The last to be queued is the first to pass, and waits for the others.
+    o.report(running[2], "test", true);
+    assert!(o.entry(&e[2])["why"].as_str().unwrap().contains("once everything ahead"));
+    o.report(running[0], "test", true);
+    assert_eq!(all.map(|p| o.state(p.0)), ["merged", "queued", "queued"]);
+    o.report(running[1], "test", true);
+    assert_eq!((o.tip(), o.state(all[2].0)), (running[2], "merged".into()));
+    assert!(e.iter().all(|e| o.entry(e)["entry"]["tests"] == 1));
+}
+
 /// MQ-4: with many ahead, few tests find the one.
 #[test]
 fn the_one_responsible_is_found_among_many() {
@@ -228,7 +249,7 @@ fn a_conflict_names_the_other_and_the_files() {
 /// MQ-5.
 #[test]
 fn a_failed_check_is_tried_again_up_to_the_limit() {
-    let o = Org::new(json!({ "retries": 1, "same_contents": 2 }));
+    let o = Org::new(json!({ "retries": 1, "failures": 2 }));
     let p = o.propose("x", &[("x", "1")]);
     let e = o.queue(p);
     o.wait(5);
@@ -251,22 +272,37 @@ fn a_failed_check_is_tried_again_up_to_the_limit() {
     o.report(c, "test", true);
     assert_eq!(o.state(p.0), "merged");
     let e = o.entry(&e);
-    assert_eq!((&e["tests"][0]["checks"][0]["unreliable"], &e["times"]), (&json!(true), &json!(2)));
+    assert_eq!((&e["tests"][0]["checks"][0]["unreliable"], &e["failed_before"]), (&json!(true), &json!(1)));
     let m = o.ok(&o.boss, "queue.measures", json!({ "repo": o.repo }));
     assert_eq!(m["unreliable"], json!([{ "check": "test", "times": 1 }]));
     assert_eq!((&m["all"]["merged"], &m["all"]["removed"], &m["all"]["failed"]), (&json!(1), &json!(1), &json!(1)));
 }
 #[test]
-fn the_same_commits_are_queued_only_so_often() {
-    let o = Org::new(json!({ "retries": 0, "same_contents": 2 }));
+fn one_that_keeps_failing_has_to_change() {
+    let o = Org::new(json!({ "retries": 0, "failures": 2 }));
     let p = o.propose("x", &[("x", "1")]);
+    let add = |head: Oid| json!({ "pull": p.0, "head": head });
+    // Taking it out by hand does not count.
+    for _ in 0..3 {
+        let e = o.queue(p);
+        o.ok(&o.boss, "queue.remove", json!({ "entry": e }));
+    }
     for _ in 0..2 {
         o.queue(p);
         o.wait(5);
         o.run(&[&["x"]]);
+        assert_eq!(o.state(p.0), "open");
     }
-    assert!(o.no(&o.boss, "queue.add", json!({ "pull": p.0, "head": p.1 })).contains("2 times"));
-    let next = o.push(&o.boss, "x", Some(p.1), &[p.1], &[("a", "1"), ("y", "1")]);
+    assert!(o.no(&o.boss, "queue.add", add(p.1)).contains("2 times"));
+    // Nor does a commit that changes nothing help, or that the branch has moved.
+    let same = o.push(&o.boss, "x", Some(p.1), &[p.1], &[("a", "1"), ("x", "1")]);
+    let other = o.propose("other", &[("other", "1")]);
+    o.queue(other);
+    o.wait(5);
+    o.run(&[&["x"]]);
+    assert_eq!(o.state(other.0), "merged");
+    assert!(o.no(&o.boss, "queue.add", add(same)).contains("2 times"));
+    let next = o.push(&o.boss, "x", Some(same), &[same], &[("a", "1"), ("y", "1")]);
     o.queue((p.0, next));
     o.wait(5);
     o.run(&[&["x"]]);
