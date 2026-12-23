@@ -317,6 +317,26 @@ pub fn look(c: &Caller, uri: &str) -> Result<Value, Fault> {
     Ok(c.run(request)?.output)
 }
 
+/// Takes the pictures out of an answer, in order: `base64` beside a `media` that says it is one, or
+/// beside a `file` that does (MCP-13). `keep` leaves the letters in, for a program that asks for all.
+fn lift(v: &mut Value, keep: bool, found: &mut Vec<Value>) {
+    const SEEN: [&str; 4] = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+    match v {
+        Value::Object(o) => {
+            let media = o.get("media").or_else(|| o.get("file")?.get("media")).and_then(Value::as_str);
+            if let (Some(media), Some(Value::String(data))) = (media.filter(|m| SEEN.contains(m)), o.get("base64")) {
+                found.push(json!({ "type": "image", "data": data, "mimeType": media }));
+                if !keep {
+                    o.insert("base64".into(), Value::Null);
+                }
+            }
+            o.values_mut().for_each(|v| lift(v, keep, found));
+        }
+        Value::Array(a) => a.iter_mut().for_each(|v| lift(v, keep, found)),
+        _ => {}
+    }
+}
+
 fn call(c: &Caller, op: &'static str, params: &Value, newer: bool) -> Result<Value, Fault> {
     let mut input = params["arguments"].clone();
     let how = input.as_object_mut().and_then(|o| o.remove("_request")).unwrap_or_default();
@@ -360,6 +380,15 @@ fn call(c: &Caller, op: &'static str, params: &Value, newer: bool) -> Result<Val
         }
         Err(f) => return Err(f),
     };
+    let mut output = output;
+    // A model cannot see a picture that is spelled out in letters.
+    let mut pictures = Vec::new();
+    lift(&mut output, how["full"] == true, &mut pictures);
+    let content = |v: &Value| {
+        let mut all = vec![json!({ "type": "text", "text": v.to_string() })];
+        all.extend(pictures.iter().cloned());
+        Value::from(all)
+    };
     let output = if is_query && how["full"] != true {
         let from = serde_json::from_value(how["from"].clone()).unwrap_or_default();
         compact::compact(&output, &from, compact::LIMIT)
@@ -367,7 +396,7 @@ fn call(c: &Caller, op: &'static str, params: &Value, newer: bool) -> Result<Val
         output
     };
     if !newer && !output.is_object() {
-        return Ok(json!({ "content": text(&output), "isError": false }));
+        return Ok(json!({ "content": content(&output), "isError": false }));
     }
-    Ok(json!({ "content": text(&compact::brief(&output)), "structuredContent": output, "isError": false }))
+    Ok(json!({ "content": content(&compact::brief(&output)), "structuredContent": output, "isError": false }))
 }

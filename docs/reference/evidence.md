@@ -491,6 +491,39 @@ It answers:
 plumbline evidence pick-code pull:$PULL prices.toml --shown --why "The one number that changes."
 ```
 
+## Pictures of a recording
+
+What happens in a recording, step by step, with a still picture of each. For whoever cannot play a video. A screenshot is shown as it is.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `evidence_pictures` |
+| Command line | `plumbline evidence pictures` |
+| API | `POST /api/v1/ORGANIZATION/evidence.pictures` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `evidence` | text | The recording or screenshot, such as `k3f9a.0`. |
+| `from` | number | Optional. The step to begin with, counted from 0. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `name` | text |  |
+| `account` | text | All of it in words. |
+| `steps` | list of {at, text, chapter, picture} |  |
+| `next` | number | Optional. The step to go on with. |
+| `missing` | text | Optional. Why there are no pictures, if there are none. |
+
+```sh
+plumbline evidence pictures $SEEN.0
+```
+
 ## Evidence settings
 
 Whose reports a repository accepts, whether matches and weakened checks have to be accepted, and how long evidence is kept.
@@ -725,6 +758,7 @@ It answers:
 | `kept_for` | text | Optional. It justified a merge, and so is kept as long as the repository exists. |
 
 ```sh
+SEEN=$(PLUMBLINE_TOKEN=$SECRET plumbline evidence submit shop $NEXT evidence $STEPS --only id)
 REPORT=$(PLUMBLINE_TOKEN=$SECRET plumbline evidence submit shop $NEXT junit $FILE --from "Ada's machine" --only id)
 ```
 

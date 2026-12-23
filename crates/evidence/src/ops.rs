@@ -82,7 +82,7 @@ fn split(id: &str) -> Option<(&str, usize)> {
     let (b, n) = id.split_once('.')?;
     Some((b, n.parse().ok()?))
 }
-fn one(v: &View, id: &str) -> Result<(Batch, Item, String), Fault> {
+pub(crate) fn one(v: &View, id: &str) -> Result<(Batch, Item, String), Fault> {
     let none = || Fault::not_found("such evidence");
     let (batch, n) = split(id).ok_or_else(none)?;
     let b = v.get::<Batch>(&batch.to_owned())?.ok_or_else(none)?;

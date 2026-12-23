@@ -194,11 +194,30 @@ impl Server {
     }
 }
 
+/// Runs it in this process, or as the program that `PROGRAM` names, with spaces between its words.
+/// That is how these tests try the program for Windows, see `scripts/other_systems.sh`.
 pub fn run(args: &[String], input: &str, env: &BTreeMap<String, String>) -> Said {
+    if let Ok(program) = std::env::var("PROGRAM") {
+        return run_as(&program, args, input, env);
+    }
     let (mut out, mut err) = (Vec::new(), Vec::new());
     let code = cli::run(
         args,
         &mut cli::Io { input: &mut input.as_bytes(), out: &mut out, err: &mut err, env: &|k| env.get(k).cloned() },
     );
     Said { code, out: String::from_utf8(out).unwrap(), err: String::from_utf8(err).unwrap() }
+}
+fn run_as(program: &str, args: &[String], input: &str, env: &BTreeMap<String, String>) -> Said {
+    use std::process::{Command, Stdio};
+    let mut words = program.split(' ');
+    let mut c = Command::new(words.next().unwrap());
+    c.args(words).args(args).envs(env);
+    let mut p = c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let (mut to, input) = (p.stdin.take().unwrap(), input.to_owned());
+    // It may end before it has read everything.
+    let writing = std::thread::spawn(move || _ = std::io::Write::write_all(&mut to, input.as_bytes()));
+    let said = p.wait_with_output().unwrap();
+    writing.join().unwrap();
+    let text = |b: Vec<u8>| String::from_utf8(b).unwrap();
+    Said { code: u8::try_from(said.status.code().unwrap()).unwrap(), out: text(said.stdout), err: text(said.stderr) }
 }

@@ -23,6 +23,7 @@ workflows.workspace = true
 network.workspace = true
 agents.workspace = true
 models.workspace = true
+evidence.workspace = true
 files.workspace = true
 githost.workspace = true
 base64.workspace = true

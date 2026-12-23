@@ -34,6 +34,7 @@ pub mod measure;
 pub mod model;
 pub mod ops;
 pub mod page;
+pub mod pictures;
 pub mod policy;
 pub mod source;
 pub mod standing;
@@ -71,6 +72,8 @@ pub fn register(r: Registry) -> Registry {
         .query::<ops::Properties>()
         .query::<ops::ClaimHistory>()
         .query::<ops::About>()
+        .query::<pictures::Show>()
+        .effect(pictures::TAKE, pictures::taken)
         .timer(intake::EXPIRE, intake::expire);
     model::register_events(r)
 }

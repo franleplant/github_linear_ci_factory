@@ -64,6 +64,19 @@ plumbline evidence policy shop
 plumbline evidence set-policy shop "{\"trusted\": [{\"member\": \"$ADA\"}], \"retries_count\": true, \"matches_accepted\": true, \"warnings_accepted\": true}"   # refused
 ```
 
+## See a recording without playing it
+
+Agents cannot play a video, and not everyone can. So a still picture is taken of each step in a recording, at the moment its caption ends, and comes with what happens there. Over MCP an agent sees the pictures themselves.
+
+```sh
+FILM='{"evidence": 1, "tool": "film", "results": [{"name": "Ada pays", "kind": "video", "ended": "passed", "recording": {"scene": "pay", "file": "pay.mp4", "length": 9000, "captions": [{"at": 0, "text": "Ada chooses two teas"}, {"at": 4000, "text": "Ada pays 22"}], "account": "Ada buys two teas and pays 22."}}]}'
+STEPS=$(printf %s "$FILM" | PLUMBLINE_TOKEN=$SECRET plumbline files put film.json - --only id)
+SEEN=$(PLUMBLINE_TOKEN=$SECRET plumbline evidence submit shop $NEXT evidence $STEPS --only id)
+plumbline evidence pictures $SEEN.0
+```
+
+The video itself was not handed in here, so this shows only the words. Screenshots work the same way. For everything else, `evidence get` has the results and failing cases as data.
+
 ## Say which check shows what
 
 A check says something in the language of its tool. Ada links it to the claim and says what it states in plain words. Then someone else compares the two.
