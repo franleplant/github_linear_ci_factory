@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 kernel.workspace = true
+rulebook.workspace = true
 rules.workspace = true
 access.workspace = true
 workflows.workspace = true

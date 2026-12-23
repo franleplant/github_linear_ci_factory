@@ -175,7 +175,9 @@ pub fn compare(seed: u64, oracle: &mut Oracle, seen: &mut Seen) {
     let set_rule = |s: &Sut, id: &Value, checks: &BTreeSet<&str>| {
         let rule = json!({ "pattern": "main", "queue": true, "approvals": 1, "checks": checks, "method": method,
             "bypass": [{ "member": s.boss.member }] });
-        s.ask(&s.boss, "code.set_rule", json!({ "repo": s.repo, "id": id, "rule": rule })).unwrap()["id"].clone()
+        s.ask(&s.boss, "code.set_rule", json!({ "repo": s.repo, "id": id, "rule": rule, "reason": "We agreed on it." }))
+            .unwrap()["id"]
+            .clone()
     };
     rule_id = set_rule(&s, &rule_id, &checks);
     // In some histories everyone is approved and queued at once, so that groups form.
