@@ -11,22 +11,20 @@ import "./search.css";
 
 type AnswerOut = Ops["search.answer"]["output"];
 
-/** `about` is the object that is on screen, if there is one. `then` is called once the question is kept. */
+/** `about` is the object that is on screen, if there is one. `then` is called once the question has arrived. */
 type Asked = { about?: string | undefined; then?: () => void };
 /** Asks what was typed, and goes to the answer. */
 export function useAsking(): { ask: (question: string, more?: Asked) => void; busy: boolean; error: Refused | null } {
   const act = useAct("search.ask");
   const go = useNavigate();
-  const ask = (question: string, { about, then }: Asked = {}) =>
-    act.mutate(
-      { question, ...(about ? { about } : {}) },
-      {
-        onSuccess: (a) => {
-          then?.();
-          void go(`/search/ask/${a.id}`);
-        },
-      },
-    );
+  const ask = (question: string, { about, then }: Asked = {}) => {
+    if (act.isPending) return;
+    const onSuccess = (a: { id: string }) => {
+      then?.();
+      void go(`/search/ask/${a.id}`);
+    };
+    act.mutate({ question, ...(about ? { about } : {}) }, { onSuccess });
+  };
   return { ask, busy: act.isPending, error: act.error };
 }
 
