@@ -55,6 +55,32 @@ The rules for the merge queue, leases through review (TKT-24), and run states ar
 5. Add `proof/claims/<area>.toml`.
 6. Land it with `scripts/land.sh`.
 
+## Recordings
+
+People watch these to decide whether to believe us, so they have to be easy to follow. One script is both a fast test and a film:
+
+```ts
+import { expect, look, say, test } from "./film";
+
+test("a person …", { tag: "@film" }, async ({ page }) => {
+  await say(page, "Sam writes down two pieces of work.");   // before each part
+  await page.getByRole("button", { name: "New ticket" }).click();
+  await agent.use("tickets_claim_next", { team: "core" });
+  await look(page);                                          // after a change nobody clicked for
+});
+```
+
+```sh
+scripts/check.sh e2e                    # every script, full speed
+scripts/record.sh e2e/tickets.spec.ts   # the ones tagged @film, at a human pace, as MP4 in evidence-out/films
+```
+
+- Take `test` and `expect` from `./film`. Pointer movement, typing speed, and pauses then come by themselves. Do not add waits of your own.
+- Tag what is worth a person's time. Each film has to work alone on an empty database, because untagged scripts do not run before it.
+- Write captions as short, plain sentences that say who does what and why it matters. A film without them fails.
+- Aim for one to two minutes. Split a longer story.
+- Watch the film before you share it, and share the film, never the video of a test run.
+
 ## Checks and landing
 
 ```sh
