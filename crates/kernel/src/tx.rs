@@ -242,7 +242,7 @@ impl<'a> View<'a> {
     /// What someone else could do in `scope`, narrowed by all their limits. For work that will run
     /// later with their authority, such as a workflow's.
     pub fn level_for(&self, actor: &Actor, scope: &Scope) -> Result<Level, Fault> {
-        access::level(self.state, actor, scope)
+        Ok(access::decide(self.state, actor, scope)?.standing.level)
     }
     /// Reads without access checks, for deciding rather than showing. Filter what you show.
     pub fn as_system<T>(&self, _why: &'static str, f: impl FnOnce(&Self) -> Result<T, Fault>) -> Result<T, Fault> {
