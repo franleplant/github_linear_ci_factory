@@ -4855,7 +4855,7 @@ export type StepKeep = {
   path: string;
   /** 30 if left out. */
   days?: number | null;
-  /** The kind of result, such as `junit`, `lcov`, `kani` or `lean`. */
+  /** The kind of result: `lean`, `tlc`, `kani`, `junit`, `cargo_test`, `go_test`, `lcov`, `cobertura`, `go_cover`, `mutation`, `sarif`, `go_bench`, `pytest_benchmark`, `hyperfine`, `axe`, or `evidence` for any other tool. Then it counts as evidence for the version it ran on. */
   format?: string | null;
   /** `code`, or `model` for a proof about a model of the code. */
   about?: string | null;

@@ -97,12 +97,15 @@ mod tests {
     /// Workflows know the names, and the evidence area reads what they stand for.
     #[test]
     fn every_format_that_a_step_can_name_is_read() {
-        use evidence::format::Format;
         for f in workflows::definition::FORMATS {
             assert!(evidence::format::named(f).is_some(), "nothing reads {f}");
         }
-        let schema = serde_json::to_string(&schemars::schema_for!(Format)).unwrap_or_default();
-        assert_eq!(schema.matches("\"const\"").count(), workflows::definition::FORMATS.len(), "{schema}");
+        let all = serde_json::from_str::<evidence::format::Format>("\"none\"").err().map(|e| e.to_string());
+        let all = all.unwrap_or_default();
+        assert!(all.contains("lean"), "{all}");
+        for f in all.split('`').skip(3).step_by(2) {
+            assert!(workflows::definition::FORMATS.contains(&f), "a step cannot name {f}");
+        }
     }
 
     #[test]
