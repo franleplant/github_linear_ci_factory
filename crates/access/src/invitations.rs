@@ -1,6 +1,7 @@
 use crate::account::model::{Mail, send};
 use crate::members::check_role;
 use crate::model::*;
+use crate::teams::{forget, remember};
 use kernel::access::{Place, names};
 use kernel::tx::Page;
 use kernel::*;
@@ -172,11 +173,13 @@ pub fn accept(tx: &mut Tx, j: &Joining) -> Result<Member, Fault> {
         }
     };
     tx.put(&member)?;
+    forget(tx, &Scope::org(), &member.id)?;
     if let Some(place) = &v.place {
         let to = Subject::Member(member.id.clone());
         let now = tx.list::<Grant>(&(&place.0, "member", &member.id), None, 1)?.items.first().map(|g| g.level);
         if now.is_none_or(|l| l < v.level) {
-            tx.put(&Grant { scope: place.clone(), subject: to, level: v.level })?;
+            tx.put(&Grant { scope: place.clone(), subject: to.clone(), level: v.level })?;
+            remember(tx, (place, &to), (now.unwrap_or(Level::None), v.level), false, None)?;
         }
     }
     tx.remove(&v)?;

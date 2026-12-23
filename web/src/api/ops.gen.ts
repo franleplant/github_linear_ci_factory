@@ -53,6 +53,8 @@ export type ActivityChange = {
   by: string;
   /** Who asked an agent to do it. */
   asked_by?: string | null;
+  /** They agreed to do what a model suggested. */
+  suggested?: boolean;
   /** The program that acted for the member, for `access.who`. */
   client?: string | null;
   /** `web`, `mcp`, `api`, `cli`, `git`, `run`, or `system`. */
@@ -93,6 +95,8 @@ export type Actor = {
   in_person?: boolean;
   /** The person who approved exactly this operation with exactly this input, in a run that has to ask (FAC-9, FAC-27). Only set by Plumbline, on what it then carries out. */
   approved_by?: string | null;
+  /** The suggestion of a model that the member agreed to by doing this (NAV-12). Only set by Plumbline, once it has compared the two. */
+  suggested?: string | null;
 };
 /** An address as it is shown. */
 export type AddressView = {
@@ -388,6 +392,11 @@ export type Artifact = {
   about?: string | null;
   /** When it is removed. */
   until: number;
+};
+/** Send it as `Expect-Version`, so that nothing is done if this changed since. */
+export type AsSeen = {
+  subject: string;
+  version: number;
 };
 export type AskStep = {
   question: string;
@@ -3223,6 +3232,13 @@ export type MovedTo = {
   /** Milliseconds since 1970. */
   at: number;
 };
+/** What a value in the input stands for. */
+export type Named = {
+  /** As it is in the input, such as `k3f9`. */
+  value: string;
+  about: string;
+  title: string;
+};
 export type NamedFile = {
   path: string;
   line?: number | null;
@@ -4972,6 +4988,26 @@ export type Suggested = {
   of: number;
   because: (string)[];
 };
+export type SuggestedAction = {
+  /** The operation, such as `tickets.close`. */
+  op: string;
+  /** Exactly what it would be given. */
+  input: unknown;
+  /** What the operation is called. */
+  title: string;
+  /** What it does, in the words of Plumbline and not of a model. */
+  says: string;
+  /** What would happen, one line for each kind of event. */
+  happens: (string)[];
+  /** What is there already and would be touched. Once it is done, what was touched or made. */
+  touches: (Touched)[];
+  names: (Named)[];
+  /** It deletes, merges, deploys, or changes access. */
+  destructive: boolean;
+  /** A person has to confirm it with their own sign-in. */
+  needs_person: boolean;
+  expect?: AsSeen | null;
+};
 export type SuggestedReviewer = {
   member: string;
   /** Merged pull requests that changed the same files, which they wrote or approved. */
@@ -4982,6 +5018,9 @@ export type SuggestedReviewer = {
   owns: number;
   /** Open pull requests that wait for their review. */
   waiting: number;
+};
+export type SuggestionState = "looking" | "ready" | "done" | {
+  cannot: string;
 };
 /** When the daily summary goes out. */
 export type SummaryTime = {
@@ -5001,6 +5040,22 @@ export type TagView = {
   moved_by: Author;
   /** Milliseconds since 1970. */
   moved_at: number;
+};
+/** Access that someone took away from a member or a team, kept until they have it again (FAC-28). */
+export type Taken = {
+  /** Where. `org` if it was their role. */
+  scope: Scope;
+  from: Subject;
+  /** What they had. */
+  had: LevelName;
+  /** They were taken out of this team, and so lost what it can reach. */
+  out_of_team: boolean;
+  /** Without a member if no member did it, such as when the identity provider takes someone out. */
+  by: Author;
+  at: number;
+  /** In the words of whoever did it. */
+  why?: string | null;
+  origin: Origin;
 };
 /** How soon some tickets must be answered or resolved (PLAN-12). */
 export type Target = {
@@ -5208,13 +5263,19 @@ export type Told = {
   text: string;
 };
 /** How a state is shown, next to its word. */
-export type Tone = "waiting" | "active" | "done" | "off";
+export type Tone = "waiting" | "active" | "done" | "off" | "failed";
 /** What came of something the model wanted done. */
 export type ToolResult = {
   id: string;
   text: string;
   failed: boolean;
   picture?: Picture | null;
+};
+/** Something that the action touches, or that its input names. */
+export type Touched = {
+  /** The object, such as `ticket:k3f9`. */
+  about: string;
+  title: string;
 };
 /** Critical code that a change adds to, alters or takes away. */
 export type TouchedCode = {
@@ -6059,6 +6120,8 @@ export interface Ops {
   because: string;
   place: Scope;
   level: LevelName;
+  /** Who took it away and why, if someone did and it was not given back. */
+  taken?: Taken | null;
   /** What gives them access, and then everything that limits it. */
   steps: (Step)[];
 } };
@@ -6068,6 +6131,8 @@ export interface Ops {
   to: Subject;
   /** `none` takes access away. */
   level: LevelName;
+  /** Why, if they get less than they had. They are shown it. An agent has to say. */
+  why?: string | null;
 }; output: {
   scope: Scope;
   subject: Subject;
@@ -6142,6 +6207,8 @@ export interface Ops {
   teams: (string)[];
   /** What they were given, where you can see it. */
   access: (Grant)[];
+  /** Who took away what their role gave them, and why, for themselves and those who manage members. */
+  taken?: Taken | null;
   /** The agents they answer for. */
   sponsors: (Member)[];
   /** What you can do here. */
@@ -6183,16 +6250,22 @@ export interface Ops {
 }; output: {
   place: Place;
   given: (Grant)[];
+  /** Access that was taken away and not given back, for those who can give it. */
+  taken: (Taken)[];
   can_manage: boolean;
 } };
   /** Takes a member out of a team, or lets you leave it. What they were given directly stays. */
   "access.remove_from_team": { input: {
   team: string;
   member: string;
+  /** Why. They are shown it. An agent has to say, unless it leaves itself. */
+  why?: string | null;
 }; output: Record<string, never> };
   /** Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause, and what they made stays. */
   "access.remove_member": { input: {
   member: string;
+  /** Why. It stays on their page here. An agent has to say, unless it leaves itself. */
+  why?: string | null;
 }; output: {
   /** The agents they answered for, which can do nothing until someone takes them over. */
   paused: (Member)[];
@@ -6231,6 +6304,8 @@ export interface Ops {
   "access.set_role": { input: {
   member: string;
   role: RoleName;
+  /** Why, if they can do less with it. They are shown it. An agent has to say. */
+  why?: string | null;
 }; output: {
   id: string;
   name: string;
@@ -13647,6 +13722,36 @@ export interface Ops {
   /** Someone connected a model, so questions can be answered. */
   ready: boolean;
 } };
+  /** Works out from your own words which one action you mean. A model picks it and Plumbline checks that you could do it. Nothing is carried out until you agree. Read what came of it with search.suggestion. */
+  "search.suggest": { input: {
+  /** What you want done, as you would tell a colleague. */
+  words: string;
+  /** The object you are looking at, such as `ticket:k3f9`, so that you can say "this". */
+  about?: string | null;
+}; output: {
+  id: string;
+  words: string;
+  /** The object you were looking at. */
+  about?: string | null;
+  /** Milliseconds since 1970. */
+  at: number;
+  state: SuggestionState;
+  action?: SuggestedAction | null;
+} };
+  /** The action that was worked out from your words: the operation, its exact input, what would happen and what it touches, or why there is none. Nothing has changed until you carry it out. */
+  "search.suggestion": { input: {
+  /** The identifier that you were given for your words. */
+  suggestion: string;
+}; output: {
+  id: string;
+  words: string;
+  /** The object you were looking at. */
+  about?: string | null;
+  /** Milliseconds since 1970. */
+  at: number;
+  state: SuggestionState;
+  action?: SuggestedAction | null;
+} };
   /** The secrets of a place, with their limits and when each was last used. Never their values. Of every place you can see, if you name none. */
   "secrets.list": { input: {
   place?: Scope | null;
@@ -16241,7 +16346,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.change_team": { title: "Change team", about: "Renames a team or changes who can read it without being invited.", query: false, destructive: true, needs: ["team"], fields: {"team":"text","name":"text","visibility":"text"} },
   "access.create_team": { title: "New team", about: "Creates a team, with you in it and managing it. Everyone in a team can write to it.", query: false, destructive: false, needs: ["name","handle"], fields: {"name":"text","handle":"text","visibility":"text"} },
   "access.explain": { title: "Why can they do this?", about: "Says whether a member can do something to an object, and which rule decides it. For yourself, or for anyone where you have manage access.", query: true, destructive: false, needs: ["member","object"], fields: {"member":"text","object":"text","action":"text"} },
-  "access.give": { title: "Give access", about: "Sets what a member or team can do in a team, repository or channel.", query: false, destructive: true, needs: ["place","to","level"], fields: {"place":"text","to":"json","level":"text"} },
+  "access.give": { title: "Give access", about: "Sets what a member or team can do in a team, repository or channel.", query: false, destructive: true, needs: ["place","to","level"], fields: {"place":"text","to":"json","level":"text","why":"text"} },
   "access.held_up": { title: "What is held up", about: "What should have followed from something that happened and failed, such as telling another service. Each is tried again every minute. For administrators. If something stays here, its cause is in what the server prints.", query: true, destructive: false, needs: [], fields: {} },
   "access.invitations": { title: "Invitations", about: "Open invitations you can withdraw.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "access.invite": { title: "Invite", about: "Invites a person to the organization by email, by a link, or both. Whoever manages a place can invite guests to it.", query: false, destructive: false, needs: [], fields: {"email":"text","hash":"text","role":"text","place":"text","level":"text","days":"json"} },
@@ -16252,12 +16357,12 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.picture": { title: "Picture", about: "A member's picture.", query: true, destructive: false, needs: ["member"], fields: {"member":"text"} },
   "access.pictures": { title: "Pictures", about: "Which members have a picture. Get one with access.picture.", query: true, destructive: false, needs: [], fields: {} },
   "access.place": { title: "Who has access", about: "Who was given access to a team, repository or channel, and who can read it without that. Owners and administrators manage every place except private channels.", query: true, destructive: false, needs: ["place"], fields: {"place":"text"} },
-  "access.remove_from_team": { title: "Remove from team", about: "Takes a member out of a team, or lets you leave it. What they were given directly stays.", query: false, destructive: true, needs: ["team","member"], fields: {"team":"text","member":"text"} },
-  "access.remove_member": { title: "Remove from organization", about: "Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause, and what they made stays.", query: false, destructive: true, needs: ["member"], fields: {"member":"text"} },
+  "access.remove_from_team": { title: "Remove from team", about: "Takes a member out of a team, or lets you leave it. What they were given directly stays.", query: false, destructive: true, needs: ["team","member"], fields: {"team":"text","member":"text","why":"text"} },
+  "access.remove_member": { title: "Remove from organization", about: "Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause, and what they made stays.", query: false, destructive: true, needs: ["member"], fields: {"member":"text","why":"text"} },
   "access.revoke_token": { title: "Revoke access token", about: "Stops an access token, and any made with it, from working at once. Administrators can revoke anyone's.", query: false, destructive: true, needs: ["client"], fields: {"client":"text"} },
   "access.set_profile": { title: "Edit profile", about: "Changes the name, description or picture of you, or of an agent you answer for.", query: false, destructive: false, needs: ["member"], fields: {"member":"text","name":"text","about":"text","picture":"text"} },
   "access.set_provisioning": { title: "Let the provider manage members", about: "Lets the identity provider add and remove members by itself, with SCIM, using a secret you give it.", query: false, destructive: true, needs: [], fields: {"hash":"text"} },
-  "access.set_role": { title: "Change role", about: "Changes a member's role in the organization. Only an owner can appoint or change owners and administrators.", query: false, destructive: true, needs: ["member","role"], fields: {"member":"text","role":"text"} },
+  "access.set_role": { title: "Change role", about: "Changes a member's role in the organization. Only an owner can appoint or change owners and administrators.", query: false, destructive: true, needs: ["member","role"], fields: {"member":"text","role":"text","why":"text"} },
   "access.set_single_sign_on": { title: "Set up single sign-on", about: "Lets members sign in through an identity provider, with OpenID Connect or SAML, and can require it.", query: false, destructive: true, needs: [], fields: {"provider":"json","required":"flag","joins":"flag"} },
   "access.set_sponsor": { title: "Become sponsor", about: "Makes you, another person or a team accountable for an agent. A paused agent continues with whatever its new sponsor can do.", query: false, destructive: true, needs: ["agent"], fields: {"agent":"text","sponsor":"json"} },
   "access.single_sign_on": { title: "Single sign-on", about: "How members sign in through the organization's identity provider.", query: true, destructive: false, needs: [], fields: {} },
@@ -16674,6 +16779,8 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "search.ask": { title: "Ask a question", about: "Asks a question in plain language about anything you can read, such as why something was changed. A model answers from what it finds, with its sources, or says that they do not answer it. Read the answer with search.answer.", query: false, destructive: false, needs: ["question"], fields: {"question":"text","about":"text"} },
   "search.find": { title: "Search everything", about: "Finds tickets, pull requests, documents, runs, people and everything else that you can read, by their words. What is written now is found within a minute.", query: true, destructive: false, needs: [], fields: {"text":"text","kinds":"texts","place":"text","who":"text","open":"flag","since":"json","about":"text","after":"text","limit":"json"} },
   "search.questions": { title: "Your questions", about: "What you asked in the last 90 days. Nobody else sees it.", query: true, destructive: false, needs: [], fields: {} },
+  "search.suggest": { title: "Suggest an action", about: "Works out from your own words which one action you mean. A model picks it and Plumbline checks that you could do it. Nothing is carried out until you agree. Read what came of it with search.suggestion.", query: false, destructive: false, needs: ["words"], fields: {"words":"text","about":"text"} },
+  "search.suggestion": { title: "Suggested action", about: "The action that was worked out from your words: the operation, its exact input, what would happen and what it touches, or why there is none. Nothing has changed until you carry it out.", query: true, destructive: false, needs: ["suggestion"], fields: {"suggestion":"text"} },
   "secrets.list": { title: "Secrets", about: "The secrets of a place, with their limits and when each was last used. Never their values. Of every place you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text","after":"text"} },
   "secrets.remove": { title: "Remove secret", about: "Removes a secret and its value. Steps that name it fail from then on.", query: false, destructive: true, needs: ["place","name"], fields: {"place":"text","name":"text","target":"text"} },
   "secrets.set": { title: "Save secret", about: "Adds a secret for workflows to use, or replaces its value. Nobody can read the value back. Everyone who can change the code that runs with it, including scripts that a step calls, is trusted with it.", query: false, destructive: false, needs: ["place","name"], fields: {"place":"text","name":"text","value":"text","branches":"texts","only_for":"texts","target":"text"} },
@@ -16962,6 +17069,8 @@ export const events: Record<string, string> = {
   "run.finished": "A run succeeded, failed, or was cancelled.",
   "search.answered": "Looking for the answer to a question came further, or ended.",
   "search.asked": "Someone asked a question about what they can read.",
+  "search.suggested": "Working out an action from someone's words came further, or ended.",
+  "search.told": "Someone said in their own words what they want done.",
   "secret.removed": "A secret was removed.",
   "secret.set": "A secret was added, or its value or limits were changed.",
   "secret.used": "A step of a run was given a secret.",
