@@ -1,7 +1,7 @@
 import type { APIRequestContext } from "@playwright/test";
 import { expect, look, say, test } from "./film";
 import { Code, type Files, Machine } from "./machine";
-import { Agent, open, signIn } from "./product";
+import { Agent, open, signIn, goTo } from "./product";
 
 /** A small shop. `check.sh` runs everything that adds up a price, for real. */
 const shop: Files = {
@@ -50,7 +50,7 @@ test("a bad combination never lands, and only the one responsible leaves the que
 
   await signIn(page);
   await say(page, "Three pull requests wait to merge. The checks of each pass by itself.");
-  await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Merge queues" }).click();
+  await goTo(page, "Merge queues");
   await page.getByRole("link", { name: "shop / main" }).click();
   await expect(page.getByText("Nobody is in line")).toBeVisible();
   await say(page, "One renames a function. Another uses it by its old name. Nobody has noticed.");
@@ -301,7 +301,7 @@ keep = [{ path = "results.xml", format = "junit" }]
 `;
 
 test("what a machine can show is shown again for what lands, and what a person read carries over", { tag: "@film" }, async ({ page, request }) => {
-  const s = await start(request, "till", { retries: 1 }, { ...prices, "total.sh": "echo $(($1 * 2))\n" });
+  const s = await start(request, "counter", { retries: 1 }, { ...prices, "total.sh": "echo $(($1 * 2))\n" });
   const { id: workflow } = await s.boss.use("workflows_save", { place: `repo:${s.code.id}`, text: trying("") });
   await s.boss.use("workflows_turn_on", { workflow });
   const p = await s.propose("add", "Add prices instead of doubling", { "total.sh": "echo $(($1 + $1))\n" });

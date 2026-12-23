@@ -58,7 +58,7 @@ It answers:
 | `reading` | text | What the check states, in plain language. |
 | `model` | yes or no | It is about a model, and not about the code itself. |
 | `tied_by` | list of text | Optional. Checks that run the code against the model. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number |  |
 | `origin` | {hash, untrusted} |  |
 | `accepted` | {by, at, on, of} | Optional. |
@@ -138,7 +138,7 @@ It answers:
 | `repo` | text |  |
 | `text` | text |  |
 | `from` | {ticket}\|{repository}\|{author}\|{reviewer} |  |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number |  |
 | `origin` | {hash, untrusted} |  |
 
@@ -288,7 +288,7 @@ It answers:
 | `repo` | text |  |
 | `text` | text |  |
 | `from` | {ticket}\|{repository}\|{author}\|{reviewer} |  |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number |  |
 | `origin` | {hash, untrusted} |  |
 
@@ -353,7 +353,7 @@ It answers:
 | `reading` | text | What the check states, in plain language. |
 | `model` | yes or no | It is about a model, and not about the code itself. |
 | `tied_by` | list of text | Optional. Checks that run the code against the model. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number |  |
 | `origin` | {hash, untrusted} |  |
 | `accepted` | {by, at, on, of} | Optional. |
@@ -610,7 +610,7 @@ It answers:
 | `matches_accepted` | yes or no | Optional. Evidence that a branch requires only counts once its match to the claim is accepted. |
 | `warnings_accepted` | yes or no | Optional. Someone who did not make the change has to accept each weakened check before it merges. |
 | `keep_days` | number | Optional. How long evidence that justified no merge is kept. For good, if left out. |
-| `set_by` | text |  |
+| `set_by` | {member, client, run} |  |
 | `set_at` | number |  |
 
 
@@ -652,7 +652,7 @@ It answers:
 | `results` | number |  |
 | `failed` | number |  |
 | `undecided` | number | Neither passed nor failed. |
-| `by` | text | The member it was made or sent in by. For a run, whoever it ran for. |
+| `by` | {member, client, run} | The member it was made or sent in by. For a run, whoever it ran for. |
 | `at` | number |  |
 | `seq` | number | Orders results of one check on the same contents. |
 | `origin` | {hash, untrusted} |  |
@@ -687,7 +687,7 @@ It answers:
 | `reading` | text | What the check states, in plain language. |
 | `model` | yes or no | It is about a model, and not about the code itself. |
 | `tied_by` | list of text | Optional. Checks that run the code against the model. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number |  |
 | `origin` | {hash, untrusted} |  |
 | `accepted` | {by, at, on, of} | Optional. |
@@ -743,7 +743,7 @@ It answers:
 | `measurements` | list of {evidence, check, name, unit, more_is_better, before, after, difference, percent, samples, base} |  |
 | `critical` | {shown, lines_not_shown, files_not_shown, others, hidden} |  |
 | `impact` | {effects, revert, affected} |  |
-| `asked` | list of {rule, paths, at_least, before_and_after, met, missing, only_match} | What the branch's rules ask of the evidence. |
+| `asked` | list of {rule, paths, kinds, at_least, before_and_after, met, missing, only_match} | What the branch's rules ask of the evidence. |
 | `other` | list of {id, check, kind, ended, strength, current, reported} | Failed ones first, and at most 300. |
 | `other_count` | number |  |
 | `files` | number |  |

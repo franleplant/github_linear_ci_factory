@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, say, test } from "./film";
-import { org, signIn } from "./product";
+import { open, org, signIn, goTo } from "./product";
 
 const terminal = (command: string) =>
   execFileSync("sh", ["-c", command], {
@@ -35,22 +35,24 @@ test("anyone can read the documentation and see what agents can do, without sign
 test("whatever is on screen can be copied as a call, and the call gives the same", { tag: "@film" }, async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await signIn(page);
-  const nav = page.getByRole("navigation", { name: "Areas" }).filter({ visible: true });
   const show = async () => {
     await page.getByRole("contentinfo").getByRole("button").click();
     await page.getByRole("menuitem", { name: "This page for an agent" }).click();
     await expect(page.getByRole("dialog").getByRole("heading", { name: "What it shows" })).toBeVisible();
   };
-  await expect(nav.getByRole("link").first()).toBeVisible();
+  await open(page, "more");
+  await expect(page.locator(".everything a").first()).toBeVisible();
+  const names = await page.locator(".everything a").allTextContents();
+  expect(names.length).toBeGreaterThan(5);
   await say(page, "On every page, Sam can see how an agent would do the same.");
   // Every area, whichever there are.
-  for (const link of await nav.getByRole("link").all()) {
-    await link.click();
+  for (const name of names) {
+    await goTo(page, name);
     await show();
     await page.keyboard.press("Escape");
   }
 
-  await nav.getByRole("link", { name: "Members" }).click();
+  await goTo(page, "Members");
   await show();
   await say(page, "The same page as a command. Sam copies it and runs it in a terminal, and gets the same members.");
   await page.getByText("Command line", { exact: true }).click();

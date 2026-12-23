@@ -153,7 +153,7 @@ test("an edit shows at once, and is taken back with the reason when it is refuse
   await page.getByRole("button", { name: "Normal" }).click();
   await page.getByRole("menuitem", { name: "Urgent" }).click();
   // The server has not said anything yet.
-  await expect(page.getByRole("button", { name: "Urgent" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Urgent", exact: true })).toBeVisible();
   answer();
   await expect(page.getByText("Not while it is raining.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Normal" })).toBeVisible();

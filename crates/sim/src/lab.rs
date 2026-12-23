@@ -159,7 +159,7 @@ impl Lab {
                 format,
                 exit,
                 files: kept.clone(),
-                by: by.clone(),
+                by: kernel::Author { member: by.clone(), client: None, run: Some("run1".into()) },
             };
             Ok(json!(intake::produced(tx, p)?))
         });

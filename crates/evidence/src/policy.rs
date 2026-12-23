@@ -3,15 +3,15 @@
 use crate::claims::{change, covers, independent};
 use crate::format::{Item, Side};
 use crate::intake::{links, sha};
-use crate::links::{Change, Demand, Stage};
+use crate::links::{Change, Demand, Does, Stage};
 use crate::model::*;
 use crate::standing::{Judged, Pool};
 use crate::weakened::Warning;
-use crate::{page, standing};
+use crate::{impact, page, standing};
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct RepoIn {
@@ -59,7 +59,7 @@ impl Command for Set {
             repo: repo.clone(),
             version: old.version + 1,
             settings: i.settings,
-            set_by: tx.actor().member.clone(),
+            set_by: tx.actor().author(),
             set_at: tx.now(),
         };
         tx.put(&p)?;
@@ -100,12 +100,22 @@ fn at_least(s: Strength) -> &'static str {
         Strength::Asserted => "with evidence for it",
     }
 }
-/// What the rules ask of a change that touches these paths. `matched` says that a match only
+/// What the rules ask of a change that touches these paths and `does` these things. `matched` says that a match only
 /// counts once a reviewer accepted it.
-pub fn asked(pool: &Pool, claims: &[Judged], demands: Vec<Demand>, paths: &[String], matched: bool) -> Vec<Asked> {
+pub fn asked(
+    pool: &Pool,
+    claims: &[Judged],
+    demands: Vec<Demand>,
+    paths: &[String],
+    does: &BTreeSet<Does>,
+    matched: bool,
+) -> Vec<Asked> {
     let mut out = Vec::new();
     for d in demands {
         if !d.paths.is_empty() && !paths.iter().any(|p| covers(&d.paths, p)) {
+            continue;
+        }
+        if !d.kinds.is_empty() && !d.kinds.iter().any(|k| does.contains(k)) {
             continue;
         }
         let enough = |c: &Judged, matched| c.rule.0.meets(d.at_least.into(), matched);
@@ -182,9 +192,16 @@ pub fn lacks(v: &View, c: &Change, unattended: bool) -> Result<Lacks, Fault> {
         let claims = standing::of(v, &pool, &paths)?;
         let matched = unattended || pool.policy.settings.matches_accepted;
         let demands = (links(v)?.demands)(v, c)?;
-        let mut asked = asked(&pool, &claims, demands.clone(), &paths, matched);
+        // Reading the whole change takes time, so only when a rule depends on it.
+        let does = if demands.iter().any(|d| !d.kinds.is_empty()) {
+            let files = page::diff(&pool)?;
+            page::does(&pool, &files, &impact::effects(&files))?
+        } else {
+            BTreeSet::new()
+        };
+        let mut asked = asked(&pool, &claims, demands.clone(), &paths, &does, matched);
         if c.stage == Stage::Entering && !demands.is_empty() {
-            keep_lasting(v, &mut pool, &claims, &mut asked, (demands, &paths, matched))?;
+            keep_lasting(v, &mut pool, &claims, &mut asked, (demands, &paths, &does, matched))?;
         }
         // Without anyone looking, or where evidence is required at all, a claim shown not to hold
         // is in the way whatever else supports the change.
@@ -232,14 +249,14 @@ fn keep_lasting(
     pool: &mut Pool,
     claims: &[Judged],
     now: &mut [Asked],
-    (demands, paths, matched): (Vec<Demand>, &[String], bool),
+    (demands, paths, does, matched): (Vec<Demand>, &[String], &BTreeSet<Does>, bool),
 ) -> Result<(), Fault> {
     let lost: Vec<String> = pool.passing(claims).into_iter().collect();
     if lost.is_empty() {
         return Ok(());
     }
     pool.only_lasting = true;
-    let later = asked(pool, &standing::of(v, pool, paths)?, demands, paths, matched);
+    let later = asked(pool, &standing::of(v, pool, paths)?, demands, paths, does, matched);
     pool.only_lasting = false;
     for (a, _) in now.iter_mut().zip(later).filter(|(a, l)| a.met && !l.met) {
         let names = lost.iter().take(NAMED).cloned().collect::<Vec<_>>().join(", ");
@@ -297,7 +314,7 @@ impl Command for AcceptWarning {
             return Err(Fault::invalid("Say why it is right to weaken this, in at most 20,000 bytes."));
         }
         let origin = tx.origin(&scope, &[why], None)?;
-        let said = Said { by: tx.actor().member.clone(), at: tx.now(), why: why.into(), origin };
+        let said = Said { by: tx.actor().author(), at: tx.now(), why: why.into(), origin };
         let a = WarningAccepted { repo: c.repo.clone(), on: c.subject.clone(), warning: w.id, said };
         tx.put(&a)?;
         let e = WarningSettled { repo: c.repo, on: c.subject.clone(), warning: a.warning.clone() };

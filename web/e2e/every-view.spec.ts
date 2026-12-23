@@ -74,7 +74,7 @@ test("every view can be used with the keyboard alone, and shows where it is", as
           const s = x && getComputedStyle(x);
           return Boolean(s && ((s.outlineStyle !== "none" && s.outlineWidth !== "0px") || s.boxShadow.includes("inset")));
         };
-        return { stop: e.dataset.stop, marked: marked(e) || marked(e.closest(".row")), what: e.outerHTML.slice(0, 120) };
+        return { stop: e.dataset.stop, marked: marked(e) || marked(e.closest(".row, .composer")), what: e.outerHTML.slice(0, 120) };
       });
       if (!at) continue;
       reached.add(at.stop);
@@ -112,7 +112,8 @@ for (let part = 0; part < parts; part++) {
         });
         await open(page, path);
       };
-      if (reads.length === 0) continue;
+      // The page More reads nothing itself. What was read there is for the menu, which is on every page.
+      if (reads.length === 0 || path === "more") continue;
       await failing(reads, "never");
       await expect.soft(page.locator('#main [data-state="loading"]').first(), `${path} loading`).toBeVisible();
       for (const f of failures) {
@@ -134,7 +135,9 @@ for (let part = 0; part < parts; part++) {
 
 test("a new organization is told what to do on every view", async ({ page }) => {
   await signInToEmpty(page);
-  const links = await page.locator(".side nav a").evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).pathname));
+  await page.goto("/empty/more");
+  await settle(page);
+  const links = await page.locator(".side nav a, .everything a").evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).pathname));
   for (const path of links) {
     await page.goto(path);
     await settle(page);
@@ -162,7 +165,8 @@ test("no text on any view is left out of translation", async ({ page }) => {
           now = now.replace(/⟦[^⟦⟧]*⟧/g, "");
           s = now;
         }
-        return s;
+        // Around a link or a time, one text is in several pieces.
+        return s.replace(/⟦[^⟦⟧]*$/, "").replace(/^[^⟦⟧]*⟧/, "");
       };
       const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
       for (let n = walk.nextNode(); n; n = walk.nextNode()) {
@@ -172,6 +176,8 @@ test("no text on any view is left out of translation", async ({ page }) => {
       for (const e of document.querySelectorAll("[aria-label], [title], [placeholder]"))
         for (const a of ["aria-label", "title", "placeholder"]) {
           const v = e.getAttribute(a);
+          // React Aria has translations of its own for the button with which a screen reader leaves a dialog.
+          if (v === "Dismiss" && e.matches("button[tabindex='-1']")) continue;
           if (v && e.tagName !== "TIME" && /\p{L}{2}/u.test(plain(v))) out.push(`${a}: ${v}`);
         }
       return out;

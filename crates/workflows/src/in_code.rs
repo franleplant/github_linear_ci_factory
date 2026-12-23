@@ -181,6 +181,7 @@ fn known(tx: &mut Tx, repo: &str, path: &str) -> Result<(InCode, Workflow), Faul
     }
     let me = tx.actor().member.clone();
     let w = Workflow {
+        of_agent: None,
         id: tx.new_id(),
         place: Scope::repo(repo),
         owner: me.clone(),

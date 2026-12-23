@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, look, say, test } from "./film";
 import { Keys, signUp } from "./person";
-import { open, org, signIn } from "./product";
+import { open, org, signIn, goTo } from "./product";
 
 /** The ordinary git program, in a folder of its own. */
 class Project {
@@ -69,7 +69,7 @@ const shot = (page: Page, name: string) => page.screenshot({ path: `../evidence-
 test("a project is pushed with git, then read, explained and compared on screen", { tag: "@film" }, async ({ page }) => {
   await signIn(page);
   await say(page, "Sam makes a repository for the team's payments code.");
-  await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Code" }).click();
+  await goTo(page, "Code");
   await page.getByRole("button", { name: "New repository" }).click();
   await page.getByRole("textbox", { name: "Name" }).fill("payments");
   await page.getByRole("textbox", { name: "Description" }).fill("Takes card payments");
@@ -150,6 +150,15 @@ test("a rule keeps an unchecked change off the main branch, and other branches s
   await expect(page.getByText("These checks have to pass on exactly what goes in: test.")).toBeVisible();
   await look(page);
   await shot(page, "rules");
+  await page.getByRole("button", { name: "Add a rule" }).click();
+  await page.getByRole("textbox", { name: "Branches" }).fill("release/*");
+  await page.getByRole("combobox", { name: "Evidence", exact: true }).selectOption({ label: "Tested" });
+  await page.getByRole("checkbox", { name: "Critical code" }).check();
+  await page.getByRole("checkbox", { name: "Stored data" }).check();
+  await look(page);
+  await shot(page, "rule-evidence");
+  await page.getByRole("button", { name: "Save rule" }).click();
+  await expect(page.getByText("Changes that touch critical code and stored data need evidence of this strength or more: Tested.")).toBeVisible();
 
   const project = new Project("payments");
   project.git("fetch", "-q", "origin");

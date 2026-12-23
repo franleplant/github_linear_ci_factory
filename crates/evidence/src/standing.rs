@@ -31,7 +31,7 @@ pub struct Shot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub says: Option<Statement>,
     pub source: Provenance,
-    pub by: String,
+    pub by: Author,
     pub at: u64,
     pub commit: Oid,
     /// It was made from the exact version shown, or from inputs shown to be the same (G6).
@@ -314,7 +314,7 @@ impl<'a> Pool<'a> {
         let mut groups: BTreeMap<Said<'_>, Vec<(usize, usize)>> = BTreeMap::new();
         for (b, n) in self.by_check.get(check).into_iter().flatten() {
             let batch = &self.batches[*b].batch;
-            let sender = if batch.ours() { "" } else { batch.by.as_str() };
+            let sender = if batch.ours() { "" } else { batch.by.member.as_str() };
             groups.entry((!batch.ours(), sender, Some(batch.tree) == self.together)).or_default().push((*b, *n));
         }
         let mut out = Vec::new();
@@ -334,9 +334,9 @@ impl<'a> Pool<'a> {
     /// One result as it is shown, settled with others on its own contents.
     pub fn shot(&self, batch: &str, id: &str, check: &str) -> Result<Option<Shot>, Fault> {
         let Some(at) = self.batches.iter().position(|l| l.batch.id == batch) else { return Ok(None) };
-        let (ours, by) = (self.batches[at].batch.ours(), &self.batches[at].batch.by);
+        let (ours, by) = (self.batches[at].batch.ours(), &self.batches[at].batch.by.member);
         let tree = self.batches[at].batch.tree;
-        let alike = |b: &Batch| b.tree == tree && b.ours() == ours && (ours || b.by == *by);
+        let alike = |b: &Batch| b.tree == tree && b.ours() == ours && (ours || b.by.member == *by);
         let all: Vec<(usize, usize)> = self.by_check.get(check).into_iter().flatten().copied().collect();
         let same: Vec<_> = all.iter().copied().filter(|(b, _)| alike(&self.batches[*b].batch)).collect();
         let Some(mut settled) = self.settle(check, &same).map_err(damaged)? else { return Ok(None) };
@@ -478,7 +478,7 @@ pub fn judge(v: &View, pool: &Pool, claim: Known) -> Result<Judged, Fault> {
             let same_change = |a: &Accepted| a.on.as_deref() == Some(pool.change.subject.as_str());
             // Whoever joins in after accepting is no longer independent of this change.
             let holds = |a: &&Accepted| {
-                (a.of == now || Some(&a.of) == own.as_ref()) && !(same_change(a) && producers.contains(&a.by))
+                (a.of == now || Some(&a.of) == own.as_ref()) && !(same_change(a) && producers.contains(&a.by.member))
             };
             let accepted = m.accepted.as_ref().filter(holds);
             let model = r.as_ref().map_or(m.model, |r| is_about_a_model(&m, &r.shot, accepted.is_some()));
@@ -529,10 +529,10 @@ pub fn judge(v: &View, pool: &Pool, claim: Known) -> Result<Judged, Fault> {
     let mut vouches = v.list::<Vouch>(&(repo, &claim.id), None, usize::MAX)?.items;
     vouches.sort_by_key(|x| x.said.at);
     // What someone said last is what they say.
-    let last: BTreeMap<String, Vouch> = vouches.into_iter().map(|x| (x.said.by.clone(), x)).collect();
+    let last: BTreeMap<String, Vouch> = vouches.into_iter().map(|x| (x.said.by.member.clone(), x)).collect();
     let mut reviews = Vec::new();
     for vouch in last.into_values() {
-        let by_producer = producers.contains(&vouch.said.by);
+        let by_producer = producers.contains(&vouch.said.by.member);
         let e = rule::Evidence {
             level: rule::Level::Reviewed,
             outcome: if vouch.holds { Outcome::Pass } else { Outcome::Fail },
@@ -576,14 +576,31 @@ fn why_not(e: Option<rule::Evidence>, settled: Settled) -> Option<WhyNot> {
 
 /// One sentence about where a change stands (EV-2).
 pub fn summary(claims: &[Judged]) -> String {
+    let said = |c: &Judged| Said {
+        failing: c.standing.failing,
+        supported: c.standing.supported,
+        matched: c.standing.matched,
+        disputed: c.state.disputed.is_some(),
+    };
+    sentence(&claims.iter().map(said).collect::<Vec<_>>())
+}
+/// What the sentence needs to know of a claim.
+#[derive(Clone, Copy, Debug)]
+struct Said {
+    failing: bool,
+    supported: bool,
+    matched: bool,
+    disputed: bool,
+}
+fn sentence(claims: &[Said]) -> String {
     let n = claims.len();
     if n == 0 {
         return "This change makes no claims, so nothing says what it should do or whether it does.".into();
     }
-    let count = |f: &dyn Fn(&Judged) -> bool| claims.iter().filter(|c| f(c)).count();
-    let failing = count(&|c| c.standing.failing);
-    let supported = count(&|c| c.standing.supported);
-    let unmatched = count(&|c| c.standing.supported && !c.standing.matched);
+    let count = |f: &dyn Fn(&Said) -> bool| claims.iter().filter(|c| f(c)).count();
+    let failing = count(&|c| c.failing);
+    let supported = count(&|c| c.supported);
+    let unmatched = count(&|c| c.supported && !c.matched);
     let asserted = n - supported - failing;
     let is = |k: usize| if k == 1 { "is" } else { "are" };
     let noun = if n == 1 { "claim" } else { "claims" };
@@ -593,6 +610,7 @@ pub fn summary(claims: &[Judged]) -> String {
     }
     match supported {
         0 if failing == n => {}
+        0 if n == 1 => out += "The claim is not supported on this version. ",
         0 if failing == 0 => out += &format!("None of the {n} {noun} is supported on this version. "),
         0 => {}
         _ => {
@@ -613,7 +631,7 @@ pub fn summary(claims: &[Judged]) -> String {
     if asserted > 0 && (supported > 0 || failing > 0) {
         out += &format!("{asserted} {} only asserted. ", is(asserted));
     }
-    let disputed = count(&|c| c.state.disputed.is_some());
+    let disputed = count(&|c| c.disputed);
     if disputed > 0 {
         out += &format!("{disputed} {} disputed. ", is(disputed));
     }
@@ -743,4 +761,49 @@ pub fn main_moved(tx: &mut Tx, repo: &str) -> Result<(), Fault> {
         tx.emit(&Scope::repo(repo), &format!("claim:{claim}"), &e)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The number that the sentence gives for something, or none if it does not speak of it.
+    fn told(s: &str, of: &str, all: usize) -> usize {
+        let Some(part) = s.split(". ").find(|p| p.contains(of) && !p.contains("not supported")) else { return 0 };
+        match part.split(' ').next().unwrap() {
+            "None" => 0,
+            "The" | "All" => all,
+            n => n.parse().unwrap(),
+        }
+    }
+
+    /// Every way for up to four claims to stand.
+    #[test]
+    fn the_sentence_counts_every_claim_once() {
+        let kinds = [(true, false, false), (false, true, true), (false, true, false), (false, false, false)];
+        for n in 1..=4_u32 {
+            for code in 0..8_usize.pow(n) {
+                let claims: Vec<Said> = (0..n)
+                    .map(|i| code / 8_usize.pow(i) % 8)
+                    .map(|k| (kinds[k % 4], k >= 4))
+                    .map(|((failing, supported, matched), disputed)| Said { failing, supported, matched, disputed })
+                    .collect();
+                let s = sentence(&claims);
+                let n = claims.len();
+                let count = |f: fn(&Said) -> bool| claims.iter().filter(|c| f(c)).count();
+                let (failing, supported) = (count(|c| c.failing), count(|c| c.supported));
+                assert_eq!(told(&s, "failing", n), failing, "{s}");
+                assert_eq!(told(&s, "supported", n), supported, "{s}");
+                let asserted = n - failing - supported;
+                // When all of them are only asserted, it says that none is supported instead.
+                assert_eq!(told(&s, "only asserted", n), if asserted == n { 0 } else { asserted }, "{s}");
+                assert_eq!(told(&s, "disputed", n), count(|c| c.disputed), "{s}");
+                assert_eq!(s.contains("not yet reviewed"), count(|c| c.supported && !c.matched) > 0, "{s}");
+                assert_ne!(s, "", "{claims:?}");
+            }
+        }
+        assert!(sentence(&[]).contains("no claims"));
+        let bare = Said { failing: false, supported: false, matched: false, disputed: false };
+        assert_eq!(sentence(&[bare]), "The claim is not supported on this version.");
+    }
 }

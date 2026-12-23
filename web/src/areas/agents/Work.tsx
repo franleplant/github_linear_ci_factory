@@ -1,0 +1,394 @@
+// An agent at work: its plan, what it is doing, what it cost, its record, and how to steer it
+// (FAC-6, FAC-7, FAC-11, FAC-13). `AgentStep` is also part of the page of a run.
+import { ArrowRight, Wrench } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { titleOf, useRead } from "../../api/client";
+import { type AgentOutcome, type AgentWork, type OpName, type StepRun, type ToolResult, type TranscriptEntry, ops } from "../../api/ops.gen";
+import { duration, fromServer, number, plural, t } from "../../text";
+import { Act, Facts, Form, FormButton, Loaded, Reference, Said, StatusMark, Tag, TextField, Time, Who, useNow } from "../../ui";
+import { RunMark, StepMark, dollars } from "./parts";
+
+type Which = { run: string; at: number; item: number };
+
+/** The plan as points on a line. The one it is at is marked. */
+function Milestones(p: { work: AgentWork; working: boolean }) {
+  const at = p.work.plan.findIndex((m) => !m.done);
+  if (p.work.plan.length === 0) return p.working ? <p className="muted">{t("It has not said yet what it is going to do.")}</p> : null;
+  return (
+    <ol className="milestones" aria-label={t("Its plan")}>
+      {p.work.plan.map((m, i) => (
+        <li key={i} aria-current={p.working && i === at ? "step" : undefined}>
+          {m.done ? (
+            <StatusMark mark="done" tone="good">
+              <span dir="auto">{m.text}</span>
+            </StatusMark>
+          ) : (
+            <StatusMark mark={p.working && i === at ? "half" : "empty"} {...(p.working && i === at ? { tone: "active" as const } : {})}>
+              <span dir="auto">{m.text}</span>
+            </StatusMark>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+const outcomes: Record<AgentOutcome["outcome"], ReactNode> = {
+  done: <StatusMark mark="done" tone="good">{t("Done")}</StatusMark>,
+  partly: <StatusMark mark="half" tone="wait">{t("Partly done")}</StatusMark>,
+  failed: <StatusMark mark="failed" tone="bad">{t("Not done")}</StatusMark>,
+};
+/** How it went, in its own words (FAC-11). */
+export function OutcomeOf(p: { outcome: AgentOutcome }) {
+  const o = p.outcome;
+  const lists: [string, string[] | undefined][] = [
+    [t("Look at this"), o.attention],
+    [t("Not done"), o.not_done],
+  ];
+  return (
+    <div className="outcome">
+      {outcomes[o.outcome]}
+      <Said text={o.summary} />
+      {o.produced && o.produced.length > 0 && (
+        <p className="produced">
+          <span className="muted">{t("Made:")}</span>
+          {o.produced.map((x) => (/^\w+:[\w/.-]+$/.test(x) ? <Reference key={x} subject={x} /> : <span key={x}>{x}</span>))}
+        </p>
+      )}
+      {lists.map(
+        ([name, all]) =>
+          all &&
+          all.length > 0 && (
+            <div key={name}>
+              <h4>{name}</h4>
+              <ul>
+                {all.map((x) => (
+                  <li key={x}>
+                    <Said text={x} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ),
+      )}
+    </div>
+  );
+}
+
+function Result(p: { result: ToolResult }) {
+  const long = p.result.text.length > 300;
+  const text = <pre dir="auto">{p.result.text}</pre>;
+  const seen = p.result.picture;
+  return (
+    <div className="result" data-failed={p.result.failed}>
+      {p.result.failed && <Tag tone="wait">{t("Refused or failed")}</Tag>}
+      {long ? (
+        <details>
+          <summary>{plural(p.result.text.length, { one: "Answer, {n} character", other: "Answer, {n} characters" })}</summary>
+          {text}
+        </details>
+      ) : (
+        text
+      )}
+      {seen && <img className="seen" src={`data:${seen.media};base64,${seen.data}`} alt={t("What it looked at: {what}", { what: p.result.text })} />}
+    </div>
+  );
+}
+const own: Record<string, string> = { helper: t("Asked another agent for help"), plan: t("Said how far it is"), find: t("Looked for what it can do"), finish: t("Reported how it went") };
+/** What it asked for, by the names people know. */
+function didWhat(use: { name: string; input: unknown }): string {
+  const op = (use.input as { operation?: string } | null)?.operation ?? "";
+  if (use.name === "use") return op in ops ? titleOf(op as OpName) : op;
+  const { path = "", text = "" } = (use.input ?? {}) as { path?: string; text?: string };
+  switch (use.name) {
+    case "run":
+      return t("Ran a command");
+    case "read":
+      return t("Read {path}", { path });
+    case "search":
+      return t("Searched the code for {text}", { text });
+    case "write":
+      return t("Wrote {path}", { path });
+    case "edit":
+      return t("Changed {path}", { path });
+  }
+  return own[use.name] ?? use.name;
+}
+/** What it asked for in detail: a command as typed, a change as what went and what came. */
+function Details(p: { use: { name: string; input: unknown } }) {
+  const { command, old, new: next } = (p.use.input ?? {}) as { command?: string; old?: string; new?: string };
+  if (p.use.name === "run" && typeof command === "string") return <pre dir="ltr" className="command">{command}</pre>;
+  if (p.use.name === "edit" && typeof old === "string" && typeof next === "string")
+    return (
+      <div className="change" dir="ltr">
+        <pre className="went" aria-label={t("Before")}>{old}</pre>
+        <pre className="came" aria-label={t("After")}>{next}</pre>
+      </div>
+    );
+  return (
+    <details>
+      <summary>{t("With")}</summary>
+      <pre dir="auto">{JSON.stringify(p.use.input, null, 2)}</pre>
+    </details>
+  );
+}
+function Line(p: { entry: TranscriptEntry }) {
+  const { part } = p.entry;
+  if ("began" in part)
+    return (
+      <>
+        <strong>{t("It was given this task")}</strong>
+        <Said text={part.began.task} />
+        <details>
+          <summary>{t("Its instructions")}</summary>
+          <pre dir="auto">{part.began.system}</pre>
+        </details>
+      </>
+    );
+  if ("said" in part)
+    return (
+      <>
+        {part.said.unused && <Tag tone="wait">{t("Not used: {why}", { why: part.said.unused })}</Tag>}
+        {part.said.blocks.map((b, i) =>
+          "text" in b ? (
+            <Said key={i} text={b.text} />
+          ) : "thought" in b ? (
+            <div key={i} className="thought">
+              <Said text={b.thought} />
+            </div>
+          ) : (
+            <div key={i} className="asked">
+              <Wrench aria-hidden="true" />
+              <span>{didWhat(b.use)}</span>
+              <Details use={b.use} />
+            </div>
+          ),
+        )}
+        {part.said.cost > 0 && <span className="small muted">{dollars(part.said.cost)}</span>}
+      </>
+    );
+  if ("results" in part) return part.results.map((r) => <Result key={r.id} result={r} />);
+  if ("told" in part)
+    return (
+      <>
+        {part.told.by ? <Who id={part.told.by} /> : <strong>{t("Plumbline told it")}</strong>}
+        <Said text={part.told.text} />
+      </>
+    );
+  if ("note" in part) return <span className="muted" dir="auto">{fromServer(part.note)}</span>;
+  return <OutcomeOf outcome={part.ended} />;
+}
+
+/** Everything it was told, said, did and got back (FAC-13). */
+function Transcript(p: { which: Which }) {
+  const [from, setFrom] = useState(0);
+  const [search, setSearch] = useState("");
+  const read = useRead("agents.transcript", { ...p.which, from, ...(search ? { search } : {}) });
+  return (
+    <div className="transcript">
+      <label className="field">
+        <span className="label">{t("Search its record")}</span>
+        <input
+          type="search"
+          value={search}
+          dir="auto"
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setFrom(0);
+          }}
+        />
+      </label>
+      <Loaded read={read}>
+        {(page) => (
+          <>
+            {page.items.length === 0 && <p className="muted">{t("Nothing in its record has these words.")}</p>}
+            <ol className="record">
+              {page.items.map((e) => (
+                <li key={e.number}>
+                  <Time at={e.time} style="clock" />
+                  <div>
+                    <Line entry={e} />
+                  </div>
+                </li>
+              ))}
+            </ol>
+            <div className="actions">
+              {from > 0 && (
+                <button type="button" className="button quiet" onClick={() => setFrom(0)}>
+                  {t("Back to the beginning")}
+                </button>
+              )}
+              {page.next != null && (
+                <button type="button" className="button quiet" onClick={() => setFrom(page.next ?? 0)}>
+                  {t("Go on reading")}
+                </button>
+              )}
+            </div>
+          </>
+        )}
+      </Loaded>
+    </div>
+  );
+}
+
+function Steer(p: { which: Which; work: AgentWork }) {
+  const [round, setRound] = useState(0);
+  return (
+    <div className="steer">
+      <Form key={round} op="agents.tell" submit={t("Tell it")} input={(form) => ({ ...p.which, text: String(form.get("text")) })} onDone={() => setRound(round + 1)}>
+        <TextField name="text" label={t("Tell it something")} hint={t("It reads this before it goes on thinking.")} rows={2} required />
+      </Form>
+      <div className="actions">
+        <FormButton op="agents.set_limit" editing={`run:${p.which.run}`} label={t("Change its limit")} submit={t("Save")} input={(form) => ({ ...p.which, dollars: Number(form.get("dollars")) })}>
+          <TextField name="dollars" type="number" label={t("The most it may cost, in dollars")} hint={t("What it cost so far counts.")} required autoFocus defaultValue={String(p.work.limit / 1e6)} />
+        </FormButton>
+        <Act op="runs.pause" input={{ run: p.which.run }} />
+      </div>
+    </div>
+  );
+}
+
+/** The agents it asked for help, each with its own work inside (FAC-10). */
+function Helpers(p: { all: AgentWork["helpers"] }) {
+  const [open, setOpen] = useState<string>();
+  return (
+    <section aria-label={t("Who helps it")}>
+      <h4>{t("Who helps it")}</h4>
+      <ul className="helpers">
+        {p.all.map((h) => (
+          <li key={h.run}>
+            <div className="at-work">
+              <RunMark state={h.state} />
+              <Who id={h.agent} />
+              <span className="small muted tabular">{dollars(h.cost)}</span>
+            </div>
+            <Said text={h.task} />
+            <button type="button" className="button quiet" aria-expanded={open === h.run} onClick={() => setOpen(open === h.run ? undefined : h.run)}>
+              {open === h.run ? t("Hide its work") : t("Show its work")}
+            </button>
+            {open === h.run && <AgentStep run={h.run} at={0} item={0} />}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** One agent's step of a run, while it works and afterwards. */
+export function AgentStep(p: Which) {
+  // It moves with the clock of the page, and with everything new that the agent does.
+  const now = Math.max(useNow(), Date.now());
+  const [open, setOpen] = useState(false);
+  const which = { run: p.run, at: p.at, item: p.item };
+  const read = useRead("agents.work", which);
+  return (
+    <Loaded read={read}>
+      {({ work }) => {
+        if (!work) return <p className="muted">{t("The agent has not begun.")}</p>;
+        const working = !work.ended_at && work.now !== "";
+        const share = work.limit > 0 ? Math.min(1, work.cost / work.limit) : 0;
+        return (
+          <div className="agent-work">
+            <div className="at-work">
+              <Who id={work.agent} />
+              {working && (
+                <span className="now" role="status">
+                  <ArrowRight aria-hidden="true" className="flip" />
+                  <span className="mono">{work.now}</span>
+                </span>
+              )}
+            </div>
+            {work.outcome && <OutcomeOf outcome={work.outcome} />}
+            <Milestones work={work} working={working} />
+            <Facts
+              facts={[
+                [
+                  t("Cost"),
+                  <span key="cost" className="share">
+                    {t("{cost} of at most {limit}", { cost: dollars(work.cost), limit: dollars(work.limit) })}
+                    <progress value={share} max={1} aria-label={t("Part of its limit used")} />
+                  </span>,
+                ],
+                [t("Time"), t("{time}", { time: duration(Math.max(0, (work.ended_at ?? now) - work.started_at)) })],
+                [t("Model"), t("{model}, asked {n} times", { model: work.model, n: work.requests })],
+                [t("Read and written"), t("{read} and {written} tokens", { read: number(work.used.input + work.used.cache_read + work.used.cache_write), written: number(work.used.output) })],
+              ]}
+            />
+            {work.guidance && work.guidance.length > 0 && (
+              <details>
+                <summary>{plural(work.guidance.length, { one: "Followed {n} file of guidance", other: "Followed {n} files of guidance" })}</summary>
+                <ul>
+                  {work.guidance.map((g) => (
+                    <li key={`${g.repo} ${g.path}`}>
+                      <span className="mono">{g.path}</span> <span className="small muted mono">{g.commit.slice(0, 10)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            {work.helpers.length > 0 && <Helpers all={work.helpers} />}
+            {work.can_steer && <Steer which={which} work={work} />}
+            <button type="button" className="button quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
+              {open ? t("Hide its record") : t("Show its record")}
+            </button>
+            {open && <Transcript which={which} />}
+          </div>
+        );
+      }}
+    </Loaded>
+  );
+}
+
+const kinds: Record<StepRun["kind"], string> = {
+  command: t("Command"),
+  agent: t("Agent"),
+  ask: t("Question"),
+  act: t("Action in Plumbline"),
+  call: t("Call to another service"),
+  wait: t("Wait"),
+  workflow: t("Another workflow"),
+};
+
+/** A run, opened where it was seen. */
+export function RunInPlace(p: { run: string }) {
+  const read = useRead("runs.get", { run: p.run });
+  return (
+    <Loaded read={read}>
+      {({ run, steps }) => {
+        const about = (run.cause.event as { subject?: string } | null)?.subject;
+        const over = run.ended_at != null;
+        return (
+          <div className="dialog-body run-in-place">
+            <div className="at-work">
+              <RunMark state={run.state} />
+              <h3>
+                <bdi>{run.name}</bdi>
+              </h3>
+              {about && <Reference subject={about} />}
+              {run.untrusted && <Tag tone="wait">{t("Read something from outside")}</Tag>}
+            </div>
+            {run.note && <p className="muted">{fromServer(run.note)}</p>}
+            <ol className="run-steps">
+              {steps.map((s) => (
+                <li key={`${s.at}:${s.item}`} data-kind={s.kind}>
+                  <div className="at-work">
+                    <StepMark state={s.state} />
+                    <strong dir="auto">{s.name || s.id}</strong>
+                    <span className="small muted">{kinds[s.kind]}</span>
+                  </div>
+                  {s.note && s.kind !== "agent" && <p className="small muted" dir="auto">{fromServer(s.note)}</p>}
+                  {s.kind === "agent" && s.items == null && s.attempt > 0 ? <AgentStep run={s.run} at={s.at} item={s.item} /> : s.kind === "agent" && s.note && <p className="small muted" dir="auto">{fromServer(s.note)}</p>}
+                </li>
+              ))}
+            </ol>
+            <div className="actions">
+              {run.state === "paused" && <Act op="runs.resume" input={{ run: run.id }} primary />}
+              {!over && <Act op="runs.cancel" input={{ run: run.id }} />}
+              {over && !run.within && <Act op="runs.rerun" input={{ run: run.id }} />}
+            </div>
+          </div>
+        );
+      }}
+    </Loaded>
+  );
+}

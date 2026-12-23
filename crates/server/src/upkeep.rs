@@ -49,6 +49,8 @@ pub(crate) fn keep(engine: &Engine, name: &str, one: &dyn Fn(&str) -> Result<boo
 pub fn start_code(engine: &Arc<Engine>, host: Arc<Host>, mirrors: Mirrors, advisories: Arc<Advisories>) {
     crate::advisories::start(engine, advisories);
     let e = Arc::clone(engine);
+    std::thread::spawn(move || crate::clear::keep(&e));
+    let e = Arc::clone(engine);
     std::thread::spawn(move || keep(&e, "tidying", &|realm| host.tidy(realm, now())));
     let e = Arc::clone(engine);
     std::thread::spawn(move || keep(&e, "mirrors", &|realm| mirrors.work(realm)));
@@ -56,7 +58,7 @@ pub fn start_code(engine: &Arc<Engine>, host: Arc<Host>, mirrors: Mirrors, advis
 
 /// Starts it in the background, for as long as the server runs. Each worker has a thread of its
 /// own, so a slow outside service holds up nothing else (QUAL-4).
-pub fn start(engine: &Arc<Engine>, post: Post) {
+pub fn start(engine: &Arc<Engine>, post: Arc<Post>) {
     crate::outgoing::start(engine);
     let e = Arc::clone(engine);
     std::thread::spawn(move || keep(&e, "mail", &|realm| mail::work(&e, realm, &post)));

@@ -30,6 +30,11 @@ pub trait Snapshot {
     }
     /// Up to `limit` pairs whose keys start with `prefix` and sort after `after`, in key order.
     fn scan(&self, prefix: &[u8], after: Option<&[u8]>, limit: usize) -> Result<Pairs, StoreError>;
+    /// Up to `limit` of all pairs after `after`, in key order, for whoever goes through everything
+    /// once. A store that remembers what was read does not remember this.
+    fn pass(&self, after: Option<&[u8]>, limit: usize) -> Result<Pairs, StoreError> {
+        self.scan(b"", after, limit)
+    }
     /// Up to `limit` log records after position `after`, in order.
     fn log(&self, after: u64, limit: usize) -> Result<Vec<LogRecord>, StoreError>;
 }

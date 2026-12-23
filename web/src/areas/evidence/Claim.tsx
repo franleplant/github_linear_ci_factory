@@ -1,15 +1,15 @@
 import { MessageSquareWarning, PenLine, Play, Scale, ShieldCheck, Signature, Trash2, Undo2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
-import type { ClaimSource, ClaimSupport, JudgedClaim, OtherEvidence } from "../../api/ops.gen";
+import type { Author, ClaimSource, ClaimSupport, JudgedClaim, OtherEvidence } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { Act, Anchored, type Choice, Dialog, Form, Menu, Picker, Reference, SelectField, StatusMark, Tag, TextField, CheckField, Time, Who, useMembers } from "../../ui";
+import { Act, Anchored, By, CheckField, Dialog, Form, Menu, Picker, Reference, SelectField, StatusMark, Tag, TextField, Time, type Choice, useMembers, Who } from "../../ui";
 import { Bounds, Carried, Failure, ResultLine, Statement, checkNames } from "./Result";
 import { Headline, Weight } from "./strength";
 import { levels, named, strengths, whyNot } from "./words";
 
 /** Who a claim comes from, which decides who can take it away (EV-3). */
-export function From(p: { from: ClaimSource; by?: string | null | undefined }) {
+export function From(p: { from: ClaimSource; by?: Author | null | undefined }) {
   const f = p.from;
   if ("ticket" in f)
     return (
@@ -17,7 +17,7 @@ export function From(p: { from: ClaimSource; by?: string | null | undefined }) {
         {t("Asked for by")} <Reference subject={`ticket:${f.ticket.ticket}`} plain />
       </span>
     );
-  const by = p.by && <Who id={p.by} />;
+  const by = p.by && <By of={p.by} />;
   if ("repository" in f) return <span>{t("Always holds in this repository")}</span>;
   return <span className="from">{"author" in f ? rich("Claimed by {who}", { who: by || t("the author") }) : rich("Added in review by {who}", { who: by || t("a reviewer") })}</span>;
 }
@@ -62,7 +62,7 @@ function Supporting(p: About & { s: ClaimSupport }) {
                 <StatusMark mark="done" tone="good">
                   {s.carried ? t("Match accepted in an earlier change") : t("Match accepted")}
                 </StatusMark>
-                <Who id={s.link.accepted.by} />
+                <By of={s.link.accepted.by} />
                 <Act op="evidence.take_back_match" compact icon={Undo2} input={{ repo: p.repo, claim: claim.id, check: s.link.check }} />
               </>
             ) : (
@@ -72,7 +72,7 @@ function Supporting(p: About & { s: ClaimSupport }) {
                     {t("Changed since the match was accepted")}
                   </StatusMark>
                 )}
-                <span className="from">{rich("Linked by {who}", { who: <Who id={s.link.by} /> })}</span>
+                <span className="from">{rich("Linked by {who}", { who: <By of={s.link.by} /> })}</span>
                 {/* A comparison does not say who made it, so nobody can be known to be independent of it. */}
                 {r && !p.on.startsWith("compare:") && (
                   <Act
@@ -232,14 +232,14 @@ export function Claim(p: About & { here: string; /** On a page of its own, which
             <StatusMark mark="warn" tone="wait">
               {t("Disputed")}
             </StatusMark>
-            <Who id={state.disputed.by} />
+            <By of={state.disputed.by} />
             <span dir="auto">{state.disputed.why}</span>
             <Act op="evidence.dispute_claim" input={{ repo: p.repo, claim: claim.id, undo: true, why: "" }} label={t("Take back the dispute")} icon={Undo2} />
           </div>
         )}
         {state.wanted && (
           <div className="aside">
-            <span>{rich("{who} asks for this to be at least {level}", { who: <Who id={state.wanted.by} />, level: strengths[state.wanted.at_least].toLowerCase() })}</span>
+            <span>{rich("{who} asks for this to be at least {level}", { who: <By of={state.wanted.by} />, level: strengths[state.wanted.at_least].toLowerCase() })}</span>
             {state.wanted.assignee && <span className="from">{rich("from {who}", { who: <Who id={state.wanted.assignee} /> })}</span>}
             <span dir="auto">{state.wanted.why}</span>
           </div>
@@ -272,7 +272,7 @@ export function Claim(p: About & { here: string; /** On a page of its own, which
             <StatusMark mark={r.holds ? "done" : "failed"} {...(r.holds ? {} : { tone: "bad" as const })}>
               {r.holds ? t("Reviewed, and it holds") : t("Reviewed, and it does not hold")}
             </StatusMark>
-            <Who id={r.said.by} />
+            <By of={r.said.by} />
             <Time at={r.said.at} />
             <span dir="auto">{r.said.why}</span>
             {r.carried && <Carried commit={r.commit} />}
