@@ -1,0 +1,5 @@
+CREATE TABLE orders (
+  id BIGINT PRIMARY KEY,
+  paid INTEGER NOT NULL,
+  refunded BOOLEAN NOT NULL DEFAULT false
+);

@@ -1,0 +1,12 @@
+[package]
+name = "shop"
+version = "1.5.0"
+edition = "2024"
+
+[workspace]
+
+[dependencies]
+itoa = "1"
+
+[dev-dependencies]
+proptest = "1.12"

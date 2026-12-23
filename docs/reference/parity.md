@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-364 views and actions. 250 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+390 views and actions. 274 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -38,7 +38,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Become sponsor | access | `access_set_sponsor` | `plumbline access set-sponsor` |
 | Single sign-on | access | `access_single_sign_on` | `plumbline access single-sign-on` |
 | Team | access | `access_team` | `plumbline access team` |
-| Teams | access, everywhere, home, outgoing, plans, tickets | `access_teams` | `plumbline access teams` |
+| Teams | access, everywhere, evidence, home, outgoing, plans, tickets | `access_teams` | `plumbline access teams` |
 | Access tokens | access | `access_tokens` | `plumbline access tokens` |
 | Who did this | access, everywhere | `access_who` | `plumbline access who` |
 | Withdraw invitation | access | `access_withdraw_invitation` | `plumbline access withdraw-invitation` |
@@ -107,7 +107,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Archive repository | code | `code_archive` | `plumbline code archive` |
 | Repositories on their way | code | `code_arrivals` | `plumbline code arrivals` |
 | Who wrote each line | code | `code_blame` | `plumbline code blame` |
-| Branches | code | `code_branches` | `plumbline code branches` |
+| Branches | code, evidence | `code_branches` | `plumbline code branches` |
 | Cancel transfer | code | `code_cancel_transfer` | `plumbline code cancel-transfer` |
 | Commit | code | `code_commit` | `plumbline code commit` |
 | Lines changed by a commit | code | `code_commit_diff` | `plumbline code commit-diff` |
@@ -148,8 +148,8 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Releases | code | `code_releases` | `plumbline code releases` |
 | Remove key | code | `code_remove_key` | `plumbline code remove-key` |
 | Remove branch rule | code | `code_remove_rule` | `plumbline code remove-rule` |
-| Repositories | code | `code_repositories` | `plumbline code repositories` |
-| Repository | code | `code_repository` | `plumbline code repository` |
+| Repositories | code, evidence | `code_repositories` | `plumbline code repositories` |
+| Repository | code, evidence | `code_repository` | `plumbline code repository` |
 | Restore repository | code | `code_restore` | `plumbline code restore` |
 | Rule history | Not on screen | `code_rule_history` | `plumbline code rule-history` |
 | Branch rules | code | `code_rules` | `plumbline code rules` |
@@ -201,6 +201,37 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Go back to version | documents | `documents_restore` | `plumbline documents restore` |
 | Edits since | documents | `documents_since` | `plumbline documents since` |
 | Type in document | documents | `documents_type` | `plumbline documents type` |
+
+## evidence
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Evidence of a run or ticket | evidence | `evidence_about` | `plumbline evidence about` |
+| Accept match | evidence | `evidence_accept_match` | `plumbline evidence accept-match` |
+| Accept report against claim | evidence | `evidence_accept_report` | `plumbline evidence accept-report` |
+| Accept weakened check | evidence | `evidence_accept_warning` | `plumbline evidence accept-warning` |
+| Add claim | evidence | `evidence_add_claim` | `plumbline evidence add-claim` |
+| Ask for stronger evidence | evidence | `evidence_ask` | `plumbline evidence ask` |
+| Claim history | evidence | `evidence_claim_history` | `plumbline evidence claim-history` |
+| Custom view of evidence | evidence | `evidence_custom_view` | `plumbline evidence custom-view` |
+| Dispute claim | evidence | `evidence_dispute_claim` | `plumbline evidence dispute-claim` |
+| Edit claim | evidence | `evidence_edit_claim` | `plumbline evidence edit-claim` |
+| Piece of evidence | evidence | `evidence_get` | `plumbline evidence get` |
+| Link check to claim | evidence | `evidence_link` | `plumbline evidence link` |
+| Evidence of a repository | evidence | `evidence_list` | `plumbline evidence list` |
+| Open ticket for failing case | evidence | `evidence_open_ticket` | `plumbline evidence open-ticket` |
+| Add or remove critical code | evidence | `evidence_pick_code` | `plumbline evidence pick-code` |
+| Evidence settings | evidence | `evidence_policy` | `plumbline evidence policy` |
+| Property catalog | evidence | `evidence_properties` | `plumbline evidence properties` |
+| Make evidence again | evidence | `evidence_repeat` | `plumbline evidence repeat` |
+| Results of one report | evidence | `evidence_results` | `plumbline evidence results` |
+| Review claim | evidence | `evidence_review_claim` | `plumbline evidence review-claim` |
+| Change evidence settings | evidence | `evidence_set_policy` | `plumbline evidence set-policy` |
+| Send evidence | Not on screen | `evidence_submit` | `plumbline evidence submit` |
+| Take back match | evidence | `evidence_take_back_match` | `plumbline evidence take-back-match` |
+| Unlink check from claim | Not on screen | `evidence_unlink` | `plumbline evidence unlink` |
+| Evidence | evidence | `evidence_view` | `plumbline evidence view` |
+| Withdraw claim | evidence | `evidence_withdraw_claim` | `plumbline evidence withdraw-claim` |
 
 ## files
 
@@ -348,10 +379,10 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | New pull request | Not on screen | `pulls_create` | `plumbline pulls create` |
 | Changed lines | Not on screen | `pulls_diff` | `plumbline pulls diff` |
 | Edit pull request | Not on screen | `pulls_edit` | `plumbline pulls edit` |
-| Pull request | queue | `pulls_get` | `plumbline pulls get` |
+| Pull request | evidence, queue | `pulls_get` | `plumbline pulls get` |
 | Ask an agent | Not on screen | `pulls_hand_over` | `plumbline pulls hand-over` |
 | History | Not on screen | `pulls_history` | `plumbline pulls history` |
-| Pull requests | queue | `pulls_list` | `plumbline pulls list` |
+| Pull requests | evidence, queue | `pulls_list` | `plumbline pulls list` |
 | Mark as viewed | Not on screen | `pulls_mark_viewed` | `plumbline pulls mark-viewed` |
 | Merge | Not on screen | `pulls_merge` | `plumbline pulls merge` |
 | Mark ready | Not on screen | `pulls_ready` | `plumbline pulls ready` |
