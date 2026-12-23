@@ -2975,6 +2975,8 @@ export type Message = {
   text: string;
   /** It was written by an agent, a workflow or a connected program, not by a person on screen. */
   automatic: boolean;
+  /** A step of a workflow posted it, in the name of whoever owns the workflow. */
+  workflow?: boolean;
   /** How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. */
   route?: string | null;
   /** The program that wrote it for them. It is shown as posted by that program (ACC-11). */
@@ -3036,6 +3038,8 @@ export type MessageShown = {
   text: string;
   /** It was written by an agent, a workflow or a connected program, not by a person on screen. */
   automatic: boolean;
+  /** A step of a workflow posted it, in the name of whoever owns the workflow. */
+  workflow?: boolean;
   /** How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. */
   route?: string | null;
   /** The program that wrote it for them. It is shown as posted by that program (ACC-11). */
@@ -7289,6 +7293,8 @@ export interface Ops {
   text: string;
   /** It was written by an agent, a workflow or a connected program, not by a person on screen. */
   automatic: boolean;
+  /** A step of a workflow posted it, in the name of whoever owns the workflow. */
+  workflow?: boolean;
   /** How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. */
   route?: string | null;
   /** The program that wrote it for them. It is shown as posted by that program (ACC-11). */
@@ -7345,6 +7351,8 @@ export interface Ops {
   text: string;
   /** It was written by an agent, a workflow or a connected program, not by a person on screen. */
   automatic: boolean;
+  /** A step of a workflow posted it, in the name of whoever owns the workflow. */
+  workflow?: boolean;
   /** How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. */
   route?: string | null;
   /** The program that wrote it for them. It is shown as posted by that program (ACC-11). */
@@ -7684,6 +7692,8 @@ export interface Ops {
   text: string;
   /** It was written by an agent, a workflow or a connected program, not by a person on screen. */
   automatic: boolean;
+  /** A step of a workflow posted it, in the name of whoever owns the workflow. */
+  workflow?: boolean;
   /** How it got here, unless it was written in the web app: `mcp`, `api`, `cli`, or `run`. */
   route?: string | null;
   /** The program that wrote it for them. It is shown as posted by that program (ACC-11). */

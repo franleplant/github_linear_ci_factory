@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { APIRequestContext, Browser, Cookie, Page } from "@playwright/test";
 import { expect, look, say, test } from "./film";
 import { type Line, Mind } from "./mind";
-import { Keys, mail, signUp } from "./person";
+import { Keys, mail, member, signUp } from "./person";
 import { Agent, EMPTY, open, org, signIn, signInToEmpty } from "./product";
 
 /** The team these scripts use, whether or not another script made it before. */
@@ -289,7 +289,7 @@ test("everyone sees who can read a conversation with an agent, and a new sponsor
   const first = channelOf(page);
 
   await say(page, "Adding someone starts a new conversation, so they do not see what was said here.");
-  await page.getByRole("link", { name: "2 members" }).click();
+  await page.getByRole("link", { name: "Details" }).click();
   await page.getByRole("button", { name: "Add someone" }).click();
   await dialog.getByRole("combobox", { name: "People and agents" }).fill("Mika");
   await page.getByRole("option", { name: "Mika" }).click();
@@ -512,9 +512,21 @@ test("an agent that is mentioned does the work, and answers in the thread", { ta
   }
 });
 
-test("posts by a workflow are marked, grouped, and muted without muting people", { tag: "@film" }, async ({ page, request }) => {
+test("posts by a workflow are marked, grouped, and muted without muting people", { tag: "@film" }, async ({ page, request, browser }) => {
   const sam = await core(request);
-  const lin = await Agent.join(request, "Lin", "core");
+  // Lin is a person, so what Lin writes is not muted with the automation.
+  const { id, cookies } = await member(browser, "Lin Park");
+  const signedIn = await browser.newContext();
+  await signedIn.addCookies(cookies);
+  const lin = {
+    id,
+    use: async (tool: string, input: object) => {
+      const answer = await signedIn.request.post(`/api/v1/${org}/${tool.replace("_", ".")}`, { data: input });
+      expect(answer.ok(), await answer.text()).toBe(true);
+      return (await answer.json()).output;
+    },
+  };
+  await sam.use("access_give", { place: "team:core", to: { member: lin.id }, level: "manage" });
   const { id: channel } = await sam.use("chat_create_channel", { name: "builds", purpose: "What gets built", members: [lin.id] });
   const at = `channel:${channel}`;
   const text = `name = "Nightly build"
@@ -551,6 +563,7 @@ act = { op = "chat.post", input = { conversation = "${at}", text = "{{ each }} i
   await expect(says(page, "All of them are through.")).not.toContainText("Workflow");
   await say(page, "A workflow posted five results, and then Lin wrote. Posts by a workflow say so and look different.");
   // Once they were read, the earlier ones no longer take up the screen.
+  await expect(line).not.toContainText("new message");
   await page.reload();
   await expect(posts).toHaveCount(2);
   await say(page, "Once Sam has read them, the earlier ones fold into one line.");

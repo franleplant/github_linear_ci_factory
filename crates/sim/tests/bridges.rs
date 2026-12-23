@@ -260,9 +260,13 @@ fn what_a_workflow_posts_says_so_and_is_muted_without_muting_people() {
     o.ask(&ada, "chat.post", json!({ "conversation": at, "text": "Thanks" }));
     // Everyone can tell the workflow from a person, also when it works in that person's name.
     let read = o.ask(&ben, "chat.read", json!({ "conversation": at }));
-    let marks: Vec<Value> =
-        read["messages"].as_array().unwrap().iter().map(|m| json!([m["text"], m["automatic"], m["run"]])).collect();
-    assert_eq!(marks, [json!(["Built", true, run]), json!(["Thanks", false, null])]);
+    let marks: Vec<Value> = read["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| json!([m["text"], m["automatic"], m["workflow"], m["run"]]))
+        .collect();
+    assert_eq!(marks, [json!(["Built", true, true, run]), json!(["Thanks", false, null, null])]);
     assert_eq!(line(), 2);
 
     // Without automation, only what people write counts.

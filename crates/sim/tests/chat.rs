@@ -198,6 +198,10 @@ fn an_agent_in_a_direct_conversation_brings_its_sponsor() {
     assert!(why.contains("sponsor"), "{why}");
     o.ask(&ada, "chat.add_members", json!({ "channel": bare(&p), "members": [bot, ben] }));
     o.post(&bot, &p, "Here");
+    // Once the sponsor has left it, the agent neither reads nor writes there.
+    o.ask(&ben, "chat.leave_channel", json!({ "channel": bare(&p) }));
+    o.refused(&bot, "chat.read", json!({ "conversation": p }));
+    o.refused(&bot, "chat.post", json!({ "conversation": p, "text": "Still here?" }));
 }
 
 #[test]
@@ -569,6 +573,13 @@ fn only_the_first_answer_counts_and_silence_approves_nothing() {
     o.refused(&ben, "decisions.withdraw", json!({ "decision": d["id"] }));
     o.ask(&ada, "decisions.withdraw", json!({ "decision": d["id"] }));
     assert!(o.refused(&ben, "decisions.answer", answer(&d, 1)).contains("withdrawn"));
+
+    // Whoever thinks better of an answer asks again, and the new decision leads to the old one.
+    let again = o.ask(&ada, "decisions.ask", ask(json!({ "instead_of": done["id"] })));
+    let seen = o.ask(&ben, "decisions.get", json!({ "decision": again["id"] }))["decision"].clone();
+    assert_eq!((&seen["instead_of"], &seen["state"]), (&done["id"], &json!("open")));
+    let old = o.ask(&ben, "decisions.get", json!({ "decision": done["id"] }))["decision"].clone();
+    assert_eq!((&old["state"], &old["chosen"]), (&json!("answered"), &json!(0)));
 }
 
 #[test]
@@ -1009,4 +1020,89 @@ fn proposals_and_templates_can_be_discussed_too() {
     let cards = o.ask(&ada, "chat.previews", json!({ "objects": [subject] }));
     assert_eq!(cards["cards"][0]["title"], "Faster invoices");
     assert!(o.ask(&out, "chat.previews", json!({ "objects": [subject] }))["cards"][0].is_null());
+}
+
+/// CHAT-1: what a place says about itself, and what it keeps at hand.
+#[test]
+fn a_channel_says_what_it_is_for_and_keeps_messages_at_hand() {
+    let o = Org::new();
+    let (ada, ben, cat) = (o.person("Ada"), o.person("Ben"), o.person("Cat"));
+    let c = o.channel(&ada, "launch", &[&ben]);
+    let about = |who: &str| o.ask(who, "chat.channel", json!({ "channel": bare(&c) }))["channel"].clone();
+    // Whoever writes there keeps the topic current. What it is called and for is up to who manages it.
+    o.ask(&ada, "chat.edit_channel", json!({ "channel": bare(&c), "purpose": "Getting it out" }));
+    o.ask(&ben, "chat.edit_channel", json!({ "channel": bare(&c), "topic": "The last tests" }));
+    o.refused(&ben, "chat.edit_channel", json!({ "channel": bare(&c), "purpose": "Lunch" }));
+    o.refused(&cat, "chat.edit_channel", json!({ "channel": bare(&c), "topic": "Hello" }));
+    assert_eq!((&about(&ben)["purpose"], &about(&ben)["topic"]), (&json!("Getting it out"), &json!("The last tests")));
+
+    let pinned = |who: &str, at: &str| {
+        let all = o.ask(who, "chat.pinned", json!({ "conversation": at }))["messages"].clone();
+        all.as_array().unwrap().iter().map(|m| m["text"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    let (plan, gone) = (o.post(&ada, &c, "The plan"), o.post(&ada, &c, "The old plan"));
+    for m in [&plan, &gone] {
+        o.ask(&ben, "chat.pin", json!({ "message": m["id"], "pinned": true }));
+    }
+    assert_eq!(pinned(&ada, &c), ["The old plan", "The plan"]);
+    o.refused(&cat, "chat.pin", json!({ "message": plan["id"], "pinned": false }));
+    o.ask(&ada, "chat.delete", json!({ "message": gone["id"] }));
+    assert_eq!(pinned(&ada, &c), ["The plan"]);
+    o.ask(&ada, "chat.pin", json!({ "message": plan["id"], "pinned": false }));
+    assert_eq!(pinned(&ben, &c), [""; 0]);
+
+    // A group is a direct conversation of several, and another set of people is another conversation.
+    let open = |who: &str, with: &[&str]| id(&o.ask(who, "chat.open_direct", json!({ "members": with })));
+    let group = open(&ada, &[&ben, &cat]);
+    assert_eq!((&open(&ben, &[&cat, &ada]), open(&ada, &[&ben]) == group), (&group, false));
+    let at = format!("channel:{group}");
+    let m = o.post(&cat, &at, "Just us");
+    o.ask(&ben, "chat.pin", json!({ "message": m["id"], "pinned": true }));
+    assert_eq!((pinned(&ada, &at), o.texts(&ben, &at)), (vec!["Just us".to_owned()], vec!["Just us".to_owned()]));
+    o.refused(&o.owner, "chat.read", json!({ "conversation": at }));
+}
+
+/// CHAT-7: the third thing a message can become.
+#[test]
+fn a_message_becomes_a_decision_that_links_back() {
+    let o = Org::new();
+    let (ada, ben) = (o.person("Ada"), o.person("Ben"));
+    let c = o.channel(&ada, "general", &[&ben]);
+    let m = o.post(&ben, &c, "We can ship on Thursday or on Monday.");
+    let options = json!([{ "label": "Thursday" }, { "label": "Monday" }]);
+    let input =
+        json!({ "conversation": c, "question": "When do we ship?", "options": options, "from_message": m["id"] });
+    let asked = o.ask(&ada, "decisions.ask", input);
+    let decision = asked.get("decision").unwrap_or(&asked)["id"].as_str().unwrap().to_owned();
+    let read = o.ask(&ben, "chat.read", json!({ "conversation": c }))["messages"][0].clone();
+    assert_eq!(read["became"], json!([format!("decision:{decision}")]));
+    // The message shows how it goes.
+    let state = || {
+        let input = json!({ "objects": [format!("decision:{decision}")] });
+        o.ask(&ben, "chat.previews", input)["cards"][0]["state"].clone()
+    };
+    assert_eq!(state(), "Open");
+    o.ask(&ben, "decisions.answer", json!({ "decision": decision, "option": 1 }));
+    assert_eq!(state(), "Monday");
+    // So does its thread.
+    let thread = o.ask(&ada, "chat.read", json!({ "conversation": format!("thread:{}", id(&m)) }));
+    assert_eq!(thread["root"]["became"], read["became"]);
+}
+
+/// CHAT-10 for threads.
+#[test]
+fn a_thread_can_be_caught_up_on() {
+    let o = Org::new();
+    let (ada, ben) = (o.person("Ada"), o.person("Ben"));
+    let c = o.channel(&ada, "general", &[&ben]);
+    let thread = format!("thread:{}", id(&o.post(&ada, &c, "Release notes")));
+    o.post(&ben, &thread, "I start on them");
+    for n in 0..5 {
+        o.post(&ada, &thread, &format!("Section {n}"));
+    }
+    let asked = o.post(&ada, &thread, "@ben can you read the end?");
+    let up = o.ask(&ben, "chat.catch_up", json!({ "conversation": thread }));
+    assert_eq!(up["messages"], 6);
+    let first = &up["highlights"][0];
+    assert_eq!((&first["why"], &first["message"]["id"]), (&json!("mentions_you"), &asked["id"]), "{up}");
 }
