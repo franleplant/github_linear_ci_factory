@@ -98,7 +98,7 @@ scripts/land.sh 12          # ask GitHub to check and merge pull request 12
 - **A conflict with main** gets a comment too. Merge main, resolve it, and run `land.sh` again.
 - **A change to `.github/workflows` lands from your machine,** because GitHub lets no workflow change workflows. `land.sh` sees that by itself. Then stay in the same turn until it has ended, because a cloud session that goes quiet is put to sleep. Leave the checkout and the pull request's description alone meanwhile. `LAND_HERE=1` does the same for any pull request, if Actions does not work. How that goes is in `scripts/land.py`.
 - **A check is not repeated on files it already passed on.** `kani` and the models and proofs in `spec` are slow and read few files, listed in `reads` in `scripts/check.sh`. If you make one of them read something else, add it there, or a change to it could land unchecked.
-- **`postgres` and `e2e` run alone**, because they wait for real time to pass. The rest run side by side. `speed` measures 1,000 claims on main after landing and never stops a merge.
+- **`postgres` and `e2e` run alone**, because they wait for real time to pass. The rest run side by side. `speed` measures 1,000 claims on main after landing and never stops a merge. Neither does `install`, which needs Docker: look at it after changing `deploy/` or `docs/OPERATE.md`.
 
 The scripts enter one pinned environment by themselves when Nix is installed, and CI runs the same one. For a shell in it, run `nix develop`. The first time takes about a minute.
 

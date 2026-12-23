@@ -2,7 +2,7 @@
 
 Everything Plumbline does works on your own machines. It contacts nothing outside except what you connect: your mail server, model providers, other services your workflows call, and the public lists of known vulnerabilities, which `ADVISORIES=off` turns off. While it is installed, the packages it is built from are fetched.
 
-`plumbline --help` explains every setting. Here is how to install it, keep it safe, and what to do when something breaks. `scripts/try_install.py` does most of this page with a new installation, so that the page stays true.
+`plumbline --help` explains every setting. Here is how to install it, keep it safe, and what to do when something breaks. `scripts/check.sh install` does most of this page with a new installation, so that the page stays true. It runs on main after landing and stops no merge, so whoever changes the images, the settings or this page looks at its result afterwards.
 
 ## On one machine
 

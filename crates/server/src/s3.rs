@@ -327,7 +327,8 @@ impl Shelf for Shared {
             }
             let text = r.body_mut().read_to_string().map_err(io::Error::other)?;
             // Names are never escaped, because hashes and what a prefix may have need no escaping.
-            let names = text.split("<Key>").skip(1).filter_map(|k| k.split_once("</Key>")?.0.strip_prefix(&s.bucket.prefix));
+            let names =
+                text.split("<Key>").skip(1).filter_map(|k| k.split_once("</Key>")?.0.strip_prefix(&s.bucket.prefix));
             let names: Vec<String> = names.map(str::to_owned).collect();
             let Some(last) = names.last().cloned() else { return Ok(names) };
             let hashes: Vec<String> = names.into_iter().filter(|n| files::store::is_hash(n)).collect();

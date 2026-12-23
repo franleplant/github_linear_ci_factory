@@ -19,7 +19,7 @@ use std::time::Duration;
 
 /// How often the database is asked something, and how often a file is kept.
 const LOOK: Duration = Duration::from_secs(2);
-const FILE: u64 = 30_000;
+const FILE: u64 = 10_000;
 /// A part that has not finished a round for this long is stuck. For the database, which is asked
 /// all the time, much less is enough.
 const STUCK: u64 = 15 * 60_000;

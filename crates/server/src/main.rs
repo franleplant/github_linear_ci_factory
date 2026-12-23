@@ -220,7 +220,9 @@ fn restore(from: &str, files: &str) -> Result<(), String> {
     for o in about.organizations {
         println!("{} is back up to position {}.", o.name, o.position);
     }
-    println!("Now put back the keys that were kept apart: SECRETS_KEY, or secrets.key, signing-key and ssh-host-key in the directory for files.");
+    println!(
+        "Now put back the keys that were kept apart: SECRETS_KEY, or secrets.key, signing-key and ssh-host-key in the directory for files."
+    );
     Ok(())
 }
 fn check(files: &str) -> Result<(), String> {
@@ -264,7 +266,8 @@ fn serve(s: Serve) -> Result<(), String> {
     let passes = door.as_ref().map(|(_, key)| key.passes());
     let port = listen.rsplit(':').next().unwrap_or("8080");
     let url = setting("PUBLIC_URL").unwrap_or_else(|| format!("http://localhost:{port}"));
-    let post = Post::new(setting("SMTP_URL").as_deref(), setting("MAIL_FROM").as_deref(), setting("MAIL_DIR").as_deref())?;
+    let post =
+        Post::new(setting("SMTP_URL").as_deref(), setting("MAIL_FROM").as_deref(), setting("MAIL_DIR").as_deref())?;
     let address: Arc<str> = url.trim_end_matches('/').into();
     let told = door.as_ref().map_or(Ssh(None), |(at, key)| key.told(s.ssh_name.unwrap_or(at)));
     let (store, _present) = enter()?;

@@ -1,0 +1,38 @@
+# Claims about running an installation. The format is in docs/PROOF.md. scripts/check.sh install tries
+# the images and instructions as a whole, on main after landing.
+
+[[claim]]
+supports = ["ADM-10"]
+claim = "A server that is told to stop finishes a file that is half here, lets those go who only listen, and takes nothing new."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/operate.rs"
+check = "a_server_told_to_stop_finishes_what_was_begun_and_lets_listeners_go"
+limits = "One upload and one listener. What takes longer than 30 seconds is cut off."
+
+[[claim]]
+supports = ["ADM-10", "QUAL-4"]
+claim = "Health says when the database is gone, and the server works again by itself when it is back."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/operate.rs"
+check = "health_says_when_the_database_is_gone_and_the_server_comes_back_by_itself"
+limits = "The connection is refused and later allowed again. Each server speaks only for itself. Does not cover showing the state to people who use the product."
+
+[[claim]]
+supports = ["ADM-10"]
+claim = "The program backs up a running installation, restores it into an empty one, where the same access token works, and refuses to restore over data."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/operate.rs"
+check = "an_installation_is_backed_up_and_restored_with_the_program"
+limits = "A small organization, with files in a directory. The keys kept outside the backup are not covered here."
+
+[[claim]]
+supports = ["QUAL-4"]
+claim = "Code is pushed and merged while the mail server and a model provider take requests and never answer, and tickets go on while files cannot be kept."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/operate.rs"
+check = "work_goes_on_while_mail_and_models_do_not_answer_and_files_cannot_be_kept"
+limits = "One letter, one agent and one merge without checks. Pushing needs the file store, so a push is refused while files cannot be kept. The files are in a directory, not in S3."

@@ -110,6 +110,8 @@ Each server remembers what it read, so that a command seldom has to ask. Every c
 
 A backup is made while servers work: the database at one moment, and the files it refers to. Restoring checks every history from its first entry (ADM-10). Servers of different releases never work at the same time, because an older one would drop what a newer one added to a record. A new one waits until the old ones have stopped.
 
+A server that is told to stop takes nothing new and finishes what was begun. Everything that works by itself in the background says after each round how it went, and `GET /health` answers with that: 503 only if the server itself cannot work, because one part that fails must not take away the rest (QUAL-4).
+
 The file store is a directory or any S3-compatible service. With the latter, each server keeps the blocks it read lately on its own disk, because reading code asks for many small pieces. Search indexes, usage reports, and similar are built from the log by followers and can be rebuilt from it at any time.
 
 ## How each area fits

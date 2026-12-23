@@ -15,6 +15,8 @@ cargo run --release -p server -- serve --web web/dist
 
 Open http://127.0.0.1:8080 and sign in with the organization `acme` and the token. Connect an MCP client to `http://127.0.0.1:8080/mcp/acme` with the same token as a bearer token.
 
+To install it for a team, with backups and upgrades, see [docs/OPERATE.md](docs/OPERATE.md).
+
 ## Work on it
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains the structure, [docs/PROOF.md](docs/PROOF.md) how it is proved, and [docs/BUILD.md](docs/BUILD.md) how the work is split. `scripts/check.sh` runs every check.

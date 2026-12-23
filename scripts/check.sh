@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Every check, or only the ones named: rust postgres kani web e2e spec runner evidence.
-# There is also speed, which only main runs, after landing, because a busy machine can fail it.
+# There is also speed, which only main runs, after landing, because a busy machine can fail it, and
+# install, which needs Docker and tries the images and instructions of docs/OPERATE.md.
 # CI and scripts/land.sh run this same file, so passing here is passing there.
 #
 # Checks run side by side, except postgres and e2e, which measure time and so run alone afterwards.
@@ -20,6 +21,7 @@ postgres() {
   # The program itself, started and stopped the way an operator does.
   scripts/with-postgres.sh cargo test -q --release -p server --test operate -- --ignored
 }
+install() { python3 scripts/try_install.py; }
 speed() { scripts/with-postgres.sh cargo test -q --release -p store-pg -- --ignored --nocapture; }
 kani() {
   local version=0.69.0
@@ -120,7 +122,7 @@ together=() alone=()
 for stage in "$@"; do
   case "$stage" in
     rust | kani | web | spec | runner | evidence) together+=("$stage") ;;
-    postgres | e2e | speed) alone+=("$stage") ;;
+    postgres | e2e | speed | install) alone+=("$stage") ;;
     *) echo "No check called $stage" >&2; exit 2 ;;
   esac
 done
