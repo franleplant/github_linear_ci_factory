@@ -199,6 +199,8 @@ a.code-number:hover, button.code-number:hover { color: var(--text); }
 .anchor { position: absolute; inset-block-start: 0; inset-inline-end: 0; opacity: 0; }
 .anchored:hover .anchor, .anchor:focus-visible { opacity: 1; }
 @media (hover: none) { .anchor { opacity: 1; } }
+/* On the narrowest screens a button is as wide as there is room, and its words go on below. */
+@media (max-width: 380px) { .button { white-space: normal; padding-block: var(--s1); } }
 /* Keys mean nothing without a keyboard. */
 @media (hover: none), (max-width: 720px) { .button .keys { display: none; } }
 
