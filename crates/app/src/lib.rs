@@ -17,8 +17,9 @@ pub fn registry() -> Registry {
     let r = Registry::default();
     let r = access::register(r);
     let r = files::register(r);
-    let r = code::register(r);
     let r = tickets::register(r);
+    let r = code::register(r);
+    let r = workflows::register(r);
     chat::register::<objects::Product>(r)
 }
 

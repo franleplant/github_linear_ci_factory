@@ -15,4 +15,5 @@ access.workspace = true
 files.workspace = true
 chat.workspace = true
 serde_json.workspace = true
+workflows.workspace = true
 code.workspace = true
