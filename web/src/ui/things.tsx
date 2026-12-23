@@ -30,6 +30,8 @@ export type Kind = {
   happened?: (what: Happened) => ReactNode | undefined;
   /** How people write it in text, with the identifier as the first group: `/#([0-9a-z]{5,12})\b/`. */
   written?: RegExp;
+  /** What is shown of it where someone shares it, below its link, if that says more. */
+  preview?: ComponentType<{ id: string }>;
 };
 
 /** One line in an object's history of links: "Fixed by", and the pull request. */
@@ -103,6 +105,17 @@ export function Reference(p: { subject: string; plain?: boolean }) {
       <span dir="auto">{data?.title ?? id}</span>
       {!p.plain && data?.status}
     </Link>
+  );
+}
+
+/** What there is to see of an object that someone shared, such as a recording to play (EV-24). */
+export function Preview(p: { subject: string }) {
+  const { kind, id } = useKind(p.subject);
+  if (!kind?.preview) return null;
+  return (
+    <Suspense fallback={null}>
+      <kind.preview id={id} />
+    </Suspense>
   );
 }
 

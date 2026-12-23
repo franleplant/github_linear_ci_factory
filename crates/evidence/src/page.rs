@@ -5,8 +5,8 @@ use crate::claims::{self, change};
 use crate::critical::{self, Reason};
 use crate::format::{Ended, Kind, Side};
 use crate::impact::{self, Effect, Revert};
-use crate::intake::{damaged, links};
-use crate::links::{Affected, Change};
+use crate::intake::{check_name, damaged, links};
+use crate::links::{Affected, Change, Does};
 use crate::measure::{self, Difference, Spread};
 use crate::model::*;
 use crate::policy::{self, Asked};
@@ -102,6 +102,9 @@ pub struct Code {
     pub claims: Vec<String>,
     /// Nothing says whether anything runs it.
     pub unknown: bool,
+    /// The check that this piece itself is, if it ran.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<String>,
 }
 /// A piece to read here, with its text.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -212,8 +215,8 @@ impl Query for Show {
             scenes: scenes(&pool, &before(v, &pool)?),
             measurements: measurements(v, &pool)?,
             critical: critical_code(v, &pool, &files, &claims)?,
+            asked: policy::asked(&pool, &claims, demands, &paths, &does(&pool, &files, &effects)?, matched),
             impact: Impact { revert: impact::revert(&effects), effects, affected },
-            asked: policy::asked(&pool, &claims, demands, &paths, matched),
             claims_not_shown: all.saturating_sub(seen) as u32,
             claims,
             other,
@@ -392,18 +395,37 @@ const MARKS: &str = ".forge/critical";
 /// How many lines of one piece are shown at first.
 const LINES: usize = 120;
 
-fn critical_code(v: &View, pool: &Pool, files: &[FileChange], claims: &[Judged]) -> Result<Critical, Fault> {
-    // The target branch says what is critical, and not the change itself (CODE-17).
-    let marks = match pool.change.target {
-        Some(t) => {
-            let tree = pool.code.commit(t).map_err(damaged)?.tree;
-            match objects::walk::at_path(&&*pool.code, tree, MARKS).map_err(damaged)? {
-                Some(e) => critical::marks(&String::from_utf8_lossy(&pool.code.blob(e.id).map_err(damaged)?)),
-                None => vec![],
-            }
-        }
+/// The target branch says what is critical, and not the change itself (CODE-17).
+fn marks(pool: &Pool) -> Result<Vec<critical::Mark>, Fault> {
+    let Some(target) = pool.change.target else { return Ok(vec![]) };
+    let tree = pool.code.commit(target).map_err(damaged)?.tree;
+    Ok(match objects::walk::at_path(&&*pool.code, tree, MARKS).map_err(damaged)? {
+        Some(e) => critical::marks(&String::from_utf8_lossy(&pool.code.blob(e.id).map_err(damaged)?)),
         None => vec![],
-    };
+    })
+}
+/// What a change does, for rules that ask for evidence of some changes only (EV-21).
+pub fn does(pool: &Pool, files: &[FileChange], effects: &[impact::Effect]) -> Result<BTreeSet<Does>, Fault> {
+    let mut all: BTreeSet<Does> = effects
+        .iter()
+        .map(|e| match e.affects {
+            impact::Affects::PublicInterface => Does::PublicInterface,
+            impact::Affects::StoredData => Does::StoredData,
+            impact::Affects::Permissions => Does::Permissions,
+            impact::Affects::Dependencies => Does::Dependencies,
+            impact::Affects::Configuration => Does::Configuration,
+            impact::Affects::Cost => Does::Cost,
+        })
+        .collect();
+    let marks = marks(pool)?;
+    if files.iter().any(|f| change::pieces(f).iter().any(|p| marks.iter().any(|m| m.covers(p)))) {
+        all.insert(Does::CriticalCode);
+    }
+    Ok(all)
+}
+
+fn critical_code(v: &View, pool: &Pool, files: &[FileChange], claims: &[Judged]) -> Result<Critical, Fault> {
+    let marks = marks(pool)?;
     // What anyone could have sent in does not make code look covered.
     let current = || pool.batches.iter().filter(|l| l.current && (l.batch.ours() || pool.policy.trusts(&l.batch)));
     let covered: Vec<crate::format::Covered> = current()
@@ -416,13 +438,22 @@ fn critical_code(v: &View, pool: &Pool, files: &[FileChange], claims: &[Judged])
         })
         .collect();
     let by = critical::lines_run(&covered);
-    let ran_by = |p: &Piece| -> Option<Vec<String>> {
-        let c = critical::coverage_of(&by, &p.path)?;
-        let ran: BTreeSet<String> =
-            c.into_iter().filter(|c| critical::overlaps(&c.ran, &p.changed)).filter_map(|c| c.test.clone()).collect();
-        Some(ran.into_iter().collect())
+    // A proof or a test that ran is evidence itself, whether or not a tool measured its lines.
+    let mut checks: BTreeMap<&str, Vec<(&crate::format::Report, &str)>> = BTreeMap::new();
+    for l in current() {
+        for i in l.report.items.iter().filter(|i| i.ended != Ended::Undecided) {
+            let last = critical::parts(&i.name).next().unwrap_or_default();
+            checks.entry(last).or_default().push((&l.report, &i.name));
+        }
+    }
+    let is_check = |p: &Piece| {
+        let named = checks.get(p.name.as_deref()?)?;
+        named.iter().find(|(_, name)| critical::is_check(p, name)).map(|(r, name)| check_name(r, name))
     };
-    let judged = critical::judge(files, &marks, &|p| ran_by(p).map(|r| !r.is_empty()));
+    let judged = critical::judge(files, &marks, &|p| match critical::ran_by(&by, p) {
+        Some(r) if r.is_empty() && is_check(p).is_some() => None,
+        r => r.map(|r| !r.is_empty()),
+    });
     let picks = v.list::<Pick>(&(&pool.change.repo, &pool.change.subject), None, usize::MAX)?.items;
     let pick = |p: &Piece| picks.iter().find(|x| x.path == p.path && x.name == p.name);
     let few: Vec<&Piece> = critical::few(&judged).into_iter().map(|j| &j.piece).collect();
@@ -430,11 +461,11 @@ fn critical_code(v: &View, pool: &Pool, files: &[FileChange], claims: &[Judged])
     let mut unseen = BTreeSet::new();
     for j in &judged {
         let p = &j.piece;
-        let ran = ran_by(p);
+        let (ran, check) = (critical::ran_by(&by, p), is_check(p));
         let supports = |c: &&Judged| {
             c.support.iter().any(|s| {
                 let name = s.link.check.split_once('/').map_or("", |x| x.1);
-                ran.iter().flatten().any(|r| r == name || *r == s.link.check)
+                check.as_ref() == Some(&s.link.check) || ran.iter().flatten().any(|r| r == name || *r == s.link.check)
             })
         };
         let mut code = Code {
@@ -449,7 +480,8 @@ fn critical_code(v: &View, pool: &Pool, files: &[FileChange], claims: &[Judged])
             reasons: j.reasons.clone(),
             claims: claims.iter().filter(supports).map(|c| c.claim.id.clone()).collect(),
             unknown: ran.is_none(),
-            ran_by: ran.unwrap_or_default(),
+            ran_by: ran.unwrap_or_default().into_iter().collect(),
+            check,
         };
         let picked = pick(p);
         if picked.map_or_else(|| few.contains(&p), |x| x.shown) {
@@ -590,7 +622,7 @@ impl Command for PickCode {
             return Err(Fault::invalid("Give the reason in at most 2,000 bytes."));
         }
         let origin = tx.origin(&scope, &[why], None)?;
-        let said = Said { by: tx.actor().member.clone(), at: tx.now(), why: why.into(), origin };
+        let said = Said { by: tx.actor().author(), at: tx.now(), why: why.into(), origin };
         let p = Pick { repo: c.repo.clone(), on: c.subject.clone(), path: i.path, name: i.name, shown: i.shown, said };
         tx.put(&p)?;
         tx.emit(&scope, &c.subject, &Picked { repo: c.repo, on: c.subject.clone(), shown: i.shown })?;
