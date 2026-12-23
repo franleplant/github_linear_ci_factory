@@ -58,6 +58,17 @@ export type AgentDefinition = {
   /** What it can use: operations such as `tickets.comment`, or `tickets.*` for a whole area. */
   tools?: (string)[];
 };
+/** Something an agent of yours is doing. */
+export type AgentDoing = {
+  about: string;
+  /** Milliseconds since 1970. */
+  since: number;
+  /** It does not go on by itself at the moment. */
+  stuck: boolean;
+  title?: string | null;
+  /** How it stands, in one sentence. */
+  what: string;
+};
 export type AgentLimits = {
   /** The most one task may cost. What the workflow's step says counts too. */
   dollars?: number | null;
@@ -79,6 +90,11 @@ export type AgentListed = {
 export type AgentMilestone = {
   done: boolean;
   text: string;
+};
+/** An agent that you, or a team of yours, answer for. */
+export type AgentNow = {
+  agent: string;
+  work: (AgentDoing)[];
 };
 /** How an agent's work ended (FAC-11). */
 export type AgentOutcome = {
@@ -1243,6 +1259,27 @@ export type NamedFile = {
   line?: number | null;
   path: string;
 };
+/** Something that needs you. */
+export type Need = {
+  /** The object, such as `pull:12`. */
+  about: string;
+  /** `YYYY-MM-DD`. */
+  due?: string | null;
+  /** The members who cannot go on until you did it. */
+  holds_up: (string)[];
+  kind: NeedKind;
+  place: Scope;
+  /** Since when, in milliseconds since 1970. */
+  since: number;
+  title?: string | null;
+  /** It was marked as urgent, or its day has come. */
+  urgent: boolean;
+  /** What it needs from you, in one sentence. */
+  what: string;
+  /** How many tickets and other pieces of work wait for it. */
+  work: number;
+};
+export type NeedKind = "decision" | "review" | "change" | "ticket" | "conversation" | "request";
 /** One thing that is still needed. */
 export type Needed = {
   /** Files, checks, or objects it is about. */
@@ -3797,6 +3834,15 @@ export interface Ops {
   /** Whoever can read this place can read the file. Its uploader's own until it is used. */
   place: Scope;
   size: number;
+} };
+  /** What needs you now: decisions, reviews, your tickets and changes, in the order of who or what is held up. Also what the agents you answer for are doing. */
+  "home.show": { input: Record<string, never>; output: {
+  /** What your agents are doing, those that are stuck first. */
+  agents: (AgentNow)[];
+  /** How many more there are. */
+  more: number;
+  /** What needs you, whoever is held up first. */
+  needs: (Need)[];
 } };
   /** What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once. */
   "inbox.arrived": { input: {
@@ -7958,6 +8004,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "files.discard": { title: "Discard upload", about: "Removes a file you uploaded and have not used anywhere.", query: false, destructive: false },
   "files.get": { title: "File", about: "What a file is, and its contents if it is small. Larger files have an address to download from.", query: true, destructive: false },
   "files.put": { title: "Upload file", about: "Uploads a small file that only you can see, to then use in a message, comment or release. Larger files go to the upload address.", query: false, destructive: false },
+  "home.show": { title: "Home", about: "What needs you now: decisions, reviews, your tickets and changes, in the order of who or what is held up. Also what the agents you answer for are doing.", query: true, destructive: false },
   "inbox.arrived": { title: "What just arrived", about: "What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once.", query: true, destructive: false },
   "inbox.bring_back": { title: "Bring back", about: "Puts items that were cleared or put off in front of you again. What was dealt with in the meantime stays done.", query: false, destructive: false },
   "inbox.choose": { title: "Change notification settings", about: "Chooses what reaches you in the app, in the browser, by email and in the daily summary, when that summary is sent, and whether taking part in something follows it.", query: false, destructive: false },

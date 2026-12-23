@@ -7,6 +7,7 @@
 //! failed, and after a crash the follower goes on exactly where it was.
 
 pub mod follow;
+pub mod home;
 pub mod model;
 pub mod ops;
 pub mod routes;
@@ -20,6 +21,7 @@ use kernel::Registry;
 
 pub fn register(r: Registry) -> Registry {
     model::register_events(r)
+        .query::<home::Show>()
         .query::<ops::List>()
         .query::<ops::Count>()
         .command::<ops::Clear>()

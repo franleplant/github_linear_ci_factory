@@ -287,3 +287,84 @@ fn clearing_and_putting_off_never_hide_what_was_not_seen() {
     while o.engine.ring("r", inbox::ops::FORGET, o.now.get()).unwrap() {}
     assert!(o.part(&ada, "done").is_empty());
 }
+
+/// What someone has to do, in order: the object, what kind it is, and who waits.
+fn needs(o: &Org, who: &Actor) -> Vec<(String, String, Vec<String>)> {
+    o.sort();
+    let home = o.ok(who, "home.show", json!({}));
+    let text = |v: &Value| v.as_str().unwrap().to_owned();
+    let all = home["needs"].as_array().unwrap().iter();
+    all.map(|n| (text(&n["about"]), text(&n["kind"]), n["holds_up"].as_array().unwrap().iter().map(text).collect()))
+        .collect()
+}
+
+#[test]
+fn home_puts_whoever_is_held_up_first_and_forgets_what_is_done() {
+    let o = Org::new();
+    let (repo, main) = o.repo();
+    let [ada, bo] = ["Ada", "Bo"].map(|n| o.add(n, "person"));
+    let bot = o.add("Scout", "agent");
+    for a in [&ada, &bo, &bot] {
+        o.give(&format!("repo:{repo}"), a, "write");
+        o.give("team:core", a, "write");
+    }
+    o.ok(&o.boss, "access.create_team", json!({ "name": "Web", "handle": "web" }));
+    for m in [&ada, &o.boss] {
+        o.ok(&o.boss, "access.add_to_team", json!({ "team": "web", "member": m.member }));
+    }
+    // An urgent ticket that holds nobody up, one that other work waits for, one that Bo waits for,
+    // and one that has to wait itself.
+    let mine = |more: Value| {
+        let mut input = json!({ "assignee": ada.member });
+        input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        o.ticket(input)
+    };
+    let urgent = mine(json!({ "priority": 0 }));
+    let (first, second) = (mine(json!({})), mine(json!({})));
+    let then = o.ticket(json!({}));
+    let after = o.ticket(json!({ "assignee": bo.member }));
+    let blocked = mine(json!({}));
+    for (t, on) in [(&then, &first), (&after, &second), (&blocked, &after)] {
+        o.ok(&o.boss, "tickets.link", json!({ "ticket": t, "kind": "blocked_by", "other": on }));
+    }
+    // An agent asks her team for a review.
+    let head = o.push(&repo, &bot, "fix", Some(main), &[("a", "2")]);
+    let input = json!({ "repo": repo, "branch": "fix", "title": "A fix", "description": "Why." });
+    let p = o.ok(&bot, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
+    o.ok(&bot, "pulls.ask_review", json!({ "pull": p, "who": [{ "team": "web" }] }));
+
+    let ticket = |id: &str, waits: &[&Actor]| {
+        (format!("ticket:{id}"), "ticket".to_owned(), waits.iter().map(|a| a.member.clone()).collect::<Vec<_>>())
+    };
+    let review = (format!("pull:{p}"), "review".to_owned(), vec![bot.member.clone()]);
+    let all = [ticket(&second, &[&bo]), review.clone(), ticket(&first, &[]), ticket(&urgent, &[])];
+    assert_eq!(needs(&o, &ada), all);
+    assert_eq!(needs(&o, &o.boss), [review]);
+    assert!(needs(&o, &bo).is_empty(), "his ticket waits for hers");
+
+    // What someone else did is not hers to do any more. What she did lets Bo go on.
+    o.ok(&o.boss, "pulls.request_changes", json!({ "pull": p, "head": head, "text": "No." }));
+    let epoch = o.ok(&ada, "tickets.claim", json!({ "ticket": second }))["hold"]["epoch"].clone();
+    assert_eq!(needs(&o, &ada)[0], ticket(&second, &[&bo]));
+    o.ok(&ada, "tickets.finish", json!({ "ticket": second, "epoch": epoch }));
+    assert_eq!(needs(&o, &ada), [ticket(&first, &[]), ticket(&urgent, &[])]);
+    assert_eq!(needs(&o, &bo), [ticket(&after, &[&ada])]);
+
+    // Whoever answers for the agent sees that it is stuck.
+    let agents = o.ok(&o.boss, "home.show", json!({}))["agents"].clone();
+    assert_eq!(agents[0]["agent"], bot.member.as_str());
+    assert_eq!(
+        (&agents[0]["work"][0]["about"], &agents[0]["work"][0]["stuck"]),
+        (&json!(format!("pull:{p}")), &json!(true))
+    );
+
+    // Without access there is nothing of it to see, or to count (G8).
+    o.ok(&o.boss, "access.create_team", json!({ "name": "Den", "handle": "den", "visibility": "private" }));
+    o.give("team:den", &ada, "write");
+    let secret = mine(json!({ "team": "den" }));
+    let before = needs(&o, &ada);
+    assert!(before.contains(&ticket(&secret, &[])));
+    o.give("team:den", &ada, "none");
+    assert_eq!(needs(&o, &ada).len(), before.len() - 1);
+    assert!(!needs(&o, &ada).contains(&ticket(&secret, &[])));
+}

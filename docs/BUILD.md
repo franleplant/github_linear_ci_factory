@@ -29,7 +29,7 @@ How the rest is split so that many threads can work at once. Each row is one thr
 
 | Thread | Owns | Requirements | Waits for |
 |---|---|---|---|
-| 12. Inbox, home, search, and trace | `crates/inbox`, `crates/search` | NAV-2 to NAV-6, NAV-8, NAV-11 | Events from 3 to 8 |
+| 12. Inbox, home, search, and trace | `crates/inbox`, `crates/find` | NAV-2 to NAV-6, NAV-8, NAV-11 | Events from 3 to 8 |
 | 13. Import, export, and administration | `crates/admin`, `crates/import` | ADM, NAV-10 | 3, 4, 6, 8 |
 | 14. Scale and operation | load tests, live updates, recovery, packaging | QUAL-1 to QUAL-5, ADM-9, ADM-10 | Measuring can start now. Final figures come last |
 | 15. Journeys and completeness | `web/e2e/journeys`, claims review | J1 to J10, section 9 | everything |

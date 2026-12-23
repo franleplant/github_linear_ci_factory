@@ -2,6 +2,7 @@
 
 mod checks;
 mod find;
+mod home;
 mod inbox;
 mod pulls;
 mod queue;
@@ -23,6 +24,7 @@ pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
         .with(pulls::others())
         .with(queue::others())
         .with(inbox::sources())
+        .with(home::desk())
         .with(find::sources())
         .with(::find::Indexed(Arc::new(::find::index::InMemory::default())))
 }

@@ -70,7 +70,7 @@ pub struct InboxItem {
     pub by_hand: bool,
 }
 
-fn me(v: &View) -> Result<String, Fault> {
+pub(crate) fn me(v: &View) -> Result<String, Fault> {
     let me = v.actor().member.clone();
     if me.is_empty() { Err(Fault::refuse(RefusalCode::SignIn, "Sign in to see your inbox.")) } else { Ok(me) }
 }

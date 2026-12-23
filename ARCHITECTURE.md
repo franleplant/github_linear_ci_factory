@@ -31,7 +31,7 @@ What this costs: one organization's changes are not parallel. Reads are. Command
                          |                      ^
       areas: access, tickets, code, pulls,      |  pure rules
       evidence, queue, workflows, agents,   crates/rules
-      chat, inbox, admin                        ^
+      chat, inbox, find, admin                  ^
                          |                      |  proved, checked, compared
                   crates/store-pg             spec/
                          |
@@ -125,9 +125,11 @@ Files that decide how changes are judged are read from the branch being changed:
 
 **Chat.** Messages are records, and their order is log order, so every reader sees the same one (G12). A client reconnects by asking for what came after its last position. A ticket's, pull request's, or run's discussion is a conversation record that chat and the object both show (CHAT-6). Documents that several people edit at once use a CRDT, with updates ordered by the log.
 
-**Search.** A follower keeps full-text and trigram indexes in Postgres. Every hit is read again through `View` before it is shown, so an old index cannot leak anything.
+**Search.** A follower of the log (`crates/find`) keeps an index of words in Postgres, behind a small trait with a second implementation in memory that keeps the same contract. What there is to find is written in one place, `crates/app/src/find.rs`: an area adds its kind there. The index only says where to look. Every hit is read again through `View`, as it is now and as whoever asks, before it is shown, so an old index cannot leak anything. It can be rebuilt from the log at any time.
 
 **Inbox.** A follower of the log sorts what happened into inboxes, a hundred commands at a time and in one commit with how far it read. So no command waits for its notifications, a refused one tells nobody, and after a crash each thing is still told once. Who hears of an event is written in one place, `crates/app/src/inbox.rs`: an area adds its events there and never writes to an inbox itself. What waits for someone is named, and settled by that name when it is done. An item keeps no text that people wrote, and each line is shown only to who can read its place at that moment.
+
+**Home.** What needs someone is worked out when they ask and stored nowhere, so it is there exactly as long as it needs them. Areas add what can wait for a person in `crates/app/src/home.rs`. The order is a rule in `crates/rules/src/home.rs`.
 
 **Between organizations.** A shared channel belongs to one organization, and the other's members take part as guests of it. No commit spans two organizations.
 

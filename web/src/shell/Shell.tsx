@@ -6,7 +6,7 @@ import type { Member } from "../api/ops.gen";
 import { ConfirmPerson } from "../account/ConfirmPerson";
 import { NoWayIn } from "../account/NoWayIn";
 import { Personal } from "../account/Personal";
-import { areas } from "../areas";
+import { areas, start } from "../areas";
 import { Arrivals } from "../areas/inbox/notify";
 import { t } from "../text";
 import { Avatar, Dialog, Keys, Loaded, Menu, Notice, useCommand } from "../ui";
@@ -122,7 +122,7 @@ function SignedIn(p: { me: Member }) {
                 <Route key={a.path} path={`/${a.path}/*`} element={<a.page />} />
               ))}
               <Route path="/at/*" element={<At />} />
-              <Route path="/" element={<Navigate to={`/${areas[0]?.path}`} replace />} />
+              <Route path="/" element={<Navigate to={`/${start.path}`} replace />} />
               <Route
                 path="*"
                 element={

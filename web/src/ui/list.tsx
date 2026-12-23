@@ -10,7 +10,9 @@ const target = (li: Element): HTMLElement | null => li.querySelector<HTMLElement
 export function Rows(p: { label: string; className?: string; children: ReactNode }) {
   const ref = useRef<HTMLUListElement>(null);
   const move = (by: number): boolean => {
-    const rows = [...(ref.current?.children ?? [])].map(target).filter((r) => r !== null);
+    // Several lists on one page are one way down.
+    const lists = [...(ref.current?.closest("dialog, main")?.querySelectorAll("ul.rows") ?? [])];
+    const rows = lists.flatMap((l) => [...l.children].map(target)).filter((r) => r !== null);
     const at = rows.findIndex((r) => r.closest("li")?.contains(document.activeElement));
     const next = rows[at < 0 ? (by > 0 ? 0 : rows.length - 1) : at + by];
     next?.focus();
@@ -19,9 +21,11 @@ export function Rows(p: { label: string; className?: string; children: ReactNode
   useEffect(() => {
     const down = (e: globalThis.KeyboardEvent) => {
       const at = document.activeElement;
-      // Whoever just came by the menu or a tab means the list.
-      const free = at === document.body || ref.current?.contains(at) || at?.closest(".side nav, .tabs");
-      if (!free || !prefs().letterKeys || e.metaKey || e.ctrlKey || e.altKey || (e.key !== "j" && e.key !== "k")) return;
+      // Whoever just came to the page, by the menu or a tab, means the list.
+      const free = at === document.body || at?.id === "main" || ref.current?.contains(at) || at?.closest(".side nav, .tabs");
+      // One of them answers: the one someone is in, or else the first.
+      const mine = document.activeElement?.closest("ul.rows") ?? document.querySelector("main ul.rows");
+      if (!free || mine !== ref.current || !prefs().letterKeys || e.metaKey || e.ctrlKey || e.altKey || (e.key !== "j" && e.key !== "k")) return;
       if (move(e.key === "j" ? 1 : -1)) e.preventDefault();
     };
     addEventListener("keydown", down);

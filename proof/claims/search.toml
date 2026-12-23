@@ -1,0 +1,44 @@
+[[claim]]
+supports = ["NAV-5", "G8"]
+claim = "Once the log was read, everyone finds exactly what they can read, as a separately written model says. Before that, nobody is shown anything they cannot read, or as it was, although two servers write one index and the store and the index fail."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "everyone_finds_all_they_can_read_and_nothing_else_through_failures"
+limits = "150 seeds of 60 steps with 2 members, 2 teams and up to 12 tickets. Other kinds of things are not in it. The index is the one in memory."
+
+[[claim]]
+supports = ["NAV-5"]
+claim = "The index in Postgres finds the same things in the same order as the one in memory that the simulation uses."
+level = "tested"
+covers = "code"
+file = "crates/store-pg/tests/postgres.rs"
+check = "keeps_the_search_contract"
+limits = "The cases of the contract. Words are cut in the same way by both, because that is done before."
+
+[[claim]]
+supports = ["NAV-5"]
+claim = "A search among 100,000 things takes less than half a second."
+level = "tested"
+covers = "code"
+file = "crates/store-pg/tests/postgres.rs"
+check = "a_search_among_a_hundred_thousand_things_takes_half_a_second_at_most"
+limits = "One search at a time on one machine, in the index only. Measured after landing and not before, because a busy machine can fail it."
+
+[[claim]]
+supports = ["NAV-5"]
+claim = "A person finds by one word what is in titles and texts, narrows it down, opens it from the keyboard, and an agent finds only what it may read."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-search.spec.ts"
+check = "one search finds everything someone can read, and nothing else"
+limits = "One story, with tickets, in one browser. Code, messages, documents and evidence are not in this search yet."
+
+[[claim]]
+supports = ["NAV-5"]
+claim = "What is written is found within a minute."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-search.spec.ts"
+check = "what was written just now is found within a minute"
+limits = "One ticket on an idle server with one organization."

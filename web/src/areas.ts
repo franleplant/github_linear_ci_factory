@@ -1,5 +1,6 @@
 // Every area of the product. Adding one is one line here: the menu, the command menu, the keys,
 // links between areas and the addresses follow. An area describes itself in its own `area.ts`.
+import { home } from "./areas/home/area";
 import { inbox } from "./areas/inbox/area";
 import { members } from "./areas/access/area";
 import { queue } from "./areas/queue/area";
@@ -10,8 +11,12 @@ import { tickets } from "./areas/tickets/area";
 import { organization } from "./areas/access/settings";
 import type { Area } from "./ui";
 
+/** Where someone arrives who names no page. */
+export const start = home;
+
 export const areas: Area[] = [
-  inbox, //
+  home, //
+  inbox,
   tickets,
   code,
   plans,

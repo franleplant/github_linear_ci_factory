@@ -30,6 +30,7 @@ test("what needs someone reaches them once, says why, and leaves when it is deal
   await expect(row("The price is wrong")).toContainText("Scout");
   await expect(row("The price is wrong")).toContainText("You were asked");
   await expect(row("The price is wrong")).toContainText("Waits for you");
+  await expect(row("The lamp over")).toContainText("Waits for you");
   await expect(page.locator(".side .badge")).toHaveText("3");
   await say(page, "Each arrives at once, and says what happened, who did it, and why Sam was told.");
   await page.screenshot({ path: "../evidence-out/inbox.png" });

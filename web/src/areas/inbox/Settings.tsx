@@ -1,6 +1,6 @@
 // By which way each sort of thing reaches someone (NAV-4).
 import { RotateCcw } from "lucide-react";
-import { Fragment, useId, useState } from "react";
+import { Fragment, useEffect, useId, useState } from "react";
 import { useAct, useRead } from "../../api/client";
 import type { NoticeRoutes, Ops, RouteShown } from "../../api/ops.gen";
 import { fullTime, t } from "../../text";
@@ -36,13 +36,19 @@ function Table(p: { settings: InboxSettings }) {
   const act = useAct("inbox.choose");
   const names = kinds();
   const from = sources();
-  // What was pressed shows at once, and what the server says counts after that.
+  // What was pressed shows at once, and what the server says counts once it says the same.
   const [pressed, setPressed] = useState<{ row: string; routes: NoticeRoutes } | null>(null);
   const id = (r: RouteShown) => `${r.kind} ${r.source}`;
   const set = (r: RouteShown, routes: NoticeRoutes) => {
     setPressed({ row: id(r), routes });
-    act.mutate({ routes: [{ kind: r.kind, source: r.source, routes }] }, { onSettled: () => setPressed(null) });
+    act.mutate({ routes: [{ kind: r.kind, source: r.source, routes }] }, { onError: () => setPressed(null) });
   };
+  // Not as soon as the server answers, because what is read again after that takes a moment more.
+  const known = p.settings.routes.find((r) => id(r) === pressed?.row)?.routes;
+  const isKnown = known !== undefined && ways().every(([way]) => known[way] === pressed?.routes[way]);
+  useEffect(() => {
+    if (isKnown) setPressed(null);
+  }, [isKnown]);
   const all = ways();
   const groups = [...new Set(p.settings.routes.map((r) => r.kind))];
   return (

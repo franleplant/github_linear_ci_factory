@@ -121,12 +121,17 @@ impl Query for Find {
         let mut after = i.after.as_deref().map(read_cursor).transpose()?;
         let mut readable = BTreeMap::new();
         let mut looked = 0;
+        // Few at a time would mean many questions to the index when most of it is hidden.
+        let at_once = limit.max(20);
         loop {
             let index = &v.service::<Indexed>()?.0;
-            let page = index.find(v.realm(), &wanted, after.as_ref(), limit).map_err(fault)?;
-            let is_last = page.len() < limit;
+            let page = index.find(v.realm(), &wanted, after.as_ref(), at_once).map_err(fault)?;
+            let is_last = page.len() < at_once;
+            // Whether whoever asks may know of the last one, because the cursor names it.
+            let mut may_name = false;
             for hit in page {
                 looked += 1;
+                may_name = false;
                 after = Some(hit.clone());
                 let place = Scope(hit.place.clone());
                 let level = match readable.get(&place) {
@@ -143,7 +148,11 @@ impl Query for Find {
                 }
                 // As it is now, and as whoever asks sees it.
                 let Some(t) = (sources.thing)(v, &hit.subject)? else { continue };
-                if v.level(&t.place)? < Level::Read || !wanted.sought.has_phrases(&[&t.title, &t.text]) {
+                if v.level(&t.place)? < Level::Read {
+                    continue;
+                }
+                may_name = true;
+                if !wanted.sought.has_phrases(&[&t.title, &t.text]) {
                     continue;
                 }
                 let pieces = extract(&t.text, &wanted.sought, EXTRACT).unwrap_or_default();
@@ -158,7 +167,7 @@ impl Query for Find {
             if is_last {
                 return Ok(out);
             }
-            if looked >= LOOKS {
+            if looked >= LOOKS && may_name {
                 out.next = after.as_ref().map(cursor);
                 return Ok(out);
             }
