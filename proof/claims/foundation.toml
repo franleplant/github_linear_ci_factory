@@ -65,6 +65,15 @@ limits = "Someone who administers the database can remove the trigger. The hash 
 
 [[claim]]
 supports = ["QUAL-5"]
+claim = "When Postgres drops every connection, the next command goes through on a new one, and other servers hear of it."
+level = "tested"
+covers = "code"
+file = "crates/store-pg/tests/postgres.rs"
+check = "broken_connections_are_replaced_before_anyone_notices"
+limits = "Connections are ended while idle, five times. One that breaks during a command is answered as unclear, and the client repeats it with the same key. Postgres itself stays up."
+
+[[claim]]
+supports = ["QUAL-5"]
 claim = "Postgres behaves as the simulated store does, so simulation results carry over."
 level = "tested"
 covers = "code"

@@ -7,7 +7,7 @@ use crate::log::{LogRecord, sha256_hex};
 use crate::op::{Fault, OpInfo, RefusalCode, Registry, Run};
 use crate::outbox::{self, Effect};
 use crate::service::Services;
-use crate::store::{Commit, Store, StoreError};
+use crate::store::{Commit, Heard, Store, StoreError};
 use crate::tx::{State, Tx, View};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -374,6 +374,11 @@ impl Engine {
     /// Every organization there is.
     pub fn realms(&self) -> Result<Vec<String>, Fault> {
         Ok(self.store.realms()?)
+    }
+
+    /// Calls `heard` when it is worth looking at an organization again. See [`Store::listen`].
+    pub fn listen(&self, heard: Heard) {
+        self.store.listen(heard);
     }
 
     /// Waits for a turn. Whoever finds nobody working does the work for everyone waiting, so many
