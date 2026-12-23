@@ -956,6 +956,9 @@ It takes:
 | `repo` | text |  |
 | `id` | text |  |
 
+```sh
+plumbline pulls remove-unattended shop $POLICY
+```
 
 ## Reopen
 
@@ -1286,6 +1289,9 @@ It answers:
 | `policy` | {id, repo, version, pattern, mode, paths, except, files, lines, risk, authors, evidence, allow_untrusted, set_by, set_at, removed} |  |
 | `tried` | {consequences, past, would, reverted} |  |
 
+```sh
+POLICY=$(plumbline pulls set-unattended shop --policy '{"pattern": "main", "paths": ["*.toml"], "files": 1, "lines": 5}' --only policy.id)
+```
 
 ## Settle conflicts
 
@@ -1535,6 +1541,9 @@ It answers:
 | `would` | number | How many of those would have merged by themselves. |
 | `reverted` | number | How many of those that would have were taken back later. |
 
+```sh
+plumbline pulls try-unattended shop --policy '{"pattern": "main", "paths": ["*.toml"], "files": 1, "lines": 5}'
+```
 
 ## Merging without a person
 
@@ -1561,6 +1570,9 @@ It answers:
 | `items` | list of {id, repo, version, pattern, mode, paths, except, files, lines, risk, authors, evidence, allow_untrusted, set_by, set_at, removed} |  |
 | `can_manage` | yes or no |  |
 
+```sh
+plumbline pulls unattended shop
+```
 
 ## Mark as draft
 
@@ -1681,3 +1693,7 @@ It answers:
 |---|---|---|
 | `by_hand` | yes or no | Someone wants a person to merge it, so no policy does. |
 | `policies` | list of {policy, version, mode, why_not} |  |
+
+```sh
+plumbline pulls why-unattended $TARTS
+```
