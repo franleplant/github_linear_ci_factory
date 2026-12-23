@@ -1,0 +1,51 @@
+# Plumbline on one machine. docs/OPERATE.md explains it, and what to change for more than one.
+name: plumbline
+services:
+  database:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: plumbline
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?Copy example.env to .env and fill it in}
+    volumes: ["database:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "plumbline", "-h", "127.0.0.1"]
+      interval: 2s
+      start_period: 60s
+
+  server:
+    build: { context: .., dockerfile: deploy/Dockerfile, target: server }
+    image: plumbline
+    restart: unless-stopped
+    depends_on: { database: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: postgres://plumbline:${DATABASE_PASSWORD}@database/plumbline
+      PUBLIC_URL: ${PUBLIC_URL:?Copy example.env to .env and fill it in}
+      SECRETS_KEY: ${SECRETS_KEY:?Copy example.env to .env and fill it in}
+      SMTP_URL:
+      MAIL_FROM:
+      REACH_INSIDE:
+      ADVISORIES:
+      S3_BUCKET:
+      S3_ENDPOINT:
+      AWS_REGION:
+      AWS_ACCESS_KEY_ID:
+      AWS_SECRET_ACCESS_KEY:
+    # Git over SSH. Everything else goes through the proxy.
+    ports: ["${SSH_PORT:-2222}:2222"]
+    volumes: ["files:/var/lib/plumbline", "${BACKUPS:-./backups}:/backups"]
+    # A server that is told to stop finishes what was begun, for up to 30 seconds.
+    stop_grace_period: 40s
+
+  # Encrypts, gets and renews the certificate, and holds requests back while a server is replaced.
+  proxy:
+    image: caddy:2
+    restart: unless-stopped
+    environment: { PUBLIC_URL: }
+    ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "certificates:/data"]
+
+volumes:
+  database:
+  files:
+  certificates:
