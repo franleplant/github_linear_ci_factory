@@ -54,7 +54,7 @@ function TemplateForm(p: { team: string; template?: Ops["templates.get"]["output
   return (
     <Form
       op="templates.save"
-      {...(x ? { editing: { subject: `template:${x.id}`, version: x.version } } : {})}
+      editing={x && `template:${x.id}`}
       input={(form) => ({
         template: x?.id ?? null,
         team: p.team,

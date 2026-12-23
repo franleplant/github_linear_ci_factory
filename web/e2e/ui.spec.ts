@@ -254,3 +254,36 @@ test("what cannot be undone says so, and what it does, before it is confirmed", 
   await expect(page).toHaveURL(/\/tickets\/core\/templates$/);
   expect(await left()).not.toContain(template.id);
 });
+
+test("forms in every area keep what others change, also where only the server can notice", async ({ page, request }) => {
+  const { boss } = await team(request);
+  await boss.use("access_create_team", { handle: "crew", name: "Crew" });
+  await signIn(page);
+  await open(page, "members/t/crew");
+  await page.getByRole("button", { name: "Change team" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Night crew");
+  await boss.use("access_change_team", { team: "crew", name: "Day crew" });
+  await expect(dialog.getByRole("alert")).toContainText("Day crew");
+  await dialog.getByRole("button", { name: /Keep mine/ }).click();
+  await dialog.getByRole("button", { name: "Change team" }).click();
+  await expect(page.getByRole("heading", { name: "Night crew" })).toBeVisible();
+
+  // The tickets of a template are no plain fields, so their change is not shown but said.
+  const made = await boss.use("tickets_create", { team: "core", title: "Tag the release" });
+  const template = await boss.use("templates_save_ticket", { ticket: made.ticket?.id ?? made.id, name: "Release" });
+  const now = async () => boss.use("templates_get", { template: template.id });
+  await open(page, `at/template:${template.id}`);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("textbox", { name: "What it is for" }).fill("Every month");
+  const { id: _, ...before } = await now();
+  await boss.use("templates_save", { template: template.id, team: "core", name: "Release", changes: [...before.changes, { create: { title: "Write the notes" } }] });
+  await page.getByRole("button", { name: "Save template" }).click();
+  await expect(page.getByRole("alert")).toContainText("Someone else changed this while you were editing");
+  await expect(page.getByRole("textbox", { name: "What it is for" })).toHaveValue("Every month");
+  expect((await now()).changes).toHaveLength(2);
+  await page.getByRole("button", { name: "Save template" }).click();
+  await expect(page.getByRole("textbox", { name: "What it is for" })).toBeHidden();
+  expect(await now()).toMatchObject({ about: "Every month" });
+  expect((await now()).changes).toHaveLength(1);
+});

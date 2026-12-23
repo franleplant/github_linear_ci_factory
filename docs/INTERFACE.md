@@ -88,7 +88,7 @@ An operation marked `DESTRUCTIVE` asks first: it shows what the server says woul
 
 ### Two people, one object
 
-Give `Form` the version you are showing: `editing={{ subject: "ticket:k3f9", version }}`, and give each field its saved value as `defaultValue`. If someone else changes the object meanwhile, their changes to other fields appear in the open form by themselves. Where both changed the same field, the person sees the other text and chooses. Without `editing`, the last to save wins silently, which QUAL-10 does not allow.
+Tell `Form` what it edits: `editing="ticket:k3f9"`, the subject of the events that change it. Nothing is needed from the server. Give each field its saved value as `defaultValue`. If someone else changes the object meanwhile, their changes to other fields appear in the open form by themselves. Where both changed the same field, the person sees the other text and chooses. Without `editing`, the last to save wins silently, which QUAL-10 does not allow.
 
 ### Keys
 
