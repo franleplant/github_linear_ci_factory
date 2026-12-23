@@ -34,6 +34,7 @@ store-pg.workspace = true
 find.workspace = true
 inbox.workspace = true
 cli.workspace = true
+connect.workspace = true
 outgoing.workspace = true
 serde.workspace = true
 serde_json.workspace = true

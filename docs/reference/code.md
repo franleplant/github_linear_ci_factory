@@ -1754,6 +1754,7 @@ It answers:
 ```sh
 plumbline code set-rule web '{"pattern": "main", "checks": ["test"], "approvals": 2, "report_only": true}' --id $RULE
 RULE=$(plumbline code set-rule web '{"pattern": "main", "checks": ["test"], "approvals": 1}' --only id)
+plumbline code set-rule web '{"pattern": "main", "queue": true, "checks": ["test"]}'
 ```
 
 ## Change visibility

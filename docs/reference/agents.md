@@ -37,6 +37,9 @@ It answers:
 | `at` | number |  |
 | `seq` | number |  |
 
+```sh
+plumbline agents accept-memory $TRIAGE k3f9a   # refused
+```
 
 ## Add ready-made workflow
 
@@ -67,6 +70,9 @@ It answers:
 | `agents` | list of {id, version, definition} | The agents that work in it. Those there already that could do the work are used again. |
 | `waits_for` | list of text | Places its agents cannot reach yet, because you do not manage them. Someone who does can give them access. |
 
+```sh
+plumbline agents add-ready-made triage --team team:core
+```
 
 ## Assign a task to an agent
 
@@ -130,6 +136,9 @@ It answers:
 | `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
 | `alarm` | number | Optional. When it next looks at its own time limits. |
 
+```sh
+plumbline agents assign Triage "Find tickets about the same thing" --place team:core --dollars 0.5
+```
 
 ## Check an agent
 
@@ -195,6 +204,9 @@ It answers:
 | `at` | number |  |
 | `seq` | number |  |
 
+```sh
+plumbline agents correct-memory $TRIAGE k3f9a "Payments are in the repository shop"   # refused
+```
 
 ## Flow of work
 
@@ -224,6 +236,9 @@ It answers:
 | `stops` | list of {place, by, at} | Emergency stops in force. |
 | `cut` | yes or no | There was more than could be counted, so the numbers are too low. |
 
+```sh
+plumbline agents flow --days 30
+```
 
 ## Make an agent forget
 
@@ -250,6 +265,9 @@ It answers:
 |---|---|---|
 | `removed` | number |  |
 
+```sh
+plumbline agents forget $TRIAGE
+```
 
 ## Agent
 
@@ -362,6 +380,9 @@ It answers:
 | `items` | list of {id, agent, text, sources, untrusted, accepted, run, corrected_by, at, seq, held_back, from, can_change} | Latest first. |
 | `next` | number | Optional. Give this as `after` for more. |
 
+```sh
+plumbline agents memory $TRIAGE
+```
 
 ## Ready-made workflows
 
@@ -381,6 +402,9 @@ It answers:
 |---|---|---|
 | `items` | list of {id, name, about, group, asks, starts, agents} |  |
 
+```sh
+plumbline agents ready-made
+```
 
 ## Save agent
 

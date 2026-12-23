@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: recurring
 
-Everything that can be done with recurring.
+Everything that can be done with recurring. [The guide](../guide/recurring.md) explains how it fits together.
 
 ## Repeating tickets
 
@@ -21,6 +21,9 @@ It takes:
 |---|---|---|
 | `team` | text |  |
 
+```sh
+plumbline recurring list core
+```
 
 ## Stop repeating
 
@@ -40,6 +43,9 @@ It takes:
 |---|---|---|
 | `schedule` | text |  |
 
+```sh
+plumbline recurring remove $BACKUP
+```
 
 ## Repeat a ticket
 
@@ -81,3 +87,9 @@ It answers:
 | `made` | list of text | The tickets it made, latest first, 20 at most. |
 | `problem` | text | Optional. Why no ticket came the last time, if something has to be changed first. |
 | `origin` | {hash, untrusted} |  |
+
+```sh
+plumbline recurring save core "Try the backup" '{"months": {"every": 3, "day": 1}}' --schedule $BACKUP --paused
+plumbline recurring save core "Try the backup" '{"months": {"every": 3, "day": 1}}' --schedule $BACKUP
+plumbline recurring save core "Water the plants" '{"days": 3}' --set '{"labels": ["office"], "estimate": 1}'
+```
