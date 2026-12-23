@@ -892,7 +892,7 @@ impl Command for Repeat {
     }
 }
 
-operation!(RecordStep: RecordIn => Run, "runs.record_step", "Say what happened", "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.");
+operation!(RecordStep: RecordIn => Run, "runs.record_step", "Say what happened", "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.", NEEDS_PERSON);
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "StepRecordIn")]
 pub struct RecordIn {
@@ -908,9 +908,9 @@ impl Command for RecordStep {
         let r = run(tx, &i.run)?;
         tx.require(&r.place, Level::Write)?;
         let me = tx.actor().clone();
-        let person = tx.get::<Member>(&me.member)?.is_some_and(|m| m.kind == MemberKind::Person);
-        if !person || me.run.is_some() {
-            return Err(Fault::refuse(RefusalCode::NeedsPerson, "A person has to say what happened."));
+        if !me.in_person {
+            let why = "A person has to say what happened, signed in themselves.";
+            return Err(Fault::refuse(RefusalCode::NeedsPerson, why));
         }
         let known =
             tx.as_system("checked above", |tx| engine::settle_unknown(tx, &r.id, i.at, i.item, i.done, &me.member))?;

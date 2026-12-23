@@ -295,7 +295,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
     };
     let eve = sim.must("access.add_member", json!({ "name": "Eve", "kind": "person" }))["id"].clone();
     sim.must("access.give", json!({ "place": "team:core", "to": { "member": eve }, "level": "manage" }));
-    sim.eve = Actor::member(eve.as_str().unwrap(), "api");
+    sim.eve = Actor { in_person: true, ..Actor::member(eve.as_str().unwrap(), "api") };
     let hash = sha256_hex(b"key");
     sim.machine = sim.must("machines.add", json!({ "place": "org", "name": "M", "hash": hash }))["id"].clone();
     let policy = json!({ "approvals": 1, "keep_older": sim.rng.one_in(2) });

@@ -1731,7 +1731,7 @@ fn a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy() {
     let place = format!("repo:{}", repo.as_str().unwrap());
     let eve = ask("access.add_member", json!({ "name": "Eve", "kind": "person" }))["id"].as_str().unwrap().to_owned();
     ask("access.give", json!({ "place": place, "to": { "member": eve }, "level": "manage" }));
-    let eve = Actor::member(&eve, "api");
+    let eve = Actor { in_person: true, ..Actor::member(&eve, "api") };
     let as_eve =
         |op: &str, input: Value| world::ask(&s.engine, "acme", &eve, op, input, None, server::now()).map(|r| r.output);
     let machine = ask("machines.add", json!({ "place": place, "name": "M", "hash": sha256_hex(b"key") }))["id"].clone();
@@ -1812,7 +1812,9 @@ fn a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy() {
 
     // Not by whoever asked for it, nor by an agent, nor for another version than the one they saw.
     assert_eq!(now()["busy"]["state"], "approval");
-    assert!(format!("{:?}", s.ask("deployments.approve", approve(&first))).contains("someone else has to approve"));
+    assert!(format!("{:?}", s.ask("deployments.approve", approve(&first))).contains("NeedsPerson"));
+    let own = world::ask(&s.engine, "acme", &person, "deployments.approve", approve(&first), None, server::now());
+    assert!(format!("{:?}", own.map(|r| r.output)).contains("someone else has to approve"));
     assert!(as_eve("deployments.approve", approve("another")).is_err());
     as_eve("deployments.approve", approve(&first)).unwrap();
     ring();
