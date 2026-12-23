@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-544 views and actions. 507 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+553 views and actions. 514 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -612,6 +612,20 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Stop repeating | tickets | `recurring_remove` | `plumbline recurring remove` |
 | Repeat a ticket | tickets | `recurring_save` | `plumbline recurring save` |
 
+## rules
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Agree to a proposed rule | agents | `rules_agree` | `plumbline rules agree` |
+| Change a proposed rule | Not on screen | `rules_amend` | `plumbline rules amend` |
+| Answer a question about a rule | agents | `rules_answer` | `plumbline rules answer` |
+| Confirm a rule | agents | `rules_confirm` | `plumbline rules confirm` |
+| Decline a proposed rule | agents | `rules_decline` | `plumbline rules decline` |
+| One rule | agents | `rules_get` | `plumbline rules get` |
+| Rules | agents | `rules_list` | `plumbline rules list` |
+| Propose a rule | Not on screen | `rules_propose` | `plumbline rules propose` |
+| Question a rule | agents | `rules_question` | `plumbline rules question` |
+
 ## runs
 
 | View or action | On screen | MCP | Command line |
@@ -806,6 +820,8 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Judge a task. Says which version did a task better, after reading what both did. That counts instead of how the agents say it went.
 - Accept change to rules. Accepts exactly one change to a file that decides what automation may do, such as a workflow that asks for more than it had. A person who manages the repository has to do this. Until then the earlier version stays in force.
 - Transfer repository. Makes a code with which someone in another organization can take a repository over, within 7 days. Once they do, it is theirs: code, branches, releases and rules move, old addresses lead there, and nobody here can change it. Pull requests and tickets stay here, and open pull requests are closed.
+- Remove branch rule. Ends a rule, with a reason. The branches it covered can then change without it. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.
+- Set branch rule. Adds a rule for branches, or changes one, with a reason. All rules that cover a branch apply together. Only a person can do this. Anyone else can propose it with `rules.propose`.
 - Take over repository. Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.
 - Accept a repaired version. After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. Any other version stays held.
 - Decide about a flag. Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.
@@ -813,6 +829,10 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Accept commits from outside. Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.
 - Accept change to rules. Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.
 - Show to everyone. Puts a comment by a program or agent among those of people, with your name on it.
+- Remove policy for merging without a person. Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.
+- Set policy for merging without a person. Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can set it. Anyone else can propose it with `rules.propose`.
+- Agree to a proposed rule. Makes a proposed rule count from now on, exactly as you read it. Refused if its text changed since, or the rule that it changes did.
+- Confirm a rule. Says that a rule should stay as it is, and that you stand behind it from now on. For rules whose person is gone, and those that were brought in without a reason.
 - Confirm what a policy reserves for a person.
 
 ## Addresses that are not operations
