@@ -74,6 +74,13 @@ plumbline pulls approve $PULL $HEAD --text "Good now."   # refused, as this is y
 
 An approval comes from someone else, who can write to the repository and did not work on the change. The rules of a [repository](code.md) say how many are needed.
 
+While something is still missing, you can already say that it should merge as soon as nothing is. You can take that back.
+
+```sh
+plumbline pulls auto-merge $PULL true
+plumbline pulls auto-merge $PULL false
+```
+
 When a review no longer applies, set it aside and say why. It stays on record.
 
 ```sh
@@ -104,8 +111,6 @@ Merge it:
 plumbline pulls merge $PULL $HEAD
 ```
 
-If something is still missing, let it merge by itself as soon as nothing is, with `plumbline pulls auto-merge`.
-
 A busy branch can have a [merge queue](queue.md), and then changes reach it only through that.
 
 If you change your mind, close it. You can open it again while its branch is there.
@@ -115,7 +120,6 @@ git checkout -b later
 git commit --allow-empty -m "Open on Sundays"
 git push origin HEAD:later
 SUNDAYS=$(plumbline pulls create web later "Open on Sundays" --description "The shop also opens on Sundays." --draft --only pull.id)
-plumbline pulls auto-merge $SUNDAYS true
 plumbline pulls close $SUNDAYS
 plumbline pulls reopen $SUNDAYS
 ```
