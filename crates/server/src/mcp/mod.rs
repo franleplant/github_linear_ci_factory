@@ -94,16 +94,21 @@ fn is_object(o: &OpInfo) -> bool {
     o.output.get("type").is_some_and(|t| t == "object")
 }
 
-/// Leaves out how Rust stores a number, which clients do not know and some warn about for each.
-fn plain_numbers(schema: &mut Value) {
+/// Says it in the words that clients know. Leaves out how Rust stores a number, which some warn
+/// about for each, and writes a field that can hold anything as `{}`, because a client for the
+/// older version would drop every tool for a field that is described with `true`.
+fn usual(schema: &mut Value) {
     match schema {
         Value::Object(o) => {
             if o.get("format").and_then(Value::as_str).is_some_and(|f| f.starts_with("uint") || f.starts_with("int")) {
                 o.remove("format");
             }
-            o.values_mut().for_each(plain_numbers);
+            if let Some(Value::Object(fields)) = o.get_mut("properties") {
+                fields.values_mut().filter(|f| **f == true).for_each(|f| *f = json!({}));
+            }
+            o.values_mut().for_each(usual);
         }
-        Value::Array(a) => a.iter_mut().for_each(plain_numbers),
+        Value::Array(a) => a.iter_mut().for_each(usual),
         _ => {}
     }
 }
@@ -156,8 +161,8 @@ fn tool(o: &OpInfo, newer: bool) -> Value {
     } else {
         o.about.into()
     };
-    plain_numbers(&mut input);
-    plain_numbers(&mut output);
+    usual(&mut input);
+    usual(&mut output);
     let mut tool = json!({
         "name": tool_name(o.name), "title": o.title, "description": about,
         "inputSchema": input, "annotations": annotations
