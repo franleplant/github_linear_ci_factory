@@ -136,8 +136,10 @@ pub fn show(v: &View, p: Pull) -> Result<Detail, Fault> {
         v.as_system("what is missing does not depend on who looks", |v| ready::standing(v, &p, &Asking::default()))?;
     let (pull, hidden_links) = seen(v, p.clone())?;
     let reviews = count::reviews(v, p.id)?;
+    let decide = |r: &&Review| r.set_aside.is_none() && r.verdict != Verdict::Comment && !p.state.is_finished();
+    let decide: Vec<&Review> = reviews.iter().filter(decide).collect();
     Ok(Detail {
-        may_set_aside: count::may_set_aside(v, &p, &reviews.iter().collect::<Vec<_>>())?,
+        may_set_aside: count::may_set_aside(v, &p, &decide)?,
         needed: if p.state.is_finished() { vec![] } else { ready::visible(v, s.items)? },
         needs_queue: s.needs_queue,
         method: s.method,

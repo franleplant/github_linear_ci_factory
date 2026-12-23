@@ -9,6 +9,7 @@ use chat::model::Message;
 use code::brought::{Included, Merged};
 use code::model::Repo;
 use kernel::*;
+use std::collections::BTreeSet;
 use tickets::links::On;
 use tickets::model::{Pull as Known, PullState, Ticket};
 
@@ -45,6 +46,24 @@ fn waits(v: &View, p: &Pull) -> Result<Vec<Wait>, Fault> {
         });
     }
     Ok(out)
+}
+
+/// The tickets a branch is for: those that its open pull requests close, and the one it is named
+/// after, as in `k3f9a-round-prices`.
+pub fn may_push(v: &View, repo: &Repo, branch: &str) -> Result<(), Fault> {
+    if branch == repo.default_branch {
+        return Ok(());
+    }
+    let mut tickets = v.as_system("which tickets the branch is for decides who may push", |v| {
+        let from = v.by::<Pull>("from", &(&repo.id, branch), None, usize::MAX)?.items;
+        Ok(from.into_iter().filter(|p| p.links_count).flat_map(|p| p.closes).collect::<BTreeSet<_>>())
+    })?;
+    let name = branch.rsplit('/').next().unwrap_or(branch);
+    if let Some((id, _)) = name.split_once('-') {
+        // Whoever cannot see it does not find out here that it exists.
+        tickets.extend(v.get::<Ticket>(&id.to_owned())?.map(|t| t.id));
+    }
+    tickets.iter().try_for_each(|t| tickets::life::may_push(v, t, branch))
 }
 
 /// What a commit's page, a line of code and a release say about the pull request behind them.

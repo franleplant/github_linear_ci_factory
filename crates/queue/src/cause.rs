@@ -123,7 +123,7 @@ fn look(tx: &mut Tx, w: &Working, s: &mut Search) -> Result<Found, Fault> {
         };
         let mut t = match &s.test {
             Some(id) => tx.get::<Test>(id)?.ok_or_else(|| Fault::Broken("queue: a test is missing".into()))?,
-            None if w.line.paused.is_some() => return Ok(Found::NotYet),
+            None if w.line.is_paused(tx.now()) => return Ok(Found::NotYet),
             None => match begin(tx, w, s, with)? {
                 Some(t) => t,
                 None => return Ok(Found::Unknown),

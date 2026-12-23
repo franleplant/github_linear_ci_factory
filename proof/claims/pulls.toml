@@ -275,7 +275,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/pulls.rs"
 check = "what_an_agent_holds_up_is_let_go_by_whoever_could_approve_it"
-limits = "One chosen change with four people and two agents. Pauses and freezes of the queue belong to its own area."
+limits = "One chosen change with four people and two agents. The simulation compares the same rule with a model over random histories, with rules that count agents never, always, or for some files. Pauses and freezes of the queue belong to its own area."
 
 [[claim]]
 supports = ["PR-4"]

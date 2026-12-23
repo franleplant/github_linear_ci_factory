@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-439 views and actions. 349 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+440 views and actions. 350 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -18,6 +18,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | New team | access, tickets | `access_create_team` | `plumbline access create-team` |
 | Why can they do this? | access | `access_explain` | `plumbline access explain` |
 | Give access | everywhere | `access_give` | `plumbline access give` |
+| What is held up | access | `access_held_up` | `plumbline access held-up` |
 | Invitations | access | `access_invitations` | `plumbline access invitations` |
 | Invite | access | `access_invite` | `plumbline access invite` |
 | Who am I | access, chat, everywhere, pulls, tickets | `access_me` | `plumbline access me` |
@@ -434,7 +435,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | New pull request | pulls | `pulls_create` | `plumbline pulls create` |
 | Changed lines | pulls | `pulls_diff` | `plumbline pulls diff` |
 | Edit pull request | pulls | `pulls_edit` | `plumbline pulls edit` |
-| Pull request | evidence, pulls, queue | `pulls_get` | `plumbline pulls get` |
+| Pull request | pulls, queue | `pulls_get` | `plumbline pulls get` |
 | Ask an agent | pulls | `pulls_hand_over` | `plumbline pulls hand-over` |
 | History | pulls | `pulls_history` | `plumbline pulls history` |
 | Pull requests | evidence, pulls, queue | `pulls_list` | `plumbline pulls list` |

@@ -131,7 +131,8 @@ pub fn commits(s: &impl Source, onto: Oid, head: Oid, limit: usize) -> Result<Ve
 
 /// The files that a pull request itself changes.
 pub fn paths(v: &View, p: &Pull) -> Result<Vec<String>, Fault> {
-    let Some(t) = &p.trial else { return Ok(vec![]) };
+    // As the target branch is now, which the last try may not have seen yet.
+    let Some(t) = trial(v, p)? else { return Ok(vec![]) };
     changed(&repo(v, &p.repo)?.reader(v)?, t.base, p.head)
 }
 /// The files that differ between two commits.

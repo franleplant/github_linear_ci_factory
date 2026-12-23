@@ -80,8 +80,17 @@ export function Tabs(p: { label: string; at: string; tabs: { to: string; name: s
 function Tab(p: { to: string; name: string; count?: number | undefined; here: boolean }) {
   const go = useNavigate();
   useCommand(p.here ? null : { id: `go:tab:${p.to}`, name: p.name, run: () => void go(p.to) });
+  // A phone does not show all of many tabs, so the one that is open comes into view.
+  const ref = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    const bar = ref.current?.parentElement;
+    if (!p.here || !ref.current || !bar) return;
+    const tab = ref.current.getBoundingClientRect();
+    const seen = bar.getBoundingClientRect();
+    if (tab.left < seen.left || tab.right > seen.right) bar.scrollLeft += tab.left + tab.width / 2 - seen.left - seen.width / 2;
+  }, [p.here]);
   return (
-    <Link to={p.to} aria-current={p.here ? "page" : undefined}>
+    <Link ref={ref} to={p.to} aria-current={p.here ? "page" : undefined}>
       {p.name} {p.count !== undefined && <span className="count">{p.count}</span>}
     </Link>
   );

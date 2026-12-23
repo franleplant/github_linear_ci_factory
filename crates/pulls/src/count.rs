@@ -122,14 +122,14 @@ pub fn facts(v: &View, p: &Pull, by: &Author, head: Oid) -> Result<Facts, Fault>
 /// Which of these reviews whoever asks may set aside.
 pub fn may_set_aside(v: &View, p: &Pull, reviews: &[&Review]) -> Result<Vec<u64>, Fault> {
     let me = v.actor().author();
-    if p.state.is_finished() || me.member.is_empty() {
+    if me.member.is_empty() {
         return Ok(vec![]);
     }
     let manages = v.level(&p.scope())? >= Level::Manage;
     v.as_system("whose approval would count does not depend on what they see", |v| {
         let mut approval = None;
         let mut out = Vec::new();
-        for r in reviews.iter().filter(|r| r.set_aside.is_none() && r.verdict != Verdict::Comment) {
+        for r in reviews {
             let own = r.by.member == me.member;
             let by_agent =
                 r.verdict == Verdict::RequestChanges && member(v, &r.by.member)?.is_some_and(|m| m.is_agent());

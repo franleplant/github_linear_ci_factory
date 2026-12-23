@@ -287,6 +287,35 @@ fn a_repeating_ticket_stops_when_whoever_set_it_up_loses_access() {
 }
 
 #[test]
+fn a_repeating_ticket_that_can_no_longer_be_created_says_why_and_comes_back_when_it_is_put_right() {
+    let o = Org::new();
+    let bo = o.member("Bo", "person");
+    let input = |assignee: &str| json!({ "team": "core", "title": "Rota", "set": { "assignee": assignee }, "rhythm": { "days": 1 }, "from": "1970-01-06" });
+    assert!(o.no("recurring.save", input("nobody")).contains("active member"));
+    let s = o.ok("recurring.save", input(&bo.member));
+    o.pass(DAY);
+    o.ok("access.remove_member", json!({ "member": bo.member }));
+    // Days go by without it, and the schedule goes on.
+    o.pass(2 * DAY);
+    let kinds = ["ticket.repeated", "ticket.repeat_skipped"];
+    assert_eq!(o.events(&kinds), ["ticket.repeated", "ticket.repeat_skipped", "ticket.repeat_skipped"]);
+    let now = || o.ok("recurring.list", json!({ "team": "core" }))[0].clone();
+    assert!(text(&now()["problem"]).contains("active member"), "{}", now());
+    // It can be paused as it is, and not continued.
+    let change = |assignee: &str, paused: bool| {
+        let mut i = input(assignee);
+        (i["schedule"], i["paused"]) = (s["id"].clone(), json!(paused));
+        i
+    };
+    o.ok("recurring.save", change(&bo.member, true));
+    assert!(o.no("recurring.save", change(&bo.member, false)).contains("active member"));
+    o.ok("recurring.save", change(&o.owner, false));
+    assert_eq!(now()["problem"], Value::Null);
+    o.pass(DAY);
+    assert_eq!(o.events(&kinds).last().unwrap(), "ticket.repeated");
+}
+
+#[test]
 fn every_number_of_a_report_is_the_tickets_it_names() {
     let o = Org::new();
     let robot = o.member("Robot", "agent");
