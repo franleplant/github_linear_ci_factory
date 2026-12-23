@@ -33,6 +33,8 @@ pub fn read(o: &Out, repos: &[String], known: &BTreeSet<String>, only: Only, aft
     let Some(repo) = repos.get(n) else { return Ok(Batch::default()) };
     let mut r = Read { o, repo, only, out: Batch::default(), people: BTreeSet::new() };
     let more = match part {
+        // Of itself, only its name and description could be new.
+        "repository" if only.since.is_some() => None,
         "repository" => r.repository()?,
         "milestones" => r.milestones(cursor)?,
         "issues" => r.issues(cursor)?,
@@ -308,11 +310,14 @@ impl Read<'_> {
     /// A milestone there is work with a goal and a day to be done by, which is a project here.
     fn milestones(&mut self, cursor: &str) -> Result<Option<String>, Trouble> {
         let q = format!(
-            "milestones(first: $n, after: $after) {{ nodes {{ number title description url createdAt dueOn state \
+            "milestones(first: $n, after: $after) {{ nodes {{ number title description url createdAt updatedAt dueOn state \
              author: creator {WHO} }} pageInfo {{ hasNextPage endCursor }} }}"
         );
         let page = self.ask(&q, cursor, 50)?["milestones"].clone();
         for m in list(&page["nodes"]) {
+            if self.is_old(&m["updatedAt"]) {
+                continue;
+            }
             let goal = text(&m["description"]);
             let data = Data::Project(Project {
                 name: text(&m["title"]),
@@ -327,6 +332,10 @@ impl Read<'_> {
         Ok(more(&page))
     }
 
+    /// Whether it did not change since what is asked for.
+    fn is_old(&self, changed: &Value) -> bool {
+        self.only.since.is_some_and(|(since, _)| time(changed).is_some_and(|at| at < since))
+    }
     fn issues(&mut self, cursor: &str) -> Result<Option<String>, Trouble> {
         let since = self.only.since.map(|(at, _)| format!(", filterBy: {{ since: \"{}\" }}", moment(at)));
         let q = format!(
@@ -413,7 +422,7 @@ impl Read<'_> {
         );
         let page = self.ask(&q, cursor, 10)?["pullRequests"].clone();
         for p in list(&page["nodes"]) {
-            if self.only.since.is_some_and(|(since, _)| time(&p["updatedAt"]).is_some_and(|at| at < since)) {
+            if self.is_old(&p["updatedAt"]) {
                 return Ok(None);
             }
             self.pull(p)?;
@@ -580,6 +589,10 @@ impl Read<'_> {
             _ => return Err(Trouble::of(&a, "GitHub")),
         };
         for r in list(&all) {
+            // It does not say when one was changed, so only new ones are noticed.
+            if self.is_old(if r["published_at"].is_null() { &r["created_at"] } else { &r["published_at"] }) {
+                continue;
+            }
             let notes = text(&r["body"]);
             self.files(&text(&r["tag_name"]), &notes);
             let files = list(&r["assets"]).filter_map(|a| {
@@ -599,7 +612,9 @@ impl Read<'_> {
             let item = self.item(format!("{} release {}", self.repo, r["id"]), &about, &notes, data);
             self.out.items.push(Item { names: vec![text(&r["tag_name"])], ..item });
         }
-        Ok((all.as_array().map_or(0, Vec::len) == PAGE).then(|| (n + 1).to_string()))
+        // The newest come first.
+        let more = self.only.since.is_none() && all.as_array().map_or(0, Vec::len) == PAGE;
+        Ok(more.then(|| (n + 1).to_string()))
     }
 
     /// Files in a private repository are only shown to those who are signed in there.

@@ -8,7 +8,7 @@ pub fn send(o: &Out, order: &Order) -> Result<String, Trouble> {
     match &order.change {
         Change::Ticket(t) => ticket(o, order, t),
         Change::Comment { on, text, .. } => comment(o, order, on, text),
-        Change::Pull { .. } | Change::Review { .. } => Err(Trouble::Never("Jira has no pull requests.".into())),
+        Change::Pull { .. } | Change::Open(_) | Change::Review { .. } => Err(Trouble::Never("Jira has no pull requests.".into())),
     }
 }
 

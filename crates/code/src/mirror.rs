@@ -44,6 +44,10 @@ pub struct Mirror {
     pub sealed: Option<String>,
     /// Patterns for the branches it is for. All branches, and tags as well, if empty.
     pub branches: Vec<String>,
+    /// The two hosts are kept beside each other (ADM-7), with a mirror in each direction. The other
+    /// one decides the branches and tags that began there, and this one those that began here.
+    #[serde(default)]
+    pub beside: bool,
     /// Where the commits of pull requests are there, such as `refs/pull/*/head`, if they are to come
     /// as well. They are kept under [`ARRIVED`].
     #[serde(default)]
@@ -132,6 +136,9 @@ pub fn decided_by(v: &View, repo: &str, name: &str) -> Result<Option<String>, Fa
     if m.known.contains_key(name) {
         return Ok(Some(m.host().into()));
     }
+    if m.beside {
+        return Ok(None);
+    }
     // One that was here before stays as it is until the other host has taken it over.
     let here = v.as_system("whether it is there", |v| v.get::<Ref>(&(repo.to_owned(), name.to_owned())))?;
     Ok(here.is_none().then(|| m.host().into()))
@@ -155,6 +162,9 @@ pub(crate) fn soon(tx: &mut Tx, m: &mut Mirror, wait: u64) -> Result<(), Fault> 
 /// A branch or tag moved here.
 pub(crate) fn moved(tx: &mut Tx, repo: &str, name: &str) -> Result<(), Fault> {
     let Some(mut m) = get(tx, repo, Direction::To)?.filter(|m| m.covers(name)) else { return Ok(()) };
+    if m.beside && decided_by(tx, repo, name)?.is_some() {
+        return Ok(());
+    }
     if m.busy {
         m.wanted += 1;
         return tx.as_system("its state is not theirs to change", |tx| tx.put(&m));
@@ -169,6 +179,9 @@ pub struct Job {
     pub mirror: Mirror,
     /// What to sign in with there.
     pub secret: Option<String>,
+    /// What the mirror in the other direction is for, when both are kept beside each other, and
+    /// where that was there.
+    pub other: BTreeMap<String, Oid>,
 }
 /// What to do, or why it cannot be done. Nothing if it is not wanted any more.
 pub fn job(v: &View, payload: &Value) -> Result<Option<Result<Job, String>>, Fault> {
@@ -183,6 +196,11 @@ pub fn job(v: &View, payload: &Value) -> Result<Option<Result<Job, String>>, Fau
         let why = "Whoever set this up no longer manages this repository. Someone who does has to set it up again.";
         return Ok(Some(Err(why.into())));
     }
+    let from = if mirror.beside { get(v, &repo.id, Direction::From)? } else { None };
+    if direction == Direction::To && from.is_some_and(|f| f.good_at.is_none()) {
+        // Nobody knows yet what began there.
+        return Ok(None);
+    }
     let secret = match &mirror.sealed {
         Some(s) => {
             let purpose = Mirror::purpose(&mirror.repo, direction, &mirror.url, &mirror.user);
@@ -190,7 +208,9 @@ pub fn job(v: &View, payload: &Value) -> Result<Option<Result<Job, String>>, Fau
         }
         None => None,
     };
-    Ok(Some(Ok(Job { repo, mirror, secret })))
+    let back = if direction == Direction::From { Direction::To } else { Direction::From };
+    let other = get(v, &repo.id, back)?.filter(|o| o.beside && mirror.beside).map(|o| o.known).unwrap_or_default();
+    Ok(Some(Ok(Job { repo, mirror, secret, other })))
 }
 
 /// What came of it.
@@ -208,6 +228,7 @@ pub(crate) fn done(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), F
     let repo = payload["repo"].as_str().unwrap_or_default().to_owned();
     let Some(mut m) = get(tx, &repo, direction)?.filter(|m| payload["turn"] == m.turn) else { return Ok(()) };
     let o: Outcome = serde_json::from_value(result.clone())?;
+    let first = m.good_at.is_none();
     m.tried_at = Some(tx.now());
     // What came from there was remembered at once, with the branches it moved.
     if direction == Direction::To {
@@ -219,6 +240,14 @@ pub(crate) fn done(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), F
         None => (m.problem, m.failures, m.good_at) = (None, 0, m.tried_at),
         some => (m.problem, m.failures) = (some, before.saturating_add(1)),
     }
+    if m.beside
+        && first
+        && m.good_at.is_some()
+        && direction == Direction::From
+        && let Some(mut to) = get(tx, &repo, Direction::To)?
+    {
+        soon(tx, &mut to, 0)?;
+    }
     if (before == 0) != (m.failures == 0) {
         let e = MirrorState { repo: repo.clone(), direction, works: m.failures == 0 };
         tx.emit(&m.scope(), &format!("repo:{repo}"), &e)?;
@@ -227,7 +256,10 @@ pub(crate) fn done(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), F
     let again = MINUTE << m.failures.clamp(1, 5).saturating_sub(1);
     match (m.failures, direction) {
         (1.., _) => soon(tx, &mut m, again.min(15 * MINUTE)),
-        (0, Direction::From) => soon(tx, &mut m, EVERY),
+        (0, Direction::From) => {
+            let every = if m.beside { MINUTE } else { EVERY };
+            soon(tx, &mut m, every)
+        }
         (0, Direction::To) if m.wanted != o.wanted => soon(tx, &mut m, TOGETHER),
         (0, Direction::To) => tx.put(&m),
     }
@@ -245,6 +277,7 @@ pub fn arrived(tx: &mut Tx, job: &Job, pack: Option<Pack>, moves: &[Move]) -> Re
     }
     crate::ops::push::first_branch(tx, &mut repo, moves)?;
     let mut left = Vec::new();
+    let mut sent = get(tx, id, Direction::To)?.filter(|m| m.beside && mirror.beside);
     tx.from_outside(|tx| {
         for m in moves {
             let moved = match mirror.number(&m.name) {
@@ -253,9 +286,14 @@ pub fn arrived(tx: &mut Tx, job: &Job, pack: Option<Pack>, moves: &[Move]) -> Re
             };
             match moved {
                 Ok(()) => {
+                    let known = match &mut sent {
+                        // It began here, and someone went on with it there.
+                        Some(s) if s.known.contains_key(&m.name) => &mut s.known,
+                        _ => &mut mirror.known,
+                    };
                     match m.to {
-                        Some(to) => mirror.known.insert(m.name.clone(), to),
-                        None => mirror.known.remove(&m.name),
+                        Some(to) => known.insert(m.name.clone(), to),
+                        None => known.remove(&m.name),
                     };
                 }
                 Err(Fault::Refused(r)) => left.push((m.name.clone(), r.message)),
@@ -265,12 +303,15 @@ pub fn arrived(tx: &mut Tx, job: &Job, pack: Option<Pack>, moves: &[Move]) -> Re
         Ok(())
     })?;
     tx.put(&mirror)?;
+    if let Some(s) = sent {
+        tx.put(&s)?;
+    }
     Ok(left)
 }
 
 /// For setting one up.
 pub(crate) fn set(tx: &mut Tx, repo: &Repo, by: &str, new: NewMirror) -> Result<Mirror, Fault> {
-    let NewMirror { direction, url, user, secret, branches, pulls } = new;
+    let NewMirror { direction, url, user, secret, branches, pulls, beside } = new;
     let old = get(tx, &repo.id, direction)?;
     let same = old.as_ref().filter(|o| o.url == url && o.user == user);
     let purpose = Mirror::purpose(&repo.id, direction, &url, &user);
@@ -284,6 +325,7 @@ pub(crate) fn set(tx: &mut Tx, repo: &Repo, by: &str, new: NewMirror) -> Result<
         direction,
         sealed,
         branches,
+        beside,
         pulls,
         set_by: by.into(),
         set_at: tx.now(),
@@ -311,4 +353,5 @@ pub(crate) struct NewMirror {
     pub secret: Option<String>,
     pub branches: Vec<String>,
     pub pulls: Option<String>,
+    pub beside: bool,
 }

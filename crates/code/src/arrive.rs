@@ -3,7 +3,7 @@
 //! Call all of this as the system.
 
 use crate::mirror::{self, Direction, NewMirror};
-use crate::model::{MirrorStopped, Repo, RepoName};
+use crate::model::{MirrorSet, MirrorStopped, Repo, RepoName};
 use crate::ops::{self, repos};
 use crate::releases::{self, Release};
 use kernel::access::names::VisibilityName;
@@ -69,21 +69,66 @@ pub enum Fetched {
 pub fn fetch(tx: &mut Tx, repo: &str, me: &str, since: u64, from: Source) -> Result<Fetched, Fault> {
     let r = ops::to_change(tx, repo, Level::Manage)?;
     match mirror::get(tx, repo, Direction::From)? {
+        // It looks by itself, and at once if that is needed now.
+        Some(mut m) if m.beside => {
+            if m.good_at.is_some_and(|at| at >= since) {
+                return Ok(Fetched::Yes);
+            }
+            if m.wanted != since {
+                m.wanted = since;
+                mirror::soon(tx, &mut m, 0)?;
+            }
+            Ok(Fetched::No(m.problem))
+        }
         Some(m) if m.good_at.is_some_and(|at| at >= since) => Ok(Fetched::Yes),
         Some(m) if m.set_at >= since => Ok(Fetched::No(m.problem)),
         _ => {
             let Source { url, user, secret, pulls } = from;
-            let new = NewMirror { direction: Direction::From, url, user, secret, branches: vec![], pulls: Some(pulls) };
+            let new = NewMirror { direction: Direction::From, url, user, secret, branches: vec![], pulls: Some(pulls), beside: false };
             mirror::set(tx, &r, me, new)?;
             Ok(Fetched::No(None))
         }
     }
 }
+/// Keeps a repository beside the one there (ADM-7): what began there is decided there, and what
+/// begins here is sent there.
+pub fn beside(tx: &mut Tx, repo: &str, me: &str, from: Source) -> Result<(), Fault> {
+    let r = ops::to_change(tx, repo, Level::Manage)?;
+    let Source { url, user, secret, pulls } = from;
+    for direction in [Direction::From, Direction::To] {
+        let pulls = Some(pulls.clone()).filter(|_| direction == Direction::From);
+        let new = NewMirror {
+            direction,
+            url: url.clone(),
+            user: user.clone(),
+            secret: secret.clone(),
+            branches: vec![],
+            pulls,
+            beside: true,
+        };
+        mirror::set(tx, &r, me, new)?;
+        tx.emit(&r.scope(), &r.subject(), &MirrorSet { repo: r.id.clone(), direction })?;
+    }
+    Ok(())
+}
+/// Whether the other host has a branch that began here, as it is here now.
+pub fn is_there(v: &View, repo: &str, branch: &str, head: objects::Oid) -> Result<bool, Fault> {
+    let m = mirror::get(v, repo, Direction::To)?.filter(|m| m.beside);
+    Ok(m.is_some_and(|m| m.known.get(&format!("{}{branch}", crate::model::HEADS)) == Some(&head)))
+}
 /// The branches are this repository's own from now on.
 pub fn stop(tx: &mut Tx, repo: &str) -> Result<(), Fault> {
-    let Some(m) = mirror::get(tx, repo, Direction::From)? else { return Ok(()) };
+    for direction in [Direction::To, Direction::From] {
+        end(tx, repo, direction)?;
+    }
+    Ok(())
+}
+fn end(tx: &mut Tx, repo: &str, direction: Direction) -> Result<(), Fault> {
+    let Some(m) = mirror::get(tx, repo, direction)?.filter(|m| m.beside || direction == Direction::From) else {
+        return Ok(());
+    };
     tx.remove(&m)?;
-    let e = MirrorStopped { repo: m.repo.clone(), direction: Direction::From };
+    let e = MirrorStopped { repo: m.repo.clone(), direction };
     tx.emit(&m.scope(), &format!("repo:{}", m.repo), &e)
 }
 

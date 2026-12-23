@@ -145,6 +145,10 @@ pub struct Due {
     /// When it first had to be told. What is told follows this order, so that a ticket is there
     /// before what was said about it.
     pub first: u64,
+    /// Something else has to be there before it. It is tried again then.
+    pub wait: u64,
+    /// How often it was not there.
+    pub waited: u32,
     /// Goes up with each change.
     pub n: u64,
 }

@@ -54,6 +54,7 @@ ureq = { workspace = true, features = ["json"] }
 docs.workspace = true
 sim.workspace = true
 chat.workspace = true
+import.workspace = true
 pulls.workspace = true
 tower.workspace = true
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }

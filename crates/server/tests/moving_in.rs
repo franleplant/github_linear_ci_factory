@@ -24,6 +24,9 @@ use std::time::{Duration, Instant};
 use workflows::outside::{Answer, Ask, Fetched, Network, Outside, Unanswered};
 use workflows::vault::Vault;
 
+#[path = "moving_in/beside.rs"]
+mod beside;
+
 const KEY: &str = "key-for-there";
 
 fn git_in(folder: &Path, args: &[&str]) -> String {

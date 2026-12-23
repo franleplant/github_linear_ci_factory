@@ -69,12 +69,14 @@ pub trait Target: Send + Sync {
     fn content(&self, v: &View, what: What, subject: &str) -> Result<Option<(Scope, trust::Origin)>, Fault>;
     /// Whether what cannot be read item by item is here, such as the commits of a repository.
     fn ready(&self, tx: &mut Tx, to: &write::Into) -> Result<Ready, Fault>;
-    /// All of it was written.
+    /// Keeps what is not read item by item in step as well, such as branches.
+    fn begin(&self, tx: &mut Tx, to: &write::Into) -> Result<(), Fault>;
+    /// All of it was written, or it is not kept in step any more.
     fn done(&self, tx: &mut Tx, to: &write::Into) -> Result<(), Fault>;
     /// What an event is about that is there or belongs there, when both are kept in step.
     fn concerns(&self, v: &View, to: &write::Into, e: &Event) -> Result<Vec<String>, Fault>;
     /// What to do there so that it says the same in these fields. Takes out those that have no
-    /// place there, and gives nothing if none is left.
+    /// place there.
     fn change(
         &self,
         v: &View,
@@ -83,7 +85,7 @@ pub trait Target: Send + Sync {
         subject: &str,
         fields: &mut serde_json::Map<String, Value>,
         new: bool,
-    ) -> Result<Option<services::send::Change>, Fault>;
+    ) -> Result<services::send::Telling, Fault>;
     /// The member who has this address, looked up in the log of the accounts.
     fn account(&self, v: &View, email: &str) -> Result<Option<String>, Fault>;
 }

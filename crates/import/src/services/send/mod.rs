@@ -25,6 +25,8 @@ pub struct Order {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Change {
     Ticket(Box<TicketChange>),
+    /// A new pull request.
+    Open(Opening),
     Pull {
         title: Option<String>,
         description: Option<String>,
@@ -42,6 +44,24 @@ pub enum Change {
         text: String,
         commit: String,
     },
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct Opening {
+    /// The key of the repository.
+    pub repo: String,
+    pub title: String,
+    pub description: String,
+    pub branch: String,
+    pub into: String,
+    pub draft: bool,
+}
+/// What to do about something that changed here.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Telling {
+    Nothing,
+    /// Not yet, because something else has to be there first.
+    Wait,
+    Tell(Change),
 }
 /// What is not given stays as it is there.
 #[derive(Clone, Debug, Default, PartialEq)]

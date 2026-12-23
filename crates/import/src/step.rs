@@ -11,7 +11,7 @@ use crate::item::{Batch, Missed, What};
 use crate::model::*;
 use crate::read;
 use crate::services::Trouble;
-use crate::services::send::{self, Order};
+use crate::services::send::{self, Order, Telling};
 use crate::write::{self, Into, fields};
 use kernel::*;
 use serde::{Deserialize, Serialize};
@@ -58,16 +58,20 @@ pub fn begin(tx: &mut Tx, i: &mut Import) -> Result<(), Fault> {
         failures: 0,
     };
     i.step = Some(s);
+    tx.as_system("the import owns what it brought", |tx| {
+        tx.service::<Targets>()?.0.begin(tx, &Into { import: i.clone() })
+    })?;
     // What was changed here since the import is told there as well.
     tx.at(SWEEP, &place(), json!({ "import": i.id }), 0)?;
     arm(tx, i, tx.now())
 }
 pub fn end(tx: &mut Tx, i: &mut Import) -> Result<(), Fault> {
+    tx.service::<Targets>()?.0.done(tx, &Into { import: i.clone() })?;
     i.step = None;
     for d in tx.list::<Due>(&(&i.id,), None, usize::MAX)?.items {
         tx.remove(&d)?;
     }
-    tx.service::<Targets>()?.0.done(tx, &Into { import: i.clone() })
+    Ok(())
 }
 
 pub fn sweep(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
@@ -90,7 +94,7 @@ pub fn sweep(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
 pub fn due(tx: &mut Tx, import: &str, subject: &str) -> Result<(), Fault> {
     let old = tx.get::<Due>(&(import.to_owned(), subject.to_owned()))?;
     let n = tx.seq();
-    tx.put(&Due { import: import.into(), subject: subject.into(), first: old.map_or(n, |d| d.first), n })
+    tx.put(&Due { import: import.into(), subject: subject.into(), first: old.map_or(n, |d| d.first), wait: 0, waited: 0, n })
 }
 
 /// Something happened here. If an import that is kept in step has to do with it, it is remembered.
@@ -175,8 +179,11 @@ struct Sending {
 }
 /// Tells the next change there, or waits if there is none.
 fn next(tx: &mut Tx, mut i: Import) -> Result<(), Fault> {
-    let Some(d) = tx.by::<Due>("next", &(&i.id,), None, 1)?.items.into_iter().next() else {
-        let at = tx.now() + EVERY;
+    let now = tx.now();
+    let all = tx.by::<Due>("next", &(&i.id,), None, usize::MAX)?.items;
+    let soonest = all.iter().map(|d| d.wait).min().unwrap_or(u64::MAX);
+    let Some(d) = all.into_iter().find(|d| d.wait <= now) else {
+        let at = soonest.min(now + EVERY);
         return arm(tx, &mut i, at);
     };
     tx.put(&i)?;
@@ -184,8 +191,13 @@ fn next(tx: &mut Tx, mut i: Import) -> Result<(), Fault> {
     tx.effect(SEND, &place(), serde_json::to_value(s)?, 0).map(drop)
 }
 
+enum Ordered {
+    Nothing,
+    Wait,
+    Order(What, Map<String, Value>, Order),
+}
 /// What there is to tell about something, and what it says here now.
-fn order(v: &View, i: &Import, subject: &str) -> Result<Option<(What, Map<String, Value>, Order)>, Fault> {
+fn order(v: &View, i: &Import, subject: &str) -> Result<Ordered, Fault> {
     let to = Into { import: i.clone() };
     let target = &v.service::<Targets>()?.0;
     let token = format!("plumbline {}/{subject}", i.id);
@@ -195,21 +207,23 @@ fn order(v: &View, i: &Import, subject: &str) -> Result<Option<(What, Map<String
         (None, "ticket") => What::Ticket,
         (None, "message") => What::Comment,
         (None, "review") => What::Review,
-        _ => return Ok(None),
+        (None, "pull") => What::Pull,
+        _ => return Ok(Ordered::Nothing),
     };
     // What was deleted here stays there.
-    let Some(now) = target.now(v, what, subject)? else { return Ok(None) };
+    let Some(now) = target.now(v, what, subject)? else { return Ok(Ordered::Nothing) };
     let mut sent = fields(now)?;
     if let Some(a) = &old {
         let conflicts = v.list::<Conflict>(&(&i.id, &a.key), None, usize::MAX)?.items;
         sent.retain(|f, now| a.ours[f.as_str()] != *now && !conflicts.iter().any(|c| c.field == *f));
     }
-    let Some(change) = target.change(v, &to, what, subject, &mut sent, old.is_none())? else { return Ok(None) };
-    if change.is_nothing() {
-        return Ok(None);
-    }
+    let change = match target.change(v, &to, what, subject, &mut sent, old.is_none())? {
+        Telling::Tell(c) if !c.is_nothing() => c,
+        Telling::Wait => return Ok(Ordered::Wait),
+        _ => return Ok(Ordered::Nothing),
+    };
     let within = i.within.first().cloned().unwrap_or_default();
-    Ok(Some((what, sent, Order { key: old.map(|a| a.key), within, token, again: false, change })))
+    Ok(Ordered::Order(what, sent, Order { key: old.map(|a| a.key), within, token, again: false, change }))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -219,6 +233,7 @@ enum Outcome {
     Found { key: String, there: Batch },
     Sent(Sent),
     Failed(String),
+    Wait,
     /// Trying again can help.
     Later(String),
 }
@@ -237,12 +252,13 @@ pub fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
     let look = |v: &View| {
         v.as_system("what an administrator keeps in step is told to that service", |v| {
             let Some(i) = v.get::<Import>(&s.import)?.filter(|i| i.step.is_some() && i.round == s.round) else { return Ok(None) };
-            Ok(order(v, &i, &s.subject)?.map(|o| (i, o)))
+            Ok(Some((order(v, &i, &s.subject)?, i)))
         })
     };
     let result = match engine.look(realm, Actor::nobody("system"), now, look)?.0 {
-        None => Value::Null,
-        Some((i, (what, ours, mut order))) => {
+        None | Some((Ordered::Nothing, _)) => Value::Null,
+        Some((Ordered::Wait, _)) => serde_json::to_value(Outcome::Wait)?,
+        Some((Ordered::Order(what, ours, mut order), i)) => {
             order.again = s.again || e.attempts > 1;
             let o = read::out(engine, realm, &i, now)?;
             let on = order.on().map(ToOwned::to_owned);
@@ -297,6 +313,12 @@ pub fn on_sent(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), Fault
     }
     if let Some(Outcome::Failed(why)) = outcome {
         return left(tx, i, s, why);
+    }
+    if let Some(Outcome::Wait) = outcome {
+        if let Some(d) = tx.get::<Due>(&(s.import, s.subject))? {
+            tx.put(&Due { wait: tx.now() + (SOON << d.waited.min(6)), waited: d.waited + 1, ..d })?;
+        }
+        return next(tx, i);
     }
     settled(tx, &s)?;
     if let Some(Outcome::Sent(sent)) = outcome {

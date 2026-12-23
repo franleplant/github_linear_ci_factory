@@ -1,4 +1,4 @@
-use super::{Change, Order, TicketChange};
+use super::{Change, Opening, Order, TicketChange};
 use crate::item::{Stage, Verdict};
 use crate::services::github::{graph, list, rest, some, text};
 use crate::services::{Out, Trouble};
@@ -17,9 +17,32 @@ pub fn send(o: &Out, order: &Order) -> Result<String, Trouble> {
             rest(o, "PATCH", &format!("/repos/{repo}/pulls/{n}"), Some(&f.into()))?;
             Ok(key.to_owned())
         }
+        Change::Open(p) => opening(o, order, p),
         Change::Comment { on, under, text } => comment(o, order, on, under.as_deref(), text),
         Change::Review { on, verdict, text, commit } => review(o, order, on, *verdict, text, commit),
     }
+}
+fn opening(o: &Out, order: &Order, p: &Opening) -> Result<String, Trouble> {
+    let repo = &p.repo;
+    if let Some(key) = &order.key {
+        let (repo, n) = parts(key)?;
+        let body = json!({ "title": p.title, "body": renewed(order, &p.description) });
+        rest(o, "PATCH", &format!("/repos/{repo}/pulls/{n}"), Some(&body))?;
+        return Ok(key.clone());
+    }
+    if order.again {
+        let path = format!("/repos/{repo}/pulls?state=all&sort=created&direction=desc&per_page=50");
+        let last = rest(o, "GET", &path, None)?;
+        let mark = mark(&order.token);
+        if let Some(p) = list(&last).find(|p| text(&p["body"]).contains(&mark)) {
+            return Ok(format!("{repo}#{}", p["number"]));
+        }
+    }
+    let body = json!({
+        "title": p.title, "body": marked(&p.description, &order.token), "head": p.branch, "base": p.into, "draft": p.draft,
+    });
+    let made = rest(o, "POST", &format!("/repos/{repo}/pulls"), Some(&body))?;
+    Ok(format!("{repo}#{}", made["number"]))
 }
 fn there(order: &Order) -> Result<&str, Trouble> {
     order.key.as_deref().ok_or_else(|| Trouble::Never("A pull request is opened there by pushing its branch.".into()))

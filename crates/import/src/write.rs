@@ -73,6 +73,19 @@ impl Into {
     /// The repositories that came with this, each with what was read about it.
     pub fn repositories(&self, v: &View) -> Result<Vec<(String, crate::item::Repository)>, Fault> {
         let mut out = Vec::new();
+        if self.import.step.is_some() {
+            // Nobody reads all of them again.
+            for name in &self.import.within {
+                if let Some(a) = v.get::<Arrived>(&(self.import.id.clone(), name.clone()))?
+                    && a.what == What::Repository
+                {
+                    let from = format!("{}.git", a.url.unwrap_or_default());
+                    let pulls = "refs/pull/*/head".into();
+                    out.push((a.subject, crate::item::Repository { from, pulls, ..Default::default() }));
+                }
+            }
+            return Ok(out);
+        }
         for c in v.list::<Chunk>(&(&self.import.id, u64::from(What::Repository.phase())), None, usize::MAX)?.items {
             for item in serde_json::from_slice::<Vec<Item>>(&v.service::<Files>()?.read(&c.hash)?)? {
                 if let (Data::Repository(r), Some(s)) = (item.data, self.subject(v, &item.key)?) {
@@ -269,7 +282,8 @@ fn step(tx: &mut Tx, n: &Next, few: usize, left: Option<&(usize, String)>) -> Re
         }
         return gone(tx, i);
     }
-    if (chunk, from) == (0, 0) && pass == What::Pull.phase() {
+    let needed = i.since.is_none() || !tx.list::<Chunk>(&(&i.id, u64::from(What::Pull.phase())), None, 1)?.items.is_empty();
+    if (chunk, from) == (0, 0) && pass == What::Pull.phase() && needed {
         let wait = match tx.service::<Targets>()?.0.ready(tx, &Into { import: i.clone() })? {
             Ready::Yes => None,
             Ready::No(why) => Some(why),
@@ -575,11 +589,13 @@ fn gone(tx: &mut Tx, mut i: Import) -> Result<Value, Fault> {
     let page = tx.by::<Arrived>("round", &(&i.id,), None, FEW)?.items;
     let old: Vec<Arrived> = page.into_iter().filter(|a| a.round < i.round).collect();
     if old.is_empty() {
+        if i.step.is_none() {
+            tx.service::<Targets>()?.0.done(tx, &Into { import: i.clone() })?;
+        }
         clear(tx, &i)?;
         if i.step.is_some() {
             return crate::step::looked(tx, i).map(|()| Value::Null);
         }
-        tx.service::<Targets>()?.0.done(tx, &Into { import: i.clone() })?;
         enter(tx, &mut i, State::Done)?;
         return Ok(Value::Null);
     }

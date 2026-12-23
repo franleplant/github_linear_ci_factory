@@ -2,7 +2,7 @@
 
 use crate::objects::Product;
 use ::import::item::{Course, Data, Item, Link, PullCourse, Stage, Verdict, What};
-use ::import::services::send::{self, Change, TicketChange};
+use ::import::services::send::{self, Change, Opening, Telling, TicketChange};
 use ::import::write::Into;
 use ::import::{Ready, Target, Targets};
 use chat::model::Message;
@@ -135,6 +135,30 @@ fn belongs(v: &View, to: &Into, subject: &str) -> Result<bool, Fault> {
     let t = v.get::<Ticket>(&id(subject).to_owned())?;
     Ok(t.zip(since).is_some_and(|(t, since)| t.team == to.import.team && t.created_at >= since))
 }
+/// A pull request that was opened here from a branch of a repository that is kept in step, with the
+/// key of that repository.
+fn begun(v: &View, to: &Into, id: u64) -> Result<Option<(pulls::Pull, String)>, Fault> {
+    let since = to.import.step.as_ref().map(|s| s.at);
+    let Some(p) = v.get::<pulls::Pull>(&id)?.filter(|p| since.is_some_and(|s| p.created_at >= s)) else { return Ok(None) };
+    if p.from.repo != p.repo || !matches!(p.state, pulls::State::Open | pulls::State::Draft) {
+        return Ok(None);
+    }
+    Ok(to.there(v, &format!("repo:{}", p.repo))?.map(|a| (p, a.key)))
+}
+fn opening(v: &View, to: &Into, id: u64) -> Result<Telling, Fault> {
+    let Some((p, repo)) = begun(v, to, id)? else { return Ok(Telling::Nothing) };
+    if !repositories::is_there(v, &p.repo, &p.from.branch, p.head)? {
+        return Ok(Telling::Wait);
+    }
+    Ok(Telling::Tell(Change::Open(Opening {
+        repo,
+        title: p.title.clone(),
+        description: to.told(v, &p.description)?,
+        branch: p.from.branch.clone(),
+        into: p.into.clone(),
+        draft: p.state == pulls::State::Draft,
+    })))
+}
 /// The message that the thread of this one is about.
 fn root(v: &View, m: &Message) -> Result<Option<Message>, Fault> {
     let id = m.conversation.strip_prefix("thread:");
@@ -148,7 +172,7 @@ fn spoken(v: &View, to: &Into, m: &Message, kind: &str) -> Result<bool, Fault> {
     let on = root(v, m)?.map_or_else(|| m.conversation.clone(), |r| r.conversation);
     match on.split(':').next() {
         Some("ticket") => belongs(v, to, &on),
-        Some("pull") => Ok(to.there(v, &on)?.is_some()),
+        Some("pull") => Ok(to.there(v, &on)?.is_some() || begun(v, to, pull(&on)?)?.is_some()),
         _ => Ok(false),
     }
 }
@@ -509,6 +533,15 @@ impl Target for Areas {
         Ok(Ready::Yes)
     }
 
+    fn begin(&self, tx: &mut Tx, to: &Into) -> Result<(), Fault> {
+        for (repo, there) in to.repositories(tx)? {
+            let secret = to.key(tx)?;
+            let from = Source { url: there.from, user: "x-access-token".into(), secret, pulls: there.pulls };
+            repositories::beside(tx, id(&repo), &to.import.by, from)?;
+        }
+        Ok(())
+    }
+
     fn done(&self, tx: &mut Tx, to: &Into) -> Result<(), Fault> {
         for (repo, _) in to.repositories(tx)? {
             repositories::stop(tx, id(&repo))?;
@@ -525,7 +558,7 @@ impl Target for Areas {
                 None => false,
             },
             "pull" => {
-                let there = to.there(v, &subject)?.is_some();
+                let there = to.there(v, &subject)?.is_some() || begun(v, to, pull(&subject)?)?.is_some();
                 if let (true, "pull.reviewed", Some(r)) = (there, e.kind.as_str(), e.data["review"].as_u64()) {
                     subject = format!("review:{}/{r}", id(&subject));
                 }
@@ -544,7 +577,7 @@ impl Target for Areas {
         subject: &str,
         fields: &mut Map<String, Value>,
         new: bool,
-    ) -> Result<Option<Change>, Fault> {
+    ) -> Result<Telling, Fault> {
         let signed = |by: &str, text: &str| {
             let name = v.get::<Member>(&by.to_owned())?.map_or_else(|| "Someone".into(), |m| m.name);
             Ok::<_, Fault>(send::signed(&name, &to.told(v, text)?))
@@ -552,7 +585,7 @@ impl Target for Areas {
         let key = |s: &str| Ok::<_, Fault>(to.there(v, s)?.map(|a| a.key));
         match what {
             What::Ticket => {
-                let Some(a) = arrive::now(v, id(subject))? else { return Ok(None) };
+                let Some(a) = arrive::now(v, id(subject))? else { return Ok(Telling::Nothing) };
                 let assignee = a.assignee.as_ref().map(|m| to.person(v, m)).transpose()?.flatten().map(|k| k.key);
                 fields.retain(|f, _| match f.as_str() {
                     // Someone who is not there cannot be chosen there.
@@ -561,7 +594,7 @@ impl Target for Areas {
                     f => matches!(f, "title" | "description" | "category" | "status" | "priority" | "labels" | "estimate"),
                 });
                 let has = |f: &str| fields.contains_key(f);
-                Ok(Some(Change::Ticket(Box::new(TicketChange {
+                Ok(Telling::Tell(Change::Ticket(Box::new(TicketChange {
                     title: has("title").then(|| a.title.clone()),
                     description: has("description").then(|| to.told(v, &a.description)).transpose()?,
                     stage: (has("category") || has("status")).then(|| (back(a.category), a.status.clone())),
@@ -573,7 +606,10 @@ impl Target for Areas {
                 }))))
             }
             What::Pull => {
-                let Some(a) = proposals::now(v, pull(subject)?)?.filter(|_| !new) else { return Ok(None) };
+                if new {
+                    return opening(v, to, pull(subject)?);
+                }
+                let Some(a) = proposals::now(v, pull(subject)?)? else { return Ok(Telling::Nothing) };
                 let open = match a.state {
                     pulls::State::Closed => Some(false),
                     pulls::State::Open => Some(true),
@@ -581,42 +617,42 @@ impl Target for Areas {
                     _ => None,
                 };
                 fields.retain(|f, _| matches!(f.as_str(), "title" | "description") || (f == "state" && open.is_some()));
-                Ok(Some(Change::Pull {
+                Ok(Telling::Tell(Change::Pull {
                     title: fields.contains_key("title").then(|| a.title.clone()),
                     description: fields.contains_key("description").then(|| to.told(v, &a.description)).transpose()?,
                     open: open.filter(|_| fields.contains_key("state")),
                 }))
             }
             What::Comment => {
-                let Some(m) = chat::spot::message_by_id(v, id(subject))? else { return Ok(None) };
+                let Some(m) = chat::spot::message_by_id(v, id(subject))? else { return Ok(Telling::Nothing) };
                 // Where it is said and by whom does not change.
                 if !new {
                     fields.retain(|f, _| f == "text");
                 }
                 if fields.is_empty() {
-                    return Ok(None);
+                    return Ok(Telling::Nothing);
                 }
                 let root = root(v, &m)?;
                 let on = root.as_ref().map_or(&m.conversation, |r| &r.conversation);
-                let Some(on) = key(on)? else { return Ok(None) };
+                let Some(on) = key(on)? else { return Ok(Telling::Nothing) };
                 let under = root.map(|r| key(&format!("message:{}", r.id))).transpose()?.flatten();
                 // What was written there by someone is only theirs, without a second name on it.
                 let began_here = m.client.as_ref().is_none_or(|c| !c.starts_with("import-"));
                 let text = if began_here { signed(&m.by, &m.text)? } else { to.told(v, &m.text)? };
-                Ok(Some(Change::Comment { on, under, text }))
+                Ok(Telling::Tell(Change::Comment { on, under, text }))
             }
             What::Review => {
                 let (p, r) = review(subject)?;
-                let Some(r) = v.get::<pulls::model::Review>(&(p, r))?.filter(|_| new) else { return Ok(None) };
-                let Some(on) = key(&pulls::model::subject(p))? else { return Ok(None) };
+                let Some(r) = v.get::<pulls::model::Review>(&(p, r))?.filter(|_| new) else { return Ok(Telling::Nothing) };
+                let Some(on) = key(&pulls::model::subject(p))? else { return Ok(Telling::Nothing) };
                 let verdict = match r.verdict {
                     pulls::model::Verdict::Approve => Verdict::Approve,
                     pulls::model::Verdict::RequestChanges => Verdict::RequestChanges,
                     pulls::model::Verdict::Comment => Verdict::Comment,
                 };
-                Ok(Some(Change::Review { on, verdict, text: signed(&r.by.member, &r.text)?, commit: r.head.to_string() }))
+                Ok(Telling::Tell(Change::Review { on, verdict, text: signed(&r.by.member, &r.text)?, commit: r.head.to_string() }))
             }
-            _ => Ok(None),
+            _ => Ok(Telling::Nothing),
         }
     }
 
