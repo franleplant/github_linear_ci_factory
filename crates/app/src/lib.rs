@@ -7,6 +7,7 @@ mod pulls;
 mod queue;
 mod subjects;
 mod unreliable;
+mod waits;
 
 pub use code::signing::{Signing, Ssh, SshAddress, sign_in_with_key};
 use files::store::Files;
@@ -19,7 +20,11 @@ use workflows::in_code::Repositories;
 /// The product on top of its storage: the log and state in one, large bytes in the other. Commits
 /// it makes are not signed until it is given a [`Signing`] with a key.
 pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
-    Engine::new(registry(), store)
+    over(registry(), store, files)
+}
+/// The same with another registry, such as one with parts that are broken on purpose.
+pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
+    Engine::new(registry, store)
         .with(code::packs::Packs::new(files.clone()))
         .with(files)
         .with(Signing::none())
@@ -29,6 +34,7 @@ pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
         .with(workflows::triggers::Subjects(Arc::new(subjects::Subjects)))
         .with(pulls::others())
         .with(queue::others())
+        .with(code::gate::Guard(pulls::may_push))
         .with(inbox::sources())
 }
 
@@ -51,11 +57,11 @@ pub fn registry() -> Registry {
         .reaction(checks::on_reported)
         .reaction(unreliable::on_unreliable);
     let r = r.reaction(checks::on_branch).reaction(checks::on_repository).reaction(checks::on_check);
-    let r = r.reaction(guidance::follow);
     // Before the queue hears that a run ended and starts it again.
     let r = queue::connect(r);
     let r = ::queue::register(r);
     let r = workflows::register(r);
+    let r = r.reaction(waits::on_run).reaction(guidance::on_code);
     let r = ::inbox::register(r);
     let r = agents::register(r);
     r

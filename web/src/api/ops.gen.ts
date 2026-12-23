@@ -1473,6 +1473,17 @@ export type Lane = {
   percent: number;
   projects: (ProjectBrief)[];
 };
+/** Something that should have followed from an event, and has not yet. */
+export type Late = {
+  /** What has not heard of it, such as `inbox`. */
+  part: string;
+  /** The event's name, such as `ticket.closed`. */
+  event: string;
+  /** What it was about. Absent if you cannot see that. */
+  object?: string | null;
+  /** When it happened. Milliseconds since 1970. */
+  at: number;
+};
 /** One pull request in a stack. */
 export type Layer = {
   pull: number;
@@ -2677,6 +2688,8 @@ export type Recurring = {
   owner: string;
   /** The tickets it made, latest first, 20 at most. */
   made: (string)[];
+  /** Why no ticket came the last time, if something has to be changed first. */
+  problem?: string | null;
   origin: Origin;
 };
 /** Why something was not done, in words the person or agent asking can act on (MCP-8). */
@@ -4213,6 +4226,12 @@ export interface Ops {
   scope: Scope;
   subject: Subject;
   level: LevelName;
+} };
+  /** What should have followed from something that happened and failed, such as telling another service. Each is tried again every minute. For administrators. If something stays here, its cause is in what the server prints. */
+  "access.held_up": { input: Record<string, never>; output: {
+  items: (Late)[];
+  /** There are more than these. */
+  more: boolean;
 } };
   /** Open invitations you can withdraw. */
   "access.invitations": { input: {
@@ -8995,6 +9014,8 @@ export interface Ops {
   owner: string;
   /** The tickets it made, latest first, 20 at most. */
   made: (string)[];
+  /** Why no ticket came the last time, if something has to be changed first. */
+  problem?: string | null;
   origin: Origin;
 } };
   /** Stops a run. Its cleanup steps still run. */
@@ -11951,6 +11972,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.create_team": { title: "New team", about: "Creates a team, with you in it and managing it. Everyone in a team can write to it.", query: false, destructive: false, needs: ["name","handle"], fields: {"name":"text","handle":"text","visibility":"text"} },
   "access.explain": { title: "Why can they do this?", about: "Says whether a member can do something to an object, and which rule decides it. For yourself, or for anyone where you have manage access.", query: true, destructive: false, needs: ["member","object"], fields: {"member":"text","object":"text","action":"text"} },
   "access.give": { title: "Give access", about: "Sets what a member or team can do in a team, repository or channel.", query: false, destructive: true, needs: ["place","to","level"], fields: {"place":"text","to":"json","level":"text"} },
+  "access.held_up": { title: "What is held up", about: "What should have followed from something that happened and failed, such as telling another service. Each is tried again every minute. For administrators. If something stays here, its cause is in what the server prints.", query: true, destructive: false, needs: [], fields: {} },
   "access.invitations": { title: "Invitations", about: "Open invitations you can withdraw.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "access.invite": { title: "Invite", about: "Invites a person to the organization by email, by a link, or both. Whoever manages a place can invite guests to it.", query: false, destructive: false, needs: [], fields: {"email":"text","hash":"text","role":"text","place":"text","level":"text","days":"json"} },
   "access.me": { title: "Who am I", about: "The member you are signed in as.", query: true, destructive: false, needs: [], fields: {} },

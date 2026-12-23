@@ -480,7 +480,7 @@ test("a step that keeps failing is one problem, until it succeeds", { tag: "@fil
 
 test("what another service reports about a version is shown next to our own checks, as reported", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
-  const repo = await Repository.create(owner, "orchard");
+  const repo = await Repository.create(owner, "cider");
   const machine = await Machine.attach(request, owner, "picker", `repo:${repo.id}`);
   const text = `name = "Orchard"\non = [{ event = "branch.moved" }]\n[[steps]]\nid = "test"\nrun = "make test"\ncheck = "tests"\n`;
   await owner.use("workflows_save", { place: `repo:${repo.id}`, text, on: true });

@@ -276,8 +276,13 @@ impl Command for Create {
 pub fn create(tx: &mut Tx, i: CreateIn, inside: bool) -> Result<Ticket, Fault> {
     create_as(tx, i, inside, None)
 }
-/// The same, for a ticket that was given its identifier without a connection.
-pub fn create_as(tx: &mut Tx, i: CreateIn, inside: bool, known_as: Option<String>) -> Result<Ticket, Fault> {
+/// The ticket that would be created, and what it was found while working on. Writes nothing.
+fn draft(
+    tx: &mut Tx,
+    i: &mut CreateIn,
+    inside: bool,
+    known_as: Option<String>,
+) -> Result<(Ticket, Option<String>), Fault> {
     let (title, place) = (check_title(&i.title)?, Scope::team(&i.team));
     let flow = Flow::of(tx, &i.team)?;
     // Short to read out loud, longer only when a short one is taken (TKT-4).
@@ -301,7 +306,7 @@ pub fn create_as(tx: &mut Tx, i: CreateIn, inside: bool, known_as: Option<String
     };
     let mut t = Ticket {
         id: known_as.unwrap_or_else(|| long[..n].to_owned()),
-        team: i.team,
+        team: i.team.clone(),
         title,
         description: String::new(),
         kind: flow.types.first().map(|t| t.id.clone()).unwrap_or_default(),
@@ -343,9 +348,18 @@ pub fn create_as(tx: &mut Tx, i: CreateIn, inside: bool, known_as: Option<String
         home: String::new(),
         changed: BTreeMap::new(),
     };
-    apply(tx, &mut t, None, i.set)?;
+    apply(tx, &mut t, None, std::mem::take(&mut i.set))?;
     t.origin = tx.origin(&place, &t.content(), None)?;
     t.changed.clear();
+    Ok((t, working_on))
+}
+/// Refuses what creating the ticket would refuse, and writes nothing.
+pub fn check_new(tx: &mut Tx, mut i: CreateIn) -> Result<(), Fault> {
+    draft(tx, &mut i, true, None).map(|_| ())
+}
+/// The same, for a ticket that was given its identifier without a connection.
+pub fn create_as(tx: &mut Tx, mut i: CreateIn, inside: bool, known_as: Option<String>) -> Result<Ticket, Fault> {
+    let (mut t, working_on) = draft(tx, &mut i, inside, known_as)?;
     if let Some(hours) = i.temporary_hours {
         if i.parent.is_none() {
             return Err(Fault::invalid(
