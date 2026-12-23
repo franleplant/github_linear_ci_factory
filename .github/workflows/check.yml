@@ -18,21 +18,17 @@ jobs:
         stage: [rust web evidence, postgres, kani, e2e, spec]
     steps:
       - uses: actions/checkout@v4
-      - run: rustup toolchain install 1.97.0 --profile minimal -c rustfmt,clippy && rustup default 1.97.0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
+      - uses: cachix/install-nix-action@v31
       - uses: actions/cache@v4
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/bin
             ~/.kani
+            ~/.rustup
             target
-          key: ${{ matrix.stage }}-${{ hashFiles('Cargo.lock') }}
+          key: ${{ matrix.stage }}-${{ hashFiles('Cargo.lock', 'flake.lock', 'rust-toolchain.toml') }}
           restore-keys: ${{ matrix.stage }}-
-      - if: matrix.stage == 'e2e'
-        run: cd web && npm ci --silent && npx playwright install --with-deps chromium
       - run: scripts/check.sh ${{ matrix.stage }}
       - if: always() && matrix.stage == 'e2e'
         uses: actions/upload-artifact@v4
