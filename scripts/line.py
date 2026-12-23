@@ -5,6 +5,7 @@ land. Here everyone ready goes together. Each becomes one merge commit on top of
 checks run on the last of them, and main moves to it in a single step.
 
     pick     says who goes together, and makes the commits
+    tell     says at once who conflicts with main
     finish   moves main when every check passed. When one failed, the first half goes next by itself,
              which is written down with the label "land-next". One that fails alone is out, and is told.
 
@@ -87,7 +88,7 @@ def stack(main, pulls):
             continue
         git("checkout", "-q", "--detach", main)
         if not land.bring_in(sha):
-            conflicts.append(number)
+            conflicts.append(f"{number}:{sha}")
     git("checkout", "-q", "--detach", top)
     if together:
         land.make()
@@ -114,14 +115,21 @@ def pick():
     if together:
         git("branch", "-f", "landing", top)
         git("bundle", "create", "landing.bundle", "origin/main..landing")
-    tell(numbers=" ".join(str(p["number"]) for p in together), conflicts=" ".join(map(str, conflicts)), main=main, top=top)
+    tell(numbers=" ".join(str(p["number"]) for p in together), conflicts=" ".join(conflicts), main=main, top=top)
+
+
+def tell_conflicts():
+    for number, sha in (x.split(":") for x in os.environ["CONFLICTS"].split()):
+        pull = api(f"pulls/{number}")
+        # It may have been told already, or solved meanwhile.
+        if READY in labels(pull) and pull["head"]["sha"] == sha:
+            out(int(number), "The branch conflicts with main. Merge main into it and resolve that.")
 
 
 def finish():
     """Never runs anything from a pull request, because only this part may change main."""
     numbers = [int(n) for n in os.environ["NUMBERS"].split()]
-    for number in os.environ["CONFLICTS"].split():
-        out(int(number), "The branch conflicts with main. Merge main into it and resolve that.")
+    tell_conflicts()
     if not numbers:
         return
     main, top, result, link = (os.environ[x] for x in ("MAIN", "TOP", "RESULT", "LINK"))
@@ -155,4 +163,4 @@ def finish():
 
 
 if __name__ == "__main__":
-    {"pick": pick, "finish": finish}[sys.argv[1]]()
+    {"pick": pick, "tell": tell_conflicts, "finish": finish}[sys.argv[1]]()
