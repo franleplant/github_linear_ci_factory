@@ -135,7 +135,7 @@ fn start(args: &[&str]) -> Result<()> {
         eprintln!("Steps can use all memory and processors here, because this user may not limit them.");
     }
     let here = Here {
-        program: std::env::current_exe().while_("Finding this program")?,
+        program: reachable(&dir)?,
         users,
         images: Images::open(&dir.join("images"), users)?,
         limits,
@@ -170,6 +170,18 @@ fn start(args: &[&str]) -> Result<()> {
         // One that ends has a reason that holds for all.
         all.into_iter().filter_map(|t| t.join().ok()).find(Result::is_err).unwrap_or(Ok(()))
     })
+}
+
+/// A copy of this program that steps can start. The original may be in a folder that is closed to
+/// them, such as someone's home.
+fn reachable(dir: &Path) -> Result<PathBuf> {
+    let doing = "Copying this program to where steps can start it";
+    let (new, to) = (dir.join(format!("program.{}", std::process::id())), dir.join("program"));
+    std::fs::copy(std::env::current_exe().while_(doing)?, &new).while_(doing)?;
+    open_to(&new)?;
+    // In one move, because another runner may have the old one open.
+    std::fs::rename(&new, &to).while_(doing)?;
+    Ok(to)
 }
 
 /// Does one step after another.
