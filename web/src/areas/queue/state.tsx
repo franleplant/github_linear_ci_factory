@@ -18,7 +18,6 @@ export const pullsNamed = (ids: number[]): string =>
   ids.length === 1
     ? t("pull request {n}", { n: String(ids[0]) })
     : t("pull requests {list}", { list: list(ids.map(String)) });
-export const short = (commit: string): string => commit.slice(0, 8);
 export const money = (millionths: number): string => number(millionths / 1_000_000, { style: "currency", currency: "USD" });
 
 const states: Record<QueueEntryState, { mark: Mark; name: string; tone?: Tone }> = {

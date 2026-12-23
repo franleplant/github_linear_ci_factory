@@ -94,6 +94,20 @@ export function Reference(p: { subject: string; plain?: boolean }) {
   );
 }
 
+/** As much of a commit's identifier as people tell each other. */
+export const short = (commit: string): string => commit.slice(0, 9);
+
+/** A commit by its short identifier, for beside its title or in a sentence. It leads to its page. */
+export function Commit(p: { repo: string; id: string }) {
+  const { kind, id } = useKind(`commit:${p.repo}/${p.id}`);
+  if (!kind) return <span className="mono">{short(p.id)}</span>;
+  return (
+    <Link className="mono" to={kind.to(id)}>
+      {short(p.id)}
+    </Link>
+  );
+}
+
 /** The page of a permanent address. */
 export function At() {
   const { "*": rest = "" } = useParams();

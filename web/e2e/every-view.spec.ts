@@ -108,7 +108,8 @@ test("every view says so when it is loading, offline, broken or closed to the re
       });
       await open(page, path);
     };
-    if (reads.length === 0) continue;
+    // The page More reads nothing itself. What was read there is for the menu, which is on every page.
+    if (reads.length === 0 || path === "more") continue;
     await failing(reads, "never");
     await expect.soft(page.locator('#main [data-state="loading"]').first(), `${path} loading`).toBeVisible();
     for (const f of failures) {

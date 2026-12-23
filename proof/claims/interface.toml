@@ -26,7 +26,16 @@ level = "tested"
 covers = "code"
 file = "web/e2e/every-view.spec.ts"
 check = "every view fits a phone and the narrowest screen, with room for fingers"
-limits = "Up to four pages of one kind. Shows that views fit, not that reviewing, triage and decisions are complete there. Those areas are not built yet."
+limits = "Up to four pages of one kind. Shows that views fit, not that reviewing and decisions are complete there. Those areas are not built yet."
+
+[[claim]]
+supports = ["QUAL-7"]
+claim = "On a phone and with a finger, a person can accept, put off and decline what came in."
+level = "tested"
+covers = "code"
+file = "web/e2e/work-phone.spec.ts"
+check = "a person sorts what came in from a phone"
+limits = "Only triage, in Chrome's imitation of a phone. Suggestions and duplicates are tried only on a wide screen."
 
 [[claim]]
 supports = ["QUAL-7"]
