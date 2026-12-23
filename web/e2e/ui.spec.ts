@@ -231,6 +231,31 @@ test("a change the page had not heard of is not overwritten by saving", async ({
   expect((await now()).description).toBe("Mine");
 });
 
+test("a change that arrives while a part of the page is still being read is shown in it too", async ({ page, request }) => {
+  const { boss, ada } = await team(request);
+  const made = await boss.use("tickets_create", { team: "core", title: "Order paper", description: "" });
+  const ticket = made.ticket?.id ?? made.id;
+  await signIn(page);
+  // The first answer is from before the change, and comes after the news of it.
+  let changed: () => void = () => undefined;
+  const change = new Promise<void>((r) => (changed = r));
+  let first = true;
+  await page.route("**/tickets.history*", async (r) => {
+    if (!first) return r.continue();
+    first = false;
+    const old = await r.fetch();
+    await change;
+    await r.fulfill({ response: old });
+  });
+  await open(page, `at/ticket:${ticket}`);
+  await expect(page.getByRole("heading", { name: "Order paper", exact: true })).toBeVisible();
+  await expect.poll(() => first).toBe(false);
+  await ada.use("tickets_update", { ticket, title: "Order paper, A4" });
+  await expect(page.getByRole("heading", { name: "Order paper, A4" })).toBeVisible();
+  changed();
+  await expect(page.getByRole("listitem").filter({ hasText: "edited the" })).toBeVisible();
+});
+
 test("what someone selected in a text stays selected while others change the page", async ({ page, request }) => {
   const { boss } = await team(request);
   const ticket = await boss.use("tickets_create", { team: "core", title: "Read me slowly", description: "Copy this sentence, for #none-such and [a page](https://example.com)." });

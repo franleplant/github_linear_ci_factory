@@ -912,12 +912,13 @@ An entry's priority changed, or it was put ahead of all others.
 
 ## queue.paused
 
-A merge queue was paused. It tests and merges nothing.
+A merge queue was paused. It tests and merges nothing until someone resumes it, or until the time given.
 
 | Field | Value | |
 |---|---|---|
 | `repo` | text |  |
 | `branch` | text |  |
+| `until` | number | Optional. |
 
 
 ## queue.removed
@@ -1725,7 +1726,7 @@ A ticket was not created on its schedule, and why.
 | Field | Value | |
 |---|---|---|
 | `schedule` | text |  |
-| `reason` | still_open\|no_access |  |
+| `reason` | still_open\|no_access\|refused |  |
 
 
 ## ticket.repeated

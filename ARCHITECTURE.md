@@ -41,7 +41,7 @@ What this costs: one organization's changes are not parallel. Reads are. Command
 | Part | What it is | May depend on |
 |---|---|---|
 | `crates/rules` | The decisions behind guarantees, as total functions with no input, output, or other crates. | nothing |
-| `crates/kernel` | The log, access checks, repeat keys, versions, previews, reactions, outbox, operation registry. | rules |
+| `crates/kernel` | The log, access checks, repeat keys, versions, previews, reactions, followers, outbox, operation registry. | rules |
 | `crates/identity` | Checking passkeys, passwords, codes, and what identity providers say. Pure functions. | nothing |
 | `crates/<area>` | Records, events, and operations of one area. | kernel, rules |
 | `crates/objects` | Git's objects, packs, history, comparison, and authorship, as functions. | nothing |
@@ -51,7 +51,7 @@ What this costs: one organization's changes are not parallel. Reads are. Command
 | `crates/symbols` | Finds what a file defines, and where a name is used, in seven languages. | nothing |
 | `crates/search` | The index for code search, and its query language. | objects |
 | `crates/githost` | Serves Git clients. Runs the `git` program. | code, files |
-| `crates/app` | The list of areas, and reactions that connect them. | areas |
+| `crates/app` | The list of areas, and the reactions and followers that connect them. | areas |
 | `crates/store-pg` | Postgres behind the kernel's `Store` trait. | kernel |
 | `crates/server` | HTTP, MCP, live updates. Generated from the registry. | app, store-pg |
 | `crates/sim` | Simulated failures and time, and the models areas are compared with. | app |
@@ -59,6 +59,8 @@ What this costs: one organization's changes are not parallel. Reads are. Command
 | `spec` | Lean and TLA+ models and proofs. | nothing |
 
 **Areas do not depend on each other.** When a merge finishes a ticket, `crates/app` connects the two with a reaction: a function that runs inside the same commit. "Merged" and "done" therefore cannot disagree, even after a crash. An area that needs to read another's records does it through a small trait that `crates/app` fills in.
+
+**A push or a merge never waits for what it can do without (QUAL-4).** A reaction that fails makes the command fail, so it is only for what has to be true together with it: a ticket and its pull request, the access somebody lost, a check that a merge depends on. Everything else that follows, such as telling people or other services, is a follower: `Registry::follower` says which events concern it, and it hears them after the commit, in the order of the log, once each, in commits of its own. If it fails at an event, that event is kept and tried again every minute, together with all that follows about the same object, and the rest goes on. Administrators see what is held up beside the audit log. A test breaks every follower there is and then pushes and merges.
 
 ## Rules the structure enforces
 
@@ -124,7 +126,7 @@ Files that decide how changes are judged are read from the branch being changed:
 
 **MCP, API, and command line.** Every operation in the registry is an MCP tool, an HTTP request, and a command, with nothing written for it by hand. Every other route is on one list, `doors()` in `crates/server`, with what an agent uses in its place. A client that follows a view is told when an event touches something the view read, and catches up from a position in the log. An operation that takes longer than a request starts a `work::Work`, answers with it, and does a part at a time from a timer.
 
-**Outgoing web requests.** `crates/outgoing` makes one delivery for each address in the commit of the event it tells about, so none is forgotten. It is sent from the outbox, with the authority of whoever set the address up, checked again when it is sent. The signing key of each address is derived from a key that the file store keeps for the server.
+**Outgoing web requests.** `crates/outgoing` is a follower that makes one delivery for each address of each event, so none is forgotten and no command waits for it. It is sent from the outbox, with the authority of whoever set the address up, checked again when it is sent. The signing key of each address is derived from a key that the file store keeps for the server.
 
 **Merge queue.** The queue builds the exact commit that would land, tests it, and moves the branch to that commit and no other. The one function in `rules` that allows a protected branch to move takes the commit, the policy, and the passed checks for that commit. "Branch moved" and "pull request merged" are one commit in the log, so G1 and G2 are invariants of a single step.
 
