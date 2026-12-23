@@ -2242,6 +2242,7 @@ dependencies = [
  "hmac 0.12.1",
  "identity",
  "inbox",
+ "jiff",
  "kernel",
  "lettre",
  "models",
@@ -2393,12 +2394,16 @@ name = "store-pg"
 version = "0.1.0"
 dependencies = [
  "app",
+ "base64 0.22.1",
  "files",
  "find",
+ "flate2",
  "kernel",
  "postgres",
  "serde_json",
+ "server",
  "sim",
+ "tickets",
 ]
 
 [[package]]
