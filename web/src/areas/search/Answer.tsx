@@ -11,11 +11,11 @@ import "./search.css";
 
 type AnswerOut = Ops["search.answer"]["output"];
 
-/** Asks what was typed, and goes to the answer. */
-export function useAsking(): { ask: (question: string) => void; busy: boolean; error: Refused | null } {
+/** Asks what was typed, and goes to the answer. `about` is the object that is on screen, if there is one. */
+export function useAsking(): { ask: (question: string, about?: string) => void; busy: boolean; error: Refused | null } {
   const act = useAct("search.ask");
   const go = useNavigate();
-  return { ask: (question) => act.mutate({ question }, { onSuccess: (a) => void go(`/search/ask/${a.id}`) }), busy: act.isPending, error: act.error };
+  return { ask: (question, about) => act.mutate({ question, ...(about ? { about } : {}) }, { onSuccess: (a) => void go(`/search/ask/${a.id}`) }), busy: act.isPending, error: act.error };
 }
 
 function Told(p: { of: AnswerOut }) {
@@ -96,7 +96,7 @@ function State(p: { of: AnswerOut }) {
           ))}
         </p>
       )}
-      <button type="button" className="button" aria-busy={again.busy} onClick={() => again.ask(of.question)}>
+      <button type="button" className="button" aria-busy={again.busy} onClick={() => again.ask(of.question, of.about ?? undefined)}>
         {t("Ask again")}
       </button>
       <RefusalText error={again.error} />
@@ -112,6 +112,11 @@ export function Answer() {
       <Loaded read={read}>
         {(of) => (
           <div className="answered">
+            {of.about && (
+              <p className="muted">
+                {t("Asked about")} <Reference subject={of.about} />
+              </p>
+            )}
             <State of={of} />
           </div>
         )}

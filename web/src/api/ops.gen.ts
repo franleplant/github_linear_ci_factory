@@ -1952,6 +1952,8 @@ export type FoundThing = {
   open?: boolean | null;
   /** When it last changed, in milliseconds since 1970. */
   at: number;
+  /** It comes first because it is connected to what you are looking at. */
+  near?: boolean;
 };
 /** What the page of a ticket shows about whoever sent it. */
 export type FromOutside = {
@@ -11281,6 +11283,8 @@ export interface Ops {
 }; output: {
   id: string;
   question: string;
+  /** The object you were looking at when you asked. */
+  about?: string | null;
   /** Milliseconds since 1970. */
   at: number;
   state: AnswerState;
@@ -11295,9 +11299,13 @@ export interface Ops {
   "search.ask": { input: {
   /** The question, as you would ask a colleague. */
   question: string;
+  /** The object you are looking at, such as `ticket:k3f9`. It is the first source, so you can ask about "this". */
+  about?: string | null;
 }; output: {
   id: string;
   question: string;
+  /** The object you were looking at when you asked. */
+  about?: string | null;
   /** Milliseconds since 1970. */
   at: number;
   state: AnswerState;
@@ -11322,12 +11330,14 @@ export interface Ops {
   open?: boolean | null;
   /** Only what changed since this time, in milliseconds since 1970. */
   since?: number | null;
-  /** From the previous page. */
+  /** The object you are looking at, such as `ticket:k3f9`. Up to 5 things that are directly connected to it come first, if they fit. Everything else that fits is still found. */
+  about?: string | null;
+  /** From the previous page. Everything else has to be the same as it was there. */
   after?: string | null;
   /** How many at most, up to 50. 20 if left out. */
   limit?: number | null;
 }; output: {
-  /** Best first: those with every word in the title, then the latest. */
+  /** Best first: those with every word in the title, then the latest. Before them comes what is connected to `about`. */
   items: (FoundThing)[];
   /** Pass as `after` to go on. Absent when nothing else fits. */
   next?: string | null;
@@ -13941,8 +13951,8 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "runs.rerun": { title: "Run again", about: "Makes a new run like a finished one, from the start or only from what did not succeed. The first run's record does not change.", query: false, destructive: false, needs: ["run"], fields: {"run":"text","from_failed":"flag"} },
   "runs.resume": { title: "Resume run", about: "Lets a paused run go on from where it was.", query: false, destructive: false, needs: ["run"], fields: {"run":"text"} },
   "search.answer": { title: "Answer", about: "The answer to a question you asked, as far as it is known, with the sources of everything it says.", query: true, destructive: false, needs: ["question"], fields: {"question":"text"} },
-  "search.ask": { title: "Ask a question", about: "Asks a question in plain language about anything you can read, such as why something was changed. A model answers from what it finds, with its sources, or says that they do not answer it. Read the answer with search.answer.", query: false, destructive: false, needs: ["question"], fields: {"question":"text"} },
-  "search.find": { title: "Search everything", about: "Finds tickets, pull requests, documents, runs, people and everything else that you can read, by their words. What is written now is found within a minute.", query: true, destructive: false, needs: [], fields: {"text":"text","kinds":"texts","place":"text","who":"text","open":"flag","since":"json","after":"text","limit":"json"} },
+  "search.ask": { title: "Ask a question", about: "Asks a question in plain language about anything you can read, such as why something was changed. A model answers from what it finds, with its sources, or says that they do not answer it. Read the answer with search.answer.", query: false, destructive: false, needs: ["question"], fields: {"question":"text","about":"text"} },
+  "search.find": { title: "Search everything", about: "Finds tickets, pull requests, documents, runs, people and everything else that you can read, by their words. What is written now is found within a minute.", query: true, destructive: false, needs: [], fields: {"text":"text","kinds":"texts","place":"text","who":"text","open":"flag","since":"json","about":"text","after":"text","limit":"json"} },
   "search.questions": { title: "Your questions", about: "What you asked in the last 90 days. Nobody else sees it.", query: true, destructive: false, needs: [], fields: {} },
   "secrets.list": { title: "Secrets", about: "The secrets of a place, with their limits and when each was last used. Never their values.", query: true, destructive: false, needs: ["place"], fields: {"place":"text","after":"text"} },
   "secrets.remove": { title: "Remove secret", about: "Removes a secret and its value. Steps that name it fail from then on.", query: false, destructive: true, needs: ["place","name"], fields: {"place":"text","name":"text"} },

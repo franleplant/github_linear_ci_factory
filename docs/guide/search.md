@@ -5,7 +5,7 @@ One search looks through everything you can read, and finds nothing that you can
 ## Find something
 
 ```sh
-plumbline tickets create core "The harbour crane sticks" --description "It stops halfway when the wind is strong."
+CRANE=$(plumbline tickets create core "The harbour crane sticks" --description "It stops halfway when the wind is strong." --only id)
 plumbline search find --text harbour
 plumbline search find --text "crane wind" --kinds ticket --open
 ```
@@ -15,6 +15,12 @@ Every word has to be there, or be the beginning of a word there. Words in quotes
 ```sh
 ME=$(plumbline access me --only id)
 plumbline search find --place team:core --who $ME
+```
+
+Say what you are looking at, and up to five things that are directly connected to it come first, if they fit.
+
+```sh
+plumbline search find --text crane --about ticket:$CRANE
 ```
 
 Something new is found within a minute, and nearly always at once.
@@ -28,6 +34,8 @@ plumbline search ask "Why does the harbour crane stick?" # refused until someone
 plumbline search answer k3f9a2 # refused, because nobody asked this
 plumbline search questions
 ```
+
+Give what you are looking at as `--about`, and it is the first source, so you can ask about "this".
 
 Asking gives you an `id`, and `search answer` shows the answer to it. It takes a few seconds, and says that it is still looking until then.
 
