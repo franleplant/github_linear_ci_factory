@@ -19,6 +19,15 @@ pub type Pairs = Vec<(Vec<u8>, Vec<u8>)>;
 /// The state at one position of the log.
 pub trait Snapshot {
     fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>, StoreError>;
+    /// Those of these keys that have a value, in any order. The same as asking for each, and faster
+    /// where every question is a trip to a database.
+    fn get_many(&self, keys: &[Vec<u8>]) -> Result<Pairs, StoreError> {
+        let mut found = Vec::new();
+        for k in keys {
+            found.extend(self.get(k)?.map(|v| (k.clone(), v)));
+        }
+        Ok(found)
+    }
     /// Up to `limit` pairs whose keys start with `prefix` and sort after `after`, in key order.
     fn scan(&self, prefix: &[u8], after: Option<&[u8]>, limit: usize) -> Result<Pairs, StoreError>;
     /// Up to `limit` log records after position `after`, in order.

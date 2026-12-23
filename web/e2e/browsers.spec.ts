@@ -3,7 +3,7 @@ import { expect, test } from "./film";
 import { Agent, open, signIn } from "./product";
 import { fits, settle, views } from "./views";
 
-test.describe.configure({ mode: "parallel", timeout: 600_000 });
+test.describe.configure({ mode: "parallel", timeout: 120_000 });
 test.use({ video: "off" });
 
 test("every view opens, fits, and reports no error", async ({ page }) => {
