@@ -1123,7 +1123,11 @@ fn an_accepted_definition_of_a_check_is_the_one_that_tests_what_lands() {
     o.main = o.push(&o.boss, "main", Some(o.main), &[o.main], &[("a", "1"), (KEPT, &first)]);
     o.rule(json!({ "queue": true, "checks": ["test"], "bypass": [{ "member": o.boss.member }] }));
     // Whether a check gets weaker is a question of its own (EV-10), so it is not asked here.
-    o.ok(&o.boss, "evidence.set_policy", json!({ "repo": o.repo, "settings": { "warnings_accepted": false } }));
+    o.ok(
+        &o.boss,
+        "evidence.set_policy",
+        json!({ "repo": o.repo, "settings": { "warnings_accepted": false }, "reason": "We look at them." }),
+    );
     let m = Machine::add(&o, "M");
     let accept = |p: (u64, Oid)| o.ok(&o.boss, "pulls.accept_rules", json!({ "pull": p.0, "head": p.1 }));
     let entry = |e: &str| o.entry(e)["entry"].clone();
