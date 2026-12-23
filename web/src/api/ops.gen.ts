@@ -2119,6 +2119,12 @@ export type Import = {
   team: string;
   /** SHA-256 of the file it reads. */
   file?: string | null;
+  /** Where the service is, for one that is read over the network. */
+  address?: string | null;
+  /** The account that the key for it belongs to. */
+  user?: string | null;
+  /** Only these teams or projects there. Everything the key can read, if there are none. */
+  within: (string)[];
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
@@ -2128,7 +2134,9 @@ export type Import = {
   changed_at: number;
   counts: {
   comment?: ImportCount;
+  cycle?: ImportCount;
   link?: ImportCount;
+  project?: ImportCount;
   ticket?: ImportCount;
 };
   /** How many were in need of writing and how many of those are written. */
@@ -2154,10 +2162,13 @@ export type ImportAccepted = {
   /** Still going through it. */
   going: boolean;
 };
+export type ImportAsks = "file" | "address" | "user" | "key" | "within";
 /** Something that was changed both here and there, each differently. It stays as it is here until a person decides. */
 export type ImportConflict = {
   import: string;
   key: string;
+  /** What people know it by there. */
+  label: string;
   field: string;
   subject: string;
   ours: unknown;
@@ -2183,6 +2194,10 @@ export type ImportSource = {
   how: string;
   /** Which files it reads, by the end of their name. Empty if it reads none. */
   files: (string)[];
+  /** What to give when starting. */
+  asks: (ImportAsks)[];
+  /** What to write in `within`, to import only a part. */
+  within: string;
 };
 export type ImportState = "writing" | "done" | "failed" | "reading" | "ready" | "stopped";
 /** Another import that brought some of the same. */
@@ -2200,7 +2215,7 @@ export type ImportedPerson = {
   /** The member without access who stands for them here, so that what they wrote has an author. */
   stand_in?: string | null;
 };
-export type ImportedWhat = "ticket" | "comment" | "link";
+export type ImportedWhat = "project" | "cycle" | "ticket" | "comment" | "link";
 /** Something new for a notification of the browser. */
 export type InboxArrival = {
   /** The object, such as `pull:12`. */
@@ -4318,7 +4333,7 @@ export type Section = {
   /** Where it comes from, such as `ticket:k3f9`. */
   from: string;
 };
-export type Service = "beads";
+export type Service = "linear" | "jira" | "beads";
 /** It no longer holds anything up, and no longer counts. */
 export type SetAside = {
   by: Author;
@@ -9179,6 +9194,12 @@ export interface Ops {
   team: string;
   /** SHA-256 of the file it reads. */
   file?: string | null;
+  /** Where the service is, for one that is read over the network. */
+  address?: string | null;
+  /** The account that the key for it belongs to. */
+  user?: string | null;
+  /** Only these teams or projects there. Everything the key can read, if there are none. */
+  within: (string)[];
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
@@ -9188,7 +9209,9 @@ export interface Ops {
   changed_at: number;
   counts: {
   comment?: ImportCount;
+  cycle?: ImportCount;
   link?: ImportCount;
+  project?: ImportCount;
   ticket?: ImportCount;
 };
   /** How many were in need of writing and how many of those are written. */
@@ -9217,6 +9240,12 @@ export interface Ops {
   team: string;
   /** SHA-256 of the file it reads. */
   file?: string | null;
+  /** Where the service is, for one that is read over the network. */
+  address?: string | null;
+  /** The account that the key for it belongs to. */
+  user?: string | null;
+  /** Only these teams or projects there. Everything the key can read, if there are none. */
+  within: (string)[];
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
@@ -9226,7 +9255,9 @@ export interface Ops {
   changed_at: number;
   counts: {
   comment?: ImportCount;
+  cycle?: ImportCount;
   link?: ImportCount;
+  project?: ImportCount;
   ticket?: ImportCount;
 };
   /** How many were in need of writing and how many of those are written. */
@@ -9262,6 +9293,12 @@ export interface Ops {
   team: string;
   /** SHA-256 of the file it reads. */
   file?: string | null;
+  /** Where the service is, for one that is read over the network. */
+  address?: string | null;
+  /** The account that the key for it belongs to. */
+  user?: string | null;
+  /** Only these teams or projects there. Everything the key can read, if there are none. */
+  within: (string)[];
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
@@ -9271,7 +9308,9 @@ export interface Ops {
   changed_at: number;
   counts: {
   comment?: ImportCount;
+  cycle?: ImportCount;
   link?: ImportCount;
+  project?: ImportCount;
   ticket?: ImportCount;
 };
   /** How many were in need of writing and how many of those are written. */
@@ -9348,6 +9387,8 @@ export interface Ops {
   import: string;
   /** A new export, if it reads a file. The last one is read again if this is left out. */
   file?: string | null;
+  /** Another key, if the last one no longer works. */
+  key?: string | null;
 }; output: {
   id: string;
   from: Service;
@@ -9356,6 +9397,12 @@ export interface Ops {
   team: string;
   /** SHA-256 of the file it reads. */
   file?: string | null;
+  /** Where the service is, for one that is read over the network. */
+  address?: string | null;
+  /** The account that the key for it belongs to. */
+  user?: string | null;
+  /** Only these teams or projects there. Everything the key can read, if there are none. */
+  within: (string)[];
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
@@ -9365,7 +9412,9 @@ export interface Ops {
   changed_at: number;
   counts: {
   comment?: ImportCount;
+  cycle?: ImportCount;
   link?: ImportCount;
+  project?: ImportCount;
   ticket?: ImportCount;
 };
   /** How many were in need of writing and how many of those are written. */
@@ -9399,7 +9448,15 @@ export interface Ops {
   team: string;
   /** A file you uploaded, such as the export of Beads. */
   file?: string | null;
-  /** What to call it. The name of the file, if left out. */
+  /** Where the service is, such as `https://shop.atlassian.net`. */
+  address?: string | null;
+  /** The account that the key belongs to, for Jira: an email address. */
+  user?: string | null;
+  /** What opens the service. It is sealed, and nobody can read it back. */
+  key?: string | null;
+  /** Only these teams or projects of the service, by their keys, such as `ENG`. */
+  within?: (string)[];
+  /** What to call it. The name of the file or the service, if left out. */
   name?: string | null;
 }; output: {
   id: string;
@@ -9409,6 +9466,12 @@ export interface Ops {
   team: string;
   /** SHA-256 of the file it reads. */
   file?: string | null;
+  /** Where the service is, for one that is read over the network. */
+  address?: string | null;
+  /** The account that the key for it belongs to. */
+  user?: string | null;
+  /** Only these teams or projects there. Everything the key can read, if there are none. */
+  within: (string)[];
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
@@ -9418,7 +9481,9 @@ export interface Ops {
   changed_at: number;
   counts: {
   comment?: ImportCount;
+  cycle?: ImportCount;
   link?: ImportCount;
+  project?: ImportCount;
   ticket?: ImportCount;
 };
   /** How many were in need of writing and how many of those are written. */
@@ -9445,6 +9510,12 @@ export interface Ops {
   team: string;
   /** SHA-256 of the file it reads. */
   file?: string | null;
+  /** Where the service is, for one that is read over the network. */
+  address?: string | null;
+  /** The account that the key for it belongs to. */
+  user?: string | null;
+  /** Only these teams or projects there. Everything the key can read, if there are none. */
+  within: (string)[];
   state: ImportState;
   /** How often it was read. Repeating it begins the next round. */
   round: number;
@@ -9454,7 +9525,9 @@ export interface Ops {
   changed_at: number;
   counts: {
   comment?: ImportCount;
+  cycle?: ImportCount;
   link?: ImportCount;
+  project?: ImportCount;
   ticket?: ImportCount;
 };
   /** How many were in need of writing and how many of those are written. */
@@ -14773,10 +14846,10 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "imports.missed": { title: "Not imported", about: "What an import could not bring along, or not in full, each with the reason and what to do instead.", query: true, destructive: false, needs: ["import"], fields: {"import":"text","after":"text"} },
   "imports.of": { title: "Imported from", about: "Where something was imported from, for anyone who can read it. Empty if it was made here.", query: true, destructive: false, needs: ["subject"], fields: {"subject":"text"} },
   "imports.people": { title: "People in an import", about: "Who wrote what an import found, and which members they are here.", query: true, destructive: false, needs: ["import"], fields: {"import":"text","after":"text"} },
-  "imports.repeat": { title: "Repeat import", about: "Reads the other service again, to bring in what is new or changed. Nothing is added twice, and what was changed here stays.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","file":"text"} },
+  "imports.repeat": { title: "Repeat import", about: "Reads the other service again, to bring in what is new or changed. Nothing is added twice, and what was changed here stays.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","file":"text","key":"text"} },
   "imports.settle_conflict": { title: "Settle conflict", about: "Decides whether a field that changed on both sides stays as it is here or becomes what it is there.", query: false, destructive: false, needs: ["import","key","field","take"], fields: {"import":"text","key":"text","field":"text","take":"text"} },
   "imports.sources": { title: "Import sources", about: "Services that Plumbline can import from, what it brings from each, and how to start.", query: true, destructive: false, needs: [], fields: {} },
-  "imports.start": { title: "Read import", about: "Reads everything there is in another service, for you to look at. Nothing is written until imports.begin.", query: false, destructive: false, needs: ["from","team"], fields: {"from":"text","team":"text","file":"text","name":"text"} },
+  "imports.start": { title: "Read import", about: "Reads everything there is in another service, for you to look at. Nothing is written until imports.begin.", query: false, destructive: false, needs: ["from","team"], fields: {"from":"text","team":"text","file":"text","address":"text","user":"text","key":"text","within":"texts","name":"text"} },
   "imports.stop": { title: "Stop import", about: "Stops an import where it is. What it wrote stays, and imports.begin goes on from there.", query: false, destructive: false, needs: ["import"], fields: {"import":"text"} },
   "inbox.arrived": { title: "What just arrived", about: "What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once.", query: true, destructive: false, needs: [], fields: {"after":"json"} },
   "inbox.bring_back": { title: "Bring back", about: "Puts items that were cleared or put off in front of you again. What was dealt with in the meantime stays done.", query: false, destructive: false, needs: ["about"], fields: {"about":"texts"} },

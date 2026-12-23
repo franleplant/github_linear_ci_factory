@@ -27,16 +27,19 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `id` | text |  |
-| `from` | beads |  |
+| `from` | linear\|jira\|beads |  |
 | `name` | text |  |
 | `team` | text | Where its tickets go. |
 | `file` | text | Optional. SHA-256 of the file it reads. |
+| `address` | text | Optional. Where the service is, for one that is read over the network. |
+| `user` | text | Optional. The account that the key for it belongs to. |
+| `within` | list of text | Only these teams or projects there. Everything the key can read, if there are none. |
 | `state` | writing\|done\|failed\|reading\|ready\|stopped |  |
 | `round` | number | How often it was read. Repeating it begins the next round. |
 | `by` | text |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
-| `counts` | {comment, link, ticket} |  |
+| `counts` | {comment, cycle, link, project, ticket} |  |
 | `total` | number | How many were in need of writing and how many of those are written. |
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
@@ -71,16 +74,19 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `id` | text |  |
-| `from` | beads |  |
+| `from` | linear\|jira\|beads |  |
 | `name` | text |  |
 | `team` | text | Where its tickets go. |
 | `file` | text | Optional. SHA-256 of the file it reads. |
+| `address` | text | Optional. Where the service is, for one that is read over the network. |
+| `user` | text | Optional. The account that the key for it belongs to. |
+| `within` | list of text | Only these teams or projects there. Everything the key can read, if there are none. |
 | `state` | writing\|done\|failed\|reading\|ready\|stopped |  |
 | `round` | number | How often it was read. Repeating it begins the next round. |
 | `by` | text |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
-| `counts` | {comment, link, ticket} |  |
+| `counts` | {comment, cycle, link, project, ticket} |  |
 | `total` | number | How many were in need of writing and how many of those are written. |
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
@@ -116,7 +122,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {import, key, field, subject, ours, theirs} |  |
+| `items` | list of {import, key, label, field, subject, ours, theirs} |  |
 | `next` | text | Optional. |
 
 ```sh
@@ -146,16 +152,19 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `id` | text |  |
-| `from` | beads |  |
+| `from` | linear\|jira\|beads |  |
 | `name` | text |  |
 | `team` | text | Where its tickets go. |
 | `file` | text | Optional. SHA-256 of the file it reads. |
+| `address` | text | Optional. Where the service is, for one that is read over the network. |
+| `user` | text | Optional. The account that the key for it belongs to. |
+| `within` | list of text | Only these teams or projects there. Everything the key can read, if there are none. |
 | `state` | writing\|done\|failed\|reading\|ready\|stopped |  |
 | `round` | number | How often it was read. Repeating it begins the next round. |
 | `by` | text |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
-| `counts` | {comment, link, ticket} |  |
+| `counts` | {comment, cycle, link, project, ticket} |  |
 | `total` | number | How many were in need of writing and how many of those are written. |
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
@@ -220,7 +229,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, from, name, team, file, state, round, by, at, changed_at, counts, total, written, missed, problem, accepted, elsewhere, next} |  |
+| `items` | list of {id, from, name, team, file, address, user, within, state, round, by, at, changed_at, counts, total, written, missed, problem, accepted, elsewhere, next} |  |
 | `next` | text | Optional. |
 
 ```sh
@@ -363,22 +372,26 @@ It takes:
 |---|---|---|
 | `import` | text |  |
 | `file` | text | Optional. A new export, if it reads a file. The last one is read again if this is left out. |
+| `key` | text | Optional. Another key, if the last one no longer works. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
 | `id` | text |  |
-| `from` | beads |  |
+| `from` | linear\|jira\|beads |  |
 | `name` | text |  |
 | `team` | text | Where its tickets go. |
 | `file` | text | Optional. SHA-256 of the file it reads. |
+| `address` | text | Optional. Where the service is, for one that is read over the network. |
+| `user` | text | Optional. The account that the key for it belongs to. |
+| `within` | list of text | Only these teams or projects there. Everything the key can read, if there are none. |
 | `state` | writing\|done\|failed\|reading\|ready\|stopped |  |
 | `round` | number | How often it was read. Repeating it begins the next round. |
 | `by` | text |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
-| `counts` | {comment, link, ticket} |  |
+| `counts` | {comment, cycle, link, project, ticket} |  |
 | `total` | number | How many were in need of writing and how many of those are written. |
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
@@ -431,7 +444,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `sources` | list of {from, name, brings, how, files} |  |
+| `sources` | list of {from, name, brings, how, files, asks, within} |  |
 
 ```sh
 plumbline imports sources
@@ -451,26 +464,33 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `from` | beads |  |
+| `from` | linear\|jira\|beads |  |
 | `team` | text | The team that gets the tickets. |
 | `file` | text | Optional. A file you uploaded, such as the export of Beads. |
-| `name` | text | Optional. What to call it. The name of the file, if left out. |
+| `address` | text | Optional. Where the service is, such as `https://shop.atlassian.net`. |
+| `user` | text | Optional. The account that the key belongs to, for Jira: an email address. |
+| `key` | text | Optional. What opens the service. It is sealed, and nobody can read it back. |
+| `within` | list of text | Optional. Only these teams or projects of the service, by their keys, such as `ENG`. |
+| `name` | text | Optional. What to call it. The name of the file or the service, if left out. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
 | `id` | text |  |
-| `from` | beads |  |
+| `from` | linear\|jira\|beads |  |
 | `name` | text |  |
 | `team` | text | Where its tickets go. |
 | `file` | text | Optional. SHA-256 of the file it reads. |
+| `address` | text | Optional. Where the service is, for one that is read over the network. |
+| `user` | text | Optional. The account that the key for it belongs to. |
+| `within` | list of text | Only these teams or projects there. Everything the key can read, if there are none. |
 | `state` | writing\|done\|failed\|reading\|ready\|stopped |  |
 | `round` | number | How often it was read. Repeating it begins the next round. |
 | `by` | text |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
-| `counts` | {comment, link, ticket} |  |
+| `counts` | {comment, cycle, link, project, ticket} |  |
 | `total` | number | How many were in need of writing and how many of those are written. |
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
@@ -504,16 +524,19 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `id` | text |  |
-| `from` | beads |  |
+| `from` | linear\|jira\|beads |  |
 | `name` | text |  |
 | `team` | text | Where its tickets go. |
 | `file` | text | Optional. SHA-256 of the file it reads. |
+| `address` | text | Optional. Where the service is, for one that is read over the network. |
+| `user` | text | Optional. The account that the key for it belongs to. |
+| `within` | list of text | Only these teams or projects there. Everything the key can read, if there are none. |
 | `state` | writing\|done\|failed\|reading\|ready\|stopped |  |
 | `round` | number | How often it was read. Repeating it begins the next round. |
 | `by` | text |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
-| `counts` | {comment, link, ticket} |  |
+| `counts` | {comment, cycle, link, project, ticket} |  |
 | `total` | number | How many were in need of writing and how many of those are written. |
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
