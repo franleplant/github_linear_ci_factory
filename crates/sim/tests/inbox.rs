@@ -52,7 +52,7 @@ impl Org {
         self.ok(&self.boss, "tickets.create", input)["id"].as_str().unwrap().into()
     }
     fn sort(&self) {
-        while inbox::sort::work(&self.engine, "r", self.now.get()).unwrap() {}
+        while world::follow(&self.engine, "r", self.now.get()).unwrap() {}
     }
     fn part(&self, who: &Actor, part: &str) -> Vec<Value> {
         self.sort();
@@ -846,4 +846,23 @@ fn a_trace_begins_where_it_was_asked_for_and_goes_on_to_evidence_and_release() {
     assert_eq!(stages(&ada, &release), whole);
     whole[0] = is("request", t.clone(), "Asked for");
     assert_eq!(stages(&eve, &t), whole);
+}
+
+/// Before the inbox followed the log like every area, it kept its own position. An organization
+/// from then is told of nothing again, and of everything new.
+#[test]
+fn an_inbox_from_before_it_was_a_follower_hears_nothing_twice() {
+    let o = Org::new();
+    let ada = o.add("Ada", "person");
+    o.give("team:core", &ada, "write");
+    let assign = |title: &str| {
+        let new = json!({ "team": "core", "title": title, "assignee": ada.member });
+        world::ask(&o.engine, "r", &o.boss, "tickets.create", new, None, o.now.get()).unwrap().seq
+    };
+    let seq = assign("Told of long ago");
+    let sorted = move |tx: &mut Tx| tx.put(&inbox::model::Sorted { seq }).map(|()| Value::Null);
+    o.engine.system("r", "test.upgrade", o.now.get(), sorted).unwrap();
+    assign("New");
+    let titles: Vec<_> = o.part(&ada, "open").iter().map(|i| i["title"].clone()).collect();
+    assert_eq!(titles, [json!("New")]);
 }

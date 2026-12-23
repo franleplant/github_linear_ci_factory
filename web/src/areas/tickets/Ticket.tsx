@@ -173,7 +173,7 @@ function Moments(p: { ticket: string; before: number | undefined; onMore?: (next
           said !== undefined && (
             <li key={`${h.seq}:${i}`}>
               <span className="happened">{said}</span>
-              <Through route={h.actor.route} askedBy={h.actor.asked_by} />
+              <Through route={h.actor.route} askedBy={h.actor.asked_by} suggested={Boolean(h.actor.suggested)} />
               <Time at={h.at} />
             </li>
           )

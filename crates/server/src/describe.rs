@@ -66,7 +66,7 @@ pub fn openapi(r: &Registry, address: &str) -> Value {
         if let Some(l) = end {
             about = format!("{about} It ends. {}", l.instead);
         }
-        let headers: &[&str] = if o.is_query() { &[] } else { &["Key", "Expect", "Preview"] };
+        let headers: &[&str] = if o.is_query() { &[] } else { &["Key", "Expect", "Preview", "Suggestion"] };
         let parameters: Vec<Value> =
             headers.iter().map(|h| json!({ "$ref": format!("#/components/parameters/{h}") })).collect();
         let answer = json!({
@@ -131,6 +131,7 @@ pub fn openapi(r: &Registry, address: &str) -> Value {
                 "Organization": { "name": "organization", "in": "path", "required": true, "schema": { "type": "string" } },
                 "Key": header("Idempotency-Key", "Repeating the request with the same key has no further effect, and gives the first answer."),
                 "Expect": header("Expect-Version", "Refuses if the object changed since that version, such as ticket:k3f9@12."),
+                "Suggestion": header("Suggestion", "The identifier of the suggestion that you agree to. The record then says that a model suggested it. Refused if this is not exactly what was suggested."),
                 "Preview": header("Preview", "With the value true, says what would happen, and changes nothing."),
             },
             "responses": {

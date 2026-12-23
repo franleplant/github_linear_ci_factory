@@ -27,6 +27,8 @@ export type ActProps<O extends OpName> = {
   expect?: Asking["expect"];
   /** Repeating it with the same key has no further effect. Only where another asked for it with one. */
   asKey?: string;
+  /** The suggestion of a model that pressing this agrees to. */
+  suggestion?: string | undefined;
   /** What to say when it is done, where the page does not show that by itself. */
   done?: string;
   /** What to say before it is done, if it is not simply final. */
@@ -85,7 +87,7 @@ function Confirm<O extends OpName>(p: { act: ActProps<O>; name: string; open: bo
  * agent (MCP-4).
  */
 export function Act<O extends OpName>(p: ActProps<O>) {
-  const act = useAct(p.op, () => ({ ...(p.expect ? { expect: p.expect } : {}), ...(p.asKey ? { key: p.asKey } : {}) }));
+  const act = useAct(p.op, () => ({ ...(p.expect ? { expect: p.expect } : {}), ...(p.asKey ? { key: p.asKey } : {}), ...(p.suggestion ? { suggestion: p.suggestion } : {}) }));
   const start = useStart();
   const [asking, setAsking] = useState(false);
   const [copied, setCopied] = useState(false);
