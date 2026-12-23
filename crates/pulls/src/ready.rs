@@ -39,6 +39,8 @@ pub enum What {
     Evidence,
     Rules,
     Untrusted,
+    /// It was to merge under a policy, which does not cover it any more.
+    Policy,
     Before,
     /// The branch takes changes only through the queue, and nothing runs one.
     Queue,
@@ -336,8 +338,25 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
         }
     }
 
+    // The policy it merges under, if no person asked for that.
+    let under = p.auto.as_ref().and_then(|a| a.under.as_ref()).filter(|_| asking.unattended);
+    let policy = under.map(|u| crate::unattended::still(v, p, u)).transpose()?;
+    match &policy {
+        Some(Ok(l)) => {
+            let what = Condition::Unattended { policy: l.id.clone(), version: l.version, set_by: l.set_by.clone() };
+            met.push(Met { rule: None, what, waived: false });
+        }
+        Some(Err(why)) => items.push(
+            item(What::Policy, Waits::Writer, why.clone()).by("pulls.auto_merge", json!({ "pull": p.id, "on": true })),
+        ),
+        None => {}
+    }
+
     // Content from outside, and changes to the rules.
-    let allowed = || !on.is_empty() && on.iter().all(|r| r.rule.review.allow_untrusted);
+    let allowed = || match &policy {
+        Some(l) => l.as_ref().is_ok_and(|l| l.limits.allow_untrusted),
+        None => !on.is_empty() && on.iter().all(|r| r.rule.review.allow_untrusted),
+    };
     if let Some(why) = p.content.untrusted {
         if v.is_trusted(&repo.scope(), &p.content)? {
             let a = v.get::<kernel::trust::Acceptance>(&(repo.scope().0, p.content.hash.clone()))?;

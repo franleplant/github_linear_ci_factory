@@ -28,6 +28,8 @@ export type ActProps<O extends OpName> = {
   asKey?: string;
   /** What to say when it is done, where the page does not show that by itself. */
   done?: string;
+  /** What to say before it is done, if it is not simply final. */
+  asks?: string;
   /** How to take it back. Without this, a destructive action says that it is final and asks first. */
   undo?: (output: Ops[O]["output"]) => Undo;
   onDone?: (output: Ops[O]["output"]) => void;
@@ -41,7 +43,7 @@ function Confirm<O extends OpName>(p: { act: ActProps<O>; name: string; open: bo
   return (
     <Dialog open={p.open} label={p.name} onClose={p.onClose} alert>
       <div className="dialog-body">
-        <p>{t("This cannot be undone.")}</p>
+        <p>{p.act.asks ?? t("This cannot be undone.")}</p>
         {counts.size > 0 && (
           <div>
             <p className="muted">{t("What will happen:")}</p>

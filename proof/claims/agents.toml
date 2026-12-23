@@ -267,3 +267,147 @@ covers = "code"
 file = "web/e2e/working-with-services.spec.ts"
 check = "an error in Sentry starts an agent, which uses only what it was allowed there"
 limits = "Stand-ins for Sentry and the model."
+
+[[claim]]
+supports = ["FAC-27"]
+claim = "Only someone who manages a restricted place, and no run, lets a workflow publish what it read there. It then reaches the one place that was named and no other, until that is taken back."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_workflow_publishes_only_where_a_manager_of_the_source_allowed_it"
+limits = "One history with teams and tickets. There is no way yet for a person to approve one exact text."
+
+[[claim]]
+supports = ["FAC-17", "FAC-27"]
+claim = "On screen, a manager lets a workflow publish from a private team and takes it back, and an administrator stops agents in one team and lifts that."
+level = "tested"
+covers = "code"
+file = "web/e2e/working-agents.spec.ts"
+check = "a manager lets one workflow publish from a private team, takes it back, and stops agents in that team alone"
+limits = "In Chrome, with no agent at work while they are stopped. What a stop does to runs is checked by the simulation of runs."
+
+[[claim]]
+supports = ["FAC-1", "WF-4"]
+claim = "What a model writes from a person's description is checked like anything being saved, and goes back to the model with its mistakes. Nothing is saved by itself, only the person can read it, comments in a text it changes stay, and it asks no model for what the budget cannot pay."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_workflow_or_an_agent_is_written_from_what_someone_wants"
+limits = "A stand-in model that says what the test wants. How well a real model writes is not measured, and no server dies while it is asked."
+
+[[claim]]
+supports = ["FAC-1", "WF-4"]
+claim = "A person says what they want, sees an agent in the form and a workflow in the drawing before anything is saved, has one changed, and puts back what was there."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/written-agents.spec.ts"
+check = "a person says what they want, and gets an agent and a workflow to look at before saving"
+limits = "A stand-in model that says what the script wants, in Chrome."
+
+[[claim]]
+supports = ["FAC-22"]
+claim = "What became of the changes a workflow or agent made is counted once each as merged, taken back, sent back or abandoned, with about how long people spent on them and what a merged one cost, and only for places the reader can see."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "the_work_of_a_workflow_is_measured_by_what_became_of_it"
+limits = "One history of four changes with costs of zero. Time is worked out from when people did something, so reading alone is not counted. Work that is not a pull request is not counted."
+
+[[claim]]
+supports = ["FAC-22"]
+claim = "The time counted for one person is never more than the time that passed plus five minutes for the first thing they did, however often they act."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/agents.rs"
+check = "attention_is_not_counted_twice"
+limits = "The rule for one step of one person. That every step is told to it is only tested."
+
+[[claim]]
+supports = ["FAC-25", "ACC-14", "CODE-17"]
+claim = "Nothing merges under a policy that is off, that no person who manages the repository stands behind, or whose limits it is not within, and a stricter policy never lets more through."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/unattended.rs"
+check = "a_policy_lets_only_through_what_it_allows"
+limits = "The decision from facts about one change. That the facts are right, such as its paths, size and origin, is only tested. The second half is the proof next to this one."
+
+[[claim]]
+supports = ["FAC-25"]
+claim = "With no person involved only what a policy covers merges, and only when every branch rule is met as well. Each change that waits says why. Only a person who manages the repository can turn a policy on."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "a_policy_merges_only_what_it_covers_and_says_why"
+limits = "Written cases, not random histories. Code marked as critical does not count as a high risk yet, and evidence that nobody accepted is refused only where a branch rule or the policy asks for evidence. An agent with write access can still ask for a merge, as the branch rules allow."
+
+[[claim]]
+supports = ["FAC-25", "ACC-14"]
+claim = "What came from outside merges with no person involved only if the policy says so."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "a_policy_lets_in_what_came_from_outside_only_if_it_says_so"
+limits = "Commits by someone without write access only. Changes an agent made after it read something from outside are not in this test."
+
+[[claim]]
+supports = ["FAC-25"]
+claim = "A policy that only reports merges nothing, and says for each pull request that merged before if it would have merged by itself, and why not."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "a_policy_can_be_tried_on_past_pull_requests"
+limits = "The latest pull requests, judged by what is recorded about them now, so evidence counts as it stands today and not as it stood then."
+
+[[claim]]
+supports = ["FAC-25"]
+claim = "A person adds a policy, sees what it would have done and what turning it on means, turns it on, and only the change it covers merges."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-unattended.spec.ts"
+check = "a person tries a policy on what merged before, turns it on, and only what it covers merges by itself"
+limits = "In Chrome, in a repository with no branch rules."
+
+[[claim]]
+supports = ["FAC-22"]
+claim = "The page of an agent shows what came of its changes, people's time and what a merged one cost, and follows at once when somebody merges, closes or takes one back."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-results.spec.ts"
+check = "a person sees what came of an agent's changes, and what a merged one cost"
+limits = "A stand-in model with made-up prices, in Chrome, in one week. The page of a workflow does not show it yet."
+
+[[claim]]
+supports = ["FAC-23"]
+claim = "A better version is named only if at least 10 tasks count and it won clearly more of those on which the two differ, and the order in which they are given makes no difference."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/compare.rs"
+check = "no_winner_is_named_without_enough_tasks"
+limits = "That equally good versions are told apart less than once in 20 times is worked out for every number of tasks by the test next to it, not proved. It holds for each measure by itself, so with three measures one of them is misleading more often."
+
+[[claim]]
+supports = ["FAC-23"]
+claim = "Two versions of an agent do the same past tasks again as rehearsals. Nothing they do is kept or counted as work, no workflow starts because of it, and a person's judgement counts instead of what the agents say."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "two_versions_are_compared_on_past_tasks_without_changing_anything"
+limits = "A stand-in model. They read what is there now and not what was there when the task was new. Helpers do not take part, and programs on a machine can only read in Plumbline but reach the network as always. Versions of a workflow cannot be compared yet."
+
+[[claim]]
+supports = ["FAC-23", "FAC-19"]
+claim = "In a rehearsal nothing goes to a connected service that would change something there, and a tool that the version may not use is refused."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_rehearsal_only_looks_at_connected_services"
+limits = "Whether a tool changes something is what its maker says of it."
+
+[[claim]]
+supports = ["FAC-23"]
+claim = "A person has two versions compared, sees which is better and on how many tasks, disagrees on some, and sees the answer change to unclear."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-versions.spec.ts"
+check = "a person has two versions of an agent do the same past tasks, and learns which is better"
+limits = "A stand-in model, 12 tasks, in Chrome."
