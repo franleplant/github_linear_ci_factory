@@ -57,6 +57,9 @@ It answers:
 | `items` | list of {id, place, limit, spent, aside, period, since} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline budgets list
+```
 
 ## Set budget
 

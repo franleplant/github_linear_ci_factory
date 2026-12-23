@@ -92,6 +92,7 @@ scripts/check.sh            # everything
 scripts/check.sh rust web   # some of it
 scripts/land.sh 12          # check what pull request 12 touches, and merge it
 scripts/land.sh 12 rust e2e # the same with these checks
+scripts/land.sh 12 none     # when you just ran what it needs yourself
 ```
 
 Everything runs on your own machine. There is no CI at GitHub, no line, and nobody to wait for.

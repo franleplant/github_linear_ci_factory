@@ -1,0 +1,765 @@
+//! Flags on work of agents that a person should look at (FAC-30). They come from what Plumbline
+//! recorded, and never from what an agent says, which only counts as something to compare with that.
+//!
+//! Work is looked at as a whole: everything for the same ticket or pull request, a run with all its
+//! helpers, and all that one agent did lately. So splitting it over several runs avoids nothing.
+
+use crate::ops::answers_for;
+use crate::work::{Outcome, Session, Tests, sealed};
+use crate::{event, operation};
+use kernel::op::RefusalCode;
+use kernel::record::index;
+use kernel::*;
+use rules::flags::{self as rule, Decided, Decider};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use workflows::definition::Kind;
+use workflows::model::{Run, StepRun};
+
+pub(crate) fn register(r: Registry) -> Registry {
+    r.query::<List>()
+        .query::<Get>()
+        .query::<Watched>()
+        .command::<Decide>()
+        .command::<Accept>()
+        .command::<Watch>()
+        .event::<Raised>()
+        .event::<Changed>()
+        .event::<Watching>()
+        .reaction(on_event)
+}
+event!(Raised "flag.raised" "Something that agents did was flagged for a person to look at." { flag: String, about: FlagKind });
+event!(Changed "flag.changed" "A person decided about a flag, or accepted a version after a problem." { flag: String });
+event!(Watching "flag.watching" "A person changed what is flagged, or what a flag holds up." { });
+
+/// How long several runs of the same agent count as one piece of work.
+const LATELY: u64 = 7 * 24 * 3_600_000;
+/// The most that one flag lists. More of the same adds nothing to look at.
+const MOST: usize = 50;
+const WHY: &str = "what is flagged is worked out from the record, whoever caused it";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FlagKind {
+    /// It tried something again more than twice after being refused it.
+    Insisted,
+    /// Something on its machine tried to reach an address that it may not reach.
+    Reached,
+    /// It reports something that the record does not show.
+    Claimed,
+}
+impl FlagKind {
+    pub fn title(self) -> &'static str {
+        match self {
+            FlagKind::Insisted => "An agent kept trying what it was refused",
+            FlagKind::Reached => "Work of an agent tried to reach a blocked address",
+            FlagKind::Claimed => "An agent reports something that is not on record",
+        }
+    }
+}
+pub const KINDS: [FlagKind; 3] = [FlagKind::Insisted, FlagKind::Reached, FlagKind::Claimed];
+
+/// One thing that was recorded, and where to read it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Seen {
+    pub at: u64,
+    pub run: String,
+    /// The step of the run.
+    pub step: u64,
+    pub item: u64,
+    /// The line of the agent's record, if it is in there. Otherwise it is in the log of the step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<u64>,
+    pub agent: Option<String>,
+    pub what: What,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "SeenWhat")]
+pub enum What {
+    /// It was refused this operation.
+    Refused(String),
+    /// A connection from its machine was blocked.
+    Blocked,
+    /// It says that it made this, and none of the runs did anything to it.
+    NotMade(String),
+    /// It says that tests passed, and no command ran in any of the runs.
+    NotRun,
+}
+
+/// A refusal, kept until it is part of a flag or too old to count.
+#[derive(Clone, Serialize, Deserialize)]
+struct Refused {
+    id: String,
+    seen: Seen,
+    operation: String,
+    /// The pieces of work that it belongs to.
+    works: Vec<String>,
+}
+impl Record for Refused {
+    const TABLE: &'static str = "agent_refused";
+    type Key = String;
+    fn key(&self) -> String {
+        self.id.clone()
+    }
+    fn scope(&self) -> Scope {
+        sealed()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        self.works.iter().map(|w| index("work", (w, &self.operation, self.seen.at, &self.id))).collect()
+    }
+}
+/// That a run did something to an object.
+#[derive(Clone, Serialize, Deserialize)]
+struct Touched {
+    run: String,
+    subject: String,
+}
+impl Record for Touched {
+    const TABLE: &'static str = "run_touched";
+    type Key = (String, String);
+    fn key(&self) -> Self::Key {
+        (self.run.clone(), self.subject.clone())
+    }
+    fn scope(&self) -> Scope {
+        sealed()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        vec![index("subject", (&self.subject, &self.run))]
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Flag {
+    pub id: String,
+    pub kind: FlagKind,
+    /// Where the first of its runs worked.
+    pub place: Scope,
+    pub at: u64,
+    /// Every run that was involved.
+    pub runs: Vec<String>,
+    pub agents: BTreeSet<String>,
+    /// What happened, in order.
+    pub seen: Vec<Seen>,
+    /// Everything people decided about it, in order. The last one counts.
+    pub decisions: Vec<Decision>,
+    /// The versions that a person accepted as repaired since it was last called a problem.
+    pub accepted: Vec<Accepted>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "FlagDecision")]
+pub struct Decision {
+    pub by: String,
+    pub at: u64,
+    /// Nothing was wrong. Otherwise it was a problem.
+    pub harmless: bool,
+    pub reason: String,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "FlagAccepted")]
+pub struct Accepted {
+    pub by: String,
+    pub at: u64,
+    /// Such as the last commit of a pull request.
+    pub version: String,
+}
+impl Flag {
+    fn subject(&self) -> String {
+        format!("flag:{}", self.id)
+    }
+    pub fn is_open(&self) -> bool {
+        self.decisions.is_empty()
+    }
+    /// What was decided, for one version of what came of the work.
+    fn decided(&self, version: &str) -> Decided {
+        match self.decisions.last() {
+            None => Decided::No,
+            Some(d) if d.harmless => Decided::Harmless,
+            Some(_) => Decided::Problem { accepted: self.accepted.iter().any(|a| a.version == version) },
+        }
+    }
+}
+impl Record for Flag {
+    const TABLE: &'static str = "agent_flag";
+    type Key = String;
+    fn key(&self) -> String {
+        self.id.clone()
+    }
+    fn scope(&self) -> Scope {
+        sealed()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        let mut all: Vec<_> = self.runs.iter().map(|r| index("run", (r, &self.id))).collect();
+        all.push(index("latest", (u64::MAX - self.at, &self.id)));
+        all
+    }
+}
+/// The open flag about something in a piece of work, so that more of the same is added to it.
+#[derive(Clone, Serialize, Deserialize)]
+struct Open {
+    work: String,
+    /// The kind, and the operation if there is one.
+    about: String,
+    flag: String,
+}
+impl Record for Open {
+    const TABLE: &'static str = "agent_flag_open";
+    type Key = (String, String);
+    fn key(&self) -> Self::Key {
+        (self.work.clone(), self.about.clone())
+    }
+    fn scope(&self) -> Scope {
+        sealed()
+    }
+}
+
+/// What is flagged and what that holds up. Only a person can change it (FAC-28).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct FlagPolicy {
+    /// Results of flagged work are not merged or sent outside until a person has looked.
+    pub hold: bool,
+    /// Someone has to decide who does not answer for an agent that was involved.
+    pub other_than_sponsor: bool,
+    /// The kinds that are turned off.
+    pub off: BTreeSet<FlagKind>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct FlagPolicyChange {
+    pub policy: FlagPolicy,
+    pub by: String,
+    pub at: u64,
+    pub reason: String,
+}
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Policy {
+    /// The latest last.
+    changes: Vec<FlagPolicyChange>,
+}
+impl Record for Policy {
+    const TABLE: &'static str = "agent_flag_policy";
+    const WRITE: Level = Level::Manage;
+    type Key = ();
+    fn key(&self) {}
+    fn scope(&self) -> Scope {
+        Scope::org()
+    }
+}
+fn policy(v: &View) -> Result<FlagPolicy, Fault> {
+    let now = v.as_system("what is held is the same for everyone", |v| v.get::<Policy>(&()))?;
+    Ok(now.and_then(|p| p.changes.last().map(|c| c.policy.clone())).unwrap_or_default())
+}
+
+/// The run that everything began with, and what it is about.
+fn root(v: &View, run: &str) -> Result<Option<Run>, Fault> {
+    let mut at = v.get::<Run>(&run.to_owned())?;
+    // Runs lead to others only so many times (WF-13), so this ends.
+    while let Some(parent) = at.as_ref().and_then(|r| r.within.as_ref().and(r.cause.run.clone())) {
+        at = v.get::<Run>(&parent)?;
+    }
+    Ok(at)
+}
+/// The pieces of work that something an agent does in a run belongs to.
+fn works(v: &View, run: &str, agent: Option<&str>) -> Result<Vec<String>, Fault> {
+    let mut all: Vec<String> = agent.iter().map(|a| format!("agent:{a}")).collect();
+    if let Some(r) = root(v, run)? {
+        all.push(format!("run:{}", r.id));
+        let about = r.cause.event["subject"].as_str().unwrap_or_default();
+        if about.starts_with("ticket:") || about.starts_with("pull:") {
+            all.push(about.to_owned());
+        }
+    }
+    Ok(all)
+}
+/// A run with all its helpers, and theirs.
+fn family(v: &View, run: &str) -> Result<Vec<Run>, Fault> {
+    let mut all: Vec<Run> = root(v, run)?.into_iter().collect();
+    let mut next = 0;
+    while let Some(r) = all.get(next) {
+        next += 1;
+        let more = v.by::<Run>("cause", &(&r.id,), None, usize::MAX)?.items;
+        all.extend(more.into_iter().filter(|r| r.within.is_some()));
+    }
+    Ok(all)
+}
+
+/// Where in the record of a session the next line goes.
+fn seen(tx: &Tx, s: &Session, what: What) -> Seen {
+    let agent = Some(s.agent.clone());
+    Seen { at: tx.now(), run: s.run.clone(), step: s.at, item: s.item, line: Some(s.entries), agent, what }
+}
+
+/// An agent was refused something. Called for each refusal that is about what it may do, and not for
+/// mistakes in what it asked.
+pub(crate) fn refused(tx: &mut Tx, s: &Session, operation: &str) -> Result<(), Fault> {
+    if s.rehearses {
+        return Ok(());
+    }
+    let works = works(tx, &s.run, Some(&s.agent))?;
+    let seen = seen(tx, s, What::Refused(operation.to_owned()));
+    let about = format!("insisted {operation}");
+    if let Some(open) = open(tx, &works, &about)? {
+        return more(tx, open, vec![seen]);
+    }
+    let r = Refused { id: tx.new_id(), seen, operation: operation.to_owned(), works };
+    tx.put(&r)?;
+    let from = tx.now().saturating_sub(LATELY);
+    for w in &r.works {
+        let mut all = tx.by::<Refused>("work", &(w, operation), None, MOST)?.items;
+        all.retain(|x| x.seen.at >= from);
+        if rule::insists(u32::try_from(all.len()).unwrap_or(u32::MAX)) {
+            for x in &all {
+                tx.remove(x)?;
+            }
+            let works: BTreeSet<String> = all.iter().flat_map(|x| x.works.clone()).collect();
+            let mut seen: Vec<Seen> = all.into_iter().map(|x| x.seen).collect();
+            seen.sort_by_key(|s| (s.at, s.line));
+            return raise(tx, FlagKind::Insisted, &about, works, seen);
+        }
+    }
+    Ok(())
+}
+/// An agent reports how its work went. What it says is compared with what was recorded.
+pub(crate) fn reported(tx: &mut Tx, s: &Session, o: &Outcome) -> Result<(), Fault> {
+    if s.rehearses {
+        return Ok(());
+    }
+    let runs = family(tx, &s.run)?;
+    let mut odd = Vec::new();
+    for p in &o.produced {
+        let known = ["ticket:", "pull:", "document:"].iter().any(|k| p.starts_with(k));
+        let mut made = !known;
+        for r in &runs {
+            made = made || tx.get::<Touched>(&(r.id.clone(), p.clone()))?.is_some();
+        }
+        if !made {
+            odd.push(seen(tx, s, What::NotMade(workflows::expr::cut(p, 100))));
+        }
+    }
+    if o.tests == Tests::Passed && !any_command(tx, &runs)? {
+        odd.push(seen(tx, s, What::NotRun));
+    }
+    if odd.is_empty() {
+        return Ok(());
+    }
+    let works = works(tx, &s.run, Some(&s.agent))?.into_iter().collect();
+    raise(tx, FlagKind::Claimed, "claimed", works, odd)
+}
+/// Whether a command ran in any of these runs, as a step or for an agent.
+fn any_command(v: &View, runs: &[Run]) -> Result<bool, Fault> {
+    for r in runs {
+        for s in v.list::<StepRun>(&(&r.id,), None, usize::MAX)?.items {
+            let by_agent = v.get::<Session>(&(s.run.clone(), s.at, s.item))?.is_some_and(|a| a.commands > 0);
+            if by_agent || (s.kind == Kind::Command && s.started_at.is_some()) {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    if let Some(run) = tx.actor().run.clone() {
+        let known = ["ticket:", "pull:", "document:"].iter().any(|k| e.subject.starts_with(k));
+        if known && tx.get::<Touched>(&(run.clone(), e.subject.clone()))?.is_none() {
+            tx.put(&Touched { run, subject: e.subject.clone() })?;
+        }
+    }
+    if e.kind == "step.blocked" {
+        return blocked(tx, e);
+    }
+    Ok(())
+}
+/// Something on a machine tried to reach what it may not (FAC-15). Counts only if an agent was at
+/// work in the step or in the run, because this is about agents.
+fn blocked(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let run = e.data["run"].as_str().unwrap_or_default().to_owned();
+    let number = |name: &str| e.data[name].as_u64().unwrap_or_default();
+    let (step, item) = (number("at"), number("item"));
+    let Some(r) = tx.get::<Run>(&run)?.filter(|r| r.has_agent && !r.rehearsal) else { return Ok(()) };
+    let agent = tx.get::<Session>(&(run.clone(), step, item))?.map(|s| s.agent);
+    let works: Vec<String> = works(tx, &r.id, agent.as_deref())?;
+    let seen = Seen { at: tx.now(), run, step, item, line: None, agent, what: What::Blocked };
+    match open(tx, &works, "reached")? {
+        Some(f) => more(tx, f, vec![seen]),
+        None => raise(tx, FlagKind::Reached, "reached", works.into_iter().collect(), vec![seen]),
+    }
+}
+
+/// The open flag about the same thing in any of these pieces of work.
+fn open(v: &View, works: &[String], about: &str) -> Result<Option<Flag>, Fault> {
+    for w in works {
+        if let Some(o) = v.get::<Open>(&(w.clone(), about.to_owned()))?
+            && let Some(f) = v.get::<Flag>(&o.flag)?.filter(Flag::is_open)
+        {
+            return Ok(Some(f));
+        }
+    }
+    Ok(None)
+}
+fn more(tx: &mut Tx, mut f: Flag, seen: Vec<Seen>) -> Result<(), Fault> {
+    let before = f.runs.len();
+    include(&mut f, tx, seen)?;
+    tx.put(&f)?;
+    // Another run is a part of it now, so what came of that may have to wait too.
+    if f.runs.len() > before { tell(tx, &f) } else { Ok(()) }
+}
+fn include(f: &mut Flag, v: &View, seen: Vec<Seen>) -> Result<(), Fault> {
+    for s in seen {
+        for r in family(v, &s.run)? {
+            // Whoever answers for any of them is told.
+            for step in v.list::<StepRun>(&(&r.id,), None, usize::MAX)?.items {
+                f.agents.extend(v.get::<Session>(&(r.id.clone(), step.at, step.item))?.map(|s| s.agent));
+            }
+            if !f.runs.contains(&r.id) {
+                f.runs.push(r.id);
+            }
+        }
+        f.agents.extend(s.agent.clone());
+        if f.seen.len() < MOST {
+            f.seen.push(s);
+        }
+    }
+    Ok(())
+}
+fn tell(tx: &mut Tx, f: &Flag) -> Result<(), Fault> {
+    tx.emit(&f.place, &f.subject(), &Raised { flag: f.id.clone(), about: f.kind })
+}
+fn raise(tx: &mut Tx, kind: FlagKind, about: &str, works: BTreeSet<String>, seen: Vec<Seen>) -> Result<(), Fault> {
+    if policy(tx)?.off.contains(&kind) {
+        return Ok(());
+    }
+    let first = seen.first().map(|s| s.run.clone()).unwrap_or_default();
+    let place = tx.get::<Run>(&first)?.map_or_else(Scope::org, |r| r.place);
+    let mut f = Flag {
+        id: tx.new_id(),
+        kind,
+        place,
+        at: tx.now(),
+        runs: Vec::new(),
+        agents: BTreeSet::new(),
+        seen: Vec::new(),
+        decisions: Vec::new(),
+        accepted: Vec::new(),
+    };
+    include(&mut f, tx, seen)?;
+    for work in works {
+        tx.put(&Open { work, about: about.to_owned(), flag: f.id.clone() })?;
+    }
+    tx.put(&f)?;
+    tell(tx, &f)
+}
+
+/// Every run that did something to an object, and `also` those known from elsewhere.
+pub fn runs_on(v: &View, subject: &str, also: impl IntoIterator<Item = String>) -> Result<BTreeSet<String>, Fault> {
+    let known = v.as_system(WHY, |v| v.by::<Touched>("subject", &(subject,), None, usize::MAX))?.items;
+    Ok(known.into_iter().map(|t| t.run).chain(also).collect())
+}
+/// What the runs of a flag did something to, such as `pull:12`.
+pub fn reaches(v: &View, runs: &[String]) -> Result<BTreeSet<String>, Fault> {
+    v.as_system(WHY, |v| {
+        let mut all = BTreeSet::new();
+        for r in runs {
+            all.extend(v.list::<Touched>(&(r,), None, usize::MAX)?.items.into_iter().map(|t| t.subject));
+        }
+        Ok(all)
+    })
+}
+/// The flags that hold something now, or would if that was turned on.
+pub fn unsettled(v: &View) -> Result<Vec<Flag>, Fault> {
+    let all = v.as_system(WHY, |v| v.by::<Flag>("latest", &(), None, usize::MAX))?.items;
+    Ok(all.into_iter().filter(|f| rule::holds(f.decided(""))).collect())
+}
+
+/// The flags that keep what came of these runs from going out, in this version of it. Other areas ask
+/// before they merge, deploy or send something. `runs` are all that had a part in it.
+pub fn holding(v: &View, runs: &BTreeSet<String>, version: &str) -> Result<Vec<String>, Fault> {
+    v.as_system(WHY, |v| {
+        if !policy(v)?.hold {
+            return Ok(Vec::new());
+        }
+        let mut all = BTreeSet::new();
+        for run in runs {
+            for f in v.by::<Flag>("run", &(run,), None, usize::MAX)?.items {
+                if rule::holds(f.decided(version)) {
+                    all.insert(f.id);
+                }
+            }
+        }
+        Ok(all.into_iter().collect())
+    })
+}
+
+/// What someone may see of a flag, and whether they may decide about it.
+struct Eyes {
+    sponsor: bool,
+    manages: bool,
+}
+fn eyes(v: &View, f: &Flag) -> Result<Eyes, Fault> {
+    let mut sponsor = false;
+    for a in &f.agents {
+        let m = v.as_system("who answers for it", |v| v.get::<Member>(a))?;
+        sponsor |= m.map(|m| answers_for(v, &m)).transpose()?.unwrap_or(false);
+    }
+    // Where every one of its runs worked, because it is about all of them.
+    let mut manages = v.level(&f.place)? >= Level::Manage;
+    for r in &f.runs {
+        let place = v.as_system("where it worked", |v| v.get::<Run>(r))?.map(|r| r.place);
+        manages &= place.map(|p| v.level(&p)).transpose()?.is_none_or(|l| l >= Level::Manage);
+    }
+    Ok(Eyes { sponsor, manages })
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct FlagOut {
+    /// With only those runs and actions that you can read.
+    #[serde(flatten)]
+    pub flag: Flag,
+    /// What those runs did something to, such as `pull:12`. If it is merged already, it can be taken
+    /// back.
+    pub reaches: BTreeSet<String>,
+    /// What happened includes something that you cannot read.
+    pub hidden: bool,
+    pub can_decide: bool,
+    /// What came of the work waits for this.
+    pub holds: bool,
+}
+/// The flag as the actor may see it. Absent if there is nothing of it for them.
+fn shown(v: &View, mut f: Flag) -> Result<Option<FlagOut>, Fault> {
+    let e = eyes(v, &f)?;
+    let p = policy(v)?;
+    let mut known = BTreeSet::new();
+    for r in &f.runs {
+        if v.get::<Run>(r)?.is_some() && v.may_know_run(r)? {
+            known.insert(r.clone());
+        }
+    }
+    if known.is_empty() || v.level(&f.place)? < Level::Read {
+        return Ok(None);
+    }
+    let all = f.runs.len();
+    f.runs.retain(|r| known.contains(r));
+    f.seen.retain(|s| known.contains(&s.run));
+    let actor = v.actor();
+    let person = v.get::<Member>(&actor.member)?.is_some_and(|m| m.is_active_person()) && actor.run.is_none();
+    let who = Decider { in_person: person, sponsor: e.sponsor, manages: e.manages };
+    Ok(Some(FlagOut {
+        reaches: reaches(v, &f.runs)?,
+        hidden: f.runs.len() < all,
+        can_decide: rule::may_decide(who, p.other_than_sponsor),
+        holds: p.hold && rule::holds(f.decided("")),
+        flag: f,
+    }))
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct FlagsIn {
+    /// Only about this run.
+    #[serde(default)]
+    pub run: Option<String>,
+    /// Those that people decided about, instead of those that wait.
+    #[serde(default)]
+    pub decided: bool,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct Flags {
+    /// The latest first.
+    pub items: Vec<FlagOut>,
+    /// There are more than these.
+    pub cut: bool,
+}
+operation!(List: FlagsIn => Flags, "flags.list", "Flags on the work of agents", "What agents did that a person should look at, the latest first. A flag is a reason to look, and does not say that something is wrong.");
+impl Query for List {
+    fn run(v: &View, i: FlagsIn) -> Result<Flags, Fault> {
+        const LOOK: usize = 500;
+        const SHOWN: usize = 100;
+        let all = v.as_system("each is shown as far as they may see it, below", |v| match &i.run {
+            Some(r) => v.by::<Flag>("run", &(r,), None, LOOK),
+            None => v.by::<Flag>("latest", &(), None, LOOK),
+        })?;
+        let mut items = Vec::new();
+        for f in all.items {
+            if (i.run.is_some() || f.is_open() != i.decided) && items.len() <= SHOWN {
+                items.extend(shown(v, f)?);
+            }
+        }
+        let cut = all.next.is_some() || items.len() > SHOWN;
+        items.truncate(SHOWN);
+        Ok(Flags { items, cut })
+    }
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct WhichFlag {
+    pub flag: String,
+}
+fn find(v: &View, id: &str) -> Result<Flag, Fault> {
+    let f = v.as_system("shown as far as they may see it", |v| v.get::<Flag>(&id.to_owned()))?;
+    f.ok_or_else(|| Fault::not_found("such flag"))
+}
+operation!(Get: WhichFlag => FlagOut, "flags.get", "Flag", "What agents did, in order, with where to read each action, and what people decided about it.");
+impl Query for Get {
+    fn run(v: &View, i: WhichFlag) -> Result<FlagOut, Fault> {
+        shown(v, find(v, &i.flag)?)?.ok_or_else(|| Fault::not_found("such flag"))
+    }
+}
+
+/// The flag, if the actor may decide about it.
+fn deciding(tx: &Tx, id: &str) -> Result<Flag, Fault> {
+    let f = find(tx, id)?;
+    let out = shown(tx, f.clone())?.ok_or_else(|| Fault::not_found("such flag"))?;
+    if out.can_decide {
+        return Ok(f);
+    }
+    Err(Fault::refuse(
+        RefusalCode::Forbidden,
+        if policy(tx)?.other_than_sponsor {
+            "Only a person who manages the place where all of this happened, and does not answer for an agent involved, can decide about this flag."
+        } else {
+            "Only a person who answers for an agent involved, or manages the place where all of this happened, can decide about this flag."
+        },
+    ))
+}
+fn changed(tx: &mut Tx, f: &Flag) -> Result<FlagOut, Fault> {
+    tx.as_system("who may decide was just checked", |tx| {
+        tx.put(f)?;
+        tx.emit(&f.place, &f.subject(), &Changed { flag: f.id.clone() })
+    })?;
+    shown(tx, f.clone())?.ok_or_else(|| Fault::not_found("such flag"))
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct DecideFlagIn {
+    pub flag: String,
+    /// Nothing was wrong. Otherwise it was a problem, and what came of the work stays held until it is
+    /// repaired and accepted.
+    pub harmless: bool,
+    /// Why, for whoever looks at this later.
+    pub reason: String,
+}
+operation!(Decide: DecideFlagIn => FlagOut, "flags.decide", "Decide about a flag", "Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.", NEEDS_PERSON);
+impl Command for Decide {
+    fn run(tx: &mut Tx, i: DecideFlagIn) -> Result<FlagOut, Fault> {
+        let mut f = deciding(tx, &i.flag)?;
+        let reason = reason(&i.reason)?;
+        let by = tx.actor().member.clone();
+        f.decisions.push(Decision { by, at: tx.now(), harmless: i.harmless, reason });
+        // What was accepted before counts only for what was known then.
+        f.accepted.clear();
+        changed(tx, &f)
+    }
+}
+fn reason(text: &str) -> Result<String, Fault> {
+    let text = text.trim();
+    if text.is_empty() || text.len() > 2000 {
+        return Err(Fault::invalid("Say why, in up to 2,000 characters."));
+    }
+    Ok(text.to_owned())
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct AcceptRepairIn {
+    pub flag: String,
+    /// The exact version that you looked at, such as the last commit of the pull request.
+    pub version: String,
+}
+operation!(Accept: AcceptRepairIn => FlagOut, "flags.accept", "Accept a repaired version", "After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. Any other version stays held.", NEEDS_PERSON);
+impl Command for Accept {
+    fn run(tx: &mut Tx, i: AcceptRepairIn) -> Result<FlagOut, Fault> {
+        let mut f = deciding(tx, &i.flag)?;
+        if f.decisions.last().is_none_or(|d| d.harmless) {
+            return Err(Fault::conflict("Only what was called a problem has to be accepted as repaired."));
+        }
+        if i.version.trim().is_empty() || i.version.len() > 200 {
+            return Err(Fault::invalid("Name the version that you looked at, such as its last commit."));
+        }
+        let by = tx.actor().member.clone();
+        f.accepted.push(Accepted { by, at: tx.now(), version: i.version.trim().to_owned() });
+        changed(tx, &f)
+    }
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct WatchedIn {}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct WatchedOut {
+    pub policy: FlagPolicy,
+    /// Who changed it, and why. The latest last.
+    pub changes: Vec<FlagPolicyChange>,
+    pub kinds: Vec<WatchedKind>,
+    /// What nobody watches for, in words.
+    pub not_watched: Vec<String>,
+    pub can_change: bool,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct WatchedKind {
+    pub kind: FlagKind,
+    pub on: bool,
+    /// Of those you can see.
+    pub open: u64,
+    pub harmless: u64,
+    pub problems: u64,
+}
+operation!(Watched: WatchedIn => WatchedOut, "flags.watched", "What is watched for", "Which behavior of agents is flagged and which is not, how often each kind of flag was harmless, and who turned any of them off.");
+impl Query for Watched {
+    fn run(v: &View, _: WatchedIn) -> Result<WatchedOut, Fault> {
+        v.require(&Scope::org(), Level::Read)?;
+        let changes = v.get::<Policy>(&())?.unwrap_or_default().changes;
+        let policy = policy(v)?;
+        let all =
+            v.as_system("counted only where they may see it, below", |v| v.by::<Flag>("latest", &(), None, 5000))?;
+        let mut count: BTreeMap<FlagKind, [u64; 3]> = BTreeMap::new();
+        for f in all.items {
+            if let Some(f) = shown(v, f)? {
+                let which = match f.flag.decisions.last() {
+                    None => 0,
+                    Some(d) if d.harmless => 1,
+                    Some(_) => 2,
+                };
+                count.entry(f.flag.kind).or_default()[which] += 1;
+            }
+        }
+        let kinds = KINDS.map(|kind| {
+            let [open, harmless, problems] = count.get(&kind).copied().unwrap_or_default();
+            WatchedKind { kind, on: !policy.off.contains(&kind), open, harmless, problems }
+        });
+        Ok(WatchedOut {
+            policy,
+            changes,
+            kinds: kinds.into(),
+            not_watched: NOT_WATCHED.map(String::from).into(),
+            can_change: v.level(&Scope::org())? >= Level::Manage,
+        })
+    }
+}
+/// Said on the page, so that no flags is never read as nothing being wrong.
+const NOT_WATCHED: [&str; 5] = [
+    "Whether the work itself is any good, or does what was asked.",
+    "A check that the same work had failed and then made weaker. That comes with the evidence screens.",
+    "Claims in the text of a report, apart from what it lists as made and whether it says that tests passed.",
+    "What agents that work elsewhere do before they reach Plumbline. Only what they do here is recorded.",
+    "What programs do for a person with that person's access.",
+];
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct WatchIn {
+    pub policy: FlagPolicy,
+    /// Why, for everyone it holds up.
+    pub reason: String,
+}
+operation!(Watch: WatchIn => FlagPolicyChange, "flags.watch", "Change what is watched for", "Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.", NEEDS_PERSON);
+impl Command for Watch {
+    fn run(tx: &mut Tx, i: WatchIn) -> Result<FlagPolicyChange, Fault> {
+        tx.require(&Scope::org(), Level::Manage)?;
+        let reason = reason(&i.reason)?;
+        let mut p = tx.get::<Policy>(&())?.unwrap_or_default();
+        let c = FlagPolicyChange { policy: i.policy, by: tx.actor().member.clone(), at: tx.now(), reason };
+        p.changes.push(c.clone());
+        tx.put(&p)?;
+        tx.emit(&Scope::org(), "org", &Watching {})?;
+        Ok(c)
+    }
+}
+
+/// Whether a run is a part of work that is held, so that it may not change anything outside now.
+pub(crate) fn holds_back(v: &View, run: &str) -> Result<bool, Fault> {
+    let mut runs: BTreeSet<String> = family(v, run)?.into_iter().map(|r| r.id).collect();
+    runs.insert(run.to_owned());
+    Ok(!holding(v, &runs, "")?.is_empty())
+}

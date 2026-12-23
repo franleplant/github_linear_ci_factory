@@ -718,6 +718,7 @@ dependencies = [
  "agents",
  "app",
  "axum",
+ "code",
  "docs",
  "files",
  "getrandom 0.3.4",

@@ -924,6 +924,76 @@ fn an_unreliable_check_is_reported_to_its_owner() {
     assert!(!inbox(&ada).contains(&left));
 }
 
+/// FAC-30: what came of flagged work leaves the queue, and merges only as the version that a person
+/// accepted, or once the flag was harmless.
+#[test]
+fn a_flag_takes_its_pull_request_out_of_the_queue_until_a_person_decided() {
+    use agents::flags::{Flag, FlagKind, Raised};
+    let o = Org::new(json!({}));
+    let text = "name = 'Make'\non = [{ by_hand = true }]\n[[steps]]\nid = 'go'\nrun = 'true'\n";
+    let place = format!("repo:{}", o.repo);
+    let w = o.ok(&o.boss, "workflows.save", json!({ "place": place, "text": text }))["id"].clone();
+    o.ok(&o.boss, "workflows.turn_on", json!({ "workflow": w }));
+    let run = o.ok(&o.boss, "workflows.start", json!({ "workflow": w }))["id"].as_str().unwrap().to_owned();
+    let bot = Actor { run: Some(run.clone()), in_person: false, ..o.boss.clone() };
+    let watch = |hold: bool| json!({ "policy": { "hold": hold, "other_than_sponsor": false, "off": [] }, "reason": "To look first." });
+    // How flags come about is told in `agents.rs`.
+    let raise = || {
+        let run = run.clone();
+        let made = o.engine.system("r", "test", o.now.get(), move |tx| {
+            let id = tx.new_id();
+            let f = json!({ "id": id, "kind": "insisted", "place": "org", "at": tx.now(), "runs": [run],
+                "agents": [], "seen": [], "decisions": [], "accepted": [] });
+            tx.put(&serde_json::from_value::<Flag>(f)?)?;
+            tx.emit(&Scope::org(), &format!("flag:{id}"), &Raised { flag: id.clone(), about: FlagKind::Insisted })?;
+            Ok(json!(id))
+        });
+        o.settle();
+        made.unwrap().output
+    };
+    let decide = |flag: &Value, harmless: bool| {
+        o.ok(&o.boss, "flags.decide", json!({ "flag": flag, "harmless": harmless, "reason": "I read it." }));
+        o.settle();
+    };
+    let needs = |p: u64| {
+        let all = o.ok(&o.boss, "pulls.get", json!({ "pull": p }))["needed"].clone();
+        all.as_array().unwrap().iter().any(|n| n["what"] == "flagged")
+    };
+    let theirs = o.propose_as(&bot, "theirs", &[("b", "2")]);
+    let other = o.propose("other", &[("c", "3")]);
+    let entries = [theirs, other].map(|p| o.queue(p));
+    o.settle();
+    // While nothing is held, a flag only asks for a look.
+    let first = raise();
+    assert_eq!((o.state(theirs.0), needs(theirs.0)), ("queued".into(), false));
+    o.ok(&o.boss, "flags.watch", watch(true));
+    o.settle();
+    assert_eq!((o.state(theirs.0), o.state(other.0)), ("open".into(), "queued".into()));
+    assert!(o.entry(&entries[0]).to_string().contains("flagged"), "{}", o.entry(&entries[0]));
+    assert!(needs(theirs.0) && !needs(other.0));
+    // Not even someone who may pass over the rules merges it.
+    let now = json!({ "pull": theirs.0, "head": theirs.1, "bypass": "Now." });
+    o.no(&o.boss, "pulls.merge", now);
+    decide(&first, true);
+    assert!(!needs(theirs.0));
+
+    // It was a problem: only the version that a person accepted since then goes out.
+    let second = raise();
+    decide(&second, false);
+    assert!(needs(theirs.0));
+    let accept = json!({ "flag": second, "version": theirs.1 });
+    assert!(o.no(&bot, "flags.accept", accept.clone()).contains("person"));
+    assert!(o.no(&o.boss, "flags.accept", json!({ "flag": first, "version": theirs.1 })).contains("problem"));
+    o.ok(&o.boss, "flags.accept", accept);
+    assert!(!needs(theirs.0));
+    o.push(&o.boss, "theirs", Some(theirs.1), &[theirs.1], &[("a", "1"), ("b", "4")]);
+    o.settle();
+    assert!(needs(theirs.0), "a later version is not what they accepted");
+    // Judged again, what was accepted before no longer counts.
+    decide(&second, false);
+    assert!(needs(theirs.0));
+}
+
 /// Rules that ask for evidence, and a workflow that makes some for every push to a branch.
 struct Proving<'a> {
     o: &'a Org,
