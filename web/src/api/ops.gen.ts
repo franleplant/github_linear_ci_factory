@@ -332,9 +332,11 @@ export type Author = {
 };
 /** Someone asked for it to merge as soon as it is ready (PR-15). */
 export type Auto = {
-  /** With all their limits, because it is still them who merges. */
+  /** With all their limits, because it is still them who merges. For a policy, whoever set it. */
   by: Actor;
   at: number;
+  /** Nobody asked, and this policy covers it. */
+  under?: UnderPolicy | null;
 };
 export type Became = "merged" | "open" | "reverted" | "abandoned";
 export type Branch = {
@@ -504,6 +506,8 @@ export type ChangeByRun = {
   seen?: Record<string, number>;
   at: number;
 };
+/** How much can go wrong with a change, as far as what it touches tells. */
+export type ChangeRisk = "low" | "medium" | "high";
 /** A file that differs between two versions. */
 export type Changed = {
   path: string;
@@ -1580,7 +1584,13 @@ export type MergeCondition = {
   content_accepted: {
   by: string;
 };
-} | "queue";
+} | "queue" | {
+  unattended: {
+  policy: string;
+  version: number;
+  set_by: string;
+};
+};
 /** How a condition for merging was met (PR-17). */
 export type MergeConditionMet = {
   /** The branch rule that asked for it. Absent if it always applies. */
@@ -1751,7 +1761,7 @@ export type NeededAction = {
 };
 /** Whose move it is. */
 export type NeededFrom = "author" | "reviewers" | "checks" | "writer" | "manager" | "others";
-export type NeededWhat = "draft" | "branch_gone" | "conflicts" | "changes_requested" | "check_failed" | "check_waiting" | "approvals" | "evidence" | "rules" | "untrusted" | "before" | "nothing_to_merge" | "commits" | "left_queue" | "queue";
+export type NeededWhat = "draft" | "branch_gone" | "conflicts" | "changes_requested" | "check_failed" | "check_waiting" | "approvals" | "evidence" | "rules" | "untrusted" | "before" | "nothing_to_merge" | "commits" | "left_queue" | "policy" | "queue";
 /** A ticket to create as part of something larger. */
 export type NewTicket = {
   /** What to call it in the changes after this one, as `$name`. */
@@ -2094,6 +2104,8 @@ export type PullRequest = {
   after: (number)[];
   reviewers: (ReviewAsked)[];
   auto?: Auto | null;
+  /** Someone wants a person to merge it, so no policy does. */
+  by_hand?: boolean;
   /** Something it still needs waits on its author (TKT-24), as of the last look. */
   needs_work: boolean;
   rules_accepted?: RulesAccepted | null;
@@ -3236,6 +3248,98 @@ export type TranscriptPart = {
 export type TypeDef = {
   id: string;
   name: string;
+};
+export type UnattendedJudged = {
+  policy: string;
+  version: number;
+  mode: UnattendedMode;
+  /** Nothing here but what only reports means that it covers the pull request. */
+  why_not: (UnattendedWhyNot)[];
+};
+export type UnattendedMode = "on" | "report";
+/** What a policy would have done with a pull request that people merged. */
+export type UnattendedPast = {
+  pull: number;
+  /** It would have merged by itself. */
+  would: boolean;
+  why_not: (UnattendedWhyNot)[];
+  /** It was taken back later. */
+  reverted: boolean;
+};
+/** Which changes merge by themselves, once nothing that the branch asks for is missing. */
+export type UnattendedPolicy = {
+  id: string;
+  repo: string;
+  /** Goes up by one with each change. */
+  version: number;
+  /** The branches it is for: a name, or a pattern such as `release/*`. */
+  pattern: string;
+  mode?: UnattendedMode;
+  /** Only changes that touch nothing but paths these patterns cover, such as `docs/**`. All, if empty. */
+  paths?: (string)[];
+  /** No change that touches a path these patterns cover. */
+  except?: (string)[];
+  /** The most files a change may touch. */
+  files?: number | null;
+  /** The most lines a change may add and remove, together. */
+  lines?: number | null;
+  risk?: ChangeRisk;
+  /** Only what they opened. Anyone, if empty. */
+  authors?: (Subject)[];
+  /** Evidence it has to come with, besides what the branch asks for. */
+  evidence?: (EvidenceDemand)[];
+  /** It may contain what nobody with write access accepted. That then runs with the secrets of this branch (ACC-14). */
+  allow_untrusted?: boolean;
+  /** It counts only while they manage the repository. */
+  set_by: string;
+  /** Milliseconds since 1970. */
+  set_at: number;
+  removed?: boolean;
+};
+/** Which changes merge by themselves, once nothing that the branch asks for is missing. */
+export type UnattendedRule = {
+  /** The branches it is for: a name, or a pattern such as `release/*`. */
+  pattern: string;
+  mode?: UnattendedMode;
+  /** Only changes that touch nothing but paths these patterns cover, such as `docs/**`. All, if empty. */
+  paths?: (string)[];
+  /** No change that touches a path these patterns cover. */
+  except?: (string)[];
+  /** The most files a change may touch. */
+  files?: number | null;
+  /** The most lines a change may add and remove, together. */
+  lines?: number | null;
+  risk?: ChangeRisk;
+  /** Only what they opened. Anyone, if empty. */
+  authors?: (Subject)[];
+  /** Evidence it has to come with, besides what the branch asks for. */
+  evidence?: (EvidenceDemand)[];
+  /** It may contain what nobody with write access accepted. That then runs with the secrets of this branch (ACC-14). */
+  allow_untrusted?: boolean;
+};
+export type UnattendedStop = "set_by" | "rules" | "untrusted" | "author" | "path" | "files" | "lines" | "risk" | "evidence" | "report";
+export type UnattendedTried = {
+  /** What this means, in plain words, the most serious first. */
+  consequences: (string)[];
+  /** The latest pull requests that merged into these branches, latest first. */
+  past: (UnattendedPast)[];
+  /** How many of those would have merged by themselves. */
+  would: number;
+  /** How many of those that would have were taken back later. */
+  reverted: number;
+};
+/** Why a policy does not cover a change. */
+export type UnattendedWhyNot = {
+  what: UnattendedStop;
+  /** In plain words. */
+  text: string;
+  /** The files it is about, where that is known. Not more than ten. */
+  about?: (string)[];
+};
+/** A policy for merging without a person (FAC-25). */
+export type UnderPolicy = {
+  id: string;
+  version: number;
 };
 /** A test that passed and failed on the same contents (CI-8). */
 export type UnreliableTest = {
@@ -6381,7 +6485,7 @@ export interface Ops {
   /** Merges a pull request, or adds it to the merge queue, as soon as nothing is missing any more. New commits do not stop it. */
   "pulls.auto_merge": { input: {
   pull: number;
-  /** `false` to take it back. */
+  /** `false` to take it back. It then waits for a person, whatever a policy says. */
   on: boolean;
 }; output: {
   pull: PullRequest;
@@ -6762,6 +6866,11 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
+  /** Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record. */
+  "pulls.remove_unattended": { input: {
+  repo: string;
+  id: string;
+}; output: Record<string, never> };
   /** Opens a closed pull request again, with whatever its branch has now. */
   "pulls.reopen": { input: {
   pull: number;
@@ -6902,6 +7011,16 @@ export interface Ops {
   /** Members who are not chosen for now. */
   skip: (string)[];
 } };
+  /** Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can turn it on. */
+  "pulls.set_unattended": { input: {
+  repo: string;
+  /** The policy to change. A new one, if left out. */
+  id?: string | null;
+  policy: UnattendedRule;
+}; output: {
+  policy: UnattendedPolicy;
+  tried: UnattendedTried;
+} };
   /** Decides what each file in conflict should have in it, and commits that to the pull request's branch, joined with the target branch. */
   "pulls.settle_conflicts": { input: {
   pull: number;
@@ -6990,6 +7109,27 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
+  /** What a policy for merging without a person would have done with the latest pull requests that merged, and what it means to turn it on. It changes nothing. */
+  "pulls.try_unattended": { input: {
+  repo: string;
+  policy: UnattendedRule;
+}; output: {
+  /** What this means, in plain words, the most serious first. */
+  consequences: (string)[];
+  /** The latest pull requests that merged into these branches, latest first. */
+  past: (UnattendedPast)[];
+  /** How many of those would have merged by themselves. */
+  would: number;
+  /** How many of those that would have were taken back later. */
+  reverted: number;
+} };
+  /** The policies of a repository that let changes merge with no person involved. There are none to begin with. */
+  "pulls.unattended": { input: {
+  repo: string;
+}; output: {
+  items: (UnattendedPolicy)[];
+  can_manage: boolean;
+} };
   /** Says that a pull request is not ready after all. It leaves the merge queue if it is in it. */
   "pulls.unready": { input: {
   pull: number;
@@ -7030,6 +7170,14 @@ export interface Ops {
   pull: number;
 }; output: {
   files: (Viewed)[];
+} };
+  /** What each policy for merging without a person says about a pull request, and why it does not cover it. */
+  "pulls.why_unattended": { input: {
+  pull: number;
+}; output: {
+  /** Someone wants a person to merge it, so no policy does. */
+  by_hand: boolean;
+  policies: (UnattendedJudged)[];
 } };
   /** Puts a pull request in line to merge, once nothing else is missing. It is tested exactly as it will land, together with everything ahead of it. */
   "queue.add": { input: {
@@ -10203,21 +10351,26 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.merge": { title: "Merge", about: "Merges a pull request into its branch, if nothing is missing any more. Where the branch has a merge queue, add it to that instead.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text","bypass":"text"} },
   "pulls.ready": { title: "Mark ready", about: "Says that a draft is ready for review.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.remark": { title: "Review without a verdict", about: "Says what you think of a version without approving it or asking for changes.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
+  "pulls.remove_unattended": { title: "Remove policy for merging without a person", about: "Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record.", query: false, destructive: false, needs: ["repo","id"], fields: {"repo":"text","id":"text"} },
   "pulls.reopen": { title: "Reopen", about: "Opens a closed pull request again, with whatever its branch has now.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.request_changes": { title: "Request changes", about: "Says what has to change first. If you have write access, this holds up the merge until you approve or someone who manages the repository sets it aside.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
   "pulls.requests": { title: "Requests to agents", about: "What agents were asked to settle on a pull request, and what came of it.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.revert": { title: "Revert", about: "Opens a pull request that takes back what a merged one did, and nothing that came after it. Say why.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text"} },
   "pulls.set_aside_review": { title: "Set review aside", about: "Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any.", query: false, destructive: false, needs: ["pull","review","reason"], fields: {"pull":"json","review":"json","reason":"text"} },
   "pulls.set_team_reviews": { title: "Share reviews in a team", about: "Hands each review a team is asked for to its members who have the fewest waiting.", query: false, destructive: false, needs: ["team","each","skip"], fields: {"team":"text","each":"json","skip":"texts"} },
+  "pulls.set_unattended": { title: "Set policy for merging without a person", about: "Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can turn it on.", query: false, destructive: true, needs: ["repo","policy"], fields: {"repo":"text","id":"text","policy":"json"} },
   "pulls.settle_conflicts": { title: "Settle conflicts", about: "Decides what each file in conflict should have in it, and commits that to the pull request's branch, joined with the target branch.", query: false, destructive: false, needs: ["pull","head","onto","files"], fields: {"pull":"json","head":"text","onto":"text","files":"json"} },
   "pulls.stack": { title: "Stack", about: "The pull requests that build on each other around one of them, in the order in which they have to merge.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.suggest_reviewers": { title: "Suggest reviewers", about: "People who know the files a pull request changes and are not too busy with other reviews, with the reasons.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.take_back": { title: "Take request back", about: "Tells an agent that it does not have to settle this any more.", query: false, destructive: false, needs: ["pull","request"], fields: {"pull":"json","request":"json"} },
   "pulls.team_reviews": { title: "How a team shares reviews", about: "Whether a team hands reviews to its members by itself, and to how many.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "pulls.try_merge": { title: "Test with the latest version", about: "Puts the pull request together with its target branch as that is now, so that checks run on exactly what would land.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "pulls.try_unattended": { title: "Try a policy", about: "What a policy for merging without a person would have done with the latest pull requests that merged, and what it means to turn it on. It changes nothing.", query: true, destructive: false, needs: ["repo","policy"], fields: {"repo":"text","policy":"json"} },
+  "pulls.unattended": { title: "Merging without a person", about: "The policies of a repository that let changes merge with no person involved. There are none to begin with.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "pulls.unready": { title: "Mark as draft", about: "Says that a pull request is not ready after all. It leaves the merge queue if it is in it.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.versions": { title: "Versions", about: "Every version of a pull request's commits, with who pushed it and when.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.viewed": { title: "Files you viewed", about: "Which files of a pull request you have marked as viewed, and what was in them then.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "pulls.why_unattended": { title: "Whether it merges by itself", about: "What each policy for merging without a person says about a pull request, and why it does not cover it.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "queue.add": { title: "Add to merge queue", about: "Puts a pull request in line to merge, once nothing else is missing. It is tested exactly as it will land, together with everything ahead of it.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","stack":"flag","bypass":"text"} },
   "queue.allow_try": { title: "Allow one more try", about: "Lets a pull request into the merge queue once more although it failed too often with the same contents, for example because the machines that run checks had failed. If that try fails too, it is refused again.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text"} },
   "queue.entry": { title: "Queue entry", about: "One entry of a merge queue: where it stands and why, every test it was in, and everything that happened to it.", query: true, destructive: false, needs: [], fields: {"entry":"text","pull":"json"} },
@@ -10496,6 +10649,7 @@ export const events: Record<string, string> = {
   "ticket.unlinked": "A link of a ticket was removed.",
   "token.added": "A member created an access token.",
   "token.revoked": "An access token was revoked.",
+  "unattended_policy.changed": "A policy for merging without a person was set, changed or removed.",
   "view.pinned": "Someone pinned or unpinned a view.",
   "view.removed": "A view of tickets was removed.",
   "view.saved": "A view of tickets was saved or changed.",

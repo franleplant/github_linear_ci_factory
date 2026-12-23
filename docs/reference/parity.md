@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-331 views and actions. 236 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+336 views and actions. 240 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -325,21 +325,26 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Merge | Not on screen | `pulls_merge` | `plumbline pulls merge` |
 | Mark ready | Not on screen | `pulls_ready` | `plumbline pulls ready` |
 | Review without a verdict | Not on screen | `pulls_remark` | `plumbline pulls remark` |
+| Remove policy for merging without a person | code | `pulls_remove_unattended` | `plumbline pulls remove-unattended` |
 | Reopen | Not on screen | `pulls_reopen` | `plumbline pulls reopen` |
 | Request changes | Not on screen | `pulls_request_changes` | `plumbline pulls request-changes` |
 | Requests to agents | Not on screen | `pulls_requests` | `plumbline pulls requests` |
 | Revert | Not on screen | `pulls_revert` | `plumbline pulls revert` |
 | Set review aside | Not on screen | `pulls_set_aside_review` | `plumbline pulls set-aside-review` |
 | Share reviews in a team | Not on screen | `pulls_set_team_reviews` | `plumbline pulls set-team-reviews` |
+| Set policy for merging without a person | code | `pulls_set_unattended` | `plumbline pulls set-unattended` |
 | Settle conflicts | Not on screen | `pulls_settle_conflicts` | `plumbline pulls settle-conflicts` |
 | Stack | Not on screen | `pulls_stack` | `plumbline pulls stack` |
 | Suggest reviewers | Not on screen | `pulls_suggest_reviewers` | `plumbline pulls suggest-reviewers` |
 | Take request back | Not on screen | `pulls_take_back` | `plumbline pulls take-back` |
 | How a team shares reviews | Not on screen | `pulls_team_reviews` | `plumbline pulls team-reviews` |
 | Test with the latest version | Not on screen | `pulls_try_merge` | `plumbline pulls try-merge` |
+| Try a policy | code | `pulls_try_unattended` | `plumbline pulls try-unattended` |
+| Merging without a person | code | `pulls_unattended` | `plumbline pulls unattended` |
 | Mark as draft | Not on screen | `pulls_unready` | `plumbline pulls unready` |
 | Versions | Not on screen | `pulls_versions` | `plumbline pulls versions` |
 | Files you viewed | Not on screen | `pulls_viewed` | `plumbline pulls viewed` |
+| Whether it merges by itself | Not on screen | `pulls_why_unattended` | `plumbline pulls why-unattended` |
 
 ## queue
 

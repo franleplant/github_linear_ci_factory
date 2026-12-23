@@ -102,7 +102,7 @@ function SoFar(p: { repo: RepoView; policy: UnattendedPolicy; manages: boolean }
               <ul>
                 {x.past.map((one) => (
                   <li key={one.pull}>
-                    <Reference subject={`pull:${one.pull}`} /> {one.would ? <StatusMark mark="done" tone="good">{t("By itself")}</StatusMark> : <StatusMark mark="empty">{list(one.why_not.map((w) => fromServer(w.text)))}</StatusMark>}
+                    <Reference subject={`pull:${one.pull}`} /> {one.would ? <StatusMark mark="done" tone="good">{t("By itself")}</StatusMark> : <StatusMark mark="empty">{one.why_not.map((w) => fromServer(w.text)).join(" ")}</StatusMark>}
                     {one.reverted && <Tag tone="bad">{t("Taken back later")}</Tag>}
                   </li>
                 ))}
@@ -125,7 +125,7 @@ function SoFar(p: { repo: RepoView; policy: UnattendedPolicy; manages: boolean }
 export function Unattended(p: { repo: RepoView }) {
   const read = useRead("pulls.unattended", { repo: p.repo.id });
   return (
-    <section className="unattended">
+    <section className="unattended" aria-label={t("Merging without a person")}>
       <header>
         <h2>{t("Merging without a person")}</h2>
         {read.data?.can_manage && <PolicyForm repo={p.repo} />}

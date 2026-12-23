@@ -1677,6 +1677,18 @@ An access token was revoked.
 | `client` | text |  |
 
 
+## unattended_policy.changed
+
+A policy for merging without a person was set, changed or removed.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `policy` | text |  |
+| `version` | number |  |
+| `on` | yes or no |  |
+
+
 ## view.pinned
 
 Someone pinned or unpinned a view.

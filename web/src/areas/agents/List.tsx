@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { AgentDefinition, Member, Scope } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Avatar, SelectField, Facts, FormButton, Loaded, Notice, ObjectPage, Row, Rows, Said, Section, Side, StatusMark, Tag, TextField, Time, Who, useNames } from "../../ui";
+import { Avatar, SelectField, Facts, FormButton, Loaded, Notice, ObjectPage, Row, Rows, Said, Section, Side, StatusMark, Tag, TextField, Time, Who, useNames, usePlaces } from "../../ui";
 import { AreaPage } from "./Agents";
 import { effortNames, levelNames } from "./Editor";
 import { Memory } from "./Memory";
@@ -76,9 +76,13 @@ export function AgentList() {
   );
 }
 
-const placeName = (s: Scope): string => (s === "org" ? t("The organization") : s.slice(s.indexOf(":") + 1));
+/** What a place is called, by its scope. */
+function usePlaceName(): (s: Scope) => string {
+  const known = usePlaces();
+  return (s) => (s === "org" ? t("The organization") : (known.find((x) => x.value === s)?.name ?? s.slice(s.indexOf(":") + 1)));
+}
 function May(p: { d: AgentDefinition }) {
-  const teams = useRead("access.teams", {}).data?.items ?? [];
+  const placeName = usePlaceName();
   const { may = {}, tools = [] } = p.d;
   const places = (["read", "write", "manage"] as const).flatMap((level) => (may[level] ?? []).map((s) => ({ s, level })));
   return (
@@ -96,7 +100,7 @@ function May(p: { d: AgentDefinition }) {
         <ul className="may">
           {places.map(({ s, level }) => (
             <li key={`${level} ${s}`}>
-              <bdi>{teams.find((x) => x.scope === s)?.name ?? placeName(s)}</bdi> <span className="muted small">{levelNames[level]}</span>
+              <bdi>{placeName(s)}</bdi> <span className="muted small">{levelNames[level]}</span>
             </li>
           ))}
         </ul>
@@ -109,10 +113,10 @@ function May(p: { d: AgentDefinition }) {
 /** Work for it alone, without a workflow around it. */
 function Assign(p: { agent: string; d: AgentDefinition }) {
   const go = useNavigate();
-  const teams = useRead("access.teams", {}).data?.items ?? [];
+  const placeName = usePlaceName();
   const places = [...new Set([...(p.d.may?.manage ?? []), ...(p.d.may?.write ?? []), ...(p.d.may?.read ?? [])])];
   if (places.length === 0) return null;
-  const options = places.map((s) => ({ value: s, name: teams.find((x) => x.scope === s)?.name ?? placeName(s) }));
+  const options = places.map((s) => ({ value: s, name: placeName(s) }));
   return (
     <FormButton
       op="agents.assign"

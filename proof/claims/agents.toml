@@ -321,3 +321,57 @@ covers = "code"
 file = "crates/rules/src/agents.rs"
 check = "attention_is_not_counted_twice"
 limits = "The rule for one step of one person. That every step is told to it is only tested."
+
+[[claim]]
+supports = ["FAC-25", "ACC-14", "CODE-17"]
+claim = "Nothing merges under a policy that is off, that no person who manages the repository stands behind, or whose limits it is not within, and a stricter policy never lets more through."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/unattended.rs"
+check = "a_policy_lets_only_through_what_it_allows"
+limits = "The decision from facts about one change. That the facts are right, such as its paths, size and origin, is only tested. The second half is the proof next to this one."
+
+[[claim]]
+supports = ["FAC-25"]
+claim = "With no person involved only what a policy covers merges, and only when every branch rule is met as well. Each change that waits says why. Only a person who manages the repository can turn a policy on."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "a_policy_merges_only_what_it_covers_and_says_why"
+limits = "Written cases, not random histories. Code marked as critical does not count as a high risk yet, and evidence that nobody accepted is refused only where a branch rule or the policy asks for evidence. An agent with write access can still ask for a merge, as the branch rules allow."
+
+[[claim]]
+supports = ["FAC-25", "ACC-14"]
+claim = "What came from outside merges with no person involved only if the policy says so."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "a_policy_lets_in_what_came_from_outside_only_if_it_says_so"
+limits = "Commits by someone without write access only. Changes an agent made after it read something from outside are not in this test."
+
+[[claim]]
+supports = ["FAC-25"]
+claim = "A policy that only reports merges nothing, and says for each pull request that merged before if it would have merged by itself, and why not."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "a_policy_can_be_tried_on_past_pull_requests"
+limits = "The latest pull requests, judged by what is recorded about them now, so evidence counts as it stands today and not as it stood then."
+
+[[claim]]
+supports = ["FAC-25"]
+claim = "A person adds a policy, sees what it would have done and what turning it on means, turns it on, and only the change it covers merges."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-unattended.spec.ts"
+check = "a person tries a policy on what merged before, turns it on, and only what it covers merges by itself"
+limits = "In Chrome, in a repository with no branch rules."
+
+[[claim]]
+supports = ["FAC-22"]
+claim = "The page of an agent shows what came of its changes, people's time and what a merged one cost, and follows at once when somebody merges, closes or takes one back."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-results.spec.ts"
+check = "a person sees what came of an agent's changes, and what a merged one cost"
+limits = "A stand-in model with made-up prices, in Chrome, in one week. The page of a workflow does not show it yet."
