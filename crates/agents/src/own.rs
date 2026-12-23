@@ -47,8 +47,14 @@ impl Record for Awaited {
 }
 
 /// The workflow for what is given to this agent at this place, saying what the agent is now.
-fn workflow(tx: &mut Tx, m: &Member, a: &Agent, place: &Scope) -> Result<Workflow, Fault> {
-    let id = format!("{}-{}", m.id, place.0.replace(':', "-"));
+fn workflow(tx: &mut Tx, m: &Member, a: &Agent, place: &Scope, rehearsal: bool) -> Result<Workflow, Fault> {
+    // A version that is only rehearsed has its own, so that it never takes the place of what is in force.
+    let (of, called) = if rehearsal {
+        (format!("-version-{}", a.version), format!("{}, rehearsal", m.name))
+    } else {
+        (String::new(), m.name.clone())
+    };
+    let id = format!("{}-{}{of}", m.id, place.0.replace(':', "-"));
     let step = Step {
         id: "work".into(),
         name: "Work".into(),
@@ -56,7 +62,7 @@ fn workflow(tx: &mut Tx, m: &Member, a: &Agent, place: &Scope) -> Result<Workflo
         ..Step::default()
     };
     let mut d = Definition {
-        name: m.name.clone(),
+        name: called,
         about: "What this agent is asked to do directly.".into(),
         on: vec![Trigger { by_hand: true, ..Trigger::default() }],
         inputs: vec![Input { name: "task".into(), ..Input::default() }],
@@ -80,6 +86,7 @@ fn workflow(tx: &mut Tx, m: &Member, a: &Agent, place: &Scope) -> Result<Workflo
     {
         return Ok(w.clone());
     }
+    let by = Author { member: m.id.clone(), client: None, run: None };
     let w = Workflow {
         id: id.clone(),
         place: place.clone(),
@@ -95,18 +102,15 @@ fn workflow(tx: &mut Tx, m: &Member, a: &Agent, place: &Scope) -> Result<Workflo
         listens: Vec::new(),
         missed: 0,
         created_at: old.map_or(tx.now(), |w| w.created_at),
-        created_by: m.id.clone(),
+        created_by: by.clone(),
+        reviewed: false,
+        waits: None,
+        uses: Vec::new(),
+        shared: false,
+        repairs: false,
     };
     let text = workflows::definition::write(&d).map_err(|why| Fault::Broken(format!("agents: {why}")))?;
-    tx.put(&Version {
-        workflow: id,
-        number: w.version,
-        place: place.clone(),
-        text,
-        definition: d,
-        by: m.id.clone(),
-        at: tx.now(),
-    })?;
+    tx.put(&Version { workflow: id, number: w.version, place: place.clone(), text, definition: d, by, at: tx.now() })?;
     tx.put(&w)?;
     Ok(w)
 }
@@ -156,8 +160,19 @@ pub fn tell(tx: &mut Tx, run: &str, by: &str, text: &str, untrusted: bool) -> Re
 }
 /// Gives an agent a task at a place. The caller decided that this is allowed.
 fn give(tx: &mut Tx, m: &Member, a: &Agent, place: &Scope, s: Start) -> Result<Result<Run, String>, Fault> {
-    let w = workflow(tx, m, a, place)?;
+    let w = workflow(tx, m, a, place, s.rehearsal)?;
     Ok(engine::start(tx, &w, w.version, s)?.map_err(|(_, why)| why))
+}
+/// Has a version of an agent do a past task again without keeping anything. The caller marks the run.
+pub(crate) fn rehearse(
+    tx: &mut Tx,
+    m: &Member,
+    a: &Agent,
+    place: &Scope,
+    text: &str,
+    s: Start,
+) -> Result<Result<Run, String>, Fault> {
+    give(tx, m, a, place, Start { inputs: task(text), ..s })
 }
 fn task(text: &str) -> BTreeMap<String, Value> {
     BTreeMap::from([("task".to_owned(), Value::from(text))])
@@ -203,14 +218,8 @@ impl Command for Assign {
             "kind": "assigned", "subject": i.about.unwrap_or_default(), "place": place, "data": {},
             "at": tx.now(), "actor": me.member,
         });
-        let cause = Cause {
-            by: StartedBy::Hand,
-            event,
-            run: None,
-            member: Some(me.member.clone()),
-            repeats: None,
-            replays: None,
-        };
+        let cause =
+            Cause { by: StartedBy::Hand, event, run: None, author: Some(me.author()), repeats: None, replays: None };
         let start = Start {
             asked_by: Some(me.asked_by.unwrap_or(me.member)),
             most: i.dollars.map(millionths),
@@ -222,7 +231,7 @@ impl Command for Assign {
     }
 }
 /// An agent that can be given work, or why not.
-fn known(v: &View, name: &str) -> Result<Result<(Member, Agent), String>, Fault> {
+pub(crate) fn known(v: &View, name: &str) -> Result<Result<(Member, Agent), String>, Fault> {
     Ok(match v.as_system("only to find it", |v| work::agent(v, name))? {
         Some((m, a)) if m.active && !v.is_paused(&m)? => Ok((m, a)),
         Some((m, _)) => Err(format!("{} cannot work now, because nobody answers for it.", m.name)),
@@ -252,7 +261,7 @@ pub(crate) struct Helper {
 pub(crate) fn help(tx: &mut Tx, s: &Session, what: &Use) -> Result<Result<Helper, String>, Fault> {
     let i = &what.input;
     let (name, part) = (i["agent"].as_str().unwrap_or_default(), i["task"].as_str().unwrap_or_default());
-    let own = tx.get::<Agent>(&s.agent)?.map(|a| a.definition.helpers).unwrap_or_default();
+    let own = s.definition(tx)?.map(|d| d.helpers).unwrap_or_default();
     let (m, a) = match known(tx, name)? {
         Ok(found) => found,
         Err(why) => return Ok(Err(why)),
@@ -281,7 +290,7 @@ pub(crate) fn help(tx: &mut Tx, s: &Session, what: &Use) -> Result<Result<Helper
     let cause = Cause {
         by: StartedBy::Workflow,
         event: run.cause.event.clone(),
-        member: None,
+        author: None,
         run: Some(s.run.clone()),
         repeats: None,
         replays: None,

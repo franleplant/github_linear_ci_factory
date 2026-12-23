@@ -1,0 +1,15 @@
+name = "Open a ticket"
+about = "Creates a ticket in a team, and gives back its identifier"
+help = """
+Add the team to may.write, such as team:core. Read the ticket's identifier as steps.NAME.output.id.
+"""
+on = [{ called = true }]
+inputs = [
+  { name = "team", about = "The team's identifier" },
+  { name = "title", about = "What it is about" },
+  { name = "description", about = "More about it", default = "" },
+]
+
+[[steps]]
+id = "open"
+act = { op = "tickets.create", input = { team = "{{ inputs.team }}", title = "{{ inputs.title }}", description = "{{ inputs.description }}" } }

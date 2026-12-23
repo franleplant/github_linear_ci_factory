@@ -10,6 +10,7 @@ pub mod backup;
 pub mod catalog;
 pub mod clear;
 pub mod describe;
+pub mod doors;
 pub mod files;
 pub mod follow;
 pub mod front;

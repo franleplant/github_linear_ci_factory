@@ -78,6 +78,35 @@ A passkey, password or email address was removed from an account.
 | `what` | text |  |
 
 
+## agent.compared
+
+Two versions of an agent began to do the same past tasks, to compare them.
+
+| Field | Value | |
+|---|---|---|
+| `comparison` | text |  |
+| `agent` | text |  |
+
+
+## agent.draft_moved
+
+A workflow or an agent that is being written from a description got further.
+
+| Field | Value | |
+|---|---|---|
+| `draft` | text |  |
+
+
+## agent.judged
+
+A person said which version did a task better.
+
+| Field | Value | |
+|---|---|---|
+| `comparison` | text |  |
+| `agent` | text |  |
+
+
 ## agent.memory_changed
 
 Something that an agent remembers was added, changed or removed.
@@ -292,6 +321,19 @@ A check gave a result about an exact version.
 | `name` | text |  |
 | `passed` | yes or no |  |
 | `run` | text | Optional. |
+
+
+## check.received
+
+Another service reported how its check goes on an exact version. It does not say that a check that ran here passed.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `commit` | text |  |
+| `name` | text |  |
+| `by` | text |  |
+| `passed` | yes or no | Optional. |
 
 
 ## check.reported
@@ -555,6 +597,30 @@ A decision is no longer needed.
 | `about` | list of text |  |
 | `run` | text | Optional. |
 | `step` | text | Optional. |
+
+
+## deployment.moved
+
+A deployment changed state, such as awaiting approval, live, or rolled back.
+
+| Field | Value | |
+|---|---|---|
+| `deployment` | text |  |
+| `target` | text |  |
+| `repo` | text |  |
+| `commit` | text |  |
+| `state` | in_progress\|paused\|live\|rolling_back\|rolled_back\|failed\|waiting\|approval\|replaced\|rejected\|withdrawn |  |
+
+
+## deployment.went_on
+
+Something about a deployment changed, but not its state, such as how much of it is out.
+
+| Field | Value | |
+|---|---|---|
+| `deployment` | text |  |
+| `target` | text |  |
+| `parts` | number |  |
 
 
 ## document.archived
@@ -1050,6 +1116,27 @@ Plumbline stopped sending to an address, because nothing had reached it for days
 | `address` | text |  |
 
 
+## preview.changed
+
+A preview of a change, or a terminal in a step, was started, opened or closed.
+
+| Field | Value | |
+|---|---|---|
+| `door` | text |  |
+| `kind` | preview\|terminal |  |
+| `about` | text |  |
+| `state` | open\|closed\|starting |  |
+
+
+## preview.entered
+
+Someone went into a preview or a terminal.
+
+| Field | Value | |
+|---|---|---|
+| `door` | text |  |
+
+
 ## program.connected
 
 Someone let a program act for them.
@@ -1168,6 +1255,17 @@ A model provider was disconnected.
 | Field | Value | |
 |---|---|---|
 | `provider` | text |  |
+
+
+## publishing.changed
+
+Someone allowed a workflow to publish what it reads in a place, or stopped that.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `to` | text |  |
+| `allowed` | yes or no |  |
 
 
 ## pull.accepted
@@ -1990,6 +2088,24 @@ A tag was created or moved.
 | `to` | text |  |
 
 
+## target.removed
+
+A target was removed.
+
+| Field | Value | |
+|---|---|---|
+| `target` | text |  |
+
+
+## target.set
+
+Somewhere to deploy to was added, or its policy was changed.
+
+| Field | Value | |
+|---|---|---|
+| `target` | text |  |
+
+
 ## team.changed
 
 A team's name or visibility changed.
@@ -2460,6 +2576,18 @@ An access token was revoked.
 | `client` | text |  |
 
 
+## unattended_policy.changed
+
+A policy for merging without a person was set, changed or removed.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `policy` | text |  |
+| `version` | number |  |
+| `on` | yes or no |  |
+
+
 ## view.pinned
 
 Someone pinned or unpinned a view.
@@ -2509,12 +2637,57 @@ Something that takes a while was started.
 
 ## workflow.accepted
 
-Someone accepted that a workflow can do more than before.
+Someone accepted a change to a workflow that waited.
 
 | Field | Value | |
 |---|---|---|
 | `workflow` | text |  |
 | `version` | number |  |
+
+
+## workflow.broke
+
+A step of a workflow failed that did not fail before. It is said once, and not again for each run until the step has succeeded.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `step` | text |  |
+| `run` | text |  |
+| `owner` | text |  |
+
+
+## workflow.declined
+
+A change to a workflow that waited was declined. The version before it stays in force.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `version` | number |  |
+
+
+## workflow.held_up
+
+A paused run of a workflow keeps later ones waiting. It is said once for each pause.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `run` | text |  |
+| `waiting` | text |  |
+| `owner` | text |  |
+
+
+## workflow.looped
+
+Workflows started each other so many times in a row that the next one was not started.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `run` | text |  |
+| `owner` | text |  |
 
 
 ## workflow.paused
@@ -2533,6 +2706,16 @@ A workflow was removed. Its runs are kept.
 | Field | Value | |
 |---|---|---|
 | `workflow` | text |  |
+
+
+## workflow.review_set
+
+Whether changes to a workflow need a second person was changed.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `reviewed` | yes or no |  |
 
 
 ## workflow.saved
@@ -2567,9 +2750,20 @@ A workflow was turned on, or resumed after a pause.
 
 ## workflow.waiting
 
-A workflow in a repository was changed to do more than before. Someone who manages the repository has to accept it.
+A workflow was changed, and the change waits until someone who manages the place accepts it.
 
 | Field | Value | |
 |---|---|---|
 | `workflow` | text |  |
 | `version` | number |  |
+
+
+## workflow.works_again
+
+A step of a workflow that had failed succeeded.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `step` | text |  |
+| `run` | text |  |

@@ -6,22 +6,46 @@ use crate::engine::{self, Doing, Start, start, version};
 use crate::expr;
 use crate::model::*;
 use crate::ops::operation;
+use crate::trial::is_of_test;
 use crate::{in_code, schedule, secrets, vault};
 use kernel::access::Member;
 use kernel::op::RefusalCode;
-use kernel::{Command, Event, Fault, Level, Operation, Tx, View};
+use kernel::tx::Happened;
+use kernel::{Actor, Command, Event, Fault, Level, Operation, Tx, View};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::sync::Arc;
 
 /// Rings when a schedule is due.
 pub const SCHEDULE: &str = "workflows.schedule";
 
+/// What areas tell about the subject of an event, for conditions to read as `event.about`.
+pub trait About: Send + Sync {
+    /// Only parts with set values, and no text that people wrote. None if there is nothing to say.
+    fn about(&self, v: &View, subject: &str) -> Result<Option<Value>, Fault>;
+}
+#[derive(Clone)]
+pub struct Subjects(pub Arc<dyn About>);
+pub(crate) fn with_subject(v: &View, mut event: Value) -> Result<Value, Fault> {
+    if let (Ok(s), Some(subject)) = (v.service::<Subjects>(), event["subject"].as_str())
+        && let Some(about) = s.0.about(v, subject)?
+    {
+        event["about"] = about;
+    }
+    Ok(event)
+}
+
 /// An event as conditions read it.
 pub fn seen(tx: &Tx, e: &Event) -> Value {
-    let who = tx.actor();
+    read_as(tx, e, tx.actor(), tx.now())
+}
+/// The same for one of the past.
+pub(crate) fn past(v: &View, h: &Happened) -> Value {
+    read_as(v, &h.event, &h.actor, h.at)
+}
+fn read_as(v: &View, e: &Event, who: &Actor, at: u64) -> Value {
     // A workflow for what people do names this, so that it never starts from its own work.
-    let v: &View = tx;
     let is_agent = || v.as_system("what kind of member did it", |v| v.get::<Member>(&who.member)).ok().flatten();
     let by = match who {
         a if a.run.is_some() => "workflow",
@@ -30,7 +54,7 @@ pub fn seen(tx: &Tx, e: &Event) -> Value {
         _ => "person",
     };
     json!({
-        "kind": e.kind, "subject": e.subject, "place": e.scope, "data": e.data, "at": tx.now(),
+        "kind": e.kind, "subject": e.subject, "place": e.scope, "data": e.data, "at": at,
         "actor": who.member, "by": by, "untrusted": e.untrusted,
     })
 }
@@ -63,13 +87,21 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     if listening.is_empty() && waiting.is_empty() && own.is_empty() {
         return Ok(());
     }
-    let event = seen(tx, e);
+    if is_of_test(tx, e)? {
+        return Ok(());
+    }
+    let why = "conditions are the workflow owner's, whose access is checked before each";
+    let v: &View = tx;
+    let event = v.as_system(why, |v| with_subject(v, seen(tx, e)))?;
     // The run that made it happen: its own identity, or the run the event is about.
     let cause = tx.actor().run.clone().or_else(|| {
         let about_run = e.kind.starts_with("run.") || e.kind.starts_with("step.") || e.kind.starts_with("check.");
         e.data["run"].as_str().filter(|_| about_run).map(str::to_owned)
     });
     let parent = cause.map(|r| tx.get::<Run>(&r)).transpose()?.flatten();
+    if parent.as_ref().is_some_and(|p| p.rehearsal) {
+        return Ok(());
+    }
     let on = |w: &Workflow, d: &Definition| -> Vec<Trigger> {
         let here = |t: &&Trigger| t.event.as_ref() == Some(&e.kind) && *t.place.as_ref().unwrap_or(&w.place) == e.scope;
         d.on.iter().filter(here).cloned().collect()
@@ -92,7 +124,7 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         }
         if w.status == Status::Draft {
             // Only this branch has it, so whoever brought it there answers for it.
-            w.owner.clone_from(&o.by);
+            w.owner.clone_from(&o.by.member);
         }
         consider(tx, &w, &d, o.version, &on, StartedBy::Event, e, &event, parent.as_ref())?;
     }
@@ -115,23 +147,25 @@ fn consider(
     event: &Value,
     parent: Option<&Run>,
 ) -> Result<(), Fault> {
-    let mut outcome = match why_not(d, on, event) {
-        Some(why) => Err((Reason::Condition, why)),
-        None => Ok(()),
-    };
+    // First of all, because the reason a condition gives says what was there.
+    let (mut outcome, mut event) = (Ok(()), event.clone());
+    if !can_see(tx, w, d, e)? {
+        outcome = Err((Reason::Access, format!("Its owner, or the workflow itself, cannot read {}.", e.scope.0)));
+        event["about"].take();
+    }
+    if let (Ok(()), Some(why)) = (&outcome, why_not(d, on, &event)) {
+        outcome = Err((Reason::Condition, why));
+    }
     if outcome.is_ok() && w.status == Status::Paused {
         outcome = Err((Reason::Paused, "The workflow was paused.".into()));
         tx.put(&Workflow { missed: w.missed + 1, ..w.clone() })?;
-    }
-    if outcome.is_ok() && !can_see(tx, w, d, e)? {
-        outcome = Err((Reason::Access, format!("Its owner, or the workflow itself, cannot read {}.", e.scope.0)));
     }
     let outcome = match outcome {
         Ok(()) => {
             let cause = Cause {
                 by,
                 event: event.clone(),
-                member: None,
+                author: None,
                 run: parent.map(|p| p.id.clone()),
                 repeats: None,
                 replays: None,
@@ -146,7 +180,12 @@ fn consider(
         }
         Err(why) => Err(why),
     };
+    if let (Err((Reason::Loop, _)), Some(p)) = (&outcome, parent) {
+        let looped = Looped { workflow: w.id.clone(), run: p.id.clone(), owner: w.owner.clone() };
+        tx.emit(&w.place, &subject(&w.id), &looped)?;
+    }
     let considered = Considered {
+        from: parent.map(|p| p.id.clone()),
         id: tx.new_id(),
         workflow: w.id.clone(),
         place: w.place.clone(),
