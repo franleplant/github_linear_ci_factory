@@ -303,3 +303,68 @@ fn someone_who_took_part_does_not_approve_it() {
     let hers = d["approvals"].as_array().unwrap().iter().find(|a| a["by"]["member"] == json!(ada.member)).unwrap();
     assert_eq!(hers["not"], "contributed");
 }
+
+/// TKT-23: the branch of a held ticket is its holder's, whether the branch has a pull request or
+/// only the ticket's name.
+#[test]
+fn only_whoever_holds_a_ticket_pushes_to_its_branch() {
+    let o = Org::new();
+    let (ada, bob, eve) = (
+        o.add("Ada", "agent", Some("write")),
+        o.add("Bob", "agent", Some("write")),
+        o.add("Eve", "person", Some("write")),
+    );
+    o.ok(&o.boss, "access.create_team", json!({ "name": "H", "handle": "h", "visibility": "private" }));
+    for who in [&ada, &bob] {
+        o.ok(&o.boss, "access.add_to_team", json!({ "team": "h", "member": who.member }));
+    }
+    let ticket = o.ok(&o.boss, "tickets.create", json!({ "team": "h", "title": "Round prices" }))["id"].clone();
+    let ticket = ticket.as_str().unwrap();
+    let named = format!("{ticket}-round-prices");
+    let hold = o.ok(&ada, "tickets.claim", json!({ "ticket": ticket }));
+    // Files tell the versions apart.
+    let try_push = |now: u64, who: &Actor, branch: &str, from: Option<Oid>, file: &str| {
+        let parents = [from.unwrap_or(o.main)];
+        let p = Pushing { repo: &o.repo, branch, from, parents: &parents, files: &[("a", "1"), (file, "x")] };
+        world::push(&o.engine, &o.files, "r", who, &p, now).map_err(|f| match f {
+            Fault::Refused(r) => r.message,
+            other => panic!("{other:?}"),
+        })
+    };
+
+    // Before there is a pull request the branch is known by its name.
+    let says = try_push(10, &bob, &named, None, "b").unwrap_err();
+    assert!(says.contains("Ada holds") && says.contains("new branch"), "{says}");
+    let head = try_push(10, &ada, &named, None, "b").unwrap();
+    // Whoever cannot see the ticket does not find out from a name that there is one.
+    try_push(10, &eve, &named, Some(head), "c").unwrap();
+
+    // Another branch belongs to the ticket once its pull request does.
+    let other = try_push(10, &bob, "prices", None, "d").unwrap();
+    let input = json!({ "repo": o.repo, "branch": "prices", "title": "P", "description": "D", "closes": [ticket], "draft": true });
+    o.ok(&ada, "pulls.create", input);
+    try_push(10, &bob, "prices", Some(other), "e").unwrap_err();
+    // They already know that it closes something, and are not told what, or who has it.
+    let says = try_push(10, &eve, "prices", Some(other), "e").unwrap_err();
+    assert!(!says.contains("Ada") && !says.contains(ticket) && says.contains("Someone else"), "{says}");
+    let other = try_push(10, &ada, "prices", Some(other), "e").unwrap();
+    // Those who manage the team can always, and refused work goes to a branch of its own.
+    let other = try_push(10, &o.boss, "prices", Some(other), "f").unwrap();
+    try_push(10, &bob, "prices-too", None, "e").unwrap();
+
+    // Once the hold has run out, whoever had it has to claim it again, also after the ticket was
+    // put back. Someone else may go on.
+    let over = hold["hold"]["until"].as_u64().unwrap();
+    for settled in [false, true] {
+        if settled {
+            while o.engine.ring("r", "tickets.hold", over).unwrap() {}
+        }
+        let says = try_push(over, &ada, "prices", Some(other), "g").unwrap_err();
+        assert!(says.contains("has ended") && says.contains("Claim it again"), "{says}");
+    }
+    let other = try_push(over, &bob, "prices", Some(other), "g").unwrap();
+    o.at(over, &bob, "tickets.claim", json!({ "ticket": ticket })).unwrap();
+    let says = try_push(over, &ada, "prices", Some(other), "h").unwrap_err();
+    assert!(says.contains("Bob holds"), "{says}");
+    try_push(over, &bob, "prices", Some(other), "h").unwrap();
+}

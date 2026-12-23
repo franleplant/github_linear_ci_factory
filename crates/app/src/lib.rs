@@ -1,8 +1,10 @@
 //! The whole product as one registry. Adding an area is one line here and one in `Cargo.toml`.
 
 mod checks;
+mod guidance;
 mod pulls;
 mod queue;
+mod waits;
 
 use files::store::Files;
 use kernel::Engine;
@@ -19,6 +21,7 @@ pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
         .with(Repositories(Arc::new(checks::Trust)))
         .with(pulls::others())
         .with(queue::others())
+        .with(code::gate::Guard(pulls::may_push))
 }
 
 // Each area has a line of its own, the last one too, so that two can be added at once: see .gitattributes.
@@ -35,6 +38,7 @@ pub fn registry() -> Registry {
     let r = queue::connect(r);
     let r = ::queue::register(r);
     let r = workflows::register(r);
+    let r = r.reaction(waits::on_run).reaction(guidance::on_code);
     let r = agents::register(r);
     r
 }

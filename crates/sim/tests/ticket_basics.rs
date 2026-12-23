@@ -378,3 +378,65 @@ fn a_team_has_its_own_statuses_within_the_fixed_ones() {
     o.ok("tickets.set_status", json!({ "ticket": wish, "status": "not_started" }));
     assert!(o.is_ready(&wish));
 }
+
+/// TKT-9: each request is compared with an answer worked out the simple way, by looking at every
+/// ticket.
+#[test]
+fn ready_work_is_exactly_what_fits_in_the_order_it_says() {
+    let o = Org::new();
+    let (ada, bob) = (o.joins("Ada", "agent"), o.joins("Bob", "agent"));
+    // A spread of everything a request can ask about.
+    let mut made = Vec::new();
+    for n in 0..60_usize {
+        o.now.set(10 + n as u64);
+        let assignee = [Value::Null, Value::Null, json!(ada.member), json!(bob.member)][n % 4].clone();
+        let labels: Vec<&str> =
+            ["ui", "slow"].into_iter().enumerate().filter(|(i, _)| n >> i & 1 == 1).map(|l| l.1).collect();
+        let needs: Vec<&str> =
+            ["rust", "sql"].into_iter().enumerate().filter(|(i, _)| (n / 3) >> i & 1 == 1).map(|l| l.1).collect();
+        let place = ["shop", "site"][n / 5 % 2];
+        let set = json!({
+            "priority": n * 7 % 5, "assignee": assignee, "labels": labels, "needs": needs,
+            "repositories": [place],
+        });
+        made.push((o.ticket(&format!("Work {n}"), set.clone()), set));
+    }
+    // Some of it cannot be started, each for another reason.
+    let far = o.now.get() + 1_000_000;
+    o.ok("tickets.claim", json!({ "ticket": made[4].0 }));
+    o.ok("tickets.put_off", json!({ "ticket": made[5].0, "until": far }));
+    o.link(&made[8].0, "blocked_by", &made[9].0);
+    let out = [4, 5, 8];
+
+    let mut compared = 0;
+    for who in [&ada, &bob] {
+        for (repository, label, abilities, limit) in (0..54_usize).map(|n| {
+            let repository = [None, Some("shop"), Some("site")][n % 3];
+            let label = [None, Some("ui"), Some("slow")][n / 3 % 3];
+            let abilities = [None, Some(json!([])), Some(json!(["rust"]))][n / 9 % 3].clone();
+            (repository, label, abilities, [3, 100][n / 27])
+        }) {
+            let fits = |t: &Value| {
+                let has = |field: &str, x: &Value| t[field].as_array().unwrap().contains(x);
+                let can = |a: &Value| t["needs"].as_array().unwrap().iter().all(|n| a.as_array().unwrap().contains(n));
+                repository.is_none_or(|r| has("repositories", &json!(r)))
+                    && label.is_none_or(|l| has("labels", &json!(l)))
+                    && abilities.as_ref().is_none_or(can)
+                    && (t["assignee"].is_null() || t["assignee"] == json!(who.member))
+            };
+            let mut right: Vec<_> = made.iter().enumerate().filter(|(n, (_, t))| !out.contains(n) && fits(t)).collect();
+            right.sort_by_key(|(n, (_, t))| (t["priority"].as_u64(), *n));
+            let right: Vec<String> = right.into_iter().take(limit).map(|(_, (id, _))| id.clone()).collect();
+
+            let labels: Vec<&str> = label.into_iter().collect();
+            let input = json!({
+                "team": "core", "repository": repository, "labels": labels, "abilities": abilities, "limit": limit,
+            });
+            let answer = o.at(who, "tickets.ready", input.clone()).unwrap();
+            assert_eq!(found(&answer["tickets"], "id"), right, "{input}");
+            assert!(answer["order"].as_str().unwrap().starts_with("Most urgent first, then oldest."));
+            compared += right.len();
+        }
+    }
+    assert!(compared > 300, "the requests have to find something: {compared}");
+}
