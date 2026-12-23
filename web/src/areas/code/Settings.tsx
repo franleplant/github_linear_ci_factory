@@ -68,7 +68,7 @@ function ChangeVisibility(p: { repo: RepoView }) {
   const others = visibilities.filter(([v]) => v !== repo.visibility);
   const [to, setTo] = useState<VisibilityName>(others[0]?.[0] ?? "private");
   return (
-    <FormButton op="code.set_visibility" editing={`repo:${repo.id}`} input={(form) => ({ repo: repo.id, visibility: to, confirm: String(form.get("confirm")) })}>
+    <FormButton op="code.set_visibility" lasting={t("This takes effect at once. You can change it again later.")} editing={`repo:${repo.id}`} input={(form) => ({ repo: repo.id, visibility: to, confirm: String(form.get("confirm")) })}>
       <SelectField name="visibility" label={t("Who can read it")} defaultValue={to} options={asOptions(others)} onChange={(v) => setTo(v as VisibilityName)} />
       <Means repo={repo} to={to} />
       <TextField name="confirm" label={t("Name of the repository")} hint={t("Type {name} to confirm.", { name: repo.name })} required />
