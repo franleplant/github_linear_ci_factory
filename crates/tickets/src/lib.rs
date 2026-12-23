@@ -4,13 +4,20 @@
 //! `model` holds what is stored. `life` moves tickets and `links` works out what they wait on, both
 //! by the rules in `crates/rules`. `outside` is what other areas report. The rest are operations.
 
+pub mod bulk;
+pub mod compact;
+pub mod context;
 pub mod dates;
 pub mod flow;
 pub mod life;
 pub mod links;
+pub mod memory;
 pub mod model;
+pub mod offline;
 pub mod ops;
 pub mod outside;
+pub mod proposals;
+pub mod templates;
 pub mod temporary;
 pub mod work;
 
@@ -43,6 +50,15 @@ pub fn register(r: Registry) -> Registry {
         .command::<ops::Unlink>()
         .command::<ops::PutOff>()
         .command::<ops::Move>()
+        .command::<ops::Accept>()
+        .command::<bulk::Apply>()
+        .query::<context::Start>()
+        .query::<context::Read>()
+        .command::<compact::Summarize>()
+        .query::<offline::Pull>()
+        .command::<offline::Sync>()
+        .query::<offline::List>()
+        .command::<offline::Settle>()
         .query::<work::Ready>()
         .query::<work::Why>()
         .command::<work::Claim>()
@@ -59,8 +75,29 @@ pub fn register(r: Registry) -> Registry {
         .command::<work::SetStatus>()
         .query::<flow::GetFlow>()
         .command::<flow::SetFlow>()
+        .command::<templates::Save>()
+        .command::<templates::Keep>()
+        .query::<templates::Get>()
+        .query::<templates::List>()
+        .command::<templates::Use>()
+        .command::<templates::Remove>()
+        .command::<proposals::Ask>()
+        .command::<proposals::Write>()
+        .command::<proposals::Create>()
+        .command::<proposals::Drop>()
+        .query::<proposals::Get>()
+        .query::<proposals::List>()
+        .command::<memory::Save>()
+        .command::<memory::Correct>()
+        .command::<memory::Confirm>()
+        .command::<memory::Retire>()
+        .command::<memory::Restore>()
+        .command::<memory::Accept>()
+        .query::<memory::Find>()
+        .timer("tickets.compact", compact::ring)
         .timer("tickets.hold", life::hold_may_end)
         .timer("tickets.date", links::date_came)
         .timer("tickets.temporary", temporary::over);
+    let r = memory::register_events(proposals::register_events(templates::register_events(r)));
     flow::said::register_events(model::said::register_events(r))
 }

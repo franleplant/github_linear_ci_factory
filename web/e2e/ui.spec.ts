@@ -158,7 +158,7 @@ test("two edit one ticket at once, and nobody's change disappears", { tag: "@fil
   await signIn(page);
   await open(page, `at/ticket:${ticket}`);
   await say(page, "Sam starts to edit a ticket.");
-  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   const title = page.getByRole("textbox", { name: "Title" });
   const description = page.getByRole("textbox", { name: "Description" });
   await title.fill("Speed up the search page");
@@ -177,12 +177,12 @@ test("two edit one ticket at once, and nobody's change disappears", { tag: "@fil
   await expect(alert).toContainText("Someone else changed this too");
   await expect(alert).toContainText("I am adding it.");
   await expect(alert.getByRole("button", { name: /Use theirs/ })).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole("button", { name: "Save" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
   await page.screenshot({ path: "../evidence-out/two-edits.png" });
   await say(page, "Sam sees both, and chooses. Nothing is overwritten in silence.");
   await alert.getByRole("button", { name: /Use theirs/ }).click();
   await expect(description).toHaveValue("The index is missing. I am adding it.");
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Speed up the search page" })).toBeVisible();
   expect(await now()).toMatchObject({ title: "Speed up the search page", description: "The index is missing. I am adding it." });
 
@@ -201,22 +201,22 @@ test("a change the page had not heard of is not overwritten by saving", async ({
   const alert = page.getByRole("alert");
 
   // To another field: brought in, and saved together.
-  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("textbox", { name: "Title" }).fill("Speed up every search");
   await ada.use("tickets_update", { ticket, description: "Added the index." });
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
   expect(await now()).toMatchObject({ title: "Speed up every search", description: "Added the index." });
 
   // To the same field: asked about.
-  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   await description.fill("Mine");
   await ada.use("tickets_update", { ticket, description: "Theirs" });
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(alert).toContainText("Theirs");
   expect((await now()).description).toBe("Theirs");
   await alert.getByRole("button", { name: /Keep mine/ }).click();
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
   expect((await now()).description).toBe("Mine");
 });

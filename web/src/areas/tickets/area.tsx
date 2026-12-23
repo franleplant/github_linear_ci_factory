@@ -1,9 +1,9 @@
-import { CircleDot } from "lucide-react";
+import { CircleDot, CopyPlus, Split } from "lucide-react";
 import { lazy } from "react";
 import { call } from "../../api/client";
 import { t } from "../../text";
 import type { Area } from "../../ui";
-import { State } from "./state";
+import { ProposalMark, State, titleOfGoal } from "./state";
 
 export const tickets: Area = {
   path: "tickets",
@@ -32,6 +32,23 @@ export const tickets: Area = {
           .slice(0, 8)
           .map((x) => ({ subject: `ticket:${x.id}`, title: x.title, status: <State ticket={x} /> }));
       },
+    },
+    {
+      kind: "proposal",
+      name: t("Proposal"),
+      icon: Split,
+      to: (id) => `/tickets/proposal/${id}`,
+      look: async (id) => {
+        const p = await call("proposals.get", { proposal: id });
+        return { title: titleOfGoal(p.goal), status: <ProposalMark state={p.state} /> };
+      },
+    },
+    {
+      kind: "template",
+      name: t("Template"),
+      icon: CopyPlus,
+      to: (id) => `/tickets/template/${id}`,
+      look: async (id) => ({ title: (await call("templates.get", { template: id })).name }),
     },
   ],
 };
