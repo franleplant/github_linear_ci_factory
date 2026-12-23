@@ -23,6 +23,7 @@ use std::time::{Duration, Instant};
 use workflows::definition::{CacheOf, Kind, Service};
 use workflows::doors::DoorKind;
 use workflows::engine::OUTPUT;
+use workflows::expr::fits;
 use workflows::hide::Hider;
 use workflows::kept::Found;
 use workflows::model::FailedCase;
@@ -357,10 +358,35 @@ impl Step<'_> {
         let address = |url: &str| format!("{url}/git/{}/{}", self.here.org, c.repo);
         git(&["init", "--quiet", "--initial-branch", "main"])?;
         git(&["fetch", "--quiet", "--depth", "1", "--", &address(&self.here.url), &c.commit])?;
+        if !self.w.only.is_empty() {
+            let all = git(&["ls-tree", "-r", "-z", "--name-only", "FETCH_HEAD"])?.stdout;
+            let names: Vec<&[u8]> = all.split(|b| *b == 0).filter(|n| self.is_given(n)).collect();
+            let list = room.join("given");
+            fs::write(&list, names.join(&0)).while_(&doing)?;
+            folder::own(&list, self.here.users.root()).while_(&doing)?;
+            if !names.is_empty() {
+                let from = format!("--pathspec-from-file={}", list.display());
+                git(&["--literal-pathspecs", "checkout", "--quiet", &from, "--pathspec-file-nul", "FETCH_HEAD"])?;
+            }
+            // Everything else is in there too.
+            run(confined(self.here.users, &work).args(["rm", "-rf", ".git"]), &doing, self.go_on)?;
+            fs::remove_file(&list).while_(&doing)?;
+            let count = match names.len() {
+                1 => "1 file".to_owned(),
+                n => format!("{n} files"),
+            };
+            self.note(&format!("Checked out {} of {}, which is what this step depends on", count, c.commit));
+            return Ok(());
+        }
         git(&["checkout", "--quiet", "--detach", "FETCH_HEAD"])?;
         git(&["remote", "add", "origin", &address(&self.here.url_inside())])?;
         self.note(&format!("Checked out {}", c.commit));
         Ok(())
+    }
+    /// Whether the command gets to see this file of the repository.
+    fn is_given(&self, name: &[u8]) -> bool {
+        let only = &self.w.only;
+        !name.is_empty() && (only.is_empty() || only.iter().any(|p| fits(p, &String::from_utf8_lossy(name))))
     }
     /// Copies what Git knows or would add, as it is now, with the last commit to compare to.
     fn copy(&self, room: &Path, c: &OnDisk) -> Result<()> {
@@ -382,7 +408,7 @@ impl Step<'_> {
             let name = Path::new::<std::ffi::OsStr>(std::os::unix::ffi::OsStrExt::from_bytes(name));
             !name.as_os_str().is_empty() && c.folder.join(name).symlink_metadata().is_ok()
         };
-        let mut names: Vec<&[u8]> = list.stdout.split(|b| *b == 0).filter(there).collect();
+        let mut names: Vec<&[u8]> = list.stdout.split(|b| *b == 0).filter(there).filter(|n| self.is_given(n)).collect();
         names.sort_unstable();
         names.dedup();
         let count = names.len();
@@ -393,7 +419,7 @@ impl Step<'_> {
         let mut tar = ours("tar", &c.folder);
         tar.args(["--create", "--no-recursion", "--null", "--verbatim-files-from", "--files-from"]).arg(&names_at);
         run(tar.arg("--file").arg(&packed), &doing, self.go_on)?;
-        if c.commit.is_some() {
+        if c.commit.is_some() && self.w.only.is_empty() {
             let copy = near.join("git");
             let from = format!("file://{}", c.folder.display());
             let mut git = ours("git", &near);

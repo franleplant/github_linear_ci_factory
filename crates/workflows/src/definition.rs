@@ -364,7 +364,8 @@ pub struct Step {
     pub preview: Option<Preview>,
     /// Files in the repository that the command depends on, such as `src/**`. If they and everything
     /// else it is given are as in an earlier run, that result is used again. Name all of them: the
-    /// command can read others, but a change to those is not noticed.
+    /// command is given these files and no others, and no Git history. Evidence that it makes stays
+    /// current while they are the same.
     #[serde(default, skip_serializing_if = "is_default")]
     pub reuse: Vec<String>,
 

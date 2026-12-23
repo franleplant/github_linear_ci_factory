@@ -1581,6 +1581,8 @@ impl Doing {
                 )?;
                 let first = tx.get::<StepRun>(&(from.clone(), at, item))?.and_then(|s| s.reused_from);
                 self.steps[i].reused_from = Some(first.unwrap_or(from));
+                // The steps after it look there for its files, and may start before the run is saved.
+                tx.put(&self.steps[i])?;
                 return Ok(true);
             }
             return self.offer(tx, i, &step, short);

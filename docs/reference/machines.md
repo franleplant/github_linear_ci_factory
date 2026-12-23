@@ -413,7 +413,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `work` | {attempt, workflow, name, kind, command, setup, env, image, size, services, keep, take, cache, split, door, cases, secrets, reach, contents, until, hold_until} | Optional. |
+| `work` | {attempt, workflow, name, kind, command, setup, env, image, size, services, keep, take, cache, split, door, cases, secrets, reach, contents, only, until, hold_until} | Optional. |
 
 ```sh
 ATTEMPT=$(plumbline machines take $MACHINE $KEY --only work.attempt)

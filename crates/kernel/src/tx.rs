@@ -804,7 +804,10 @@ impl<'a> Tx<'a> {
         for (name, parts) in r.indexes() {
             self.state.put_raw(entry::<R>(name, &parts, &key), Some(key.clone()));
         }
-        self.state.put_raw(key, Some(serde_json::to_vec(r)?));
+        let value = serde_json::to_vec(r)?;
+        #[cfg(feature = "stored")]
+        crate::stored::note(r, &value);
+        self.state.put_raw(key, Some(value));
         self.forget_levels::<R>();
         Ok(())
     }

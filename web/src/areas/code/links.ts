@@ -1,3 +1,5 @@
+import type { RepoView } from "../../api/ops.gen";
+
 // Addresses of the pages of this area. `at` is a branch, a tag or a commit.
 const parts = (path: string): string => path.split("/").filter(Boolean).map(encodeURIComponent).join("/");
 const query = (q: Record<string, string | undefined>): string => {
@@ -13,6 +15,10 @@ export const commit = (repo: string, id: string): string => `${home(repo)}/commi
 export const search = (q: string): string => `/code/~search${query({ q })}`;
 export const releases = (repo: string): string => `${home(repo)}/releases`;
 export const compare = (repo: string, from?: string, to?: string): string => `${home(repo)}/compare${query({ from, to })}`;
+
+/** Proposing a branch as a pull request: to the original if this is a copy of another repository. */
+export const propose = (repo: RepoView, branch: string, into?: string): string =>
+  `/pulls/new${query(repo.forked_from ? { repo: repo.forked_from, from: repo.name, branch } : { repo: repo.name, branch, into: into === repo.default_branch ? undefined : into })}`;
 
 /** `a/b/../c.md` as seen from the folder of `file`. Undefined for what is not inside the repository. */
 export function beside(file: string, href: string): { path: string; rest: string } | undefined {
