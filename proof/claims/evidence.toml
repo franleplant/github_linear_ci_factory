@@ -113,12 +113,12 @@ limits = "Real output of proptest, quickcheck, Hypothesis, fast-check and rapid.
 
 [[claim]]
 supports = ["EV-16"]
-claim = "A failing case of Hypothesis or fast-check becomes text that makes the test try it every time."
+claim = "A failing case of proptest, Hypothesis, fast-check or rapid becomes text that makes the test try it every time."
 level = "tested"
 covers = "code"
 file = "crates/evidence/tests/adapters.rs"
 check = "a_failing_case_of_a_property_test_becomes_text_that_keeps_it"
-limits = "One case of each tool. That the tools accept the texts was tried by hand once. Rust, Go and Java have no such text yet."
+limits = "One case of each tool. That the tools accept the texts was tried by hand once. quickcheck and jqwik have no such text, because they have no place to keep a case."
 
 [[claim]]
 supports = ["G7", "EV-4"]
@@ -303,7 +303,8 @@ level = "demonstrated"
 covers = "code"
 file = "web/e2e/what-holds.spec.ts"
 check = "a claim is disputed, asked about and reviewed, and settings decide whose reports count"
-limits = "A case of TLC with five states. Text for a permanent test is offered for Kani, Hypothesis and fast-check. It is copied, not committed."
+limits = "A case of TLC with five states. Text for a permanent test is offered for Kani, proptest, Hypothesis, fast-check and rapid. It is copied, not committed."
+completes = true
 
 [[claim]]
 supports = ["G7", "EV-1", "EV-2", "EV-5", "EV-6", "EV-10", "EV-16"]
@@ -468,3 +469,12 @@ covers = "code"
 file = "crates/sim/tests/evidence.rs"
 check = "evidence_names_the_program_or_run_behind_it"
 limits = "One program, one person and one run."
+
+[[claim]]
+supports = ["EV-16"]
+claim = "A text to paste into a terminal is left out when what the test printed could be a command."
+level = "tested"
+covers = "code"
+file = "crates/evidence/tests/adapters.rs"
+check = "a_text_to_paste_is_not_made_of_what_could_be_a_command"
+limits = "Two attempts, in the output of rapid. The other texts go into source files, where a reviewer reads them."

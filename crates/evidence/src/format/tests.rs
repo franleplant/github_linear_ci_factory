@@ -228,6 +228,14 @@ fn property(i: &mut Item, s: &str) {
         let end = rest.find("\n\tsuccesses: ").unwrap_or(rest.len());
         values = pairs(&rest[..end]);
         i.cases = between(rest, "successes: ", "\n").and_then(number).map(|n| n + 1);
+        // proptest only says this when it finds a case, and not when it repeats a kept one.
+        let kept = between(s, "Saving this and future failures in ", "\n");
+        let line = s.lines().map(str::trim).find_map(|l| l.strip_prefix("cc ")).filter(|c| plain(c));
+        if let (Some(file), Some(line)) = (kept, line) {
+            // Its folder is one of the machine that ran it.
+            let from = file.rfind("proptest-regressions/").or_else(|| file.rfind('/').map(|n| n + 1)).unwrap_or(0);
+            stays = Some(format!("# In {}, which is kept with the code:\ncc {line}", &file[from..]));
+        }
     } else if let Some(rest) = s.split_once("[quickcheck] TEST FAILED. Arguments: (").map(|x| x.1) {
         is(i, "quickcheck");
         let line = rest.lines().next().unwrap_or(rest);
@@ -271,6 +279,16 @@ fn property(i: &mut Item, s: &str) {
             .filter_map(|l| l.split_once("[rapid] draw ")?.1.split_once(": "))
             .map(|(k, v)| (k.into(), v.into()))
             .collect();
+        // rapid tries the files in this folder first, every time.
+        let kept = between(s, "-rapid.failfile=\"", "\"").and_then(|f| f.rsplit_once('/')).map(|x| x.0);
+        if let (Some(seed), Some(test), Some(folder)) = (&i.seed, between(s, "specify -run=\"", "\""), kept) {
+            // Someone will paste this into a terminal, and a test can print anything.
+            if [seed, test, folder].iter().all(|x| plain(x)) {
+                stays = Some(format!(
+                    "go test -run '^{test}$' -rapid.seed={seed}\n# This writes the case to a file. Keep it with the code:\ngit add {folder}"
+                ));
+            }
+        }
     } else if let Some(rest) = s.split_once("[rapid] OK, passed ").map(|x| x.1) {
         is(i, "rapid");
         i.cases = number(rest);
@@ -304,6 +322,11 @@ fn property(i: &mut Item, s: &str) {
     if !values.is_empty() && i.ended == Ended::Failed {
         i.counterexample = Some(Counterexample { replay: stays, ..Counterexample::of_values(values) });
     }
+}
+
+/// Only what cannot mean anything else to a terminal.
+fn plain(s: &str) -> bool {
+    !s.is_empty() && !s.starts_with('-') && s.chars().all(|c| c.is_ascii_alphanumeric() || "_-./".contains(c))
 }
 
 /// Splits at commas that are not inside brackets or quotes.

@@ -236,7 +236,8 @@ impl Command for Edit {
 }
 /// The source of a claim, or someone who manages the repository (EV-3).
 fn may_take_back(tx: &Tx, repo: &str, c: &Known) -> Result<(), Fault> {
-    let mine = c.by.as_ref().is_some_and(|b| b.member == tx.actor().member) && !matches!(c.from, Basis::Repository { .. });
+    let mine =
+        c.by.as_ref().is_some_and(|b| b.member == tx.actor().member) && !matches!(c.from, Basis::Repository { .. });
     if mine { Ok(()) } else { tx.require(&Scope::repo(repo), Level::Manage) }
 }
 
