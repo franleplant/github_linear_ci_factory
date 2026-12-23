@@ -127,4 +127,4 @@ Every text goes through `t("…")`, `plural(n, …)`, or `rich("…", …)` for 
 - text that is not translated, and the layout from right to left
 - the engines of Firefox and Safari, and an iPhone
 
-So leave content in your area at the end of your script in `web/e2e`: a view nobody can reach is a view nobody checked. A crash names the page and the read that caused it.
+So leave content in your area at the end of your script in `web/e2e`: a view nobody can reach is a view nobody checked. `VIEWS=pulls scripts/e2e.sh --project="every view"` checks the views of one area. A crash names the page and the read that caused it.

@@ -22,6 +22,8 @@ use kernel::Registry;
 pub fn register(r: Registry) -> Registry {
     model::register_events(r)
         .query::<home::Show>()
+        .query::<home::Count>()
+        .command::<home::Look>()
         .query::<ops::List>()
         .query::<ops::Count>()
         .command::<ops::Clear>()

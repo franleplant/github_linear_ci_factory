@@ -10,7 +10,7 @@ use code::model::HEADS;
 use code::packs::{Reader, fault};
 use kernel::*;
 use objects::merge::{self, Conflict, Part, With};
-use objects::{Commit, Mode, Object, Oid, Source, diff, walk};
+use objects::{Mode, Oid, Source, diff, walk};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -236,14 +236,8 @@ impl Command for Settle {
         let tree = merge::edited(&with, m.tree, edits).map_err(fault)?;
         let tree = tree.ok_or_else(|| Fault::conflict("A file would be where a folder is. Use Git for this one."))?;
         let me = change::person(tx, &tx.actor().member)?;
-        let head = with.make(Object::from_commit(&Commit {
-            tree,
-            parents: vec![p.head, i.onto],
-            author: me.clone(),
-            committer: me,
-            signature: None,
-            message: format!("Settle conflicts with {}\n", p.into),
-        }));
+        let message = format!("Settle conflicts with {}", p.into);
+        let head = with.make(change::commit(tx, tree, vec![p.head, i.onto], me, &message)?);
         let mut made = with.made();
         if from.id != into.id {
             // A fork may not have the target's latest commits.

@@ -59,6 +59,9 @@ pub struct Question {
     pub id: String,
     pub member: String,
     pub text: String,
+    /// The object they were looking at.
+    #[serde(default)]
+    pub about: Option<String>,
     /// Milliseconds since 1970.
     pub at: u64,
     pub state: State,
@@ -163,6 +166,9 @@ pub struct AnswerPart {
 pub struct Shown {
     pub id: String,
     pub question: String,
+    /// The object you were looking at when you asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
     /// Milliseconds since 1970.
     pub at: u64,
     pub state: State,
@@ -199,8 +205,8 @@ fn show(v: &View, q: Question) -> Result<Shown, Fault> {
         }
         answer.push(AnswerPart { text: s.text, sources: at });
     }
-    let (id, question, at, state, searches) = (q.id, q.text, q.at, q.state, q.searches);
-    Ok(Shown { id, question, at, state, searches, answer, sources, withheld })
+    let (id, question, about, at, state, searches) = (q.id, q.text, q.about, q.at, q.state, q.searches);
+    Ok(Shown { id, question, about, at, state, searches, answer, sources, withheld })
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -208,6 +214,10 @@ fn show(v: &View, q: Question) -> Result<Shown, Fault> {
 pub struct AskIn {
     /// The question, as you would ask a colleague.
     pub question: String,
+    /// The object you are looking at, such as `ticket:k3f9`. It is the first source, so you can
+    /// ask about "this".
+    #[serde(default)]
+    pub about: Option<String>,
 }
 pub struct Ask;
 impl Operation for Ask {
@@ -227,10 +237,16 @@ impl Command for Ask {
         if text.is_empty() || text.len() > 2_000 {
             return Err(Fault::invalid("Ask a question of at most 2,000 letters."));
         }
+        // Not everything on a screen is a source, and what they cannot read is none.
+        let about = match i.about {
+            Some(a) if readable(tx, &a)?.is_some() => Some(a),
+            _ => None,
+        };
         let mut q = Question {
             id: tx.new_id(),
             member: member.clone(),
             text,
+            about,
             at: tx.now(),
             state: State::Looking,
             round: 0,
@@ -338,12 +354,26 @@ fn waiting(v: &View, wish: &Value) -> Result<Option<Question>, Fault> {
     Ok(q.filter(|q| q.state == State::Looking && Some(q.round) == wish["round"].as_u64()))
 }
 
-/// Everything the searches find, as whoever asked reads it now. What was found first comes first.
+/// A source, if whoever asks can read it now.
+fn readable(v: &View, about: &str) -> Result<Option<crate::Thing>, Fault> {
+    let Some(t) = (v.service::<Sources>()?.thing)(v, about)? else { return Ok(None) };
+    Ok((v.level(&t.place)? >= Level::Read).then_some(t))
+}
+
+/// What they were looking at and everything the searches find, as whoever asked reads it now. What
+/// was found first comes first.
 fn sources(v: &View, q: &Question) -> Result<Vec<(String, crate::Thing)>, Fault> {
     let thing = v.service::<Sources>()?.thing;
     let (mut seen, mut all) = (BTreeSet::new(), Vec::new());
+    if let Some(about) = &q.about
+        && let Some(t) = readable(v, about)?
+    {
+        seen.insert(about.clone());
+        all.push((about.clone(), t));
+    }
     for text in &q.searches {
-        let found = search(v, FindIn { text: text.clone(), limit: Some(HITS), ..FindIn::default() })?;
+        let asked = FindIn { text: text.clone(), about: q.about.clone(), limit: Some(HITS), ..FindIn::default() };
+        let found = search(v, asked)?;
         for f in found.items {
             if all.len() < SOURCES && seen.insert(f.subject.clone()) {
                 all.extend(thing(v, &f.subject)?.map(|t| (f.subject, t)));
@@ -367,11 +397,15 @@ const SYSTEM: &str = "You answer questions for someone who works on a software p
 fn compose(q: &Question, sources: &[(String, crate::Thing)]) -> Prompt {
     let may_search = q.round < ROUNDS;
     let mut text = format!("The question:\n{}\n", q.text);
+    let looking = q.about.as_ref().is_some_and(|a| sources.first().is_some_and(|(s, _)| s == a));
+    if looking {
+        text.push_str("\nThey are looking at source 1, so words such as \"this\" may mean it.\n");
+    }
     if q.searches.is_empty() {
         text.push_str("\nNothing was searched for yet.");
     } else {
         text.push_str(&format!("\nThese searches were done: {}\n", q.searches.join("; ")));
-        if sources.is_empty() {
+        if sources.len() == usize::from(looking) {
             text.push_str("\nThey found nothing.");
         }
     }

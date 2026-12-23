@@ -210,7 +210,7 @@ fn leave_all(engine: &Engine, account: &str, now: u64) -> Result<Value, Fault> {
         let look = |v: &View| {
             v.as_system("whether they can leave", |v| {
                 let Some(m) = member_of(v, account)? else { return Ok(None) };
-                Ok(Some(m.active && members::is_needed_owner(v, &m)?))
+                Ok(Some(members::is_needed_owner(v, &m)))
             })
         };
         match engine.look(&org, Actor::nobody("system"), now, look)?.0 {

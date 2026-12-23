@@ -162,28 +162,41 @@ a.row-main:focus-visible { outline: none; }
 
 /* What an object says on the left, and what is known about it beside that. */
 .object .columns { display: grid; grid-template-columns: minmax(0, 1fr) 264px; gap: var(--s6); }
-.object .main { display: grid; gap: var(--s6); align-content: start; min-inline-size: 0; }
+.object .main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s6); align-content: start; min-inline-size: 0; }
 .object .columns { min-block-size: 70dvh; margin-block-start: calc(-1 * var(--s4)); }
 .object .columns > * { padding-block-start: var(--s5); }
 .object .columns > aside { display: grid; gap: var(--s5); align-content: start; padding-inline-start: var(--s5); border-inline-start: 1px solid var(--line); }
 .object aside:empty { display: none; }
 .object .columns:has(aside:empty) { grid-template-columns: minmax(0, 1fr); }
+/* Its title, state and tabs stay in view. What is above the title scrolls away. */
+.object[data-sticky="true"] > header { position: sticky; z-index: 5; inset-block-start: -32px; background: var(--bg); }
+.object > header > .tabs { flex-basis: 100%; }
+/* Beside the title, and so still there when the line above it has scrolled away. */
+.object[data-sticky="true"] > header > .actions { margin-block-start: 26px; }
+html:has(.object[data-sticky="true"]) { scroll-padding-block: 165px 40px; }
+.object[data-wide="true"] { max-inline-size: none; }
+.object .columns[data-alone="true"] { grid-template-columns: minmax(0, 1fr); }
 .page section { display: grid; gap: var(--s2); min-inline-size: 0; }
 .page section > header { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); min-block-size: var(--control); }
 .side-block h2 { font-weight: 600; }
 .connected { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s1); }
 .fact-list { display: grid; gap: var(--s2); }
-.fact-list > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--s2); align-items: center; }
+.fact-list > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--s2); }
+/* The side is narrow: a title may take two lines, and its state goes below. */
+.object aside .reference { flex-wrap: wrap; align-items: baseline; row-gap: 0; }
+.object aside .reference > .lucide { position: relative; inset-block-start: 2px; }
+.object aside .reference > span:not(.status) { flex: 1; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.object aside .reference > .status { flex-basis: 100%; padding-inline-start: 19px; font-weight: 400; }
 .fact-list dt { color: var(--muted); }
 .fact-list dd { min-inline-size: 0; overflow-wrap: anywhere; }
 
-.code { font-variant-ligatures: none; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font: 400 var(--small)/20px var(--mono); }
+.code { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font: 400 var(--small)/20px var(--mono); font-variant-ligatures: none; }
 .code-block { content-visibility: auto; min-inline-size: max-content; }
 .code-line { display: flex; min-inline-size: max-content; scroll-margin-block: 80px; }
 .code-line > code { flex: 1; padding-inline: var(--s3); font: inherit; white-space: pre; tab-size: 4; }
 .code-number { flex: none; box-sizing: content-box; inline-size: calc(var(--digits) * 1ch); min-inline-size: 2ch; padding-inline: var(--s3) var(--s2); color: var(--muted); text-align: end; text-decoration: none; user-select: none; }
 .code-number + .code-number { padding-inline-start: var(--s1); }
-button.code-number { border: 0; background: none; font: inherit; cursor: pointer; padding-block: 0; }
+button.code-number { align-self: start; border: 0; background: none; font: inherit; cursor: pointer; padding-block: 0; }
 .code:has(.code-beside) { line-height: 24px; }
 .code-under { position: sticky; inset-inline-start: 0; padding: var(--s3) var(--s4); border-block: 1px solid var(--line); background: var(--bg); font: 400 var(--body)/1.5 var(--font); }
 a.code-number:hover, button.code-number:hover { color: var(--text); }
@@ -193,6 +206,25 @@ a.code-number:hover, button.code-number:hover { color: var(--text); }
 .code-line[data-marked="true"] > .code-number { box-shadow: inset 3px 0 var(--warn); }
 .code-line[data-change="added"] { background: var(--good-soft); }
 .code-line[data-change="removed"] { background: var(--bad-soft); }
+.counts { display: inline-flex; gap: var(--s2); font-size: var(--small); }
+.counts .added { color: var(--good); }
+.counts .removed { color: var(--bad); }
+.changes { min-inline-size: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
+.change { min-inline-size: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.change > summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-block-size: var(--row); padding: 0 var(--s3); cursor: pointer; }
+.change > summary::before { content: ""; inline-size: 0; block-size: 0; border-block: 4px solid transparent; border-inline-start: 5px solid var(--muted); }
+.change[open] > summary::before { transform: rotate(90deg); }
+.change > summary > .mono { overflow-wrap: anywhere; min-inline-size: 0; }
+.change > summary > .counts { margin-inline-start: auto; }
+.change .code { border: 0; border-block-start: 1px solid var(--line); border-radius: 0; }
+/* Neither new nor gone, only somewhere else. */
+.code-line[data-moved="true"] { background: repeating-linear-gradient(135deg, var(--sunk) 0 5px, transparent 5px 10px); }
+/* Side by side, lines wrap, because two halves that scroll apart cannot be compared. */
+.code-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.code-pair > .code-line { min-inline-size: 0; }
+.code-pair > .code-line + .code-line { border-inline-start: 1px solid var(--line); }
+.code-pair > .code-line > code { white-space: pre-wrap; overflow-wrap: anywhere; min-inline-size: 0; }
+.code-line[data-none="true"] { background: var(--sunk); opacity: 0.5; }
 .code-gap { padding: var(--s1) var(--s3); background: var(--sunk); color: var(--muted); font: 400 var(--tiny)/20px var(--font); }
 .code-beside { flex: none; inline-size: 250px; padding-inline: var(--s3); overflow: hidden; border-inline-end: 1px solid var(--line); font: 400 var(--tiny)/24px var(--font); color: var(--muted); }
 .diagram { overflow-x: auto; }
@@ -214,11 +246,6 @@ a.code-number:hover, button.code-number:hover { color: var(--text); }
 .said pre { padding: var(--s3) var(--s4); overflow: auto; border-radius: var(--radius); background: var(--sunk); }
 .said pre { font-variant-ligatures: none; }
 .said pre code { padding: 0; background: none; }
-.hljs-keyword, .hljs-built_in, .hljs-type, .hljs-tag, .hljs-name, .hljs-selector-tag { color: var(--code-word); }
-.hljs-string, .hljs-regexp, .hljs-attr, .hljs-addition, .hljs-symbol { color: var(--code-text); }
-.hljs-number, .hljs-literal, .hljs-variable, .hljs-deletion { color: var(--code-number); }
-.hljs-title, .hljs-section { font-weight: 600; }
-.hljs-comment, .hljs-meta { color: var(--muted); font-style: italic; }
 .emoji { font-size: 1.15em; line-height: 1; }
 img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit: contain; vertical-align: -0.3em; }
 .said blockquote { padding-inline-start: var(--s3); border-inline-start: 2px solid var(--line); color: var(--muted); }
@@ -226,12 +253,20 @@ img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit
 .said th, .said td { padding: 5px var(--s3); border: 1px solid var(--line); text-align: start; }
 .said img { max-inline-size: 100%; block-size: auto; }
 
+@media (max-width: 720px), (max-height: 500px) {
+  .object[data-sticky="true"] > header { position: static; }
+  html:has(.object[data-sticky="true"]) { scroll-padding-block: 80px; }
+}
 @media (max-width: 720px) {
   .page { --pad: var(--s4); padding-block-end: var(--s6); }
   .page:not(.object) > header h1 { font-size: var(--title); letter-spacing: -0.017em; }
   .object .columns { min-block-size: 0; }
   .object .columns > aside { padding-block-start: 0; padding-inline-start: 0; border-inline-start: 0; }
   .object .columns { grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
+  .facts .status { white-space: normal; }
+  .object[data-sticky="true"] > header > .actions { margin-block-start: 0; }
+  /* On one line, a long name would push the rest off the screen. */
+  .main .reference > span:not(.status) { white-space: normal; }
   .overlay { padding: var(--s4) var(--s2); }
   /* What it is on the first line, and the rest under its name. */
   .row { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 0; }

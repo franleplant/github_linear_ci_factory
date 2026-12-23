@@ -57,6 +57,13 @@ export type Area = {
   discussion?: ComponentType<{ subject: string }>;
   /** The kinds that have a conversation. A page of any other kind shows none. */
   discusses?: string[];
+  /** What this area lets a team decide about how it works. `team` is its identifier. */
+  team?: ComponentType<{ team: string; members: string[]; manage: boolean }>;
+  /**
+   * What shows that a pull request does what it should (EV-1). The pull request gives what it was
+   * for, what people said about it, and the rest folded, and this puts them in order.
+   */
+  change?: ComponentType<{ subject: string; intent: ReactNode; people: ReactNode; rest: ReactNode }>;
 };
 
 /** The evidence of an object, on its own page. */
@@ -78,6 +85,15 @@ export function useKind(subject: string): { kind: Kind | undefined; id: string }
   const at = subject.indexOf(":");
   const kinds = useKinds();
   return { kind: kinds.find((k) => k.kind === subject.slice(0, at)), id: subject.slice(at + 1) };
+}
+
+/** The object whose own page is on screen, if there is one: `ticket:k3f9`. */
+export function useViewed(): string | undefined {
+  const { pathname } = useLocation();
+  const kinds = useKinds();
+  const id = pathname.split("/").pop();
+  const kind = id ? kinds.find((k) => k.to(id) === pathname) : undefined;
+  return kind && `${kind.kind}:${id}`;
 }
 
 export function useGlance(subject: string) {

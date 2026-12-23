@@ -1,12 +1,12 @@
 // What needs someone now, whoever is held up first (NAV-2). The server decides the order. Rows
 // under one heading hold up the same: people, agents, other work, or nobody.
 import { Bot, CircleHelp } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import { Link, Navigate } from "react-router";
-import { useRead } from "../../api/client";
-import type { AgentNow, Need, Ops } from "../../api/ops.gen";
+import { useRead, useStart } from "../../api/client";
+import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
-import { Day, Loaded, Notice, Page, Rows, Section, StatusMark, Tag, Time, Who, useKind, useMembers } from "../../ui";
+import { Act, Day, Loaded, Notice, Page, Rows, Section, StatusMark, Tag, Time, Who, useKind, useMembers } from "../../ui";
 import "./home.css";
 
 const headings = () => ({
@@ -33,7 +33,7 @@ function Title(p: { about: string; title: string | null | undefined }) {
     <span className="row-main">{title}</span>
   );
 }
-function Line(p: { about: string; title: string | null | undefined; what: string; more?: ReactNode; end?: ReactNode; since: number }) {
+function Line(p: { about: string; title: string | null | undefined; what: string; more?: ReactNode; end?: ReactNode; since: number; actions?: ReactNode }) {
   const { kind } = useKind(p.about);
   const Icon = kind?.icon ?? CircleHelp;
   return (
@@ -51,21 +51,41 @@ function Line(p: { about: string; title: string | null | undefined; what: string
         <span className="meta">
           <Time at={p.since} />
         </span>
+        {p.actions && <span className="row-actions">{p.actions}</span>}
       </span>
     </li>
   );
+}
+
+/** What settles something, right in its line. What has to be looked at first is opened instead. */
+function Actions(p: { need: Need }) {
+  const { about, actions, kind, title } = p.need;
+  const { kind: is, id } = useKind(about);
+  const of = title ?? id;
+  if (kind === "review" && is)
+    return (
+      <Link className="button" to={is.to(id)}>
+        {t("Review")} <bdi className="unseen">{of}</bdi>
+      </Link>
+    );
+  // The server says which operation it is, and has checked that it takes this.
+  return actions.map((a: NeedAction) => (
+    <Act key={`${a.op} ${a.label ?? ""}`} op={a.op as OpName} input={a.input as Ops[OpName]["input"]} of={of} {...(a.label ? { label: a.label } : {})} />
+  ));
 }
 
 const SHOWN = 3;
 function NeedRow(p: { need: Need }) {
   const { need } = p;
   const more = need.holds_up.length - SHOWN;
+  const page = useKind(need.about).kind;
   return (
     <Line
       about={need.about}
       title={need.title}
       what={need.what}
       since={need.since}
+      actions={((need.kind === "review" && page) || need.actions.length > 0) && <Actions need={need} />}
       more={
         <>
           {need.holds_up.slice(0, SHOWN).map((m) => (
@@ -154,13 +174,50 @@ function Agent(p: { now: AgentNow }) {
   );
 }
 
+const whys = (): Record<LandedWhy, string> => ({ yours: t("Your work"), your_agent: t("Your agent's work"), followed: t("You follow it") });
+function Landed(p: { home: Now }) {
+  const why = whys();
+  return (
+    <Section title={t("Landed since your last visit")}>
+      <Rows label={t("Landed since your last visit")}>
+        {p.home.landed.map((l: LandedThing) => (
+          <Line key={l.about} about={l.about} title={l.title} what={why[l.why]} since={l.at} more={l.why !== "yours" && <Who id={l.by} />} />
+        ))}
+      </Rows>
+      {p.home.more_landed && (
+        <p className="muted">
+          {t("There may be more.")} <Link to="/activity">{t("See everything that happened")}</Link>
+        </p>
+      )}
+    </Section>
+  );
+}
+
+/** Says that someone is looking, for as long as they do. What landed is counted from the last time. */
+function useVisit() {
+  const start = useStart();
+  useEffect(() => {
+    // Without this it only takes longer until something is not new any more.
+    const look = () => document.visibilityState === "visible" && void start("home.look", {}).catch(() => undefined);
+    look();
+    const timer = setInterval(look, 10 * 60_000);
+    document.addEventListener("visibilitychange", look);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", look);
+    };
+    // Once for each time this is opened.
+  }, []);
+}
+
 export function Home() {
   const read = useRead("home.show", {});
+  useVisit();
   const teams = useRead("access.teams", {});
   // Nothing was set up yet, and that starts with a team.
   if (teams.data?.items.length === 0) return <Navigate to="/tickets" replace />;
   return (
-    <Page title={t("Home")}>
+    <Page title={t("Now")}>
       <Loaded read={read}>
         {(home) => (
           <div className="home">
@@ -173,6 +230,7 @@ export function Home() {
                 </p>
               </Notice>
             )}
+            {home.landed.length > 0 && <Landed home={home} />}
             {home.agents.length > 0 && (
               <Section title={t("Your agents")} actions={<Bot aria-hidden="true" className="home-kind" />}>
                 <ul className="home-agents">

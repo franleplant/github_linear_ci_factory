@@ -67,9 +67,12 @@ impl Org {
     }
     /// Asks, lets the model say these things, and reads what came of it.
     fn ask(&self, who: &Actor, says: Vec<Result<(&'static str, Value), Trouble>>) -> Value {
+        self.ask_about(who, None, says)
+    }
+    fn ask_about(&self, who: &Actor, about: Option<&str>, says: Vec<Result<(&'static str, Value), Trouble>>) -> Value {
         while find::follow::work(&self.engine, "r", 10).unwrap() {}
         *self.script.lines.lock().unwrap() = says.into();
-        let input = json!({ "question": "Why did we change the retry limit?" });
+        let input = json!({ "question": "Why did we change the retry limit?", "about": about });
         let id = self.ok(who, "search.ask", input)["id"].clone();
         while find::ask::work(&self.engine, "r", 10).unwrap() {}
         assert!(self.script.lines.lock().unwrap().is_empty(), "it was asked less often than it should");
@@ -132,6 +135,31 @@ fn an_answer_says_only_what_its_sources_back() {
     let said = o.ask(&o.boss, vec![Err(Trouble::Busy)]);
     assert!(said["state"]["failed"].as_str().unwrap().contains("Ask again"));
     assert_eq!(o.spent().1, 0);
+}
+
+#[test]
+fn what_someone_looks_at_is_the_first_source_if_they_can_read_it() {
+    let o = Org::new().with_a_model();
+    let ada = o.ok(&o.boss, "access.add_member", json!({ "name": "Ada", "kind": "person" }))["id"].clone();
+    let ada = Actor { in_person: true, ..Actor::member(ada.as_str().unwrap(), "web") };
+    o.ok(&o.boss, "access.create_team", json!({ "name": "Den", "handle": "den", "visibility": "private" }));
+    let open = o.ticket("core", "Raise the limit", "Payments timed out.");
+    let hidden = o.ticket("den", "Secret", "Nobody knows.");
+
+    // It can be answered from at once, without a search.
+    let said = o.ask_about(&ada, Some(&open), vec![answer(&[("Payments timed out.", &[1])])]);
+    assert_eq!((&said["about"], &said["sources"][0]["about"]), (&json!(open), &json!(open)));
+    assert!(o.told(0).contains("looking at source 1"));
+
+    // It stays the first when a search finds it as well, and is there once.
+    let said = o.ask_about(&ada, Some(&open), vec![search(&["payments"]), answer(&[("So.", &[1]), ("No.", &[2])])]);
+    assert_eq!(said["answer"], json!([{ "text": "So.", "sources": [0] }]));
+
+    // Nothing says that there is something she cannot see (G8).
+    let said = o.ask_about(&ada, Some(&hidden), vec![answer(&[("It is secret.", &[1])])]);
+    assert_eq!((&said["state"], &said["about"]), (&json!("not_in_sources"), &Value::Null));
+    let last = o.script.heard.lock().unwrap().len() - 1;
+    assert!(!o.told(last).contains("Secret") && !o.told(last).contains("looking at"));
 }
 
 #[test]
