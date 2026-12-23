@@ -30,6 +30,8 @@ export type Kind = {
   happened?: (what: Happened) => ReactNode | undefined;
   /** How people write it in text, with the identifier as the first group: `/#([0-9a-z]{5,12})\b/`. */
   written?: RegExp;
+  /** What is shown of it where someone shares it, below its link, if that says more. */
+  preview?: ComponentType<{ id: string }>;
 };
 
 /** One line in an object's history of links: "Fixed by", and the pull request. */
@@ -51,6 +53,8 @@ export type Area = {
   evidence?: ComponentType<{ subject: string }>;
   /** The conversation about an object. Chat gives this for all of them (CHAT-6). */
   discussion?: ComponentType<{ subject: string }>;
+  /** The kinds that have a conversation. A page of any other kind shows none. */
+  discusses?: string[];
 };
 
 /** The evidence of an object, on its own page. */
@@ -106,6 +110,17 @@ export function Reference(p: { subject: string; plain?: boolean }) {
   );
 }
 
+/** What there is to see of an object that someone shared, such as a recording to play (EV-24). */
+export function Preview(p: { subject: string }) {
+  const { kind, id } = useKind(p.subject);
+  if (!kind?.preview) return null;
+  return (
+    <Suspense fallback={null}>
+      <kind.preview id={id} />
+    </Suspense>
+  );
+}
+
 /** As much of a commit's identifier as people tell each other. */
 export const short = (commit: string): string => commit.slice(0, 9);
 
@@ -123,14 +138,14 @@ export function Commit(p: { repo: string; id: string }) {
 /** The page of a permanent address. */
 export function At() {
   const { "*": rest = "" } = useParams();
-  const { hash } = useLocation();
+  const { search, hash } = useLocation();
   const { kind, id } = useKind(rest);
   // The page it goes to may have to be fetched, and until then this one is what is seen.
   if (kind)
     return (
       <>
         <Waiting />
-        <Navigate to={kind.to(id) + hash} replace />
+        <Navigate to={kind.to(id) + search + hash} replace />
       </>
     );
   return <Notice title={t("Not here")}>{t("This address does not name anything Plumbline knows. Check that it was copied whole.")}</Notice>;

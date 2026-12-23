@@ -26,3 +26,7 @@ pub mod target;
 pub mod tickets;
 pub mod trust;
 pub mod unattended;
+
+// What people say to each other, and what they decide.
+pub mod chat;
+pub mod decision;

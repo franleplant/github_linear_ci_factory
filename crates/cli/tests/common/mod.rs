@@ -2,6 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods, dead_code)]
 
+use agents::talk::Minds;
 use axum::response::IntoResponse;
 use files::store::Files;
 use kernel::log::{LogRecord, sha256_hex};
@@ -59,10 +60,14 @@ impl Server {
     /// The same at a chosen time. Git goes by the real one, so an organization that uses it has to.
     pub fn start_at(now: u64) -> Self {
         let (store, files) = (Arc::new(MemStore::default()), Files::memory());
+        // A model that says it is done with whatever it is asked.
+        let script = sim::script::Script::default();
+        script.answers(|_| vec![("finish", json!({ "outcome": "done", "summary": "I looked at it." }))]);
         let engine = Arc::new(
             app::engine(store.clone(), files.clone())
                 .with(Vault::new(vec![[7; 32]]).unwrap())
-                .with(Outside(Arc::new(Silent))),
+                .with(Outside(Arc::new(Silent)))
+                .with(Minds(Arc::new(script))),
         );
         let clock = Arc::new(AtomicU64::new(now));
         let hash = sha256_hex(OWNER.as_bytes());
@@ -109,7 +114,7 @@ impl Server {
         // Work that takes a while is left, so that there is time to look at it.
         let r = self.engine.registry();
         let turn = || {
-            let mut kinds = r.timers.keys().filter(|k| k.starts_with("workflows."));
+            let mut kinds = r.timers.keys().filter(|k| k.starts_with("workflows.") || k.starts_with("agents."));
             let rang = kinds.any(|kind| self.engine.ring("acme", kind, now).unwrap());
             rang || r.workers.values().any(|work| work(&self.engine, "acme", now).unwrap())
         };

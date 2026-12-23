@@ -20,7 +20,7 @@ pub struct Known {
     pub from: Basis,
     /// Whoever added it. Absent for a ticket's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub by: Option<String>,
+    pub by: Option<Author>,
 }
 impl From<Claim> for Known {
     fn from(c: Claim) -> Self {
@@ -114,7 +114,7 @@ fn said(tx: &Tx, repo: &str, why: &str, needed: &str) -> Result<Said, Fault> {
         return Err(Fault::invalid("This text is over 20,000 bytes. Shorten it, or link to a document."));
     }
     let origin = tx.origin(&Scope::repo(repo), &[why], None)?;
-    Ok(Said { by: tx.actor().member.clone(), at: tx.now(), why: why.into(), origin })
+    Ok(Said { by: tx.actor().author(), at: tx.now(), why: why.into(), origin })
 }
 fn subject(claim: &str) -> String {
     format!("claim:{claim}")
@@ -193,7 +193,7 @@ impl Command for Add {
         };
         let text = words(&i.text)?;
         let origin = tx.origin(&Scope::repo(&repo), &[&text], None)?;
-        let c = Claim { id: tx.new_id(), repo, text, from, by: me, at: tx.now(), origin };
+        let c = Claim { id: tx.new_id(), repo, text, from, by: tx.actor().author(), at: tx.now(), origin };
         tx.as_system("commenting is enough to ask for a claim, which was checked", |tx| tx.put(&c))?;
         let e = ClaimAdded { repo: c.repo.clone(), claim: c.id.clone(), on: i.on };
         tx.emit(&c.scope(), &subject(&c.id), &e)?;
@@ -236,7 +236,8 @@ impl Command for Edit {
 }
 /// The source of a claim, or someone who manages the repository (EV-3).
 fn may_take_back(tx: &Tx, repo: &str, c: &Known) -> Result<(), Fault> {
-    let mine = c.by.as_ref() == Some(&tx.actor().member) && !matches!(c.from, Basis::Repository { .. });
+    let mine =
+        c.by.as_ref().is_some_and(|b| b.member == tx.actor().member) && !matches!(c.from, Basis::Repository { .. });
     if mine { Ok(()) } else { tx.require(&Scope::repo(repo), Level::Manage) }
 }
 
@@ -325,7 +326,7 @@ pub(crate) fn link(
     model: bool,
     tied_by: Vec<String>,
     origin: Origin,
-    by: &str,
+    by: &Author,
 ) -> Result<Match, Fault> {
     let key = (repo.to_owned(), claim.to_owned(), check.to_owned());
     let accepted = tx.get::<Match>(&key)?.and_then(|m| m.accepted);
@@ -336,7 +337,7 @@ pub(crate) fn link(
         reading,
         model,
         tied_by,
-        by: by.into(),
+        by: by.clone(),
         at: tx.now(),
         origin,
         // It only holds while everything it was given for is the same.
@@ -388,7 +389,7 @@ impl Command for Link {
         }
         let old = tx.get::<Match>(&(repo.clone(), c.id.clone(), i.check.clone()))?.map(|m| m.origin);
         let origin = tx.origin(&Scope::repo(&repo), &[&i.reading], old.as_ref())?;
-        let me = tx.actor().member.clone();
+        let me = tx.actor().author();
         let m = link(tx, &repo, &c.id, &i.check, i.reading.trim().into(), i.model, i.tied_by, origin, &me)?;
         standing::changed(tx, &repo, None)?;
         Ok(m)
@@ -436,7 +437,7 @@ impl Command for AcceptMatch {
         let k = find(tx, &c.repo, &i.claim)?;
         let found = tx.get::<Match>(&(c.repo.clone(), k.id.clone(), i.check))?;
         let mut m = found.ok_or_else(|| Fault::not_found("such link between a check and this claim"))?;
-        let others: Vec<String> = c.producers.iter().cloned().chain([m.by.clone()]).collect();
+        let others: Vec<String> = c.producers.iter().cloned().chain([m.by.member.clone()]).collect();
         if !independent(tx, &others)? {
             return Err(Fault::conflict(
                 "Someone who took part in this change, or who proposed the link, cannot accept it. Ask another reviewer.",
@@ -451,7 +452,7 @@ impl Command for AcceptMatch {
         if i.statement.is_some() && i.statement != states {
             return Err(Fault::conflict("The check states something else now. Read it again.").with(states));
         }
-        m.accepted = Some(Accepted { by: tx.actor().member.clone(), at: tx.now(), on: Some(c.subject.clone()), of });
+        m.accepted = Some(Accepted { by: tx.actor().author(), at: tx.now(), on: Some(c.subject.clone()), of });
         tx.put(&m)?;
         tx.emit(&m.scope(), &subject(&k.id), &MatchAccepted { repo: c.repo.clone(), claim: k.id.clone() })?;
         standing::changed(tx, &c.repo, None)?;
@@ -536,7 +537,7 @@ impl Command for AcceptReport {
             repo: repo.clone(),
             claim: k.id.clone(),
             batch: b.id.clone(),
-            by: tx.actor().member.clone(),
+            by: tx.actor().author(),
             at: tx.now(),
         };
         tx.put(&a)?;

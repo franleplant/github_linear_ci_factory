@@ -67,7 +67,7 @@ Some workflows come with the product, with the agents that work in them. Once ad
 
 ```sh
 plumbline agents ready-made
-plumbline agents add-ready-made triage --team team:core
+plumbline agents add-ready-made goal-to-tickets --team team:core
 ```
 
 ## See what they do
@@ -92,9 +92,11 @@ What it learned from outside is not used in trusted work until a person accepts 
 
 ## Compare two versions
 
-`agents compare` has two versions of an agent do the same past tasks again. They only rehearse, so nothing they do is kept. It takes at least 10 finished tasks to say which one is better. This lists the comparisons so far.
+`agents compare` has two versions of an agent do the same past tasks again. They only rehearse, so nothing they do is kept. It takes at least 10 finished tasks to say which one is better.
 
 ```sh
+COMPARISON=$(plumbline agents compare $TRIAGE 1 2 --most 10 --only id)
+plumbline agents comparison $COMPARISON
 plumbline agents comparisons $TRIAGE
 ```
 

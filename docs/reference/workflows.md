@@ -70,6 +70,10 @@ It answers:
 |---|---|---|
 | `items` | list of {workflow, workflow_name, to, to_name, by, at} | The workflows that may publish what they read here, and where. |
 
+```sh
+plumbline workflows allow-publishing team:core $FLOW outside --allowed=false
+plumbline workflows allow-publishing team:core $FLOW outside
+```
 
 ## Check a workflow
 
@@ -292,6 +296,9 @@ It answers:
 |---|---|---|
 | `items` | list of {workflow, workflow_name, to, to_name, by, at} | The workflows that may publish what they read here, and where. |
 
+```sh
+plumbline workflows publishing team:core
+```
 
 ## Receive a web request
 
