@@ -97,3 +97,8 @@ pub fn push(e: &Engine, kept: &Files, realm: &str, who: &Actor, p: &Pushing, now
     ask(e, realm, who, "code.push", json!({ "repo": p.repo, "moves": moves, "received": received }), None, now)?;
     Ok(id)
 }
+
+/// One step of everything that follows the log, such as inboxes. Says whether there was anything.
+pub fn follow(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
+    (engine.registry().workers["follow"])(engine, realm, now)
+}

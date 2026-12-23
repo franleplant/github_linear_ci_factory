@@ -539,3 +539,12 @@ covers = "code"
 file = "web/e2e/work-chat.spec.ts"
 check = "an agent that is mentioned does the work, and answers in the thread"
 limits = "One story in Chromium, with a stand-in for the model."
+
+[[claim]]
+supports = ["WF-7", "FAC-8"]
+claim = "Trying a workflow says what it would ask, and asks nobody."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/bridges.rs"
+check = "a_test_of_a_workflow_asks_nobody"
+limits = "One workflow with one question. Whoever tests can let the step act, and then people are asked."

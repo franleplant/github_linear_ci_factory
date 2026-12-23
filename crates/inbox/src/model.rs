@@ -223,7 +223,7 @@ impl Record for Visit {
     }
 }
 
-/// How far the log has been read. There is one.
+/// How far the log was sorted before the inbox was a follower. See `sort::hear`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Sorted {
     pub seq: u64,
