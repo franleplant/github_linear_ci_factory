@@ -397,6 +397,48 @@ fn say(n: &Need, branch: &str) -> String {
         ),
     }
 }
+/// The same in short, for whoever looks at what a rule on trial would have refused.
+fn lacks(n: &Need) -> String {
+    match n {
+        Need::Checks(c) => format!("These checks had not passed: {}.", c.join(", ")),
+        Need::Queue => "It did not go through the merge queue.".into(),
+        Need::Approvals(1) => "It needed 1 more approval.".into(),
+        Need::Approvals(n) => format!("It needed {n} more approvals."),
+        Need::Evidence => "It lacked evidence.".into(),
+        Need::PermissionToPush => "Whoever pushed it may not push directly.".into(),
+        Need::NoMergeCommit(id) => format!("{} is a merge commit.", id.short()),
+        Need::Signature(id) => format!("Nobody known has signed {}.", id.short()),
+        Need::History => "It took commits off the branch.".into(),
+        Need::PermissionToDelete => "It deleted the branch.".into(),
+        Need::AcceptedRules(_) => "It changed how changes are judged, and nobody had accepted that.".into(),
+    }
+}
+/// Keeps what a rule on trial would have refused, for the page where it is set.
+fn note(
+    tx: &mut Tx,
+    rules: &[Rule],
+    id: &str,
+    (branch, commit): (&str, Option<Oid>),
+    missing: &[Need],
+) -> Result<(), Fault> {
+    let Some(rule) = rules.iter().find(|r| r.id == id) else { return Ok(()) };
+    let (at, by) = (tx.now(), tx.actor().author());
+    let new = WouldRefuse { at, by, branch: branch.into(), commit, missing: missing.iter().map(lacks).collect() };
+    tx.as_system("what a rule on trial finds is kept whoever makes the change", |tx| {
+        let old = tx.get::<Trial>(&(rule.repo.clone(), rule.id.clone()))?.filter(|t| t.version == rule.version);
+        let mut t = old.unwrap_or_else(|| Trial {
+            repo: rule.repo.clone(),
+            rule: rule.id.clone(),
+            version: rule.version,
+            refused: 0,
+            latest: Vec::new(),
+        });
+        t.refused += 1;
+        t.latest.insert(0, new);
+        t.latest.truncate(Trial::LATEST);
+        tx.put(&t)
+    })
+}
 /// A refusal that says what to do about everything that is missing.
 pub fn refusal(missing: &[Need], branch: &str) -> Fault {
     let text: Vec<String> = missing.iter().map(|n| say(n, branch)).collect();
@@ -498,6 +540,7 @@ pub fn move_ref(tx: &mut Tx, repo: &Repo, m: &Move, through: &Through) -> Result
             return Err(refusal(&verdict.missing, b));
         }
         for (rule, missing) in verdict.reported {
+            note(tx, &verdict.rules, &rule, (b, m.to), &missing)?;
             let e = Judged { repo: repo.id.clone(), branch: b.into(), rule, missing };
             tx.emit(&repo.scope(), &subject(repo, &m.name), &e)?;
         }

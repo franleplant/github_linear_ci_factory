@@ -627,6 +627,54 @@ fn a_push_is_judged_by_the_rules_for_the_branch() {
     assert!(e.contains("main is the default branch"), "{e}");
 }
 
+/// CODE-8: a rule can name who may push, and can be tried first, which refuses nothing and says what it
+/// would have refused, and why.
+#[test]
+fn a_rule_names_who_pushes_and_is_tried_before_it_refuses() {
+    let s = Site::new();
+    let ask = |op: &str, input: Value| s.ask(op, input).unwrap_or_else(|e| panic!("{op}: {e:?}"));
+    let place = format!("repo:{}", s.create("app", "organization")["id"].as_str().unwrap());
+    let ada = s.member("ada", &place, "write");
+    let bob = s.member("bob", &place, "write");
+    let a = s.local("a");
+    a.commit("a", "a");
+    a.git(&["push", "-q", &s.url("ada", "app"), "main"]);
+    let rule = |id: Option<&Value>, trial: bool| {
+        let named = json!({ "only": [{ "member": ada }] });
+        let r = json!({ "pattern": "main", "push": named, "linear": true, "report_only": trial });
+        ask("code.set_rule", json!({ "repo": "app", "id": id, "rule": r, "reason": "We agreed on it." }))["id"].clone()
+    };
+    let id = rule(None, true);
+    let trials = || ask("code.rules", json!({ "repo": "app" }))["trials"].clone();
+    assert_eq!(trials(), Value::Null);
+
+    a.commit("b", "b");
+    a.git(&["push", "-q", &s.url("ada", "app"), "main"]);
+    assert_eq!(trials(), Value::Null, "she may");
+    a.git(&["checkout", "-q", "-b", "side", "HEAD~1"]);
+    a.commit("c", "c");
+    a.git(&["checkout", "-q", "main"]);
+    a.git(&["merge", "-q", "--no-edit", "side"]);
+    let merge = a.git(&["rev-parse", "HEAD"]);
+    a.git(&["push", "-q", &s.url("bob", "app"), "main"]);
+    let t = trials()[0].clone();
+    assert_eq!((&t["rule"], &t["refused"]), (&id, &json!(1)));
+    let one = &t["latest"][0];
+    assert_eq!((&one["by"]["member"], &one["branch"], &one["commit"]), (&json!(bob), &json!("main"), &json!(merge)));
+    let short =
+        &merge[..one["missing"].to_string().split_once(" is a merge").unwrap().0.rsplit('"').next().unwrap().len()];
+    let why = json!(["Whoever pushed it may not push directly.", format!("{short} is a merge commit.")]);
+    assert_eq!(one["missing"], why);
+
+    // In force, the same is refused, and what the trial found is over.
+    rule(Some(&id), false);
+    assert_eq!(trials(), Value::Null);
+    a.commit("d", "d");
+    let e = a.try_git(&["push", &s.url("bob", "app"), "main"]).unwrap_err();
+    assert!(e.contains("You cannot push to main directly"), "{e}");
+    a.git(&["push", "-q", &s.url("ada", "app"), "main"]);
+}
+
 /// CI-19, G1.
 #[test]
 fn a_reported_check_counts_only_from_the_service_that_the_rule_names() {

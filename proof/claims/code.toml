@@ -658,7 +658,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/pulls.rs"
 check = "a_check_that_the_change_defines_anew_counts_once_a_person_accepted_that"
-limits = "Two pull requests that merge directly, with results given by the test. The merge queue still asks for the version in force."
+limits = "Two pull requests that merge directly, with results given by the test. How the merge queue does this has claims with the queue."
 
 [[claim]]
 supports = ["CODE-17"]
@@ -667,7 +667,7 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/git.rs"
 check = "an_edited_check_is_enough_for_its_pull_request_once_a_person_accepts_it"
-limits = "One workflow, pushed with the real git program. The test plays the machine that runs it. The merge queue still asks for the version in force."
+limits = "One workflow, pushed with the real git program. The test plays the machine that runs it. How the merge queue does this has claims with the queue."
 
 [[claim]]
 supports = ["ACC-13", "CODE-8", "CODE-17", "FAC-28"]
@@ -677,3 +677,22 @@ covers = "code"
 file = "crates/server/tests/git.rs"
 check = "only_a_person_changes_the_rules_of_a_repository_that_has_code"
 limits = "One repository with one owner, with the real git program. Whether a person is there is told by how they signed in, which has claims of its own."
+
+[[claim]]
+supports = ["CODE-8"]
+claim = "A rule can name who pushes to a branch. While it only reports, it refuses nothing and keeps what it would have refused, by whom and why. Turned on, it refuses the same."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_rule_names_who_pushes_and_is_tried_before_it_refuses"
+limits = "One rule with two demands, and two members, with the real git program. The latest 20 changes are kept, and only their number beyond that."
+
+[[claim]]
+supports = ["CODE-8"]
+claim = "On screen, someone tries a rule, sees the change that it would have refused with the reason, and turns it on."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/code.spec.ts"
+check = "a rule is tried first, shows what it would have refused, and then holds"
+limits = "One rule with one check. Going past approvals, evidence and the order of the queue has claims with pull requests and the queue."
+completes = true

@@ -16,6 +16,9 @@ pub struct RulesIn {
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct RulesOut {
     pub rules: Vec<Rule>,
+    /// What those that only report would have refused so far.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub trials: Vec<Trial>,
 }
 operation!(Rules: RulesIn => RulesOut, "code.rules", "Branch rules", "What has to be true before branches change: who can push, checks, approvals, evidence, and the merge queue.");
 impl Query for Rules {
@@ -29,7 +32,12 @@ impl Query for Rules {
                 all
             }
         };
-        Ok(RulesOut { rules })
+        let mut trials = Vec::new();
+        for r in rules.iter().filter(|r| r.rule.report_only) {
+            let t = v.get::<Trial>(&(repo.id.clone(), r.id.clone()))?;
+            trials.extend(t.filter(|t| t.version == r.version));
+        }
+        Ok(RulesOut { rules, trials })
     }
 }
 
@@ -163,7 +171,7 @@ impl Query for History {
         if all.is_empty() {
             return Err(Fault::not_found("such rule"));
         }
-        Ok(RulesOut { rules: all.into_iter().map(|r| r.0).collect() })
+        Ok(RulesOut { rules: all.into_iter().map(|r| r.0).collect(), trials: Vec::new() })
     }
 }
 

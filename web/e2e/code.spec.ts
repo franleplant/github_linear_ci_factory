@@ -349,6 +349,52 @@ test("a rule says who can go past it and how reviews count, and changing one par
   await expect(page.getByText("Only Sam can push directly.")).toBeVisible();
 });
 
+test("a rule is tried first, shows what it would have refused, and then holds", { tag: "@film" }, async ({ page }) => {
+  await signIn(page);
+  await open(page, "code");
+  await page.getByRole("button", { name: "New repository" }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill("ferry");
+  await page.getByRole("button", { name: "Create repository" }).click();
+  await expect(page.getByText("Nothing has been pushed yet")).toBeVisible();
+  const ferry = new Project("ferry");
+  ferry.commit("Start the timetable", { "times.md": "# Ferry\n\n- 8:00\n" });
+  ferry.git("push", "-q", "origin", "main");
+
+  await say(page, "The team wants a check to pass before anything reaches the main branch. First it tries the rule.");
+  await open(page, "code/ferry/rules");
+  await page.getByRole("button", { name: "Add a rule" }).click();
+  await page.getByRole("textbox", { name: "Branches" }).fill("main");
+  await page.getByRole("combobox", { name: "Who can push directly" }).selectOption({ label: "Everyone who can write" });
+  await page.getByRole("textbox", { name: "Checks that have to pass" }).fill("test");
+  await page.getByRole("checkbox", { name: "Only report" }).check();
+  await page.getByLabel("Why", { exact: true }).fill("A wrong time leaves people on the quay");
+  await look(page);
+  await page.getByRole("button", { name: "Save rule" }).click();
+  await expect(page.getByText("It would have refused nothing so far.")).toBeVisible();
+  await look(page);
+
+  await say(page, "Work goes on as before. The page keeps what the rule would have refused, and why.");
+  const second = ferry.commit("Add a ferry at noon", { "times.md": "# Ferry\n\n- 8:00\n- 12:00\n" });
+  ferry.git("push", "-q", "origin", "main");
+  await expect(page.getByText("It would have refused 1 change so far.")).toBeVisible();
+  await expect(page.getByText("These checks had not passed: test.")).toBeVisible();
+  await expect(page.getByRole("link", { name: second.slice(0, 7) })).toBeVisible();
+  await look(page);
+  await shot(page, "rule-on-trial");
+
+  await say(page, "Now they turn it on. The same push is refused, and git says what to do.");
+  await page.getByRole("button", { name: "Change", exact: true }).click();
+  await page.getByRole("checkbox", { name: "Only report" }).uncheck();
+  await page.getByLabel("Why", { exact: true }).fill("It only stops what it should");
+  await look(page);
+  await page.getByRole("button", { name: "Save rule" }).click();
+  await expect(page.getByText("Only reports")).toHaveCount(0);
+  await expect(page.getByText("so far.")).toHaveCount(0);
+  ferry.commit("Add a late ferry", { "times.md": "# Ferry\n\n- 8:00\n- 12:00\n- 23:00\n" });
+  expect(() => ferry.git("push", "-q", "origin", "main")).toThrow(/These checks have not passed on exactly this version: test/);
+  await look(page);
+});
+
 test("critical code is marked with the reason, and a rule asks more of changes to it", { tag: "@film" }, async ({ page }) => {
   await signIn(page);
   await open(page, "code");

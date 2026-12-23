@@ -1,9 +1,11 @@
 import { Plus } from "lucide-react";
 import { useRef, useState } from "react";
-import type { AgentApprovals, BranchRule, ChangeKind, MayPush, Method, OutsideCheck, RepoView, Rule, Strength, Subject } from "../../api/ops.gen";
+import type { AgentApprovals, BranchRule, ChangeKind, MayPush, Method, OutsideCheck, RepoView, Rule, RuleTrial, Strength, Subject } from "../../api/ops.gen";
+import { Link } from "react-router";
 import { useRead } from "../../api/client";
+import * as links from "./links";
 import { list, plural, t } from "../../text";
-import { CheckField, FormButton, Loaded, Notice, Picker, SelectField, StatusMark, Tag, TextField, keyOf, SubjectName, subjectFrom, useNames, useSubjects, useTeams } from "../../ui";
+import { CheckField, FormButton, Loaded, Notice, Picker, SelectField, StatusMark, Tag, TextField, keyOf, SubjectName, Time, subjectFrom, useNames, useSubjects, useTeams } from "../../ui";
 import { CriticalOf, OwnersOf } from "./Owned";
 import { RepoPage } from "./parts";
 import { Unattended } from "./Unattended";
@@ -114,6 +116,30 @@ function SubjectsField(p: { into: string; label: string; hint: string; now: Subj
   );
 }
 const chosenIn = (form: FormData, into: string): Subject[] => form.getAll(into).map((x) => subjectFrom(String(x)));
+
+/** What a rule that only reports would have refused since it was last changed. */
+function OnTrial({ repo, trial }: { repo: RepoView; trial: RuleTrial | undefined }) {
+  if (!trial) return <p className="hint">{t("It would have refused nothing so far.")}</p>;
+  return (
+    <div className="so-far">
+      <p>{plural(trial.refused, { one: "It would have refused {n} change so far.", other: "It would have refused {n} changes so far." })}</p>
+      <ul>
+        {trial.latest.map((x) => (
+          <li key={`${x.at} ${x.commit}`}>
+            <span className="mono">{x.branch}</span>{" "}
+            {x.commit && (
+              <Link className="mono" to={links.commit(repo.name, x.commit)}>
+                {x.commit.slice(0, 7)}
+              </Link>
+            )}{" "}
+            <SubjectName subject={{ member: x.by.member }} /> <Time at={x.at} />
+            <p className="hint">{x.missing.join(" ")}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 /** Checks that another service runs: who it signs in as, and what it calls each. */
 function ReportedField(p: { now: OutsideCheck[] }) {
@@ -298,6 +324,7 @@ export function Rules(p: { repo: RepoView }) {
                     </li>
                   ))}
                 </ul>
+                {x.report_only && <OnTrial repo={repo} trial={r.trials?.find((y) => y.rule === x.id)} />}
               </section>
             ))}
           </div>
