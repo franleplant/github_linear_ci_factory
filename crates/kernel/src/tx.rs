@@ -4,7 +4,7 @@ use crate::access::{self, Actor, Grant, Member, Place, Scope, TeamMember};
 use crate::event::{Event, EventType};
 use crate::key::{KeyPart, encode};
 use crate::log::{LogRecord, sha256_hex};
-use crate::op::{Fault, RefusalCode};
+use crate::op::{Fault, RefusalCode, Registry};
 use crate::outbox::Effect;
 use crate::record::{Record, primary, primary_prefix, secondary};
 use crate::service::Services;
@@ -178,6 +178,7 @@ fn unhex(s: &str) -> Result<Vec<u8>, Fault> {
 /// not exist.
 pub struct View<'a> {
     pub(crate) state: &'a State<'a>,
+    registry: &'a Registry,
     actor: Actor,
     now: u64,
     system: Cell<bool>,
@@ -194,11 +195,16 @@ pub struct Happened {
 }
 
 impl<'a> View<'a> {
-    pub(crate) fn new(state: &'a State<'a>, actor: Actor, now: u64) -> Self {
-        View { state, actor, now, system: Cell::new(false), levels: RefCell::default() }
+    pub(crate) fn new(state: &'a State<'a>, registry: &'a Registry, actor: Actor, now: u64) -> Self {
+        View { state, registry, actor, now, system: Cell::new(false), levels: RefCell::default() }
     }
     pub fn actor(&self) -> &Actor {
         &self.actor
+    }
+    /// Everything the product can do and everything that can happen in it, for areas that work
+    /// with other areas' operations and events by name, as workflows do.
+    pub fn registry(&self) -> &Registry {
+        self.registry
     }
     /// Milliseconds since 1970. Never goes backwards within an organization.
     pub fn now(&self) -> u64 {
@@ -315,7 +321,6 @@ pub struct Tx<'a> {
     seq: u64,
     ids: u64,
     pub(crate) events: Vec<Event>,
-    known: &'a dyn Fn(&str) -> bool,
 }
 impl<'a> Deref for Tx<'a> {
     type Target = View<'a>;
@@ -325,8 +330,8 @@ impl<'a> Deref for Tx<'a> {
 }
 
 impl<'a> Tx<'a> {
-    pub(crate) fn new(view: View<'a>, realm: &str, seq: u64, known: &'a dyn Fn(&str) -> bool) -> Self {
-        Tx { view, realm: realm.to_owned(), seq, ids: 0, events: Vec::new(), known }
+    pub(crate) fn new(view: View<'a>, realm: &str, seq: u64) -> Self {
+        Tx { view, realm: realm.to_owned(), seq, ids: 0, events: Vec::new() }
     }
 
     /// Runs `f` without access checks. Only for consequences the actor did not choose, such as
@@ -391,7 +396,7 @@ impl<'a> Tx<'a> {
 
     /// Records that something happened to `subject`, and moves its version on.
     pub fn emit<E: EventType>(&mut self, scope: &Scope, subject: &str, e: &E) -> Result<(), Fault> {
-        if !(self.known)(E::KIND) {
+        if !self.view.registry.events.contains_key(E::KIND) {
             return Err(Fault::Broken(format!("event {} is not in the registry", E::KIND)));
         }
         self.state.put_raw(encode(&("version", subject)), Some(serde_json::to_vec(&self.seq)?));
