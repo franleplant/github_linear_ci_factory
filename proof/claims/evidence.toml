@@ -304,7 +304,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/evidence.rs"
 check = "marked_code_is_always_shown_and_owners_are_named"
-limits = "One owner, who is a member. Services that a change affects are not worked out."
+limits = "One owner, who is a member."
 
 [[claim]]
 supports = ["EV-18"]
@@ -478,7 +478,7 @@ level = "demonstrated"
 covers = "code"
 file = "web/e2e/what-holds.spec.ts"
 check = "a ticket shows how what it asks for stands, wherever that is shown"
-limits = "One ticket and one pull request. Runs give their evidence to agents, and have no page yet. Releases, deployments and chat do not show evidence yet."
+limits = "One ticket and one pull request."
 
 [[claim]]
 supports = ["EV-8", "ACC-11"]
@@ -515,7 +515,7 @@ level = "demonstrated"
 covers = "code"
 file = "web/e2e/what-holds.spec.ts"
 check = "a change is judged by what shows that it works, and a failing case explains itself"
-limits = "One change that has all of these. It has no comments from people, which come with the page of pull requests."
+limits = "One change that has all of these. Comments from people are in the claim about the page of a pull request."
 
 [[claim]]
 supports = ["EV-13"]
@@ -645,3 +645,61 @@ covers = "code"
 file = "crates/runner/tests/steps.rs"
 check = "evidence_of_a_result_used_again_counts_for_the_new_version"
 limits = "Two steps."
+
+[[claim]]
+supports = ["EV-18"]
+claim = "What runs the repository's code is named as likely affected, only to those who may see it, and not for changes to words alone."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "services_that_run_the_code_are_named_as_affected"
+limits = "The deployments are records written by the test. Everything that runs the repository's code is named, without finding out which part of the code it uses. What runs outside of Plumbline is not known."
+
+[[claim]]
+supports = ["EV-18", "EV-24", "CI-13"]
+claim = "A run and a deployment show their evidence on their own pages, and a later change says that production runs this code."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-holds.spec.ts"
+check = "a run and what it deployed show their evidence, and the next change says what it may affect"
+limits = "One run in Chromium. A script stands in for the machine that does the steps."
+completes = true
+
+[[claim]]
+supports = ["EV-1"]
+claim = "Once people wrote something, it stands between impact and everything else, and the other parts keep their order."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-pulls.spec.ts"
+check = "the evidence a reviewer had seen is kept, and what counts since is told apart"
+limits = "One review, on one change that has every part."
+completes = true
+
+[[claim]]
+supports = ["EV-3"]
+claim = "A property of a repository is the same claim on every change, with one history. Whoever made a change can dispute it and not withdraw it, and someone who manages the repository can."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "a_claim_keeps_its_source_and_its_name_across_changes"
+limits = "Two pull requests. Claims of tickets and reviewers are tried in tests of their own."
+completes = true
+
+[[claim]]
+supports = ["EV-17"]
+claim = "A difference between measurements is called real only when it is outside of their variation, and as unknown when there are too few."
+level = "tested"
+covers = "code"
+file = "crates/evidence/src/measure.rs"
+check = "a_difference_is_real_only_outside_of_the_variation"
+limits = "Six pairs. Measurements that drift during a run are not told apart from a change."
+
+[[claim]]
+supports = ["EV-17"]
+claim = "Two halves of the same noisy measurements are called different at most twice in 2,000 tries."
+level = "tested"
+covers = "code"
+file = "crates/evidence/src/measure.rs"
+check = "noise_is_seldom_taken_for_a_difference"
+limits = "Ten evenly spread values on each side. Real noise can have rare large values."
+completes = true

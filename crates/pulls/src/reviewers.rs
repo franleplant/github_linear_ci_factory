@@ -25,9 +25,8 @@ fn load(v: &View, member: &str) -> Result<u32, Fault> {
 /// Whose approval could count: they can write, take part, and did not work on it.
 fn could(v: &View, p: &Pull, member: &str) -> Result<Option<Member>, Fault> {
     let Some(m) = v.get::<Member>(&member.to_owned())?.filter(|m| m.active) else { return Ok(None) };
-    let worked = p.is_author(member) || p.contributors.iter().any(|c| c.member == member);
     let write = v.level_for(&Actor::member(member, "system"), &p.scope())? >= Level::Write;
-    Ok((write && !worked).then_some(m))
+    Ok((write && !p.worked_on_by(member)).then_some(m))
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
@@ -76,26 +75,80 @@ impl Query for Suggest {
         Ok(SuggestOut { reviewers: out })
     }
 }
+type Files = BTreeSet<String>;
+/// The files a pull request changes, and who owns them as the target branch says.
+fn owned(v: &View, p: &Pull) -> Result<(Files, BTreeMap<Subject, Files>), Fault> {
+    let Some(t) = &p.trial else { return Ok(Default::default()) };
+    let s = change::repo(v, &p.repo)?.reader(v)?;
+    let files: Files = change::changed(&s, t.base, p.head)?.into_iter().collect();
+    let owners = owners::read(v, &s, s.commit(t.onto).map_err(fault)?.tree)?;
+    let owned = owners.split(files.iter().map(String::as_str));
+    Ok((files, owned))
+}
+fn members(v: &View, who: &Subject) -> Result<Vec<String>, Fault> {
+    Ok(match who {
+        Subject::Member(m) => vec![m.clone()],
+        Subject::Team(t) => {
+            v.list::<TeamMember>(&(t,), None, usize::MAX)?.items.into_iter().map(|m| m.member).collect()
+        }
+    })
+}
+/// Adds a request for review. A team that shares its reviews hands it to some of its members.
+pub(crate) fn ask(tx: &mut Tx, p: &mut Pull, who: Subject) -> Result<(), Fault> {
+    let (by, at) = (tx.actor().author(), tx.now());
+    let mut asked = vec![(who.clone(), None)];
+    if let Subject::Team(t) = &who {
+        let some = tx.as_system("the team shares its reviews", |tx| chosen(tx, p, t))?;
+        if let Some(some) = some {
+            asked = some.into_iter().map(|m| (Subject::Member(m), Some(t.clone()))).collect();
+        } else if p.reviewers.iter().any(|a| a.team.as_ref() == Some(t)) {
+            return Ok(());
+        }
+    }
+    for (who, team) in asked {
+        p.reviewers.push(Asked { who: who.clone(), by: by.clone(), at, team });
+        change::tell(tx, p, &ReviewAsked { pull: p.id, repo: p.repo.clone(), who })?;
+    }
+    Ok(())
+}
+/// Asks the owners of the files that an open pull request changes (CODE-9), each once. Called as
+/// the system. Those who worked on it, or cannot see it, are left out, and a team of only such
+/// members too.
+pub(crate) fn ask_owners(tx: &mut Tx, id: u64) -> Result<(), Fault> {
+    let Some(mut p) = tx.get::<Pull>(&id)?.filter(|p| p.state == State::Open) else { return Ok(()) };
+    let before = p.owners_asked.len();
+    for who in owned(tx, &p)?.1.into_keys() {
+        if p.owners_asked.contains(&who) || p.reviewers.iter().any(|a| a.who == who) {
+            continue;
+        }
+        let mut some = false;
+        for m in members(tx, &who)? {
+            let here = tx.get::<Member>(&m)?.is_some_and(|m| m.active);
+            some = some
+                || here
+                    && !p.worked_on_by(&m)
+                    && tx.level_for(&Actor::member(&m, "system"), &p.scope())? >= Level::Read;
+        }
+        if some {
+            p.owners_asked.push(who.clone());
+            ask(tx, &mut p, who)?;
+        }
+    }
+    if p.owners_asked.len() > before { crate::life::save(tx, &mut p) } else { Ok(()) }
+}
+
 /// Members who own some of the files, or had a part in them as author or approver of what was
 /// merged lately. How busy they are is left open.
 fn who_knows(v: &View, p: &Pull) -> Result<BTreeMap<String, SuggestedReviewer>, Fault> {
     /// Further back says little about who knows a file now.
     const LATELY: usize = 100;
-    let Some(t) = &p.trial else { return Ok(BTreeMap::new()) };
     let repo = change::repo(v, &p.repo)?;
     let s = repo.reader(v)?;
     let paths = |from, to| Ok::<BTreeSet<String>, Fault>(change::changed(&s, from, to)?.into_iter().collect());
-    let mine = paths(t.base, p.head)?;
-    let owned = owners::read(v, &s, s.commit(t.onto).map_err(fault)?.tree)?;
+    let (mine, owned) = owned(v, p)?;
     let mut owns: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for (who, files) in owned.split(mine.iter().map(String::as_str)) {
-        let members = match who {
-            Subject::Member(m) => vec![m],
-            Subject::Team(t) => {
-                v.list::<TeamMember>(&(t,), None, usize::MAX)?.items.into_iter().map(|m| m.member).collect()
-            }
-        };
-        for m in members {
+    for (who, files) in owned {
+        for m in members(v, &who)? {
             owns.entry(m).or_default().extend(files.iter().cloned());
         }
     }
