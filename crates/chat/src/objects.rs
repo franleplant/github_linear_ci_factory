@@ -1,7 +1,7 @@
 //! What chat needs from the rest of the product. `crates/app` fills it in, so that chat knows
 //! nothing about tickets, pull requests or runs.
 
-use kernel::{Fault, Scope, Tx, View};
+use kernel::{Fault, Member, Scope, Tx, View};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -50,6 +50,13 @@ pub trait Objects: 'static {
     fn card(v: &View, object: &str) -> Result<Option<Card>, Fault>;
     /// Which object a word refers to that is not its plain name: `#k3f9` or `/acme/at/ticket:k3f9`.
     fn written(word: &str) -> Option<String>;
+    /// Brings in someone from another organization as a guest, or finds who they already are here.
+    /// Called as the system.
+    fn welcome(tx: &mut Tx, account: &str, name: &str) -> Result<Member, Fault>;
+    /// Ends the membership of a guest who was brought in like that. Called as the system.
+    fn part(tx: &mut Tx, guest: Member) -> Result<(), Fault>;
     /// Creates a ticket as the actor, and returns the object.
     fn make_ticket(tx: &mut Tx, team: &str, title: &str, description: &str) -> Result<String, Fault>;
+    /// Creates a document as the actor, and returns the object.
+    fn make_document(tx: &mut Tx, team: &str, title: &str, text: &str) -> Result<String, Fault>;
 }

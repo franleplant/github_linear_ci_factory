@@ -81,7 +81,7 @@ pub fn registry() -> Registry {
     r
 }
 
-mod objects;
+pub mod objects;
 
 #[cfg(test)]
 mod tests {

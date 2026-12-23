@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-462 views and actions. 368 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+469 views and actions. 375 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -109,9 +109,11 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Changes in a conversation | chat | `chat_changes` | `plumbline chat changes` |
 | Channel details | chat | `chat_channel` | `plumbline chat channel` |
 | Channels | chat | `chat_channels` | `plumbline chat channels` |
+| Connect a shared channel | chat | `chat_connect_channel` | `plumbline chat connect-channel` |
 | New channel | chat | `chat_create_channel` | `plumbline chat create-channel` |
 | Delete message | chat | `chat_delete` | `plumbline chat delete` |
 | Delete group | chat | `chat_delete_group` | `plumbline chat delete-group` |
+| Leave a shared channel | chat | `chat_disconnect_channel` | `plumbline chat disconnect-channel` |
 | Drafts | chat | `chat_drafts` | `plumbline chat drafts` |
 | Edit message | chat | `chat_edit` | `plumbline chat edit` |
 | Edit channel | chat | `chat_edit_channel` | `plumbline chat edit-channel` |
@@ -122,6 +124,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Join channel | chat | `chat_join_channel` | `plumbline chat join-channel` |
 | Leave channel | chat | `chat_leave_channel` | `plumbline chat leave-channel` |
 | Mentioned in | chat | `chat_linked` | `plumbline chat linked` |
+| Make a document | chat | `chat_make_document` | `plumbline chat make-document` |
 | Make a ticket | chat | `chat_make_ticket` | `plumbline chat make-ticket` |
 | Mark as read | chat | `chat_mark_read` | `plumbline chat mark-read` |
 | Mark as unread | chat | `chat_mark_unread` | `plumbline chat mark-unread` |
@@ -145,9 +148,13 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Search messages | chat | `chat_search` | `plumbline chat search` |
 | Set quiet times | chat | `chat_set_quiet` | `plumbline chat set-quiet` |
 | Set how long messages are kept | chat | `chat_set_retention` | `plumbline chat set-retention` |
+| Choose who is in a shared channel | chat | `chat_set_shared_members` | `plumbline chat set-shared-members` |
 | Set status | chat | `chat_set_status` | `plumbline chat set-status` |
+| Share with another organization | chat | `chat_share_channel` | `plumbline chat share-channel` |
+| Channels of other organizations | chat | `chat_shared` | `plumbline chat shared` |
 | Follow in channel | chat | `chat_show_discussion` | `plumbline chat show-discussion` |
 | Your status | chat | `chat_status` | `plumbline chat status` |
+| Stop sharing | chat | `chat_stop_sharing` | `plumbline chat stop-sharing` |
 | Unread | chat | `chat_unread` | `plumbline chat unread` |
 | Do not send | chat | `chat_unschedule` | `plumbline chat unschedule` |
 
@@ -708,6 +715,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 | `/git/{org}/{repo}/info/refs` | Git over HTTPS, for git clone, fetch and push. | This same address, with the agent's access token as the password. |
 | `/git/{org}/{repo}/git-upload-pack` | Git over HTTPS, for git clone, fetch and push. | This same address, with the agent's access token as the password. |
 | `/git/{org}/{repo}/git-receive-pack` | Git over HTTPS, for git clone, fetch and push. | This same address, with the agent's access token as the password. |
+| `/auth/start` | Says whether anyone uses this Plumbline yet, and how it sends mail. | Only decides which first screen a person sees. An agent has an organization and an access token before it connects. |
 | `/auth/email` | Sends a code to an email address. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
 | `/auth/email/check` | Takes the code from an email. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
 | `/auth/email/add` | Adds a proven address to an account. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |

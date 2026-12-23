@@ -41,7 +41,7 @@ pub fn card<O: Objects>(v: &View, object: &str) -> Result<Option<Card>, Fault> {
             }))
         }
         "decision" => {
-            let Some(d) = v.get::<Decision>(&id.to_owned())?.map(|d| d.at(v.now())) else { return Ok(None) };
+            let Some(d) = spot::decision(v, id)? else { return Ok(None) };
             let chosen = d.chosen.and_then(|c| d.options.get(c)).map(|o| o.label.clone());
             let (state, tone) = match d.state {
                 Outcome::Open => ("Open".to_owned(), Tone::Waiting),
