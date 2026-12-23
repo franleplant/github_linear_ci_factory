@@ -230,7 +230,7 @@ async fn a_preview_changes_nothing_and_a_repeat_changes_nothing_more() {
     let mut done = BTreeMap::new();
     let mut why: BTreeMap<&str, BTreeMap<String, u32>> = BTreeMap::new();
     // As many tries for each, however many operations there are.
-    for step in 0..50 * ops.len() {
+    for step in 0..150 * ops.len() {
         let op = &ops[step % ops.len()];
         let schema = Value::from(op.input.clone());
         let input = inputs::make(&mut rng, &seen, &schema, &schema, "");

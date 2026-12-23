@@ -13,6 +13,7 @@ evidence.workspace = true
 base64.workspace = true
 kernel.workspace = true
 app.workspace = true
+chat.workspace = true
 files.workspace = true
 code.workspace = true
 objects.workspace = true

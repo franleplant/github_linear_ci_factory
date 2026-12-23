@@ -10,6 +10,8 @@ pub struct Front {
     pub site: Site,
     /// Cookies are only sent over HTTPS, except to one's own machine.
     pub secure: bool,
+    /// There is no mail server, so mail is only printed where the server runs.
+    pub prints_mail: bool,
     /// The first one seals. The others still open what they sealed before.
     keys: Vec<LessSafeKey>,
 }
@@ -36,7 +38,7 @@ impl Front {
         };
         let keys = keys.iter().map(key).collect::<Result<_, _>>().map_err(|_| "The key for secrets cannot be used")?;
         let host = host.to_owned();
-        Ok(Front { secure: scheme == "https", site: Site { origin, host }, keys })
+        Ok(Front { secure: scheme == "https", prints_mail: false, site: Site { origin, host }, keys })
     }
     /// Encrypts a secret for one `purpose`. It cannot be read for another.
     pub fn seal(&self, purpose: &str, secret: &[u8]) -> Result<String, Fault> {
