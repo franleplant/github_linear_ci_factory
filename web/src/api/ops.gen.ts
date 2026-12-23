@@ -2935,6 +2935,18 @@ export type MadeBy = {
   /** It ran again after a failure, within the limit of the policy, and included the failing case where one was recorded (MQ-5). */
   retry?: boolean;
 };
+/** Something that a run made or changed. */
+export type MadeByRun = {
+  run: string;
+  /** Such as `ticket:k3f9`. */
+  subject: string;
+  place: Scope;
+  /** Whether the run made it. Otherwise it was there before, and the run did something to it. */
+  new: boolean;
+  /** What the run did to it, as kinds of events, each named once. */
+  did: (string)[];
+  at: number;
+};
 /** Where the words of a comment are now, in characters from the start. */
 export type Marked = {
   comment: string;
@@ -14129,6 +14141,15 @@ export interface Ops {
   next?: number | null;
   cut: boolean;
 } };
+  /** The tickets, pull requests, messages and other things that a run made or changed, as far as you can see them. */
+  "runs.made": { input: {
+  run: string;
+  after?: string | null;
+}; output: {
+  items: (MadeByRun)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
   /** Opens a terminal in the environment of a step that has ended: the same image, code, files and services, but none of its secrets. Who opens it, and when, is recorded. */
   "runs.open_terminal": { input: {
   run: string;
@@ -17628,6 +17649,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "runs.helpers": { title: "Who can fix it", about: "The workflows that let an agent look at a run that failed. Start one with workflows.start, and give it the run's identifier as the input called run.", query: true, destructive: false, needs: ["run"], fields: {"run":"text"} },
   "runs.list": { title: "Runs", about: "Runs of a workflow or of a place, newest first. All that you can see, if you name neither.", query: true, destructive: false, needs: [], fields: {"workflow":"text","place":"text","open":"flag","after":"text"} },
   "runs.log": { title: "Log", about: "What a step wrote, by line. Starts at its first error if asked, and can search.", query: true, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json","attempt":"json","from":"json","at_error":"flag","search":"text","limit":"json"} },
+  "runs.made": { title: "What a run made", about: "The tickets, pull requests, messages and other things that a run made or changed, as far as you can see them.", query: true, destructive: false, needs: ["run"], fields: {"run":"text","after":"text"} },
   "runs.open_terminal": { title: "Open terminal", about: "Opens a terminal in the environment of a step that has ended: the same image, code, files and services, but none of its secrets. Who opens it, and when, is recorded.", query: false, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json","minutes":"json","command_first":"flag"} },
   "runs.pause": { title: "Pause run", about: "Stops a run for now. What was being done starts again when it is resumed.", query: false, destructive: false, needs: ["run"], fields: {"run":"text"} },
   "runs.record_step": { title: "Say what happened", about: "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.", query: false, destructive: false, needs: ["run","at","done"], fields: {"run":"text","at":"json","item":"json","done":"flag"} },

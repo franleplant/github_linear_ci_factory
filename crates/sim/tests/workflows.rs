@@ -466,3 +466,33 @@ fn usage_adds_up_by_workflow_place_and_day_and_suggests_what_would_help() {
     assert_eq!((&used["by_place"][0]["id"], &used["by_day"][0]["sum"]), (&json!("team:core"), all));
     assert_eq!(used["suggestions"][0]["name"], "Slow", "{used:#}");
 }
+
+/// What a run made is told apart from what it changed, and nobody learns of what they cannot see.
+#[test]
+fn a_run_lists_what_it_made_and_changed_for_those_who_can_see_it() {
+    let o = Org::new();
+    let old = o.ok("tickets.create", json!({ "team": "core", "title": "Old" }))["id"].as_str().unwrap().to_owned();
+    o.ok("access.create_team", json!({ "name": "Closed", "handle": "closed", "visibility": "private" }));
+    let make = |team: &str| format!("{{ op = 'tickets.create', input = {{ team = '{team}', title = 'New' }} }}");
+    let w = o.on(&format!(
+        "name = 'All'\non = [{{ by_hand = true }}]\nmay = {{ write = ['team:core', 'team:closed'] }}\n\
+         [[steps]]\nid = 'open'\nact = {}\n[[steps]]\nid = 'closed'\nact = {}\n\
+         [[steps]]\nid = 'old'\nact = {{ op = 'tickets.update', input = {{ ticket = '{old}', title = 'Older' }} }}",
+        make("core"),
+        make("closed"),
+    ));
+    let run = o.ok("workflows.start", json!({ "workflow": w }))["id"].clone();
+    o.settle();
+    let made = o.ok("runs.made", json!({ "run": run }))["items"].clone();
+    let of = |team: &str, new: bool| {
+        let here = |m: &&Value| m["place"] == format!("team:{team}") && m["new"] == new;
+        made.as_array().unwrap().iter().filter(here).count()
+    };
+    assert_eq!((of("core", true), of("closed", true), of("core", false)), (1, 1, 1), "{made}");
+    // Someone who can read the run, and not the closed team.
+    let ana = json!({ "name": "Ana", "kind": "person", "role": "member" });
+    let ana = o.ok("access.add_member", ana)["id"].as_str().unwrap().to_owned();
+    o.ok("access.give", json!({ "place": "team:core", "to": { "member": ana }, "level": "read" }));
+    let seen = o.ask(&Actor::member(&ana, "web"), "runs.made", json!({ "run": run })).unwrap();
+    assert_eq!((seen["items"].as_array().unwrap().len(), seen.to_string().contains("closed")), (2, false), "{seen}");
+}

@@ -37,7 +37,7 @@
 .workflows-step { border-block-end: 1px solid var(--line); scroll-margin-block: 80px; min-inline-size: 0; }
 .workflows-steps .workflows-steps { padding-inline-start: var(--s5); }
 .workflows-steps .workflows-steps > .workflows-step:last-child { border-block-end: 0; }
-.step-line { display: grid; grid-template-columns: 16px minmax(120px, auto) auto auto minmax(80px, 1fr) 72px 116px; align-items: center; gap: var(--s2); inline-size: 100%; min-block-size: var(--row); padding: 0; border: 0; background: none; text-align: start; cursor: pointer; }
+.step-line { display: grid; grid-template-columns: 16px minmax(120px, auto) auto auto minmax(80px, 1fr) 72px max-content 116px; align-items: center; gap: var(--s2); inline-size: 100%; min-block-size: var(--row); padding: 0; border: 0; background: none; text-align: start; cursor: pointer; }
 .step-line > * { grid-row: 1; }
 .step-line > .chevron { grid-column: 1; }
 .step-line > .step-name { grid-column: 2; font-weight: 500; overflow-wrap: anywhere; }
@@ -45,7 +45,9 @@
 .step-line > .muted { grid-column: 4; }
 .step-line > .length { grid-column: 5; }
 .step-line > .step-time { grid-column: 6; text-align: end; color: var(--muted); }
-.step-line > .status { grid-column: 7; }
+.step-line > .step-cost { grid-column: 7; text-align: end; color: var(--muted); font-variant-numeric: tabular-nums; }
+.step-line > .status { grid-column: 8; }
+.workflows-made { display: grid; gap: var(--s2); }
 .step-line:hover { background: var(--surface); }
 .chevron, .log-part summary > .lucide { color: var(--muted); }
 .step-line[aria-expanded="true"] > .chevron, .log-part[open] > summary > .lucide { rotate: 90deg; }
@@ -220,7 +222,7 @@
   .step-line { grid-template-columns: 16px minmax(0, 1fr) auto; row-gap: 0; }
   .step-line > .step-name { grid-column: 2; }
   .step-line > .status { grid-column: 3; }
-  .step-line > .step-time, .step-line > .length, .step-line > .tag, .step-line > .muted { display: none; }
+  .step-line > .step-time, .step-line > .step-cost, .step-line > .length, .step-line > .tag, .step-line > .muted { display: none; }
   .workflows-steps .workflows-steps, .step-inside { padding-inline-start: var(--s3); }
   .test-history > li { grid-template-columns: 80px minmax(0, 1fr) auto; }
   .test-history .length, .test-history li > .muted { display: none; }
