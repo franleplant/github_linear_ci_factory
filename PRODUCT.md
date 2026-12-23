@@ -220,11 +220,13 @@ Every requirement is required. There are no optional or later items. Identifiers
   - Everything spent by the workflows and agents that an agent added, directly or through others, counts together against that agent's own budget.
   - When an agent that still counts for a workflow or agent is paused, stopped, or removed, that workflow or agent pauses too. It continues when the agent does, or when such a person takes it over. The agent's page lists what it added and changed.
   - A person gains nothing by changing one either, wherever it is kept. When someone changes a workflow, agent, or component, and anything that uses it may do what they may not, the change waits until a person who may do all of it accepts it. Where no one person may, several can accept it together, each for what they may do. Until then the earlier version stays in force (G8).
+    - A change that does not have to wait counts as accepted by the person who made it, for what they may do at that moment. So access that the owner gains later reaches the workflow only once someone who has it accepts. These limits add up, and it clears no agent or person before it. Only accepting the workflow or agent as it stands, on purpose, replaces them.
+    - A person's change to a component limits everything that uses that version of it in the same way, from the moment they use it.
     - What counts is the workflow's stated permissions in Plumbline, its deployment targets, and its connections (FAC-19). What every workflow in a repository has does not count: reading that repository, reporting its result, storing its artifacts, using compute within its limits, and reaching the network addresses open to all of them.
     - In a pull request, the changed version also runs, marked as proposed, so that its author can try it. It has only what both the workflow and the author may do, and no secret that needs acceptance.
     - A person's approval of a pull request also accepts the workflow changes in it, as far as that person may do what they allow. The approval lists them before it is given, and merge readiness (PR-4) names who could accept what is left.
     - A script or other file that a workflow uses is not covered. The policy of its branch protects it, and whoever can change that branch is trusted with what the workflow may do.
-  - Accepting a change accepts the workflow or agent as it then stands, so the agents before that no longer count. Accepting a component does this for the component, not for what already uses it.
+  - Accepting a change accepts the workflow or agent as it then stands, so the agents and people before that no longer count. Accepting a component does this for the component, not for what already uses it.
   - A person is always needed to let a workflow use a secret, to change a step that receives one, and to change, pause, or remove a workflow that a policy requires (FAC-28).
 
 ### 7.3 Pull requests (PR)
