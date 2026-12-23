@@ -107,6 +107,15 @@ check = "property_tests_show_the_smallest_failing_case"
 limits = "Real output of proptest, quickcheck, Hypothesis, fast-check and rapid. Those for Java and Lean are read by their documentation only."
 
 [[claim]]
+supports = ["EV-16"]
+claim = "A failing case of Hypothesis or fast-check becomes text that makes the test try it every time."
+level = "tested"
+covers = "code"
+file = "crates/evidence/tests/adapters.rs"
+check = "a_failing_case_of_a_property_test_becomes_text_that_keeps_it"
+limits = "One case of each tool. That the tools accept the texts was tried by hand once. Rust, Go and Java have no such text yet."
+
+[[claim]]
 supports = ["G7", "EV-4"]
 claim = "Output that is cut off anywhere never shows a pass that the whole of it does not have."
 level = "tested"
@@ -275,7 +284,7 @@ level = "demonstrated"
 covers = "code"
 file = "web/e2e/what-holds.spec.ts"
 check = "a claim is disputed, asked about and reviewed, and settings decide whose reports count"
-limits = "A case of TLC with five states. Turning it into a permanent test is offered only where the tool prints one."
+limits = "A case of TLC with five states. Text for a permanent test is offered for Kani, Hypothesis and fast-check. It is copied, not committed."
 
 [[claim]]
 supports = ["G7", "EV-1", "EV-2", "EV-5", "EV-6", "EV-10", "EV-16"]

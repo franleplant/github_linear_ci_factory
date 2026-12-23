@@ -13,4 +13,8 @@ against what we remember of them. Lists of samples and findings were shortened. 
 | `node*`, `vitest*` | Node 22, Vitest 5, fast-check | The same. In `*-outside.xml` the test forgot to wait for the property, and so passed |
 | `go*` | Go, rapid | The same |
 | `stryker.json` | Stryker | A function with one weak test |
+| `film.json` | `scripts/record.sh` | One of our own films |
 | `ruff.sarif` | Ruff | A file with several problems |
+
+The texts that keep a failing case were tried by hand: Hypothesis 6 and fast-check 5 each failed on
+exactly that case with nothing else to try.

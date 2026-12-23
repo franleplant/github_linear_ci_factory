@@ -137,6 +137,28 @@ fn property_tests_show_the_smallest_failing_case() {
 }
 
 #[test]
+fn our_own_films_say_what_they_show() {
+    let film = of(Format::Evidence, "film.json");
+    let i = &film.items[0];
+    assert_eq!((i.kind, i.ended), (Kind::Video, Ended::Passed));
+    let r = i.recording.as_ref().expect("a recording");
+    assert!(r.file.as_ref().is_some_and(|f| f.ends_with(".mp4")));
+    assert!(r.captions.len() > 1 && r.captions.is_sorted_by_key(|c| c.at));
+    assert!(r.captions.iter().all(|c| Some(c.at) < r.length && r.account.contains(&c.text)));
+}
+
+/// Both texts were tried with the real tools, in crates/evidence/tests/real/README.md.
+#[test]
+fn a_failing_case_of_a_property_test_becomes_text_that_keeps_it() {
+    let stays = |file: &str, name: &str| {
+        let r = of(Format::Junit, file);
+        item(&r, name).counterexample.as_ref().and_then(|c| c.replay.clone()).expect("a text to keep")
+    };
+    assert!(stays("pytest.xml", "test_shop::test_total_is_never_negative").ends_with("\n@example(prices=[], discount=1)"));
+    assert!(stays("node.xml", "a total is never negative").ends_with("\n{ examples: [[[],1]] }"));
+}
+
+#[test]
 fn a_skipped_test_is_a_disabled_check_and_not_a_pass() {
     for (format, file, name, why) in [
         (Format::Junit, "pytest.xml", "test_shop::test_skipped", "flaky <since> March & later"),

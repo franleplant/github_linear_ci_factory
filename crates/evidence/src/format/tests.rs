@@ -220,6 +220,8 @@ fn hypothesis(i: &mut Item, statistics: &str) {
 
 fn property(i: &mut Item, s: &str) {
     let mut values = Vec::new();
+    // What to write in the source so that this case is tried every time, where a tool has a way.
+    let mut stays = None;
     if let Some(at) = s.find("minimal failing input: ") {
         is(i, "proptest");
         let rest = &s[at + "minimal failing input: ".len()..];
@@ -250,12 +252,15 @@ fn property(i: &mut Item, s: &str) {
             .filter_map(|p| p.split_once('='))
             .map(|(k, v)| (k.trim().into(), v.trim().into()))
             .collect();
+        stays = Some(format!("# from hypothesis import example\n# Above the test, beside @given:\n@example({inside})"));
     } else if s.contains("Property failed after ") {
         is(i, "fast-check");
         i.cases = between(s, "Property failed after ", " tests").and_then(number);
         i.seed = between(s, "seed: ", ",").map(str::to_owned);
         if let Some(rest) = s.split_once("Counterexample: [").map(|x| x.1) {
-            values = numbered(&rest[..closing(rest)]);
+            let case = &rest[..closing(rest)];
+            values = numbered(case);
+            stays = Some(format!("// As the second argument of fc.assert:\n{{ examples: [[{case}]] }}"));
         }
     } else if s.contains("[rapid] failed after ") {
         is(i, "rapid");
@@ -297,7 +302,7 @@ fn property(i: &mut Item, s: &str) {
             .collect();
     }
     if !values.is_empty() && i.ended == Ended::Failed {
-        i.counterexample = Some(Counterexample::of_values(values));
+        i.counterexample = Some(Counterexample { replay: stays, ..Counterexample::of_values(values) });
     }
 }
 
