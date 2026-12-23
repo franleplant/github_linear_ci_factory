@@ -52,6 +52,7 @@ test("what needs someone reaches them once, says why, and leaves when it is deal
   await page.getByRole("button", { name: /^Claim/ }).first().click();
   await expect(page.locator(".side .badge")).toHaveCount(0);
   await say(page, "The inbox noticed. What is dealt with elsewhere leaves by itself.");
+  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Now" }).click();
   await page.getByRole("navigation", { name: "Now" }).filter({ visible: true }).getByRole("link", { name: /^Inbox/ }).click();
   await expect(page.getByText("Nothing needs you")).toBeVisible();
 

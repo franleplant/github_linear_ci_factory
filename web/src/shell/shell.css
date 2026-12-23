@@ -72,7 +72,7 @@
   .bar .active { color: var(--text); }
   .bar .active .lucide { color: var(--chalk); }
   .inside-top { display: flex; gap: var(--s4); padding: 0 var(--s4); overflow-x: auto; scrollbar-width: none; border-block-end: 1px solid var(--line); }
-  .inside-top a { flex: none; display: grid; place-items: center; min-block-size: 44px; color: var(--muted); text-decoration: none; outline-offset: -3px; }
+  .inside-top a { flex: none; display: flex; align-items: center; gap: 6px; min-block-size: 44px; color: var(--muted); text-decoration: none; outline-offset: -3px; }
   .inside-top a.active { color: var(--text); font-weight: 600; box-shadow: inset 0 -2px var(--text); }
   .shortcuts { columns: 1; }
 }

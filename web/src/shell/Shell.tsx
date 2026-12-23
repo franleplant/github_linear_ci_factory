@@ -38,6 +38,8 @@ function PlaceLink(p: { place: Place; here: boolean }) {
     <Link to={`/${place.leads.path}`} className={p.here ? "active" : undefined} aria-current={p.here ? "true" : undefined}>
       <place.icon aria-hidden="true" />
       <span>{place.name}</span>
+      {/* Seen from anywhere. In the place itself it is beside the page it is about. */}
+      {!p.here && [place.leads, ...place.holds].map((a) => a.badge && <a.badge key={a.path} />)}
     </Link>
   );
 }
@@ -50,6 +52,7 @@ function Inside(p: { place: Place | undefined; className: string }) {
       {[p.place.leads, ...p.place.holds].map((a) => (
         <NavLink key={a.path} to={`/${a.path}`}>
           <span>{a.name}</span>
+          {a.badge && <a.badge />}
         </NavLink>
       ))}
     </nav>
