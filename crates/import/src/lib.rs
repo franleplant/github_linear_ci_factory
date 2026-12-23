@@ -46,14 +46,13 @@ pub trait Target: Send + Sync {
     /// What was made of an item before, in the same fields. Nothing if it is gone.
     fn now(&self, v: &View, what: What, subject: &str) -> Result<Option<Value>, Fault>;
     /// Makes it, or changes what was made before. Gives what it is called here, such as `ticket:k3f9`.
-    /// `at` is when it began there, and `data` what was read, unless a person decides about it later.
+    /// `read` is when it began there, and what was read, unless a person decides about it later.
     fn save(
         &self,
         tx: &mut Tx,
         to: &write::Into,
         what: What,
-        at: u64,
-        data: Option<&item::Data>,
+        read: (u64, Option<&item::Data>),
         old: Option<&str>,
         new: Value,
     ) -> Result<String, Fault>;

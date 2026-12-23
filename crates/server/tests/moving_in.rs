@@ -64,9 +64,10 @@ async fn serve(State(root): State<Arc<PathBuf>>, request: Request) -> Response {
     answer.body(Body::from(out[at + 4..].to_vec())).unwrap()
 }
 
+type Says = Box<dyn Fn(&Ask) -> (u16, Value) + Send>;
 /// What the service says, and every key it was given, with where.
 struct There {
-    says: Mutex<Box<dyn Fn(&Ask) -> (u16, Value) + Send>>,
+    says: Mutex<Says>,
     keys: Mutex<BTreeSet<(String, String)>>,
 }
 impl There {
@@ -115,7 +116,7 @@ impl Site {
         std::fs::create_dir_all(folder.join("there")).unwrap();
         let vault = || Vault::new(vec![[7; 32]]).unwrap();
         let mirroring = code::mirror::Mirroring { seals: Arc::new(server::mirror::Sealed(vault())), local: true };
-        let says: Box<dyn Fn(&Ask) -> (u16, Value) + Send> = Box::new(|_| (404, json!({})));
+        let says: Says = Box::new(|_| (404, json!({})));
         let there = Arc::new(There { says: Mutex::new(says), keys: Mutex::default() });
         let engine = app::engine(Arc::new(MemStore::default()), Files::directory(&folder.join("files")).unwrap());
         let engine = engine.with(vault()).with(mirroring).with(Outside(there.clone()));
@@ -345,7 +346,7 @@ fn a_repository_moves_here_from_github_with_all_that_belongs_to_it() {
     let by = |title: &str| pulls.iter().find(|p| p.title == title).unwrap();
     let (sums, hello, never) = (by("Count the till"), by("Say hello"), by("Never mind"));
     assert_eq!(till.description, format!("Fixed by pull:{}.", sums.id));
-    assert_eq!(sums.closes, [till.id.clone()]);
+    assert_eq!(sums.closes, std::slice::from_ref(&till.id));
     assert_eq!(
         (sums.state, hello.state, never.state),
         (pulls::State::Merged, pulls::State::Open, pulls::State::Closed)

@@ -293,8 +293,7 @@ impl Target for Areas {
         tx: &mut Tx,
         to: &Into,
         what: What,
-        at: u64,
-        data: Option<&Data>,
+        (at, data): (u64, Option<&Data>),
         old: Option<&str>,
         new: Value,
     ) -> Result<String, Fault> {

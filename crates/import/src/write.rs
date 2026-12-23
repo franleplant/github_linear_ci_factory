@@ -305,7 +305,7 @@ fn one(tx: &mut Tx, to: &Into, item: &Item) -> Result<Became, Fault> {
     }
     let Some(mut a) = old else {
         let around = Around::before(tx, to, item)?;
-        let subject = target.save(tx, to, what, item.at, Some(&item.data), None, Value::Object(theirs.clone()))?;
+        let subject = target.save(tx, to, what, (item.at, Some(&item.data)), None, Value::Object(theirs.clone()))?;
         around.after(tx)?;
         let ours = target.now(tx, what, &subject)?.unwrap_or_default();
         tx.put(&Arrived {
@@ -389,7 +389,7 @@ fn write(
     let target = &tx.service::<Targets>()?.0;
     let same_text = target.content(tx, a.what, &a.subject)?.map(|c| c.1.hash) == a.hash;
     // A link that becomes another kind is another one.
-    a.subject = target.save(tx, to, a.what, a.at, data, Some(&a.subject), Value::Object(new.clone()))?;
+    a.subject = target.save(tx, to, a.what, (a.at, data), Some(&a.subject), Value::Object(new.clone()))?;
     let after = target.now(tx, a.what, &a.subject)?.unwrap_or_default();
     for (field, v) in new {
         // What was taken, and what changed because of it. What someone wrote here stays theirs.
