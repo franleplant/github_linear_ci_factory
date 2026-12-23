@@ -1,4 +1,5 @@
-import { useRead } from "../api/client";
+import { useQuery } from "@tanstack/react-query";
+import { call, org, useRead } from "../api/client";
 import type { Member } from "../api/ops.gen";
 import { t } from "../text";
 
@@ -15,17 +16,38 @@ export function useNames(): (id: string) => string {
 
 const hue = (id: string): number => [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 
+const shown = new Map<string, Promise<string | null>>();
+/** A member's picture, if they have one. Asked for once, until it changes. */
+function usePicture(id: string | undefined): string | null | undefined {
+  const all = useRead("access.pictures", {}, org() !== "" && id !== undefined);
+  const hash = id ? all.data?.pictures[id] : undefined;
+  const picture = useQuery({
+    queryKey: ["picture", id, hash],
+    queryFn: () => {
+      const key = `${id} ${hash}`;
+      const got = shown.get(key) ?? call("access.picture", { member: id ?? "" }).then((r) => r.picture ?? null);
+      shown.set(key, got);
+      got.catch(() => shown.delete(key));
+      return got;
+    },
+    enabled: hash !== undefined,
+    retry: false,
+  });
+  return hash ? picture.data : undefined;
+}
+
 /** People are round and agents are square, so they are told apart everywhere (ACC-4). */
 export function Avatar(p: { member: Pick<Member, "id" | "name" | "kind"> | undefined; large?: boolean }) {
   const m = p.member;
+  const picture = usePicture(m?.id);
   return (
     <span className="avatar" data-kind={m?.kind} data-large={p.large} style={{ "--hue": hue(m?.id ?? "") } as React.CSSProperties} aria-hidden="true">
-      {[...(m?.name ?? "?")][0]?.toUpperCase()}
+      {picture ? <img src={picture} alt="" /> : [...(m?.name ?? "?")][0]?.toUpperCase()}
     </span>
   );
 }
 
-function Shown(p: { member: Member | undefined; name: string }) {
+function Shown(p: { member: Pick<Member, "id" | "name" | "kind"> | undefined; name: string }) {
   const agent = p.member?.kind === "agent";
   return (
     <span className="who">
@@ -35,10 +57,28 @@ function Shown(p: { member: Member | undefined; name: string }) {
     </span>
   );
 }
-/** A member, with picture and whether it is an agent. */
-export function Who(p: { id: string }) {
-  const m = useMembers().get(p.id);
-  return <Shown member={m} name={m?.name ?? t("Someone")} />;
+/** The program that acted for a person, so that it never passes for them (ACC-11). */
+function Through(p: { member: string; client: string }) {
+  const who = useRead("access.who", p);
+  return <span className="tag">{who.data?.client ? t("Through {program}", { program: who.data.client }) : t("Through a program")}</span>;
+}
+/**
+ * A member, with picture and whether it is an agent. For who did something, give the `client` of the
+ * actor too.
+ */
+export function Who(p: { id: string; client?: string | null | undefined }) {
+  const members = useRead("access.members", {});
+  const m = members.data?.items.find((m) => m.id === p.id);
+  // Someone who left, or who is not on the first page of a large organization.
+  const other = useRead("access.who", { member: p.id }, members.isSuccess && !m && p.id !== "");
+  const member = m ?? (other.data && { id: p.id, name: other.data.name, kind: other.data.kind });
+  return (
+    <>
+      <Shown member={member} name={member?.name ?? t("Someone")} />
+      {/* What an agent does is always done by a program. */}
+      {p.client && member?.kind === "person" && <Through member={p.id} client={p.client} />}
+    </>
+  );
 }
 /** Someone mentioned by name in text. A name nobody has stays text. */
 export function WhoByName(p: { name: string }) {
