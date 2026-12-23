@@ -431,3 +431,12 @@ covers = "code"
 file = "web/e2e/work-chat.spec.ts"
 check = "everyone sees who can read a conversation with an agent, and a new sponsor starts a new one"
 limits = "One story, seen by one of the members."
+
+[[claim]]
+supports = ["CHAT-13"]
+claim = "Someone of another organization enters the code, joins the shared channel, reads and writes there, and sees at once when the sharing ends."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-chat.spec.ts"
+check = "two companies talk in one channel, and each decides who of its own is there"
+limits = "One story with one person of the other organization, seen on that person's screen, on one server."

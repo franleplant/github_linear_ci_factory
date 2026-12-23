@@ -1,6 +1,8 @@
-import type { APIRequestContext, Page } from "@playwright/test";
+import { createHash, randomBytes } from "node:crypto";
+import type { APIRequestContext, Cookie, Page } from "@playwright/test";
 import { expect, look, say, test } from "./film";
-import { Agent, open, signIn, signInToEmpty } from "./product";
+import { Keys, mail, signUp } from "./person";
+import { Agent, open, org, signIn, signInToEmpty } from "./product";
 
 /** The team these scripts use, whether or not another script made it before. */
 async function core(request: APIRequestContext): Promise<Agent> {
@@ -349,4 +351,74 @@ test("a channel is shared with another organization, which decides who joins", a
   await expect(there.getByText("Not shared any more")).toBeVisible();
   await expect(page.locator(".shared-mark")).toHaveCount(0);
   await theirs.close();
+});
+
+test.describe("a channel of two companies", () => {
+  let cookies: Cookie[] = [];
+  const there = async (request: APIRequestContext, op: string, input: object) => {
+    const answer = await request.post(`/api/v1/empty/${op}`, { headers: { authorization: `Bearer ${process.env.E2E_EMPTY_TOKEN}` }, data: input });
+    expect(answer.ok(), await answer.text()).toBe(true);
+    return (await answer.json()).output;
+  };
+  let before = "";
+  // Before the film begins: Rhea has an account, and administers the other organization.
+  test.beforeAll(async ({ browser, request }) => {
+    const use = (op: string, input: object) => there(request, op, input);
+    before = (await use("access.organization", {})).name;
+    await use("access.change_organization", { name: "Harbor" });
+    await use("access.invite", { email: "rhea@example.com" });
+    const link = /http\S+\/join\/\S+/.exec((await mail("rhea@example.com", /invited you/)).body)?.[0] ?? "";
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await Keys.on(page);
+    await page.goto(link);
+    await signUp(page, "Rhea", "rhea@example.com");
+    await page.getByRole("button", { name: /^Join/ }).click();
+    await expect(page.getByRole("navigation", { name: "Areas" }).filter({ visible: true })).toBeVisible();
+    const { items } = await use("access.members", {});
+    await use("access.set_role", { member: items.find((m: { name: string }) => m.name === "Rhea").id, role: "admin" });
+    cookies = await context.cookies();
+    await context.close();
+  });
+  test.afterAll(async ({ request }) => {
+    await there(request, "access.change_organization", { name: before });
+  });
+
+  test("two companies talk in one channel, and each decides who of its own is there", { tag: "@film" }, async ({ page, request }) => {
+    const sam = await core(request);
+    const { id: channel } = await sam.use("chat_create_channel", { name: "partner-launch", purpose: "What both companies launch together" });
+    await sam.use("chat_post", { conversation: `channel:${channel}`, text: "We launch on **Thursday**. The page is ready to read." });
+    const secret = randomBytes(32).toString("hex");
+    const share = await sam.use("chat_share_channel", { channel, hash: createHash("sha256").update(secret).digest("hex") });
+
+    await page.context().addCookies(cookies);
+    await page.goto("/empty/chat/settings");
+    await say(page, "Rhea runs Harbor. Sam's company has shared a channel, and sent her a code.");
+    await page.getByRole("button", { name: "Enter a code" }).click();
+    await page.getByRole("textbox", { name: "Code from the other organization" }).evaluate((e, code) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(e, code);
+      e.dispatchEvent(new Event("input", { bubbles: true }));
+    }, `${org}/${share.id}/${secret}`);
+    await say(page, "She decides who of her own people joins. Sam's company cannot.");
+    await page.getByRole("combobox", { name: "Add a member" }).fill("Rhea");
+    await page.getByRole("option", { name: "Rhea" }).click();
+    await page.getByRole("button", { name: "Connect", exact: true }).click();
+    await expect(page.getByText("1 of you is in it.")).toBeVisible();
+    await say(page, "It is connected. Both see how long messages are kept: the shorter time of the two.");
+
+    await page.getByRole("link", { name: "partner-launch" }).first().click();
+    await expect(says(page, "We launch on")).toBeVisible();
+    await expect(page.locator(".shared-mark")).toContainText("Shared with Harbor");
+    await say(page, "She reads what was said before, and everyone sees that the channel is shared.");
+    await write(page, "Write to partner-launch", "We can have the shop ready by Wednesday.");
+    await expect(says(page, "ready by Wednesday")).toBeVisible();
+    await sam.use("chat_post", { conversation: `channel:${channel}`, text: "Then we test together on Wednesday evening." });
+    await expect(says(page, "test together")).toBeVisible();
+    await say(page, "Sam answers from the other company, in the same channel.");
+
+    // She is a guest there: this channel and nothing else.
+    await sam.use("chat_stop_sharing", { share: share.id });
+    await expect(says(page, "test together")).toHaveCount(0);
+    await say(page, "Either side can end it. Sam's company does, and Rhea cannot read it any more.");
+  });
 });
