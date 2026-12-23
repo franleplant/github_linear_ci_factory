@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: targets
 
-Everything that can be done with targets.
+Everything that can be done with targets. [The guide](../guide/targets.md) explains how it fits together.
 
 ## Targets
 
@@ -27,6 +27,9 @@ It answers:
 |---|---|---|
 | `targets` | list of {target, live, busy, waiting} |  |
 
+```sh
+plumbline targets list --place team:core
+```
 
 ## Remove target
 
@@ -59,6 +62,9 @@ It answers:
 | `busy` | text | Optional. The one that has the target to itself now. |
 | `note` | text | Optional. In words, if what runs there is not certain. |
 
+```sh
+plumbline targets remove team:core staging
+```
 
 ## Save target
 
@@ -90,3 +96,8 @@ It answers:
 | `live` | text | Optional. The deployment that is running there. |
 | `busy` | text | Optional. The one that has the target to itself now. |
 | `note` | text | Optional. In words, if what runs there is not certain. |
+
+```sh
+plumbline targets set team:core production --policy '{"approvals": 1, "branches": ["main"]}'
+plumbline targets set team:core staging --url https://staging.example.com
+```

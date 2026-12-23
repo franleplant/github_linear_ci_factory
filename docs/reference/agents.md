@@ -37,6 +37,9 @@ It answers:
 | `at` | number |  |
 | `seq` | number |  |
 
+```sh
+plumbline agents accept-memory $TRIAGE k3f9a   # refused
+```
 
 ## Add ready-made workflow
 
@@ -67,6 +70,9 @@ It answers:
 | `agents` | list of {id, version, definition} | The agents that work in it. Those there already that could do the work are used again. |
 | `waits_for` | list of text | Places its agents cannot reach yet, because you do not manage them. Someone who does can give them access. |
 
+```sh
+plumbline agents add-ready-made goal-to-tickets --team team:core
+```
 
 ## Assign a task to an agent
 
@@ -131,6 +137,9 @@ It answers:
 | `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
 | `alarm` | number | Optional. When it next looks at its own time limits. |
 
+```sh
+plumbline agents assign $TRIAGE "Find tickets about the same thing" --place team:core --dollars 0.2
+```
 
 ## Check an agent
 
@@ -196,6 +205,9 @@ It answers:
 | `at` | number |  |
 | `tasks` | list of {past, first, second, judged} |  |
 
+```sh
+COMPARISON=$(plumbline agents compare $TRIAGE 1 2 --most 10 --only id)
+```
 
 ## Comparison of two versions
 
@@ -234,6 +246,9 @@ It answers:
 | `time` | {first, second, same, verdict} |  |
 | `tasks` | list of {past, task, first, second, judged} |  |
 
+```sh
+plumbline agents comparison $COMPARISON
+```
 
 ## Comparisons of an agent
 
@@ -259,6 +274,9 @@ It answers:
 |---|---|---|
 | `items` | list of {id, first, second, tasks, by, at} | The latest first. |
 
+```sh
+plumbline agents comparisons $TRIAGE
+```
 
 ## Correct what an agent remembers
 
@@ -293,6 +311,9 @@ It answers:
 | `at` | number |  |
 | `seq` | number |  |
 
+```sh
+plumbline agents correct-memory $TRIAGE k3f9a "Payments are in the repository shop"   # refused
+```
 
 ## Write from a description
 
@@ -325,6 +346,9 @@ It answers:
 | `model` | text | The model that writes it. |
 | `cost` | number | What it cost so far, in millionths of a dollar. |
 
+```sh
+DRAFT=$(plumbline agents draft agent "Answer questions about our refund rules" --only id)
+```
 
 ## Flow of work
 
@@ -354,6 +378,9 @@ It answers:
 | `stops` | list of {place, by, at} | Emergency stops in force. |
 | `cut` | yes or no | There was more than could be counted, so the numbers are too low. |
 
+```sh
+plumbline agents flow --days 14
+```
 
 ## Make an agent forget
 
@@ -380,6 +407,9 @@ It answers:
 |---|---|---|
 | `removed` | number |  |
 
+```sh
+plumbline agents forget $TRIAGE
+```
 
 ## Agent
 
@@ -444,6 +474,9 @@ It answers:
 | `model` | text | The model that writes it. |
 | `cost` | number | What it cost so far, in millionths of a dollar. |
 
+```sh
+plumbline agents get-draft $DRAFT
+```
 
 ## Judge a task
 
@@ -555,6 +588,9 @@ It answers:
 | `items` | list of {id, agent, text, sources, untrusted, accepted, run, corrected_by, at, seq, held_back, from, can_change} | Latest first. |
 | `next` | number | Optional. Give this as `after` for more. |
 
+```sh
+plumbline agents memory $TRIAGE
+```
 
 ## Quality of work
 
@@ -587,6 +623,9 @@ It answers:
 | `changes` | list of {subject, place, run, workflow, version, agent, agent_version, became, sent_back, human, seen, at} | The latest changes. |
 | `cut` | yes or no | There was more than could be counted. |
 
+```sh
+plumbline agents quality --agent $TRIAGE
+```
 
 ## Ready-made workflows
 
@@ -606,6 +645,9 @@ It answers:
 |---|---|---|
 | `items` | list of {id, name, about, group, asks, starts, agents} |  |
 
+```sh
+plumbline agents ready-made
+```
 
 ## Save agent
 

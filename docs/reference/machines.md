@@ -37,6 +37,7 @@ It answers:
 ```sh
 OLD=$(plumbline machines add org "Old machine" $HASH --only id)
 MACHINE=$(plumbline machines add org "Build machine" $HASH --only id)
+TESTS=$(plumbline machines add org "Test machine" $HASH --group tests --only id)
 ```
 
 ## Find cache
@@ -161,6 +162,7 @@ It answers:
 
 ```sh
 plumbline machines finish $MACHINE $KEY "$ATTEMPT" true
+plumbline machines finish $TESTS $KEY "$FAILING" false --note "A test failed."
 ```
 
 ## Whose line is this
@@ -215,6 +217,9 @@ It answers:
 | `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
 | `each` | JSON | Optional. What the item of the step stood for. |
 
+```sh
+plumbline machines line $MACHINE $KEY "$ATTEMPT"
+```
 
 ## Machines
 
@@ -264,6 +269,9 @@ It takes:
 | `key` | text | The key its hash was given for. |
 | `attempt` | {run, at, item, attempt} |  |
 
+```sh
+plumbline machines ready $MACHINE $KEY "$ATTEMPT"
+```
 
 ## Detach machine
 
@@ -403,6 +411,7 @@ It answers:
 
 ```sh
 ATTEMPT=$(plumbline machines take $MACHINE $KEY --only work.attempt)
+FAILING=$(plumbline machines take $TESTS $KEY --only work.attempt)
 ```
 
 ## Is there work

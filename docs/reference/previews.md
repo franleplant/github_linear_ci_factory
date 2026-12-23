@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: previews
 
-Everything that can be done with previews.
+Everything that can be done with previews. [The guide](../guide/previews.md) explains how it fits together.
 
 ## Close preview
 
@@ -51,6 +51,10 @@ It answers:
 | `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
 | `each` | JSON | Optional. What the item of the step stood for. |
 
+```sh
+plumbline previews close $TERMINAL
+plumbline previews close $PREVIEW
+```
 
 ## Enter preview
 
@@ -100,6 +104,9 @@ It answers:
 | `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
 | `each` | JSON | Optional. What the item of the step stood for. |
 
+```sh
+plumbline previews enter $PREVIEW
+```
 
 ## Preview
 
@@ -151,6 +158,9 @@ It answers:
 | `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
 | `each` | JSON | Optional. What the item of the step stood for. |
 
+```sh
+plumbline previews get $PREVIEW
+```
 
 ## Previews
 
@@ -179,6 +189,10 @@ It answers:
 | `items` | list of {id, place, kind, state, name, note, from, at, item, step, workflow, version, about, branch, contents, run, port, opened_by, created_at, created_seq, started_seq, opened_at, minutes, until, closed_at, command_first, each} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+PREVIEW=$(plumbline previews list --place team:core --only items.0.id)
+plumbline previews list --place team:core
+```
 
 ## Start preview again
 
@@ -227,3 +241,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
 | `each` | JSON | Optional. What the item of the step stood for. |
+
+```sh
+plumbline previews start-again $PREVIEW
+```

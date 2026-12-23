@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: origin
 
-Everything that can be done with origin.
+Everything that can be done with origin. [The guide](../guide/origin.md) explains how it fits together.
 
 ## Where a file came from
 
@@ -27,6 +27,9 @@ It answers:
 |---|---|---|
 | `items` | list of {run, at, item, name, made_at, statement, envelope} | Newest first. None if no step here made this file, or if you cannot see where it was made. |
 
+```sh
+plumbline origin find $HASH
+```
 
 ## Keys for build statements
 
@@ -45,3 +48,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `items` | list of {id, pem} | The one in use first. The others signed earlier statements. |
+
+```sh
+plumbline origin keys
+```

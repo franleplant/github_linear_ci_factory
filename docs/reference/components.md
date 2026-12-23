@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: components
 
-Everything that can be done with components.
+Everything that can be done with components. [The guide](../guide/components.md) explains how it fits together.
 
 ## Component
 
@@ -37,6 +37,11 @@ It answers:
 | `newest` | number |  |
 | `used_by` | list of {workflow, name, versions} | The workflows that you can see and that use it, in any version. |
 
+```sh
+plumbline components get $GREET --only example
+plumbline components get $GREET
+plumbline components get open-ticket
+```
 
 ## Components
 
@@ -61,3 +66,8 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `items` | list of {id, name, about, built_in, version, place, as_step} | Your organization's first. |
+
+```sh
+plumbline components list --search release
+plumbline components list
+```

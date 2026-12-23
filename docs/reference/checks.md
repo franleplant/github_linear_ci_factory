@@ -64,3 +64,7 @@ It answers:
 | `run` | text | Optional. |
 | `reported_by` | text | Optional. The outside service that reported it. Shown as reported, always. |
 | `link` | text | Optional. Where that service says more. |
+
+```sh
+plumbline checks report $REPO 1111111111111111111111111111111111111111 licenses passed # refused
+```

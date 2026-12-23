@@ -188,6 +188,9 @@ It answers:
 | `items` | list of {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, repairs, missed, created_at, created_by} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline runs helpers $RUN
+```
 
 ## Runs
 
@@ -314,6 +317,9 @@ It answers:
 | `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
 | `each` | JSON | Optional. What the item of the step stood for. |
 
+```sh
+TERMINAL=$(plumbline runs open-terminal $RUN 0 --minutes 20 --only id)
+```
 
 ## Pause run
 

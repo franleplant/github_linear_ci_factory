@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: usage
 
-Everything that can be done with usage.
+Everything that can be done with usage. [The guide](../guide/usage.md) explains how it fits together.
 
 ## Usage
 
@@ -32,3 +32,8 @@ It answers:
 | `by_place` | list of {id, name, sum} |  |
 | `by_day` | list of {at, sum} | The oldest first. Days without a run are left out. |
 | `suggestions` | list of {workflow, name, text} |  |
+
+```sh
+plumbline usage get --place team:core --days 7
+plumbline usage get
+```

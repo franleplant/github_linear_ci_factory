@@ -75,6 +75,10 @@ It answers:
 |---|---|---|
 | `items` | list of {workflow, workflow_name, to, to_name, by, at} | The workflows that may publish what they read here, and where. |
 
+```sh
+plumbline workflows allow-publishing team:core $FLOW outside --allowed=false
+plumbline workflows allow-publishing team:core $FLOW outside
+```
 
 ## Check a workflow
 
@@ -148,6 +152,9 @@ It answers:
 | `created_at` | number |  |
 | `created_by` | {member, client, run} |  |
 
+```sh
+plumbline workflows decline $FLOW 3
+```
 
 ## Workflow
 
@@ -320,6 +327,9 @@ It answers:
 |---|---|---|
 | `items` | list of {position, event} |  |
 
+```sh
+plumbline workflows past $FLOW
+```
 
 ## Pause workflow
 
@@ -392,6 +402,9 @@ It answers:
 | `items` | list of {workflow, step, on, place, first_at, first_run, last_at, last_run, times} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline workflows problems --place team:core
+```
 
 ## Propose checks
 
@@ -421,6 +434,9 @@ It answers:
 | `commit` | text | Optional. The version it was made for. Absent while the repository is empty. |
 | `already` | number | How many workflows the repository already has. |
 
+```sh
+plumbline workflows propose $REPO
+```
 
 ## Allowed publishing
 
@@ -446,6 +462,9 @@ It answers:
 |---|---|---|
 | `items` | list of {workflow, workflow_name, to, to_name, by, at} | The workflows that may publish what they read here, and where. |
 
+```sh
+plumbline workflows publishing team:core
+```
 
 ## Receive a web request
 
@@ -602,6 +621,10 @@ It answers:
 | `created_at` | number |  |
 | `created_by` | {member, client, run} |  |
 
+```sh
+plumbline workflows review $FLOW false
+plumbline workflows review $FLOW true
+```
 
 ## Change a workflow as data
 
@@ -675,8 +698,8 @@ It answers:
 
 ```sh
 HOOK=$(plumbline workflows save --place team:core - --only id < deployed.toml)
+plumbline workflows save --workflow $FLOW - < follow-up-2.toml
 plumbline workflows save --workflow $FLOW - < follow-up.toml
-FLOW=$(plumbline workflows save --place team:core - --only id < follow-up.toml)
 ```
 
 ## Start
@@ -743,7 +766,7 @@ It answers:
 ```sh
 RUN=$(plumbline workflows start $FLOW --inputs '{"what": "the new checkout"}' --only id)
 plumbline workflows start $FLOW
-RUN=$(plumbline workflows start $FLOW --only id)
+RUN=$(plumbline workflows start $TEST --only id)
 ```
 
 ## Take over
@@ -816,6 +839,9 @@ It answers:
 | `items` | list of {id, cases, deploys, behind, trial, workflow, version, place, name, state, note, cause, about, ahead, contents, inputs, output, depth, asked_by, audience, within, untrusted, edited, rehearsal, started, pause, created_at, created_seq, started_at, ended_at, worked, waited, since, limits, draws, cleanup_aside, has_agent, alarm} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline workflows tests $FLOW
+```
 
 ## Test workflow
 
@@ -881,6 +907,9 @@ It answers:
 | `has_agent` | yes or no | Has a step run by an agent, so an emergency stop covers it. |
 | `alarm` | number | Optional. When it next looks at its own time limits. |
 
+```sh
+plumbline workflows try $FLOW --inputs '{"what": "the new checkout"}'
+```
 
 ## Turn on
 
@@ -925,7 +954,7 @@ It answers:
 ```sh
 plumbline workflows turn-on $HOOK
 plumbline workflows turn-on $FLOW
-plumbline workflows turn-on $TELL
+plumbline workflows turn-on $GREET
 ```
 
 ## Versions
