@@ -5,6 +5,7 @@
 //! person gets the text, looks at it, and saves it like any other. So a draft can do nothing that
 //! the person could not do by typing.
 
+use crate::improve::Improves;
 use crate::ops::{self, Agent};
 use crate::providers::{self, Provider};
 use crate::talk::{Answer, Ask, Block, Done, Effort, Failure, Minds, PATIENCE, Raw, Stop, Tool, Trouble, Turn, Use};
@@ -31,7 +32,7 @@ const WANTED: u64 = 16_000;
 const LEAST: u64 = 2_000;
 /// The longest texts that are taken, in bytes.
 const LONGEST: usize = 64 * 1024;
-const WISH: usize = 8 * 1024;
+pub(crate) const WISH: usize = 8 * 1024;
 /// Drafts that are over are kept this long.
 const KEPT: u64 = 7 * 24 * 3_600_000;
 
@@ -81,6 +82,9 @@ struct Draft {
     /// What it was before. Empty for something new.
     before: String,
     wish: String,
+    /// It changes an agent because of what went wrong in its work.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    improves: Option<Improves>,
     /// What the model has to know. The same in every request, which providers check.
     system: String,
     state: State,
@@ -121,8 +125,14 @@ impl Draft {
             said: self.said.clone(),
             model: self.model.title().to_owned(),
             cost: self.cost,
+            improves: self.improves.clone(),
         }
     }
+}
+/// The text of a draft of the actor's that is ready, what the model said about it, and what it improves.
+pub(crate) fn ready(v: &View, id: &str) -> Result<Option<(String, String, Improves)>, Fault> {
+    let d = v.get::<Draft>(&(v.actor().member.clone(), id.to_owned()))?;
+    Ok(d.filter(|d| d.state == State::Ready).and_then(|d| Some((d.text, d.said, d.improves?))))
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -137,6 +147,9 @@ pub struct Drafted {
     pub model: String,
     /// What it cost so far, in millionths of a dollar.
     pub cost: u64,
+    /// Which agent it improves, and the runs that went wrong.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub improves: Option<Improves>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "DraftIn")]
@@ -157,6 +170,10 @@ pub struct BeginIn {
 operation!(Begin: BeginIn => Drafted, "agents.draft", "Write from a description", "Has a model write a workflow or an agent from what you want in your own words, or change one you have. It takes a moment: read it with agents.get_draft. Nothing is saved until you save the text.");
 impl Command for Begin {
     fn run(tx: &mut Tx, i: BeginIn) -> Result<Drafted, Fault> {
+        begin(tx, i, None)
+    }
+}
+pub(crate) fn begin(tx: &mut Tx, i: BeginIn, improves: Option<Improves>) -> Result<Drafted, Fault> {
         let place = match (i.what, i.place) {
             (What::Workflow, Some(p)) => {
                 tx.require(&p, Level::Write)?;
@@ -200,6 +217,7 @@ impl Command for Begin {
                 place,
                 before,
                 wish,
+                improves,
                 system: String::new(),
                 state: State::Writing,
                 text: String::new(),
@@ -216,7 +234,6 @@ impl Command for Begin {
             d.system = system(tx, &d)?;
             Ok(ask(tx, d, 0)?.seen())
         })
-    }
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct WhichDraft {

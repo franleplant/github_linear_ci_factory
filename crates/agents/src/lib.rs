@@ -15,6 +15,7 @@ pub mod draft;
 pub mod flags;
 pub mod flow;
 pub mod hands;
+pub(crate) mod improve;
 pub mod mcp;
 pub mod memory;
 pub mod ops;
@@ -61,6 +62,7 @@ pub fn register(r: Registry) -> Registry {
     let r = added::register(r);
     let r = draft::register(r);
     let r = compare::register(r);
+    let r = improve::register(r);
     let r = own::register(r);
     let r = memory::register(r);
     let r = providers::register(r);

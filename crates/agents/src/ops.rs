@@ -157,7 +157,7 @@ pub fn limits(v: &View, agent: &str) -> Result<Option<Caps>, Fault> {
 }
 /// Whether the actor may change what an agent is. Never an agent for itself or one it made (ACC-12),
 /// nor one that may do what it may not (CODE-18), and never a run that read something from outside.
-fn may_change(v: &View, agent: &Member) -> Result<bool, Fault> {
+pub(crate) fn may_change(v: &View, agent: &Member) -> Result<bool, Fault> {
     let actor = v.actor();
     let Some(me) = v.get::<Member>(&actor.member)?.filter(|m| m.active) else { return Ok(false) };
     let its_own = me.is_agent() && (me.id == agent.id || agent.created_by.as_ref() == Some(&me.id));
@@ -215,16 +215,7 @@ impl Command for Save {
         })?;
         let me = tx.get::<Member>(&tx.actor().member.clone())?.filter(|m| m.active);
         let me = me.ok_or_else(|| Fault::refuse(RefusalCode::SignIn, "Sign in to do this."))?;
-        for (place, level) in d.places() {
-            if tx.level(&place)? < level {
-                let level = json!(LevelName::from(level));
-                return Err(refuse(&format!(
-                    "This agent asks for {} access to {}, which you do not have yourself. Remove it, or ask someone who has it to save the agent.",
-                    level.as_str().unwrap_or_default(),
-                    place.0
-                )));
-            }
-        }
+        may_have(tx, &d)?;
         let (m, old) = match &i.agent {
             Some(id) => {
                 let m = member(tx, id)?;
@@ -259,6 +250,23 @@ impl Command for Save {
         tx.emit(&Scope::org(), &::access::model::subject(&a.id), &Saved { agent: a.id.clone(), version: a.version })?;
         Ok(SaveOut { agent: a, waits_for })
     }
+}
+/// Nobody describes an agent that asks for more than they have.
+pub(crate) fn may_have(v: &View, d: &Definition) -> Result<(), Fault> {
+    for (place, level) in d.places() {
+        if v.level(&place)? < level {
+            let level = json!(LevelName::from(level));
+            return Err(Fault::refuse(
+                RefusalCode::Forbidden,
+                format!(
+                    "This agent asks for {} access to {}, which you do not have yourself. Remove it, or ask someone who has it to save the agent.",
+                    level.as_str().unwrap_or_default(),
+                    place.0
+                ),
+            ));
+        }
+    }
+    Ok(())
 }
 /// A new agent. Any member can make one that they answer for themselves, because it can never do
 /// more than they can. Others need to manage the organization.
