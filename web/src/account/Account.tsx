@@ -26,7 +26,9 @@ export function useAgain(ms: number, on: boolean): void {
 
 function Personal(p: Mine & { title: string; actions?: ReactNode; children: ReactNode }) {
   const at = useLocation().pathname.replace(/\/$/, "");
-  const { recovering } = p.account;
+  const { recovering, deletion } = p.account;
+  const leaving = deletion === "started";
+  useAgain(600, leaving);
   return (
     <Page
       title={p.title}
@@ -51,7 +53,13 @@ function Personal(p: Mine & { title: string; actions?: ReactNode; children: Reac
           <Act op="account.cancel_recovery" input={{}} primary done={t("Recovery stopped")} />
         </div>
       )}
-      {p.children}
+      {leaving ? (
+        <Notice title={t("Your account is being deleted")}>
+          <p>{t("You are leaving every organization. This takes a moment.")}</p>
+        </Notice>
+      ) : (
+        p.children
+      )}
     </Page>
   );
 }

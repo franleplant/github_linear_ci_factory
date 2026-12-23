@@ -1,0 +1,137 @@
+import { expect, say, test } from "./film";
+import { Agent, open, org, signIn } from "./product";
+
+/** A picture as a person would choose from their disk. */
+const picture = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAEAAAABAAgMAAADXB5lNAAAACVBMVEXpxGrnb1EmRlPPz/XoAAAArUlEQVR42s2TPQoDIRBGX2QLySmsc5+ElDnKHCfkQEtKL5B2sZIU6jiBFRbSaKF8j2+G+cHTi9/jmBQs9b1xEetYYbUhWYCHAW+AzQDptwPIJTwqSAUkBbGArEBqMVJBblXGUS+piTRyxCZydzzhbLt1DkJQIHgE8SDHZ5oQJNmJZYjRhtxhk382J6oOFxas2HX4JvzIoTDsLWoBCFcAPlqH7zkLcD3FvL9hFvAFoFUkxkH88/gAAAAASUVORK5CYII=", "base64");
+
+test("an agent is a member with a sponsor, and stops when nobody answers for it @film", async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  await boss.use("access_create_team", { name: "Payments", handle: "payments" });
+  const paul = await boss.use("access_add_member", { name: "Paul Meyer", kind: "person" });
+  await signIn(page);
+
+  await say(page, "Agents are members. Each has a sponsor, who answers for what it does.");
+  await page.getByRole("link", { name: "Members" }).first().click();
+  await page.getByRole("button", { name: "Add agent" }).click();
+  await page.getByLabel("Name").fill("Grace");
+  await page.getByLabel("What it is for").fill("Keeps dependencies up to date.");
+  await page.getByRole("combobox", { name: "Sponsor" }).fill("Paul");
+  await page.getByRole("option", { name: "Paul Meyer" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Add member" }).click();
+  await expect(page.getByRole("heading", { name: "Grace" })).toBeVisible();
+  await expect(page.getByText("Active")).toBeVisible();
+  const grace = page.url().split("/").pop() ?? "";
+  await page.getByRole("button", { name: "Edit profile" }).click();
+  await page.getByLabel("Choose a picture").setInputFiles({ name: "grace.png", mimeType: "image/png", buffer: picture });
+  await expect(page.getByRole("dialog").locator(".avatar img")).toBeVisible();
+  await page.getByRole("button", { name: "Save" }).click();
+
+  await say(page, "Access is given in one place, to a member or a team.");
+  await open(page, "members/t/payments");
+  await page.getByRole("button", { name: "Give access" }).click();
+  await page.getByRole("combobox", { name: "Member or team" }).fill("Grace");
+  await page.getByRole("option", { name: /Grace/ }).click();
+  await page.getByLabel("What they can do").selectOption("write");
+  await page.getByRole("dialog").getByRole("button", { name: "Give access" }).click();
+  await expect(page.getByLabel("Access of Grace")).toHaveValue("write");
+
+  await say(page, "Can she do this, and why? The answer names the rule that decides.");
+  await open(page, `members/m/${grace}`);
+  await page.getByLabel("Object").fill("team:payments");
+  await page.getByLabel("What they would do").selectOption("edit");
+  await page.getByRole("button", { name: "Ask" }).click();
+  await expect(page.locator(".answer")).toContainText("Not more than the sponsor");
+  await expect(page.locator(".answer")).toContainText("No");
+  await page.screenshot({ path: "../evidence-out/members-explain.png" });
+  await say(page, "Paul cannot write there, so Grace cannot either. Once he can, she can.");
+  await boss.use("access_give", { place: "team:payments", to: { member: paul.id }, level: "write" });
+  await expect(page.locator(".answer")).toContainText("Yes");
+
+  await say(page, "Paul leaves. Everything he answers for stops at once.");
+  await open(page, `members/m/${paul.id}`);
+  await page.getByRole("button", { name: "Remove from organization" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove from organization" }).click();
+  await expect(page.getByText("Has no sponsor").or(page.locator(".row").filter({ hasText: "Grace" })).first()).toBeVisible();
+  await page.getByRole("link", { name: "Grace" }).click();
+  await expect(page.getByText("This agent is paused")).toBeVisible();
+  await say(page, "Someone else can answer for her from now on, and she goes on with what they can do.");
+  await page.getByRole("button", { name: "Become sponsor" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Become sponsor" }).click();
+  await expect(page.getByText("This agent is paused")).toHaveCount(0);
+  await expect(page.locator("aside")).toContainText("Sam");
+});
+
+test("a limited token does only what it was made for, and the log shows who and through what @film", async ({ page, request }) => {
+  await signIn(page);
+  const me = await Agent.owner(request).use("access_me", {});
+  await open(page, `members/m/${me.id}`);
+  await say(page, "Sam makes a token for a script. It can read tickets, in one team, for a week.");
+  await page.getByRole("button", { name: "Create access token" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Name").fill("Weekly report");
+  await dialog.getByLabel("At most").selectOption("read");
+  await dialog.getByLabel("Only in").fill("team:payments");
+  await dialog.getByLabel("Only these operations").fill("tickets.*");
+  await dialog.getByLabel("Works for").selectOption("7");
+  await dialog.getByRole("button", { name: "Create access token" }).click();
+  const shown = page.getByRole("alertdialog", { name: "Your access token" });
+  const secret = (await shown.locator("code").first().textContent()) ?? "";
+  await say(page, "It is shown once. Plumbline keeps only its fingerprint.");
+  await page.keyboard.press("Escape");
+  const row = page.getByRole("list", { name: "Access tokens" }).locator(".row").filter({ hasText: "Weekly report" });
+  await expect(row).toContainText("Never used");
+
+  const ask = (op: string, data: object) => request.post(`/api/${org}/${op}`, { headers: { authorization: `Bearer ${secret}` }, data });
+  expect((await ask("tickets.ready", { team: "payments" })).status()).toBe(200);
+  expect((await ask("tickets.claim_next", { team: "payments" })).status()).toBe(403);
+  expect((await ask("access.members", {})).status()).toBe(403);
+  await page.reload();
+  await expect(row).toContainText("Last used");
+  await page.screenshot({ path: "../evidence-out/members-tokens.png" });
+  await say(page, "The script has used it. Revoking it works from the next request on.");
+  await row.getByRole("button", { name: "Revoke" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Revoke" }).click();
+  await expect(row).toHaveCount(0);
+  expect((await ask("tickets.ready", { team: "payments" })).status()).toBe(401);
+
+  await page.getByRole("link", { name: "Organization" }).click();
+  await page.getByRole("link", { name: "Audit log" }).click();
+  await expect(page.getByText("Unaltered")).toBeVisible();
+  await say(page, "The audit log says who did what, to what, and through which program. No entry can be changed without it showing.");
+  await page.getByLabel("What happened").selectOption("token.revoked");
+  await expect(page.locator(".audit-entry").first()).toContainText("Revoke access token");
+  await expect(page.locator(".audit-entry").filter({ hasText: "Create access token" })).toHaveCount(0);
+  await page.getByLabel("What happened").selectOption("");
+  await page.screenshot({ path: "../evidence-out/members-audit.png" });
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download" }).click();
+  expect((await download).suggestedFilename()).toBe(`${org}-audit.jsonl`);
+});
+
+test("an invitation by link works once, for a guest of one team", async ({ page, browser }) => {
+  await signIn(page);
+  await open(page, "members/invitations");
+  await page.getByRole("button", { name: "Invite someone" }).click();
+  await page.getByLabel("A link you pass on").check();
+  await page.getByLabel("Role").selectOption("guest");
+  await page.getByLabel("Give access to a team").selectOption("payments");
+  await page.getByRole("button", { name: "Create link" }).click();
+  const link = (await page.getByRole("dialog").locator("code").textContent()) ?? "";
+  expect(link).toMatch(new RegExp(`/join/${org}#[0-9a-f]{64}$`));
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".row").filter({ hasText: "Whoever has the link" })).toBeVisible();
+
+  const { Keys, signUp } = await import("./person");
+  const theirs = await browser.newContext();
+  const guest = await theirs.newPage();
+  await Keys.on(guest);
+  await guest.goto(link);
+  await signUp(guest, "Gus Brandt", "gus@example.com");
+  await guest.getByRole("button", { name: `Join ${org}` }).click();
+  await expect(guest).toHaveURL(new RegExp(`/${org}/`));
+  await guest.goto(`/${org}/members/teams`);
+  await expect(guest.locator(".row")).toHaveCount(1);
+  await expect(guest.locator(".row")).toContainText("Payments");
+  await expect(page.locator(".row").filter({ hasText: "Whoever has the link" })).toHaveCount(0);
+  await theirs.close();
+});

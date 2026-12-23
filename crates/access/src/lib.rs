@@ -22,6 +22,7 @@ pub fn register(r: Registry) -> Registry {
         .query::<members::Get>()
         .query::<members::Who>()
         .query::<members::Picture>()
+        .query::<members::Pictures>()
         .command::<members::AddMember>()
         .command::<members::SetProfile>()
         .command::<members::SetRole>()

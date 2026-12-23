@@ -89,6 +89,25 @@ impl Record for Profile {
     }
 }
 
+/// That a member has a picture, and which. Small enough to read for every member at once.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Pictured {
+    pub member: String,
+    /// The start of its SHA-256, so that whoever has shown it knows when it changed.
+    pub hash: String,
+}
+impl Record for Pictured {
+    const TABLE: &'static str = "pictured";
+    const WRITE: Level = Level::Manage;
+    type Key = String;
+    fn key(&self) -> String {
+        self.member.clone()
+    }
+    fn scope(&self) -> Scope {
+        Scope::org()
+    }
+}
+
 /// An open invitation to join. It works for whoever has its secret, or has shown that the email
 /// address is theirs.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]

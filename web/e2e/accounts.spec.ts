@@ -1,5 +1,6 @@
 import { expect, say, test } from "./film";
-import { Keys, codeFor, mail, signUp } from "./person";
+import { Keys, appCode, codeFor, mail, signUp } from "./person";
+import { Provider } from "./provider";
 
 test("a person signs up with a passkey, creates an organization, and a colleague joins by invitation @film", async ({ page }) => {
   await Keys.on(page);
@@ -86,4 +87,106 @@ test("a person signs a lost laptop out, and gets the account back after losing e
   await expect(page.locator(".row")).toHaveCount(1);
   await expect(page.getByText("This device")).toBeVisible();
   await lost.close();
+});
+
+test("a password always goes with a code, and what matters asks for the person again @film", async ({ page }) => {
+  await Keys.on(page);
+  await page.goto("/account");
+  await say(page, "Dina prefers a password. It always goes with a code from an app, because a password alone can be stolen.");
+  await page.getByRole("button", { name: "Create an account" }).click();
+  await page.getByLabel("Email address").fill("dina@example.com");
+  await page.getByRole("button", { name: "Send me a code" }).click();
+  await page.getByLabel("Code from the email").fill(await codeFor("dina@example.com"));
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Name").fill("Dina Haddad");
+  await page.getByRole("button", { name: "Use a password instead" }).click();
+  const secret = (await page.locator(".copyable code").textContent()) ?? "";
+  await page.screenshot({ path: "../evidence-out/accounts-password.png" });
+  await page.getByLabel("New password").fill("lantern gravel seventeen");
+  await page.getByLabel("Code the app shows now").fill(appCode(secret));
+  await page.getByRole("button", { name: "Set password" }).click();
+  await page.getByRole("button", { name: "I have kept it" }).click();
+  await expect(page.getByRole("heading", { name: "Your organizations" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await say(page, "Signing in takes both.");
+  await page.getByRole("button", { name: "Use a password" }).click();
+  await page.getByLabel("Email address").fill("dina@example.com");
+  await page.getByLabel("Password", { exact: true }).fill("lantern gravel eighteen");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("alert")).toContainText("is not right");
+  await page.getByLabel("Password", { exact: true }).fill("lantern gravel seventeen");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Code from your app").fill(appCode(secret, 1));
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByRole("heading", { name: "Your organizations" })).toBeVisible();
+
+  await page.getByRole("link", { name: "Signing in" }).click();
+  await say(page, "She adds a passkey, and removes the password. She is told by email of every such change.");
+  await page.getByRole("button", { name: "Add passkey" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create a passkey" }).click();
+  await expect(page.getByRole("list", { name: "Passkeys" }).locator(".row")).toHaveCount(1);
+  await page.getByRole("button", { name: "Remove password" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove password" }).click();
+  await expect(page.getByText("Not set. You do not need one")).toBeVisible();
+  await mail("dina@example.com", /password/i);
+
+  // As if she had confirmed too long ago: the server's answer to whoever it is not sure of.
+  await page.route("**/api/-/account.delete", async (route) => {
+    if (sure) return route.continue();
+    await route.fulfill({ status: 403, json: { code: "needs_person", message: "A person has to confirm this in Plumbline with their own sign-in." } });
+  });
+  let sure = false;
+  page.on("response", (r) => {
+    if (r.url().endsWith("/auth/passkey/check") && r.ok()) sure = true;
+  });
+  await page.getByRole("link", { name: "You", exact: true }).click();
+  await say(page, "Deleting the account cannot be undone, so an open browser is not enough. It asks for her again.");
+  await page.getByRole("button", { name: "Delete your account" }).click();
+  const confirm = page.getByRole("dialog", { name: "Confirm that it is you" });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Use a passkey" }).click();
+  await expect(confirm).toHaveCount(0);
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete your account" }).click();
+  await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible({ timeout: 15_000 });
+});
+
+test("an organization brings its identity provider, and requires it @film", async ({ page }) => {
+  const provider = await Provider.start();
+  await Keys.on(page);
+  await page.goto("/account");
+  await say(page, "Olu owns an organization whose people already sign in with the company's identity provider.");
+  await signUp(page, "Olu Adeyemi", "olu@example.com");
+  await page.getByRole("button", { name: "New organization" }).click();
+  await page.getByRole("textbox", { name: "Name", exact: true }).fill("Tidewater");
+  await page.getByRole("button", { name: "Create organization" }).click();
+  await page.getByRole("link", { name: "Tidewater" }).click();
+  await page.getByRole("link", { name: "Organization" }).click();
+  await page.getByRole("link", { name: "Signing in" }).click();
+  await page.getByRole("button", { name: "Set up single sign-on" }).click();
+  await page.getByLabel("Issuer").fill(provider.address);
+  await page.getByLabel("Client ID").fill("plumbline");
+  await page.getByLabel("Whoever the provider knows can join").check();
+  await page.getByLabel("Members have to use it").check();
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Have to use it")).toBeVisible();
+  await page.getByLabel("Client secret").fill(provider.secret);
+  await page.getByRole("button", { name: "Set secret" }).click();
+  await expect(page.getByText("One is set.")).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/accounts-single-sign-on.png" });
+
+  await page.context().clearCookies();
+  provider.person = { sub: "4711", name: "Mei Tan", email: "mei@tidewater.example" };
+  await page.goto("/account");
+  await say(page, "Mei starts today. She has never used Plumbline, and needs no new password.");
+  await page.getByRole("button", { name: "Use single sign-on" }).click();
+  await page.getByLabel("Organization").fill("tidewater");
+  await page.getByRole("button", { name: "Continue to the provider" }).click();
+  await expect(page.getByRole("heading", { name: "Company sign-in" })).toBeVisible();
+  await page.getByRole("link", { name: "Continue as Mei Tan" }).click();
+  await expect(page).toHaveURL(/\/tidewater\//);
+  await page.getByRole("link", { name: "Members" }).first().click();
+  await expect(page.locator(".row").filter({ hasText: "Mei Tan" })).toBeVisible();
+  await say(page, "She is a member. The company's word opens this organization, and nothing else.");
+  provider.stop();
 });

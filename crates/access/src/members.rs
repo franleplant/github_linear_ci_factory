@@ -227,6 +227,20 @@ pub struct PictureOut {
     /// A `data:` address, if they have a picture.
     pub picture: Option<String>,
 }
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct PicturesOut {
+    /// For each member who has one, by identifier, something that changes when the picture does.
+    pub pictures: std::collections::BTreeMap<String, String>,
+}
+operation!(Pictures: Nothing => PicturesOut, "access.pictures", "Pictures", "Which members have a picture. Get one with access.picture.");
+impl Query for Pictures {
+    fn run(view: &View, _: Nothing) -> Result<PicturesOut, Fault> {
+        let circle = circle(view)?;
+        let all = view.as_system("filtered below", |v| v.list::<Pictured>(&(), None, usize::MAX))?.items;
+        let seen = all.into_iter().filter(|p| circle.as_ref().is_none_or(|c| c.contains(&p.member)));
+        Ok(PicturesOut { pictures: seen.map(|p| (p.member, p.hash)).collect() })
+    }
+}
 operation!(Picture: WhichMember => PictureOut, "access.picture", "Picture", "A member's picture.");
 impl Query for Picture {
     fn run(view: &View, i: WhichMember) -> Result<PictureOut, Fault> {
@@ -421,6 +435,9 @@ fn end(tx: &mut Tx, mut m: Member, name: Option<&str>) -> Result<Removed, Fault>
             if let Some(p) = tx.get::<Profile>(&m.id)? {
                 tx.remove(&p)?;
             }
+            if let Some(p) = tx.get::<Pictured>(&m.id)? {
+                tx.remove(&p)?;
+            }
         }
         tx.put(&m)?;
         let mut paused = Vec::new();
@@ -542,6 +559,15 @@ impl Command for SetProfile {
             }
             if let Some(picture) = i.picture {
                 p.picture = (!picture.is_empty()).then(|| is_picture(picture)).transpose()?;
+                let old = tx.get::<Pictured>(&m.id)?;
+                match (&p.picture, old) {
+                    (Some(p), _) => {
+                        let hash = log::sha256_hex(p.as_bytes()).chars().take(12).collect();
+                        tx.put(&Pictured { member: m.id.clone(), hash })?;
+                    }
+                    (None, Some(old)) => tx.remove(&old)?,
+                    (None, None) => {}
+                }
             }
             tx.put(&p)?;
             tx.put(&m)

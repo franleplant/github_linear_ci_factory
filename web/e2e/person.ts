@@ -1,4 +1,5 @@
 // A person with an account of their own: their mail, and the passkeys of their devices.
+import { createHmac } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { CDPSession, Page } from "@playwright/test";
@@ -70,4 +71,15 @@ export async function signUp(page: Page, name: string, email: string): Promise<s
   expect(code).toMatch(/^([A-Z2-7]{5}-){3}[A-Z2-7]{5}$/);
   await page.getByRole("button", { name: "I have kept it" }).click();
   return code;
+}
+
+/** The six digits an authenticator app shows for a secret, now or some steps of 30 seconds ahead. */
+export function appCode(secret: string, ahead = 0): string {
+  const bits = [...secret.replaceAll(/\s/g, "")].map((c) => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5, "0")).join("");
+  const key = Buffer.from((bits.match(/.{8}/g) ?? []).map((b) => Number.parseInt(b, 2)));
+  const step = Buffer.alloc(8);
+  step.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000) + ahead));
+  const mac = createHmac("sha1", key).update(step).digest();
+  const at = (mac[19] ?? 0) & 15;
+  return String((mac.readUInt32BE(at) & 0x7fffffff) % 1_000_000).padStart(6, "0");
 }

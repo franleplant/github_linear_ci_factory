@@ -847,6 +847,11 @@ export interface Ops {
   /** A `data:` address, if they have a picture. */
   picture?: string | null;
 } };
+  /** Which members have a picture. Get one with access.picture. */
+  "access.pictures": { input: Record<string, never>; output: {
+  /** For each member who has one, by identifier, something that changes when the picture does. */
+  pictures: Record<string, string>;
+} };
   /** Who was given access to a team, repository or channel, and who can read it without that. Owners and administrators manage every place except private channels. */
   "access.place": { input: {
   /** Such as `team:core` or `repo:web`. */
@@ -2503,6 +2508,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.members": { title: "Members", about: "Everyone in the organization, people and agents. A guest sees those they share a place with.", query: true, destructive: false },
   "access.organization": { title: "Organization", about: "The organization's name and settings.", query: true, destructive: false },
   "access.picture": { title: "Picture", about: "A member's picture.", query: true, destructive: false },
+  "access.pictures": { title: "Pictures", about: "Which members have a picture. Get one with access.picture.", query: true, destructive: false },
   "access.place": { title: "Who has access", about: "Who was given access to a team, repository or channel, and who can read it without that. Owners and administrators manage every place except private channels.", query: true, destructive: false },
   "access.remove_from_team": { title: "Remove from team", about: "Takes a member out of a team, or lets you leave it. What they were given directly stays.", query: false, destructive: true },
   "access.remove_member": { title: "Remove from organization", about: "Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause, and what they made stays.", query: false, destructive: true },
