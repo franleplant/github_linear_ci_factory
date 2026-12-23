@@ -25,6 +25,7 @@ function useOpen(pathname: string): { pending: boolean; open: boolean } {
   const [area = "", what = ""] = pathname.split("/").slice(1);
   const one = decodeURIComponent(what);
   const pull = /^\d+$/.test(one) ? Number(one) : undefined;
+  // The first page says whether there are any, and only that counts here.
   const all = useRead("code.repositories", {}, area === "code" || area === "pulls");
   const repo = useRead("code.repository", { repo: one }, area === "code" && one !== "" && !one.startsWith("~"));
   const change = useRead("pulls.get", { pull: pull ?? 0 }, area === "pulls" && pull !== undefined);
