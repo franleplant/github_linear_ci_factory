@@ -1,0 +1,158 @@
+use kernel::access::names;
+use kernel::record::index;
+use kernel::*;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// Declares an operation. What it does is the `Query` or `Command` beside it.
+macro_rules! operation {
+    ($name:ident: $in:ty => $out:ty, $op:literal, $title:literal, $about:literal $(, $extra:ident)*) => {
+        pub struct $name;
+        impl kernel::Operation for $name {
+            const NAME: &'static str = $op;
+            const TITLE: &'static str = $title;
+            const ABOUT: &'static str = $about;
+            $(const $extra: bool = true;)*
+            type In = $in;
+            type Out = $out;
+        }
+    };
+}
+pub(crate) use operation;
+
+macro_rules! events {
+    ($($name:ident $kind:literal $about:literal { $($f:ident: $t:ty),* })+) => {$(
+        #[derive(Serialize, JsonSchema)]
+        pub struct $name { $(pub $f: $t),* }
+        impl EventType for $name {
+            const KIND: &'static str = $kind;
+            const ABOUT: &'static str = $about;
+            const AUDITED: bool = true;
+        }
+    )+};
+}
+events! {
+    MemberAdded "member.added" "Someone joined the organization, or an agent was created." { member: String }
+    MemberChanged "member.changed" "A member's name, description or picture changed." { member: String }
+    MemberRemoved "member.removed" "Someone left the organization or was removed from it." { member: String, paused_agents: u64 }
+    RoleChanged "member.role_changed" "A member was given another role in the organization." { member: String, from: names::RoleName, to: names::RoleName }
+    SponsorChanged "agent.sponsor_changed" "Someone else became accountable for an agent." { agent: String, sponsor: Subject }
+    OrganizationChanged "organization.changed" "A setting of the whole organization changed." { trusts_members: bool }
+    TeamCreated "team.created" "A team was created." { team: String }
+    TeamChanged "team.changed" "A team's name or visibility changed." { team: String, visibility: names::VisibilityName }
+    TeamJoined "team.joined" "A member was added to a team." { team: String, member: String }
+    TeamLeft "team.left" "A member left a team or was taken out of it." { team: String, member: String }
+    AccessGiven "access.given" "A member or team was given a new access level to a place, higher or lower." { to: Subject, level: names::LevelName }
+    Invited "invitation.sent" "Someone was invited to the organization." { invitation: String, role: names::RoleName }
+    InvitationWithdrawn "invitation.withdrawn" "An invitation was withdrawn." { invitation: String }
+    InvitationAccepted "invitation.accepted" "Someone accepted an invitation." { invitation: String, member: String }
+    TokenAdded "token.added" "A member created an access token." { client: String }
+    TokenRevoked "token.revoked" "An access token was revoked." { client: String }
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct Nothing {}
+
+/// A page of a list.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct Paging {
+    /// The `next` value of the page before.
+    #[serde(default)]
+    pub after: Option<String>,
+}
+
+/// What members say about themselves and their agents. Kept apart from [`Member`], which is read
+/// for every access check.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Profile {
+    pub member: String,
+    pub about: String,
+    /// A PNG, JPEG or WebP image as a `data:` address.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
+    pub origin: Origin,
+}
+impl Record for Profile {
+    const TABLE: &'static str = "profile";
+    const WRITE: Level = Level::Manage;
+    type Key = String;
+    fn key(&self) -> String {
+        self.member.clone()
+    }
+    fn scope(&self) -> Scope {
+        Scope::org()
+    }
+    fn origins(&self) -> Vec<&Origin> {
+        vec![&self.origin]
+    }
+}
+
+/// An open invitation to join. It works for whoever has its secret, or has shown that the email
+/// address is theirs.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Invitation {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    /// SHA-256 of the secret in its link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash: Option<String>,
+    #[serde(with = "names::role")]
+    #[schemars(with = "names::RoleName")]
+    pub role: Role,
+    /// What they can also do once they join.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<Scope>,
+    #[serde(with = "names::level")]
+    #[schemars(with = "names::LevelName")]
+    pub level: Level,
+    pub by: String,
+    /// Milliseconds since 1970.
+    pub expires: u64,
+}
+impl Record for Invitation {
+    const TABLE: &'static str = "invitation";
+    const WRITE: Level = Level::Manage;
+    type Key = String;
+    fn key(&self) -> String {
+        self.id.clone()
+    }
+    /// Those who manage what it opens can see and withdraw it.
+    fn scope(&self) -> Scope {
+        self.place.clone().unwrap_or_else(Scope::org)
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        self.hash.iter().map(|h| index("hash", (h,))).collect()
+    }
+}
+
+pub fn subject(member: &str) -> String {
+    format!("member:{member}")
+}
+
+pub(crate) fn forbidden(message: &str) -> Fault {
+    Fault::refuse(op::RefusalCode::Forbidden, message)
+}
+
+pub(crate) fn named(name: &str) -> Result<String, Fault> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 200 {
+        return Err(Fault::invalid("A name has 1 to 200 characters."));
+    }
+    Ok(name.to_owned())
+}
+
+/// A SHA-256 the way it is written everywhere here.
+pub(crate) fn is_hash(h: &str) -> bool {
+    h.len() == 64 && h.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+}
+
+/// The member asking, if they are one.
+pub(crate) fn me(view: &View) -> Result<Option<Member>, Fault> {
+    let id = view.actor().member.clone();
+    view.as_system("their own", |v| v.get(&id))
+}
+/// Whether an agent created this one, or is this one. It cannot raise either (ACC-12).
+pub(crate) fn is_own(agent: &Member, other: &Member) -> bool {
+    other.id == agent.id || (other.is_agent() && other.created_by.as_ref() == Some(&agent.id))
+}

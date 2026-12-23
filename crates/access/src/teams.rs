@@ -1,0 +1,253 @@
+use crate::model::*;
+use kernel::access::{Place, TeamMember, names};
+use kernel::tx::Page;
+use kernel::*;
+use rules::access as rule;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+operation!(Teams: Paging => Page<Place>, "access.teams", "Teams", "The teams you can see.");
+impl Query for Teams {
+    fn run(view: &View, i: Paging) -> Result<Page<Place>, Fault> {
+        let mut page: Page<Place> = view.list(&(), i.after.as_deref(), 100)?;
+        page.items.retain(|p| p.scope.0.starts_with("team:"));
+        Ok(page)
+    }
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct WhichTeam {
+    /// Its handle, such as `core`.
+    pub team: String,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct TeamPage {
+    pub place: Place,
+    /// Who is in it, by member identifier.
+    pub members: Vec<String>,
+    /// What the team was given elsewhere, where you can see it.
+    pub access: Vec<Grant>,
+    pub can_manage: bool,
+}
+fn team(view: &View, handle: &str) -> Result<Place, Fault> {
+    view.get::<Place>(&Scope::team(handle).0)?.ok_or_else(|| Fault::not_found("such team"))
+}
+operation!(GetTeam: WhichTeam => TeamPage, "access.team", "Team", "One team: who is in it and what it can reach.");
+impl Query for GetTeam {
+    fn run(view: &View, i: WhichTeam) -> Result<TeamPage, Fault> {
+        let place = team(view, &i.team)?;
+        let members = view.list::<TeamMember>(&(&i.team,), None, usize::MAX)?.items;
+        let mut access = view.by::<Grant>("subject", &("team", &i.team), None, usize::MAX)?.items;
+        access.retain(|g| g.scope != place.scope && g.level > Level::None);
+        Ok(TeamPage {
+            can_manage: view.level(&place.scope)? >= Level::Manage,
+            members: members.into_iter().map(|m| m.member).collect(),
+            access,
+            place,
+        })
+    }
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct CreateTeamIn {
+    pub name: String,
+    /// Short lower-case name used in addresses, such as `core`. Cannot be changed.
+    pub handle: String,
+    /// Who can read it without being invited. `organization` if left out.
+    #[serde(default)]
+    pub visibility: Option<names::VisibilityName>,
+}
+operation!(CreateTeam: CreateTeamIn => Place, "access.create_team", "New team", "Creates a team, with you in it and managing it. Everyone in a team can write to it.");
+impl Command for CreateTeam {
+    fn run(tx: &mut Tx, i: CreateTeamIn) -> Result<Place, Fault> {
+        let name = named(&i.name)?;
+        let fits = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
+        if i.handle.is_empty() || i.handle.len() > 40 || !i.handle.chars().all(fits) {
+            return Err(Fault::invalid("A handle has 1 to 40 lower-case letters, digits or dashes."));
+        }
+        tx.require(&Scope::org(), Level::Manage)?;
+        let scope = Scope::team(&i.handle);
+        if tx.is_taken::<Place>(&scope.0)? {
+            return Err(Fault::conflict("There is already a team with this handle."));
+        }
+        let visibility = visible(i.visibility.unwrap_or(names::VisibilityName::Organization))?;
+        let place = Place { scope: scope.clone(), name, visibility };
+        let me = tx.actor().member.clone();
+        // The creator cannot manage a place that does not exist yet.
+        tx.as_system("a new team is managed by whoever created it", |tx| {
+            tx.put(&place)?;
+            tx.put(&TeamMember { team: i.handle.clone(), member: me.clone() })?;
+            let members = Subject::Team(i.handle.clone());
+            tx.put(&Grant { scope: scope.clone(), subject: members, level: Level::Write })?;
+            tx.put(&Grant { scope: scope.clone(), subject: Subject::Member(me), level: Level::Manage })
+        })?;
+        tx.emit(&scope, &scope.0, &TeamCreated { team: i.handle })?;
+        Ok(place)
+    }
+}
+/// Only private channels are closed to administrators (ACC-13).
+fn visible(v: names::VisibilityName) -> Result<Visibility, Fault> {
+    match v.into() {
+        Visibility::Sealed => Err(Fault::invalid("A team can be public, visible to the organization, or private.")),
+        v => Ok(v),
+    }
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct ChangeTeamIn {
+    pub team: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub visibility: Option<names::VisibilityName>,
+}
+operation!(ChangeTeam: ChangeTeamIn => Place, "access.change_team", "Change team", "Renames a team or changes who can read it without being invited.", DESTRUCTIVE);
+impl Command for ChangeTeam {
+    fn run(tx: &mut Tx, i: ChangeTeamIn) -> Result<Place, Fault> {
+        let mut place = team(tx, &i.team)?;
+        tx.allow(Action::ChangePolicy, &place.scope)?;
+        if let Some(name) = &i.name {
+            place.name = named(name)?;
+        }
+        if let Some(v) = i.visibility {
+            place.visibility = visible(v)?;
+        }
+        tx.put(&place)?;
+        let e = TeamChanged { team: i.team, visibility: place.visibility.into() };
+        tx.emit(&place.scope, &place.scope.0, &e)?;
+        Ok(place)
+    }
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct InTeam {
+    pub team: String,
+    pub member: String,
+}
+operation!(AddToTeam: InTeam => TeamMember, "access.add_to_team", "Add to team", "Puts a member in a team, with everything the team can reach.", DESTRUCTIVE);
+impl Command for AddToTeam {
+    fn run(tx: &mut Tx, i: InTeam) -> Result<TeamMember, Fault> {
+        let place = team(tx, &i.team)?;
+        tx.allow(Action::ChangePolicy, &place.scope)?;
+        let who = member(tx, &i.member)?;
+        if me(tx)?.is_some_and(|a| a.is_agent() && is_own(&a, &who)) {
+            return Err(forbidden(RAISING));
+        }
+        let t = TeamMember { team: i.team, member: i.member };
+        if tx.get::<TeamMember>(&t.key())?.is_some() {
+            return Ok(t);
+        }
+        tx.put(&t)?;
+        tx.emit(&place.scope, &place.scope.0, &TeamJoined { team: t.team.clone(), member: t.member.clone() })?;
+        Ok(t)
+    }
+}
+operation!(RemoveFromTeam: InTeam => Nothing, "access.remove_from_team", "Remove from team", "Takes a member out of a team, or lets you leave it. What they were given directly stays.", DESTRUCTIVE);
+impl Command for RemoveFromTeam {
+    fn run(tx: &mut Tx, i: InTeam) -> Result<Nothing, Fault> {
+        let place = team(tx, &i.team)?;
+        if i.member == tx.actor().member {
+            tx.require(&Scope::member(&i.member), Level::Manage)?;
+        } else {
+            tx.allow(Action::ChangePolicy, &place.scope)?;
+        }
+        let t = TeamMember { team: i.team, member: i.member };
+        if tx.get::<TeamMember>(&t.key())?.is_none() {
+            return Err(Fault::conflict("They are not in this team."));
+        }
+        tx.as_system("decided above", |tx| tx.remove(&t))?;
+        tx.emit(&place.scope, &place.scope.0, &TeamLeft { team: t.team, member: t.member })?;
+        Ok(Nothing {})
+    }
+}
+
+const RAISING: &str = "An agent cannot give more access to itself, to a team it is in, or to an agent it created. Ask a person who manages this place.";
+
+fn member(tx: &View, id: &str) -> Result<Member, Fault> {
+    let found = tx.as_system("whoever manages a place may give access to it by identifier", |v| {
+        v.get::<Member>(&id.to_owned())
+    })?;
+    found.filter(|m| m.active && m.role != Role::Outsider).ok_or_else(|| Fault::not_found("such member"))
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct WhichPlace {
+    /// Such as `team:core` or `repo:web`.
+    pub place: Scope,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct PlaceAccess {
+    pub place: Place,
+    pub given: Vec<Grant>,
+    pub can_manage: bool,
+}
+operation!(WhoHasAccess: WhichPlace => PlaceAccess, "access.place", "Who has access", "Who was given access to a team, repository or channel, and who can read it without that. Owners and administrators manage every place except private channels.");
+impl Query for WhoHasAccess {
+    fn run(view: &View, i: WhichPlace) -> Result<PlaceAccess, Fault> {
+        let place = view.get::<Place>(&i.place.0)?.ok_or_else(|| Fault::not_found("such place"))?;
+        view.allow(Action::ViewTranscript, &i.place)?;
+        let mut given = view.list::<Grant>(&(&i.place.0,), None, usize::MAX)?.items;
+        given.retain(|g| g.level > Level::None);
+        Ok(PlaceAccess { can_manage: view.level(&i.place)? >= Level::Manage, place, given })
+    }
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct GiveAccessIn {
+    pub place: Scope,
+    pub to: Subject,
+    /// `none` takes access away.
+    pub level: names::LevelName,
+}
+operation!(GiveAccess: GiveAccessIn => Grant, "access.give", "Give access", "Sets what a member or team can do in a team, repository or channel.", DESTRUCTIVE);
+impl Command for GiveAccess {
+    fn run(tx: &mut Tx, i: GiveAccessIn) -> Result<Grant, Fault> {
+        tx.allow(Action::ChangePolicy, &i.place)?;
+        if tx.get::<Place>(&i.place.0)?.is_none() {
+            return Err(Fault::not_found("such place"));
+        }
+        let actor = me(tx)?;
+        let own = match &i.to {
+            Subject::Member(m) => {
+                let to = member(tx, m)?;
+                actor.as_ref().is_some_and(|a| is_own(a, &to))
+            }
+            Subject::Team(t) => {
+                team(tx, t)?;
+                holds_own(tx, actor.as_ref(), t)?
+            }
+        };
+        let g = Grant { scope: i.place, subject: i.to, level: i.level.into() };
+        let giving = rule::Giving {
+            giver: tx.level(&g.scope)?,
+            giver_is_agent: actor.is_some_and(|a| a.is_agent()),
+            to_itself: own,
+            before: tx.get::<Grant>(&g.key())?.map_or(Level::None, |g| g.level),
+            after: g.level,
+        };
+        match rule::may_give(giving) {
+            Ok(()) => {}
+            Err(rule::NotGiven::NeedsManage) => tx.require(&g.scope, Level::Manage)?,
+            Err(rule::NotGiven::AgentRaisingItself) => return Err(forbidden(RAISING)),
+        }
+        if g.level == Level::None {
+            tx.remove(&g)?
+        } else {
+            tx.put(&g)?
+        }
+        tx.emit(&g.scope, &g.scope.0, &AccessGiven { to: g.subject.clone(), level: i.level })?;
+        Ok(g)
+    }
+}
+/// Whether the actor, or an agent it created, is in a team.
+fn holds_own(tx: &View, actor: Option<&Member>, team: &str) -> Result<bool, Fault> {
+    let Some(a) = actor else { return Ok(false) };
+    tx.as_system("only whether one of its own is in the team", |v| {
+        for t in v.list::<TeamMember>(&(team,), None, usize::MAX)?.items {
+            if v.get::<Member>(&t.member)?.is_some_and(|m| is_own(a, &m)) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    })
+}

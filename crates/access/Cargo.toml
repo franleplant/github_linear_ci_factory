@@ -13,3 +13,4 @@ kernel.workspace = true
 rules.workspace = true
 serde.workspace = true
 schemars.workspace = true
+serde_json.workspace = true

@@ -248,7 +248,21 @@ impl Engine {
         let hash = sha256_hex(secret.as_bytes());
         let (token, _) = self.look(realm, Actor::nobody(route), now, |v| v.state.get::<Token>(&hash))?;
         match token.filter(|t| t.expires.is_none_or(|e| now < e)) {
-            Some(t) => Ok(Actor { caps: t.caps, ..Actor::member(&t.member, route) }),
+            Some(t) => {
+                // Close enough to be useful, and not a commit for every request.
+                const OFTEN: u64 = 5 * 60 * 1000;
+                if t.last_used.is_none_or(|u| u + OFTEN <= now) {
+                    // Knowing when it was used is not worth refusing the request for.
+                    let _ = self.system(realm, "token.used", now, move |tx| {
+                        if let Some(mut t) = tx.get::<Token>(&hash)? {
+                            t.last_used = Some(tx.now());
+                            tx.put(&t)?;
+                        }
+                        Ok(Value::Null)
+                    });
+                }
+                Ok(Actor { client: Some(t.client()), caps: t.caps, ..Actor::member(&t.member, route) })
+            }
             None => Err(Fault::refuse(
                 RefusalCode::SignIn,
                 "This access token is not valid. It may have expired or been revoked.",

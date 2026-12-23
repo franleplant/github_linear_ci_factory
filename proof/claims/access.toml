@@ -125,3 +125,84 @@ covers = "code"
 file = "crates/kernel/tests/access.rs"
 check = "a_limit_on_operations_names_them_or_their_area"
 limits = "Fixed cases."
+
+[[claim]]
+supports = ["ACC-12", "G9"]
+claim = "No agent changes its own sponsor or that of an agent it created, and nobody makes someone else accountable without managing members."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/access.rs"
+check = "no_agent_changes_its_own_sponsor"
+limits = "All inputs of the rule. That the product asks it is shown by `access_agrees_with_the_model_through_failures`."
+
+[[claim]]
+supports = ["ACC-3", "ACC-5", "ACC-12", "G8", "G9"]
+claim = "Members, teams, roles, sponsors and access levels change only as a separately written model says, and afterwards everyone can do in every place what the model says, also when the store fails."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "access_agrees_with_the_model_through_failures"
+limits = "300 random histories of 60 steps, with one organization, three teams and about ten members. Workflows that lose their owner are not built yet."
+
+[[claim]]
+supports = ["ACC-3", "ACC-1"]
+claim = "An invitation opens only for whom it is meant, once, until it expires, and only while whoever sent it could still send it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/membership.rs"
+check = "an_invitation_opens_only_for_whom_it_is_meant"
+limits = "Written cases. Showing that an address is yours is part of signing in, not of this."
+
+[[claim]]
+supports = ["ACC-6", "ACC-11"]
+claim = "A token made with a token has all its limits and ends no later, and revoking the first stops both at once."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/membership.rs"
+check = "a_token_never_outgrows_what_made_it"
+limits = "Written cases. When a token was last used is shown to within five minutes."
+
+[[claim]]
+supports = ["ACC-6"]
+claim = "Only an agent's sponsor, or people in the team that sponsors it, see and make its tokens."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/membership.rs"
+check = "only_those_who_answer_for_an_agent_handle_its_tokens"
+limits = "Written cases."
+
+[[claim]]
+supports = ["ACC-7"]
+claim = "Asking why someone can or cannot do something names the rule that decided, and only for places whose access the asker manages."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/membership.rs"
+check = "an_explanation_names_the_rule_that_decides"
+limits = "Written cases for every kind of reason. The explanation comes from the same function that decides."
+
+[[claim]]
+supports = ["ACC-8"]
+claim = "Administrators find what was done by member, agent, object and time, and see that a private channel was changed without seeing what was said in it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/membership.rs"
+check = "the_audit_log_finds_what_was_done_and_hides_private_channels"
+limits = "Written cases. Shows that the log's chain is whole. Someone who can rewrite the whole database and every copy of the chain's end is not detected."
+
+[[claim]]
+supports = ["ACC-8", "G8"]
+claim = "What is not for the audit log and happened where an administrator cannot look is counted, and not shown."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/membership.rs"
+check = "ordinary_events_in_a_sealed_place_are_counted_and_not_shown"
+limits = "One written case."
+
+[[claim]]
+supports = ["ACC-4"]
+claim = "A member's picture is an image of a fitting size and nothing that could run in a browser."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/membership.rs"
+check = "a_picture_is_a_picture"
+limits = "Looks at the first bytes. The image is not decoded."

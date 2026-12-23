@@ -137,6 +137,9 @@ impl Record for Place {
     fn scope(&self) -> Scope {
         self.scope.clone()
     }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        if self.visibility == rule::Visibility::Public { vec![index("public", ())] } else { Vec::new() }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema)]
@@ -172,6 +175,10 @@ impl Record for Grant {
     }
     fn scope(&self) -> Scope {
         self.scope.clone()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        let (kind, id) = self.subject.parts();
+        vec![index("subject", (kind, id))]
     }
 }
 pub(crate) fn grant_key(scope: &Scope, subject: &Subject) -> (String, String, String) {
@@ -240,6 +247,52 @@ pub struct Token {
     pub caps: Vec<Caps>,
     /// Milliseconds since 1970.
     pub expires: Option<u64>,
+    #[serde(default)]
+    pub created: u64,
+    /// When it was last used, to within five minutes.
+    #[serde(default)]
+    pub last_used: Option<u64>,
+    /// The program that made this one, if it was not a person. Revoking that revokes this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made_by: Option<String>,
+}
+impl Token {
+    /// Names the token without helping anyone to use it.
+    pub fn client(&self) -> String {
+        self.hash.chars().take(16).collect()
+    }
+}
+
+/// A program that acts for a member, such as one with an access token. It stays on record after
+/// its token is revoked, so that what it did still says so (ACC-11).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Client {
+    pub id: String,
+    pub name: String,
+    pub member: String,
+}
+impl Record for Client {
+    const TABLE: &'static str = "client";
+    type Key = String;
+    fn key(&self) -> String {
+        self.id.clone()
+    }
+    fn scope(&self) -> Scope {
+        Scope::member(&self.member)
+    }
+}
+
+/// Who did something, to keep on what they made and show beside it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Author {
+    pub member: String,
+    /// The program that did it for them. It is then shown as done by that program, and never as
+    /// written by the person (ACC-11).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
+    /// The run it came from (ACC-5).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
 }
 impl Record for Token {
     const TABLE: &'static str = "token";
@@ -249,6 +302,13 @@ impl Record for Token {
     }
     fn scope(&self) -> Scope {
         Scope::member(&self.member)
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        let mut all = vec![index("member", (&self.member,)), index("client", (self.client(),))];
+        if let Some(p) = &self.made_by {
+            all.push(index("made_by", (p,)));
+        }
+        all
     }
 }
 
@@ -267,6 +327,9 @@ pub struct Actor {
     pub caps: Vec<Caps>,
     /// `web`, `mcp`, `api`, `cli`, `git`, `run`, or `system`.
     pub route: String,
+    /// The program acting for the member, if it is not themselves: a [`Client`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<String>,
     /// The run this came from (ACC-5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<String>,
@@ -285,6 +348,7 @@ impl Actor {
             asked_by: None,
             caps: Vec::new(),
             route: route.into(),
+            client: None,
             run: None,
             untrusted: false,
             in_person: false,
@@ -292,6 +356,9 @@ impl Actor {
     }
     pub fn nobody(route: &str) -> Self {
         Actor::member("", route)
+    }
+    pub fn author(&self) -> Author {
+        Author { member: self.member.clone(), client: self.client.clone(), run: self.run.clone() }
     }
 }
 
@@ -560,6 +627,24 @@ pub mod names {
     }
     mirror!(LevelName, level, rule::Level, None, Read, Write, Manage);
     mirror!(RoleName, role, rule::Role, Owner, Admin, Member, Guest, Outsider);
+    mirror!(
+        ActionName,
+        action,
+        rule::Action,
+        View,
+        Comment,
+        ViewTranscript,
+        Edit,
+        Approve,
+        StartWorkflow,
+        AnswerDecision,
+        AcceptUntrusted,
+        ChangeWorkflow,
+        ManageSecrets,
+        ControlRuns,
+        ChangePolicy,
+        AcceptRuleChange
+    );
     mirror!(VisibilityName, visibility, rule::Visibility, Public, Organization, Private, Sealed);
 
     pub mod level_map {

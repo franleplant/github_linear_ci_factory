@@ -208,6 +208,32 @@ pub fn may_set_role(giver: Role, giver_is_agent: bool, to_itself: bool, before: 
     within && !(giver_is_agent && to_itself && rank(after) > rank(before))
 }
 
+/// Someone changing who is accountable for an agent (ACC-5, ACC-12).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sponsoring {
+    pub giver_is_agent: bool,
+    /// The agent is the giver, or one it created.
+    pub to_itself: bool,
+    /// The giver manages the organization's members.
+    pub giver_manages_members: bool,
+    /// The giver belongs to the organization and is not a guest.
+    pub giver_is_member: bool,
+    /// The giver is the sponsor now, or is in the team that is.
+    pub giver_is_sponsor: bool,
+    /// Nobody is accountable now, so the agent can do nothing.
+    pub paused: bool,
+    /// The new sponsor is the giver, or a team they are in.
+    pub takes_it_on: bool,
+}
+pub fn may_change_sponsor(s: Sponsoring) -> bool {
+    if s.giver_is_agent {
+        // Never its own, nor one it created. For others, only what managing members allows.
+        return !s.to_itself && s.giver_manages_members;
+    }
+    // Taking on an agent nobody answers for gives the taker nothing: it never has more than them.
+    s.giver_manages_members || (s.giver_is_member && s.takes_it_on && (s.paused || s.giver_is_sponsor))
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;
@@ -373,6 +399,26 @@ mod proofs {
             assert!(rank(after) <= rank(giver));
             assert!(giver == Role::Owner || (rank(before) < rank(giver) && rank(after) < rank(giver)));
             assert!(!(agent && itself) || rank(after) <= rank(before));
+        }
+    }
+
+    /// ACC-12, ACC-5. All cases: no agent changes its own sponsor, and nobody loses an agent they
+    /// answer for except to those who manage members.
+    #[kani::proof]
+    fn no_agent_changes_its_own_sponsor() {
+        let s = Sponsoring {
+            giver_is_agent: kani::any(),
+            to_itself: kani::any(),
+            giver_manages_members: kani::any(),
+            giver_is_member: kani::any(),
+            giver_is_sponsor: kani::any(),
+            paused: kani::any(),
+            takes_it_on: kani::any(),
+        };
+        if may_change_sponsor(s) {
+            assert!(!(s.giver_is_agent && s.to_itself));
+            assert!(s.giver_manages_members || s.paused || s.giver_is_sponsor);
+            assert!(s.giver_manages_members || s.takes_it_on);
         }
     }
 }
