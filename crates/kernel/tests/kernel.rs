@@ -358,3 +358,33 @@ fn an_index_can_be_read_from_a_place_in_the_middle() {
     assert_eq!(read("blue", 9, 9), (vec!["blue 9".into()], false));
     assert_eq!(read("blue", 10, 9), (vec![], false));
 }
+
+/// G13. A store may give the fields of an event back in another order than they were written in,
+/// and nothing was altered then. (Which order a library keeps depends on what else is built.)
+#[test]
+fn the_order_of_fields_is_not_an_alteration() {
+    let turned =
+        |fields: &[(&str, Value)]| Value::Object(fields.iter().map(|(k, v)| ((*k).into(), v.clone())).collect());
+    let record = |data: Value| kernel::log::LogRecord {
+        realm: "r".into(),
+        seq: 1,
+        previous: String::new(),
+        at: 1,
+        actor: Actor::member("ana", "web"),
+        op: "x.y".into(),
+        events: vec![Event {
+            kind: "x.done".into(),
+            subject: "x:1".into(),
+            scope: Scope::org(),
+            data,
+            untrusted: false,
+            audited: true,
+        }],
+        hash: String::new(),
+    };
+    let (a, b) = (("a", turned(&[("d", json!(1)), ("c", json!(2))])), ("b", json!([3])));
+    let (c, d) = (("a", turned(&[("c", json!(2)), ("d", json!(1))])), ("b", json!([3])));
+    let first = record(turned(&[a, b])).compute_hash().unwrap();
+    assert_eq!(first, record(turned(&[d, c])).compute_hash().unwrap());
+    assert_ne!(first, record(turned(&[("a", json!(1))])).compute_hash().unwrap());
+}
