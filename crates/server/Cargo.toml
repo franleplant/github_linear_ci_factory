@@ -12,6 +12,9 @@ workspace = true
 kernel.workspace = true
 app.workspace = true
 files.workspace = true
+githost.workspace = true
+base64.workspace = true
+flate2.workspace = true
 access.workspace = true
 store-pg.workspace = true
 cli.workspace = true
@@ -25,11 +28,12 @@ tokio-stream.workspace = true
 tokio-util.workspace = true
 tower-http.workspace = true
 getrandom.workspace = true
-base64.workspace = true
 
 [dev-dependencies]
 docs.workspace = true
 ring.workspace = true
 sim.workspace = true
+code.workspace = true
+objects.workspace = true
 tower.workspace = true
 sha2.workspace = true

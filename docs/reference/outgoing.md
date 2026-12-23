@@ -304,7 +304,7 @@ It answers:
 | `subject` | text | What it works on, such as `outgoing_address:k3f9`. |
 
 ```sh
-plumbline outgoing repeat-failed $SITE   # refused
+plumbline outgoing repeat-failed $SITE
 WORK=$(plumbline outgoing repeat-failed $SITE --only id)
 ```
 

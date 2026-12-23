@@ -1,0 +1,159 @@
+//! Reading a repository's objects out of its packs in the file store.
+
+use crate::model::Pack;
+use files::store::{Contents, Files};
+use kernel::store::StoreError;
+use kernel::{Fault, View};
+use objects::{Damaged, Kind, Object, Oid, Source, pack};
+use std::collections::BTreeMap;
+use std::io;
+use std::sync::{Arc, Mutex, PoisonError};
+
+pub fn fault(e: Damaged) -> Fault {
+    if e.unreachable { Fault::Store(StoreError::Unavailable(e.what)) } else { Fault::Broken(e.what) }
+}
+
+struct Stored(Arc<dyn Contents>);
+impl pack::Bytes for Stored {
+    fn size(&self) -> u64 {
+        self.0.size()
+    }
+    fn read_at(&self, at: u64, into: &mut [u8]) -> io::Result<usize> {
+        self.0.read_at(at, into)
+    }
+}
+type Open = Arc<pack::Pack<Stored>>;
+
+/// Remembers what was used lately. When what is new fills it, what was not used since the last
+/// time goes.
+struct Lately<K, V> {
+    new: BTreeMap<K, V>,
+    old: BTreeMap<K, V>,
+    filled: usize,
+    room: usize,
+}
+impl<K: Ord + Clone, V: Clone> Lately<K, V> {
+    fn new(room: usize) -> Self {
+        Lately { new: BTreeMap::new(), old: BTreeMap::new(), filled: 0, room }
+    }
+    fn get(&mut self, k: &K, size: impl Fn(&V) -> usize) -> Option<V> {
+        if let Some(v) = self.new.get(k) {
+            return Some(v.clone());
+        }
+        let v = self.old.remove(k)?;
+        self.put(k.clone(), v.clone(), size(&v));
+        Some(v)
+    }
+    fn put(&mut self, k: K, v: V, size: usize) {
+        if self.filled + size > self.room {
+            self.old = std::mem::take(&mut self.new);
+            self.filled = 0;
+        }
+        self.filled += size;
+        self.new.insert(k, v);
+    }
+}
+
+/// Which pack, and where in it.
+type Place = (Arc<str>, u64);
+
+/// Packs that are open and objects read from them, shared by everything this server does. Each
+/// object is remembered by the pack it is in, so that nobody can be given one from a repository
+/// they cannot read.
+pub struct Packs {
+    files: Files,
+    open: Mutex<Lately<String, Open>>,
+    read: Mutex<Lately<Place, Arc<Object>>>,
+}
+fn size_of(o: &Arc<Object>) -> usize {
+    o.data.len() + 100
+}
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+/// Larger objects are read again each time.
+const REMEMBERED: usize = 1 << 20;
+
+impl Packs {
+    pub fn new(files: Files) -> Arc<Self> {
+        Arc::new(Packs { files, open: Mutex::new(Lately::new(500)), read: Mutex::new(Lately::new(128 << 20)) })
+    }
+    fn open(&self, p: &Pack) -> Result<Open, Fault> {
+        if let Some(o) = lock(&self.open).get(&p.hash, |_| 1) {
+            return Ok(o);
+        }
+        let read = |hash: &str| Ok::<_, Fault>(Stored(self.files.open(hash)?));
+        let o = Arc::new(pack::Pack::open(read(&p.hash)?, read(&p.index)?).map_err(fault)?);
+        lock(&self.open).put(p.hash.clone(), o.clone(), 1);
+        Ok(o)
+    }
+    /// Keeps objects in the file store. They are part of a repository once the pack is saved.
+    pub fn keep(&self, repo: &str, objects: &[Object]) -> Result<Pack, Fault> {
+        let w = pack::write(objects).map_err(fault)?;
+        let hash = self.files.put(&mut w.pack.as_slice())?.hash;
+        let index = self.files.put(&mut w.index.as_slice())?.hash;
+        Ok(Pack { repo: repo.into(), hash, index, size: w.pack.len() as u64, objects: w.objects })
+    }
+}
+
+/// A repository's code as it is at one position of the log. Give it to the functions of the
+/// `objects` crate.
+pub struct Reader {
+    packs: Arc<Packs>,
+    open: Vec<(Arc<str>, Open)>,
+}
+impl Reader {
+    pub fn open(v: &View, repo: &str) -> Result<Self, Fault> {
+        let packs = Arc::clone(v.service::<Arc<Packs>>()?);
+        let mut open: Vec<(u64, Arc<str>, Open)> = Vec::new();
+        for p in v.list::<Pack>(&(repo,), None, usize::MAX)?.items {
+            open.push((p.objects, Arc::from(p.hash.as_str()), packs.open(&p)?));
+        }
+        // Most of the code is in the largest pack, so that is the first place to look.
+        open.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+        Ok(Reader { packs, open: open.into_iter().map(|(_, h, o)| (h, o)).collect() })
+    }
+    /// The objects whose identifiers start with some digits, up to `limit`.
+    pub fn starting(&self, digits: &str, limit: usize) -> Result<Vec<Oid>, Fault> {
+        let fill = |c: &str| format!("{digits}{}", c.repeat(40_usize.saturating_sub(digits.len()))).parse::<Oid>();
+        let (Ok(from), Ok(to)) = (fill("0"), fill("f")) else { return Ok(Vec::new()) };
+        let mut found = Vec::new();
+        for (_, p) in &self.open {
+            found.extend(p.between(from, to, limit).map_err(fault)?);
+        }
+        found.sort();
+        found.dedup();
+        found.truncate(limit);
+        Ok(found)
+    }
+    pub fn kind(&self, id: Oid) -> Result<Option<Kind>, Fault> {
+        Ok(self.header(id).map_err(fault)?.map(|h| h.0))
+    }
+}
+impl Source for Reader {
+    fn object(&self, id: Oid) -> objects::Result<Option<Object>> {
+        for (hash, p) in &self.open {
+            let Some(at) = p.find(id)? else { continue };
+            let key = (Arc::clone(hash), at);
+            if let Some(o) = lock(&self.packs.read).get(&key, size_of) {
+                return Ok(Some((*o).clone()));
+            }
+            let o = p.read(at)?;
+            if o.data.len() <= REMEMBERED {
+                let o = Arc::new(o.clone());
+                let size = size_of(&o);
+                lock(&self.packs.read).put(key, o, size);
+            }
+            return Ok(Some(o));
+        }
+        Ok(None)
+    }
+    fn header(&self, id: Oid) -> objects::Result<Option<(Kind, u64)>> {
+        for (_, p) in &self.open {
+            if let Some(at) = p.find(id)? {
+                return p.header(at).map(Some);
+            }
+        }
+        Ok(None)
+    }
+}

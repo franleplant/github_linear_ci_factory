@@ -5,3 +5,4 @@ dist/
 web/test-results/
 .tools/
 /plumbline-files
+/plumbline-copies

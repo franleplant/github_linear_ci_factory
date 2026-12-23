@@ -1,0 +1,119 @@
+# Claims about the shared interface and how every view behaves. The format is in docs/PROOF.md.
+# "Every view" is what a crawl of the running product finds, so it grows with the product.
+
+[[claim]]
+supports = ["QUAL-6"]
+claim = "Every view passes the automatic checks for WCAG 2.2 AA, in light and dark, on a wide screen and a phone."
+level = "tested"
+covers = "code"
+file = "web/e2e/every-view.spec.ts"
+check = "every view meets WCAG 2.2 AA as far as a program can tell, light and dark"
+limits = "A program finds only part of what WCAG asks. Not tried with a real screen reader. Dialogs are checked only where a script opens them. Up to four pages of one kind."
+
+[[claim]]
+supports = ["QUAL-6"]
+claim = "On every view, Tab reaches everything that can be used and focus can be seen."
+level = "tested"
+covers = "code"
+file = "web/e2e/every-view.spec.ts"
+check = "every view can be used with the keyboard alone, and shows where it is"
+limits = "Does not judge whether the order makes sense, or operate each control."
+
+[[claim]]
+supports = ["QUAL-7", "QUAL-6"]
+claim = "Every view fits a phone, and a 320 pixel wide screen, without scrolling sideways, with targets large enough for a finger."
+level = "tested"
+covers = "code"
+file = "web/e2e/every-view.spec.ts"
+check = "every view fits a phone and the narrowest screen, with room for fingers"
+limits = "Shows that views fit, not that reviewing, triage and decisions are complete there. Those areas are not built yet."
+
+[[claim]]
+supports = ["QUAL-7"]
+claim = "Every view opens without errors, and a ticket can be written and followed live, in the engines of Firefox and Safari and on an iPhone's screen."
+level = "tested"
+covers = "code"
+file = "web/e2e/browsers.spec.ts"
+check = "a person writes a ticket, sees an agent take it, and finds it again"
+limits = "Playwright's builds of Firefox and WebKit on Linux, not the released browsers. No Android device."
+
+[[claim]]
+supports = ["QUAL-8"]
+claim = "Every view has a state for loading, offline, an error, and no access, and stays standing when any one read fails."
+level = "tested"
+covers = "code"
+file = "web/e2e/every-view.spec.ts"
+check = "every view says so when it is loading, offline, broken or closed to the reader"
+limits = "Failures are given by the check in place of the server. Does not judge the design of the states."
+
+[[claim]]
+supports = ["QUAL-8", "QUAL-12"]
+claim = "In a new organization, every area says what would be there and what to do."
+level = "tested"
+covers = "code"
+file = "web/e2e/every-view.spec.ts"
+check = "a new organization is told what to do on every view"
+limits = "Finds that a text is there. A person has to judge whether it helps."
+
+[[claim]]
+supports = ["QUAL-9"]
+claim = "No text on any view is left out of translation."
+level = "tested"
+covers = "code"
+file = "web/e2e/every-view.spec.ts"
+check = "no text on any view is left out of translation"
+limits = "Refusals come from the server in English and cannot be translated yet. No second real language has been tried."
+
+[[claim]]
+supports = ["QUAL-9"]
+claim = "Every view works from right to left."
+level = "tested"
+covers = "code"
+file = "web/e2e/every-view.spec.ts"
+check = "every view works from right to left"
+limits = "Checks that nothing overflows and that the layout is mirrored, in a made-up language."
+
+[[claim]]
+supports = ["QUAL-9", "QUAL-12", "NAV-1"]
+claim = "Texts in the code can be translated, use the words of PRODUCT.md, and name the same verb the same way in every area."
+level = "tested"
+covers = "code"
+file = "web/check/text.test.ts"
+check = "words we do not use are found"
+limits = "A list of known wrong words. Does not read what the server says in refusals."
+
+[[claim]]
+supports = ["NAV-7", "NAV-9", "QUAL-11"]
+claim = "Working only from the keyboard, a person writes a ticket whose text links itself to other work, takes back a cancellation, and finds any page, action or ticket."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/ui.spec.ts"
+check = "a person works from the keyboard, text links itself to the work it names, and a mistake is undone"
+limits = "Tickets are the only object so far."
+
+[[claim]]
+supports = ["NAV-9"]
+claim = "An object's permanent address opens it, also through signing in, and becomes a link with its title when pasted into text."
+level = "tested"
+covers = "code"
+file = "web/e2e/ui.spec.ts"
+check = "a permanent address leads to its object, also through signing in"
+limits = "Tickets only. Comments, evidence items and log lines do not exist yet."
+
+[[claim]]
+supports = ["MCP-4"]
+claim = "The MCP requests a page offers for what it shows and what can be done work exactly as copied."
+level = "tested"
+covers = "code"
+file = "web/e2e/ui.spec.ts"
+check = "what a page offers to an agent works as copied"
+limits = "One read and one action. No command line form yet."
+
+[[claim]]
+supports = ["G11", "QUAL-8"]
+claim = "An action whose reply is lost is sent again and done once, and the page says when it is not current."
+level = "tested"
+covers = "code"
+file = "web/e2e/ui.spec.ts"
+check = "a lost reply does not do the work twice, and the page says when it is not current"
+limits = "One action, two lost replies."

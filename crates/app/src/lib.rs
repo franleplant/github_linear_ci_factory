@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 /// The product on top of its storage: the log and state in one, large bytes in the other.
 pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
-    Engine::new(registry(), store).with(files)
+    Engine::new(registry(), store).with(code::packs::Packs::new(files.clone())).with(files)
 }
 
 pub fn registry() -> Registry {
@@ -19,6 +19,7 @@ pub fn registry() -> Registry {
     let r = work::register(r);
     let r = outgoing::register(r);
     let r = files::register(r);
+    let r = code::register(r);
     tickets::register(r)
 }
 
