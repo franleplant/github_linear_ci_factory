@@ -125,7 +125,7 @@ test("many tickets are changed at once, from the keyboard", { tag: "@film" }, as
   await page.getByRole("menuitem", { name: "High" }).click();
   await expect(page.getByText("3 tickets changed")).toBeVisible();
   await expect(bar).toHaveCount(0);
-  await expect(page.locator(".row .tag", { hasText: "High" })).toHaveCount(3);
+  await expect(page.getByRole("img", { name: "High", exact: true })).toHaveCount(3);
 
   // One that cannot change keeps all of them as they are, and the choice is still there.
   const x = (await boss.use("tickets_list", { team: "garden" })).items;
