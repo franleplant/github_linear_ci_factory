@@ -81,6 +81,10 @@ export type Agent = {
   version: number;
   definition: AgentDefinition;
 };
+/** Whether approvals by agents count. One that a program gives with a person's access token is not the person's own, so it counts like an agent's (ACC-11). */
+export type AgentApprovals = "never" | "always" | {
+  within: (string)[];
+};
 export type AgentDefinition = {
   name: string;
   /** What it is for, in a sentence. */
@@ -185,6 +189,12 @@ export type AgentWork = {
   ended_at?: number | null;
   can_steer: boolean;
 };
+export type ApprovalGiven = {
+  by: Author;
+  review: number;
+  /** They asked for the work or sponsor it, which is allowed but worth knowing. */
+  asked_for_it?: boolean;
+};
 /** A file that a step left behind. */
 export type Artifact = {
   /** Also the identifier to download it with. */
@@ -253,6 +263,12 @@ export type Author = {
   /** The run it came from (ACC-5). */
   run?: string | null;
 };
+/** Someone asked for it to merge as soon as it is ready (PR-15). */
+export type Auto = {
+  /** With all their limits, because it is still them who merges. */
+  by: Actor;
+  at: number;
+};
 export type Branch = {
   name: string;
   commit: Oid;
@@ -278,6 +294,9 @@ export type BranchRule = {
   evidence?: (EvidenceDemand)[];
   /** How many approvals a pull request needs. */
   approvals?: number;
+  review?: ReviewRules;
+  /** Left out: squash where merge commits are not allowed, and a merge commit elsewhere. Where several rules say, the one set last counts. */
+  method?: Method | null;
   /** No merge commits. */
   linear?: boolean;
   /** Let a push take commits off the branch. */
@@ -320,6 +339,17 @@ export type Brief = {
   closed_at?: number | null;
   fields: Record<string, never>;
 };
+export type Brought = {
+  id: Oid;
+  title: string;
+  message: string;
+  /** As the commit says. Nobody checks this. */
+  author: string;
+  /** The member who pushed it, if known. */
+  pushed_by?: Contributor | null;
+  /** Milliseconds since 1970, as the commit says. */
+  at: number;
+};
 /** A limit on money that runs share (G16). Amounts are in millionths of a dollar. */
 export type Budget = {
   /** `run:…`, `workflow:…`, `team:…`, `repo:…`, or `org`. */
@@ -331,6 +361,11 @@ export type Budget = {
   /** `spent` starts again from nothing after this many milliseconds. Never, if absent. */
   period?: number | null;
   since: number;
+};
+/** Someone whom the rules name let it through without approvals or evidence. */
+export type Bypass = {
+  by: string;
+  reason: string;
 };
 export type CallStep = {
   url: string;
@@ -423,7 +458,7 @@ export type Conflict = {
   /** What the edit made offline says. */
   theirs: unknown;
   /** Who made it. */
-  by: string;
+  by: Author;
   at: number;
   /** Why it was held back. */
   why: string;
@@ -442,11 +477,27 @@ export type ConsideredEvent = {
   /** The run started from it later, on purpose. */
   replayed?: string | null;
 };
+/** Someone who made commits of a change, and the run they made them in. */
+export type Contributor = {
+  member: string;
+  run?: string | null;
+  /** Who asked them to. */
+  asked_by?: string | null;
+};
 export type Copied = {
   ticket: Ticket;
   blocked_by: (string)[];
   /** Links that hold nothing up: the kind, and the other ticket. */
   relations: ((unknown)[])[];
+};
+/** An approval, and whether it counts. */
+export type Counted = {
+  review: number;
+  by: Author;
+  /** Why it does not count for at least one rule. Absent if it counts for all. */
+  not?: Discounted | null;
+  /** They asked for the work or sponsor it. */
+  asked_for_it: boolean;
 };
 /** What can be set on a ticket, whether new or not. What is left out stays as it is. */
 export type CreateIn = {
@@ -580,6 +631,8 @@ export type Device = {
   /** The one you are asking from. */
   this: boolean;
 };
+/** Why an approval does not count. */
+export type Discounted = "no_write" | "contributed" | "took_part" | "agent" | "same_sponsor" | "asked" | "outdated";
 export type DocHit = {
   page: string;
   title: string;
@@ -596,7 +649,7 @@ export type DocPage = {
 /** What a fact said before it was corrected. */
 export type Earlier = {
   text: string;
-  by: string;
+  by: Author;
   at: number;
 };
 /** Something done to a ticket without a connection. */
@@ -746,7 +799,7 @@ export type Found = {
   text: string;
   /** Where it was learned, such as `ticket:k3f9` or `run:12`. */
   source?: string | null;
-  by: string;
+  by: Author;
   at: number;
   /** When someone last said that it still holds, or corrected it. */
   confirmed_at: number;
@@ -842,6 +895,24 @@ export type Item = {
   /** The commit that last changed it. Absent if that was too long ago to look for. */
   changed?: Oid | null;
 };
+/** How a pull request merged, kept for good (PR-17). */
+export type Landed = {
+  /** What the branch moved to. */
+  commit: Oid;
+  /** Where the branch was. Reverting goes back over exactly this. */
+  before: Oid;
+  method: Method;
+  /** Who merged it, or asked for it to merge by itself. */
+  by: Author;
+  /** It merged by itself once it was ready. */
+  automatic: boolean;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** The branch rules in force, each at its version. */
+  rules: (RuleUsed)[];
+  met: (MergeConditionMet)[];
+  bypass?: Bypass | null;
+};
 /** One goal on the roadmap with the projects that serve it. */
 export type Lane = {
   /** Absent for projects that serve no larger goal. */
@@ -899,6 +970,15 @@ export type LinkIn = {
   epoch?: number | null;
 };
 export type LinkKind = "blocked_by" | "child_of" | "duplicate_of" | "found_while" | "related_to" | "replaces" | "pull_request" | "run" | "decision";
+/** A pull request in a list. */
+export type Listed = {
+  pull: PullRequest;
+  /** What its repository is called. */
+  repo_name: string;
+  /** Changes were asked for and not answered yet. */
+  changes_requested: boolean;
+  approvals: number;
+};
 /** A way of looking at tickets that someone keeps. */
 export type ListedView = {
   id: string;
@@ -1017,6 +1097,53 @@ export type MemberCan = {
   sponsor: boolean;
 };
 export type MemberKind = "person" | "agent";
+export type MergeCondition = {
+  checks: {
+  tree: Oid;
+  passed: (Passed)[];
+};
+} | {
+  approvals: {
+  asked: number;
+  given: (ApprovalGiven)[];
+};
+} | {
+  evidence: {
+  shown: (string)[];
+};
+} | {
+  rules_accepted: {
+  by: string;
+};
+} | {
+  content_accepted: {
+  by: string;
+};
+} | "queue";
+/** How a condition for merging was met (PR-17). */
+export type MergeConditionMet = {
+  /** The branch rule that asked for it. Absent if it always applies. */
+  rule?: string | null;
+  what: MergeCondition;
+  /** Someone waived it instead. */
+  waived?: boolean;
+};
+/** What a merge would come to, as it was last worked out. It says nothing once either side moved. */
+export type MergeTrial = {
+  /** Where the target branch was. */
+  onto: Oid;
+  head: Oid;
+  /** Where the two parted. */
+  base?: Oid | null;
+  /** All the files as they would be. Absent if the two do not go together. */
+  tree?: Oid | null;
+  /** A commit with those files, for checks to run on. */
+  commit?: Oid | null;
+  /** Files that both sides changed in ways that do not go together. */
+  conflicts: (string)[];
+};
+/** How a pull request's commits are put on a branch (MQ-11). */
+export type Method = "merge" | "squash" | "rebase";
 export type Milestone = {
   /** Leave it out for a new one. */
   id?: string;
@@ -1130,6 +1257,28 @@ export type NamedFile = {
   /** Whether this version changed it. */
   changed: boolean;
 };
+/** One thing that is still needed. */
+export type Needed = {
+  what: NeededWhat;
+  /** What is needed, in plain words. */
+  text: string;
+  waits: NeededFrom;
+  /** Whom it waits on, where that is known. */
+  who?: (Subject)[];
+  /** Files, checks, or objects it is about. */
+  about?: (string)[];
+  /** The branch rule that asks for it, if one does. */
+  rule?: string | null;
+  resolve?: NeededAction | null;
+};
+/** The operation that settles it, and what to give it. */
+export type NeededAction = {
+  op: string;
+  input: unknown;
+};
+/** Whose move it is. */
+export type NeededFrom = "author" | "reviewers" | "checks" | "writer" | "manager" | "others";
+export type NeededWhat = "draft" | "branch_gone" | "conflicts" | "changes_requested" | "check_failed" | "check_waiting" | "approvals" | "evidence" | "rules" | "untrusted" | "before" | "nothing_to_merge" | "commits" | "queue";
 /** A ticket to create as part of something larger. */
 export type NewTicket = {
   /** What to call it in the changes after this one, as `$name`. */
@@ -1175,7 +1324,7 @@ export type Note = {
   team: string;
   seq: number;
   at: number;
-  author: string;
+  author: Author;
   /** What has been done. */
   progress: string;
   /** What was learned, including what did not work. */
@@ -1199,6 +1348,10 @@ export type Parameter = {
   about?: string;
   /** Used when nothing is given. Without one, it has to be given. */
   default?: string | null;
+};
+export type Passed = {
+  check: string;
+  run: string;
 };
 export type PasskeyInfo = {
   id: string;
@@ -1254,7 +1407,7 @@ export type Project = {
   after: (string)[];
   /** From the latest update. */
   health?: Health | null;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   changed_at: number;
   ended_at?: number | null;
@@ -1273,7 +1426,7 @@ export type ProjectReport = {
   project: string;
   seq: number;
   at: number;
-  by: string;
+  by: Author;
   health: Health;
   text: string;
   origin: Origin;
@@ -1288,12 +1441,12 @@ export type Proposal = {
   /** The ticket to break up. What is created becomes part of it. */
   ticket?: string | null;
   state: ProposalState;
-  asked_by: string;
+  asked_by: Author;
   asked_at: number;
   /** Who should write it. Anyone can, if left out. */
   writer?: string | null;
   /** Who wrote or edited it last. */
-  written_by?: string | null;
+  written_by?: Author | null;
   written_at?: number | null;
   /** What to know when judging it, such as what was left out and why. */
   remarks: string;
@@ -1343,7 +1496,74 @@ export type Pull = {
   /** The log position at which it merged. Kept here too. */
   merged?: number | null;
 };
+/** A branch, which can be in a fork. */
+export type PullBranch = {
+  repo: string;
+  branch: string;
+};
+/** A proposed change to a branch. */
+export type PullRequest = {
+  /** Counts up through the organization. */
+  id: number;
+  /** The repository it goes into. */
+  repo: string;
+  title: string;
+  /** What was asked and what this changes, in plain words. */
+  description: string;
+  origin: Origin;
+  author: Author;
+  /** Who asked the author for it. */
+  asked_by?: string | null;
+  state: PullRequestState;
+  from: PullBranch;
+  /** The branch it goes into. */
+  into: string;
+  /** The last commit of the change. */
+  head: Oid;
+  /** How many versions there have been. */
+  versions: number;
+  /** Whether the commits can be relied on (ACC-14). */
+  content: Origin;
+  /** Everyone whose commits it has or had. */
+  contributors: (Contributor)[];
+  /** The last commit when the description was written or confirmed. */
+  described: Oid;
+  /** Tickets it closes when it merges. */
+  closes: (string)[];
+  /** Someone with write access stands behind those links. */
+  links_count: boolean;
+  /** Pull requests that have to merge first. */
+  after: (number)[];
+  reviewers: (ReviewAsked)[];
+  auto?: Auto | null;
+  /** Something it still needs waits on its author (TKT-24), as of the last look. */
+  needs_work: boolean;
+  rules_accepted?: RulesAccepted | null;
+  trial?: MergeTrial | null;
+  /** Milliseconds since 1970. */
+  created_at: number;
+  updated_at: number;
+  closed_at?: number | null;
+  landed?: Landed | null;
+  /** The merged pull request that this one takes back. */
+  reverts?: number | null;
+};
+export type PullRequestState = "draft" | "open" | "merged" | "closed" | "queued";
 export type PullState = "draft" | "open" | "queued" | "merged" | "closed";
+/** The commits of a pull request at one time (PR-5). */
+export type PullVersion = {
+  pull: number;
+  repo: string;
+  /** Counts from 1. */
+  number: number;
+  head: Oid;
+  /** Where it left the target branch, as that was then. */
+  base?: Oid | null;
+  by: Author;
+  why: VersionWhy;
+  /** Milliseconds since 1970. */
+  at: number;
+};
 export type PutOffIn = {
   ticket: string;
   /** Milliseconds since 1970. Leave it out to take the date away. */
@@ -1392,10 +1612,53 @@ export type RepoView = {
   empty: boolean;
 };
 export type Retired = {
-  by: string;
+  by: Author;
   at: number;
   /** Why it no longer holds. */
   reason: string;
+};
+/** What a reviewer said, about which version, having seen which evidence. */
+export type Review = {
+  pull: number;
+  repo: string;
+  /** The log position it was given at. */
+  id: number;
+  by: Author;
+  /** The person confirmed it with their own sign-in. */
+  in_person: boolean;
+  verdict: Verdict;
+  text: string;
+  origin: Origin;
+  version: number;
+  head: Oid;
+  /** The evidence that was on the pull request. */
+  evidence: (string)[];
+  /** Milliseconds since 1970. */
+  at: number;
+  /** The author asked for another look since. */
+  answered: boolean;
+  set_aside?: SetAside | null;
+};
+/** Someone who was asked to review. */
+export type ReviewAsked = {
+  who: Subject;
+  by: string;
+  /** Milliseconds since 1970. */
+  at: number;
+};
+/** Which approvals count, and what else has to be settled in review (PR-5, PR-6, PR-11). */
+export type ReviewRules = {
+  agents?: AgentApprovals;
+  /** Agents with the same sponsor count as independent of each other and of their sponsor. */
+  same_sponsor?: boolean;
+  /** Approvals by those who asked for the work or sponsor it do not count. */
+  not_by_askers?: boolean;
+  /** An approval goes on counting after new commits. */
+  keep?: boolean;
+  /** Threads begun by people have to be resolved. */
+  threads?: boolean;
+  /** A pull request that merges by itself may contain what nobody with write access accepted. It will then run with this branch's secrets (ACC-14). */
+  allow_untrusted?: boolean;
 };
 export type RoleName = "owner" | "admin" | "member" | "guest" | "outsider";
 /** A rule as it is kept. Every version stays, so that a merge can always show what it was judged by (PR-17). */
@@ -1416,6 +1679,9 @@ export type Rule = {
   evidence?: (EvidenceDemand)[];
   /** How many approvals a pull request needs. */
   approvals?: number;
+  review?: ReviewRules;
+  /** Left out: squash where merge commits are not allowed, and a merge commit elsewhere. Where several rules say, the one set last counts. */
+  method?: Method | null;
   /** No merge commits. */
   linear?: boolean;
   /** Let a push take commits off the branch. */
@@ -1428,6 +1694,16 @@ export type Rule = {
   set_at: number;
   /** This version ended the rule. */
   removed?: boolean;
+};
+export type RuleUsed = {
+  id: string;
+  version: number;
+};
+/** A person who manages the repository accepted what this change does to how changes are judged. */
+export type RulesAccepted = {
+  by: string;
+  head: Oid;
+  at: number;
 };
 export type Run = {
   id: string;
@@ -1521,6 +1797,12 @@ export type Section = {
   text: string;
   /** Where it comes from, such as `ticket:k3f9`. */
   from: string;
+};
+/** It no longer holds anything up, and no longer counts. */
+export type SetAside = {
+  by: string;
+  reason: string;
+  at: number;
 };
 export type SetStatusIn = {
   ticket: string;
@@ -1701,7 +1983,7 @@ export type Template = {
   about: string;
   parameters: (Parameter)[];
   changes: (Change)[];
-  changed_by: string;
+  changed_by: Author;
   changed_at: number;
   origin: Origin;
 };
@@ -1777,7 +2059,7 @@ export type Ticket = {
   fields: Record<string, never>;
   criteria: (Criterion)[];
   proof: Proof;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
@@ -1949,6 +2231,8 @@ export type UpdateIn = {
   /** Fields to empty: `assignee`, `estimate`, `start`, `due`, `project`, `milestone`, or `cycle`. */
   clear?: (string)[];
 };
+export type Verdict = "approve" | "request_changes" | "comment";
+export type VersionWhy = "opened" | "pushed" | "rewritten" | "reopened";
 export type VisibilityName = "public" | "organization" | "private" | "sealed";
 /** `minutes`, or `event` with an optional condition. */
 export type WaitStep = {
@@ -3145,6 +3429,9 @@ export interface Ops {
   evidence?: (EvidenceDemand)[];
   /** How many approvals a pull request needs. */
   approvals?: number;
+  review?: ReviewRules;
+  /** Left out: squash where merge commits are not allowed, and a merge commit elsewhere. Where several rules say, the one set last counts. */
+  method?: Method | null;
   /** No merge commits. */
   linear?: boolean;
   /** Let a push take commits off the branch. */
@@ -3438,7 +3725,7 @@ export interface Ops {
   text: string;
   /** Where it was learned, such as `ticket:k3f9` or `run:12`. */
   source?: string | null;
-  by: string;
+  by: Author;
   at: number;
   /** When someone last said that it still holds, or corrected it. */
   confirmed_at: number;
@@ -3459,7 +3746,7 @@ export interface Ops {
   text: string;
   /** Where it was learned, such as `ticket:k3f9` or `run:12`. */
   source?: string | null;
-  by: string;
+  by: Author;
   at: number;
   /** When someone last said that it still holds, or corrected it. */
   confirmed_at: number;
@@ -3478,7 +3765,7 @@ export interface Ops {
   text: string;
   /** Where it was learned, such as `ticket:k3f9` or `run:12`. */
   source?: string | null;
-  by: string;
+  by: Author;
   at: number;
   /** When someone last said that it still holds, or corrected it. */
   confirmed_at: number;
@@ -3498,7 +3785,7 @@ export interface Ops {
   text: string;
   /** Where it was learned, such as `ticket:k3f9` or `run:12`. */
   source?: string | null;
-  by: string;
+  by: Author;
   at: number;
   /** When someone last said that it still holds, or corrected it. */
   confirmed_at: number;
@@ -3521,7 +3808,7 @@ export interface Ops {
   text: string;
   /** Where it was learned, such as `ticket:k3f9` or `run:12`. */
   source?: string | null;
-  by: string;
+  by: Author;
   at: number;
   /** When someone last said that it still holds, or corrected it. */
   confirmed_at: number;
@@ -3764,7 +4051,7 @@ export interface Ops {
   after: (string)[];
   /** From the latest update. */
   health?: Health | null;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   changed_at: number;
   ended_at?: number | null;
@@ -3809,7 +4096,7 @@ export interface Ops {
   after: (string)[];
   /** From the latest update. */
   health?: Health | null;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   changed_at: number;
   ended_at?: number | null;
@@ -3855,7 +4142,7 @@ export interface Ops {
   project: string;
   seq: number;
   at: number;
-  by: string;
+  by: Author;
   health: Health;
   text: string;
   origin: Origin;
@@ -3881,12 +4168,12 @@ export interface Ops {
   /** The ticket to break up. What is created becomes part of it. */
   ticket?: string | null;
   state: ProposalState;
-  asked_by: string;
+  asked_by: Author;
   asked_at: number;
   /** Who should write it. Anyone can, if left out. */
   writer?: string | null;
   /** Who wrote or edited it last. */
-  written_by?: string | null;
+  written_by?: Author | null;
   written_at?: number | null;
   /** What to know when judging it, such as what was left out and why. */
   remarks: string;
@@ -3918,12 +4205,12 @@ export interface Ops {
   /** The ticket to break up. What is created becomes part of it. */
   ticket?: string | null;
   state: ProposalState;
-  asked_by: string;
+  asked_by: Author;
   asked_at: number;
   /** Who should write it. Anyone can, if left out. */
   writer?: string | null;
   /** Who wrote or edited it last. */
-  written_by?: string | null;
+  written_by?: Author | null;
   written_at?: number | null;
   /** What to know when judging it, such as what was left out and why. */
   remarks: string;
@@ -3956,12 +4243,12 @@ export interface Ops {
   /** The ticket to break up. What is created becomes part of it. */
   ticket?: string | null;
   state: ProposalState;
-  asked_by: string;
+  asked_by: Author;
   asked_at: number;
   /** Who should write it. Anyone can, if left out. */
   writer?: string | null;
   /** Who wrote or edited it last. */
-  written_by?: string | null;
+  written_by?: Author | null;
   written_at?: number | null;
   /** What to know when judging it, such as what was left out and why. */
   remarks: string;
@@ -4019,6 +4306,557 @@ export interface Ops {
   items: (ModelProvider)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets. */
+  "pulls.accept_content": { input: {
+  pull: number;
+  /** The last commit you looked at. Only exactly this is accepted. */
+  head: Oid;
+}; output: {
+  pull: PullRequest;
+  /** How many tickets and pull requests it is linked to that you cannot see. */
+  hidden_links: number;
+  /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
+  needed: (Needed)[];
+  /** It merges through the queue. */
+  needs_queue: boolean;
+  /** How its commits will be put on the branch. */
+  method: Method;
+  /** Approvals, and whether they count. */
+  approvals: (Counted)[];
+  /** Reviews, oldest first. */
+  reviews: (Review)[];
+  /** The description was written for an earlier version. */
+  description_is_old: boolean;
+  /** The commits come from outside and nobody has accepted them. */
+  untrusted: boolean;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pull requests that take this one back. */
+  reverted_by: (number)[];
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
+  /** Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository. */
+  "pulls.accept_rules": { input: {
+  pull: number;
+  /** The last commit you looked at. Only exactly this is accepted. */
+  head: Oid;
+}; output: {
+  pull: PullRequest;
+  /** How many tickets and pull requests it is linked to that you cannot see. */
+  hidden_links: number;
+  /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
+  needed: (Needed)[];
+  /** It merges through the queue. */
+  needs_queue: boolean;
+  /** How its commits will be put on the branch. */
+  method: Method;
+  /** Approvals, and whether they count. */
+  approvals: (Counted)[];
+  /** Reviews, oldest first. */
+  reviews: (Review)[];
+  /** The description was written for an earlier version. */
+  description_is_old: boolean;
+  /** The commits come from outside and nobody has accepted them. */
+  untrusted: boolean;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pull requests that take this one back. */
+  reverted_by: (number)[];
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
+  /** Says that a version of a pull request should merge. It counts if you have write access and did not work on it yourself, unless the branch's rules say otherwise. */
+  "pulls.approve": { input: {
+  pull: number;
+  /** The last commit you looked at. What you say is about that version, whatever was pushed since. */
+  head: Oid;
+  text?: string;
+}; output: {
+  pull: PullRequest;
+  /** How many tickets and pull requests it is linked to that you cannot see. */
+  hidden_links: number;
+  /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
+  needed: (Needed)[];
+  /** It merges through the queue. */
+  needs_queue: boolean;
+  /** How its commits will be put on the branch. */
+  method: Method;
+  /** Approvals, and whether they count. */
+  approvals: (Counted)[];
+  /** Reviews, oldest first. */
+  reviews: (Review)[];
+  /** The description was written for an earlier version. */
+  description_is_old: boolean;
+  /** The commits come from outside and nobody has accepted them. */
+  untrusted: boolean;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pull requests that take this one back. */
+  reverted_by: (number)[];
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
+  /** Asks members or teams to review a pull request, or to look again after changes. Can also take a request back. */
+  "pulls.ask_review": { input: {
+  pull: number;
+  who: (Subject)[];
+  /** Take the request back instead. */
+  take_back?: boolean;
+}; output: {
+  pull: PullRequest;
+  /** How many tickets and pull requests it is linked to that you cannot see. */
+  hidden_links: number;
+  /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
+  needed: (Needed)[];
+  /** It merges through the queue. */
+  needs_queue: boolean;
+  /** How its commits will be put on the branch. */
+  method: Method;
+  /** Approvals, and whether they count. */
+  approvals: (Counted)[];
+  /** Reviews, oldest first. */
+  reviews: (Review)[];
+  /** The description was written for an earlier version. */
+  description_is_old: boolean;
+  /** The commits come from outside and nobody has accepted them. */
+  untrusted: boolean;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pull requests that take this one back. */
+  reverted_by: (number)[];
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
+  /** Merges a pull request, or adds it to the merge queue, as soon as nothing is missing any more. New commits do not stop it. */
+  "pulls.auto_merge": { input: {
+  pull: number;
+  /** `false` to take it back. */
+  on: boolean;
+}; output: {
+  pull: PullRequest;
+  /** How many tickets and pull requests it is linked to that you cannot see. */
+  hidden_links: number;
+  /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
+  needed: (Needed)[];
+  /** It merges through the queue. */
+  needs_queue: boolean;
+  /** How its commits will be put on the branch. */
+  method: Method;
+  /** Approvals, and whether they count. */
+  approvals: (Counted)[];
+  /** Reviews, oldest first. */
+  reviews: (Review)[];
+  /** The description was written for an earlier version. */
+  description_is_old: boolean;
+  /** The commits come from outside and nobody has accepted them. */
+  untrusted: boolean;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pull requests that take this one back. */
+  reverted_by: (number)[];
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
+  /** Closes a pull request without merging it. It can be reopened while its branch exists. */
+  "pulls.close": { input: {
+  pull: number;
+}; output: {
+  pull: PullRequest;
+  /** How many tickets and pull requests it is linked to that you cannot see. */
+  hidden_links: number;
+  /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
+  needed: (Needed)[];
+  /** It merges through the queue. */
+  needs_queue: boolean;
+  /** How its commits will be put on the branch. */
+  method: Method;
+  /** Approvals, and whether they count. */
+  approvals: (Counted)[];
+  /** Reviews, oldest first. */
+  reviews: (Review)[];
+  /** The description was written for an earlier version. */
+  description_is_old: boolean;
+  /** The commits come from outside and nobody has accepted them. */
+  untrusted: boolean;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pull requests that take this one back. */
+  reverted_by: (number)[];
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
+  /** The commits of a pull request that its target branch does not have, oldest first. */
+  "pulls.commits": { input: {
+  pull: number;
+}; output: {
+  /** Oldest first, 500 at most. */
+  commits: (Brought)[];
+} };
+  /** Proposes the commits of a branch for another branch. Say what was asked and what changes, or link the ticket. */
+  "pulls.create": { input: {
+  /** The repository the change goes into, by name or identifier. */
+  repo: string;
+  /** The branch with the change. */
+  branch: string;
+  /** The repository that branch is in, if it is a fork. */
+  from_repo?: string | null;
+  /** The branch it goes into. The default branch if left out. */
+  into?: string | null;
+  title: string;
+  description?: string;
+  /** Tickets that are done when this merges. */
+  closes?: (string)[];
+  /** Pull requests that have to merge first. */
+  after?: (number)[];
+  /** Not ready for review yet. */
+  draft?: boolean;
+}; output: {
+  pull: PullRequest;
+  /** How many tickets and pull requests it is linked to that you cannot see. */
+  hidden_links: number;
+  /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
+  needed: (Needed)[];
+  /** It merges through the queue. */
+  needs_queue: boolean;
+  /** How its commits will be put on the branch. */
+  method: Method;
+  /** Approvals, and whether they count. */
+  approvals: (Counted)[];
+  /** Reviews, oldest first. */
+  reviews: (Review)[];
+  /** The description was written for an earlier version. */
+  description_is_old: boolean;
+  /** The commits come from outside and nobody has accepted them. */
+  untrusted: boolean;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pull requests that take this one back. */
+  reverted_by: (number)[];
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
+  /** Changes what a pull request says, the branch it goes into, the tickets it closes, or what it waits for. Leave out what stays. Sending the description again confirms that it fits the latest commits. */
+  "pulls.edit": { input: {
+  pull: number;
+  title?: string | null;
+  description?: string | null;
+  into?: string | null;
+  closes?: (string)[] | null;
+  /** Pull requests that have to merge first. */
+  after?: (number)[] | null;
+}; output: {
+  pull: PullRequest;
+  /** How many tickets and pull requests it is linked to that you cannot see. */
+  hidden_links: number;
+  /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
+  needed: (Needed)[];
+  /** It merges through the queue. */
+  needs_queue: boolean;
+  /** How its commits will be put on the branch. */
+  method: Method;
+  /** Approvals, and whether they count. */
+  approvals: (Counted)[];
+  /** Reviews, oldest first. */
+  reviews: (Review)[];
+  /** The description was written for an earlier version. */
+  description_is_old: boolean;
+  /** The commits come from outside and nobody has accepted them. */
+  untrusted: boolean;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pull requests that take this one back. */
+  reverted_by: (number)[];
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
+  /** One pull request: what it is for, its reviews, and everything it still needs before it can merge. */
+  "pulls.get": { input: {
+  pull: number;
+}; output: {
+  pull: PullRequest;
+  /** How many tickets and pull requests it is linked to that you cannot see. */
+  hidden_links: number;
+  /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
+  needed: (Needed)[];
+  /** It merges through the queue. */
+  needs_queue: boolean;
+  /** How its commits will be put on the branch. */
+  method: Method;
+  /** Approvals, and whether they count. */
+  approvals: (Counted)[];
+  /** Reviews, oldest first. */
+  reviews: (Review)[];
+  /** The description was written for an earlier version. */
+  description_is_old: boolean;
+  /** The commits come from outside and nobody has accepted them. */
+  untrusted: boolean;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pull requests that take this one back. */
+  reverted_by: (number)[];
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
+  /** Pull requests you can see, newest first: open ones, or finished ones. Narrow them by repository, author or reviewer. */
+  "pulls.list": { input: {
+  /** Only this repository. */
+  repo?: string | null;
+  /** Only by this member. */
+  author?: string | null;
+  /** Only those this member or team was asked to review. */
+  reviewer?: Subject | null;
+  /** Merged and closed ones instead of open ones. */
+  finished?: boolean;
+  after?: string | null;
+}; output: {
+  items: (Listed)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Merges a pull request into its branch, if nothing is missing any more. Where the branch has a merge queue, add it to that instead. */
+  "pulls.merge": { input: {
+  pull: number;
+  /** The last commit you looked at. Refused if there are newer ones. */
+  head: Oid;
+  /** Merge without the approvals or evidence that are missing, for this reason. Only people whom the branch's rules name can do this. Checks cannot be skipped. */
+  bypass?: string | null;
+}; output: {
+  pull: PullRequest;
+  /** How many tickets and pull requests it is linked to that you cannot see. */
+  hidden_links: number;
+  /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
+  needed: (Needed)[];
+  /** It merges through the queue. */
+  needs_queue: boolean;
+  /** How its commits will be put on the branch. */
+  method: Method;
+  /** Approvals, and whether they count. */
+  approvals: (Counted)[];
+  /** Reviews, oldest first. */
+  reviews: (Review)[];
+  /** The description was written for an earlier version. */
+  description_is_old: boolean;
+  /** The commits come from outside and nobody has accepted them. */
+  untrusted: boolean;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pull requests that take this one back. */
+  reverted_by: (number)[];
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
+  /** Says that a draft is ready for review. */
+  "pulls.ready": { input: {
+  pull: number;
+}; output: {
+  pull: PullRequest;
+  /** How many tickets and pull requests it is linked to that you cannot see. */
+  hidden_links: number;
+  /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
+  needed: (Needed)[];
+  /** It merges through the queue. */
+  needs_queue: boolean;
+  /** How its commits will be put on the branch. */
+  method: Method;
+  /** Approvals, and whether they count. */
+  approvals: (Counted)[];
+  /** Reviews, oldest first. */
+  reviews: (Review)[];
+  /** The description was written for an earlier version. */
+  description_is_old: boolean;
+  /** The commits come from outside and nobody has accepted them. */
+  untrusted: boolean;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pull requests that take this one back. */
+  reverted_by: (number)[];
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
+  /** Says what you think of a version without approving it or asking for changes. */
+  "pulls.remark": { input: {
+  pull: number;
+  /** The last commit you looked at. What you say is about that version, whatever was pushed since. */
+  head: Oid;
+  text?: string;
+}; output: {
+  pull: PullRequest;
+  /** How many tickets and pull requests it is linked to that you cannot see. */
+  hidden_links: number;
+  /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
+  needed: (Needed)[];
+  /** It merges through the queue. */
+  needs_queue: boolean;
+  /** How its commits will be put on the branch. */
+  method: Method;
+  /** Approvals, and whether they count. */
+  approvals: (Counted)[];
+  /** Reviews, oldest first. */
+  reviews: (Review)[];
+  /** The description was written for an earlier version. */
+  description_is_old: boolean;
+  /** The commits come from outside and nobody has accepted them. */
+  untrusted: boolean;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pull requests that take this one back. */
+  reverted_by: (number)[];
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
+  /** Opens a closed pull request again, with whatever its branch has now. */
+  "pulls.reopen": { input: {
+  pull: number;
+}; output: {
+  pull: PullRequest;
+  /** How many tickets and pull requests it is linked to that you cannot see. */
+  hidden_links: number;
+  /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
+  needed: (Needed)[];
+  /** It merges through the queue. */
+  needs_queue: boolean;
+  /** How its commits will be put on the branch. */
+  method: Method;
+  /** Approvals, and whether they count. */
+  approvals: (Counted)[];
+  /** Reviews, oldest first. */
+  reviews: (Review)[];
+  /** The description was written for an earlier version. */
+  description_is_old: boolean;
+  /** The commits come from outside and nobody has accepted them. */
+  untrusted: boolean;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pull requests that take this one back. */
+  reverted_by: (number)[];
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
+  /** Says what has to change first. If you have write access, this holds up the merge until you approve or someone who manages the repository sets it aside. */
+  "pulls.request_changes": { input: {
+  pull: number;
+  /** The last commit you looked at. What you say is about that version, whatever was pushed since. */
+  head: Oid;
+  text?: string;
+}; output: {
+  pull: PullRequest;
+  /** How many tickets and pull requests it is linked to that you cannot see. */
+  hidden_links: number;
+  /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
+  needed: (Needed)[];
+  /** It merges through the queue. */
+  needs_queue: boolean;
+  /** How its commits will be put on the branch. */
+  method: Method;
+  /** Approvals, and whether they count. */
+  approvals: (Counted)[];
+  /** Reviews, oldest first. */
+  reviews: (Review)[];
+  /** The description was written for an earlier version. */
+  description_is_old: boolean;
+  /** The commits come from outside and nobody has accepted them. */
+  untrusted: boolean;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pull requests that take this one back. */
+  reverted_by: (number)[];
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
+  /** Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any. */
+  "pulls.set_aside_review": { input: {
+  pull: number;
+  review: number;
+  reason: string;
+}; output: {
+  pull: PullRequest;
+  /** How many tickets and pull requests it is linked to that you cannot see. */
+  hidden_links: number;
+  /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
+  needed: (Needed)[];
+  /** It merges through the queue. */
+  needs_queue: boolean;
+  /** How its commits will be put on the branch. */
+  method: Method;
+  /** Approvals, and whether they count. */
+  approvals: (Counted)[];
+  /** Reviews, oldest first. */
+  reviews: (Review)[];
+  /** The description was written for an earlier version. */
+  description_is_old: boolean;
+  /** The commits come from outside and nobody has accepted them. */
+  untrusted: boolean;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pull requests that take this one back. */
+  reverted_by: (number)[];
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
+  /** Puts the pull request together with its target branch as that is now, so that checks run on exactly what would land. */
+  "pulls.try_merge": { input: {
+  pull: number;
+}; output: {
+  pull: PullRequest;
+  /** How many tickets and pull requests it is linked to that you cannot see. */
+  hidden_links: number;
+  /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
+  needed: (Needed)[];
+  /** It merges through the queue. */
+  needs_queue: boolean;
+  /** How its commits will be put on the branch. */
+  method: Method;
+  /** Approvals, and whether they count. */
+  approvals: (Counted)[];
+  /** Reviews, oldest first. */
+  reviews: (Review)[];
+  /** The description was written for an earlier version. */
+  description_is_old: boolean;
+  /** The commits come from outside and nobody has accepted them. */
+  untrusted: boolean;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pull requests that take this one back. */
+  reverted_by: (number)[];
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
+  /** Says that a pull request is not ready after all. It leaves the merge queue if it is in it. */
+  "pulls.unready": { input: {
+  pull: number;
+}; output: {
+  pull: PullRequest;
+  /** How many tickets and pull requests it is linked to that you cannot see. */
+  hidden_links: number;
+  /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
+  needed: (Needed)[];
+  /** It merges through the queue. */
+  needs_queue: boolean;
+  /** How its commits will be put on the branch. */
+  method: Method;
+  /** Approvals, and whether they count. */
+  approvals: (Counted)[];
+  /** Reviews, oldest first. */
+  reviews: (Review)[];
+  /** The description was written for an earlier version. */
+  description_is_old: boolean;
+  /** The commits come from outside and nobody has accepted them. */
+  untrusted: boolean;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pull requests that take this one back. */
+  reverted_by: (number)[];
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
+  /** Every version of a pull request's commits, with who pushed it and when. */
+  "pulls.versions": { input: {
+  pull: number;
+}; output: {
+  /** Oldest first. */
+  versions: (PullVersion)[];
 } };
   /** Stops a run. Its cleanup steps still run. */
   "runs.cancel": { input: {
@@ -4472,7 +5310,7 @@ export interface Ops {
   about: string;
   parameters: (Parameter)[];
   changes: (Change)[];
-  changed_by: string;
+  changed_by: Author;
   changed_at: number;
   origin: Origin;
   version: number;
@@ -4507,7 +5345,7 @@ export interface Ops {
   about: string;
   parameters: (Parameter)[];
   changes: (Change)[];
-  changed_by: string;
+  changed_by: Author;
   changed_at: number;
   origin: Origin;
 } };
@@ -4523,7 +5361,7 @@ export interface Ops {
   about: string;
   parameters: (Parameter)[];
   changes: (Change)[];
-  changed_by: string;
+  changed_by: Author;
   changed_at: number;
   origin: Origin;
 } };
@@ -4698,7 +5536,7 @@ export interface Ops {
   fields: Record<string, never>;
   criteria: (Criterion)[];
   proof: Proof;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
@@ -4783,7 +5621,7 @@ export interface Ops {
   fields: Record<string, never>;
   criteria: (Criterion)[];
   proof: Proof;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
@@ -4855,7 +5693,7 @@ export interface Ops {
   fields: Record<string, never>;
   criteria: (Criterion)[];
   proof: Proof;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
@@ -5002,7 +5840,7 @@ export interface Ops {
   fields: Record<string, never>;
   criteria: (Criterion)[];
   proof: Proof;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
@@ -5076,7 +5914,7 @@ export interface Ops {
   fields: Record<string, never>;
   criteria: (Criterion)[];
   proof: Proof;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
@@ -5191,7 +6029,7 @@ export interface Ops {
   fields: Record<string, never>;
   criteria: (Criterion)[];
   proof: Proof;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
@@ -5295,7 +6133,7 @@ export interface Ops {
   fields: Record<string, never>;
   criteria: (Criterion)[];
   proof: Proof;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
@@ -5344,7 +6182,7 @@ export interface Ops {
   team: string;
   seq: number;
   at: number;
-  author: string;
+  author: Author;
   /** What has been done. */
   progress: string;
   /** What was learned, including what did not work. */
@@ -5418,7 +6256,7 @@ export interface Ops {
   fields: Record<string, never>;
   criteria: (Criterion)[];
   proof: Proof;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
@@ -5508,7 +6346,7 @@ export interface Ops {
   fields: Record<string, never>;
   criteria: (Criterion)[];
   proof: Proof;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
@@ -5580,7 +6418,7 @@ export interface Ops {
   fields: Record<string, never>;
   criteria: (Criterion)[];
   proof: Proof;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
@@ -5650,7 +6488,7 @@ export interface Ops {
   fields: Record<string, never>;
   criteria: (Criterion)[];
   proof: Proof;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
@@ -5725,7 +6563,7 @@ export interface Ops {
   fields: Record<string, never>;
   criteria: (Criterion)[];
   proof: Proof;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
@@ -5802,7 +6640,7 @@ export interface Ops {
   fields: Record<string, never>;
   criteria: (Criterion)[];
   proof: Proof;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
@@ -5891,7 +6729,7 @@ export interface Ops {
   fields: Record<string, never>;
   criteria: (Criterion)[];
   proof: Proof;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
@@ -5999,7 +6837,7 @@ export interface Ops {
   fields: Record<string, never>;
   criteria: (Criterion)[];
   proof: Proof;
-  created_by: string;
+  created_by: Author;
   created_at: number;
   /** The log position it was created at, which orders tickets of the same priority. */
   created_seq: number;
@@ -6635,6 +7473,26 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "providers.connect": { title: "Connect model provider", about: "Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives what agents that use it read and write, and nothing else.", query: false, destructive: false, needs: ["kind"], fields: {"provider":"text","kind":"text","name":"text","address":"text","key":"text","models":"json"} },
   "providers.disconnect": { title: "Disconnect model provider", about: "Removes a provider and its key. Agents that use its models go on with their fallback, or stop and say what is missing.", query: false, destructive: true, needs: ["provider"], fields: {"provider":"text"} },
   "providers.list": { title: "Model providers", about: "The services whose models agents think with: which models each has, what they cost, and whether it answers. Each receives what the agents that use it read and write. Never their keys.", query: true, destructive: false, needs: [], fields: {} },
+  "pulls.accept_content": { title: "Accept commits from outside", about: "Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text"} },
+  "pulls.accept_rules": { title: "Accept change to rules", about: "Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text"} },
+  "pulls.approve": { title: "Approve", about: "Says that a version of a pull request should merge. It counts if you have write access and did not work on it yourself, unless the branch's rules say otherwise.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
+  "pulls.ask_review": { title: "Ask for review", about: "Asks members or teams to review a pull request, or to look again after changes. Can also take a request back.", query: false, destructive: false, needs: ["pull","who"], fields: {"pull":"json","who":"json","take_back":"flag"} },
+  "pulls.auto_merge": { title: "Merge when ready", about: "Merges a pull request, or adds it to the merge queue, as soon as nothing is missing any more. New commits do not stop it.", query: false, destructive: false, needs: ["pull","on"], fields: {"pull":"json","on":"flag"} },
+  "pulls.close": { title: "Close", about: "Closes a pull request without merging it. It can be reopened while its branch exists.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "pulls.commits": { title: "Commits", about: "The commits of a pull request that its target branch does not have, oldest first.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "pulls.create": { title: "New pull request", about: "Proposes the commits of a branch for another branch. Say what was asked and what changes, or link the ticket.", query: false, destructive: false, needs: ["repo","branch","title"], fields: {"repo":"text","branch":"text","from_repo":"text","into":"text","title":"text","description":"text","closes":"texts","after":"json","draft":"flag"} },
+  "pulls.edit": { title: "Edit pull request", about: "Changes what a pull request says, the branch it goes into, the tickets it closes, or what it waits for. Leave out what stays. Sending the description again confirms that it fits the latest commits.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","title":"text","description":"text","into":"text","closes":"texts","after":"json"} },
+  "pulls.get": { title: "Pull request", about: "One pull request: what it is for, its reviews, and everything it still needs before it can merge.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "pulls.list": { title: "Pull requests", about: "Pull requests you can see, newest first: open ones, or finished ones. Narrow them by repository, author or reviewer.", query: true, destructive: false, needs: [], fields: {"repo":"text","author":"text","reviewer":"json","finished":"flag","after":"text"} },
+  "pulls.merge": { title: "Merge", about: "Merges a pull request into its branch, if nothing is missing any more. Where the branch has a merge queue, add it to that instead.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text","bypass":"text"} },
+  "pulls.ready": { title: "Mark ready", about: "Says that a draft is ready for review.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "pulls.remark": { title: "Review without a verdict", about: "Says what you think of a version without approving it or asking for changes.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
+  "pulls.reopen": { title: "Reopen", about: "Opens a closed pull request again, with whatever its branch has now.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "pulls.request_changes": { title: "Request changes", about: "Says what has to change first. If you have write access, this holds up the merge until you approve or someone who manages the repository sets it aside.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
+  "pulls.set_aside_review": { title: "Set review aside", about: "Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any.", query: false, destructive: false, needs: ["pull","review","reason"], fields: {"pull":"json","review":"json","reason":"text"} },
+  "pulls.try_merge": { title: "Test with the latest version", about: "Puts the pull request together with its target branch as that is now, so that checks run on exactly what would land.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "pulls.unready": { title: "Mark as draft", about: "Says that a pull request is not ready after all. It leaves the merge queue if it is in it.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "pulls.versions": { title: "Versions", about: "Every version of a pull request's commits, with who pushed it and when.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "runs.cancel": { title: "Cancel run", about: "Stops a run. Its cleanup steps still run.", query: false, destructive: false, needs: ["run"], fields: {"run":"text"} },
   "runs.explain": { title: "Why it failed", about: "The likely cause of each failed step, with the log lines, tests and changed files that support it. It is a suggestion and can be wrong.", query: true, destructive: false, needs: ["run"], fields: {"run":"text","base":"text"} },
   "runs.files": { title: "Files of a run", about: "The files that the steps of a run left behind, and until when each is kept.", query: true, destructive: false, needs: ["run"], fields: {"run":"text","after":"text"} },
@@ -6782,6 +7640,19 @@ export const events: Record<string, string> = {
   "proposal.written": "Tickets were proposed for a goal, or the proposal was edited.",
   "provider.connected": "A model provider was connected, or its settings were changed.",
   "provider.disconnected": "A model provider was disconnected.",
+  "pull.accepted": "A person accepted content from outside, or a change to the rules for judging changes.",
+  "pull.auto_merge": "Someone asked for a pull request to merge once it is ready, or took that back.",
+  "pull.created": "A pull request was opened, perhaps as a draft.",
+  "pull.edited": "A pull request's title, description, links or target branch changed.",
+  "pull.merged": "A pull request was merged.",
+  "pull.moved": "A pull request was marked ready or not ready, queued, taken out of the queue, closed, or reopened.",
+  "pull.needs_work": "Something a pull request still needs waits on its author, or nothing does any more.",
+  "pull.reverted": "A merged pull request was taken back by another one.",
+  "pull.review_asked": "Someone was asked to review a pull request.",
+  "pull.review_set_aside": "A review no longer counts.",
+  "pull.reviewed": "Someone approved a pull request, asked for changes, or commented on it.",
+  "pull.tried": "The files a pull request would leave on its target branch are ready for checks to run on.",
+  "pull.updated": "A pull request has new commits.",
   "repository.changed": "A repository was renamed, or its settings changed.",
   "repository.created": "A repository was created.",
   "run.changed": "A run was queued, started, or is waiting, paused or stopping.",

@@ -108,7 +108,8 @@ fn random_workflow(rng: &mut Rng, name: usize) -> (Value, &'static str, bool) {
             let needs: Vec<String> = (0..i).filter(|_| rng.one_in(2)).map(|j| format!("s{j}")).collect();
             s["needs"] = json!(needs);
         }
-        match rng.below(8) {
+        // Agents and tickets come up most: few histories let an agent finish or a loop close.
+        match rng.below(10) {
             6 | 7 => {
                 // Not safe to repeat, and it carries a secret that the service repeats back.
                 s["call"] = json!({
@@ -119,10 +120,10 @@ fn random_workflow(rng: &mut Rng, name: usize) -> (Value, &'static str, bool) {
                 s["secrets"] = json!(["KEY"]);
             }
             0 | 1 => s["run"] = "make".into(),
-            5 => {
+            5 | 8 => {
                 s["agent"] = json!({ "agent": "a", "task": format!("Work {{{{ run.id }}}} s{i} on {{{{ event.data }}}}"), "dollars": 0.2 })
             }
-            2 | 3 => s["act"] = json!({ "op": "tickets.create", "input": { "team": "core" } }),
+            2 | 3 | 9 => s["act"] = json!({ "op": "tickets.create", "input": { "team": "core" } }),
             _ => s["wait"] = json!({ "minutes": 1 + rng.below(3) }),
         }
         if s["wait"].is_null() && rng.one_in(3) {
@@ -828,7 +829,7 @@ fn agents_told_the_truth(
         let (run, id) = (words.next().unwrap(), words.next().unwrap());
         *did.entry(id).or_default() += 1;
         assert!(t.created_seq <= stopped[run], "seed {seed}: {} was made after its run stopped", t.title);
-        assert_ne!(t.created_by, sim.boss.member, "seed {seed}: an agent acts as itself");
+        assert_ne!(t.created_by.member, sim.boss.member, "seed {seed}: an agent acts as itself");
     }
     assert!(did.values().all(|n| *n == 1), "seed {seed}: done twice: {did:?}");
     let price =

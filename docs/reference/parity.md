@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-219 views and actions. 145 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+239 views and actions. 145 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -224,6 +224,31 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Disconnect model provider | Not on screen | `providers_disconnect` | `plumbline providers disconnect` |
 | Model providers | Not on screen | `providers_list` | `plumbline providers list` |
 
+## pulls
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Accept commits from outside | Not on screen | `pulls_accept_content` | `plumbline pulls accept-content` |
+| Accept change to rules | Not on screen | `pulls_accept_rules` | `plumbline pulls accept-rules` |
+| Approve | Not on screen | `pulls_approve` | `plumbline pulls approve` |
+| Ask for review | Not on screen | `pulls_ask_review` | `plumbline pulls ask-review` |
+| Merge when ready | Not on screen | `pulls_auto_merge` | `plumbline pulls auto-merge` |
+| Close | Not on screen | `pulls_close` | `plumbline pulls close` |
+| Commits | Not on screen | `pulls_commits` | `plumbline pulls commits` |
+| New pull request | Not on screen | `pulls_create` | `plumbline pulls create` |
+| Edit pull request | Not on screen | `pulls_edit` | `plumbline pulls edit` |
+| Pull request | Not on screen | `pulls_get` | `plumbline pulls get` |
+| Pull requests | Not on screen | `pulls_list` | `plumbline pulls list` |
+| Merge | Not on screen | `pulls_merge` | `plumbline pulls merge` |
+| Mark ready | Not on screen | `pulls_ready` | `plumbline pulls ready` |
+| Review without a verdict | Not on screen | `pulls_remark` | `plumbline pulls remark` |
+| Reopen | Not on screen | `pulls_reopen` | `plumbline pulls reopen` |
+| Request changes | Not on screen | `pulls_request_changes` | `plumbline pulls request-changes` |
+| Set review aside | Not on screen | `pulls_set_aside_review` | `plumbline pulls set-aside-review` |
+| Test with the latest version | Not on screen | `pulls_try_merge` | `plumbline pulls try-merge` |
+| Mark as draft | Not on screen | `pulls_unready` | `plumbline pulls unready` |
+| Versions | Not on screen | `pulls_versions` | `plumbline pulls versions` |
+
 ## runs
 
 | View or action | On screen | MCP | Command line |
@@ -367,6 +392,8 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Remove passkey. Stops a passkey from signing you in.
 - Remove password. Stops your password from signing you in.
 - Get a new recovery code. Replaces the code that gives you your account back if you lose every other way in.
+- Accept commits from outside. Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.
+- Accept change to rules. Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.
 - Confirm what a policy reserves for a person.
 
 ## Addresses that are not operations

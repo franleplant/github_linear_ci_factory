@@ -45,7 +45,7 @@ It answers:
 | `fields` | JSON | The team's own fields. |
 | `criteria` | list of {id, text, supported, accepted} |  |
 | `proof` | none\|supported\|accepted |  |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
@@ -142,7 +142,7 @@ It answers:
 | `fields` | JSON | The team's own fields. |
 | `criteria` | list of {id, text, supported, accepted} |  |
 | `proof` | none\|supported\|accepted |  |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
@@ -212,7 +212,7 @@ It answers:
 | `fields` | JSON | The team's own fields. |
 | `criteria` | list of {id, text, supported, accepted} |  |
 | `proof` | none\|supported\|accepted |  |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
@@ -397,7 +397,7 @@ It answers:
 | `fields` | JSON | The team's own fields. |
 | `criteria` | list of {id, text, supported, accepted} |  |
 | `proof` | none\|supported\|accepted |  |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
@@ -468,7 +468,7 @@ It answers:
 | `fields` | JSON | The team's own fields. |
 | `criteria` | list of {id, text, supported, accepted} |  |
 | `proof` | none\|supported\|accepted |  |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
@@ -612,7 +612,7 @@ It answers:
 | `fields` | JSON | The team's own fields. |
 | `criteria` | list of {id, text, supported, accepted} |  |
 | `proof` | none\|supported\|accepted |  |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
@@ -763,7 +763,7 @@ It answers:
 | `fields` | JSON | The team's own fields. |
 | `criteria` | list of {id, text, supported, accepted} |  |
 | `proof` | none\|supported\|accepted |  |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
@@ -816,7 +816,7 @@ It answers:
 | `team` | text |  |
 | `seq` | number |  |
 | `at` | number |  |
-| `author` | text |  |
+| `author` | {member, client, run} |  |
 | `progress` | text | What has been done. |
 | `findings` | text | What was learned, including what did not work. |
 | `next` | text | What to do next. |
@@ -933,7 +933,7 @@ It answers:
 | `fields` | JSON | The team's own fields. |
 | `criteria` | list of {id, text, supported, accepted} |  |
 | `proof` | none\|supported\|accepted |  |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
@@ -1038,7 +1038,7 @@ It answers:
 | `fields` | JSON | The team's own fields. |
 | `criteria` | list of {id, text, supported, accepted} |  |
 | `proof` | none\|supported\|accepted |  |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
@@ -1107,7 +1107,7 @@ It answers:
 | `fields` | JSON | The team's own fields. |
 | `criteria` | list of {id, text, supported, accepted} |  |
 | `proof` | none\|supported\|accepted |  |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
@@ -1174,7 +1174,7 @@ It answers:
 | `fields` | JSON | The team's own fields. |
 | `criteria` | list of {id, text, supported, accepted} |  |
 | `proof` | none\|supported\|accepted |  |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
@@ -1245,7 +1245,7 @@ It answers:
 | `fields` | JSON | The team's own fields. |
 | `criteria` | list of {id, text, supported, accepted} |  |
 | `proof` | none\|supported\|accepted |  |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
@@ -1334,7 +1334,7 @@ It answers:
 | `fields` | JSON | The team's own fields. |
 | `criteria` | list of {id, text, supported, accepted} |  |
 | `proof` | none\|supported\|accepted |  |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
@@ -1434,7 +1434,7 @@ It answers:
 | `fields` | JSON | The team's own fields. |
 | `criteria` | list of {id, text, supported, accepted} |  |
 | `proof` | none\|supported\|accepted |  |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |
@@ -1542,7 +1542,7 @@ It answers:
 | `fields` | JSON | The team's own fields. |
 | `criteria` | list of {id, text, supported, accepted} |  |
 | `proof` | none\|supported\|accepted |  |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `created_seq` | number | The log position it was created at, which orders tickets of the same priority. |
 | `updated_at` | number |  |

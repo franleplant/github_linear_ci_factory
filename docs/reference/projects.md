@@ -44,7 +44,7 @@ It answers:
 | `initiative` | text | Optional. The larger goal it serves. |
 | `after` | list of text | Projects that have to be done before this one can be. |
 | `health` | on_track\|at_risk\|off_track | Optional. From the latest update. |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `changed_at` | number |  |
 | `ended_at` | number | Optional. |
@@ -94,7 +94,7 @@ It answers:
 | `initiative` | text | Optional. The larger goal it serves. |
 | `after` | list of text | Projects that have to be done before this one can be. |
 | `health` | on_track\|at_risk\|off_track | Optional. From the latest update. |
-| `created_by` | text |  |
+| `created_by` | {member, client, run} |  |
 | `created_at` | number |  |
 | `changed_at` | number |  |
 | `ended_at` | number | Optional. |
@@ -187,7 +187,7 @@ It answers:
 | `project` | text |  |
 | `seq` | number |  |
 | `at` | number |  |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `health` | on_track\|at_risk\|off_track |  |
 | `text` | text |  |
 | `origin` | {hash, untrusted} |  |

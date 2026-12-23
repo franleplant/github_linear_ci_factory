@@ -13,6 +13,7 @@ pub mod code;
 pub mod contract;
 pub mod faults;
 pub mod mind;
+pub mod pulls;
 pub mod rng;
 pub mod runs;
 pub mod tickets;

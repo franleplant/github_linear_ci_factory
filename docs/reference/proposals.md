@@ -31,10 +31,10 @@ It answers:
 | `goal` | text |  |
 | `ticket` | text | Optional. The ticket to break up. What is created becomes part of it. |
 | `state` | created\|dropped\|asked\|written |  |
-| `asked_by` | text |  |
+| `asked_by` | {member, client, run} |  |
 | `asked_at` | number |  |
 | `writer` | text | Optional. Who should write it. Anyone can, if left out. |
-| `written_by` | text | Optional. Who wrote or edited it last. |
+| `written_by` | {member, client, run} | Optional. Who wrote or edited it last. |
 | `written_at` | number | Optional. |
 | `remarks` | text | What to know when judging it, such as what was left out and why. |
 | `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} |  |
@@ -120,10 +120,10 @@ It answers:
 | `goal` | text |  |
 | `ticket` | text | Optional. The ticket to break up. What is created becomes part of it. |
 | `state` | created\|dropped\|asked\|written |  |
-| `asked_by` | text |  |
+| `asked_by` | {member, client, run} |  |
 | `asked_at` | number |  |
 | `writer` | text | Optional. Who should write it. Anyone can, if left out. |
-| `written_by` | text | Optional. Who wrote or edited it last. |
+| `written_by` | {member, client, run} | Optional. Who wrote or edited it last. |
 | `written_at` | number | Optional. |
 | `remarks` | text | What to know when judging it, such as what was left out and why. |
 | `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} |  |
@@ -192,10 +192,10 @@ It answers:
 | `goal` | text |  |
 | `ticket` | text | Optional. The ticket to break up. What is created becomes part of it. |
 | `state` | created\|dropped\|asked\|written |  |
-| `asked_by` | text |  |
+| `asked_by` | {member, client, run} |  |
 | `asked_at` | number |  |
 | `writer` | text | Optional. Who should write it. Anyone can, if left out. |
-| `written_by` | text | Optional. Who wrote or edited it last. |
+| `written_by` | {member, client, run} | Optional. Who wrote or edited it last. |
 | `written_at` | number | Optional. |
 | `remarks` | text | What to know when judging it, such as what was left out and why. |
 | `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} |  |

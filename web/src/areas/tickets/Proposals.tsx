@@ -5,7 +5,7 @@ import { useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Proposal } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Act, Facts, Form, FormButton, Loaded, Notice, ObjectPage, Reference, Row, Rows, Said, Section, SelectField, Side, TextField, Time, Who, useMembers } from "../../ui";
+import { Act, By, Facts, Form, FormButton, Loaded, Notice, ObjectPage, Reference, Row, Rows, Said, Section, SelectField, Side, TextField, Time, Who, useMembers } from "../../ui";
 import { PlanFields, PlanView, stepsOf, typed, usePlan } from "./plan";
 import { ProposalMark, titleOfGoal } from "./state";
 
@@ -119,10 +119,10 @@ export function OneProposal() {
               <Side title={t("Details")}>
                 <Facts
                   facts={[
-                    [t("Asked by"), <Who key="by" id={x.asked_by} />],
+                    [t("Asked by"), <By key="by" of={x.asked_by} />],
                     [t("Asked"), <Time key="at" at={x.asked_at} />],
                     ...(x.writer ? [[t("To be written by"), <Who key="to" id={x.writer} />] as [string, React.ReactNode]] : []),
-                    ...(x.written_by ? [[t("Written by"), <Who key="who" id={x.written_by} />] as [string, React.ReactNode]] : []),
+                    ...(x.written_by ? [[t("Written by"), <By key="who" of={x.written_by} />] as [string, React.ReactNode]] : []),
                     ...(x.ticket ? [[t("Breaks up"), <Reference key="t" subject={`ticket:${x.ticket}`} />] as [string, React.ReactNode]] : []),
                   ]}
                 />

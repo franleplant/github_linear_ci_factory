@@ -76,7 +76,7 @@ function PictureField(p: { member: Member }) {
 function ChangeSponsor(p: { agent: string }) {
   const subjects = useSubjects({ agents: false });
   return (
-    <FormButton op="access.set_sponsor" label={t("Change sponsor")} input={(form) => ({ agent: p.agent, sponsor: form.get("sponsor") ? subjectFrom(String(form.get("sponsor"))) : null })}>
+    <FormButton op="access.set_sponsor" editing={`member:${p.agent}`} label={t("Change sponsor")} input={(form) => ({ agent: p.agent, sponsor: form.get("sponsor") ? subjectFrom(String(form.get("sponsor"))) : null })}>
       <Picker name="sponsor" label={t("Sponsor")} options={subjects} placeholder={t("You. Or find someone else, or a team")} />
       <p className="hint">{t("From now on the agent can do what the new sponsor can, and no more.")}</p>
     </FormButton>
@@ -130,13 +130,13 @@ export function OneMember() {
                   <Act op="access.remove_member" input={{ member: m.id }} label={mine ? t("Leave organization") : t("Remove from organization")} onDone={() => (mine ? location.reload() : void go("/members"))} />
                 )}
                 {can.change_role && !agent && (
-                  <FormButton op="access.set_role" input={(form) => ({ member: m.id, role: String(form.get("role")) as RoleName })}>
+                  <FormButton op="access.set_role" editing={`member:${m.id}`} input={(form) => ({ member: m.id, role: String(form.get("role")) as RoleName })}>
                     <SelectField name="role" label={t("Role")} options={roleOptions} defaultValue={m.role} />
                   </FormButton>
                 )}
                 {can.sponsor && !paused && <ChangeSponsor agent={m.id} />}
                 {can.edit && (
-                  <FormButton op="access.set_profile" primary submit={t("Save")} input={(form) => ({ member: m.id, name: String(form.get("name")), about: String(form.get("about")) })}>
+                  <FormButton op="access.set_profile" editing={`member:${m.id}`} primary submit={t("Save")} input={(form) => ({ member: m.id, name: String(form.get("name")), about: String(form.get("about")) })}>
                     <PictureField member={m} />
                     <TextField name="name" label={t("Name")} required autoFocus defaultValue={m.name} maxLength={100} />
                     <TextField name="about" label={agent ? t("What it is for") : t("About you")} rows={4} defaultValue={about} />

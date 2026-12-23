@@ -531,7 +531,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `rules` | list of {id, repo, version, pattern, report_only, push, queue, checks, evidence, approvals, linear, allow_rewrite, allow_delete, bypass, set_by, set_at, removed} |  |
+| `rules` | list of {id, repo, version, pattern, report_only, push, queue, checks, evidence, approvals, review, method, linear, allow_rewrite, allow_delete, bypass, set_by, set_at, removed} |  |
 
 ```sh
 plumbline code rule-history web $RULE
@@ -560,7 +560,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `rules` | list of {id, repo, version, pattern, report_only, push, queue, checks, evidence, approvals, linear, allow_rewrite, allow_delete, bypass, set_by, set_at, removed} |  |
+| `rules` | list of {id, repo, version, pattern, report_only, push, queue, checks, evidence, approvals, review, method, linear, allow_rewrite, allow_delete, bypass, set_by, set_at, removed} |  |
 
 ```sh
 plumbline code rules web --branch main
@@ -584,7 +584,7 @@ It takes:
 |---|---|---|
 | `repo` | text |  |
 | `id` | text | Optional. The rule to change. A new one, if left out. |
-| `rule` | {pattern, report_only, push, queue, checks, evidence, approvals, linear, allow_rewrite, allow_delete, bypass} |  |
+| `rule` | {pattern, report_only, push, queue, checks, evidence, approvals, review, method, linear, allow_rewrite, allow_delete, bypass} |  |
 
 It answers:
 
@@ -600,6 +600,8 @@ It answers:
 | `checks` | list of text | Optional. Checks that have to pass on exactly the contents the branch would have. |
 | `evidence` | list of {paths, at_least} | Optional. |
 | `approvals` | number | Optional. How many approvals a pull request needs. |
+| `review` | {agents, same_sponsor, not_by_askers, keep, threads, allow_untrusted} | Optional. |
+| `method` | merge\|squash\|rebase | Optional. Left out: squash where merge commits are not allowed, and a merge commit elsewhere. Where several rules say, the one set last counts. |
 | `linear` | yes or no | Optional. No merge commits. |
 | `allow_rewrite` | yes or no | Optional. Let a push take commits off the branch. |
 | `allow_delete` | yes or no | Optional. |

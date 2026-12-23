@@ -207,7 +207,7 @@ function OneInitiative() {
             actions={
               <FormButton
                 op="initiatives.edit"
-                editing={{ subject: `initiative:${id}`, version: lane.version }}
+                editing={`initiative:${id}`}
                 icon={<Pencil aria-hidden="true" />}
                 submit={t("Save")}
                 input={(form) => ({ initiative: id, name: String(form.get("name")), goal: String(form.get("goal") ?? ""), target: String(form.get("target") ?? ""), over: form.get("over") !== null })}

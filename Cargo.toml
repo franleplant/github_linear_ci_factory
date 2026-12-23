@@ -21,6 +21,7 @@ network = { path = "crates/network" }
 models = { path = "crates/models" }
 objects = { path = "crates/objects" }
 code = { path = "crates/code" }
+pulls = { path = "crates/pulls" }
 evidence = { path = "crates/evidence" }
 githost = { path = "crates/githost" }
 store-pg = { path = "crates/store-pg" }

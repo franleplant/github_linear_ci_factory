@@ -31,7 +31,7 @@ It answers:
 | `about` | text |  |
 | `parameters` | list of {name, about, default} |  |
 | `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} |  |
-| `changed_by` | text |  |
+| `changed_by` | {member, client, run} |  |
 | `changed_at` | number |  |
 | `origin` | {hash, untrusted} |  |
 | `version` | number |  |
@@ -123,7 +123,7 @@ It answers:
 | `about` | text |  |
 | `parameters` | list of {name, about, default} |  |
 | `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} |  |
-| `changed_by` | text |  |
+| `changed_by` | {member, client, run} |  |
 | `changed_at` | number |  |
 | `origin` | {hash, untrusted} |  |
 
@@ -159,7 +159,7 @@ It answers:
 | `about` | text |  |
 | `parameters` | list of {name, about, default} |  |
 | `changes` | list of {create}\|{update}\|{link}\|{unlink}\|{put_off}\|{set_status}\|{cancel}\|{reopen} |  |
-| `changed_by` | text |  |
+| `changed_by` | {member, client, run} |  |
 | `changed_at` | number |  |
 | `origin` | {hash, untrusted} |  |
 

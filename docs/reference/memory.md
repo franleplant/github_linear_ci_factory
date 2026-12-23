@@ -47,7 +47,7 @@ It answers:
 | `place` | text | The team or repository it is about. |
 | `text` | text |  |
 | `source` | text | Optional. Where it was learned, such as `ticket:k3f9` or `run:12`. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number |  |
 | `confirmed_at` | number | When someone last said that it still holds, or corrected it. |
 | `earlier` | list of {text, by, at} | What it said before, latest first. |
@@ -84,7 +84,7 @@ It answers:
 | `place` | text | The team or repository it is about. |
 | `text` | text |  |
 | `source` | text | Optional. Where it was learned, such as `ticket:k3f9` or `run:12`. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number |  |
 | `confirmed_at` | number | When someone last said that it still holds, or corrected it. |
 | `earlier` | list of {text, by, at} | What it said before, latest first. |
@@ -119,7 +119,7 @@ It answers:
 | `place` | text | The team or repository it is about. |
 | `text` | text |  |
 | `source` | text | Optional. Where it was learned, such as `ticket:k3f9` or `run:12`. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number |  |
 | `confirmed_at` | number | When someone last said that it still holds, or corrected it. |
 | `earlier` | list of {text, by, at} | What it said before, latest first. |
@@ -155,7 +155,7 @@ It answers:
 | `place` | text | The team or repository it is about. |
 | `text` | text |  |
 | `source` | text | Optional. Where it was learned, such as `ticket:k3f9` or `run:12`. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number |  |
 | `confirmed_at` | number | When someone last said that it still holds, or corrected it. |
 | `earlier` | list of {text, by, at} | What it said before, latest first. |
@@ -192,7 +192,7 @@ It answers:
 | `place` | text | The team or repository it is about. |
 | `text` | text |  |
 | `source` | text | Optional. Where it was learned, such as `ticket:k3f9` or `run:12`. |
-| `by` | text |  |
+| `by` | {member, client, run} |  |
 | `at` | number |  |
 | `confirmed_at` | number | When someone last said that it still holds, or corrected it. |
 | `earlier` | list of {text, by, at} | What it said before, latest first. |

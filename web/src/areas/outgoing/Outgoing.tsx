@@ -152,6 +152,7 @@ function Address(p: { failed?: boolean }) {
                 op="outgoing.edit"
                 icon={<Pencil aria-hidden="true" />}
                 label={t("Edit")}
+                editing={`outgoing_address:${a.id}`}
                 submit={t("Save")}
                 input={(form) => ({ address: a.id, name: String(form.get("name")), url: String(form.get("url")), kinds: words(form, "kinds") })}
               >

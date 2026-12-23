@@ -550,6 +550,159 @@ A model provider was disconnected.
 | `provider` | text |  |
 
 
+## pull.accepted
+
+A person accepted content from outside, or a change to the rules for judging changes.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `head` | text |  |
+
+
+## pull.auto_merge
+
+Someone asked for a pull request to merge once it is ready, or took that back.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `on` | yes or no |  |
+
+
+## pull.created
+
+A pull request was opened, perhaps as a draft.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `into` | text |  |
+| `draft` | yes or no |  |
+
+
+## pull.edited
+
+A pull request's title, description, links or target branch changed.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+
+
+## pull.merged
+
+A pull request was merged.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `into` | text |  |
+| `commit` | text |  |
+| `automatic` | yes or no |  |
+| `bypassed` | yes or no |  |
+
+
+## pull.moved
+
+A pull request was marked ready or not ready, queued, taken out of the queue, closed, or reopened.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `from` | draft\|open\|merged\|closed\|queued |  |
+| `to` | draft\|open\|merged\|closed\|queued |  |
+| `reason` | text | Optional. Why it left the queue, if it did. |
+
+
+## pull.needs_work
+
+Something a pull request still needs waits on its author, or nothing does any more.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `needs_work` | yes or no |  |
+
+
+## pull.reverted
+
+A merged pull request was taken back by another one.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `by` | number |  |
+
+
+## pull.review_asked
+
+Someone was asked to review a pull request.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `who` | {member}\|{team} |  |
+
+
+## pull.review_set_aside
+
+A review no longer counts.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `review` | number |  |
+
+
+## pull.reviewed
+
+Someone approved a pull request, asked for changes, or commented on it.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `review` | number |  |
+| `verdict` | approve\|request_changes\|comment |  |
+
+
+## pull.tried
+
+The files a pull request would leave on its target branch are ready for checks to run on.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `commit` | text | Has exactly those files. |
+| `tree` | text |  |
+| `head` | text | The last commit of the pull request. |
+| `onto` | text |  |
+
+
+## pull.updated
+
+A pull request has new commits.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `version` | number |  |
+| `head` | text |  |
+
+
 ## repository.changed
 
 A repository was renamed, or its settings changed.
