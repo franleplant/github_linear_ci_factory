@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-492 views and actions. 431 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+499 views and actions. 438 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -38,7 +38,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Become sponsor | access | `access_set_sponsor` | `plumbline access set-sponsor` |
 | Single sign-on | access | `access_single_sign_on` | `plumbline access single-sign-on` |
 | Team | access | `access_team` | `plumbline access team` |
-| Teams | access, agents, chat, everywhere, evidence, home, imports, outgoing, plans, pulls, tickets | `access_teams` | `plumbline access teams` |
+| Teams | access, agents, chat, everywhere, evidence, home, imports, outgoing, plans, programs, pulls, tickets | `access_teams` | `plumbline access teams` |
 | Access tokens | access | `access_tokens` | `plumbline access tokens` |
 | Who did this | access, everywhere | `access_who` | `plumbline access who` |
 | Withdraw invitation | access | `access_withdraw_invitation` | `plumbline access withdraw-invitation` |
@@ -446,6 +446,18 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Send all that failed again | outgoing | `outgoing_repeat_failed` | `plumbline outgoing repeat-failed` |
 | Send a test | outgoing | `outgoing_try` | `plumbline outgoing try` |
 
+## programs
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Approve program | programs | `programs_approve` | `plumbline programs approve` |
+| Connected programs | programs | `programs_list` | `plumbline programs list` |
+| Look up a program | programs | `programs_look_up` | `plumbline programs look-up` |
+| Disconnect program | programs | `programs_remove` | `plumbline programs remove` |
+| A program that asks for access | programs | `programs_review` | `plumbline programs review` |
+| Allowed programs | programs | `programs_rules` | `plumbline programs rules` |
+| Set allowed programs | programs | `programs_set_rules` | `plumbline programs set-rules` |
+
 ## projects
 
 | View or action | On screen | MCP | Command line |
@@ -742,6 +754,12 @@ An agent cannot do these. It is told what is needed and given a link for the per
 | `/machines/{org}/files/{file}` | A machine gets a file or cache that its step uses. | Only a machine that holds the step can use it, with its own key. An agent reads what was kept from the run. |
 | `/sign-in/{org}` | Signs a person in, in their browser. | Left to the person: these are their own credentials (MCP-3). An agent sends its access token with each request. |
 | `/sign-out` | Forgets the browser's sign-in. | Nothing to do: an agent is not signed in between requests. |
+| `/.well-known/oauth-protected-resource/mcp/{org}` | Tells a program where to ask for access. | The same: programs read it by themselves. |
+| `/.well-known/oauth-authorization-server/oauth/{org}` | Tells a program how to ask for access. | The same: programs read it by themselves. |
+| `/oauth/{org}/authorize` | Takes a person to the page where they decide about a program. | programs_review and programs_approve do what that page does. |
+| `/oauth/{org}/token` | Gives a connected program its next access token. | The same: programs use it by themselves. |
+| `/oauth/{org}/register` | Registers a program that has no page about itself. | The same: programs use it by themselves. |
+| `/oauth/{org}/revoke` | Lets a program give up its access. | The same, or programs_remove. |
 | `/git/{org}/{repo}/info/refs` | Git over HTTPS, for git clone, fetch and push. | This same address, with the agent's access token as the password. |
 | `/git/{org}/{repo}/git-upload-pack` | Git over HTTPS, for git clone, fetch and push. | This same address, with the agent's access token as the password. |
 | `/git/{org}/{repo}/git-receive-pack` | Git over HTTPS, for git clone, fetch and push. | This same address, with the agent's access token as the password. |

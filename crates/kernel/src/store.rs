@@ -2,7 +2,7 @@
 //! to the same contract (`sim::contract`).
 
 use crate::log::LogRecord;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,7 +37,15 @@ pub trait Snapshot {
     }
     /// Up to `limit` log records after position `after`, in order.
     fn log(&self, after: u64, limit: usize) -> Result<Vec<LogRecord>, StoreError>;
+    /// How many commits led to this state.
+    fn version(&self) -> u64;
+    /// Every key that was written or removed after version `since`, up to this one. Nothing if
+    /// that is too long ago to tell.
+    fn written(&self, since: u64) -> Result<Option<Vec<Vec<u8>>>, StoreError>;
 }
+
+/// For how many commits a store has to be able to say what they wrote.
+pub const REMEMBERED: u64 = 1000;
 
 /// Changes to apply together with the log records that explain them.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -73,6 +81,9 @@ pub trait Store: Send + Sync {
 struct Realm {
     pairs: BTreeMap<Vec<u8>, Vec<u8>>,
     log: Vec<LogRecord>,
+    version: u64,
+    /// What the last commits wrote, oldest first.
+    written: VecDeque<Vec<Vec<u8>>>,
 }
 
 /// A store in memory, for tests and simulation.
@@ -106,6 +117,14 @@ impl Snapshot for Realm {
         let from = self.log.partition_point(|r| r.seq <= after);
         Ok(self.log[from..].iter().take(limit).cloned().collect())
     }
+    fn version(&self) -> u64 {
+        self.version
+    }
+    fn written(&self, since: u64) -> Result<Option<Vec<Vec<u8>>>, StoreError> {
+        let missed = usize::try_from(self.version.saturating_sub(since)).unwrap_or(usize::MAX);
+        let from = self.written.len().checked_sub(missed);
+        Ok(from.map(|n| self.written.range(n..).flatten().cloned().collect()))
+    }
 }
 
 impl Store for MemStore {
@@ -113,6 +132,11 @@ impl Store for MemStore {
         let mut realms = self.lock();
         let state = realms.entry(realm.to_owned()).or_default();
         if let Some(commit) = decide(state)? {
+            state.version += 1;
+            state.written.push_back(commit.writes.keys().cloned().collect());
+            if state.written.len() as u64 > REMEMBERED {
+                state.written.pop_front();
+            }
             for (k, v) in commit.writes {
                 match v {
                     Some(v) => state.pairs.insert(k, v),

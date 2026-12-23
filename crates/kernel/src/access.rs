@@ -297,6 +297,10 @@ pub struct Token {
     /// The run it was made for. Whoever holds it is that run, and not the member themselves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub for_run: Option<ForRun>,
+    /// The connected program it is one of the short-lived tokens of. They follow each other, and
+    /// what is done with any of them is done by that program.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub connection: Option<String>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ForRun {
@@ -306,6 +310,9 @@ pub struct ForRun {
     /// See [`Actor::owner`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<String>,
+    /// See [`Actor::audience`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audience: Option<Scope>,
     /// See [`Actor::when_untrusted`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when_untrusted: Option<BTreeSet<String>>,
@@ -316,7 +323,7 @@ pub struct ForRun {
 impl Token {
     /// Names the token without helping anyone to use it.
     pub fn client(&self) -> String {
-        self.hash.chars().take(16).collect()
+        self.connection.clone().unwrap_or_else(|| self.hash.chars().take(16).collect())
     }
 }
 
@@ -384,6 +391,10 @@ pub struct Actor {
     /// workflow leaves this empty and records who asked in the run.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asked_by: Option<String>,
+    /// Where what an agent finds is going to be told, such as the channel it was mentioned in. It
+    /// then sees only what everyone who can read that place may see too (CHAT-8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audience: Option<Scope>,
     /// Who answers for the workflow in which an agent does this, if it is not the member. A workflow
     /// never does more than its owner could, whichever agent works in it (ACC-12).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -427,6 +438,7 @@ impl Actor {
         Actor {
             member: id.into(),
             asked_by: None,
+            audience: None,
             owner: None,
             helps: Vec::new(),
             caps: Vec::new(),
@@ -478,6 +490,8 @@ pub enum Reason {
     Helps,
     /// The access token, workflow or run is limited.
     Limit,
+    /// Someone who would read the agent's answer may not see this.
+    Audience,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Step {
@@ -628,6 +642,11 @@ pub(crate) fn decide(state: &State, actor: &Actor, scope: &Scope) -> Result<Deci
             limit(s, step);
         }
     }
+    if let Some(audience) = &actor.audience {
+        let unseen = if scope == audience { None } else { crate::reads::unseen_by(state, scope, audience)? };
+        let level = if unseen.is_some() { Level::None } else { Level::Manage };
+        limit(Standing { level, inside: true }, Step { reason: Reason::Audience, level, through: unseen.flatten() });
+    }
     for c in &actor.caps {
         let level = c.at(scope);
         limit(Standing { level, inside: true }, Step { reason: Reason::Limit, level, through: None });
@@ -766,8 +785,11 @@ pub mod names {
         AcceptUntrusted,
         ChangeWorkflow,
         ManageSecrets,
+        AllowSecret,
         ControlRuns,
-        ChangePolicy,
+        ChangeAccess,
+        ChangeRules,
+        CloseFlag,
         AcceptRuleChange
     );
     mirror!(VisibilityName, visibility, rule::Visibility, Public, Organization, Private, Sealed);

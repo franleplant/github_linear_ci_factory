@@ -1071,6 +1071,30 @@ Plumbline stopped sending to an address, because nothing had reached it for days
 | `address` | text |  |
 
 
+## program.connected
+
+Someone let a program act for them.
+
+| Field | Value | |
+|---|---|---|
+| `connection` | text |  |
+
+
+## program.disconnected
+
+A program can no longer act for someone.
+
+| Field | Value | |
+|---|---|---|
+| `connection` | text |  |
+| `why` | removed\|copied\|not_allowed |  |
+
+
+## program_rules.changed
+
+Which programs people may connect was changed.
+
+
 ## project.changed
 
 A project was edited.

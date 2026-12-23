@@ -368,7 +368,7 @@ test("critical code comes first with its reason, and its owners are suggested", 
 });
 
 test("the evidence a reviewer had seen is kept, and what counts since is told apart", { tag: "@film" }, async ({ page, request }) => {
-  const made = await proved(request, "refund-desk");
+  const made = await proved(page, request, "refund-desk");
   await made.boss.use("access_give", { place: `repo:${made.shop.repo}`, to: { member: ana.id }, level: "manage" });
   const first = made.shop.push("first", "refund-a-part", "Give back a part of an order");
   const { pull } = await made.shop.ada.use("pulls_create", { repo: made.shop.repo, branch: "refund-a-part", title: "Give back a part of an order", description: "Customers often return one thing out of several." });

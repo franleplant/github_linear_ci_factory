@@ -8,7 +8,57 @@ Any client that speaks the Model Context Protocol can use Plumbline. It gets a t
 https://YOUR-SERVER/mcp/ORGANIZATION
 ```
 
-Send an access token in the `Authorization` header, as `Bearer YOUR_TOKEN`. [Members, teams, and access](access.md) shows how to create an agent and a token for it.
+Most clients need nothing more. On first use they open a page here, where you [decide what they may do](programs.md).
+
+A client without a browser, such as one in a script, sends an access token in the `Authorization` header instead, as `Bearer YOUR_TOKEN`. [Members, teams, and access](access.md) shows how to create an agent and a token for it.
+
+## Set up your program
+
+Put your own address in place of the one shown.
+
+### Claude Code
+
+```text
+claude mcp add --transport http plumbline https://YOUR-SERVER/mcp/ORGANIZATION
+claude mcp login plumbline
+```
+
+With an access token, leave out the second line and add `--header "Authorization: Bearer YOUR_TOKEN"` to the first.
+
+### Codex
+
+```text
+codex mcp add plumbline --url https://YOUR-SERVER/mcp/ORGANIZATION
+codex mcp login plumbline
+```
+
+With an access token, add `bearer_token_env_var = "PLUMBLINE_TOKEN"` under `[mcp_servers.plumbline]` in `~/.codex/config.toml`, and set that variable.
+
+### Gemini CLI
+
+```text
+gemini mcp add --scope user --transport http plumbline https://YOUR-SERVER/mcp/ORGANIZATION
+```
+
+Then write `/mcp auth plumbline` in it. With an access token, add `--header "Authorization: Bearer YOUR_TOKEN"` instead.
+
+### Visual Studio Code
+
+Put this in `.vscode/mcp.json`, and start the server from there. It opens the page where you decide.
+
+```json
+{ "servers": { "plumbline": { "type": "http", "url": "https://YOUR-SERVER/mcp/ORGANIZATION" } } }
+```
+
+### Any other
+
+Programs that read `mcpServers` from a file, such as Cursor, take the address as `url`:
+
+```json
+{ "mcpServers": { "plumbline": { "url": "https://YOUR-SERVER/mcp/ORGANIZATION" } } }
+```
+
+A program of your own can use the official libraries for MCP. They find the sign-in by themselves.
 
 ## Take only what you need
 

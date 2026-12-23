@@ -37,7 +37,7 @@ export type ActStep = {
   op: string;
   input?: unknown;
 };
-export type ActionName = "view" | "comment" | "view_transcript" | "edit" | "approve" | "start_workflow" | "answer_decision" | "accept_untrusted" | "change_workflow" | "manage_secrets" | "control_runs" | "change_policy" | "accept_rule_change";
+export type ActionName = "view" | "comment" | "view_transcript" | "edit" | "approve" | "start_workflow" | "answer_decision" | "accept_untrusted" | "change_workflow" | "manage_secrets" | "allow_secret" | "control_runs" | "change_access" | "change_rules" | "close_flag" | "accept_rule_change";
 /** One thing that happened, with who did it and how. */
 export type ActivityChange = {
   /** The position in the organization's history. Changes made together have the same one. */
@@ -69,6 +69,8 @@ export type Actor = {
   member: string;
   /** The person who asked an agent to do this. The agent then cannot do what they could not (FAC-26), unless its workflow offers the action to people like them, in which case the workflow leaves this empty and records who asked in the run. */
   asked_by?: string | null;
+  /** Where what an agent finds is going to be told, such as the channel it was mentioned in. It then sees only what everyone who can read that place may see too (CHAT-8). */
+  audience?: Scope | null;
   /** Who answers for the workflow in which an agent does this, if it is not the member. A workflow never does more than its owner could, whichever agent works in it (ACC-12). */
   owner?: string | null;
   /** The members whose work this is a part of: an agent that asked another one for help, and who answers for its workflow. A helper never does more than any of them could (FAC-10). */
@@ -1075,6 +1077,21 @@ export type ConflictPart = {
 };
 };
 export type ConflictWhy = "lines" | "not_text" | "deleted_here" | "deleted_there" | "moved_apart" | "in_the_way" | "kind";
+/** A connected program as it is shown. */
+export type ConnectedProgram = {
+  id: string;
+  name: string;
+  /** The host it belongs to. Absent for a program on the person's own machine. */
+  host?: string | null;
+  member: string;
+  /** What it is limited to. */
+  caps: Caps;
+  /** Milliseconds since 1970, as are the others. */
+  created: number;
+  /** To within five minutes. Absent if it has not been used in the last hour or so. */
+  last_used?: number | null;
+  ends?: number | null;
+};
 /** What can be seen of a connection. Its key and its secret cannot be read back by anyone. */
 export type Connection = {
   /** Its short name, as in `@sentry.get_issue` and `connection:sentry`. */
@@ -3046,6 +3063,8 @@ export type Need = {
   kind: NeedKind;
   /** What it needs from you, in one sentence. */
   what: string;
+  /** The beginning of what someone wrote to you, where that is what needs you. */
+  said?: string | null;
   /** The members who cannot go on until you did it. */
   holds_up: (string)[];
   /** How many tickets and other pieces of work wait for it. */
@@ -3066,6 +3085,10 @@ export type NeedAction = {
   /** The operation that does it, and what to give it. */
   op: string;
   input: unknown;
+  /** What happens then, where whoever asks said so. */
+  then?: string | null;
+  /** Whoever asks would take this one. */
+  recommended?: boolean;
 };
 export type NeedKind = "decision" | "review" | "change" | "ticket" | "conversation" | "request";
 /** One thing that is still needed. */
@@ -3366,6 +3389,12 @@ export type PresenceNow = {
 export type Problem = {
   line: number;
   text: string;
+};
+export type ProgramView = {
+  name: string;
+  website?: string | null;
+  /** The host it belongs to. Absent for a program on your own machine, where nobody can check what it says about itself. */
+  host?: string | null;
 };
 /** What a submitter is told about where their ticket is. Nothing about how the team works. */
 export type Progress = "started" | "done" | "received" | "planned" | "closed";
@@ -3928,7 +3957,7 @@ export type ReadyMadeWorkflow = {
   agents: (ReadyMadeAgent)[];
 };
 /** Why someone has the level they have, one step for each thing that decided it (ACC-7). */
-export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "asked_by" | "owner" | "helps" | "limit";
+export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "asked_by" | "owner" | "helps" | "limit" | "audience";
 export type RecordingMoment = {
   /** Milliseconds from the start. */
   at: number;
@@ -4194,6 +4223,8 @@ export type Run = {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -5092,7 +5123,7 @@ export type Which = {
 export type WhichSide = "ours" | "theirs";
 /** Whose work it is. */
 export type Whose = "people" | "agents" | "plumbline";
-export type Why = "mention" | "group" | "everyone" | "direct" | "decision" | "not_sent";
+export type Why = "mention" | "group" | "everyone" | "direct" | "decision" | "answer" | "not_sent";
 /** Why evidence does not raise what is said about a claim. */
 export type WhyNotCounted = "failed" | "undecided" | "inconsistent" | "out_of_date" | "retried" | "reported" | "model_only" | "by_producer";
 /** A claim that no longer counts, with who said so and why. */
@@ -5453,7 +5484,7 @@ export interface Ops {
   /** Every record read for this page is unaltered and follows the one before it. */
   intact: boolean;
 } };
-  /** Changes the organization's name, or whether content by any member is trusted. */
+  /** Changes the organization's name, or whether content by any member is trusted, which only a person can. */
   "access.change_organization": { input: {
   name?: string | null;
   /** Trust what any member writes, even where they cannot write to the repository or team. */
@@ -5942,6 +5973,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -9151,7 +9184,7 @@ export interface Ops {
   /** When your last visit was, in milliseconds since 1970. */
   last_visit: number;
 } };
-  /** What needs you now: decisions, reviews, your tickets and changes, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit. */
+  /** What needs you now: decisions, reviews, your tickets and changes, and what was said to you, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit. */
   "home.show": { input: Record<string, never>; output: {
   /** What needs you, whoever is held up first. */
   needs: (Need)[];
@@ -10187,6 +10220,83 @@ export interface Ops {
   attempts: (Attempt)[];
   /** How often it has failed since it was made or last repeated. */
   failures: number;
+} };
+  /** Lets a program act for you, with the access you choose. It never can do more than you, and what it does is shown as done by it. You can end it at any time. */
+  "programs.approve": { input: {
+  client_id: string;
+  redirect_uri: string;
+  code_challenge: string;
+  /** Always `S256`. */
+  code_challenge_method: string;
+  /** `read`, `write` or `manage`. Several are written with spaces between them, and the strongest counts. `read write` if left out. */
+  scope?: string | null;
+  /** SHA-256, in lower-case hexadecimal, of a random code of at least 32 bytes that is sent back to the program with your answer. Plumbline never sees the code itself. */
+  code_hash: string;
+  /** What it is limited to. The access it asks for, everywhere, if left out. */
+  caps?: Caps | null;
+  /** When it ends by itself, in milliseconds since 1970. */
+  expires?: number | null;
+}; output: {
+  /** The program has to collect its answer before this, in milliseconds since 1970. */
+  until: number;
+} };
+  /** The programs that act for you, what each may do, and when it was last used. Administrators can see those of everyone. */
+  "programs.list": { input: {
+  /** Those of everyone, for administrators. */
+  everyone?: boolean;
+  after?: string | null;
+}; output: {
+  items: (ConnectedProgram)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Reads the page on which a program describes itself, before you decide whether to connect it. `programs.review` then shows what it says. */
+  "programs.look_up": { input: {
+  /** Its `client_id`, which is the web address of a page that describes it. */
+  program: string;
+}; output: {
+  /** False if it was looked up lately. */
+  looking: boolean;
+} };
+  /** Stops a program from acting for its member, at once. Administrators can disconnect anyone's. */
+  "programs.remove": { input: {
+  connection: string;
+}; output: Record<string, never> };
+  /** Says which program is asking to act for you, what it asks for, and whether it may be connected. Its web page sends you here with these values. */
+  "programs.review": { input: {
+  client_id: string;
+  redirect_uri: string;
+  code_challenge: string;
+  /** Always `S256`. */
+  code_challenge_method: string;
+  /** `read`, `write` or `manage`. Several are written with spaces between them, and the strongest counts. `read write` if left out. */
+  scope?: string | null;
+}; output: {
+  /** Absent if Plumbline does not know it yet. `programs.look_up` finds out. */
+  program?: ProgramView | null;
+  /** Being looked up right now. Ask again in a moment. */
+  looking: boolean;
+  /** The access it asks for. You can give less. */
+  access: LevelName;
+  /** Why it cannot be connected, if it cannot. */
+  problem?: string | null;
+} };
+  /** Which programs people in this organization may connect. */
+  "programs.rules": { input: Record<string, never>; output: {
+  /** Only programs that belong to these hosts, such as `example.com`, which stands for everything under it too. Any, if absent. */
+  hosts?: (string)[] | null;
+  /** Programs on a person's own machine. Nobody can check what those say about themselves. */
+  local: boolean;
+} };
+  /** Decides which programs people in this organization may connect. Programs that are connected and no longer allowed are disconnected at once. */
+  "programs.set_rules": { input: {
+  /** Only programs that belong to these hosts, such as `example.com`, which stands for everything under it too. Any, if absent. */
+  hosts?: (string)[] | null;
+  /** Programs on a person's own machine. Nobody can check what those say about themselves. */
+  local: boolean;
+}; output: {
+  /** How many programs this disconnected. */
+  disconnected: number;
 } };
   /** Creates a project for one or more teams, with a goal and, if you like, dates, milestones, and projects that come first. */
   "projects.create": { input: {
@@ -11904,6 +12014,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -12026,6 +12138,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -12082,6 +12196,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -12136,6 +12252,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -12188,6 +12306,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -14312,6 +14432,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -14409,6 +14531,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
+  audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
   within?: RunWithin | null;
   /** It has executed or read untrusted content (ACC-14). */
@@ -14512,7 +14636,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.add_to_team": { title: "Add to team", about: "Puts a member in a team, with everything the team can reach.", query: false, destructive: true, needs: ["team","member"], fields: {"team":"text","member":"text"} },
   "access.add_token": { title: "Create access token", about: "Creates a token for signing in from a program, limited to what you choose. It never does more than the member can, and what it does is shown as done by it.", query: false, destructive: false, needs: ["name","hash"], fields: {"name":"text","hash":"text","member":"text","caps":"json","expires":"json"} },
   "access.audit": { title: "Audit log", about: "Who changed access, policy, secrets and members, when and through which route, newest first. For administrators. Follow `next` to export all of it.", query: true, destructive: false, needs: [], fields: {"member":"text","object":"text","event":"text","since":"json","until":"json","everything":"flag","before":"json","limit":"json"} },
-  "access.change_organization": { title: "Change organization", about: "Changes the organization's name, or whether content by any member is trusted.", query: false, destructive: true, needs: [], fields: {"name":"text","trusts_members":"flag"} },
+  "access.change_organization": { title: "Change organization", about: "Changes the organization's name, or whether content by any member is trusted, which only a person can.", query: false, destructive: true, needs: [], fields: {"name":"text","trusts_members":"flag"} },
   "access.change_team": { title: "Change team", about: "Renames a team or changes who can read it without being invited.", query: false, destructive: true, needs: ["team"], fields: {"team":"text","name":"text","visibility":"text"} },
   "access.create_team": { title: "New team", about: "Creates a team, with you in it and managing it. Everyone in a team can write to it.", query: false, destructive: false, needs: ["name","handle"], fields: {"name":"text","handle":"text","visibility":"text"} },
   "access.explain": { title: "Why can they do this?", about: "Says whether a member can do something to an object, and which rule decides it. For yourself, or for anyone where you have manage access.", query: true, destructive: false, needs: ["member","object"], fields: {"member":"text","object":"text","action":"text"} },
@@ -14762,7 +14886,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "files.put": { title: "Upload file", about: "Uploads a small file that only you can see, to then use in a message, comment or release. Larger files go to the upload address.", query: false, destructive: false, needs: ["name","base64"], fields: {"name":"text","base64":"text"} },
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
   "home.look": { title: "Look at what needs you", about: "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown.", query: false, destructive: false, needs: [], fields: {} },
-  "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit.", query: true, destructive: false, needs: [], fields: {} },
+  "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit.", query: true, destructive: false, needs: [], fields: {} },
   "imports.accept": { title: "Accept import", about: "Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","only_members":"flag"} },
   "imports.begin": { title: "Import", about: "Writes what an import found, or goes on with one that was stopped. Work goes on meanwhile, and nobody is notified of what arrives.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","twice":"flag"} },
   "imports.conflicts": { title: "Import conflicts", about: "Fields that were changed both here and there since the last import. They stay as they are here until someone decides.", query: true, destructive: false, needs: ["import"], fields: {"import":"text","after":"text"} },
@@ -14829,6 +14953,13 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "outgoing.repeat": { title: "Send again", about: "Sends a request again now, with the same id and content, whether or not it arrived before.", query: false, destructive: false, needs: ["delivery"], fields: {"delivery":"text"} },
   "outgoing.repeat_failed": { title: "Send all that failed again", about: "Sends every request to an address again whose attempts all failed, a few at a time. Answers at once with the work, to follow or cancel.", query: false, destructive: false, needs: ["address"], fields: {"address":"text"} },
   "outgoing.try": { title: "Send a test", about: "Sends a request of the kind outgoing.test to an address now, to see whether it arrives.", query: false, destructive: false, needs: ["address"], fields: {"address":"text"} },
+  "programs.approve": { title: "Approve program", about: "Lets a program act for you, with the access you choose. It never can do more than you, and what it does is shown as done by it. You can end it at any time.", query: false, destructive: true, needs: ["client_id","redirect_uri","code_challenge","code_challenge_method","code_hash"], fields: {"client_id":"text","redirect_uri":"text","code_challenge":"text","code_challenge_method":"text","scope":"text","code_hash":"text","caps":"json","expires":"json"} },
+  "programs.list": { title: "Connected programs", about: "The programs that act for you, what each may do, and when it was last used. Administrators can see those of everyone.", query: true, destructive: false, needs: [], fields: {"everyone":"flag","after":"text"} },
+  "programs.look_up": { title: "Look up a program", about: "Reads the page on which a program describes itself, before you decide whether to connect it. `programs.review` then shows what it says.", query: false, destructive: false, needs: ["program"], fields: {"program":"text"} },
+  "programs.remove": { title: "Disconnect program", about: "Stops a program from acting for its member, at once. Administrators can disconnect anyone's.", query: false, destructive: true, needs: ["connection"], fields: {"connection":"text"} },
+  "programs.review": { title: "A program that asks for access", about: "Says which program is asking to act for you, what it asks for, and whether it may be connected. Its web page sends you here with these values.", query: true, destructive: false, needs: ["client_id","redirect_uri","code_challenge","code_challenge_method"], fields: {"client_id":"text","redirect_uri":"text","code_challenge":"text","code_challenge_method":"text","scope":"text"} },
+  "programs.rules": { title: "Allowed programs", about: "Which programs people in this organization may connect.", query: true, destructive: false, needs: [], fields: {} },
+  "programs.set_rules": { title: "Set allowed programs", about: "Decides which programs people in this organization may connect. Programs that are connected and no longer allowed are disconnected at once.", query: false, destructive: true, needs: ["local"], fields: {"hosts":"texts","local":"flag"} },
   "projects.create": { title: "New project", about: "Creates a project for one or more teams, with a goal and, if you like, dates, milestones, and projects that come first.", query: false, destructive: false, needs: ["name","teams"], fields: {"name":"text","teams":"texts","goal":"text","lead":"text","state":"text","start":"text","target":"text","milestones":"json","initiative":"text","after":"texts"} },
   "projects.edit": { title: "Edit project", about: "Changes what you give and leaves the rest. Tickets in a milestone that you leave out stay in the project.", query: false, destructive: false, needs: ["project"], fields: {"project":"text","name":"text","teams":"texts","goal":"text","lead":"text","state":"text","start":"text","target":"text","milestones":"json","initiative":"text","after":"texts","clear":"texts"} },
   "projects.get": { title: "Project", about: "A project with its goal, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
@@ -15111,6 +15242,9 @@ export const events: Record<string, string> = {
   "organization.single_sign_on_changed": "How members sign in through the identity provider changed.",
   "outgoing.changed": "An address that is told what happens was added, changed or removed.",
   "outgoing.stopped": "Plumbline stopped sending to an address, because nothing had reached it for days or it asked to be left alone.",
+  "program.connected": "Someone let a program act for them.",
+  "program.disconnected": "A program can no longer act for someone.",
+  "program_rules.changed": "Which programs people may connect was changed.",
   "project.changed": "A project was edited.",
   "project.created": "A project was created.",
   "project.ended": "A project was done or cancelled.",

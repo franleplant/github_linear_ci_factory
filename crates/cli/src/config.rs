@@ -4,13 +4,24 @@
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
-type Env<'a> = &'a dyn Fn(&str) -> Option<String>;
+pub type Env<'a> = &'a dyn Fn(&str) -> Option<String>;
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Connection {
     pub url: String,
     pub org: String,
     pub token: String,
+    /// Set after signing in with the browser, where `token` works only for a while.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lasting: Option<Lasting>,
+}
+
+/// How to get the next access token.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Lasting {
+    pub refresh: String,
+    /// When the access token stops working, in seconds since 1970.
+    pub ends: u64,
 }
 
 fn file(env: Env) -> Option<PathBuf> {
@@ -30,6 +41,10 @@ pub fn load(env: Env) -> Result<Connection, String> {
     let saved = saved(env);
     let or = |name: &str, saved: String| env(name).unwrap_or(saved);
     let c = Connection {
+        // What was saved belongs to where it was saved for.
+        lasting: saved
+            .lasting
+            .filter(|_| ["PLUMBLINE_URL", "PLUMBLINE_ORG", "PLUMBLINE_TOKEN"].iter().all(|name| env(name).is_none())),
         url: or("PLUMBLINE_URL", saved.url).trim_end_matches('/').into(),
         org: or("PLUMBLINE_ORG", saved.org),
         token: or("PLUMBLINE_TOKEN", saved.token),
@@ -50,14 +65,36 @@ pub fn save(env: Env, c: &Connection) -> Result<PathBuf, String> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(wrong)?;
     }
-    let mut how = std::fs::OpenOptions::new();
-    how.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600);
-    let mut f = how.open(&path).map_err(wrong)?;
+    // Beside it first, so that another of these programs never reads half of it.
+    let new = path.with_extension("new");
+    let _ = std::fs::remove_file(&new);
+    let mut f = mine().create_new(true).open(&new).map_err(wrong)?;
     let text = serde_json::to_string_pretty(c).map_err(|e| e.to_string())?;
     std::io::Write::write_all(&mut f, text.as_bytes()).map_err(wrong)?;
+    drop(f);
+    std::fs::rename(&new, &path).map_err(wrong)?;
     Ok(path)
+}
+
+/// For a file that only this user can read.
+fn mine() -> std::fs::OpenOptions {
+    let mut how = std::fs::OpenOptions::new();
+    how.write(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut how, 0o600);
+    how
+}
+
+/// Waits until no other of these programs is changing what is saved. It lasts until dropped.
+pub fn turn(env: Env) -> Result<std::fs::File, String> {
+    let path = file(env).ok_or("There is no home folder. Set PLUMBLINE_CONFIG.")?.with_extension("lock");
+    let wrong = |e: std::io::Error| format!("{}: {e}", path.display());
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(wrong)?;
+    }
+    let f = mine().create(true).truncate(false).open(&path).map_err(wrong)?;
+    f.lock().map_err(wrong)?;
+    Ok(f)
 }
 
 pub fn forget(env: Env) -> Result<(), String> {
