@@ -497,7 +497,7 @@ plumbline queue resume web
 
 ## Change queue settings
 
-Sets how many entries are tested together, how long they wait for company, how often a failed check is tried again, and the other limits. Leave out what stays. These are rules, so a person who manages the repository has to change them.
+Sets how many entries are tested together, how long they wait for company, how often a failed check is tried again, and the other limits. Leave out what stays. Only a person can do this. Anyone else can propose it with `rules.propose`.
 
 | Through | Call |
 |---|---|
@@ -519,6 +519,7 @@ It takes:
 | `overtakes` | number | Optional. How many times later entries may go ahead of one, up to 100. |
 | `failures` | number | Optional. How many times a pull request can leave because a check failed or took too long, before its own contents have to change. 0 for no limit, except for those that merge with no person involved. |
 | `test_minutes` | number | Optional. A test that takes longer than this has failed. At most a day. |
+| `reason` | text | Why, for whoever it affects. |
 
 It answers:
 
@@ -540,7 +541,7 @@ It answers:
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
 ```sh
-plumbline queue set web --most 10 --wait-minutes 5 --retries 1
+plumbline queue set web --most 10 --reason "Many small changes arrive at once"   # refused, as a person has to confirm it
 ```
 
 ## End freeze

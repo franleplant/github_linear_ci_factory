@@ -22,6 +22,8 @@ use tickets::model::{Pull, PullState};
 
 #[path = "oracle/queue.rs"]
 mod merging;
+#[path = "oracle/rules.rs"]
+mod oversight;
 
 struct Oracle(Child, ChildStdin, BufReader<ChildStdout>);
 impl Oracle {
@@ -414,6 +416,32 @@ fn the_merge_queue_agrees_with_the_proved_rule_for_moving_a_branch() {
         for (what, least) in enough {
             let [accepted, refused] = seen.get(what).copied().unwrap_or_default();
             assert!(accepted + refused >= least, "only {} times: {what}", accepted + refused);
+        }
+    }
+}
+
+#[test]
+#[ignore = "needs the Lean oracle: run scripts/check.sh spec"]
+fn proposed_rules_agree_with_the_proved_rule_for_putting_them_in_force() {
+    let from = std::env::var("SIM_SEED").ok().and_then(|s| s.parse().ok());
+    let seeds: Vec<u64> = from.map_or(0..300, |s| s..s + 1).collect();
+    let (mut oracle, mut seen) = (Oracle::start(), Seen::new());
+    for seed in seeds {
+        oversight::compare(seed, &mut oracle, &mut seen);
+    }
+    println!("accepted and refused: {seen:?}");
+    if from.is_none() {
+        for (what, column, least) in [
+            ("rules.propose", 0, 1000),
+            ("rules.propose", 1, 100),
+            ("rules.amend", 0, 300),
+            ("rules.agree", 0, 300),
+            ("another text", 1, 50),
+            ("another rule", 1, 50),
+            ("not allowed", 1, 300),
+        ] {
+            let n = seen.get(what).copied().unwrap_or_default()[column];
+            assert!(n >= least, "{what}: only {n}: {seen:?}");
         }
     }
 }

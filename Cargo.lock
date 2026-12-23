@@ -96,6 +96,7 @@ dependencies = [
  "base64 0.22.1",
  "kernel",
  "proptest",
+ "rulebook",
  "rules",
  "schemars",
  "serde",
@@ -182,6 +183,7 @@ dependencies = [
  "outgoing",
  "pulls",
  "queue",
+ "rulebook",
  "rules",
  "serde_json",
  "tickets",
@@ -771,6 +773,7 @@ dependencies = [
  "kernel",
  "objects",
  "packages",
+ "rulebook",
  "rules",
  "schemars",
  "search",
@@ -1471,6 +1474,7 @@ dependencies = [
  "kernel",
  "objects",
  "roxmltree",
+ "rulebook",
  "rules",
  "schemars",
  "serde",
@@ -3152,6 +3156,7 @@ dependencies = [
  "kernel",
  "objects",
  "proptest",
+ "rulebook",
  "rules",
  "schemars",
  "serde",
@@ -3166,6 +3171,7 @@ dependencies = [
  "kernel",
  "objects",
  "pulls",
+ "rulebook",
  "rules",
  "schemars",
  "serde",
@@ -3408,6 +3414,17 @@ dependencies = [
  "signature 3.0.0",
  "spki 0.8.1",
  "zeroize",
+]
+
+[[package]]
+name = "rulebook"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

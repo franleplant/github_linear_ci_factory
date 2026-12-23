@@ -17,6 +17,7 @@ use pulls::{Pull, State as PullState};
 use rules::queue::{self as rule, Repeat};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 macro_rules! operation {
@@ -979,7 +980,7 @@ impl Command for Thaw {
         })
     }
 }
-operation!(Set: SetIn => Queue, "queue.set", "Change queue settings", "Sets how many entries are tested together, how long they wait for company, how often a failed check is tried again, and the other limits. Leave out what stays. These are rules, so a person who manages the repository has to change them.");
+operation!(Set: SetIn => Queue, "queue.set", "Change queue settings", "Sets how many entries are tested together, how long they wait for company, how often a failed check is tried again, and the other limits. Leave out what stays. Only a person can do this. Anyone else can propose it with `rules.propose`.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "QueueSetIn")]
 pub struct SetIn {
@@ -1012,42 +1013,117 @@ pub struct SetIn {
     /// A test that takes longer than this has failed. At most a day.
     #[serde(default)]
     pub test_minutes: Option<u32>,
+    /// Why, for whoever it affects.
+    pub reason: String,
+}
+impl SetIn {
+    /// These settings with what was asked for, if that makes sense.
+    fn on(&self, now: &Settings) -> Result<Settings, Fault> {
+        let mut s = now.clone();
+        for (to, new, least, most, what) in [
+            (&mut s.most, self.most, 1, 50, "The largest group"),
+            (&mut s.least, self.least, 1, 50, "The smallest group"),
+            (&mut s.wait_minutes, self.wait_minutes, 0, 1440, "The longest wait in minutes"),
+            (&mut s.at_once, self.at_once, 1, 20, "The number of tests at the same time"),
+            (&mut s.retries, self.retries, 0, 10, "The number of further tries"),
+            (&mut s.overtakes, self.overtakes, 0, 100, "The number of times one can be overtaken"),
+            (&mut s.test_minutes, self.test_minutes, 1, 1440, "The longest test in minutes"),
+        ] {
+            let Some(n) = new else { continue };
+            if n < least || n > most {
+                return Err(Fault::invalid(format!("{what} can be {least} to {most}.")));
+            }
+            *to = n;
+        }
+        if let Some(n) = self.failures {
+            s.failures = Some(n).filter(|n| *n > 0);
+        }
+        if s.least > s.most {
+            return Err(Fault::invalid("The smallest group cannot be larger than the largest."));
+        }
+        Ok(s)
+    }
 }
 impl Command for Set {
     fn run(tx: &mut Tx, i: SetIn) -> Result<Queue, Fault> {
         manage(tx, &i.repo, i.branch.clone(), |tx, w| {
             // How often a failed check may be tried again decides what counts as passed (FAC-28).
             tx.allow(Action::ChangeRules, &w.line.scope())?;
-            let s = &mut w.line.settings;
-            let mut wrong = None;
-            let mut set = |to: &mut u32, new: Option<u32>, least: u32, most: u32, what: &str| {
-                if let Some(n) = new {
-                    if n < least || n > most {
-                        wrong = wrong.take().or(Some(format!("{what} can be {least} to {most}.")));
-                    }
-                    *to = n;
-                }
-            };
-            set(&mut s.most, i.most, 1, 50, "The largest group");
-            set(&mut s.least, i.least, 1, 50, "The smallest group");
-            set(&mut s.wait_minutes, i.wait_minutes, 0, 1440, "The longest wait in minutes");
-            set(&mut s.at_once, i.at_once, 1, 20, "The number of tests at the same time");
-            set(&mut s.retries, i.retries, 0, 10, "The number of further tries");
-            set(&mut s.overtakes, i.overtakes, 0, 100, "The number of times one can be overtaken");
-            set(&mut s.test_minutes, i.test_minutes, 1, 1440, "The longest test in minutes");
-            if let Some(n) = i.failures {
-                s.failures = Some(n).filter(|n| *n > 0);
-            }
-            if s.least > s.most {
-                wrong = wrong.or(Some("The smallest group cannot be larger than the largest.".into()));
-            }
-            if let Some(why) = wrong {
-                return Err(Fault::invalid(why));
-            }
+            w.line.settings = i.on(&w.line.settings)?;
+            let id = rule_id(&w.line.repo, &w.line.branch);
+            let version = tx.get::<rulebook::Rule>(&id)?.map_or(0, |r| r.steps.len() as u64) + 1;
+            let place = w.line.scope();
+            rulebook::saved(tx, rulebook::Saving { id, place, version, reason: &i.reason, removed: false })?;
             let e = Changed { repo: w.line.repo.clone(), branch: w.line.branch.clone() };
             tx.emit(&w.line.scope(), &w.line.subject(), &e)
         })
     }
+}
+fn rule_id(repo: &str, branch: &str) -> String {
+    format!("queue:{repo}/{branch}")
+}
+/// These settings, for proposing a change and for the page that lists all rules.
+pub const RULES: rulebook::Kind = rulebook::Kind { name: "queue", ops: &[Set::NAME], about, set, now };
+
+fn read(input: &Value) -> Result<SetIn, Fault> {
+    serde_json::from_value(input.clone())
+        .map_err(|e| Fault::invalid(format!("These are not settings for a merge queue: {e}.")))
+}
+fn settings_of(v: &View, repo: &Repo, branch: &str) -> Result<Settings, Fault> {
+    let line = v.get::<Line>(&(repo.id.clone(), branch.to_owned()))?;
+    Ok(line.map(|l| l.settings).unwrap_or_default())
+}
+fn about(v: &View, _: &str, input: &Value) -> Result<rulebook::About, Fault> {
+    let i = read(input)?;
+    let (repo, branch) = which(v, &i.repo, i.branch.clone())?;
+    let next = i.on(&settings_of(v, &repo, &branch)?)?;
+    let rule = Some(rule_id(&repo.id, &branch));
+    Ok(rulebook::About { place: repo.scope(), rule, reads: reads(&repo, &branch, &next) })
+}
+fn set(tx: &mut Tx, _: &str, input: Value) -> Result<String, Fault> {
+    let i = read(&input)?;
+    let (repo, branch) = which(tx, &i.repo, i.branch.clone())?;
+    Set::run(tx, i)?;
+    Ok(rule_id(&repo.id, &branch))
+}
+fn now(v: &View, r: &rulebook::Rule) -> Result<rulebook::Reads, Fault> {
+    let named = r.id.strip_prefix("queue:").and_then(|id| id.split_once('/'));
+    let (repo, branch) = named.ok_or_else(|| Fault::Broken("queue: a rule names no branch".into()))?;
+    let repo = code::ops::find(v, repo)?;
+    Ok(reads(&repo, branch, &settings_of(v, &repo, branch)?))
+}
+fn reads(repo: &Repo, branch: &str, s: &Settings) -> rulebook::Reads {
+    let count = |n: u32, one: &str, many: &str| if n == 1 { one.to_owned() } else { format!("{n} {many}") };
+    let mut says = vec![match s.retries {
+        0 => "A failed check is not tried again.".to_owned(),
+        n => format!("A failed check is tried again up to {}.", count(n, "once", "times")),
+    }];
+    says.push(match s.failures {
+        Some(n) => format!(
+            "After failing {} a pull request has to change before it can be queued again.",
+            count(n, "once", "times")
+        ),
+        None => "A pull request can be queued again however often it failed.".into(),
+    });
+    says.push(match s.most {
+        1 => "Each entry is tested and merged by itself.".into(),
+        n => format!("Up to {n} entries are tested and merged together."),
+    });
+    if s.least > 1 {
+        let wait = count(s.wait_minutes, "a minute", "minutes");
+        says.push(format!("The queue waits up to {wait} until there are {} to test together.", s.least));
+    }
+    says.push(match s.at_once {
+        1 => "One test runs at a time.".into(),
+        n => format!("Up to {n} tests run at the same time."),
+    });
+    says.push(match s.overtakes {
+        0 => "Only an urgent fix goes ahead of an entry.".into(),
+        n => format!("Others can go ahead of an entry up to {}.", count(n, "once", "times")),
+    });
+    says.push(format!("A test that takes longer than {} has failed.", count(s.test_minutes, "a minute", "minutes")));
+    let title = format!("Merge queue of {}, {branch}", repo.name);
+    rulebook::Reads { title, says, address: format!("/queue/{}/settings/{branch}", repo.id) }
 }
 
 operation!(Measure: MeasureIn => Measures, "queue.measures", "Queue measures", "How a merge queue did over a time: how long merging took, how much failed and why, how often entries were tested again, and what it cost.");

@@ -41,10 +41,15 @@ impl Org {
         let old = self.ok(&self.boss, "code.rules", json!({ "repo": self.repo }))["rules"][0]["id"].clone();
         let mut rule = json!({ "pattern": "main" });
         rule.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
-        self.ok(&self.boss, "code.set_rule", json!({ "repo": self.repo, "id": old, "rule": rule }));
+        self.ok(
+            &self.boss,
+            "code.set_rule",
+            json!({ "repo": self.repo, "id": old, "rule": rule, "reason": "We agreed on it." }),
+        );
     }
     fn set(&self, mut settings: Value) {
         settings["repo"] = json!(self.repo);
+        settings["reason"] = json!("We agreed on it.");
         self.ok(&self.boss, "queue.set", settings);
     }
     fn at(&self, who: &Actor, op: &str, input: Value) -> Result<Value, Refusal> {
@@ -491,7 +496,7 @@ fn only_a_person_who_manages_the_repository_changes_the_settings() {
     o.give(&bot, "manage");
     let program = Actor { in_person: false, ..o.boss.clone() };
     let ada = o.add("Ada", Some("write"));
-    let more = json!({ "repo": o.repo, "retries": 9 });
+    let more = json!({ "repo": o.repo, "retries": 9, "reason": "The network is bad." });
     for who in [&bot, &program] {
         assert_eq!(o.at(who, "queue.set", more.clone()).unwrap_err().code, kernel::op::RefusalCode::NeedsPerson);
     }

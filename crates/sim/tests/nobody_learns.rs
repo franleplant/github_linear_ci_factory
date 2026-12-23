@@ -128,7 +128,10 @@ impl Org {
         };
         for (op, input) in [
             ("access.add_member", json!({ "name": "agent", "kind": "agent" })),
-            ("code.set_rule", json!({ "repo": id, "rule": { "pattern": "main", "queue": true, "checks": ["hush0"] } })),
+            (
+                "code.set_rule",
+                json!({ "repo": id, "rule": { "pattern": "main", "queue": true, "checks": ["hush0"] }, "reason": "We agreed on it." }),
+            ),
             ("secrets.set", json!({ "place": "team:core", "name": "NPM_TOKEN", "value": "hush0 hush0" })),
             ("tickets.create", json!({ "team": "core", "title": "hush0" })),
             ("pulls.create", json!({ "repo": id, "branch": "hush0", "title": "hush0", "description": "hush0" })),

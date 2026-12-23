@@ -1,0 +1,98 @@
+//! Every rule that people set for others has a person and a reason behind it (FAC-28).
+//!
+//! The areas keep their own rules, and check them. Here is what is the same for all: who proposed
+//! one, which person agreed, when and why, and the rules that are proposed and bind nobody yet. An
+//! area that saves a rule says so with [`saved`], which refuses one without a reason or without the
+//! right person. What each kind of rule is, and how it reads in plain words, comes from [`Kinds`],
+//! which `crates/app` fills in.
+
+mod model;
+mod ops;
+
+pub use model::*;
+pub use ops::*;
+
+use kernel::*;
+use serde_json::Value;
+
+pub fn register(r: Registry) -> Registry {
+    r.query::<List>()
+        .query::<Get>()
+        .command::<Propose>()
+        .command::<Amend>()
+        .command::<Agree>()
+        .command::<Decline>()
+        .command::<Confirm>()
+        .command::<Ask>()
+        .command::<Answer>()
+        .event::<RuleChanged>()
+        .event::<RuleProposed>()
+        .event::<ProposalClosed>()
+        .event::<RuleQuestioned>()
+}
+
+/// What a text would set, and where.
+pub struct About {
+    pub place: Scope,
+    /// The rule that it changes, as in [`Rule::id`]. None for a new one.
+    pub rule: Option<String>,
+    pub reads: Reads,
+}
+/// One kind of rule.
+#[derive(Clone, Copy)]
+pub struct Kind {
+    /// What identifiers of these rules begin with.
+    pub name: &'static str,
+    /// The operations that set and end one.
+    pub ops: &'static [&'static str],
+    /// Checks a text without saving it.
+    pub about: fn(&View, op: &str, &Value) -> Result<About, Fault>,
+    /// Saves it, as whoever asks, and says which rule it is.
+    pub set: fn(&mut Tx, op: &str, Value) -> Result<String, Fault>,
+    /// How the rule in force reads.
+    pub now: fn(&View, &Rule) -> Result<Reads, Fault>,
+}
+pub struct Kinds(pub Vec<Kind>);
+impl Kinds {
+    fn of(v: &View, op: &str) -> Result<Kind, Fault> {
+        let found = v.service::<Kinds>()?.0.iter().find(|k| k.ops.contains(&op)).copied();
+        found.ok_or_else(|| Fault::invalid("Name the operation that would set the rule, such as code.set_rule."))
+    }
+}
+
+/// What an area says when it saves or ends a rule.
+pub struct Saving<'a> {
+    /// The kind and the identifier there, such as `branch_rule:k3f9a`.
+    pub id: String,
+    pub place: Scope,
+    pub version: u64,
+    pub reason: &'a str,
+    pub removed: bool,
+}
+/// Keeps who set a rule and why. Refuses whoever may not, and a rule without a reason.
+pub fn saved(tx: &mut Tx, s: Saving) -> Result<(), Fault> {
+    tx.allow(Action::ChangeRules, &s.place)?;
+    let step = Step {
+        version: s.version,
+        reason: Some(reason(s.reason)?),
+        proposed_by: tx.actor().author(),
+        agreed_by: tx.actor().member.clone(),
+        at: tx.now(),
+        removed: s.removed,
+    };
+    let before = tx.get::<Rule>(&s.id)?;
+    let mut steps = before.map(|r| r.steps).unwrap_or_default();
+    steps.push(step);
+    let r = Rule { id: s.id, place: s.place, steps };
+    tx.put(&r)?;
+    tx.emit(&r.place, &r.subject(), &RuleChanged { rule: r.id.clone(), version: s.version, ended: s.removed })
+}
+fn reason(text: &str) -> Result<String, Fault> {
+    let text = text.trim();
+    if text.is_empty() || text.len() > 2000 {
+        return Err(Fault::invalid(
+            "Say why, in up to 2,000 characters. Whoever the rule stops reads it, so that they can tell what it is for.",
+        ));
+    }
+    Ok(text.to_owned())
+}

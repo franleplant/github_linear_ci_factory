@@ -501,3 +501,57 @@ covers = "code"
 file = "web/e2e/working-asks.spec.ts"
 check = "an agent asks a person before something that cannot be undone, waits, and does what they decided"
 limits = "A stand-in model that follows a script, one agent, in Chrome."
+
+[[claim]]
+supports = ["FAC-28"]
+claim = "A proposed rule counts only once a person who may set it agreed to exactly this text, while the rule that it changes is still the one it was written for."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/rulebook.rs"
+check = "a_proposal_binds_only_after_a_person_agreed_to_this_text"
+limits = "The decision alone. That every rule goes through it is shown by the simulation."
+
+[[claim]]
+supports = ["FAC-28"]
+claim = "Whoever proposes, changes, declines, agrees or sets rules meanwhile, what counts is word for word what a person who manages the repository agreed to, and the page of all rules says so with who proposed it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "only_rules_that_a_person_agreed_to_count"
+limits = "200 random histories of 60 steps in one repository, with a store that fails, for branch rules. Requests come one at a time."
+
+[[claim]]
+supports = ["FAC-28"]
+claim = "The product puts proposed rules in force and refuses them as the proved rule does, and every rule says the same in both afterwards."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/oracle.rs"
+check = "proposed_rules_agree_with_the_proved_rule_for_putting_them_in_force"
+limits = "300 random histories of 60 requests, one at a time, for branch rules. In the product, changing a proposal also brings it up to date, which the proved rule does not have, so that is left out."
+
+[[claim]]
+supports = ["FAC-28"]
+claim = "Branch rules, merging without a person, evidence settings and what is flagged cannot be set without a reason or by a program, and an agent can propose each of them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/rulebook.rs"
+check = "every_kind_of_rule_needs_a_reason_and_a_person_and_can_be_proposed"
+limits = "One rule of each kind. Code owners and critical markings are files, which change through pull requests and are not on the page of all rules yet. A pause or freeze of the merge queue is a hold and not in it."
+
+[[claim]]
+supports = ["FAC-28"]
+claim = "Whoever a rule stops can ask about it, and when the person who agreed to a rule leaves, it stays in force and those who can change it are asked to confirm it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/rulebook.rs"
+check = "a_rule_can_be_questioned_and_stays_when_its_person_leaves"
+limits = "One rule, one question. A refusal does not name the rule and its reason yet."
+
+[[claim]]
+supports = ["FAC-28"]
+claim = "A person reads what a proposed rule would change, sees its text change under them, agrees to what is on screen, and answers a question about it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-rules.spec.ts"
+check = "an agent proposes a rule, a person reads what would change and agrees, and the rule keeps its reason"
+limits = "One branch rule, in Chrome."
