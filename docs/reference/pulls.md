@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: pulls
 
-Everything that can be done with pulls.
+Everything that can be done with pulls. [The guide](../guide/pulls.md) explains how it fits together.
 
 ## Accept commits from outside
 
@@ -41,6 +41,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls accept-content $TARTS $ASIDE   # refused
+```
 
 ## Accept change to rules
 
@@ -80,6 +83,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls accept-rules $TARTS $ASIDE   # refused
+```
 
 ## Apply suggestion
 
@@ -105,6 +111,9 @@ It answers:
 |---|---|---|
 | `head` | text | The last commit of the pull request now. |
 
+```sh
+plumbline pulls apply-suggestions $PULL $HEAD $THREAD
+```
 
 ## Approve
 
@@ -141,6 +150,10 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+PLUMBLINE_TOKEN=$SECRET plumbline pulls approve $PULL $HEAD --text "Ten is fair."
+plumbline pulls approve $PULL $HEAD   # refused
+```
 
 ## Ask for review
 
@@ -177,6 +190,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls ask-review $PULL "[{\"member\": \"$LIN\"}]"
+```
 
 ## Merge when ready
 
@@ -212,6 +228,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls auto-merge $TARTS --on=false
+```
 
 ## Bring up to date
 
@@ -235,6 +254,9 @@ It answers:
 |---|---|---|
 | `head` | text | The last commit of the pull request now. |
 
+```sh
+plumbline pulls catch-up $PULL
+```
 
 ## Changed files
 
@@ -266,6 +288,10 @@ It answers:
 | `moved` | list of {from, from_line, to, to_line, lines} |  |
 | `mixed` | list of text | With `since`: what came from the target branch meanwhile could not be told apart in these files, so some of it may be shown too. |
 
+```sh
+FILE=$(plumbline pulls changes $PULL --only files.0.id_after)
+plumbline pulls changes $PULL
+```
 
 ## Checks
 
@@ -293,6 +319,9 @@ It answers:
 | `onto` | text | Optional. Where the target branch was for that. |
 | `checks` | list of {check, state, required, run, at} |  |
 
+```sh
+plumbline pulls checks $PULL
+```
 
 ## Close
 
@@ -327,6 +356,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls close $TARTS
+```
 
 ## Comment
 
@@ -368,6 +400,9 @@ It answers:
 | `promoted` | {member, client, run} | Optional. The person who thought it worth everyone's attention. |
 | `resolved` | {by, at} | Optional. |
 
+```sh
+THREAD=$(PLUMBLINE_TOKEN=$SECRET plumbline pulls comment $PULL --text "Ten is what others ask." --on "{\"path\": \"prices.toml\", \"side\": \"after\", \"from\": 4, \"to\": 4, \"head\": \"$HEAD\"}" --suggestion "cake = 10" --only id)
+```
 
 ## Commits
 
@@ -393,6 +428,9 @@ It answers:
 |---|---|---|
 | `commits` | list of {id, title, message, author, pushed_by, at} | Oldest first, 500 at most. |
 
+```sh
+plumbline pulls commits $PULL
+```
 
 ## Conflicts
 
@@ -420,6 +458,10 @@ It answers:
 | `onto` | text | Optional. |
 | `conflicts` | list of {path, why, parts, causes, simple} |  |
 
+```sh
+ONTO=$(plumbline pulls conflicts $PULL --only onto)
+plumbline pulls conflicts $PULL
+```
 
 ## New pull request
 
@@ -462,6 +504,10 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+TARTS=$(plumbline pulls create shop tarts "Sell tarts" --into cakes --description "They sell well elsewhere." --only pull.id)
+PULL=$(plumbline pulls create shop cakes "Sell cakes" --description "Customers ask for them every day." --only pull.id)
+```
 
 ## Changed lines
 
@@ -494,6 +540,9 @@ It answers:
 | `parts` | list of list of {before, after, text} | Optional. Groups of lines that changed, each with some around it. Absent if the file is not text or too large. |
 | `cut` | yes or no | Not all changed lines are here. |
 
+```sh
+plumbline pulls diff $PULL prices.toml
+```
 
 ## Edit pull request
 
@@ -533,6 +582,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls edit $PULL --title "Sell cakes in the shop"
+```
 
 ## Pull request
 
@@ -569,6 +621,11 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+ASIDE=$(plumbline pulls get $TARTS --only pull.head)
+HEAD=$(plumbline pulls get $PULL --only pull.head)
+plumbline pulls get $PULL
+```
 
 ## Ask an agent
 
@@ -606,6 +663,9 @@ It answers:
 | `state` | asked\|taken_back\|answered\|over |  |
 | `version` | number | Optional. The version that answered it. |
 
+```sh
+REQUEST=$(plumbline pulls hand-over $PULL $LIN "{\"comment\": \"$THREAD\"}" --note "Please check the price of tea too." --only id)
+```
 
 ## History
 
@@ -626,6 +686,9 @@ It takes:
 | `pull` | number |  |
 | `before` | number | Optional. Continue before this log position, from the last one you saw. |
 
+```sh
+plumbline pulls history $PULL
+```
 
 ## Pull requests
 
@@ -656,6 +719,9 @@ It answers:
 | `items` | list of {pull, repo_name, changes_requested, approvals} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline pulls list --repo shop
+```
 
 ## Mark as viewed
 
@@ -682,6 +748,9 @@ It answers:
 |---|---|---|
 | `files` | list of {path, id} |  |
 
+```sh
+plumbline pulls mark-viewed $PULL --path prices.toml --viewed --id $FILE
+```
 
 ## Merge
 
@@ -720,6 +789,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls merge $PULL $HEAD
+```
 
 ## Show to everyone
 
@@ -761,6 +833,9 @@ It answers:
 | `promoted` | {member, client, run} | Optional. The person who thought it worth everyone's attention. |
 | `resolved` | {by, at} | Optional. |
 
+```sh
+plumbline pulls promote-comment $PULL $THREAD --on   # refused
+```
 
 ## Mark ready
 
@@ -795,6 +870,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls ready $PULL
+```
 
 ## Review without a verdict
 
@@ -831,6 +909,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+PLUMBLINE_TOKEN=$SECRET plumbline pulls remark $PULL $HEAD --text "Reads well."
+```
 
 ## Reopen
 
@@ -865,6 +946,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls reopen $TARTS
+```
 
 ## Reopen
 
@@ -903,6 +987,9 @@ It answers:
 | `promoted` | {member, client, run} | Optional. The person who thought it worth everyone's attention. |
 | `resolved` | {by, at} | Optional. |
 
+```sh
+plumbline pulls reopen-thread $PULL $THREAD
+```
 
 ## Request changes
 
@@ -939,6 +1026,10 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+REVIEW=$(PLUMBLINE_TOKEN=$SECRET plumbline pulls request-changes $TARTS $ASIDE --text "Which tarts?" --only reviews.0.id)
+PLUMBLINE_TOKEN=$SECRET plumbline pulls request-changes $PULL $HEAD --text "Fifteen is too much for a cake."
+```
 
 ## Requests to agents
 
@@ -964,6 +1055,9 @@ It answers:
 |---|---|---|
 | `requests` | list of {pull, repo, id, about, to, by, note, origin, head, at, state, version} | Oldest first. |
 
+```sh
+plumbline pulls requests $PULL
+```
 
 ## Resolve
 
@@ -1002,6 +1096,9 @@ It answers:
 | `promoted` | {member, client, run} | Optional. The person who thought it worth everyone's attention. |
 | `resolved` | {by, at} | Optional. |
 
+```sh
+plumbline pulls resolve-thread $PULL $THREAD
+```
 
 ## Revert
 
@@ -1037,6 +1134,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls revert $PULL "Nobody bought any cake."
+```
 
 ## Set review aside
 
@@ -1073,6 +1173,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls set-aside-review $TARTS $REVIEW "The menu says which."
+```
 
 ## Share reviews in a team
 
@@ -1100,6 +1203,9 @@ It answers:
 | `each` | number | How many members review each pull request. `0` leaves it to the team as a whole. |
 | `skip` | list of text | Members who are not chosen for now. |
 
+```sh
+plumbline pulls set-team-reviews core 1 --skip $LIN
+```
 
 ## Settle conflicts
 
@@ -1126,6 +1232,9 @@ It answers:
 |---|---|---|
 | `head` | text | The last commit of the pull request now. |
 
+```sh
+plumbline pulls settle-conflicts $PULL $HEAD $ONTO '[{"path": "prices.toml", "choice": {"text": "coffee = 12\ntea = 11\ncake = 10\n"}}]'
+```
 
 ## Stack
 
@@ -1151,6 +1260,9 @@ It answers:
 |---|---|---|
 | `layers` | list of {pull, title, state, into, on, needs_work, conflicts, behind} | From the lowest up. One layer if nothing is stacked. |
 
+```sh
+plumbline pulls stack $TARTS
+```
 
 ## Suggest reviewers
 
@@ -1176,6 +1288,9 @@ It answers:
 |---|---|---|
 | `reviewers` | list of {member, knows, files, waiting} | Best first, 5 at most. |
 
+```sh
+plumbline pulls suggest-reviewers $PULL
+```
 
 ## Take request back
 
@@ -1211,6 +1326,9 @@ It answers:
 | `state` | asked\|taken_back\|answered\|over |  |
 | `version` | number | Optional. The version that answered it. |
 
+```sh
+plumbline pulls take-back $PULL $REQUEST
+```
 
 ## How a team shares reviews
 
@@ -1238,6 +1356,9 @@ It answers:
 | `each` | number | How many members review each pull request. `0` leaves it to the team as a whole. |
 | `skip` | list of text | Members who are not chosen for now. |
 
+```sh
+plumbline pulls team-reviews core
+```
 
 ## Comments
 
@@ -1263,6 +1384,9 @@ It answers:
 |---|---|---|
 | `threads` | list of {pull, repo, id, by, by_person, at, on, base, suggestion, origin, applied, topic, updates, promoted, resolved, now} | Oldest first. |
 
+```sh
+plumbline pulls threads $PULL
+```
 
 ## Test with the latest version
 
@@ -1297,6 +1421,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls try-merge $PULL
+```
 
 ## Mark as draft
 
@@ -1331,6 +1458,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls unready $PULL
+```
 
 ## Versions
 
@@ -1356,6 +1486,9 @@ It answers:
 |---|---|---|
 | `versions` | list of {pull, repo, number, head, base, by, why, at} | Oldest first. |
 
+```sh
+plumbline pulls versions $PULL
+```
 
 ## Files you viewed
 
@@ -1380,3 +1513,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `files` | list of {path, id} |  |
+
+```sh
+plumbline pulls viewed $PULL
+```
