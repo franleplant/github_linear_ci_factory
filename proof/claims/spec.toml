@@ -30,6 +30,15 @@ limits = "One commit at a time. Assumes that runs report the cases they find. A 
 
 [[claim]]
 supports = ["MQ-5"]
+claim = "A pull request that is queued has every failing case recorded for an earlier one with the same files."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Merge.lean"
+check = "cases_taken_over"
+limits = "One branch, one commit at a time. Cases it accepted as no longer possible to run are left out. A case recorded for the earlier one while this one is queued counts from its next entry. That the code compares files correctly is assumed."
+
+[[claim]]
+supports = ["MQ-5"]
 claim = "A pull request removed for failed checks as often as the limit allows stays refused until its files or the policy change, or one more try is allowed."
 level = "proved"
 covers = "model"
