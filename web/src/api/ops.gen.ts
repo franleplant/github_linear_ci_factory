@@ -386,6 +386,8 @@ export type ConsideredEvent = {
   at: number;
   /** The event as conditions saw it. */
   event: unknown;
+  /** The run that led to the event, if one did. */
+  from?: string | null;
   id: string;
   outcome: EventOutcome;
   place: Scope;
@@ -892,6 +894,12 @@ export type Lane = {
   projects: (ProjectBrief)[];
 };
 export type Layout = "list" | "board" | "timeline" | "graph";
+/** A run in a chain of runs that started each other. */
+export type LedBy = {
+  /** The workflow's name. */
+  name: string;
+  run: string;
+};
 /** Something that did not fit, or that a trusted run should not see by accident. */
 export type LeftOut = {
   input: unknown;
@@ -1491,6 +1499,8 @@ export type Rule = {
 export type Run = {
   /** Runs about the same subject take turns (WF-11). */
   about: string;
+  /** The earlier run that has to end before this one starts. */
+  ahead?: string | null;
   /** When it next looks at its own time limits. */
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -1579,6 +1589,8 @@ export type RunPause = {
   at: number;
   by?: string | null;
   cause: RunPauseCause;
+  /** Other runs wait because of it, and the owner was told (WF-11). */
+  told?: boolean;
   /** When it is cancelled if nobody resumes it. The clock stands still in an emergency stop. */
   until: number;
   was_cancelling: boolean;
@@ -2172,6 +2184,8 @@ export type Workflow = {
   path?: string | null;
   /** The team, repository or organization it belongs to. */
   place: Scope;
+  /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
+  repairs?: boolean;
   /** Other workflows can run it, or use its step. */
   shared?: boolean;
   status: WorkflowStatus;
@@ -4534,6 +4548,8 @@ export interface Ops {
 }; output: {
   /** Runs about the same subject take turns (WF-11). */
   about: string;
+  /** The earlier run that has to end before this one starts. */
+  ahead?: string | null;
   /** When it next looks at its own time limits. */
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -4612,11 +4628,21 @@ export interface Ops {
   /** Pass as `expect` when changing the run. */
   at: number;
   definition: WorkflowDefinition;
+  /** The runs that led to this one, the first of them first. */
+  led_by: (LedBy)[];
   led_to: (Run)[];
   /** What it spent and what is set aside, in millionths of a dollar. */
   money?: Budget | null;
   run: Run;
   steps: (StepRun)[];
+} };
+  /** The workflows that let an agent look at a run that failed. Start one with workflows.start, and give it the run's identifier as the input called run. */
+  "runs.helpers": { input: {
+  run: string;
+}; output: {
+  items: (Workflow)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
 } };
   /** Runs of a workflow or of a place, newest first. All that you can see, if you name neither. */
   "runs.list": { input: {
@@ -4708,6 +4734,8 @@ export interface Ops {
 }; output: {
   /** Runs about the same subject take turns (WF-11). */
   about: string;
+  /** The earlier run that has to end before this one starts. */
+  ahead?: string | null;
   /** When it next looks at its own time limits. */
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -4770,6 +4798,8 @@ export interface Ops {
 }; output: {
   /** Runs about the same subject take turns (WF-11). */
   about: string;
+  /** The earlier run that has to end before this one starts. */
+  ahead?: string | null;
   /** When it next looks at its own time limits. */
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -4830,6 +4860,8 @@ export interface Ops {
 }; output: {
   /** Runs about the same subject take turns (WF-11). */
   about: string;
+  /** The earlier run that has to end before this one starts. */
+  ahead?: string | null;
   /** When it next looks at its own time limits. */
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -4888,6 +4920,8 @@ export interface Ops {
 }; output: {
   /** Runs about the same subject take turns (WF-11). */
   about: string;
+  /** The earlier run that has to end before this one starts. */
+  ahead?: string | null;
   /** When it next looks at its own time limits. */
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -6801,6 +6835,8 @@ export interface Ops {
   path?: string | null;
   /** The team, repository or organization it belongs to. */
   place: Scope;
+  /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
+  repairs?: boolean;
   /** Other workflows can run it, or use its step. */
   shared?: boolean;
   status: WorkflowStatus;
@@ -6897,6 +6933,8 @@ export interface Ops {
   path?: string | null;
   /** The team, repository or organization it belongs to. */
   place: Scope;
+  /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
+  repairs?: boolean;
   /** Other workflows can run it, or use its step. */
   shared?: boolean;
   status: WorkflowStatus;
@@ -6955,6 +6993,8 @@ export interface Ops {
 }; output: {
   /** Runs about the same subject take turns (WF-11). */
   about: string;
+  /** The earlier run that has to end before this one starts. */
+  ahead?: string | null;
   /** When it next looks at its own time limits. */
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -7035,6 +7075,8 @@ export interface Ops {
   path?: string | null;
   /** The team, repository or organization it belongs to. */
   place: Scope;
+  /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
+  repairs?: boolean;
   /** Other workflows can run it, or use its step. */
   shared?: boolean;
   status: WorkflowStatus;
@@ -7052,6 +7094,8 @@ export interface Ops {
 }; output: {
   /** Runs about the same subject take turns (WF-11). */
   about: string;
+  /** The earlier run that has to end before this one starts. */
+  ahead?: string | null;
   /** When it next looks at its own time limits. */
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -7125,6 +7169,8 @@ export interface Ops {
   path?: string | null;
   /** The team, repository or organization it belongs to. */
   place: Scope;
+  /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
+  repairs?: boolean;
   /** Other workflows can run it, or use its step. */
   shared?: boolean;
   status: WorkflowStatus;
@@ -7157,6 +7203,8 @@ export interface Ops {
 }; output: {
   /** Runs about the same subject take turns (WF-11). */
   about: string;
+  /** The earlier run that has to end before this one starts. */
+  ahead?: string | null;
   /** When it next looks at its own time limits. */
   alarm?: number | null;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -7230,6 +7278,8 @@ export interface Ops {
   path?: string | null;
   /** The team, repository or organization it belongs to. */
   place: Scope;
+  /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
+  repairs?: boolean;
   /** Other workflows can run it, or use its step. */
   shared?: boolean;
   status: WorkflowStatus;
@@ -7394,6 +7444,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "runs.explain": { title: "Why it failed", about: "The likely cause of each failed step, with the log lines, tests and changed files that support it. It is a suggestion and can be wrong.", query: true, destructive: false },
   "runs.files": { title: "Files of a run", about: "The files that the steps of a run left behind, and until when each is kept.", query: true, destructive: false },
   "runs.get": { title: "Run", about: "One run: what started it, every step with its state and output, what it cost, and the runs it led to.", query: true, destructive: false },
+  "runs.helpers": { title: "Who can fix it", about: "The workflows that let an agent look at a run that failed. Start one with workflows.start, and give it the run's identifier as the input called run.", query: true, destructive: false },
   "runs.list": { title: "Runs", about: "Runs of a workflow or of a place, newest first. All that you can see, if you name neither.", query: true, destructive: false },
   "runs.log": { title: "Log", about: "What a step wrote, by line. Starts at its first error if asked, and can search.", query: true, destructive: false },
   "runs.open_terminal": { title: "Open terminal", about: "Opens a terminal in the environment of a step that has ended: the same image, code, files and services, but none of its secrets. Who opens it, and when, is recorded.", query: false, destructive: false },
@@ -7603,6 +7654,8 @@ export const events: Record<string, string> = {
   "view.saved": "A view of tickets was saved or changed.",
   "workflow.accepted": "Someone accepted that a workflow can do more than before.",
   "workflow.broke": "A step of a workflow failed that did not fail before. It is said once, and not again for each run until the step has succeeded.",
+  "workflow.held_up": "A paused run of a workflow keeps later ones waiting. It is said once for each pause.",
+  "workflow.looped": "Workflows started each other so many times in a row that the next one was not started.",
   "workflow.paused": "A workflow was paused. It starts nothing until it is resumed.",
   "workflow.removed": "A workflow was removed. Its runs are kept.",
   "workflow.saved": "A workflow was created, or a new version of it was saved.",

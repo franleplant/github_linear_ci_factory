@@ -739,3 +739,42 @@ covers = "code"
 file = "web/e2e/workflows.spec.ts"
 check = "a shared step is found in the catalog, used, and never changes by itself"
 limits = "One browser."
+
+[[claim]]
+supports = ["WF-13"]
+completes = true
+claim = "A workflow that starts itself is stopped after nine runs. The owner is told once, and the last run shows every run that led to it."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_loop_ends_and_shows_the_whole_chain"
+limits = "One workflow that starts itself. Loops of several use the same count, which is checked for the rule alone."
+
+[[claim]]
+supports = ["WF-11"]
+completes = true
+claim = "Runs that a paused run holds up say so and name it, and the owner is told once for each pause. When the paused run is cancelled, the next one starts."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_paused_run_that_holds_others_up_is_told_once"
+limits = "Three runs of one workflow. How the owner receives it is up to the inbox."
+
+[[claim]]
+supports = ["CI-9"]
+claim = "A failed run is offered to the workflows that let an agent repair it, and only while they are on."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_failed_run_is_offered_to_the_agents_that_repair"
+limits = "Does not show an agent repairing anything, which needs a model."
+
+[[claim]]
+supports = ["CI-9", "WF-11"]
+completes = true
+claim = "On screen, a person sets up an agent for failures from a failed run, hands it the failure in one step, and finds the paused run that another one waits for."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a failed run is handed to an agent, and a paused one says what it holds up"
+limits = "One browser. Without a model provider the agent only says what is missing."

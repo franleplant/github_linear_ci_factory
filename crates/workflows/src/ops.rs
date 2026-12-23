@@ -3,6 +3,7 @@
 use crate::components;
 use crate::definition::{self, Definition, Known, Problem};
 use crate::engine::{self, Start, version};
+use crate::explain;
 use crate::in_code::Repositories;
 use crate::model::*;
 use crate::triggers;
@@ -74,7 +75,7 @@ pub(crate) fn workflow(v: &View, id: &str) -> Result<Workflow, Fault> {
         .filter(|w| w.status != Status::Removed)
         .ok_or_else(|| Fault::not_found("such workflow"))
 }
-fn run(v: &View, id: &str) -> Result<Run, Fault> {
+pub(crate) fn run(v: &View, id: &str) -> Result<Run, Fault> {
     v.get::<Run>(&id.to_owned())?.ok_or_else(|| Fault::not_found("such run"))
 }
 /// Its text is changed where it is kept, or the two would disagree.
@@ -239,6 +240,7 @@ impl Command for Save {
                 listens: Vec::new(),
                 uses: Vec::new(),
                 shared: false,
+                repairs: false,
                 missed: 0,
                 created_at: tx.now(),
                 created_by: tx.actor().member.clone(),
@@ -259,6 +261,7 @@ impl Command for Save {
         w.about.clone_from(&d.about);
         w.listens = listens;
         (w.uses, w.shared) = (components::used(&d), components::is_component(&d));
+        w.repairs = explain::repairs(&d);
         let v = Version {
             workflow: w.id.clone(),
             number: w.version,

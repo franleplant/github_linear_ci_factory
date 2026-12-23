@@ -108,6 +108,9 @@ pub struct Workflow {
     /// Other workflows can run it, or use its step.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shared: bool,
+    /// Someone can start it with a run that failed, for an agent to look at (CI-9).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub repairs: bool,
     /// Events that matched while it was paused.
     pub missed: u64,
     pub created_at: u64,
@@ -132,6 +135,9 @@ impl Record for Workflow {
             all.extend(self.listens.iter().map(|(kind, place)| index("listens", (kind, &place.0))));
         }
         all.extend(crate::components::indexes(&self.uses));
+        if self.repairs {
+            all.push(index("repairs", (&self.id,)));
+        }
         if self.shared {
             all.push(index("component", (&self.id,)));
         }

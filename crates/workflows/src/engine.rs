@@ -248,7 +248,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     match runs::admit(overlap, !older.is_empty()) {
         Admit::Queue => {}
         Admit::Refuse => {
-            let why = format!("Another run about {} has not ended, and this workflow skips those.", named(&about));
+            let why = format!("Another run{} has not ended, and this workflow skips those.", on_what(&about));
             return Ok(Err((Reason::Overlap, why)));
         }
         Admit::StopOlderAndQueue => {
@@ -343,8 +343,12 @@ fn label(each: &Value) -> String {
         v => plain(v),
     }
 }
-fn named(about: &str) -> &str {
-    if about.is_empty() { "the same thing" } else { about }
+/// ` about ticket:k3f9`, or nothing if all runs of the workflow are about the same.
+fn on_what(about: &str) -> String {
+    match about.trim_end_matches(EDITED) {
+        a if a.is_empty() || a.starts_with("workflow:") => String::new(),
+        a => format!(" about {a}"),
+    }
 }
 fn fresh(run: &Run, at: u64, item: u64, step: &Step, each: Option<Value>) -> StepRun {
     StepRun {
@@ -413,7 +417,7 @@ pub fn start_queued(tx: &mut Tx, workflow: &str) -> Result<(), Fault> {
             if !runs::may_start(overlap, ahead.is_some()) {
                 let paused = ahead.as_ref().is_some_and(|a| a.state == RunState::Paused);
                 let what = if paused { "is paused" } else { "has not ended" };
-                let note = format!("Waiting its turn: an earlier run about {} {what}.", named(&run.about));
+                let note = format!("Waiting its turn: an earlier run{} {what}.", on_what(&run.about));
                 let Some(ahead) = ahead else { continue };
                 if let Some(p) = ahead.pause.as_ref().filter(|p| !p.told) {
                     let owner = tx.get::<Workflow>(&ahead.workflow)?.map(|w| w.owner).unwrap_or_default();

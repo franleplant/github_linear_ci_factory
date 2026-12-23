@@ -642,3 +642,24 @@ fn a_paused_run_that_holds_others_up_is_told_once() {
     s.tick();
     assert_eq!((&get(&second)["state"], get(&second).get("ahead")), (&json!("running"), None));
 }
+
+/// CI-9: an agent can be asked to look at a failed run, by whoever may start the workflow for that.
+#[test]
+fn a_failed_run_is_offered_to_the_agents_that_repair() {
+    let s = Site::new();
+    let agent =
+        s.must("agents.save", json!({ "text": "name = 'Mender'\ninstructions = 'Repair.'\n" }))["agent"]["id"].clone();
+    let broken = s.workflow("name = 'W'\non = [{ by_hand = true }]\n[[steps]]\nid = 'a'\nrun = 'a'\n");
+    let run = s.must("workflows.start", json!({ "workflow": broken }))["id"].clone();
+    let offered =
+        |who: &Actor| s.ask(who, "runs.helpers", json!({ "run": run })).map(|x| x["items"].as_array().unwrap().len());
+    assert_eq!(offered(&s.boss).unwrap(), 0);
+    let fix = s.workflow(&format!(
+        "name = 'Fix'\non = [{{ by_hand = true }}]\ninputs = [{{ name = 'run' }}]\n[[steps]]\nid = 'fix'\nagent = {{ agent = {agent}, task = 'Repair {{{{ inputs.run }}}}' }}\n"
+    ));
+    assert_eq!(offered(&s.boss).unwrap(), 1);
+    let started = s.must("workflows.start", json!({ "workflow": fix, "inputs": { "run": run } }));
+    assert_eq!(started["inputs"]["run"], run);
+    s.must("workflows.pause", json!({ "workflow": fix }));
+    assert_eq!(offered(&s.boss).unwrap(), 0);
+}

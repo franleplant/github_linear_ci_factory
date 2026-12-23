@@ -532,3 +532,40 @@ run = "${say} $SHIP"
   await page.screenshot({ path: "../evidence-out/newer-component.png", fullPage: true });
   await say(page, "When the step is changed, this workflow stays as it is, and says that there is something newer.");
 });
+
+test("a failed run is handed to an agent, and a paused one says what it holds up", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  const machine = await Machine.attach(request, owner, "press", "org", "press");
+  const text = `name = "Print the paper"\non = [{ by_hand = true }]\n[[steps]]\nid = "press"\nrun = "./press"\nmachines = "press"\n`;
+  const w = await owner.use("workflows_save", { place: "org", text, on: true });
+  const failed = await owner.use("workflows_start", { workflow: w.id });
+  await machine.finish(await machine.take(), false, { note: "The command ended with 1.", by_command: true });
+  const mender = await owner.use("agents_save", { text: `name = "Mender"\nabout = "Repairs what breaks"\ninstructions = "Find the cause first."\n` });
+  await signIn(page);
+  await open(page, `workflows/run/${failed.id}`);
+  await say(page, "The press failed. Nobody has set up an agent for this yet, so Plumbline offers to.");
+  await page.getByRole("link", { name: "Let an agent fix failures like this" }).click();
+  await expect(page.getByRole("textbox", { name: "The workflow as text" })).toContainText(mender.agent.id);
+  await expect(page.getByText("No mistakes found")).toBeVisible();
+  await look(page);
+  await page.getByRole("button", { name: "Save workflow" }).click();
+  await page.getByRole("button", { name: "Turn on" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Turn on" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await open(page, `workflows/run/${failed.id}`);
+  await say(page, "From now on, one click hands a failure to the agent.");
+  await page.screenshot({ path: "../evidence-out/ask-an-agent.png", fullPage: true });
+  await page.getByRole("button", { name: "Ask an agent: Fix what failed" }).click();
+  await expect(page.getByRole("heading", { name: "Fix what failed" })).toBeVisible();
+
+  const first = await owner.use("workflows_start", { workflow: w.id });
+  const second = await owner.use("workflows_start", { workflow: w.id });
+  await owner.use("runs_pause", { run: first.id });
+  await open(page, `workflows/run/${second.id}`);
+  await expect(page.getByText("an earlier run is paused")).toBeVisible();
+  await say(page, "This run waits for one that somebody paused. It says so, and leads there.");
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/held-up.png", fullPage: true });
+  await page.getByRole("link", { name: "Open that run" }).click();
+  await expect(page.getByText("Paused by hand")).toBeVisible();
+});

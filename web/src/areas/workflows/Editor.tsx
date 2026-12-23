@@ -26,12 +26,17 @@ const look = [EditorView.lineWrapping, lineNumbers(), StreamLanguage.define(toml
 
 type Values = Record<string, () => Completion[]>;
 /** What exists here that a field can name, by the field's path. */
-function useValues(place: string): Values {
+function useValues(place: string, writes: boolean): Values {
   const secrets = useRead("secrets.list", { place }).data?.items;
   const targets = useRead("targets.list", { place }).data?.targets;
   const others = useRead("workflows.list", {}).data?.items;
+  const components = useRead("components.list", {}, writes).data?.items;
+  const agents = useRead("agents.list", {}, writes).data?.items;
   const members = useMembers();
   const places = usePlaces();
+  // Labels are not kept anywhere but on tickets.
+  const team = (place.startsWith("team:") ? place : places.find((x) => x.scope.startsWith("team:"))?.scope)?.slice("team:".length);
+  const tickets = useRead("tickets.list", { team: team ?? "", limit: 500 }, writes && Boolean(team)).data?.items;
   return useMemo(() => {
     const secret = () => (secrets ?? []).map((s) => ({ label: s.name, detail: s.target ? t("of {target}", { target: s.target }) : "" }));
     const target = () => (targets ?? []).map((x) => ({ label: x.target.name, detail: x.target.url ?? "" }));
@@ -56,9 +61,12 @@ function useValues(place: string): Values {
       "steps.act.input.team": own("team:"),
       "steps.act.input.repo": own("repo:"),
       "steps.workflow.id": () => (others ?? []).map((w) => ({ label: w.id, detail: w.name, displayLabel: w.name })),
+      "steps.uses": () => (components ?? []).filter((c) => c.as_step).map((c) => ({ label: `${c.id}@${c.version}`, detail: c.name, info: c.about })),
+      "steps.agent.agent": () => (agents ?? []).filter((a) => !a.outside).map((a) => ({ label: a.member.id, detail: a.member.name, displayLabel: a.member.name, info: a.about })),
+      "steps.act.input.labels": () => [...new Set((tickets ?? []).flatMap((x) => x.labels))].sort().map((label) => ({ label })),
       "on.zone": () => Intl.supportedValuesOf("timeZone").map((label) => ({ label })),
     };
-  }, [secrets, targets, others, members.size, places.length]);
+  }, [secrets, targets, others, components, agents, tickets, members.size, places.length]);
 }
 
 function suggest(schema: Schema | undefined, values: Values) {
@@ -96,7 +104,7 @@ function suggest(schema: Schema | undefined, values: Values) {
     if (path === "steps.needs" || path === "steps.take") options = [...before.matchAll(/^\s*id\s*=\s*"([\w-]+)"/gm)].map((m) => ({ label: m[1] ?? "" })).slice(0, -1);
     if (options.length === 0) return null;
     const quoted = s.inText ? options : options.map((o) => (/^(true|false|\d+)$/.test(o.label) ? o : { ...o, apply: `"${o.label}"` }));
-    return { from, options: quoted, validFor: /^[\w./:-]*$/ };
+    return { from, options: quoted, validFor: /^[\w./:@-]*$/ };
   };
 }
 
@@ -112,7 +120,7 @@ export function Editor(p: { text: string; place: string; label: string; onChange
   const help = useRef(new Compartment());
   const writes = Boolean(p.onChange);
   const schema = useRead("workflows.language", {}, writes).data?.schema as Schema | undefined;
-  const values = useValues(p.place);
+  const values = useValues(p.place, writes);
   useEffect(() => {
     if (!box.current) return;
     const save = () => {

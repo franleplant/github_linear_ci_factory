@@ -1,12 +1,12 @@
 // The live page of one run (WF-14). Checks, deployments and agents all look like this.
-import { ChevronRight, Download, FileText, Lightbulb } from "lucide-react";
+import { Bot, ChevronRight, Download, FileText, Lightbulb } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { fileUrl, useRead } from "../../api/client";
 import type { Artifact, LikelyCause, Ops, Run, RunPauseCause, StepRun } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, shortDate, t } from "../../text";
 import { Act, Facts, Loaded, More, ObjectPage, Reference, Section, Side, StatusMark, Tag, Time, Who, useNow } from "../../ui";
-import { Cause, Commit, Lasted, PlaceName, PlainLink, Told, Took, Untrusted, dollars, eventOf, itemName, size } from "./common";
+import { Cause, Commit, Lasted, PlaceName, PlainLink, Told, Took, Untrusted, dollars, eventOf, itemName, inPlace, size } from "./common";
 import { Log, lineAddress } from "./Log";
 import { RunMark, StepMark } from "./marks";
 import { OpenTerminal } from "./Previews";
@@ -81,6 +81,38 @@ function Why(p: { run: Run }) {
         ))}
       </ul>
     </Section>
+  );
+}
+
+const repairer = (agent: string, place: string) => `name = "Fix what failed"
+about = "An agent finds the cause of a failed run and says how to repair it"
+on = [{ by_hand = true }]
+inputs = [{ name = "run", about = "The run that failed" }]
+may = { write = ["${place}"] }
+
+[[steps]]
+id = "fix"
+agent = { agent = "${agent}", task = "Find out why the run {{ inputs.run }} failed. If the code is at fault, propose a change on a branch of its own. If not, say what has to change instead." }
+`;
+/** Hands the failure to an agent, through a workflow, so that its limits and access are known (CI-9). */
+function AskAgent(p: { run: Run }) {
+  const go = useNavigate();
+  const helpers = useRead("runs.helpers", { run: p.run.id }).data?.items;
+  const agents = useRead("agents.list", {}, helpers?.length === 0).data;
+  if (!helpers) return null;
+  const first = agents?.items.find((a) => !a.outside && !a.paused);
+  return (
+    <div className="actions">
+      {helpers.slice(0, 3).map((w) => (
+        <Act key={w.id} op="workflows.start" icon={Bot} label={t("Ask an agent: {name}", { name: w.name })} input={{ workflow: w.id, inputs: { run: p.run.id as never } }} onDone={(r) => void go(`/workflows/run/${r.id}`)} />
+      ))}
+      {helpers.length === 0 && first && (
+        <Link className="button" to={inPlace("/workflows/new", p.run.place)} state={{ text: repairer(first.member.id, p.run.place) }}>
+          <Bot aria-hidden="true" />
+          {t("Let an agent fix failures like this")}
+        </Link>
+      )}
+    </div>
   );
 }
 
@@ -376,7 +408,12 @@ export function OneRun() {
               </nav>
             )}
             <Conditions run={run} definition={definition} />
-            {run.state === "failed" && !run.trial && <Why run={run} />}
+            {run.state === "failed" && !run.trial && (
+              <>
+                <Why run={run} />
+                <AskAgent run={run} />
+              </>
+            )}
             <Steps detail={d} files={files.data?.items ?? []} />
             <TestResults run={run.id} workflow={run.workflow} parts={d.steps} />
             <AllFiles run={run.id} />

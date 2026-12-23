@@ -8,6 +8,7 @@
 use crate::components;
 use crate::definition::{Definition, Step};
 use crate::engine::version;
+use crate::explain;
 use crate::model::*;
 use crate::ops::{listens, may_grant, operation, sound, workflow};
 use crate::triggers;
@@ -206,6 +207,7 @@ fn known(tx: &mut Tx, repo: &str, path: &str) -> Result<(InCode, Workflow), Faul
         listens: Vec::new(),
         uses: Vec::new(),
         shared: false,
+        repairs: false,
         missed: 0,
         created_at: tx.now(),
         created_by: me,
@@ -245,6 +247,7 @@ fn put_in_force(tx: &mut Tx, w: &mut Workflow, number: u64, owner: Option<&str>)
     w.about.clone_from(&d.about);
     w.listens = listens(&w.place, &d);
     (w.uses, w.shared) = (components::used(&d), components::is_component(&d));
+    w.repairs = explain::repairs(&d);
     if first {
         w.status = Status::On;
     }

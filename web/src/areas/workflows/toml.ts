@@ -91,7 +91,7 @@ export function spot(before: string): Spot {
 }
 function value(table: string, key: string, text: string): Spot {
   const quotes = [...text.matchAll(/"/g)].length;
-  const typed = quotes % 2 ? text.slice(text.lastIndexOf('"') + 1) : (/[\w.-]*$/.exec(text)?.[0] ?? "");
+  const typed = quotes % 2 ? text.slice(text.lastIndexOf('"') + 1) : (/[\w.@-]*$/.exec(text)?.[0] ?? "");
   return { table, key, typed, inText: quotes % 2 === 1 };
 }
 const depth = (text: string): number => {
