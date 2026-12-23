@@ -84,7 +84,7 @@ pub fn is_protected(rules: &[Rule]) -> bool {
 
 fn demands(r: &BranchRule) -> Demands {
     Demands {
-        checks: !r.checks.is_empty(),
+        checks: !r.checks.is_empty() || !r.reported.is_empty(),
         queue: r.queue,
         approvals: r.approvals > 0,
         evidence: !r.evidence.is_empty(),
@@ -174,7 +174,7 @@ fn against(v: &View, repo: &Repo, rule: Option<&BranchRule>, f: &Facts, through:
     let member = &v.actor().member;
     let manages = || Ok::<_, Fault>(v.level(&repo.scope())? >= Level::Manage);
     let open = match (rule, f.tree) {
-        (Some(r), Some(tree)) => checks::not_passed(v, repo, tree, &r.checks)?,
+        (Some(r), Some(tree)) => checks::not_passed(v, repo, tree, r)?,
         _ => vec![],
     };
     let merge = match through {

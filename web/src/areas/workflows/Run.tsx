@@ -298,7 +298,7 @@ export function OneRun() {
           [t("Workflow"), <Reference key="w" subject={`workflow:${run.workflow}`} plain />],
           [t("Version"), run.trial?.changed ? t("Text that is not saved") : run.edited ? t("{n}, from its branch", { n: run.version }) : number(run.version)],
           [t("Where"), <PlaceName key="p" scope={run.place} />],
-          ...(run.contents ? [[t("Commit"), <Commit key="c" id={run.contents.commit} />] as [string, ReactNode]] : []),
+          ...(run.contents ? [[t("Commit"), <Link key="c" to={`/workflows/checks/${run.contents.repo}/${run.contents.commit}`} title={t("All checks on this version")}><Commit id={run.contents.commit} /></Link>] as [string, ReactNode]] : []),
           ...(event?.subject && !event.subject.startsWith("repo:") && event.subject !== `workflow:${run.workflow}` ? [[t("About"), <Reference key="e" subject={event.subject} />] as [string, ReactNode]] : []),
           ...(event?.actor ? [[t("Caused by"), <Who key="a" id={event.actor} />] as [string, ReactNode]] : []),
           [t("Started"), <Time key="t" at={run.started_at ?? run.created_at} />],

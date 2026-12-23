@@ -973,9 +973,13 @@ pub fn problems(d: &Definition, known: &Known) -> Vec<Problem> {
         c.step = Some(i);
         step_problems(&mut c, s, &before[i], known);
         if let Some(name) = &s.check
-            && (name.trim().is_empty() || name.len() > 100 || !checks.insert(name))
+            && (name.trim().is_empty()
+                || name.len() > 100
+                || name.ends_with(')')
+                || name.chars().any(char::is_control)
+                || !checks.insert(name))
         {
-            c.say("check", "A check needs a name of its own, of at most 100 characters.");
+            c.say("check", "A check needs a name of its own, of at most 100 characters, without a bracket at its end.");
         }
     }
     c.step = None;

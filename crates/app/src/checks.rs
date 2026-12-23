@@ -7,7 +7,7 @@ use objects::object::Mode;
 use objects::{Oid, Source, walk};
 use workflows::expr::fits;
 use workflows::in_code::{self, Code, CodeFile, FOLDER};
-use workflows::model::{Check, CheckEnded, CheckState};
+use workflows::model::{Check, CheckEnded, CheckReceived, CheckState};
 
 /// The most files, and bytes in one, that are looked at.
 const FILES: usize = 200;
@@ -89,6 +89,15 @@ pub fn on_check(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         let tree = code.commit(id).map_err(code::packs::fault)?.tree;
         code::checks::report(tx, &r, tree, &name, passed, c.run.as_deref().unwrap_or_default())
     })
+}
+
+/// Another service has said how its check went (CI-19).
+pub fn on_reported(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let (Some(passed), true) = (e.data["passed"].as_bool(), e.kind == CheckReceived::KIND) else { return Ok(()) };
+    let text = |name: &str| e.data[name].as_str().unwrap_or_default().to_owned();
+    let (Some(r), Ok(id)) = (tx.get::<Repo>(&text("repo"))?, text("commit").parse::<Oid>()) else { return Ok(()) };
+    let tree = r.reader(tx)?.commit(id).map_err(code::packs::fault)?.tree;
+    code::checks::reported(tx, &r, tree, &text("name"), passed)
 }
 
 /// How workflows know whether code can be relied on.

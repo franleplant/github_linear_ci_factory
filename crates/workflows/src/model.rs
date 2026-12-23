@@ -634,12 +634,17 @@ pub struct Check {
     /// The outside service that reported it (CI-19). Shown as reported, always.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reported_by: Option<String>,
+    /// Where that service says more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<String>,
 }
 impl Record for Check {
     const TABLE: &'static str = "check";
     type Key = (String, String, String);
     fn key(&self) -> Self::Key {
-        (self.contents.repo.clone(), self.contents.commit.clone(), self.name.clone())
+        // What others report is next to ours and to each other's, and never in its place.
+        let name = self.reported_by.as_ref().map_or_else(|| self.name.clone(), |by| format!("{}\n{by}", self.name));
+        (self.contents.repo.clone(), self.contents.commit.clone(), name)
     }
     fn scope(&self) -> Scope {
         Scope::repo(&self.contents.repo)
@@ -685,6 +690,7 @@ events! {
     StepMoved "step.changed" "A step of a run started, ended, or is waiting." { run: String, step: String, item: u64, state: StepState }
     StepAsks "step.asks" "A run asked for a decision and waits for it." { run: String, at: u64, item: u64, attempt: u64 }
     CheckEnded "check.finished" "A check gave a result about an exact version." { repo: String, commit: String, name: String, passed: bool, run: Option<String> }
+    CheckReceived "check.received" "Another service reported how its check goes on an exact version. It does not say that a check that ran here passed." { repo: String, commit: String, name: String, by: String, passed: Option<bool> }
     TestUnreliable "test.unreliable" "A test passed and failed on the same contents for the first time." { workflow: String, step: String, run: String }
     TestAside "test.set_aside" "Someone decided that a test's failures do not count for a while." { workflow: String, step: String }
     TestBack "test.taken_back" "A test's failures count again." { workflow: String, step: String }

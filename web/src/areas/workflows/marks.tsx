@@ -1,5 +1,5 @@
 // How states look wherever they appear. Loaded with the first page, so it stays small.
-import type { Deployment, DeploymentState, Door, DoorState, Run, RunState, StepState, WorkflowStatus } from "../../api/ops.gen";
+import type { CheckState, Deployment, DeploymentState, Door, DoorState, Run, RunState, StepState, WorkflowStatus } from "../../api/ops.gen";
 import { number, t } from "../../text";
 import { type Mark, StatusMark, type Tone } from "../../ui";
 
@@ -33,6 +33,14 @@ export const stepStates: Record<StepState, Look> = {
   unknown: { mark: "warn", name: t("Unknown"), tone: "wait" },
 };
 export const StepMark = (p: { state: StepState }) => show(stepStates[p.state]);
+
+const checkStates: Record<CheckState, Look> = {
+  running: { mark: "half", name: t("Running"), tone: "active" },
+  passed: { mark: "done", name: t("Passed"), tone: "good" },
+  failed: { mark: "failed", name: t("Failed"), tone: "bad" },
+  none: { mark: "empty", name: t("No result") },
+};
+export const CheckMark = (p: { state: CheckState }) => show(checkStates[p.state]);
 
 const workflowStates: Record<WorkflowStatus, Look> = {
   on: { mark: "done", name: t("On"), tone: "good" },

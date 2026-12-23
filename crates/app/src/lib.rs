@@ -1,6 +1,7 @@
 //! The whole product as one registry. Adding an area is one line here and one in `Cargo.toml`.
 
 mod checks;
+mod unreliable;
 
 use files::store::Files;
 use kernel::Engine;
@@ -23,7 +24,7 @@ pub fn registry() -> Registry {
     let r = files::register(r);
     let r = tickets::register(r);
     let r = code::register(r);
-    let r = r.reaction(checks::on_branch).reaction(checks::on_check);
+    let r = r.reaction(checks::on_branch).reaction(checks::on_check).reaction(checks::on_reported).reaction(unreliable::on_unreliable);
     workflows::register(r)
 }
 

@@ -51,6 +51,10 @@ impl Site {
     fn ask(&self, op: &str, input: Value) -> Result<Value, Fault> {
         world::ask(&self.engine, "acme", &self.boss, op, input, None, server::now()).map(|r| r.output)
     }
+    fn ask_as(&self, member: &str, op: &str, input: Value) -> Result<Value, Fault> {
+        let who = Actor { member: member.to_owned(), ..self.boss.clone() };
+        world::ask(&self.engine, "acme", &who, op, input, None, server::now()).map(|r| r.output)
+    }
     /// A member whose token is their name, with a level in a repository.
     fn member(&self, name: &str, repo: &str, level: &str) -> String {
         let m = self.ask("access.add_member", json!({ "name": name, "kind": "agent" })).unwrap();
@@ -242,6 +246,55 @@ fn a_push_is_judged_by_the_rules_for_the_branch() {
     assert!(e.contains("This would take commits off main"), "{e}");
     let e = a.try_git(&["push", "origin", "--delete", "main"]).unwrap_err();
     assert!(e.contains("main is the default branch"), "{e}");
+}
+
+/// CI-19, G1.
+#[test]
+fn a_reported_check_counts_only_from_the_service_that_the_rule_names() {
+    let s = Site::new();
+    let repo = s.create("app", "organization");
+    let id = repo["id"].as_str().unwrap().to_owned();
+    let place = format!("repo:{id}");
+    let scanner = s.member("scanner", &place, "write");
+    let ada = s.member("ada", &place, "write");
+    let a = s.local("a");
+    a.commit("a", "a");
+    a.git(&["remote", "add", "origin", &s.url("ada", "app")]);
+    a.git(&["push", "-q", "origin", "main"]);
+    let rule = json!({ "pattern": "main", "reported": [{ "check": "licenses", "by": scanner }] });
+    s.ask("code.set_rule", json!({ "repo": "app", "rule": rule })).unwrap();
+    let unknown = json!({ "pattern": "main", "reported": [{ "check": "licenses", "by": "nobody" }] });
+    assert!(s.ask("code.set_rule", json!({ "repo": "app", "rule": unknown })).is_err());
+
+    let commit = a.commit("b", "b");
+    let missing = "These checks have not passed on exactly this version: licenses (reported)";
+    let refused = || {
+        let e = a.try_git(&["push", "origin", "main", "main:refs/heads/topic"]).unwrap_err();
+        assert!(e.contains(missing), "{e}");
+    };
+    refused();
+    let report = |who: &str, commit: &str, name: &str, state: &str| {
+        s.ask_as(who, "checks.report", json!({ "repo": id, "commit": commit, "name": name, "state": state }))
+    };
+    // Somebody else under the same name, the service under another, one that goes on, and one that failed.
+    report(&ada, &commit, "licenses", "passed").unwrap();
+    report(&scanner, &commit, "other", "passed").unwrap();
+    report(&scanner, &commit, "licenses", "running").unwrap();
+    refused();
+    report(&scanner, &commit, "licenses", "failed").unwrap();
+    refused();
+    assert!(report(&scanner, &"1".repeat(40), "licenses", "passed").is_err());
+    report(&scanner, &commit, "licenses", "passed").unwrap();
+    a.git(&["push", "-q", "origin", "main"]);
+
+    let all = s.ask("checks.list", json!({ "repo": id, "commit": commit })).unwrap();
+    let all = all["checks"].as_array().unwrap();
+    assert_eq!((all.len(), all.iter().all(|c| c["reported_by"].is_string())), (3, true));
+    let own = all.iter().find(|c| c["reported_by"] == scanner.as_str() && c["name"] == "licenses").unwrap();
+    assert_eq!((own["state"].as_str(), own["results"].as_array().unwrap().len()), (Some("passed"), 2));
+    // For the next version it has to report again.
+    a.commit("c", "c");
+    refused();
 }
 
 #[test]

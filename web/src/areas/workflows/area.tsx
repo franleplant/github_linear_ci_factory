@@ -1,9 +1,9 @@
-import { Eye, Play, Rocket, SquareTerminal, Workflow } from "lucide-react";
+import { Eye, ListChecks, Play, Rocket, SquareTerminal, Workflow } from "lucide-react";
 import { lazy } from "react";
 import { call } from "../../api/client";
 import { t } from "../../text";
 import type { Area } from "../../ui";
-import { DeploymentMark, DoorMark, RunMark, WorkflowMark, percentOut } from "./marks";
+import { CheckMark, DeploymentMark, DoorMark, RunMark, WorkflowMark, percentOut } from "./marks";
 
 const fits = (text: string, ...parts: string[]): boolean =>
   text
@@ -62,6 +62,19 @@ export const workflows: Area = {
       look: async (id) => {
         const { deployment: d } = await call("deployments.get", { deployment: id });
         return { title: t("{name} to {target}", { name: d.name, target: d.target }), status: <DeploymentMark state={d.state} percent={percentOut(d)} /> };
+      },
+    },
+    {
+      // Everything that checked one version: `checks:REPOSITORY/COMMIT`.
+      kind: "checks",
+      name: t("Checks"),
+      icon: ListChecks,
+      to: (id) => `/workflows/checks/${id}`,
+      look: async (id) => {
+        const [repo = "", commit = ""] = id.split("/");
+        const { checks } = await call("checks.list", { repo, commit });
+        const worst = (["failed", "running", "passed"] as const).find((s) => checks.some((c) => c.state === s));
+        return { title: t("Checks on {commit}", { commit: commit.slice(0, 8) }), status: <CheckMark state={worst ?? "none"} /> };
       },
     },
     { kind: "preview", name: t("Preview"), icon: Eye, to: (id) => `/workflows/preview/${id}`, look: door },

@@ -858,6 +858,7 @@ impl Doing {
             workflow: None,
             run: None,
             reported_by: None,
+            link: None,
         });
         // A run that has been overtaken by a newer one for the same contents adds its result but
         // does not decide the state.
@@ -866,7 +867,6 @@ impl Doing {
         if starting || c.run.is_none() {
             c.run = Some(self.run.id.clone());
             c.workflow = Some((self.run.workflow.clone(), self.run.version));
-            c.reported_by = None;
         }
         let passed = match s.state {
             StepState::Succeeded => Some(true),

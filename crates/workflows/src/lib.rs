@@ -19,6 +19,7 @@ pub mod ops;
 pub mod origin;
 pub mod quick;
 pub mod outside;
+pub mod reported;
 pub mod results;
 mod reuse;
 pub mod runners;
@@ -49,6 +50,7 @@ pub fn register(r: Registry) -> Registry {
     let r = trial::register(r);
     let r = origin::register(r);
     let r = quick::register(r);
+    let r = reported::register(r);
     runners::register(r)
         .command::<triggers::Receive>()
         .reaction(triggers::on_event)

@@ -417,3 +417,59 @@ fn a_test_can_use_the_result_of_an_earlier_run() {
     let refused = format!("{:?}", s.test(&s.boss, then).unwrap_err());
     assert!(refused.contains("no result for then"), "{refused}");
 }
+
+/// CI-8: the ticket about an unreliable test never tells people about a place that they cannot see.
+#[test]
+fn an_unreliable_test_gets_a_ticket_only_where_its_name_may_be_known() {
+    let s = Site::new();
+    let team = |name: &str| {
+        let scope = s.must("access.create_team", json!({ "name": name, "handle": name }))["scope"].clone();
+        scope.as_str().unwrap().replace("team:", "")
+    };
+    // Whoever creates a team is in it.
+    let (_, other) = (team("own"), team("other"));
+    s.must("access.remove_from_team", json!({ "team": other, "member": s.boss.member }));
+    let found = |repo: &Value, tests: &[&str]| {
+        let place = json!(format!("repo:{}", repo["id"].as_str().unwrap()));
+        let text = "name = 'T'\non = [{ by_hand = true }]\n[[steps]]\nid = 't'\nrun = 'true'\n";
+        let w = s.must("workflows.save", json!({ "place": place, "text": text, "on": true }))["id"].clone();
+        let all: Vec<workflows::results::Unsteady> = tests
+            .iter()
+            .map(|t| {
+                serde_json::from_value(json!({
+                    "workflow": w, "step": "t", "test": t, "place": place, "first_at": 1, "last_at": 1, "times": 1,
+                    "contents": { "repo": repo["id"], "commit": "c" }, "failed_in": "f", "passed_in": "p", "owner": s.boss.member,
+                }))
+                .unwrap()
+            })
+            .collect();
+        s.engine
+            .system("r", "test", 5, move |tx| {
+                for u in &all {
+                    tx.put(u)?;
+                    let e = workflows::model::TestUnreliable { workflow: u.workflow.clone(), step: "t".into(), run: "f".into() };
+                    tx.emit(&u.place, "workflow:w", &e)?;
+                }
+                Ok(Value::Null)
+            })
+            .unwrap();
+        let known = s.must("tests.unreliable", json!({ "place": place }))["items"].clone();
+        let tickets: Vec<Value> = known.as_array().unwrap().iter().map(|u| u["ticket"].clone()).collect();
+        assert_eq!(tickets.len(), tests.len());
+        assert!(tickets.iter().all(|t| *t == tickets[0]), "one for all of them: {tickets:?}");
+        if tickets[0].is_null() { None } else { Some(s.must("tickets.get", json!({ "ticket": tickets[0] }))["ticket"].clone()) }
+    };
+    let repo = |name: &str, visibility: &str| s.must("code.create", json!({ "name": name, "visibility": visibility }));
+
+    // Everyone can see the first. Nobody who is on a team can be told of the second.
+    let t = found(&repo("open", "organization"), &["a > b"]).unwrap();
+    assert_eq!(t["title"], "a > b passes and fails on the same contents");
+    assert_eq!(t["assignee"], json!(s.boss.member));
+    let hidden = repo("hidden", "private");
+    assert_eq!(found(&hidden, &["secret"]), None);
+    let place = format!("repo:{}", hidden["id"].as_str().unwrap());
+    s.must("access.give", json!({ "place": place, "to": { "team": other }, "level": "read" }));
+    let t = found(&hidden, &["secret", "too"]).unwrap();
+    assert_eq!((&t["team"], &t["assignee"]), (&json!(other), &Value::Null));
+    assert_eq!(t["title"], "2 tests of T pass and fail on the same contents");
+}

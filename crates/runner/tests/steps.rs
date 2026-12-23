@@ -509,6 +509,10 @@ run = '''
     assert_eq!(known.len(), 1, "{known:?}");
     assert_eq!((&known[0]["test"], &known[0]["times"]), (&json!("shop > tests/3.sh"), &json!(1)));
 
+    // The team of the workflow has a ticket about it.
+    let ticket = s.must("tickets.get", json!({ "ticket": known[0]["ticket"] })).to_string();
+    assert!(ticket.contains("shop > tests/3.sh passes and fails on the same contents"), "{ticket}");
+
     // Set aside, its failure no longer fails the step, and the step says so.
     let which = json!({ "workflow": w, "step": "test", "test": "shop > tests/3.sh" });
     let mut aside = which.clone();

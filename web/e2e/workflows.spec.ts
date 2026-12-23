@@ -442,3 +442,29 @@ test("a repository without checks is offered some that fit it, and one action tu
   await open(page, `workflows/runs?in=repo:${repo.id}`);
   await expect(page.locator(".rows li")).toHaveCount(2);
 });
+
+test("what another service reports about a version is shown next to our own checks, as reported", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  const repo = await Repository.create(owner, "orchard");
+  const machine = await Machine.attach(request, owner, "picker", `repo:${repo.id}`);
+  const text = `name = "Orchard"\non = [{ event = "branch.moved" }]\n[[steps]]\nid = "test"\nrun = "make test"\ncheck = "tests"\n`;
+  await owner.use("workflows_save", { place: `repo:${repo.id}`, text, on: true });
+  const commit = repo.push("Start", { a: "a\n" });
+  const step = await machine.take();
+  await machine.finish(step, true);
+  await signIn(page);
+  await open(page, `workflows/run/${step.run}`);
+  await say(page, "This run is a check on one exact version. The commit leads to all checks on it.");
+  await page.getByTitle("All checks on this version").click();
+  await expect(page.getByRole("link", { name: /tests/ })).toBeVisible();
+  await say(page, "Now a license scanner somewhere else reports how its own check goes.");
+  const report = { repo: repo.id, commit, name: "licenses", link: "https://scanner.example/7" };
+  await owner.use("checks_report", { ...report, state: "running" });
+  await expect(page.getByText("Running")).toBeVisible();
+  await owner.use("checks_report", { ...report, state: "failed" });
+  await expect(page.getByText("Failed")).toBeVisible();
+  await expect(page.getByText("Reported", { exact: true })).toBeVisible();
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/checks.png", fullPage: true });
+  await say(page, "It appears at once, and always says that it was reported, and by whom.");
+});

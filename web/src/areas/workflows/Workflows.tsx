@@ -5,6 +5,7 @@ import { useRead } from "../../api/client";
 import { t } from "../../text";
 import { Loaded, Notice, Page, Row, Rows, Tabs, Tag } from "../../ui";
 import { Budgets } from "./Budgets";
+import { VersionChecks } from "./Checks";
 import { OneDeployment, Targets } from "./Deployments";
 import { Machines } from "./Machines";
 import { WhereFrom } from "./Origin";
@@ -116,6 +117,7 @@ export function Workflows() {
   return (
     <Routes>
       <Route path="origin" element={<WhereFrom />} />
+      <Route path="checks/:repo/:commit" element={<VersionChecks />} />
       <Route path="new" element={<NewWorkflow />} />
       <Route path="w/:id" element={<OneWorkflow />} />
       <Route path="w/:id/:tab" element={<OneWorkflow />} />

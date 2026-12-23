@@ -203,6 +203,9 @@ pub struct BranchRule {
     /// Checks that have to pass on exactly the contents the branch would have.
     #[serde(default)]
     pub checks: Vec<String>,
+    /// Checks that another service runs and reports, which have to pass on exactly those contents too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reported: Vec<OutsideCheck>,
     #[serde(default)]
     pub evidence: Vec<EvidenceDemand>,
     /// How many approvals a pull request needs.
@@ -220,6 +223,14 @@ pub struct BranchRule {
     /// reason. Nobody can merge without the checks.
     #[serde(default)]
     pub bypass: Vec<Subject>,
+}
+
+/// A check that counts only as one member reports it (CI-19).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct OutsideCheck {
+    pub check: String,
+    /// The member that the service signs in as. What anyone else reports under this name does not count.
+    pub by: String,
 }
 
 /// A rule as it is kept. Every version stays, so that a merge can always show what it was judged
