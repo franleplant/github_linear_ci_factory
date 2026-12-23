@@ -5,7 +5,7 @@ use crate::Targets;
 use crate::item::{Attached, Batch, Item, Missed, What};
 use crate::model::*;
 use crate::services::{Only, Out, Trouble, beads, github, gitlab, jira, linear, slack};
-use crate::write::matched;
+use crate::write::{matched, miss_once};
 use files::store::{Files, Reading};
 use kernel::*;
 use serde::{Deserialize, Serialize};
@@ -20,6 +20,8 @@ pub const READ: &str = "imports.read";
 const HOLD: u64 = 3 * 60_000;
 /// How often a service that does not answer is asked again, which goes on for an hour.
 const TRIES: u64 = 20;
+/// Empty parts that are read at once.
+const TOGETHER: u32 = 10;
 /// Items kept together.
 const CHUNK: usize = 200;
 /// In place of where to go on: everything is read, and has to be put in order.
@@ -62,10 +64,11 @@ pub fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
     let result = match i.filter(|i| i.state == State::Reading && i.round == a.round) {
         None => Value::Null,
         Some(i) if a.after.as_deref() == Some(ORDER) => serde_json::to_value(order(engine, realm, &i, now)?)?,
-        Some(i) => match batch(engine, realm, &i, a.after.as_deref(), now)? {
+        Some(i) => match batches(engine, realm, &i, a.after.clone(), now)? {
             Ok(b) => serde_json::to_value(keep(engine, b, now)?)?,
             // The hold on this part runs out, and then it is tried again.
             Err(Trouble::Later(_)) if e.attempts < TRIES => return Ok(true),
+            Err(Trouble::Later(why)) if i.since.is_some() => json!({ "failed": why }),
             Err(Trouble::Later(why)) => {
                 json!({ "failed": format!("{why} Plumbline tried for an hour. Repeat the import later.") })
             }
@@ -91,6 +94,30 @@ pub fn key(v: &View, i: &Import) -> Result<Option<String>, Fault> {
     k.map(|k| v.service::<Vault>()?.open(&bound(i), &k.sealed)).transpose()
 }
 
+/// The next part. When only what is new is read, there is nothing in most, so those are read together.
+fn batches(
+    engine: &Engine,
+    realm: &str,
+    i: &Import,
+    mut after: Option<String>,
+    now: u64,
+) -> Result<Result<Batch, Trouble>, Fault> {
+    let mut left = if i.since.is_some() { TOGETHER } else { 1 };
+    loop {
+        let b = batch(engine, realm, i, after.as_deref(), now)?;
+        left -= 1;
+        match b {
+            Ok(b) if left > 0 && b.next.is_some() && b.items.is_empty() && b.missed.is_empty() && b.people.is_empty() => {
+                after = b.next;
+            }
+            // What was read until here need not be read again.
+            Err(Trouble::Later(_)) if left + 1 < TOGETHER && i.since.is_some() => {
+                return Ok(Ok(Batch { next: after, ..Batch::default() }));
+            }
+            b => return Ok(b),
+        }
+    }
+}
 /// The outer error is worth another try, the inner one is for whoever started the import.
 fn batch(
     engine: &Engine,
@@ -258,7 +285,8 @@ pub fn on_read(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), Fault
         tx.put(&Seen { import: i.id.clone(), person: p.key })?;
     }
     for m in f.missed {
-        miss(tx, &mut i, m)?;
+        // What was looked at again is in the report already.
+        if i.since.is_some() { miss_once(tx, &mut i, m)? } else { miss(tx, &mut i, m)? }
     }
     for (file, of) in f.files {
         // What comes after the address itself can change, and can be a key.
@@ -275,6 +303,9 @@ pub fn on_read(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), Fault
             let count = i.elsewhere.as_ref().map_or(0, |e| e.count) + 1;
             i.elsewhere = Some(Elsewhere { import: other.import, count });
         }
+    }
+    if i.since.is_some() && i.total == 0 && f.next.is_none() {
+        return crate::step::looked(tx, i);
     }
     if !ordered {
         tx.put(&i)?;

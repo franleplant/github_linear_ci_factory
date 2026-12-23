@@ -5,7 +5,7 @@ use ::import::item::{Course, Data, Item, Link, PullCourse, Stage, Verdict, What}
 use ::import::services::send::{self, Change, TicketChange};
 use ::import::write::Into;
 use ::import::{Ready, Target, Targets};
-use chat::Message;
+use chat::model::Message;
 use chat::arrive::Seen;
 use code::arrive::{self as repositories, ArrivingRelease, Fetched, Source};
 use kernel::*;
@@ -122,7 +122,7 @@ fn back(c: Category) -> Stage {
         Category::InProgress => Stage::InProgress,
         Category::InReview => Stage::InReview,
         Category::Done => Stage::Done,
-        Category::Cancelled => Stage::Cancelled,
+        Category::Cancelled | Category::Duplicate => Stage::Cancelled,
     }
 }
 /// A ticket is there, or was made in this team since the two are kept in step.

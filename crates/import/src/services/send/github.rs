@@ -35,6 +35,10 @@ fn mark(token: &str) -> String {
 fn marked(body: &str, token: &str) -> String {
     format!("{body}{}{}", if body.is_empty() { "" } else { "\n\n" }, mark(token))
 }
+/// The new text of something. It has to be found once more if this is cut off as well.
+fn renewed(order: &Order, body: &str) -> String {
+    if order.again { marked(body, &order.token) } else { body.into() }
+}
 
 fn ticket(o: &Out, order: &Order, t: &TicketChange) -> Result<String, Trouble> {
     let mut f = Map::new();
@@ -59,7 +63,7 @@ fn ticket(o: &Out, order: &Order, t: &TicketChange) -> Result<String, Trouble> {
         set("labels", json!(l));
     }
     if let Some(key) = &order.key {
-        t.description.iter().for_each(|d| drop(f.insert("body".into(), json!(d))));
+        t.description.iter().for_each(|d| drop(f.insert("body".into(), json!(renewed(order, d)))));
         if !f.is_empty() {
             let (repo, n) = parts(key)?;
             rest(o, "PATCH", &format!("/repos/{repo}/issues/{n}"), Some(&f.into()))?;
@@ -115,7 +119,7 @@ fn comment(o: &Out, order: &Order, on: &str, under: Option<&str>, body: &str) ->
         } else {
             "mutation($id: ID!, $body: String!) { updateIssueComment(input: { id: $id, body: $body }) { clientMutationId } }"
         };
-        graph(o, q, &json!({ "id": key, "body": body }))?;
+        graph(o, q, &json!({ "id": key, "body": renewed(order, body) }))?;
         return Ok(key.clone());
     }
     let body = marked(body, &order.token);
@@ -151,15 +155,6 @@ fn answer(o: &Out, order: &Order, under: &str, body: &str) -> Result<String, Tro
     made(&done["node_id"])
 }
 fn review(o: &Out, order: &Order, on: &str, verdict: Verdict, body: &str, commit: &str) -> Result<String, Trouble> {
-    if let Some(key) = &order.key {
-        let q = "mutation($id: ID!, $body: String!) { updatePullRequestReview(input: { pullRequestReviewId: $id, body: $body }) { clientMutationId } }";
-        graph(o, q, &json!({ "id": key, "body": body }))?;
-        return Ok(key.clone());
-    }
-    let it = subject(o, on)?;
-    if let Some(id) = made_before(order, &it["reviews"]) {
-        return Ok(id);
-    }
     // The key may belong to someone else than whoever approved here, and an approval there lets
     // code in. So what they think is told, and does not count there, as theirs does not count here.
     let word = match verdict {
@@ -168,6 +163,15 @@ fn review(o: &Out, order: &Order, on: &str, verdict: Verdict, body: &str, commit
         Verdict::Comment => "",
     };
     let body = [word, body].into_iter().filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n\n");
+    if let Some(key) = &order.key {
+        let q = "mutation($id: ID!, $body: String!) { updatePullRequestReview(input: { pullRequestReviewId: $id, body: $body }) { clientMutationId } }";
+        graph(o, q, &json!({ "id": key, "body": renewed(order, &body) }))?;
+        return Ok(key.clone());
+    }
+    let it = subject(o, on)?;
+    if let Some(id) = made_before(order, &it["reviews"]) {
+        return Ok(id);
+    }
     let input = json!({ "pullRequestId": it["id"], "commitOID": commit, "event": "COMMENT", "body": marked(&body, &order.token) });
     let q = "mutation($input: AddPullRequestReviewInput!) { addPullRequestReview(input: $input) { pullRequestReview { id } } }";
     made(&graph(o, q, &json!({ "input": input }))?["addPullRequestReview"]["pullRequestReview"]["id"])

@@ -26,8 +26,8 @@ const EVERY: u64 = 60_000;
 const SOON: u64 = 5000;
 /// Clocks differ. Seeing a change twice does no harm.
 const OVERLAP: u64 = 2 * 60_000;
-/// How often something is tried that does not work, which goes on for some hours.
-const TRIES: u32 = 10;
+/// How often something is tried before it is shown that it does not work.
+const TRIES: u64 = 3;
 const FEW: usize = 100;
 
 #[derive(Serialize, Deserialize)]
@@ -169,6 +169,8 @@ struct Sending {
     round: u32,
     /// Whether what it says there was read just before.
     checked: bool,
+    /// It was tried before, and nobody knows whether that worked.
+    again: bool,
 }
 /// Tells the next change there, or waits if there is none.
 fn next(tx: &mut Tx, mut i: Import) -> Result<(), Fault> {
@@ -177,7 +179,7 @@ fn next(tx: &mut Tx, mut i: Import) -> Result<(), Fault> {
         return arm(tx, &mut i, at);
     };
     tx.put(&i)?;
-    let s = Sending { import: i.id.clone(), subject: d.subject, n: d.n, round: i.round, checked: false };
+    let s = Sending { import: i.id.clone(), subject: d.subject, n: d.n, round: i.round, checked: false, again: false };
     tx.effect(SEND, &place(), serde_json::to_value(s)?, 0).map(drop)
 }
 
@@ -216,6 +218,8 @@ enum Outcome {
     Found { key: String, there: Batch },
     Sent(Sent),
     Failed(String),
+    /// Trying again can help.
+    Later(String),
 }
 #[derive(Serialize, Deserialize)]
 struct Sent {
@@ -238,7 +242,7 @@ pub fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
     let result = match engine.look(realm, Actor::nobody("system"), now, look)?.0 {
         None => Value::Null,
         Some((i, (what, ours, mut order))) => {
-            order.again = e.attempts > 1;
+            order.again = s.again || e.attempts > 1;
             let o = read::out(engine, realm, &i, now)?;
             let on = order.on().map(ToOwned::to_owned);
             let one = |key: &str| send::one(i.from, &o, what, key, on.as_deref());
@@ -250,8 +254,9 @@ pub fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
             match done {
                 Ok(done) => serde_json::to_value(done)?,
                 // Then it is taken up again when the hold runs out, and looks for what it made.
-                Err(Trouble::Later(_)) if e.attempts < u64::from(TRIES) => return Ok(true),
-                Err(Trouble::Later(why) | Trouble::Never(why)) => serde_json::to_value(Outcome::Failed(why))?,
+                Err(Trouble::Later(_)) if e.attempts < TRIES => return Ok(true),
+                Err(Trouble::Later(why)) => serde_json::to_value(Outcome::Later(why))?,
+                Err(Trouble::Never(why)) => serde_json::to_value(Outcome::Failed(why))?,
             }
         }
     };
@@ -259,7 +264,7 @@ pub fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
 }
 pub fn on_sent(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), Fault> {
     let s: Sending = serde_json::from_value(payload.clone())?;
-    let Some(i) = tx.get::<Import>(&s.import)?.filter(|i| i.step.is_some() && i.round == s.round) else { return Ok(()) };
+    let Some(mut i) = tx.get::<Import>(&s.import)?.filter(|i| i.step.is_some() && i.round == s.round) else { return Ok(()) };
     let outcome: Option<Outcome> = serde_json::from_value(result.clone())?;
     if let Some(Outcome::Found { key, there }) = outcome {
         let Some(item) = there.items.iter().find(|x| x.key == key) else {
@@ -275,6 +280,19 @@ pub fn on_sent(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), Fault
         })?;
         let again = Sending { checked: true, ..s };
         return tx.effect(SEND, &place(), serde_json::to_value(again)?, 0).map(drop);
+    }
+    if let Some(Outcome::Later(why)) = outcome {
+        // Nothing else goes on until this is clear. It may have been made there though nobody heard
+        // of it, and would then come here as something new.
+        let Some(step) = &mut i.step else { return Ok(()) };
+        let at = tx.now() + (EVERY << step.failures.min(6));
+        (step.problem, step.failures) = (Some(why), step.failures + 1);
+        tx.put(&i)?;
+        let next = Sending { again: true, ..s };
+        return tx.effect(SEND, &place(), serde_json::to_value(next)?, at).map(drop);
+    }
+    if let Some(step) = &mut i.step {
+        (step.problem, step.failures) = (None, 0);
     }
     if let Some(Outcome::Failed(why)) = outcome {
         return left(tx, i, s, why);

@@ -3,38 +3,59 @@
 
 use super::*;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use workflows::outside::{Answer, Ask, Network, Outside, Unanswered};
 use workflows::vault::Vault;
 
 const KEY: &str = "a key that nobody may see";
 
 /// Calls until the next one that goes wrong, and what is there.
-struct Service {
-    there: Mutex<Value>,
+pub struct Service {
+    pub there: Mutex<Value>,
     calls: Mutex<u32>,
-    faults: bool,
+    /// Three in this many calls go wrong. None if it is 0.
+    pub faults: AtomicU64,
     /// Every key that arrived, with where it was sent.
-    keys: Mutex<BTreeSet<(String, String)>>,
+    pub keys: Mutex<BTreeSet<(String, String)>>,
+    /// What time it is there.
+    pub clock: AtomicU64,
 }
 fn answer(status: u16, body: &Value) -> Answer {
     Answer { status, media: "application/json".into(), body: body.to_string(), ..Answer::default() }
 }
 impl Service {
-    fn new(there: Value, faults: bool) -> Arc<Self> {
-        Arc::new(Service { there: Mutex::new(there), calls: Mutex::new(0), faults, keys: Mutex::default() })
+    pub fn new(there: Value, faults: bool) -> Arc<Self> {
+        Arc::new(Service {
+            there: Mutex::new(there),
+            calls: Mutex::new(0),
+            faults: if faults { 7 } else { 0 }.into(),
+            keys: Mutex::default(),
+            clock: AtomicU64::new(0),
+        })
     }
-    fn org(self: &Arc<Self>) -> Org {
-        let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
+    pub fn org(self: &Arc<Self>) -> Org {
+        self.on(Arc::new(MemStore::default()))
+    }
+    pub fn on(self: &Arc<Self>, store: Arc<dyn Store>) -> Org {
+        let engine = app::engine(store, Files::memory());
         Org::with(engine.with(Vault::new(vec![[7; 32]]).unwrap()).with(Outside(self.clone())))
     }
     fn linear(&self, body: &Value) -> Value {
         let query = text(&body["query"]);
+        let v = &body["variables"];
+        if let Some(done) = in_step::linear(self, &query, v) {
+            return json!({ "data": done });
+        }
         let parts = ["projects", "cycles", "issues", "comments", "issueRelations"];
         let part = parts.iter().find(|p| query.contains(&format!("{{ {p}(first"))).expect("a part");
         let from: usize = body["variables"]["after"].as_str().map_or(0, |s| s.parse().unwrap());
         let teams = &body["variables"]["teams"];
         let there = self.there.lock().unwrap();
-        let of = |n: &&Value| teams.is_null() || n["team"].is_null() || list(teams).contains(&n["team"]);
+        let of = |n: &&Value| {
+            (teams.is_null() || n["team"].is_null() || list(teams).contains(&n["team"]))
+                && (v["id"].is_null() || v["id"] == n["id"])
+                && v["since"].as_str().is_none_or(|s| n["updatedAt"].as_str().unwrap_or_default() > s)
+        };
         let all: Vec<Value> = list(&there[*part]).iter().filter(of).cloned().collect();
         let nodes: Vec<Value> = all.iter().skip(from).take(2).cloned().collect();
         let info = json!({ "hasNextPage": from + 2 < all.len(), "endCursor": (from + 2).to_string() });
@@ -58,8 +79,9 @@ impl Network for Service {
     fn call(&self, ask: &Ask) -> Result<Answer, Unanswered> {
         let mut calls = self.calls.lock().unwrap();
         *calls += 1;
-        if self.faults {
-            match *calls % 7 {
+        let faults = self.faults.load(Ordering::Relaxed);
+        if faults > 0 {
+            match Rng(u64::from(*calls)).roll() % faults {
                 1 => return Ok(answer(429, &json!({ "errors": [{ "extensions": { "code": "RATELIMITED" } }] }))),
                 3 => return Err(Unanswered { may_have_arrived: true, why: "The line went dead.".into() }),
                 4 => return Ok(answer(502, &json!("a gateway"))),
@@ -83,7 +105,7 @@ impl Network for Service {
     }
 }
 
-fn linear() -> Value {
+pub fn linear() -> Value {
     let ada = json!({ "id": "u-ada", "name": "Ada", "email": "ada@shop.example" });
     let none = Value::Null;
     let issue = |id: &str, name: &str, title: &str, state: (&str, &str), more: Value| {
@@ -144,16 +166,16 @@ fn linear() -> Value {
         ],
     })
 }
-fn started(o: &Org, input: Value) -> Value {
+pub fn started(o: &Org, input: Value) -> Value {
     let i = o.ok("imports.start", input);
     o.settle();
     o.ok("imports.get", json!({ "import": i["id"] }))
 }
-fn eng() -> Value {
+pub fn eng() -> Value {
     json!({ "from": "linear", "team": "core", "key": KEY, "within": ["ENG"] })
 }
 /// What is said about a ticket, in its order, with the threads under it.
-fn said(o: &Org, conversation: &str) -> Vec<String> {
+pub fn said(o: &Org, conversation: &str) -> Vec<String> {
     let all = o.ok("chat.read", json!({ "conversation": conversation }));
     list(&all["messages"]).iter().map(|m| text(&m["text"])).collect()
 }

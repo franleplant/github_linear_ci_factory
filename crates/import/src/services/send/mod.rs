@@ -104,6 +104,14 @@ pub fn unsigned(text: &str) -> String {
 }
 /// Makes the change, and gives the key of what was changed or made.
 pub fn send(from: Service, o: &Out, order: &Order) -> Result<String, Trouble> {
+    let key = to(from, o, order)?;
+    if order.key.is_none() && order.again {
+        // What was made the time before may say what was so then.
+        return to(from, o, &Order { key: Some(key), ..order.clone() });
+    }
+    Ok(key)
+}
+fn to(from: Service, o: &Out, order: &Order) -> Result<String, Trouble> {
     match from {
         Service::GitHub => github::send(o, order),
         Service::Linear => linear::send(o, order),

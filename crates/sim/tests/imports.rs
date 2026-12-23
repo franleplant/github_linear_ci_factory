@@ -16,6 +16,8 @@ use std::sync::Arc;
 
 #[path = "imports/services.rs"]
 mod services;
+#[path = "imports/in_step.rs"]
+mod in_step;
 #[path = "imports/slack.rs"]
 mod slack;
 
@@ -65,7 +67,7 @@ impl Org {
     }
     /// One worker does one thing. A server that lost its answer leaves the work for later.
     fn work(&self) -> bool {
-        let reading = ["imports: reading", "imports: files", "imports: writing", "imports: accepting"];
+        let reading = ["imports: reading", "imports: files", "imports: writing", "imports: accepting", "imports: sending"];
         reading.iter().any(|w| match self.engine.registry().workers[w](&self.engine, "r", self.now.get()) {
             Ok(did) => did,
             Err(Fault::Store(_)) => true,
@@ -121,8 +123,9 @@ impl Org {
             match self.engine.look("r", Actor::nobody("system"), self.now.get(), look) {
                 Ok((all, _)) => {
                     let n = all.len();
+                    let titles: Vec<String> = all.iter().map(|t| t.0.clone()).collect();
                     let all: BTreeMap<_, _> = all.into_iter().collect();
-                    assert_eq!(all.len(), n, "a ticket arrived twice");
+                    assert_eq!(all.len(), n, "a ticket arrived twice: {titles:?}");
                     return all;
                 }
                 Err(Fault::Store(_)) => {}
