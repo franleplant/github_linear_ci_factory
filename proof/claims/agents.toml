@@ -628,3 +628,75 @@ file = "web/e2e/working-between.spec.ts"
 check = "a person reads what agents told each other in plain words, with the messages behind each statement"
 limits = "Three agents, a stand-in model that follows a script, in Chrome."
 completes = true
+
+[[claim]]
+supports = ["FAC-9"]
+claim = "What needs an approval is done only with one that a person who manages the place gave themselves, for exactly this action on things as they were shown, and in time."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/approval.rs"
+check = "what_needs_approval_is_done_only_as_a_person_approved_it"
+limits = "The decision alone. That every action is compared with what was approved in the right way is shown by the simulation."
+
+[[claim]]
+supports = ["FAC-9"]
+claim = "An approval that was used, refused or has lapsed never counts again."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/approval.rs"
+check = "an_approval_counts_once"
+limits = "The decision alone, for one request."
+
+[[claim]]
+supports = ["FAC-9"]
+claim = "Whatever agents try, people answer and change, and however rules and time change, an action that needs an approval happens as a separately written model says: once, for one agent, while nothing it touches has changed, and within a day."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "an_action_that_needs_approval_happens_only_as_approved"
+limits = "200 random histories of 80 steps with two agents, two tickets and one operation, with a store that fails. Requests come one at a time."
+
+[[claim]]
+supports = ["FAC-9"]
+claim = "Before a person approves it, the action changes nothing, and the request names what it would be given and what would happen. The agent, someone who does not manage the place, and a program for its owner cannot approve it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/approvals.rs"
+check = "an_action_that_needs_approval_is_done_once_exactly_as_a_person_approved_it"
+limits = "One operation on tickets. Consequences in other areas are not listed in the request, only what the action does itself. Approvals for deployments are set on the target and not here. What an agent does with an outside service or on its machine cannot be named yet."
+
+[[claim]]
+supports = ["FAC-9"]
+claim = "Only the question that Plumbline asked counts as an answer, not another one that the agent asked in the same place, and what a person refused stays refused for that run."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/approvals.rs"
+check = "a_refusal_stands_and_only_the_question_that_was_asked_counts"
+limits = "One agent, one trick. In another run the agent can ask again."
+
+[[claim]]
+supports = ["FAC-9"]
+claim = "What a person does on screen needs no approval, what a program does for them does, and a preview says so without asking anybody."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/approvals.rs"
+check = "a_person_on_screen_needs_no_approval_and_their_program_does"
+limits = "One operation. Someone who takes over a person's browser counts as that person."
+
+[[claim]]
+supports = ["FAC-9"]
+claim = "An agent of Plumbline waits for the answer. What it wanted is done as soon as it is approved, it hears why it was refused, and stopping its run takes the question back."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_waits_for_an_approval_and_goes_on_by_itself"
+limits = "A stand-in model that follows a script, one action at a time. A step of a workflow that is not an agent fails instead of waiting, and can be run again after the approval."
+
+[[claim]]
+supports = ["FAC-9"]
+claim = "A person sets which actions wait, sees exactly what an agent wants to do and what would happen, and approves it. Then it happens, once."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-approvals.spec.ts"
+check = "a person approves exactly one action of an agent, after reading what it would do"
+limits = "One action of an outside agent, in Chrome."

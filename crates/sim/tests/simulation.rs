@@ -9,6 +9,7 @@ use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
 use sim::{
+    approvals,
     access, code, deployments, doors, evidence, exchanges, find, inbox, leaks, memories, pulls, queue, rulebook, runs,
     tickets, trust, world,
 };
@@ -193,6 +194,24 @@ fn only_rules_that_a_person_agreed_to_count() {
             ("agreed to with an older text", sum(|t| t.other_text)),
             ("written for an older rule", sum(|t| t.other_rule)),
             ("ended", sum(|t| t.ended)),
+        ] {
+            assert!(n > 20, "only {n} were {what}");
+        }
+    }
+}
+
+/// FAC-9: what needs an approval is done once, as a person approved it, and only while nothing that it
+/// touches has changed.
+#[test]
+fn an_action_that_needs_approval_happens_only_as_approved() {
+    let (done, enough) = histories(200, |seed| approvals::run(seed, 80));
+    let sum = |f: fn(&approvals::Tally) -> usize| done.iter().map(f).sum::<usize>();
+    println!("{} asked, {} answered, {} done", sum(|t| t.asked), sum(|t| t.answered), sum(|t| t.done));
+    if enough {
+        for (what, n) in [
+            ("done with an approval", sum(|t| t.done)),
+            ("refused again", sum(|t| t.refused)),
+            ("too late or about something that changed", sum(|t| t.late)),
         ] {
             assert!(n > 20, "only {n} were {what}");
         }

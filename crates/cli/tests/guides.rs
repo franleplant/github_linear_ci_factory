@@ -202,6 +202,7 @@ const NOT_YET: &[(&str, &str)] = &[
     ("tickets.hand_back", "needs a pull request, and there are none yet"),
     ("pulls.approve", "needs a change by someone else, and only one person is here"),
     ("flags.get", "needs an agent that did something odd, and guides have no model"),
+    ("approvals.get", "needs something that waits for an approval, and only a person on screen can set which does"),
     ("exchanges.get", "needs something that an agent wrote, and only a person is here"),
     ("exchanges.retell", "needs something that an agent wrote, and a model"),
     ("queue.allow_try", "needs a change that failed too often, and nothing fails here"),

@@ -26,6 +26,7 @@ pub mod mind;
 pub mod pulls;
 pub mod queue;
 pub mod rng;
+pub mod approvals;
 pub mod rulebook;
 pub mod runs;
 pub mod script;
