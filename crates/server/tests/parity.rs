@@ -14,6 +14,9 @@ use sim::rng::Rng;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::Ordering;
 
+/// Each history has several servers of its own in memory, so not all of them at the same time.
+static AT_ONCE: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(8);
+
 #[tokio::test]
 async fn every_operation_is_a_tool() {
     let s = Side::new().await;
@@ -38,7 +41,10 @@ async fn every_operation_is_a_tool() {
 async fn every_route_gives_the_same_results() {
     let mut runs = Vec::new();
     for seed in 0..144 {
-        runs.push(tokio::spawn(one_history(seed)));
+        runs.push(tokio::spawn(async move {
+            let _turn = AT_ONCE.acquire().await.unwrap();
+            one_history(seed).await
+        }));
     }
     let mut met: BTreeMap<String, (u32, u32)> = BTreeMap::new();
     for r in runs {
@@ -159,6 +165,7 @@ async fn no_input_within_limits_tells_the_routes_apart() {
     for op in registry.ops.values() {
         let (name, schema) = (op.name, Value::from(op.input.clone()));
         runs.push(tokio::spawn(async move {
+            let _turn = AT_ONCE.acquire().await.unwrap();
             let mut sides = Vec::new();
             for way in WAYS {
                 let s = Side::new().await;

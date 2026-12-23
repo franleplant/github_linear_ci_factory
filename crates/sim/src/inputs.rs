@@ -189,24 +189,21 @@ fn objects(root: &Value, schema: &Value, texts: &[&str], limit: usize, whole: &m
     let required = schema["required"].as_array().cloned().unwrap_or_default();
     for (name, s) in schema["properties"].as_object().into_iter().flatten() {
         let choices = values(root, s, texts, limit, whole);
-        let mut next = Vec::new();
-        for so_far in out {
-            if !required.iter().any(|r| r == name) {
-                next.push(so_far.clone());
-            }
-            for c in &choices {
-                let mut one = so_far.clone();
+        // One more way each, if it can be left out.
+        let ways = choices.len() + usize::from(!required.iter().any(|r| r == name));
+        let all = out.len() * ways;
+        // Spread what is kept over the whole, and not only its beginning. The rest is never made.
+        let step = all.div_ceil(limit).max(1);
+        *whole &= step == 1;
+        // Each a little further along than the one before, or every one could end in the same choice.
+        let next = (0..all).step_by(step).enumerate().map(|(n, at)| at + n % step).filter(|at| *at < all).map(|at| {
+            let mut one = out[at / ways].clone();
+            if let Some(c) = choices.get(at % ways) {
                 one.insert(name.clone(), c.clone());
-                next.push(one);
             }
-        }
-        if next.len() > limit {
-            *whole = false;
-            // Spread what is kept over the whole, and not only its beginning.
-            let step = next.len().div_ceil(limit);
-            next = next.into_iter().step_by(step).collect();
-        }
-        out = next;
+            one
+        });
+        out = next.collect();
     }
     out.into_iter().map(Value::from).collect()
 }
