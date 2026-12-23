@@ -1,16 +1,18 @@
 // One workflow: its runs, its text and versions, and what it considered.
-import { Play, Save } from "lucide-react";
+import { FlaskConical, Play, Save } from "lucide-react";
 import { type ReactNode, useDeferredValue, useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { useAct, useRead } from "../../api/client";
-import { type ConsideredEvent, type NotStartedReason, type Ops, type WorkflowInput, type WorkflowProblem, events } from "../../api/ops.gen";
+import { type ConsideredEvent, type NotStartedReason, type Ops, type WorkflowProblem, events } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, t } from "../../text";
-import { Act, CheckField, Facts, FormButton, Loaded, More, Notice, ObjectPage, Page, Reference, RefusalText, SelectField, Side, StatusMark, Tabs, Tag, TextField, Time, Who, toast } from "../../ui";
+import { Act, Facts, FormButton, Loaded, More, Notice, ObjectPage, Page, Reference, RefusalText, Side, StatusMark, Tabs, Tag, TextField, Time, Who, toast } from "../../ui";
 import { Editor } from "./Editor";
-import { RunPages } from "./Workflows";
+import { RunPages } from "./rows";
 import { ChoosePlace, PlaceName, usePlaces, useWhere } from "./common";
+import { InputField, inputsOf } from "./inputs";
 import { WorkflowMark } from "./marks";
 import { Money } from "./Run";
+import { TryIt } from "./Try";
 import { starters } from "./starters";
 
 type Detail = Ops["workflows.get"]["output"];
@@ -200,6 +202,10 @@ function Text(p: { detail: Detail }) {
               {t("Undo all changes")}
             </button>
           )}
+          <Link className="button quiet" to={`/workflows/w/${w.id}/test`} state={{ text }}>
+            <FlaskConical aria-hidden="true" />
+            {t("Test this text")}
+          </Link>
           <RefusalText error={theirs ? null : save.error} />
         </>
       )}
@@ -299,6 +305,9 @@ function OneConsidered(p: { event: ConsideredEvent }) {
           )
         )}
         {!run && <Act op="workflows.replay" input={{ considered: id }} label={t("Start it now")} onDone={(r) => void go(`/workflows/run/${r.id}`)} />}
+        <Link className="button quiet" to={`/workflows/w/${p.event.workflow}/test?event=${id}`}>
+          {t("Test with this")}
+        </Link>
       </div>
     </li>
   );
@@ -353,14 +362,6 @@ function ConsideredPage(p: { workflow: string; missed: boolean; after: string | 
   );
 }
 
-function InputField(p: { input: WorkflowInput }) {
-  const { name, about, kind = "text", options = [], default: usual } = p.input;
-  const shared = { name: `in:${name}`, label: name, ...(about ? { hint: about } : {}) };
-  if (kind === "yes_no") return <CheckField {...shared} defaultChecked={usual === true} />;
-  if (kind === "choice") return <SelectField {...shared} options={options.map((o) => ({ value: o, name: o }))} {...(typeof usual === "string" ? { defaultValue: usual } : {})} />;
-  return <TextField {...shared} type={kind === "number" ? "number" : "text"} required={usual === undefined || usual === null} {...(usual === undefined || usual === null ? {} : { defaultValue: String(usual) })} />;
-}
-
 /** Starts it by hand. If it asks for something, that is asked first. */
 function StartByHand(p: { detail: Detail }) {
   const go = useNavigate();
@@ -368,17 +369,8 @@ function StartByHand(p: { detail: Detail }) {
   const inputs = version.definition.inputs ?? [];
   const open = (r: { id: string }) => void go(`/workflows/run/${r.id}`);
   if (inputs.length === 0) return <Act op="workflows.start" input={{ workflow: w.id }} icon={Play} primary onDone={open} />;
-  const values = (form: FormData): Record<string, never> => {
-    const given: Record<string, unknown> = {};
-    for (const { name, kind } of inputs) {
-      const v = form.get(`in:${name}`);
-      if (kind === "yes_no") given[name] = v !== null;
-      else if (v !== null && v !== "") given[name] = kind === "number" ? Number(v) : v;
-    }
-    return given as Record<string, never>;
-  };
   return (
-    <FormButton op="workflows.start" primary icon={<Play aria-hidden="true" />} input={(form) => ({ workflow: w.id, inputs: values(form) })} onDone={open}>
+    <FormButton op="workflows.start" primary icon={<Play aria-hidden="true" />} input={(form) => ({ workflow: w.id, inputs: inputsOf(inputs, form) })} onDone={open}>
       {inputs.map((i) => (
         <InputField key={i.name} input={i} />
       ))}
@@ -464,6 +456,7 @@ export function OneWorkflow() {
         const tabs = [
           { to, name: t("Runs") },
           { to: `${to}/text`, name: t("Text") },
+          { to: `${to}/test`, name: t("Test") },
           { to: `${to}/versions`, name: t("Versions") },
           { to: `${to}/events`, name: t("What it considered"), ...(w.missed > 0 ? { count: w.missed } : {}) },
         ];
@@ -500,6 +493,8 @@ export function OneWorkflow() {
             <Waits workflow={w} />
             {tab === "text" ? (
               <Text detail={d} />
+            ) : tab === "test" ? (
+              <TryIt detail={d} />
             ) : tab === "versions" ? (
               <Versions detail={d} />
             ) : tab === "events" ? (

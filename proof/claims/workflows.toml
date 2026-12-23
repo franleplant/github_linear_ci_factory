@@ -546,3 +546,39 @@ covers = "code"
 file = "web/e2e/workflows.spec.ts"
 check = "a change is tried in a preview, and a failure is looked into in a terminal"
 limits = "One history in one browser. The machine is answered by the test and not by the runner."
+
+[[claim]]
+supports = ["WF-7"]
+claim = "A test of a workflow that never was on says for each step what it would do with the event's values, what it costs, whether it would be allowed, and which conditions held. It makes no ticket, gives no work to machines, starts no other workflow, and counts as no run."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_test_says_what_every_step_would_do_and_does_none_of_it"
+limits = "One workflow with commands, actions, a question and a list. What an agent would do is only its instructions."
+
+[[claim]]
+supports = ["WF-7"]
+claim = "In a test a step acts only if the tester names it and manages the place, and it can do no more than the tester, also when the text says otherwise."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "in_a_test_a_step_acts_only_when_allowed_and_as_the_tester"
+limits = "One action and two people."
+
+[[claim]]
+supports = ["WF-8"]
+claim = "A test uses the recorded result of a step in an earlier run, also when the step has another position in a text that is not saved, and refuses a run in which the step has not ended."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/workflows.rs"
+check = "a_test_can_use_the_result_of_an_earlier_run"
+limits = "One step with an output. Files of the earlier step are looked up in the same way, without a test of their own."
+
+[[claim]]
+supports = ["WF-7", "WF-8"]
+claim = "On screen, a text that is not saved is tested with a ticket that was really created, then again with a written result and one step that may act, and only that step does something."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a workflow is tested with something that happened, before it does anything"
+limits = "One history in one browser."

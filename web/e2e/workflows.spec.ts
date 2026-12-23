@@ -310,3 +310,70 @@ needs = []
   await stranger.dispose();
   program.close();
 });
+
+const greeter = `name = "Answer new tickets"
+about = "Looks into a ticket and opens a follow-up"
+may = { write = ["team:help"], reach = ["status.example.com"] }
+
+[[on]]
+event = "ticket.created"
+when = "event.subject matches 'ticket:*'"
+
+[[steps]]
+id = "look"
+name = "Look for the cause"
+run = "./look.sh"
+env = { TICKET = "{{ event.subject }}" }
+
+[[steps]]
+id = "tell"
+name = "Tell the status page"
+call = { method = "POST", url = "https://status.example.com/news", body = { about = "{{ event.subject }}", cause = "{{ steps.look.output.cause }}" } }
+
+[[steps]]
+id = "follow"
+name = "Open a follow-up"
+act = { op = "tickets.create", input = { team = "help", title = "Follow up {{ event.subject }}" } }
+`;
+
+test("a workflow is tested with something that happened, before it does anything", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  await owner.use("access_create_team", { name: "Help", handle: "help" });
+  await owner.use("tickets_create", { team: "help", title: "The shop is slow at noon" });
+  const count = async () => (await owner.use("tickets_list", { team: "help", limit: 200 })).items.length;
+  const before = await count();
+  const w = await owner.use("workflows_save", { place: "team:help", text: greeter });
+  await signIn(page);
+  await say(page, "Sam wrote a workflow that acts on new tickets, and wants to see what it does first.");
+  await open(page, `workflows/w/${w.id}/text`);
+  const text = page.getByRole("textbox", { name: "The workflow as text" });
+  await text.fill(greeter.replace("Follow up", "Look again at"));
+  await expect(page.getByText("No mistakes found")).toBeVisible();
+  await page.getByRole("link", { name: "Test this text" }).click();
+  await expect(page.getByText("This tests your text, which is not saved.")).toBeVisible();
+  await say(page, "A test takes something that really happened, or a made-up event.");
+  await expect(page.getByRole("radio").first()).toBeChecked();
+  await look(page);
+  await page.getByRole("button", { name: "Test workflow" }).click();
+  await expect(page.getByText("This was a test. Nothing outside of it changed.")).toBeVisible();
+  const steps = page.getByRole("region", { name: "Steps" }).or(page.locator(".steps").first()).first();
+  await expect(steps.getByText("Not done").first()).toBeVisible();
+  await say(page, "Each step shows what it would do, with the values of that ticket filled in.");
+  await expect(page.getByText("Look again at ticket:").first()).toBeVisible();
+  await expect(page.getByText("{{ steps.look.output.cause }}").first()).toBeVisible();
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/workflow-test.png", fullPage: true });
+  expect(await count()).toBe(before);
+
+  await say(page, "The first step is slow, so Sam writes its result, to see the rest.");
+  await page.getByRole("link", { name: "Test again" }).click();
+  await page.getByLabel("Look for the cause").selectOption({ label: "Uses a result that I write" });
+  await page.getByLabel("Its output, as JSON").fill('{ "cause": "The cache is too small" }');
+  await say(page, "The last step may really act this time.");
+  await page.getByLabel("Open a follow-up").selectOption({ label: "Really does it" });
+  await page.getByRole("button", { name: "Test workflow" }).click();
+  await expect(page.getByText("Only the steps that were allowed to act")).toBeVisible();
+  await expect(page.getByText("The cache is too small").first()).toBeVisible();
+  await expect.poll(count).toBe(before + 1);
+  await say(page, "One ticket was made, by the step that Sam let act. The status page heard nothing.");
+});

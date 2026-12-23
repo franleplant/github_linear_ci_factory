@@ -1,10 +1,9 @@
 import { Plus } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { Link, Route, Routes, useParams } from "react-router";
 import { useRead } from "../../api/client";
-import type { Run } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Loaded, More, Notice, Page, Row, Rows, Tabs, Tag, Time } from "../../ui";
+import { Loaded, Notice, Page, Row, Rows, Tabs, Tag } from "../../ui";
 import { Budgets } from "./Budgets";
 import { OneDeployment, Targets } from "./Deployments";
 import { Machines } from "./Machines";
@@ -14,8 +13,9 @@ import { Secrets } from "./Secrets";
 import { UnreliableTests } from "./Tests";
 import { Usage } from "./Usage";
 import { NewWorkflow, OneWorkflow } from "./Workflow";
-import { Cause, ChoosePlace, Commit, PlaceName, Took, Untrusted, inPlace, useWhere } from "./common";
-import { RunMark, WorkflowMark } from "./marks";
+import { ChoosePlace, PlaceName, inPlace, useWhere } from "./common";
+import { WorkflowMark } from "./marks";
+import { RunPages } from "./rows";
 import "./workflows.css";
 
 const views: Record<string, { name: string; show: () => ReactNode }> = {
@@ -56,60 +56,6 @@ function List() {
     >
       {views[known]?.show()}
     </Page>
-  );
-}
-
-/** One line for each run, saying what it was about before anything else. */
-export function RunRows(p: { runs: Run[]; label: string; place?: boolean }) {
-  return (
-    <Rows label={p.label}>
-      {p.runs.map((r) => (
-        <Row
-          key={r.id}
-          to={`/workflows/run/${r.id}`}
-          title={r.name}
-          lead={<RunMark run={r} />}
-          meta={
-            <span className="run-meta">
-              <span>
-                <Cause run={r} />
-              </span>
-              {r.contents && <Commit id={r.contents.commit} />}
-              {p.place && <PlaceName scope={r.place} />}
-              {r.untrusted && <Untrusted />}
-              {r.edited && <Tag>{t("Changed on its branch")}</Tag>}
-              {r.started_at && <Took from={r.started_at} to={r.ended_at} />}
-              <Time at={r.created_at} />
-            </span>
-          }
-        />
-      ))}
-    </Rows>
-  );
-}
-
-/** Pages of runs, one under the other. Each stays current by itself. */
-export function RunPages(p: { workflow?: string; place?: string | undefined; empty: ReactNode }) {
-  const [after, setAfter] = useState<(string | undefined)[]>([undefined]);
-  return (
-    <>
-      {after.map((a, i) => (
-        <OnePage key={a ?? "first"} {...p} after={a} {...(i === after.length - 1 ? { onMore: (next: string) => setAfter([...after, next]) } : {})} />
-      ))}
-    </>
-  );
-}
-function OnePage(p: { workflow?: string; place?: string | undefined; after: string | undefined; empty: ReactNode; onMore?: (next: string) => void }) {
-  const read = useRead("runs.list", { ...(p.workflow ? { workflow: p.workflow } : {}), ...(p.place ? { place: p.place } : {}), ...(p.after ? { after: p.after } : {}) });
-  return (
-    <Loaded read={read}>
-      {(r) => (
-        <>
-          {r.items.length > 0 ? <RunRows label={t("Runs")} runs={r.items} place={!p.workflow && !p.place} /> : !p.after && p.empty}
-          {p.onMore && <More next={r.next} busy={read.isFetching} onMore={() => r.next && p.onMore?.(r.next)} />}
-        </>
-      )}
-    </Loaded>
   );
 }
 

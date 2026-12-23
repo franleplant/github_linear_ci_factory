@@ -1,16 +1,17 @@
 // The live page of one run (WF-14). Checks, deployments and agents all look like this.
 import { ChevronRight, Download, FileText, Lightbulb } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { fileUrl, useRead } from "../../api/client";
 import type { Artifact, LikelyCause, Ops, Run, RunPauseCause, StepRun } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, shortDate, t } from "../../text";
-import { Act, Facts, Loaded, More, ObjectPage, Reference, Section, Side, Tag, Time, Who, useNow } from "../../ui";
+import { Act, Facts, Loaded, More, ObjectPage, Reference, Section, Side, StatusMark, Tag, Time, Who, useNow } from "../../ui";
 import { Cause, Commit, Lasted, PlaceName, Told, Took, Untrusted, dollars, eventOf, itemName, size } from "./common";
 import { Log, lineAddress } from "./Log";
 import { RunMark, StepMark } from "./marks";
 import { OpenTerminal } from "./Previews";
 import { TestResults } from "./Tests";
+import { Conditions, WouldDo, expected } from "./Try";
 
 type Detail = Ops["runs.get"]["output"];
 const over = (s: Run["state"]): boolean => ["succeeded", "failed", "cancelled"].includes(s);
@@ -121,7 +122,7 @@ function Inside(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[] 
   const live = s.state === "running";
   const shown = attempt ?? s.attempt;
   const says = p.detail.definition.steps?.[s.at];
-  const logs = !s.items && (s.kind === "command" || s.kind === "agent") && s.attempt > 0;
+  const logs = !s.items && !s.would && (s.kind === "command" || s.kind === "agent") && s.attempt > 0;
   return (
     <div className="step-inside">
       {s.note && (
@@ -129,7 +130,14 @@ function Inside(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[] 
           <Told text={s.note} />
         </p>
       )}
-      {s.reused_from && <p>{rich("The result of {run} was used again, because nothing that it depends on had changed.", { run: <Reference subject={`run:${s.reused_from}`} plain /> })}</p>}
+      {s.reused_from && (
+        <p>
+          {p.run.trial
+            ? rich("It took the result that it had in {run}.", { run: <Reference subject={`run:${s.reused_from}`} plain /> })
+            : rich("The result of {run} was used again, because nothing that it depends on had changed.", { run: <Reference subject={`run:${s.reused_from}`} plain /> })}
+        </p>
+      )}
+      <WouldDo step={s} />
       {s.state === "waiting" && says?.ask && (
         <p>
           <bdi>{says.ask.question}</bdi>
@@ -139,7 +147,7 @@ function Inside(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[] 
       {s.child && <Reference subject={`run:${s.child}`} />}
       {s.deployment && <Reference subject={`deployment:${s.deployment}`} />}
       {s.door && <Reference subject={`preview:${s.door}`} />}
-      {s.kind === "command" && !s.items && s.attempt > 0 && over(p.run.state) && !p.run.deploys && !p.run.behind && <OpenTerminal step={s} />}
+      {s.kind === "command" && !s.items && !s.would && s.attempt > 0 && over(p.run.state) && !p.run.deploys && !p.run.behind && <OpenTerminal step={s} />}
       {s.state === "unknown" && (
         <div className="fact-actions">
           <Act op="runs.record_step" input={{ run: s.run, at: s.at, item: s.item, done: true }} label={t("It was done")} />
@@ -192,7 +200,7 @@ function Step(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[]; f
         {s.items ? <span className="muted small">{plural(s.items, { one: "{n} time", other: "{n} times" })}</span> : null}
         <Bar {...p} />
         <span className="step-time small">{s.started_at && <Took from={s.started_at} to={s.ended_at} />}</span>
-        <StepMark state={s.state} />
+        {s.would && s.state === "succeeded" ? <StatusMark mark="dashed">{t("Not done")}</StatusMark> : <StepMark state={s.state} />}
       </button>
       <div id={`${id}-inside`} hidden={!p.open}>
         {p.open && <Inside run={p.run} step={s} detail={p.detail} files={p.files} />}
@@ -215,7 +223,7 @@ function Steps(p: { detail: Detail; files: Artifact[] }) {
   const leaves = steps.filter((s) => !s.items);
   // One opens by itself: the one in the address, the first that failed, or the one being done.
   const main = named(hash) ?? key(leaves.find((s) => s.state === "failed") ?? leaves.find((s) => s.state === "unknown" || s.state === "running" || s.state === "waiting") ?? ({ at: -1, item: 0 } as StepRun));
-  const isOpen = (s: StepRun) => toggled[key(s)] ?? (key(s) === main || (s.item === 0 && Boolean(s.items) && main.startsWith(`${s.at}-`)));
+  const isOpen = (s: StepRun) => toggled[key(s)] ?? (Boolean(s.would) || key(s) === main || (s.item === 0 && Boolean(s.items) && main.startsWith(`${s.at}-`)));
   const one = (s: StepRun, children?: ReactNode) => (
     <Step
       key={key(s)}
@@ -259,6 +267,12 @@ function Actions(p: { detail: Detail }) {
       </>
     );
   if (run.deploys || run.behind) return null;
+  if (run.trial)
+    return (
+      <Link className="button primary" to={`/workflows/w/${run.workflow}/test`}>
+        {t("Test again")}
+      </Link>
+    );
   return (
     <>
       {run.state !== "succeeded" && <Act op="runs.rerun" input={{ run: run.id, from_failed: true }} label={t("Run again from the failure")} primary onDone={open} />}
@@ -279,7 +293,7 @@ export function OneRun() {
         const inputs = Object.entries(run.inputs as Record<string, unknown>);
         const facts: [string, ReactNode][] = [
           [t("Workflow"), <Reference key="w" subject={`workflow:${run.workflow}`} plain />],
-          [t("Version"), run.edited ? t("{n}, from its branch", { n: run.version }) : number(run.version)],
+          [t("Version"), run.trial?.changed ? t("Text that is not saved") : run.edited ? t("{n}, from its branch", { n: run.version }) : number(run.version)],
           [t("Where"), <PlaceName key="p" scope={run.place} />],
           ...(run.contents ? [[t("Commit"), <Commit key="c" id={run.contents.commit} />] as [string, ReactNode]] : []),
           ...(event?.subject && !event.subject.startsWith("repo:") && event.subject !== `workflow:${run.workflow}` ? [[t("About"), <Reference key="e" subject={event.subject} />] as [string, ReactNode]] : []),
@@ -304,7 +318,7 @@ export function OneRun() {
                 </span>
                 {run.untrusted && <Untrusted />}
                 {run.started_at && <Took from={run.started_at} to={run.ended_at} />}
-                {money && <span className="tabular">{dollars(money.spent)}</span>}
+                {run.trial ? <span className="tabular">{t("Would cost about {amount}", { amount: dollars(expected(d.steps)) })}</span> : money && <span className="tabular">{dollars(money.spent)}</span>}
               </>
             }
             actions={<Actions detail={d} />}
@@ -342,7 +356,8 @@ export function OneRun() {
                 <Told text={run.note} />
               </p>
             )}
-            {run.state === "failed" && <Why run={run} />}
+            <Conditions run={run} definition={definition} />
+            {run.state === "failed" && !run.trial && <Why run={run} />}
             <Steps detail={d} files={files.data?.items ?? []} />
             <TestResults run={run.id} workflow={run.workflow} parts={d.steps} />
             <AllFiles run={run.id} />
