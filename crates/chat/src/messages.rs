@@ -841,21 +841,41 @@ impl<O: Objects> Command for MakeTicket<O> {
             Some(t) => t,
             None => text::excerpt(&m.text, 120),
         };
+        let team = Scope::team(&i.team);
         let mut description = quoted(tx, &m)?;
+        let mut trusted = is_trusted_at(tx, &m, &team)?;
         if i.with_thread {
             let thread = m.thread();
             let last = line(tx, &thread)?.map_or(0, |c| c.last);
             for reply in crate::reading::from_number(tx, &thread, 1, last, 200)? {
                 if reply.deleted_by.is_none() {
+                    trusted &= is_trusted_at(tx, &reply, &team)?;
                     description.push_str(&quoted(tx, &reply)?);
                 }
             }
         }
         description.push_str(&format!("From message:{}", m.id));
-        let object = O::make_ticket(tx, &i.team, &title, &description)?;
+        // Copying what someone wrote does not make it trusted, whoever copies it (ACC-14).
+        let make = |tx: &mut Tx| O::make_ticket(tx, &i.team, &title, &description);
+        let object = if trusted { make(tx)? } else { tx.from_outside(make)? };
         became(tx, &mut m, object)?;
         Ok(m)
     }
+}
+/// Whether what a message says may be relied on in a team: it may where it was said, and whoever
+/// wrote it could have written it in the team too.
+fn is_trusted_at(v: &View, m: &Message, team: &Scope) -> Result<bool, Fault> {
+    if !v.is_trusted(&m.place, &m.origin)? {
+        return Ok(false);
+    }
+    if v.level_for(&Actor::member(&m.by, "system"), team)? >= Level::Write {
+        return Ok(true);
+    }
+    v.as_system("whether members are trusted everywhere", |v| {
+        let all = v.get::<Organization>(&())?.is_some_and(|o| o.trusts_members);
+        let member = v.get::<Member>(&m.by)?;
+        Ok(all && member.is_some_and(|w| w.active && !matches!(w.role, Role::Guest | Role::Outsider)))
+    })
 }
 fn quoted(v: &View, m: &Message) -> Result<String, Fault> {
     let name = crate::reading::author(v, &m.by)?.name;
