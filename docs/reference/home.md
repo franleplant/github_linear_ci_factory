@@ -47,7 +47,7 @@ plumbline home look
 
 ## Now
 
-What needs you now: decisions, reviews, your tickets and changes, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit.
+What needs you now: decisions, reviews, your tickets and changes, and what was said to you, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit.
 
 Changes nothing.
 
@@ -61,7 +61,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `needs` | list of {about, title, place, kind, what, holds_up, work, urgent, due, since, actions} | What needs you, whoever is held up first. |
+| `needs` | list of {about, title, place, kind, what, said, holds_up, work, urgent, due, since, actions} | What needs you, whoever is held up first. |
 | `more` | number | How many more there are. |
 | `agents` | list of {agent, work} | What your agents are doing, those that are stuck first. |
 | `landed` | list of {about, title, by, why, at} | What landed since your last visit and concerns you, the latest first: your work, your agents' work, and what you follow. |
