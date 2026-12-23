@@ -23,7 +23,7 @@ export function asCommand(op: string, fields: Record<string, Kind>, input: objec
     else if (kind === "json") say(JSON.stringify(value));
     else odd[field] = value;
   }
-  if (Object.keys(odd).length > 0) words.push("--input", JSON.stringify(odd));
+  if (Object.keys(odd).length > 0) words.push("input" in fields ? "--fields" : "--input", JSON.stringify(odd));
   return `plumbline ${words.map(quote).join(" ")}`;
 }
 

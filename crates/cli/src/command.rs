@@ -26,7 +26,8 @@ pub const HOW: &str = "\
   --key TEXT          Repeating a command with the same key has no further effect.
   --expect OBJECT@N   Refuse if the object changed since version N.
   --offline           Use the copy in this folder. See `plumbline offline`.
-  --input JSON        Fields as JSON. A dash reads them from standard input.";
+  --input JSON        Fields as JSON. A dash reads them from standard input. Where a field has the
+                      name input itself, write --fields instead.";
 
 pub fn words(op: &str) -> String {
     op.replacen('.', " ", 1).replace('_', "-")
@@ -154,11 +155,11 @@ pub fn read(
             "only" => how.only = Some(value("the name of a field")?),
             "key" => how.key = Some(value("any new text")?),
             "expect" => how.expect = Some(value("OBJECT@VERSION")?),
-            "input" => {
+            "input" | "fields" => {
                 let text = value("JSON, or a dash")?;
                 let text = if text == "-" { text_of(read_all()?)? } else { text };
-                let given: Value = serde_json::from_str(&text).map_err(|e| format!("--input is not JSON: {e}"))?;
-                let Value::Object(given) = given else { return Err("--input has to be a JSON object.".into()) };
+                let given: Value = serde_json::from_str(&text).map_err(|e| format!("--{name} is not JSON: {e}"))?;
+                let Value::Object(given) = given else { return Err(format!("--{name} has to be a JSON object.")) };
                 input.extend(given);
             }
             _ => {
@@ -263,7 +264,9 @@ pub fn arguments(op: &str, schema: &Value, input: &Value) -> Vec<String> {
         }
     }
     if !odd.is_empty() {
-        out.extend(["--input".into(), Value::from(odd).to_string()]);
+        // A field of that name is meant first.
+        let all = if schema["properties"].get("input").is_some() { "--fields" } else { "--input" };
+        out.extend([all.into(), Value::from(odd).to_string()]);
     }
     out
 }
