@@ -273,7 +273,7 @@ fn search(o: &Out, which: &str, cursor: &str, most: usize) -> Result<Value, Trou
     match serde_json::from_str(&a.body) {
         Ok(v) => Ok(v),
         Err(_) if most > 1 => search(o, which, cursor, most / 4 + 1),
-        Err(_) => Err(Trouble::Never("An issue is larger than what Plumbline takes in at once.".into())),
+        Err(_) => Err(Trouble::Never("A ticket is larger than what Plumbline takes in at once.".into())),
     }
 }
 

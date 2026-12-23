@@ -120,6 +120,39 @@ It answers:
 plumbline workflows check team:core - < follow-up.toml
 ```
 
+## Convert pipelines
+
+Writes the GitHub Actions and CircleCI pipelines of a repository as workflows, and lists each part that needs a person, with the reason and what to do. Nothing is saved: put the text you want in .forge/workflows with `code.edit`, or save it with `workflows.save`.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `workflows_convert` |
+| Command line | `plumbline workflows convert` |
+| API | `POST /api/v1/ORGANIZATION/workflows.convert` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `commit` | text | Optional. The version to read. The newest of the default branch if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `commit` | text | Optional. The version they were read from. None while the repository is empty. |
+| `files` | list of {path, workflows, problem} |  |
+
+```sh
+plumbline workflows convert $APP
+plumbline workflows convert $APP --only files.0.workflows.0.text > .forge/workflows/test.toml
+```
+
 ## Decline change
 
 Turns down a change to a workflow that waits. The version in force stays, and the text of the change can still be read among the versions.

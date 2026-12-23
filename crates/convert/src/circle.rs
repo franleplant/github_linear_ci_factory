@@ -55,7 +55,7 @@ impl<'a> Circle<'a> {
         m.d.limits.overlap = OverlapName::Both;
         let mut c = Circle { m, y, said: BTreeSet::new(), gives: BTreeSet::new(), depth: 0 };
         if y.get("setup").is("true") {
-            let why = "It writes the pipeline that runs next, and Plumbline reads workflows only from the repository.";
+            let why = "It writes the workflow that runs next, and Plumbline reads workflows only from the repository.";
             c.m.note(y.get("setup").line, "setup: true", why, "Write the workflows it makes as files of their own.");
         }
         for (name, p) in y.get("parameters").map() {

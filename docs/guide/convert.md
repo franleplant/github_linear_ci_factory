@@ -31,7 +31,7 @@ git push origin HEAD:main
 plumbline workflows convert $APP
 ```
 
-The answer has a workflow for each pipeline, as text, and notes. A note is a part that cannot be said the same way here, with its line, the reason, and what to do instead. On the web, the same is under **Workflows**, then **Convert pipelines**.
+The answer has a workflow for each pipeline, as text, and notes. A note is a part that cannot be said the same way here, with its line, the reason, and what to do instead. On the web, the same is under **Workflows**, then **Convert workflows**.
 
 Nothing is left out in silence:
 
@@ -52,7 +52,7 @@ git commit -m "Run the tests here"
 git push origin HEAD:convert-pipelines
 ```
 
-On the web, **Convert pipelines** makes the branch for you. The old files stay as they are, so a repository that is still kept in step with GitHub goes on working there.
+On the web, **Convert workflows** makes the branch for you. The old files stay as they are, so a repository that is still kept in step with GitHub goes on working there.
 
 ## What changes
 

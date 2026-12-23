@@ -110,7 +110,7 @@ function Found(p: { place: string; id: string }) {
   const repo = useRead("code.repository", { repo: p.id });
   const read = useRead("workflows.convert", { repo: p.id });
   const none = (
-    <Notice title={t("No pipelines to convert")}>
+    <Notice title={t("No workflows to convert")}>
       <p>{t("This repository has no files in .github/workflows and no .circleci/config.yml.")}</p>
     </Notice>
   );
@@ -153,13 +153,13 @@ export function ConvertPipelines() {
   const place = useWhere();
   const id = place?.startsWith("repo:") ? place.slice(5) : undefined;
   return (
-    <Page title={t("Convert pipelines")} crumbs={[{ name: t("Workflows"), to: inPlace("/workflows/all", place) }]} actions={<ChoosePlace />}>
+    <Page title={t("Convert workflows")} crumbs={[{ name: t("Workflows"), to: inPlace("/workflows/all", place) }]} actions={<ChoosePlace />}>
       <p className="muted">{t("What GitHub Actions or CircleCI does for a repository, written as workflows. Each part that cannot be said the same way here is listed, and does nothing or fails until someone looks at it.")}</p>
       {id ? (
         <Found key={id} place={`repo:${id}`} id={id} />
       ) : (
         <Notice title={t("Choose a repository")}>
-          <p>{t("Pipelines are read from a repository. Choose one above.")}</p>
+          <p>{t("Workflows of another service are read from a repository. Choose one above.")}</p>
         </Notice>
       )}
     </Page>
@@ -172,11 +172,11 @@ export function Convertible(p: { place: string }) {
   const files = read.data?.files ?? [];
   if (files.length === 0) return null;
   return (
-    <Section title={t("This repository has pipelines of another service")}>
+    <Section title={t("This repository has workflows of another service")}>
       <p>{t("Plumbline can write them as workflows: {files}.", { files: list(files.map((f) => f.path)) })}</p>
       <div className="actions">
         <Link className="button" to={inPlace("/workflows/convert", p.place)}>
-          {t("Convert pipelines")}
+          {t("Convert workflows")}
           <ArrowRight aria-hidden="true" />
         </Link>
       </div>

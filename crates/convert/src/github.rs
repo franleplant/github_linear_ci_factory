@@ -263,7 +263,7 @@ impl Github<'_> {
                 p.line,
                 format!("write: {}", writes.join(", ")),
                 why,
-                "Add this repository to may.write, as repo: and its identifier.",
+                "Add this repository to may.write, as `repo:` and its identifier.",
             );
         }
     }

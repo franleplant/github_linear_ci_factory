@@ -50,7 +50,7 @@ pub fn is_pipeline(path: &str) -> bool {
 pub fn convert(path: &str, text: &str) -> Result<Vec<Converted>, String> {
     let y = yaml::read(text)?;
     if y.map().is_empty() {
-        return Err("There is no pipeline in it.".into());
+        return Err("There is no workflow in it.".into());
     }
     let file = path.rsplit('/').next().unwrap_or(path);
     let base = file.trim_end_matches(".yml").trim_end_matches(".yaml");
@@ -59,7 +59,7 @@ pub fn convert(path: &str, text: &str) -> Result<Vec<Converted>, String> {
     } else if y.has("version") {
         circle::convert(&y)?
     } else {
-        return Err("This is no pipeline of GitHub Actions or CircleCI.".into());
+        return Err("This is no workflow of GitHub Actions or CircleCI.".into());
     };
     all.into_iter().map(|(name, (d, notes))| finish(&name, d, notes)).collect()
 }

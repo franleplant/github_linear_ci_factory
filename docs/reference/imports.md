@@ -29,7 +29,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `id` | text |  |
-| `from` | linear\|jira\|beads |  |
+| `from` | github\|gitlab\|linear\|jira\|slack\|beads |  |
 | `name` | text |  |
 | `team` | text | Where its tickets go. |
 | `file` | text | Optional. SHA-256 of the file it reads. |
@@ -41,7 +41,7 @@ It answers:
 | `by` | text |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
-| `counts` | {comment, cycle, link, project, ticket} |  |
+| `counts` | {channel, comment, cycle, link, project, pull, release, repository, review, ticket} |  |
 | `total` | number | How many were in need of writing and how many of those are written. |
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
@@ -49,6 +49,10 @@ It answers:
 | `accepted` | {by, at, round, only_members, count, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
+| `began` | number | When writing began this time. |
+| `read_at` | number | Optional. When reading began this time. |
+| `since` | number | Optional. Only what changed there after this moment is read. Everything if left out. |
+| `step` | {by, at, seen, looking, looked_at, problem, turn, next_at, failures} | Optional. Set while it is kept in step with the service. |
 
 ```sh
 plumbline imports accept $IMPORT --only-members # refused: a person confirms this in Plumbline
@@ -78,7 +82,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `id` | text |  |
-| `from` | linear\|jira\|beads |  |
+| `from` | github\|gitlab\|linear\|jira\|slack\|beads |  |
 | `name` | text |  |
 | `team` | text | Where its tickets go. |
 | `file` | text | Optional. SHA-256 of the file it reads. |
@@ -90,7 +94,7 @@ It answers:
 | `by` | text |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
-| `counts` | {comment, cycle, link, project, ticket} |  |
+| `counts` | {channel, comment, cycle, link, project, pull, release, repository, review, ticket} |  |
 | `total` | number | How many were in need of writing and how many of those are written. |
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
@@ -98,6 +102,10 @@ It answers:
 | `accepted` | {by, at, round, only_members, count, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
+| `began` | number | When writing began this time. |
+| `read_at` | number | Optional. When reading began this time. |
+| `since` | number | Optional. Only what changed there after this moment is read. Everything if left out. |
+| `step` | {by, at, seen, looking, looked_at, problem, turn, next_at, failures} | Optional. Set while it is kept in step with the service. |
 
 ```sh
 plumbline imports begin $IMPORT
@@ -160,7 +168,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `id` | text |  |
-| `from` | linear\|jira\|beads |  |
+| `from` | github\|gitlab\|linear\|jira\|slack\|beads |  |
 | `name` | text |  |
 | `team` | text | Where its tickets go. |
 | `file` | text | Optional. SHA-256 of the file it reads. |
@@ -172,7 +180,7 @@ It answers:
 | `by` | text |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
-| `counts` | {comment, cycle, link, project, ticket} |  |
+| `counts` | {channel, comment, cycle, link, project, pull, release, repository, review, ticket} |  |
 | `total` | number | How many were in need of writing and how many of those are written. |
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
@@ -180,6 +188,10 @@ It answers:
 | `accepted` | {by, at, round, only_members, count, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
+| `began` | number | When writing began this time. |
+| `read_at` | number | Optional. When reading began this time. |
+| `since` | number | Optional. Only what changed there after this moment is read. Everything if left out. |
+| `step` | {by, at, seen, looking, looked_at, problem, turn, next_at, failures} | Optional. Set while it is kept in step with the service. |
 
 ```sh
 plumbline imports get $IMPORT
@@ -217,6 +229,62 @@ It answers:
 plumbline imports items $IMPORT
 ```
 
+## Keep in step
+
+Keeps an import and the service it came from in step, in both directions, about once a minute: what changes there changes here, and what changes here is changed there with the key of the import. A field that changed on both sides waits for someone to decide. For GitHub, Linear and Jira.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `imports_keep_in_step` |
+| Command line | `plumbline imports keep-in-step` |
+| API | `POST /api/v1/ORGANIZATION/imports.keep_in_step` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `import` | text |  |
+| `on` | yes or no | False ends it. Everything stays as it is on both sides. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `from` | github\|gitlab\|linear\|jira\|slack\|beads |  |
+| `name` | text |  |
+| `team` | text | Where its tickets go. |
+| `file` | text | Optional. SHA-256 of the file it reads. |
+| `address` | text | Optional. Where the service is, for one that is read over the network. |
+| `user` | text | Optional. The account that the key for it belongs to. |
+| `within` | list of text | Only these teams or projects there. Everything the key can read, if there are none. |
+| `state` | writing\|done\|failed\|reading\|ready\|stopped |  |
+| `round` | number | How often it was read. Repeating it begins the next round. |
+| `by` | text |  |
+| `at` | number | Milliseconds since 1970. |
+| `changed_at` | number |  |
+| `counts` | {channel, comment, cycle, link, project, pull, release, repository, review, ticket} |  |
+| `total` | number | How many were in need of writing and how many of those are written. |
+| `written` | number |  |
+| `missed` | number | Lines in the report on what was not imported. |
+| `problem` | text | Optional. Why it failed, and what to do. |
+| `accepted` | {by, at, round, only_members, count, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
+| `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
+| `next` | list |  |
+| `began` | number | When writing began this time. |
+| `read_at` | number | Optional. When reading began this time. |
+| `since` | number | Optional. Only what changed there after this moment is read. Everything if left out. |
+| `step` | {by, at, seen, looking, looked_at, problem, turn, next_at, failures} | Optional. Set while it is kept in step with the service. |
+
+```sh
+plumbline imports keep-in-step $IMPORT # refused: a person confirms this in Plumbline
+plumbline imports keep-in-step $IMPORT --on # refused: a person confirms this in Plumbline
+```
+
 ## Imports
 
 What was imported or is being imported, newest first.
@@ -241,7 +309,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, from, name, team, file, address, user, within, state, round, by, at, changed_at, counts, total, written, missed, problem, accepted, elsewhere, next} |  |
+| `items` | list of {id, from, name, team, file, address, user, within, state, round, by, at, changed_at, counts, total, written, missed, problem, accepted, elsewhere, next, began, read_at, since, step} |  |
 | `next` | text | Optional. |
 
 ```sh
@@ -401,7 +469,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `id` | text |  |
-| `from` | linear\|jira\|beads |  |
+| `from` | github\|gitlab\|linear\|jira\|slack\|beads |  |
 | `name` | text |  |
 | `team` | text | Where its tickets go. |
 | `file` | text | Optional. SHA-256 of the file it reads. |
@@ -413,7 +481,7 @@ It answers:
 | `by` | text |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
-| `counts` | {comment, cycle, link, project, ticket} |  |
+| `counts` | {channel, comment, cycle, link, project, pull, release, repository, review, ticket} |  |
 | `total` | number | How many were in need of writing and how many of those are written. |
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
@@ -421,6 +489,10 @@ It answers:
 | `accepted` | {by, at, round, only_members, count, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
+| `began` | number | When writing began this time. |
+| `read_at` | number | Optional. When reading began this time. |
+| `since` | number | Optional. Only what changed there after this moment is read. Everything if left out. |
+| `step` | {by, at, seen, looking, looked_at, problem, turn, next_at, failures} | Optional. Set while it is kept in step with the service. |
 
 ```sh
 plumbline imports repeat $IMPORT --file $FILE
@@ -492,8 +564,8 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `from` | linear\|jira\|beads |  |
-| `team` | text | The team that gets the tickets. |
+| `from` | github\|gitlab\|linear\|jira\|slack\|beads |  |
+| `team` | text | Optional. The team that gets the tickets. Not needed for what brings none, such as Slack. |
 | `file` | text | Optional. A file you uploaded, such as the export of Beads. |
 | `address` | text | Optional. Where the service is, such as `https://shop.atlassian.net`. |
 | `user` | text | Optional. The account that the key belongs to, for Jira: an email address. |
@@ -506,7 +578,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `id` | text |  |
-| `from` | linear\|jira\|beads |  |
+| `from` | github\|gitlab\|linear\|jira\|slack\|beads |  |
 | `name` | text |  |
 | `team` | text | Where its tickets go. |
 | `file` | text | Optional. SHA-256 of the file it reads. |
@@ -518,7 +590,7 @@ It answers:
 | `by` | text |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
-| `counts` | {comment, cycle, link, project, ticket} |  |
+| `counts` | {channel, comment, cycle, link, project, pull, release, repository, review, ticket} |  |
 | `total` | number | How many were in need of writing and how many of those are written. |
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
@@ -526,9 +598,13 @@ It answers:
 | `accepted` | {by, at, round, only_members, count, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
+| `began` | number | When writing began this time. |
+| `read_at` | number | Optional. When reading began this time. |
+| `since` | number | Optional. Only what changed there after this moment is read. Everything if left out. |
+| `step` | {by, at, seen, looking, looked_at, problem, turn, next_at, failures} | Optional. Set while it is kept in step with the service. |
 
 ```sh
-IMPORT=$(plumbline imports start beads core --file $FILE --only id)
+IMPORT=$(plumbline imports start beads --team core --file $FILE --only id)
 ```
 
 ## Stop import
@@ -554,7 +630,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `id` | text |  |
-| `from` | linear\|jira\|beads |  |
+| `from` | github\|gitlab\|linear\|jira\|slack\|beads |  |
 | `name` | text |  |
 | `team` | text | Where its tickets go. |
 | `file` | text | Optional. SHA-256 of the file it reads. |
@@ -566,7 +642,7 @@ It answers:
 | `by` | text |  |
 | `at` | number | Milliseconds since 1970. |
 | `changed_at` | number |  |
-| `counts` | {comment, cycle, link, project, ticket} |  |
+| `counts` | {channel, comment, cycle, link, project, pull, release, repository, review, ticket} |  |
 | `total` | number | How many were in need of writing and how many of those are written. |
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
@@ -574,6 +650,10 @@ It answers:
 | `accepted` | {by, at, round, only_members, count, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
+| `began` | number | When writing began this time. |
+| `read_at` | number | Optional. When reading began this time. |
+| `since` | number | Optional. Only what changed there after this moment is read. Everything if left out. |
+| `step` | {by, at, seen, looking, looked_at, problem, turn, next_at, failures} | Optional. Set while it is kept in step with the service. |
 
 ```sh
 plumbline imports stop $IMPORT

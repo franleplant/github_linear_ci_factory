@@ -38,8 +38,8 @@ pub struct Pipelines {
 pub struct Convert;
 impl Operation for Convert {
     const NAME: &'static str = "workflows.convert";
-    const TITLE: &'static str = "Convert pipelines";
-    const ABOUT: &'static str = "Writes the GitHub Actions and CircleCI pipelines of a repository as workflows, and lists each part that needs a person, with the reason and what to do. Nothing is saved: put the text you want in .forge/workflows with `code.edit`, or save it with `workflows.save`.";
+    const TITLE: &'static str = "Convert workflows";
+    const ABOUT: &'static str = "Writes what a repository runs on GitHub Actions and CircleCI as workflows, and lists each part that needs a person, with the reason and what to do. Nothing is saved: put the text you want in .forge/workflows with `code.edit`, or save it with `workflows.save`.";
     type In = ConvertIn;
     type Out = Pipelines;
 }

@@ -76,7 +76,7 @@ fn kind(o: &Out, project: &str) -> Result<String, Trouble> {
     let all: Vec<&Value> = list(&all["issueTypes"]).filter(level).collect();
     let task = all.iter().find(|t| t["name"] == "Task").or(all.first());
     task.map(|t| id(&t["id"]))
-        .ok_or_else(|| Trouble::Never(format!("Jira lets nobody create an issue in {project} with this key.")))
+        .ok_or_else(|| Trouble::Never(format!("Jira lets nobody create a ticket in {project} with this key.")))
 }
 /// Jira cannot be told twice without making two, so what was made before is looked for: by this
 /// account, lately, with this name.
