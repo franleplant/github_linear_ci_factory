@@ -880,6 +880,31 @@ fn what_was_made_from_changes_shows_their_evidence() {
     assert!(refused(about(&mut l, &ada, "message:x")).contains("with its kind"));
 }
 
+/// EV-2, EV-3: someone who may not see where the claims come from is told that there are some, and never
+/// that there are none.
+#[test]
+fn claims_that_a_reader_may_not_see_are_counted_in_words() {
+    let (mut l, _, _) = lab();
+    let (boss, ada, ben) = (l.boss.clone(), l.ada.clone(), l.ben.clone());
+    l.ask(&boss, "access.create_team", json!({ "handle": "vault", "name": "Vault" })).unwrap();
+    l.ask(&boss, "access.change_team", json!({ "team": "vault", "visibility": "private" })).unwrap();
+    let set = json!({ "team": "vault", "title": "Cap it", "criteria": ["Never more than 100"] });
+    let id = l.ask(&boss, "tickets.create", set).unwrap()["id"].clone();
+    l.ask(&boss, "pulls.edit", json!({ "pull": 1, "closes": [id] })).unwrap();
+    let said = |l: &mut Lab, who: &Actor| {
+        let page = l.view(who, "pull:1");
+        assert!(who == &boss || !page.to_string().contains("Never more"), "{page}");
+        (page["summary"].as_str().unwrap().to_owned(), page["claims_not_shown"].clone())
+    };
+    let (all, none) = said(&mut l, &boss);
+    assert!(!all.contains("cannot see") && none == json!(0), "{all}");
+    let (only, one) = said(&mut l, &ben);
+    assert!(only.starts_with("1 claim comes from a ticket that you cannot see") && one == json!(1), "{only}");
+    claim(&mut l, &ada, "It is quick");
+    let (both, _) = said(&mut l, &ben);
+    assert!(both.starts_with("The claim is not supported") && both.contains("1 claim comes from a ticket"), "{both}");
+}
+
 /// EV-18: what runs the code is named, to those who may see it, and only if what runs can change.
 #[test]
 fn services_that_run_the_code_are_named_as_affected() {
