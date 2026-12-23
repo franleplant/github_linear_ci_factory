@@ -788,3 +788,12 @@ file = "crates/sim/tests/pulls.rs"
 check = "only_whoever_holds_a_ticket_pushes_to_its_branch"
 limits = "One ticket, five members. A branch belongs to a ticket if its open pull request closes the ticket or its name begins with the ticket's identifier; work under another name without a pull request is not protected."
 completes = true
+
+[[claim]]
+supports = ["PLAN-13"]
+claim = "A repeating ticket that can no longer be created, such as one for someone who has left, is skipped, its schedule says why, and it comes again once that is put right."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/upkeep.rs"
+check = "a_repeating_ticket_that_can_no_longer_be_created_says_why_and_comes_back_when_it_is_put_right"
+limits = "An assignee who left. Projects, cycles and types that are gone go the same way and are not in the test. The team sees it where schedules are listed, and nobody is sent a message."
