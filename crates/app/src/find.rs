@@ -14,6 +14,7 @@ use kernel::*;
 use tickets::documents::Doc;
 use tickets::model::{Note, Ticket};
 use tickets::projects::{Initiative, Project, ProjectState};
+use workflows::deploy::Deployment;
 use workflows::model::{Run, Status, Workflow};
 
 const KINDS: &[&str] = &[
@@ -23,6 +24,7 @@ const KINDS: &[&str] = &[
     "decision",
     "claim",
     "release",
+    "deployment",
     "project",
     "initiative",
     "document",
@@ -93,6 +95,14 @@ fn thing(v: &View, subject: &str) -> Result<Option<Thing>, Fault> {
             open: Some(r.ended_at.is_none()),
             at: r.created_at,
             title: r.name,
+        }),
+        "deployment" => v.get::<Deployment>(&id)?.map(|d| Thing {
+            title: format!("{} to {}", d.name, d.target),
+            place: d.place,
+            text: lines([d.note, d.reason, d.contents.commit]),
+            who: vec![d.asked_by.member],
+            open: Some(d.ended_at.is_none() && d.live_at.is_none()),
+            at: d.created_at,
         }),
         "workflow" => v.get::<Workflow>(&id)?.filter(|w| w.status != Status::Removed).map(|w| Thing {
             place: w.place.clone(),

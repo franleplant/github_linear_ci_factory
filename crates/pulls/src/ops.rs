@@ -4,7 +4,7 @@ use crate::change;
 use crate::count;
 use crate::life::{self, act, save};
 use crate::model::*;
-use crate::others::others;
+use crate::others::{About, others};
 use crate::ready::{self, Asking, Counted, Item};
 use code::model::Method;
 use kernel::tx::{Happened, Page};
@@ -667,7 +667,7 @@ fn review(tx: &mut Tx, i: ReviewIn, verdict: Verdict) -> Result<Detail, Fault> {
         text: i.text,
         version: seen.number,
         head: seen.head,
-        evidence: tx.as_system("what was on the page", |tx| (others(tx)?.evidence)(tx, &p, &[]))?.shown,
+        evidence: tx.as_system("what was on the page", |tx| (others(tx)?.evidence)(tx, &p, &[], About::Merge))?.shown,
         at: tx.now(),
         answered: false,
         set_aside: None,

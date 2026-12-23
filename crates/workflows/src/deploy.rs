@@ -28,6 +28,8 @@ use serde_json::{Value, json};
 pub const TURN: &str = "workflows.deploy";
 const WHY: &str = "deployments go by the target's policy, which was checked when each was asked for";
 const MINUTE: u64 = 60_000;
+/// How many deployments to one target are looked through for the one that brought something.
+const LOOK_BACK: usize = 200;
 
 pub(crate) fn register(r: Registry) -> Registry {
     r.command::<SetTarget>()
@@ -198,7 +200,7 @@ impl Record for Deployment {
         all
     }
 }
-fn subject(id: &str) -> String {
+pub fn subject(id: &str) -> String {
     format!("deployment:{id}")
 }
 
@@ -835,34 +837,36 @@ pub struct Detail {
 }
 impl Query for Get {
     fn run(v: &View, i: WhichDeployment) -> Result<Detail, Fault> {
-        let d = load(v, &i.deployment)?;
-        let t = v.get::<Target>(&(d.place.0.clone(), d.target.clone()))?;
-        // Before it began, what it would replace is what is live now.
-        let before = if d.began_at.is_some() { d.previous.clone() } else { t.as_ref().and_then(|t| t.live.clone()) };
-        let previous = before.map(|p| v.get::<Deployment>(&p)).transpose()?.flatten();
-        let (mut commits, mut brings, mut undoes) = (Vec::new(), Vec::new(), Vec::new());
-        let c = &d.contents;
-        if v.level(&Scope::repo(&c.repo))? >= Level::Read
-            && let Ok(code) = v.service::<Repositories>()
-        {
-            let old = previous.as_ref().map(|p| &p.contents).filter(|p| p.repo == c.repo).map(|p| p.commit.as_str());
-            commits = code.0.between(v, &c.repo, old, &c.commit)?;
-            brings = code.0.brought(v, &c.repo, &commits)?;
-            if let Some(old) = old {
-                undoes = code.0.between(v, &c.repo, Some(&c.commit), old)?;
-            }
-        }
-        let can_approve = t.as_ref().is_some_and(|t| may_approve(v, t, &d).is_ok());
-        Ok(Detail {
-            approvals_needed: t.map_or(0, |t| t.policy.approvals),
-            deployment: d,
-            previous,
-            commits,
-            brings,
-            undoes,
-            can_approve,
-        })
+        detail(v, load(v, &i.deployment)?)
     }
+}
+pub fn detail(v: &View, d: Deployment) -> Result<Detail, Fault> {
+    let t = v.get::<Target>(&(d.place.0.clone(), d.target.clone()))?;
+    // Before it began, what it would replace is what is live now.
+    let before = if d.began_at.is_some() { d.previous.clone() } else { t.as_ref().and_then(|t| t.live.clone()) };
+    let previous = before.map(|p| v.get::<Deployment>(&p)).transpose()?.flatten();
+    let (mut commits, mut brings, mut undoes) = (Vec::new(), Vec::new(), Vec::new());
+    let c = &d.contents;
+    if v.level(&Scope::repo(&c.repo))? >= Level::Read
+        && let Ok(code) = v.service::<Repositories>()
+    {
+        let old = previous.as_ref().map(|p| &p.contents).filter(|p| p.repo == c.repo).map(|p| p.commit.as_str());
+        commits = code.0.between(v, &c.repo, old, &c.commit)?;
+        brings = code.0.brought(v, &c.repo, &commits)?;
+        if let Some(old) = old {
+            undoes = code.0.between(v, &c.repo, Some(&c.commit), old)?;
+        }
+    }
+    let can_approve = t.as_ref().is_some_and(|t| may_approve(v, t, &d).is_ok());
+    Ok(Detail {
+        approvals_needed: t.map_or(0, |t| t.policy.approvals),
+        deployment: d,
+        previous,
+        commits,
+        brings,
+        undoes,
+        can_approve,
+    })
 }
 
 fn may_approve(v: &View, t: &Target, d: &Deployment) -> Result<(), Fault> {
@@ -881,6 +885,57 @@ fn may_approve(v: &View, t: &Target, d: &Deployment) -> Result<(), Fault> {
         return Err(Fault::refuse(RefusalCode::Forbidden, why));
     }
     Ok(())
+}
+/// The deployments that wait for them to approve, where they have not said anything yet.
+pub fn to_approve(v: &View) -> Result<Vec<Deployment>, Fault> {
+    let mut all = Vec::new();
+    for t in v.list::<Target>(&(), None, usize::MAX)?.items {
+        // The one that waits for approval has the target to itself.
+        let Some(d) = t.busy.as_ref().map(|d| v.get::<Deployment>(d)).transpose()?.flatten() else { continue };
+        let is_said = d.approvals.iter().any(|a| a.by.member == v.actor().member);
+        if d.state == DeploymentState::Approval && !is_said && may_approve(v, &t, &d).is_ok() {
+            all.push(d);
+        }
+    }
+    Ok(all)
+}
+/// The members that its target names to approve it, none if everyone who manages the place can, and
+/// who cannot because they asked for it.
+pub fn approvers(v: &View, d: &Deployment) -> Result<(Vec<String>, Option<String>), Fault> {
+    let policy = v.get::<Target>(&(d.place.0.clone(), d.target.clone()))?.map(|t| t.policy).unwrap_or_default();
+    Ok((policy.approvers, (!policy.own).then(|| d.asked_by.member.clone())))
+}
+/// For each target, the first deployment that brought this commit there, or the one that is to. The
+/// commit has been on the branch since `since`.
+pub fn bringing(v: &View, repo: &str, commit: &str, since: u64) -> Result<Vec<Deployment>, Fault> {
+    let Ok(code) = v.service::<Repositories>() else { return Ok(Vec::new()) };
+    if v.level(&Scope::repo(repo))? < Level::Read {
+        return Ok(Vec::new());
+    }
+    let mut all = Vec::new();
+    for t in v.list::<Target>(&(), None, usize::MAX)?.items {
+        let mut first: Option<Deployment> = None;
+        // From the newest back.
+        for d in v.by::<Deployment>("target", &(&t.place.0, &t.name), None, LOOK_BACK)?.items {
+            if d.created_at < since {
+                break;
+            }
+            // An older one that went live counts before a newer one, and a newer one that may still
+            // go live before an older one that did not.
+            let is_nearer = d.live_at.is_some()
+                || first
+                    .as_ref()
+                    .is_none_or(|f| f.live_at.is_none() && rules::deploy::Deployment::from(f.state).is_final());
+            if d.contents.repo == repo
+                && is_nearer
+                && code.0.between(v, repo, Some(&d.contents.commit), commit)?.is_empty()
+            {
+                first = Some(d);
+            }
+        }
+        all.extend(first);
+    }
+    Ok(all)
 }
 /// Changes one deployment as whoever asks, after `may` agreed.
 fn change(

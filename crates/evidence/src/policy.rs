@@ -1,9 +1,9 @@
 //! What a repository asks of evidence, and what a change still lacks (EV-8, EV-10, EV-21, EV-25).
 
 use crate::claims::{change, covers, independent};
-use crate::format::Side;
+use crate::format::{Item, Side};
 use crate::intake::{links, sha};
-use crate::links::{Change, Demand, Does};
+use crate::links::{Change, Demand, Does, Stage};
 use crate::model::*;
 use crate::standing::{Judged, Pool};
 use crate::weakened::Warning;
@@ -151,8 +151,11 @@ pub fn asked(
 /// before.
 fn has_before_and_after(pool: &Pool) -> bool {
     let mut scenes: BTreeMap<&str, (bool, bool)> = BTreeMap::new();
-    for l in pool.batches.iter().filter(|l| l.current && (l.batch.ours() || pool.policy.trusts(&l.batch))) {
-        for i in l.report.items.iter().filter(|i| i.ended == crate::format::Ended::Passed) {
+    let ours = |l: &&standing::Loaded| l.batch.ours() || pool.policy.trusts(&l.batch);
+    for (b, l) in pool.batches.iter().enumerate().filter(|(_, l)| ours(l)) {
+        let passed = |i: &&Item| i.ended == crate::format::Ended::Passed;
+        let items = l.report.items.iter().enumerate().filter(|(n, i)| passed(i) && pool.is_current(b, *n));
+        for (_, i) in items {
             if let Some(r) = &i.recording {
                 let s = scenes.entry(&r.scene).or_default();
                 s.0 |= r.side == Some(Side::Before);
@@ -184,7 +187,7 @@ pub struct Lacks {
 /// whatever the settings say (EV-26).
 pub fn lacks(v: &View, c: &Change, unattended: bool) -> Result<Lacks, Fault> {
     v.as_system("whether it can merge does not depend on who asks", |v| {
-        let pool = Pool::open(v, c)?;
+        let mut pool = Pool::open(v, c)?;
         let paths = standing::paths(&pool)?;
         let claims = standing::of(v, &pool, &paths)?;
         let matched = unattended || pool.policy.settings.matches_accepted;
@@ -196,7 +199,10 @@ pub fn lacks(v: &View, c: &Change, unattended: bool) -> Result<Lacks, Fault> {
         } else {
             BTreeSet::new()
         };
-        let asked = asked(&pool, &claims, demands, &paths, &does, matched);
+        let mut asked = asked(&pool, &claims, demands.clone(), &paths, &does, matched);
+        if c.stage == Stage::Entering && !demands.is_empty() {
+            keep_lasting(v, &mut pool, &claims, &mut asked, (demands, &paths, &does, matched))?;
+        }
         // Without anyone looking, or where evidence is required at all, a claim shown not to hold
         // is in the way whatever else supports the change.
         let strict = unattended || !asked.is_empty();
@@ -236,6 +242,36 @@ pub fn lacks(v: &View, c: &Change, unattended: bool) -> Result<Lacks, Fault> {
         Ok(Lacks { missing, shown })
     })
 }
+/// Marks what is met now but would not be on the version that the merge queue tests, because
+/// nothing there makes the evidence again and it does not carry over (MQ-2).
+fn keep_lasting(
+    v: &View,
+    pool: &mut Pool,
+    claims: &[Judged],
+    now: &mut [Asked],
+    (demands, paths, does, matched): (Vec<Demand>, &[String], &BTreeSet<Does>, bool),
+) -> Result<(), Fault> {
+    let lost: Vec<String> = pool.passing(claims).into_iter().collect();
+    if lost.is_empty() {
+        return Ok(());
+    }
+    pool.only_lasting = true;
+    let later = asked(pool, &standing::of(v, pool, paths)?, demands, paths, does, matched);
+    pool.only_lasting = false;
+    for (a, _) in now.iter_mut().zip(later).filter(|(a, l)| a.met && !l.met) {
+        let names = lost.iter().take(NAMED).cloned().collect::<Vec<_>>().join(", ");
+        let more = lost.len().saturating_sub(NAMED);
+        let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+        a.met = false;
+        a.missing = Some(format!(
+            "The merge queue lands a combined version, and nothing makes this evidence again for that: {names}{more}. \
+             Have a workflow with that step start on queue.testing too. Only reviews and recordings carry over."
+        ));
+    }
+    Ok(())
+}
+/// How many checks are named in one sentence.
+const NAMED: usize = 5;
 
 /// Identifies a warning by what it says, so that accepting it covers nothing else.
 pub fn identity(w: &Warning) -> String {

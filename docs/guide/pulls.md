@@ -59,7 +59,7 @@ plumbline pulls get $PULL
 plumbline pulls checks $PULL
 ```
 
-Checks run on what the target branch would be after the merge, not on the branch alone. If the target has moved, ask for a new test.
+Checks run on what the target branch would be after the merge, not on the branch alone. A workflow gives a check for a pull request when it starts on `pull.tried`, which happens each time those files are ready. If the target has moved, ask for a new test.
 
 ```sh
 plumbline pulls try-merge $PULL

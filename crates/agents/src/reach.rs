@@ -4,6 +4,7 @@
 //! (FAC-27). The key is only in the request, never in what the agent sees.
 
 use crate::connections::{self, Connection, File, LOOK, Spec, Tool, Used};
+use crate::flags;
 use crate::mcp::{self, Server, Trouble};
 use crate::work::{self, REACH, Wish};
 use base64::Engine as _;
@@ -96,16 +97,24 @@ fn begin(tx: &mut Tx, w: &Wish, again: bool) -> Result<Value, Fault> {
         );
     };
     if !tool.allowed {
+        flags::refused(tx, &s, &name)?;
         return no("Whoever manages this connection has not allowed this tool.");
     }
     if let Some(why) = refused(tx.may_do(&me, &name))? {
+        flags::refused(tx, &s, &name)?;
         return Ok(why);
     }
     if let Some(why) = refused(tx.may_send(&me, &connections::place(&c.id), c.inside))? {
+        flags::refused(tx, &s, &name)?;
         return Ok(why);
     }
     if s.rehearses && tool.changes {
         return Ok(false.into());
+    }
+    if tool.changes && flags::holds_back(tx, &s.run)? {
+        return no(
+            "Something about this work was flagged, so nothing goes outside until a person has looked. Say in your report what you would have done.",
+        );
     }
     if again && tool.changes {
         return no(

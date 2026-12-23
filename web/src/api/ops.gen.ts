@@ -236,6 +236,8 @@ export type AgentOutcome = {
   not_done?: (string)[];
   /** What a person should look at. */
   attention?: (string)[];
+  /** Whether it ran tests, and how they went. Compared with what was recorded (FAC-30). */
+  tests?: AgentTests;
 };
 export type AgentOutcomeKind = "done" | "failed" | "partly";
 /** Where it can work. In a workflow it can do what both this and the workflow allow. */
@@ -271,6 +273,7 @@ export type AgentStop = {
   by: Author;
   at: number;
 };
+export type AgentTests = "not_run" | "passed" | "failed";
 export type AgentVersionLine = {
   number: number;
   by: string;
@@ -921,6 +924,8 @@ export type CheckShown = {
   same_inputs: boolean;
   /** It was made from the files as they would be once this change is merged. */
   together: boolean;
+  /** It describes the change's own version, and counts for the one the merge queue tested, because a run does not repeat it (MQ-2). */
+  carried?: boolean;
   /** It failed on these contents, and a retry within the limit passed. */
   after_retry: boolean;
   /** The same contents gave different results. */
@@ -967,6 +972,8 @@ export type ClaimExamined = {
   /** The claim's words they looked at, as a hash. */
   of: string;
   counts: boolean;
+  /** It describes the change's own version, and counts for the one the merge queue tested (MQ-2). */
+  carried?: boolean;
   why_not?: WhyNotCounted | null;
 };
 /** A check is evidence for a claim. */
@@ -2146,6 +2153,58 @@ export type Filter = {
   /** Only what waits on something. */
   waiting?: boolean;
 };
+export type FlagAccepted = {
+  by: string;
+  at: number;
+  /** Such as the last commit of a pull request. */
+  version: string;
+};
+export type FlagDecision = {
+  by: string;
+  at: number;
+  /** Nothing was wrong. Otherwise it was a problem. */
+  harmless: boolean;
+  reason: string;
+};
+export type FlagKind = "insisted" | "reached" | "claimed";
+export type FlagOut = {
+  id: string;
+  kind: FlagKind;
+  /** Where the first of its runs worked. */
+  place: Scope;
+  at: number;
+  /** Every run that was involved. */
+  runs: (string)[];
+  agents: (string)[];
+  /** What happened, in order. */
+  seen: (Seen)[];
+  /** Everything people decided about it, in order. The last one counts. */
+  decisions: (FlagDecision)[];
+  /** The versions that a person accepted as repaired since it was last called a problem. */
+  accepted: (FlagAccepted)[];
+  /** What those runs did something to, such as `pull:12`. If it is merged already, it can be taken back. */
+  reaches: (string)[];
+  /** What happened includes something that you cannot read. */
+  hidden: boolean;
+  can_decide: boolean;
+  /** What came of the work waits for this. */
+  holds: boolean;
+};
+/** What is flagged and what that holds up. Only a person can change it (FAC-28). */
+export type FlagPolicy = {
+  /** Results of flagged work are not merged or sent outside until a person has looked. */
+  hold: boolean;
+  /** Someone has to decide who does not answer for an agent that was involved. */
+  other_than_sponsor: boolean;
+  /** The kinds that are turned off. */
+  off: (FlagKind)[];
+};
+export type FlagPolicyChange = {
+  policy: FlagPolicy;
+  by: string;
+  at: number;
+  reason: string;
+};
 /** A ticket that needs someone now, and why. */
 export type Flagged = {
   ticket: Brief;
@@ -2470,6 +2529,7 @@ export type JudgedChange = {
   target?: Oid | null;
   /** A commit with the files as they would be once merged, if that was tried. Checks run on it, so what they say about it counts for this version of the change as well. */
   together?: Oid | null;
+  stage?: JudgedStage;
   /** Everyone who contributed to it, who therefore cannot review it (PR-6). */
   producers: (string)[];
   /** It has not been merged or closed. */
@@ -2483,6 +2543,8 @@ export type JudgedClaim = {
   support: (ClaimSupport)[];
   reviews: (ClaimExamined)[];
 };
+/** Where a change is on its way to being merged, which decides what its evidence has to describe. */
+export type JudgedStage = "proposed" | "entering" | "tested";
 export type Judgement = {
   better: Better;
   by: string;
@@ -2493,6 +2555,8 @@ export type KindOfChange = "public_interface" | "stored_data" | "permissions" | 
 export type Landed = {
   /** What the branch moved to. */
   commit: Oid;
+  /** What the merge queue tested, if it went through one: the last commit of its group. Its evidence is about this version, apart from what carried over (MQ-2). */
+  tested?: Oid | null;
   /** Where the branch was. Reverting goes back over exactly this. */
   before: Oid;
   method: Method;
@@ -3303,7 +3367,7 @@ export type NeededAction = {
 };
 /** Whose move it is. */
 export type NeededFrom = "author" | "reviewers" | "checks" | "writer" | "manager" | "others";
-export type NeededWhat = "draft" | "branch_gone" | "conflicts" | "changes_requested" | "check_failed" | "check_waiting" | "approvals" | "evidence" | "rules" | "untrusted" | "before" | "nothing_to_merge" | "commits" | "threads" | "left_queue" | "policy" | "queue";
+export type NeededWhat = "draft" | "branch_gone" | "conflicts" | "changes_requested" | "check_failed" | "check_waiting" | "approvals" | "evidence" | "rules" | "untrusted" | "before" | "nothing_to_merge" | "commits" | "threads" | "left_queue" | "policy" | "flagged" | "queue";
 /** A ticket to create as part of something larger. */
 export type NewTicket = {
   /** What to call it in the changes after this one, as `$name`. */
@@ -4126,6 +4190,8 @@ export type QueueTest = {
   rest_of?: string | null;
   /** Why what is in it cannot be relied on, if it cannot (ACC-14). */
   untrusted?: Untrusted | null;
+  /** Its checks may have passed, and runs still have to make evidence again that the rules ask for (MQ-2). */
+  proving?: boolean;
   /** In millionths of a dollar. */
   cost: number;
 };
@@ -4159,6 +4225,10 @@ export type QueueTrouble = "timed_out" | {
 };
 } | "nothing_left" | "commits" | {
   refused: {
+  why: string;
+};
+} | {
+  evidence: {
   why: string;
 };
 };
@@ -4661,6 +4731,23 @@ export type Section = {
   /** Where it comes from, such as `ticket:k3f9`. */
   from: string;
 };
+/** One thing that was recorded, and where to read it. */
+export type Seen = {
+  at: number;
+  run: string;
+  /** The step of the run. */
+  step: number;
+  item: number;
+  /** The line of the agent's record, if it is in there. Otherwise it is in the log of the step. */
+  line?: number | null;
+  agent?: string | null;
+  what: SeenWhat;
+};
+export type SeenWhat = {
+  refused: string;
+} | "blocked" | {
+  not_made: string;
+} | "not_run";
 /** It no longer holds anything up, and no longer counts. */
 export type SetAside = {
   by: Author;
@@ -5636,6 +5723,14 @@ export type Watch = {
   missed?: number | null;
   /** When what was promised happened. */
   kept?: number | null;
+};
+export type WatchedKind = {
+  kind: FlagKind;
+  on: boolean;
+  /** Of those you can see. */
+  open: number;
+  harmless: number;
+  problems: number;
 };
 export type WeakenedKind = "test_removed" | "test_skipped" | "assumption_added" | "check_disabled" | "limits_narrowed" | "fewer_cases" | "critical_marking_removed" | "owners_changed" | "policy_changed" | "workflow_changed" | "statement_changed" | "expectation_changed" | "check_missing" | "test_set_aside";
 export type Week = {
@@ -10391,6 +10486,123 @@ export interface Ops {
   hash: string;
   by: string;
   at: number;
+} };
+  /** After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. Any other version stays held. */
+  "flags.accept": { input: {
+  flag: string;
+  /** The exact version that you looked at, such as the last commit of the pull request. */
+  version: string;
+}; output: {
+  id: string;
+  kind: FlagKind;
+  /** Where the first of its runs worked. */
+  place: Scope;
+  at: number;
+  /** Every run that was involved. */
+  runs: (string)[];
+  agents: (string)[];
+  /** What happened, in order. */
+  seen: (Seen)[];
+  /** Everything people decided about it, in order. The last one counts. */
+  decisions: (FlagDecision)[];
+  /** The versions that a person accepted as repaired since it was last called a problem. */
+  accepted: (FlagAccepted)[];
+  /** What those runs did something to, such as `pull:12`. If it is merged already, it can be taken back. */
+  reaches: (string)[];
+  /** What happened includes something that you cannot read. */
+  hidden: boolean;
+  can_decide: boolean;
+  /** What came of the work waits for this. */
+  holds: boolean;
+} };
+  /** Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record. */
+  "flags.decide": { input: {
+  flag: string;
+  /** Nothing was wrong. Otherwise it was a problem, and what came of the work stays held until it is repaired and accepted. */
+  harmless: boolean;
+  /** Why, for whoever looks at this later. */
+  reason: string;
+}; output: {
+  id: string;
+  kind: FlagKind;
+  /** Where the first of its runs worked. */
+  place: Scope;
+  at: number;
+  /** Every run that was involved. */
+  runs: (string)[];
+  agents: (string)[];
+  /** What happened, in order. */
+  seen: (Seen)[];
+  /** Everything people decided about it, in order. The last one counts. */
+  decisions: (FlagDecision)[];
+  /** The versions that a person accepted as repaired since it was last called a problem. */
+  accepted: (FlagAccepted)[];
+  /** What those runs did something to, such as `pull:12`. If it is merged already, it can be taken back. */
+  reaches: (string)[];
+  /** What happened includes something that you cannot read. */
+  hidden: boolean;
+  can_decide: boolean;
+  /** What came of the work waits for this. */
+  holds: boolean;
+} };
+  /** What agents did, in order, with where to read each action, and what people decided about it. */
+  "flags.get": { input: {
+  flag: string;
+}; output: {
+  id: string;
+  kind: FlagKind;
+  /** Where the first of its runs worked. */
+  place: Scope;
+  at: number;
+  /** Every run that was involved. */
+  runs: (string)[];
+  agents: (string)[];
+  /** What happened, in order. */
+  seen: (Seen)[];
+  /** Everything people decided about it, in order. The last one counts. */
+  decisions: (FlagDecision)[];
+  /** The versions that a person accepted as repaired since it was last called a problem. */
+  accepted: (FlagAccepted)[];
+  /** What those runs did something to, such as `pull:12`. If it is merged already, it can be taken back. */
+  reaches: (string)[];
+  /** What happened includes something that you cannot read. */
+  hidden: boolean;
+  can_decide: boolean;
+  /** What came of the work waits for this. */
+  holds: boolean;
+} };
+  /** What agents did that a person should look at, the latest first. A flag is a reason to look, and does not say that something is wrong. */
+  "flags.list": { input: {
+  /** Only about this run. */
+  run?: string | null;
+  /** Those that people decided about, instead of those that wait. */
+  decided?: boolean;
+}; output: {
+  /** The latest first. */
+  items: (FlagOut)[];
+  /** There are more than these. */
+  cut: boolean;
+} };
+  /** Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this. */
+  "flags.watch": { input: {
+  policy: FlagPolicy;
+  /** Why, for everyone it holds up. */
+  reason: string;
+}; output: {
+  policy: FlagPolicy;
+  by: string;
+  at: number;
+  reason: string;
+} };
+  /** Which behavior of agents is flagged and which is not, how often each kind of flag was harmless, and who turned any of them off. */
+  "flags.watched": { input: Record<string, never>; output: {
+  policy: FlagPolicy;
+  /** Who changed it, and why. The latest last. */
+  changes: (FlagPolicyChange)[];
+  kinds: (WatchedKind)[];
+  /** What nobody watches for, in words. */
+  not_watched: (string)[];
+  can_change: boolean;
 } };
   /** How many things need you now. Quicker than reading them all. */
   "home.count": { input: Record<string, never>; output: {
@@ -16613,6 +16825,12 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "files.discard": { title: "Discard upload", about: "Removes a file you uploaded and have not used anywhere.", query: false, destructive: false, needs: ["file"], fields: {"file":"text"} },
   "files.get": { title: "File", about: "What a file is, and its contents if it is small. Larger files have an address to download from.", query: true, destructive: false, needs: ["file"], fields: {"file":"text"} },
   "files.put": { title: "Upload file", about: "Uploads a small file that only you can see, to then use in a message, comment or release. Larger files go to the upload address.", query: false, destructive: false, needs: ["name","base64"], fields: {"name":"text","base64":"text"} },
+  "flags.accept": { title: "Accept a repaired version", about: "After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. Any other version stays held.", query: false, destructive: false, needs: ["flag","version"], fields: {"flag":"text","version":"text"} },
+  "flags.decide": { title: "Decide about a flag", about: "Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.", query: false, destructive: false, needs: ["flag","harmless","reason"], fields: {"flag":"text","harmless":"flag","reason":"text"} },
+  "flags.get": { title: "Flag", about: "What agents did, in order, with where to read each action, and what people decided about it.", query: true, destructive: false, needs: ["flag"], fields: {"flag":"text"} },
+  "flags.list": { title: "Flags on the work of agents", about: "What agents did that a person should look at, the latest first. A flag is a reason to look, and does not say that something is wrong.", query: true, destructive: false, needs: [], fields: {"run":"text","decided":"flag"} },
+  "flags.watch": { title: "Change what is watched for", about: "Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.", query: false, destructive: false, needs: ["policy","reason"], fields: {"policy":"json","reason":"text"} },
+  "flags.watched": { title: "What is watched for", about: "Which behavior of agents is flagged and which is not, how often each kind of flag was harmless, and who turned any of them off.", query: true, destructive: false, needs: [], fields: {} },
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
   "home.look": { title: "Look at what needs you", about: "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown.", query: false, destructive: false, needs: [], fields: {} },
   "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit.", query: true, destructive: false, needs: [], fields: {} },
@@ -16956,6 +17174,9 @@ export const events: Record<string, string> = {
   "evidence.policy_changed": "What a repository asks of evidence changed.",
   "evidence.removed": "Evidence that justified no merge was removed after the time set for it.",
   "evidence.warning_accepted": "Someone accepted that a change weakens a check.",
+  "flag.changed": "A person decided about a flag, or accepted a version after a problem.",
+  "flag.raised": "Something that agents did was flagged for a person to look at.",
+  "flag.watching": "A person changed what is flagged, or what a flag holds up.",
   "group.changed": "A group that can be mentioned was changed or deleted.",
   "inbox.changed": "Something arrived in an inbox, came back, or was cleared.",
   "inbox.follow_changed": "Someone chose what they follow.",
@@ -17080,6 +17301,7 @@ export const events: Record<string, string> = {
   "signing_key.removed": "A key stopped being recognized.",
   "step.agent": "A run handed a step to an agent, or handed it back after a pause.",
   "step.asks": "A run asked for a decision and waits for it.",
+  "step.blocked": "A machine blocked a connection to an address that the step may not reach.",
   "step.changed": "A step of a run started, ended, or is waiting.",
   "step.errand": "A machine did what an agent wanted done on it.",
   "tag.deleted": "A tag was deleted.",

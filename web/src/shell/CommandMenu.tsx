@@ -1,9 +1,10 @@
 import { useQueries } from "@tanstack/react-query";
-import { MessageCircleQuestion, Search } from "lucide-react";
+import { Hand, MessageCircleQuestion, Search } from "lucide-react";
 import { type ReactNode, useDeferredValue, useEffect, useId, useState } from "react";
 import { useNavigate } from "react-router";
 import { useRead } from "../api/client";
 import { useAsking } from "../areas/search/Answer";
+import { useTelling } from "../areas/search/Suggestion";
 import { t } from "../text";
 import { Dialog, Keys, RefusalText } from "../ui";
 import { useCommands } from "../ui/commands";
@@ -14,7 +15,7 @@ type Line = { id: string; group: string; name: string; icon?: ReactNode; keys?: 
 /** Every word has to appear, in any order. */
 const fits = (name: string, words: string[]): boolean => words.every((w) => name.toLowerCase().includes(w));
 
-/** The one box to ask or tell (NAV-12): reaches any page, action and object (NAV-7), and answers questions (NAV-6). */
+/** The one box to ask or tell (NAV-12): reaches any page, action and object (NAV-7), answers questions (NAV-6), and finds the action that someone's words mean. */
 export function CommandMenu(p: { open: boolean; onClose: () => void }) {
   return (
     <Dialog open={p.open} label={t("Command menu")} onClose={p.onClose} bare>
@@ -32,9 +33,10 @@ function Inside(p: { onClose: () => void }) {
   const [at, setAt] = useState(0);
   const wanted = useDeferredValue(text.trim());
   const asking = useAsking();
+  const telling = useTelling();
   const about = useViewed();
   const model = useRead("search.questions", {}).data?.ready;
-  // One word is something to look for, and not a question.
+  // One word is something to look for. More can be a question or something to do.
   const question = text.trim().includes(" ") ? text.trim() : "";
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
 
@@ -65,14 +67,13 @@ function Inside(p: { onClose: () => void }) {
     const name = f.subject.slice(kind.kind.length + 1);
     lines.push({ id: f.subject, group: t("Found"), name: f.title, icon: <kind.icon aria-hidden="true" />, end: f.status, run: () => void go(kind.to(name)) });
   }
-  if (question && model)
-    lines.push({
-      id: "ask",
-      group: t("Ask"),
-      name: t("Ask “{text}”", { text: question }),
-      icon: <MessageCircleQuestion aria-hidden="true" />,
-      run: () => undefined,
-    });
+  if (question && model) {
+    const group = t("Ask or tell");
+    const ask = { id: "ask", group, name: t("Ask “{text}”", { text: question }), icon: <MessageCircleQuestion aria-hidden="true" />, run: () => undefined };
+    const tell = { id: "tell", group, name: t("Do “{text}”", { text: question }), icon: <Hand aria-hidden="true" />, end: t("Shown to you first"), run: () => undefined };
+    // Both are always there. This only decides which one Enter takes.
+    lines.push(...(/[?？؟]$/.test(question) ? [ask, tell] : [tell, ask]));
+  }
   if (wanted)
     lines.push({
       id: "search",
@@ -88,8 +89,9 @@ function Inside(p: { onClose: () => void }) {
 
   const run = (line: Line | undefined) => {
     if (!line) return;
-    // It stays open until the question has arrived, so that a refusal is seen.
+    // It stays open until the words have arrived, so that a refusal is seen.
     if (line.id === "ask") return asking.ask(question, { about, then: p.onClose });
+    if (line.id === "tell") return telling.tell(question, { about, then: p.onClose });
     p.onClose();
     // After the menu has given back the focus, so that what opens next can take it.
     setTimeout(line.run, 0);
@@ -147,8 +149,8 @@ function Inside(p: { onClose: () => void }) {
           </div>
         ))}
       </div>
-      <RefusalText error={asking.error} />
-      {question && model === false && <p className="muted small asking-off">{t("Questions are answered once an administrator has connected a model.")}</p>}
+      <RefusalText error={asking.error ?? telling.error} />
+      {question && model === false && <p className="muted small asking-off">{t("This finds things and runs commands by name. To ask or tell in your own words, an administrator has to connect a model.")}</p>}
       {lines.length === 0 && (
         <p className="nothing" role="status">
           {searching ? t("Looking") : t("Nothing matches. Try fewer or other words.")}

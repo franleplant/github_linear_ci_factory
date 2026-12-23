@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import type { Author, ClaimSource, ClaimSupport, JudgedClaim, OtherEvidence } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { Act, Anchored, By, CheckField, Dialog, Form, Menu, Picker, Reference, SelectField, StatusMark, Tag, TextField, Time, type Choice, useMembers, Who } from "../../ui";
-import { Bounds, Failure, ResultLine, Statement, checkNames } from "./Result";
+import { Bounds, Carried, Failure, ResultLine, Statement, checkNames } from "./Result";
 import { Headline, Weight } from "./strength";
 import { levels, named, strengths, whyNot } from "./words";
 
@@ -275,6 +275,7 @@ export function Claim(p: About & { here: string; /** On a page of its own, which
             <By of={r.said.by} />
             <Time at={r.said.at} />
             <span dir="auto">{r.said.why}</span>
+            {r.carried && <Carried commit={r.commit} />}
             {r.why_not && <span className="muted">{whyNot[r.why_not]}</span>}
           </div>
         ))}

@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: connections
 
-Everything that can be done with connections.
+Everything that can be done with connections. [The guide](../guide/connections.md) explains how it fits together.
 
 ## Choose tools
 
@@ -36,6 +36,9 @@ It answers:
 | `heard_at` | number | Optional. The last time it sent something, if it ever did. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it works again. |
 
+```sh
+plumbline connections allow sentry get_issue resolve_issue
+```
 
 ## Connect a service
 
@@ -78,6 +81,11 @@ It answers:
 | `heard_at` | number | Optional. The last time it sent something, if it ever did. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it works again. |
 
+```sh
+plumbline connections connect --service gitlab --key KEY-FROM-GITLAB --secret a-long-random-secret-of-yours
+plumbline connections connect --service mcp --id weather --name Weather --address https://weather.example.com/mcp
+plumbline connections connect --service sentry --key KEY-FROM-SENTRY
+```
 
 ## Disconnect a service
 
@@ -113,6 +121,9 @@ It answers:
 | `heard_at` | number | Optional. The last time it sent something, if it ever did. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it works again. |
 
+```sh
+plumbline connections disconnect sentry
+```
 
 ## Look for tools again
 
@@ -146,6 +157,9 @@ It answers:
 | `heard_at` | number | Optional. The last time it sent something, if it ever did. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it works again. |
 
+```sh
+plumbline connections find-tools weather
+```
 
 ## Connection
 
@@ -177,6 +191,9 @@ It answers:
 | `listens` | yes or no | Whether it has a secret, without which nothing it sends is accepted. |
 | `examples` | list of text |  |
 
+```sh
+plumbline connections get sentry
+```
 
 ## Connections
 
@@ -196,6 +213,9 @@ It answers:
 |---|---|---|
 | `items` | list of {id, service, name, address, tools, has_key, inside, connected_by, at, heard_at, trouble} |  |
 
+```sh
+plumbline connections list
+```
 
 ## Receive from a service
 
@@ -222,6 +242,9 @@ It answers:
 | `received` | yes or no |  |
 | `challenge` | text | Optional. What Slack wants to have back, to see that the address is ours. |
 
+```sh
+plumbline connections receive gitlab '{"x-gitlab-token": "a-long-random-secret-of-yours", "x-gitlab-event": "Issue Hook"}' '{"object_kind": "issue"}'
+```
 
 ## Services to connect
 
@@ -240,3 +263,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `items` | list of {id, name, about, address, own_address, key, key_optional, tools, setup, gives_secret, examples} |  |
+
+```sh
+plumbline connections services
+```
