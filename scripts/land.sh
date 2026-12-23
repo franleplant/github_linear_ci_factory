@@ -53,7 +53,8 @@ test_with_main() {
   git fetch -q origin main
   base=$(git rev-parse origin/main)
   git merge --no-edit origin/main
-  REUSE=1 scripts/check.sh
+  # Enters the environment again, because main may have brought in another one.
+  env -u IN_DEV_ENV REUSE=1 scripts/check.sh
 }
 
 test_with_main

@@ -47,8 +47,8 @@ evidence() { cargo xtask evidence; }
 # What the slow checks read. The others may read anything.
 reads() {
   case "$1" in
-    kani) echo crates/rules Cargo.toml Cargo.lock rust-toolchain.toml clippy.toml flake.nix flake.lock scripts ;;
-    spec) echo spec PRODUCT.md flake.nix flake.lock scripts ;;
+    kani) echo crates/rules Cargo.toml Cargo.lock rust-toolchain.toml clippy.toml flake.nix flake.lock scripts/check.sh ;;
+    spec) echo spec PRODUCT.md flake.nix flake.lock scripts/check.sh ;;
     *) echo . ;;
   esac
 }
