@@ -8,6 +8,7 @@ use code::gate;
 use code::model::{Method, Rule};
 use code::packs::fault;
 use kernel::*;
+use objects::object::Mode;
 use objects::{Oid, Source, walk};
 use pulls::Pull;
 use pulls::change;
@@ -185,6 +186,41 @@ pub fn put_on(
         below = Some(q.head);
     }
     Ok(Ok(parts))
+}
+
+/// The workflow files that differ between two commits.
+fn workflows(s: &impl Source, from: Option<Oid>, to: Oid) -> Result<BTreeSet<String>, Fault> {
+    let folder = |c: Oid| -> Result<Option<Oid>, Fault> {
+        let tree = s.commit(c).map_err(fault)?.tree;
+        let found = walk::at_path(s, tree, gate::WORKFLOWS).map_err(fault)?;
+        Ok(found.filter(|f| f.mode == Mode::Folder).map(|f| f.id))
+    };
+    let (old, new) = (from.map(folder).transpose()?.flatten(), folder(to)?);
+    if old == new {
+        return Ok(BTreeSet::new());
+    }
+    let all = objects::diff::trees(s, old, new).map_err(fault)?;
+    Ok(all.into_iter().map(|c| format!("{}/{}", gate::WORKFLOWS, c.path)).collect())
+}
+/// The workflow files that count in a test of `commit` as they are there. The branch's own count
+/// instead if any of the pull requests in it changes one and nobody accepted that (CODE-17).
+pub fn redefined(v: &View, repo: &Repo, branch: &str, commit: Oid, pulls: &[u64]) -> Result<Vec<String>, Fault> {
+    let s = repo.reader(v)?;
+    let Some(tip) = change::tip(v, repo, branch)? else { return Ok(vec![]) };
+    let mut all = workflows(&s, Some(tip), commit)?;
+    for id in pulls {
+        if all.is_empty() {
+            break;
+        }
+        let p = pulls::model::get(v, *id)?;
+        if p.rules_accepted.as_ref().is_none_or(|a| a.head != p.head) {
+            let base = walk::merge_bases(&s, tip, p.head).map_err(fault)?.first().copied();
+            for path in workflows(&s, base, p.head)? {
+                all.remove(&path);
+            }
+        }
+    }
+    Ok(all.into_iter().collect())
 }
 
 /// Which of these pull requests change the same places as one entry.

@@ -487,6 +487,10 @@ pub struct Test {
     /// for (MQ-2).
     #[serde(default)]
     pub proving: bool,
+    /// The workflow files that count here as this version has them, because people who manage the
+    /// repository accepted every change to them (CODE-17).
+    #[serde(default)]
+    pub redefined: Vec<String>,
     /// In millionths of a dollar.
     pub cost: u64,
 }

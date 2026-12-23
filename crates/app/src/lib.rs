@@ -55,6 +55,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
             code::ops::rules::RULES,
             ::pulls::unattended::RULES,
             ::evidence::policy::RULES,
+            ::queue::ops::RULES,
             agents::flags::RULES,
         ]))
         .with(exchanges::areas())
