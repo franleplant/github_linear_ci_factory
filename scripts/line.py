@@ -109,7 +109,11 @@ def stack(main, pulls, first=()):
             conflicts.append(f"{number}:{sha}")
     git("checkout", "-q", "--detach", top)
     if together:
-        land.make()
+        if why := land.make():
+            print("cargo xtask generate fails:", why, sep="\n")
+            if len(together) == 1:
+                conflicts.append(f"{together[0]['number']}:{together[0]['head']['sha']}:generate")
+                return main, [], conflicts
         if (made := land.tree("HEAD")) != land.tree(top):
             parents = [x for p in git("rev-parse", f"{top}^@").split() for x in ("-p", p)]
             top = git("commit-tree", made, *parents, "-m", git("log", "-1", "--format=%B", top))
@@ -139,11 +143,12 @@ def pick():
 
 
 def tell_conflicts():
-    for number, sha in (x.split(":") for x in os.environ["CONFLICTS"].split()):
+    for number, sha, *generate in (x.split(":") for x in os.environ["CONFLICTS"].split()):
         pull = api(f"pulls/{number}")
         # It may have been told already, or solved meanwhile.
         if READY in labels(pull) and pull["head"]["sha"] == sha:
-            out(int(number), "The branch conflicts with main. Merge main into it and resolve that. It then goes before those it conflicts with.")
+            what = "Together with main, `cargo xtask generate` fails" if generate else "The branch conflicts with main"
+            out(int(number), f"{what}. Merge main into it and resolve that. It then goes before those it conflicts with.")
             api(f"issues/{number}/labels", "-X", "POST", "-f", f"labels[]={FIRST}")
 
 

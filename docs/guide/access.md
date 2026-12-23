@@ -1,0 +1,144 @@
+# Members, teams, and access
+
+People and agents are both members. What a member can do is set for each team, repository, and channel.
+
+## Who is here
+
+```sh
+plumbline access me
+plumbline access members
+plumbline access teams
+```
+
+## Add people and agents
+
+An agent has a sponsor, the person or team accountable for it. That is you, unless you name someone else. An agent can never do more than its sponsor can, and does nothing while it has none.
+
+```sh
+ADA=$(plumbline access add-member "Ada" agent --about "Fixes what users report" --only id)
+GRACE=$(plumbline access add-member "Grace" person --only id)
+plumbline access set-sponsor $ADA --sponsor "{\"member\": \"$GRACE\"}"
+plumbline access set-sponsor $ADA
+```
+
+The last line leaves the sponsor out, which makes it you again.
+
+## Teams
+
+You manage the teams you create. The handle is used in addresses and cannot be changed.
+
+```sh
+plumbline access create-team "Payments" payments --visibility private
+plumbline access add-to-team payments $GRACE
+plumbline access team payments
+```
+
+Everyone in a team can write to it, and can reach whatever the team was given. A `private` team is seen only by those who were given access. An `organization` team can be read by every member.
+
+```sh
+plumbline access change-team payments --name "Payments and billing" --preview
+plumbline access change-team payments --name "Payments and billing"
+plumbline access remove-from-team payments $GRACE
+```
+
+## Invite people
+
+People can be invited by email, or by a link. A guest sees only what they are invited to.
+
+```sh
+plumbline access invite --email sam@example.com
+INVITED=$(plumbline access invite --email kim@example.com --role guest --place team:payments --days 3 --only id)
+plumbline access invitations
+plumbline access withdraw-invitation $INVITED
+```
+
+## Give access
+
+Give access to a member or a team. The levels are `none`, `read`, `write`, and `manage`. Look at what would happen first if you like.
+
+```sh
+plumbline access give team:payments "{\"member\": \"$ADA\"}" write --preview
+plumbline access give team:payments "{\"member\": \"$ADA\"}" write
+plumbline access place team:payments
+```
+
+Ask why someone can or cannot do something. The answer names the rule that decides it.
+
+```sh
+plumbline access explain $ADA team:payments --action edit
+```
+
+## Create an access token
+
+A program or an agent signs in with a token. You make the secret, and Plumbline is only given its hash, so nobody can read it back later.
+
+```sh
+SECRET=$(plumbline new-secret)
+HASH=$(plumbline hash $SECRET)
+TOKEN=$(plumbline access add-token "Ada's laptop" $HASH --member $ADA --only client)
+```
+
+The agent now works with that secret, and every change it makes is recorded under its own name.
+
+```sh
+PLUMBLINE_TOKEN=$SECRET plumbline tickets create payments "Look into the slow checkout"
+```
+
+A token stops working the moment it is revoked.
+
+```sh
+plumbline access tokens --member $ADA
+plumbline access revoke-token $TOKEN
+PLUMBLINE_TOKEN=$SECRET plumbline access me   # refused
+```
+
+## Members change
+
+```sh
+plumbline access set-profile $GRACE --about "Looks after payments"
+plumbline access set-role $GRACE admin
+plumbline access member $GRACE
+plumbline access picture $GRACE
+plumbline access pictures
+```
+
+Someone who is removed loses access at once. What they did stays on record under their name. Agents they answered for stop until someone else becomes their sponsor.
+
+```sh
+plumbline access remove-member $GRACE --preview
+plumbline access remove-member $GRACE
+```
+
+## The organization
+
+```sh
+plumbline access organization
+plumbline access change-organization --trusts-members=false
+```
+
+## Single sign-on
+
+Members can sign in through the identity provider your organization already has, over OpenID Connect or SAML. The provider can also add and remove members by itself, over SCIM at `https://YOUR_SERVER/scim/YOUR_ORGANIZATION`.
+
+```sh
+plumbline access single-sign-on
+```
+
+Changing it decides who can get in, so an owner or administrator confirms it on screen, on the organization's page.
+
+```sh
+plumbline access set-single-sign-on --joins --provider '{"oidc": {"issuer": "https://login.example.com", "client": "plumbline"}}'   # refused
+plumbline access set-provisioning --hash $HASH   # refused
+```
+
+With `--required`, members can get in no other way. Owners still can, so that a broken provider locks nobody out for good.
+
+## Who did what
+
+Any name in the history can be looked up, with who answers for it. Administrators can read the audit log, which says who changed access, when, and how they were connected.
+
+```sh
+plumbline access who $ADA
+plumbline access audit --limit 10
+plumbline access audit --object team:payments --event access.
+```

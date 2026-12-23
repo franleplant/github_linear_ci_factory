@@ -4,11 +4,15 @@
 // This crate is a test tool: stopping loudly is what it is for.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+/// Input for any operation, made from its description.
+pub mod inputs;
+
 pub mod access;
 pub mod accounts;
 pub mod code;
 pub mod contract;
 pub mod faults;
+pub mod inbox;
 pub mod mind;
 pub mod pulls;
 pub mod queue;

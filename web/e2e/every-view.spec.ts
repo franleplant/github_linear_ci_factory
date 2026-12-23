@@ -102,7 +102,7 @@ test("every view says so when it is loading, offline, broken or closed to the re
     seen.add(shape(path));
     const failing = async (ops: string[], answer: (typeof failures)[number]["answer"] | "never") => {
       await page.unrouteAll({ behavior: "ignoreErrors" });
-      await page.route(new RegExp(`/api/${org}/(${ops.join("|").replaceAll(".", "\\.")})$`), async (route) => {
+      await page.route(new RegExp(`/api/v1/${org}/(${ops.join("|").replaceAll(".", "\\.")})$`), async (route) => {
         if (answer === "never") return;
         await (answer ? route.fulfill(answer) : route.abort());
       });
@@ -135,7 +135,7 @@ test("a new organization is told what to do on every view", async ({ page }) => 
     await settle(page);
     await accessible(page, `${path}, empty`);
     const notice = page.locator('#main [data-state="empty"]').first();
-    const something = page.locator("#main .row, #main dl").first();
+    const something = page.locator("#main .row, #main .told > li, #main dl").first();
     await expect(notice.or(something).first(), `${path} shows something`).toBeVisible();
     if (await notice.isVisible()) await expect.soft(notice.locator("p"), `${path} says what to do`).not.toHaveCount(0);
   }
