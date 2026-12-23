@@ -2,6 +2,7 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { expect, look, say, test } from "./film";
+import { Machine } from "./stand-in";
 import { Agent, open, org, signIn } from "./product";
 import { type Shop, claims, shop } from "./shop";
 
@@ -352,4 +353,56 @@ test("evidence is shared in a conversation, and read and played there", { tag: "
   await expect(claim.getByRole("link", { name: "An order never gives back more than was paid for it." }).last()).toBeVisible();
   await page.screenshot({ path: "../evidence-out/evidence-in-chat-claim.png" });
   await look(page);
+});
+
+test("a change is tried beside its evidence, and its release says what shows that it works", { tag: "@film" }, async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  const made = await shop(page, request, "front-desk");
+  const { repo } = made.shop;
+  const place = `repo:${repo}`;
+  const machine = await Machine.attach(request, boss, "counter", place, "counter");
+  const program = createServer((_, a) => a.setHeader("content-type", "text/html").end("<h1>Order 1042</h1><p>Kept 27.00 of 42.00</p>"));
+  await new Promise<void>((r) => program.listen(0, "127.0.0.1", r));
+  const text = `name = "Try the shop"
+on = [{ event = "pull.created" }]
+
+[[steps]]
+id = "show"
+name = "The shop"
+run = "make serve"
+machines = "counter"
+preview = { port = 3000, hours = 4 }
+`;
+  const { id: workflow } = await boss.use("workflows_save", { place, text });
+  await boss.use("workflows_turn_on", { workflow });
+  const head = made.shop.push("second", "refund-a-part", "Give back a part of an order");
+  const { pull } = await made.shop.ada.use("pulls_create", { repo, branch: "refund-a-part", title: "Give back a part of an order", description: "A clerk can give back any part of what was paid." });
+  const on = `pull:${pull.id}`;
+  await claims(made, on);
+  await made.shop.submit("second", head);
+  await machine.serve(await machine.take(), (program.address() as AddressInfo).port);
+
+  await signIn(page);
+  await open(page, `evidence/pull/${pull.id}`);
+  await say(page, "This change runs in a preview. It is right beside what shows that the change works.");
+  const preview = page.locator("section", { has: page.getByRole("heading", { name: "Try it" }) }).getByRole("link", { name: /The shop/ });
+  await preview.scrollIntoViewIfNeeded();
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/evidence-try-it.png" });
+  await preview.click();
+  await expect(page.getByRole("link", { name: "Open preview" })).toBeVisible();
+  await look(page);
+
+  await made.shop.ada.use("pulls_merge", { pull: pull.id, head });
+  await boss.use("code_create_release", { repo, tag: "v2", at: "main", title: "Give back a part", notes: "Clerks can give back a part of an order." });
+  await open(page, "code/front-desk/releases");
+  await say(page, "The change was merged and released. Whoever wants to know what is in the release sees what shows it.");
+  await page.getByText("1 pull request, with its evidence").click();
+  const evidence = page.locator("section", { has: page.getByRole("heading", { name: "Evidence", exact: true }) }).last();
+  await expect(evidence.getByText(/claims are supported/)).toBeVisible();
+  await expect(evidence.getByRole("link", { name: "The receipt says how much went back and how much was kept." })).toBeVisible();
+  await evidence.scrollIntoViewIfNeeded();
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/evidence-of-release.png" });
+  program.close();
 });
