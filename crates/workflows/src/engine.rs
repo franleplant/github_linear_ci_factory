@@ -51,6 +51,7 @@ pub fn actor_of(w: &Workflow, d: &Definition, run: &Run) -> Actor {
     }
     Actor {
         asked_by: run.asked_by.clone(),
+        audience: run.audience.clone(),
         helps,
         caps,
         run: Some(run.id.clone()),
@@ -165,6 +166,8 @@ pub struct Start {
     pub inputs: BTreeMap<String, Value>,
     pub contents: Option<Contents>,
     pub asked_by: Option<String>,
+    /// Where its result will be read, if it may see only what everyone there may (CHAT-8).
+    pub audience: Option<Scope>,
     pub untrusted: bool,
     /// Of a version that only a branch has. See [`crate::in_code`].
     pub edited: bool,
@@ -186,6 +189,7 @@ impl Start {
             cause,
             inputs: BTreeMap::new(),
             asked_by: None,
+            audience: None,
             untrusted: false,
             edited: false,
             within: None,
@@ -300,6 +304,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         output: Value::Null,
         depth,
         asked_by: s.asked_by,
+        audience: s.audience,
         within: s.within,
         untrusted,
         edited: s.edited,
@@ -617,17 +622,25 @@ pub(crate) fn machine_done(
     Ok(true)
 }
 
-/// A decision that a step asked for was answered, or `None` if it expired or was withdrawn.
-pub fn decided(tx: &mut Tx, decision: &str, answer: Option<&str>) -> Result<(), Fault> {
+/// A decision that a step asked for was answered, or was not, with the reason.
+pub fn decided(tx: &mut Tx, decision: &str, answer: Result<&str, &str>) -> Result<(), Fault> {
     for s in tx.by::<StepRun>("decision", &(decision,), None, usize::MAX)?.items {
         let mut doing = Doing::load(tx, &s.run)?;
         let Some(i) = doing.find(s.at, s.item) else { continue };
-        let note = if answer.is_some() { "" } else { "Nobody answered in time, which is not an approval." };
-        doing.wake(tx, i, answer.is_some(), json!({ "answer": answer, "decision": decision }), note)?;
+        let note = answer.err().unwrap_or_default();
+        doing.wake(tx, i, answer.is_ok(), json!({ "answer": answer.ok(), "decision": decision }), note)?;
         doing.go(tx)?;
         doing.save(tx)?;
     }
     Ok(())
+}
+/// The question of a step could not be asked, so the step fails.
+pub fn cannot_ask(tx: &mut Tx, a: &Attempt, why: &str) -> Result<(), Fault> {
+    let mut doing = Doing::load(tx, &a.run)?;
+    let Some(i) = doing.find(a.at, a.item).filter(|i| doing.steps[*i].attempt == a.attempt) else { return Ok(()) };
+    doing.wake(tx, i, false, json!({ "refused": why }), why)?;
+    doing.go(tx)?;
+    doing.save(tx)
 }
 /// Remembers which decision a waiting step asked for.
 pub fn asked(tx: &mut Tx, a: &Attempt, decision: &str) -> Result<(), Fault> {
@@ -1464,6 +1477,7 @@ impl Doing {
                 run: self.run.id.clone(),
                 asked_by: me.asked_by,
                 owner: me.owner,
+                audience: me.audience,
                 when_untrusted: me.when_untrusted,
                 helps: me.helps,
             }),
@@ -1573,6 +1587,7 @@ impl Doing {
             contents: self.run.contents.clone(),
             // It does no more than whoever is behind this run could have started by hand.
             asked_by: me.asked_by.or(Some(me.member)),
+            audience: self.run.audience.clone(),
             untrusted: self.run.untrusted || tx.is_untrusted_run(&self.run.id)?,
             parent: Some(self.run.clone()),
             draws: self.run.draws.clone(),

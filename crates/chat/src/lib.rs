@@ -4,6 +4,7 @@
 //! the same order and can tell when something is missing (G12). A thread and a ticket's discussion
 //! are conversations too, which is why a reply is the same message wherever it is read (CHAT-6).
 
+pub mod answers;
 pub mod cards;
 pub mod channels;
 pub mod decisions;
