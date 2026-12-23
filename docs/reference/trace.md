@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: trace
 
-Everything that can be done with trace.
+Everything that can be done with trace. [The guide](../guide/trace.md) explains how it fits together.
 
 ## Trace
 
@@ -27,3 +27,7 @@ It answers:
 |---|---|---|
 | `items` | list of {stage, about, title, what, state, by, at} | In the order in which work goes: request, ticket, runs, pull request, evidence, merge, release, deployment. The oldest of each comes first. |
 | `cut` | yes or no | There is more than fits. What is nearest to where you look is here. |
+
+```sh
+plumbline trace show ticket:$LAMP
+```

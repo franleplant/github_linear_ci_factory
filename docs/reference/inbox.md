@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: inbox
 
-Everything that can be done with inbox.
+Everything that can be done with inbox. [The guide](../guide/inbox.md) explains how it fits together.
 
 ## What just arrived
 
@@ -28,6 +28,10 @@ It answers:
 | `items` | list of {about, title, what, kind, by, seq} | Oldest first, from the last ten minutes at most. |
 | `seen` | number |  |
 
+```sh
+plumbline inbox arrived --after $LAST
+LAST=$(plumbline inbox arrived --only seen)
+```
 
 ## Bring back
 
@@ -51,6 +55,9 @@ It answers:
 |---|---|---|
 | `changed` | list of text | The items that changed, by the objects they are about. |
 
+```sh
+plumbline inbox bring-back ticket:$TICKET
+```
 
 ## Change notification settings
 
@@ -80,6 +87,11 @@ It answers:
 | `summary` | {hour, zone} |  |
 | `next_summary` | number | Optional. When the next summary goes out, in milliseconds since 1970. Absent if there is nothing in it yet. |
 
+```sh
+plumbline inbox choose --reset
+plumbline inbox choose --summary '{"hour": 7, "zone": "Europe/Lisbon"}'
+plumbline inbox choose --routes '[{"kind": "request", "source": "agent", "routes": {"app": true, "browser": false, "email": true, "summary": false}}]'
+```
 
 ## Clear
 
@@ -104,6 +116,10 @@ It answers:
 |---|---|---|
 | `changed` | list of text | The items that changed, by the objects they are about. |
 
+```sh
+plumbline inbox clear $SEEN
+plumbline inbox clear $SEEN --about ticket:$TICKET
+```
 
 ## Count your inbox
 
@@ -124,6 +140,9 @@ It answers:
 | `open` | number |  |
 | `waiting` | number | Those with something that waits for you to do it. |
 
+```sh
+plumbline inbox count
+```
 
 ## Follow or mute
 
@@ -153,6 +172,10 @@ It answers:
 | `chosen` | yes or no | You chose it. Otherwise it came from taking part. |
 | `at` | number | Optional. Milliseconds since 1970. |
 
+```sh
+plumbline inbox follow ticket:$TICKET automatic
+plumbline inbox follow ticket:$TICKET mute
+```
 
 ## What you follow
 
@@ -180,6 +203,9 @@ It answers:
 | `items` | list of {subject, title, following, through, chosen, at} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline inbox following
+```
 
 ## Whether you follow it
 
@@ -210,6 +236,9 @@ It answers:
 | `chosen` | yes or no | You chose it. Otherwise it came from taking part. |
 | `at` | number | Optional. Milliseconds since 1970. |
 
+```sh
+plumbline inbox follows ticket:$TICKET
+```
 
 ## Inbox
 
@@ -240,6 +269,11 @@ It answers:
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 | `seen` | number | Pass it on when clearing, so that what arrives after you read this is not cleared with it. |
 
+```sh
+SEEN=$(plumbline inbox list --only seen)
+plumbline inbox list --part later
+plumbline inbox list
+```
 
 ## Put off
 
@@ -264,6 +298,9 @@ It answers:
 |---|---|---|
 | `changed` | list of text | The items that changed, by the objects they are about. |
 
+```sh
+plumbline inbox put-off ticket:$TICKET 4102444800000
+```
 
 ## Notification settings
 
@@ -285,3 +322,7 @@ It answers:
 | `follow_by_taking_part` | yes or no | Taking part in something follows it. |
 | `summary` | {hour, zone} |  |
 | `next_summary` | number | Optional. When the next summary goes out, in milliseconds since 1970. Absent if there is nothing in it yet. |
+
+```sh
+plumbline inbox settings
+```
