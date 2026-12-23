@@ -149,6 +149,13 @@ def two_that_clash_land_one(hub):
     assert [turn(hub) for _ in range(3)] == [[21, 22], [21], [22]]
     assert list(hub.comments) == [22] and "areas/x" in on_main() and "areas/y" not in on_main()
 
+    def solve():
+        hub.open(23, {"areas/z": ""})
+
+    hub.open(23, {"areas/y": ""})
+    assert turn(hub, solve) == [23] and 23 not in hub.comments
+    assert turn(hub) == [23] and "areas/z" in on_main()
+
 
 def a_conflict_waits_for_the_one_before_and_is_told_later(hub):
     hub.open(31, {"shared": "A\n"})
