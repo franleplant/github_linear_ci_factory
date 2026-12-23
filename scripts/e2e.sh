@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
 # Runs the browser scripts at full speed against the real server and a real, empty Postgres.
 # Screenshots go to evidence-out/. Arguments go to Playwright. To make films, use record.sh.
+# JOURNEYS=1 runs the journeys of PRODUCT.md instead, with a real runner. They need root and the network.
 set -euo pipefail
 . "$(dirname "$0")/env.sh"
 cd "$(dirname "$0")/.."
 if [ -z "${DATABASE_URL:-}" ]; then exec scripts/with-postgres.sh "$0" "$@"; fi
-cargo build -q --release -p server -p cli
+programs=(-p server -p cli)
+if [ "${JOURNEYS:-}" = 1 ]; then
+  programs+=(-p runner)
+  set -- --project journeys "$@"
+fi
+cargo build -q --release "${programs[@]}"
 scripts/packages.sh
 (cd web && npm run -s build)
 # Below the ports that systems hand out by themselves, so that it is free.

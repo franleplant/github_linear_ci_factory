@@ -5,14 +5,14 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import { type ConsideredEvent, type NotStartedReason, type Ops, type Scope, type WorkflowDefinition, type WorkflowProblem, events } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, t } from "../../text";
-import { Act, By, Facts, FormButton, Loaded, More, Notice, ObjectPage, Page, Reference, RefusalText, Side, StatusMark, Tabs, Tag, TextField, Time, Who, toast } from "../../ui";
+import { Act, By, Facts, FormButton, Loaded, More, Notice, ObjectPage, Page, Reference, RefusalText, Side, StatusMark, Tabs, Tag, TextField, Time, Who, WithNames, toast } from "../../ui";
 import "../agents/agents.css";
 import { Canvas } from "../agents/Canvas";
 import { Describe } from "../agents/Describe";
 import { Editor } from "./Editor";
 import { RunPages } from "./rows";
 import { NewerParts } from "./Components";
-import { ChoosePlace, PlaceName, PlainLink, usePlaces, useWhere } from "./common";
+import { ChoosePlace, PlaceName, PlainLink, useWhere } from "./common";
 import { InputField, inputsOf } from "./inputs";
 import { WorkflowMark } from "./marks";
 import { Money } from "./Run";
@@ -35,12 +35,12 @@ function useChecked(place: string, text: string) {
 
 /** What a workflow could do, in words, for whoever turns it on (WF-9). */
 export function Abilities(p: { all: string[] }) {
-  const places = usePlaces();
-  const named = (text: string) => text.replace(/\b[a-z]+:\w+/, (scope) => places.find((x) => x.scope === scope)?.name ?? scope);
   return (
     <ul className="abilities">
       {p.all.map((a) => (
-        <li key={a}>{named(fromServer(a))}</li>
+        <li key={a}>
+          <WithNames text={fromServer(a)} />
+        </li>
       ))}
     </ul>
   );
