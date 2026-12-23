@@ -114,7 +114,7 @@ pub fn beside(tx: &mut Tx, repo: &str, me: &str, from: Source) -> Result<(), Fau
             pulls,
             beside: true,
         };
-        mirror::set(tx, &r, me, new)?;
+        mirror::set(tx, &r, kernel::Actor::member(me, "import").author(), new)?;
         tx.emit(&r.scope(), &r.subject(), &MirrorSet { repo: r.id.clone(), direction })?;
     }
     Ok(())
