@@ -122,6 +122,14 @@ fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             let Some(p) = tx.get::<Pull>(&pull())? else { return Ok(()) };
             let opened = e.kind == "pull.created" || (e.kind == "pull.moved" && e.data["from"] == "draft");
             let by = tx.actor().clone();
+            if p.state.is_finished() {
+                let why = if p.state == State::Merged {
+                    "Its pull request was merged."
+                } else {
+                    "Its pull request was closed."
+                };
+                workflows::doors::over(tx, &p.subject(), why)?;
+            }
             tell(tx, &p, (opened && p.state == State::Open).then_some(&by))
         }
         "message.posted" => {

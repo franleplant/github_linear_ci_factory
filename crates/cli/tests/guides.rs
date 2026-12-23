@@ -175,6 +175,7 @@ fn examples(text: &str) -> impl Iterator<Item = &str> {
 const NOT_YET: &[(&str, &str)] = &[
     ("account.cancel_recovery", "needs someone recovering the account, and nobody is"),
     ("tickets.hand_back", "needs a pull request, and there are none yet"),
+    ("checks.report", "needs a repository with files in it, and guides push nothing"),
     ("pulls.approve", "needs a change by someone else, and only one person is here"),
     ("queue.allow_try", "needs a change that failed too often, and nothing fails here"),
     ("queue.let_cases_go", "needs a test that failed and is gone, and nothing fails here"),
@@ -200,8 +201,6 @@ const OWED: &[&str] = &[
     "decisions.",
     "deployments.",
     "evidence.",
-    "targets.",
-    "usage.",
     "budgets.list",
     "code.about_path",
     "code.accept",
