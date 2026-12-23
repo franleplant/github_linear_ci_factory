@@ -800,8 +800,7 @@ fn a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy() {
     assert_eq!((&t["live"]["contents"]["commit"], &t["live"]["state"]), (&json!(first), &json!("live")), "{t}");
 
     // It names the pull requests and tickets that it brings (CI-13), to those who can see them.
-    let ticket =
-        ask("tickets.create", json!({ "team": "core", "title": "Prices are too high" }))["id"].clone();
+    let ticket = ask("tickets.create", json!({ "team": "core", "title": "Prices are too high" }))["id"].clone();
     l.commit("a", "3b");
     push("cheaper");
     work("make - -", true);
