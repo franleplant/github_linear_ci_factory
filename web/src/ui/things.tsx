@@ -1,0 +1,103 @@
+// Kinds of object, and how to show, link and find one without knowing its area (NAV-1, NAV-9).
+//
+// Every object is named as events name it: `ticket:k3f9`. That name is also its permanent
+// address, `/at/ticket:k3f9`, which keeps working if an area moves its pages.
+import { useQuery } from "@tanstack/react-query";
+import type { LucideIcon } from "lucide-react";
+import { type ComponentType, createContext, type ReactNode, useContext } from "react";
+import { Link, Navigate, useLocation, useParams } from "react-router";
+import type { Refused } from "../api/client";
+import { t } from "../text";
+import { Notice } from "./states";
+
+/** What is known about an object at a glance. */
+export type Glance = { title: string; status?: ReactNode };
+export type Found = Glance & { subject: string };
+
+export type Kind = {
+  /** As in the object's name: `ticket`. */
+  kind: string;
+  name: string;
+  icon: LucideIcon;
+  /** Where its page is: `/tickets/t/k3f9`. */
+  to: (id: string) => string;
+  /** Uses `call`. Kept current like any other read. */
+  look: (id: string) => Promise<Glance>;
+  /** Objects whose title or identifier fits, best first. For the command menu. */
+  find?: (text: string) => Promise<Found[]>;
+  /** How people write it in text, with the identifier as the first group: `/#([0-9a-z]{5,12})\b/`. */
+  written?: RegExp;
+};
+
+/** One line in an object's history of links: "Fixed by", and the pull request. */
+export type Connection = { how: string; subject: string };
+
+export type Area = {
+  path: string;
+  name: string;
+  icon: LucideIcon;
+  /** The second key of `g` and then this, which goes there. */
+  key: string;
+  page: ComponentType;
+  kinds?: Kind[];
+  /** What this area knows is connected to any object, including those of other areas. */
+  connected?: (subject: string) => Promise<Connection[]>;
+  /** The conversation about an object. Chat gives this for all of them (CHAT-6). */
+  discussion?: ComponentType<{ subject: string }>;
+};
+
+/** Every area, given by the shell. Shared parts read it from here, since areas themselves use shared parts. */
+export const Areas = createContext<Area[]>([]);
+export const useAreas = (): Area[] => useContext(Areas);
+export const useKinds = (): Kind[] => useAreas().flatMap((a) => a.kinds ?? []);
+
+export function useKind(subject: string): { kind: Kind | undefined; id: string } {
+  const at = subject.indexOf(":");
+  const kinds = useKinds();
+  return { kind: kinds.find((k) => k.kind === subject.slice(0, at)), id: subject.slice(at + 1) };
+}
+
+export function useGlance(subject: string) {
+  const { kind, id } = useKind(subject);
+  return useQuery<Glance, Refused>({
+    queryKey: ["glance", subject],
+    queryFn: () => (kind ? kind.look(id) : Promise.reject(new Error(subject))),
+    enabled: kind !== undefined,
+    retry: false,
+    staleTime: 5000,
+  });
+}
+
+/** A link to an object by its name, with its title and state. Says so if the reader cannot see it. */
+export function Reference(p: { subject: string; plain?: boolean }) {
+  const { kind, id } = useKind(p.subject);
+  const { data, isError } = useGlance(p.subject);
+  if (!kind) return <span className="mono">{p.subject}</span>;
+  if (isError)
+    return (
+      <span className="reference" title={t("It does not exist, or you do not have access to it.")}>
+        <kind.icon aria-hidden="true" />
+        <span className="mono muted">{id}</span>
+      </span>
+    );
+  return (
+    <Link className="reference" to={kind.to(id)}>
+      <kind.icon aria-label={kind.name} />
+      <span dir="auto">{data?.title ?? id}</span>
+      {!p.plain && data?.status}
+    </Link>
+  );
+}
+
+/** The page of a permanent address. */
+export function At() {
+  const { "*": rest = "" } = useParams();
+  const { hash } = useLocation();
+  const { kind, id } = useKind(rest);
+  if (kind) return <Navigate to={kind.to(id) + hash} replace />;
+  return <Notice title={t("Not here")}>{t("This address does not name anything Plumbline knows. Check that it was copied whole.")}</Notice>;
+}
+
+/** The permanent address of an object, or of a part of it such as a comment. */
+export const addressOf = (org: string, subject: string, part?: string): string =>
+  `${location.origin}/${org}/at/${subject}${part ? `#${part}` : ""}`;

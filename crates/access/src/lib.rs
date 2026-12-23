@@ -198,7 +198,7 @@ pub struct CreateTeamIn {
 }
 impl Operation for CreateTeam {
     const NAME: &'static str = "access.create_team";
-    const TITLE: &'static str = "Create team";
+    const TITLE: &'static str = "New team";
     const ABOUT: &'static str = "Creates a team, with you managing it.";
     type In = CreateTeamIn;
     type Out = Place;
