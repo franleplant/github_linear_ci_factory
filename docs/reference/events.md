@@ -1953,7 +1953,7 @@ A ticket was not created on its schedule, and why.
 | Field | Value | |
 |---|---|---|
 | `schedule` | text |  |
-| `reason` | still_open\|no_access |  |
+| `reason` | still_open\|no_access\|refused |  |
 
 
 ## ticket.repeated
