@@ -62,7 +62,13 @@ export const tickets: Area = {
 - **`connected`** is how a ticket shows its pull request although neither area knows the other. You are asked about any object, and answer with what you link to it: `[{ how: t("Fixed by"), subject: "pull:12" }]`. It appears at the side of that object's page.
 - **`discussion`** is given once, by chat, and appears on every object page.
 
-The first four areas are on the phone's bar. The others are under More.
+### Which place it belongs to
+
+A person directs agents and judges results, so the menu shows few places and not every area: Now, Work, Agents, and Talk. `web/src/places.ts` says what each opens on and holds. A new area appears by itself on the page More, under its place or under "Set up once". Before adding anything to a main screen, ask:
+
+- Can only a person do it? Then it comes to them, on Now.
+- Can an agent do it? Then show the result, and not the tool.
+- Does it answer a doubt about something on screen? Then it opens from that thing: first why it is right, then how that is known, then exactly what happened.
 
 ## Building a page
 

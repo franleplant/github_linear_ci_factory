@@ -129,7 +129,9 @@ test("every view says so when it is loading, offline, broken or closed to the re
 
 test("a new organization is told what to do on every view", async ({ page }) => {
   await signInToEmpty(page);
-  const links = await page.locator(".side nav a").evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).pathname));
+  await page.goto("/empty/more");
+  await settle(page);
+  const links = await page.locator(".side nav a, .everything a").evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).pathname));
   for (const path of links) {
     await page.goto(path);
     await settle(page);
