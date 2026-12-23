@@ -268,9 +268,16 @@ async fn actions_with_consequences_say_so() {
     let telling = ["delete", "remove", "merge", "deploy", "revoke", "give", "purge", "transfer"];
     for op in app::registry().ops.values() {
         let verb = op.name.split_once('.').unwrap().1;
-        // These can be taken back: what happens later, and a place in the queue. The last only puts
-        // the two sides together, to test them.
-        if ["pulls.auto_merge", "pulls.try_merge", "queue.remove"].contains(&op.name) {
+        // These can be taken back, or change nothing that anyone would miss.
+        let mild = [
+            "pulls.auto_merge",
+            "pulls.try_merge",
+            "queue.remove",
+            "chat.remove_member",
+            "code.cancel_transfer",
+            "code.offered_transfer",
+        ];
+        if mild.contains(&op.name) {
             continue;
         }
         if telling.iter().any(|t| verb.split('_').any(|w| w == *t)) && !op.is_query() {

@@ -230,11 +230,26 @@ fn any_change_to_history_shows() {
     }
 }
 
+/// How much happened in all is no secret, because every answer says its position in the log. This
+/// makes it the same in both.
+fn as_long(one: &kernel::Engine, other: &kernel::Engine) {
+    let length = |e: &kernel::Engine| e.look("r", Actor::nobody("system"), 1, |v| v.position()).unwrap().0;
+    let most = length(one).max(length(other));
+    for e in [one, other] {
+        let boss = e.look("r", Actor::nobody("system"), 1, |v| v.log(0, 1)).unwrap().0[0].actor.member.clone();
+        while length(e) < most {
+            let name = format!("Core {}", length(e));
+            let rename = json!({ "team": "core", "name": name });
+            world::ask(e, "r", &Actor::member(&boss, "api"), "access.change_team", rename, None, 1).unwrap();
+        }
+    }
+}
+
 /// G8 over the whole registry: whatever is asked, someone with no access to a private team gets
 /// the same answer whether or not the thing they name exists.
 #[test]
 fn an_outsider_cannot_tell_what_is_there() {
-    let build = |secret: bool, long: usize| {
+    let build = |secret: bool| {
         let files = Files::memory();
         let engine = app::engine(Arc::new(MemStore::default()), files.clone());
         let w = world::found(&engine, "r");
@@ -268,19 +283,12 @@ fn an_outsider_cannot_tell_what_is_there() {
         let workflow = saved["id"].as_str().unwrap().to_owned();
         ask("workflows.turn_on", json!({ "workflow": workflow }), 1);
         let run = ask("workflows.start", json!({ "workflow": workflow }), 1)["id"].as_str().unwrap().to_owned();
-        // How much happened in all is no secret, because every answer says its position in the log.
-        // So as much happens in both.
-        let length = || engine.look("r", boss.clone(), 1, |v| v.log(0, 10_000)).unwrap().0.len();
-        while length() < long {
-            ask("access.change_team", json!({ "team": team, "name": format!("H{}", length()) }), 1);
-        }
-        let length = length();
-        (engine, guest, [t, workflow, run, entry], length)
+        (engine, guest, [t, workflow, run, entry])
     };
-    let (with, guest, hidden, length) = build(true, 0);
-    let (without, same_guest, _, same_length) = build(false, length);
-    assert_eq!(length, same_length);
+    let (with, guest, hidden) = build(true);
+    let (without, same_guest, _) = build(false);
     assert_eq!(guest, same_guest);
+    as_long(&with, &without);
     let actor = Actor::member(&guest, "mcp");
     for op in app::registry().ops.values() {
         {

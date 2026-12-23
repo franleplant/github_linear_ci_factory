@@ -191,8 +191,11 @@ impl Query for List {
 /// Fills the page from just before a position, and says where the next one starts.
 fn backwards(v: &View, page: &mut Page, before: u64) -> Result<Option<u64>, Fault> {
     if let Some(subject) = &page.asked.subject {
-        let all = v.history(subject, Some(before), LOOK)?;
+        let mut all = v.history(subject, Some(before), LOOK)?;
         let next = if all.len() < LOOK { None } else { all.last().map(|h| h.seq) };
+        // Newest first, but what was done together in the order it was done.
+        all.reverse();
+        all.sort_by_key(|h| u64::MAX - h.seq);
         for h in all {
             if !page.take(v, h)? {
                 return Ok(page.last());
