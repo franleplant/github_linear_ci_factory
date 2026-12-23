@@ -89,6 +89,7 @@ export function LevelSelect(p: { place: string; to: Subject; name: string; level
           <Form
             op="access.give"
             submit={t("Take access away")}
+            lasting={t("This takes effect at once. Whoever manages this can give it back.")}
             input={(form) => ({ place: p.place, to: p.to, level: less, why: String(form.get("why")) })}
             onCancel={() => setLess(undefined)}
             onDone={() => {

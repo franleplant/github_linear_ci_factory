@@ -1071,11 +1071,13 @@ export type ClaimText = {
   /** Whoever added it. Absent for a ticket's. */
   by?: Author | null;
 };
-/** What a pull request shows about the claims of one ticket. */
+/** How claims stand on one pull request. For a ticket, only those that are its criteria. */
 export type ClaimsOfChange = {
   /** Such as `pull:12`. */
   on: string;
   repo: string;
+  /** One sentence about all of these claims. */
+  summary: string;
   claims: (JudgedClaim)[];
 };
 export type CodeLine = {
@@ -10124,15 +10126,17 @@ export interface Ops {
   /** The version the text has now. */
   version: number;
 } };
-  /** What a run produced as evidence, or how the acceptance criteria of a ticket stand on the pull requests that address it. */
+  /** What a run produced as evidence, how the acceptance criteria of a ticket stand on the pull requests that address it, or what shows the claims of the pull requests in a deployment, preview or release. */
   "evidence.about": { input: {
-  /** `run:ID` or `ticket:ID`. */
+  /** `run:ID`, `ticket:ID`, `deployment:ID`, `preview:ID` or `release:REPOSITORY/ID`. */
   of: string;
 }; output: {
   /** What the tools of a run said, in order. */
   reports: (EvidenceBatch)[];
-  /** For a ticket, how its criteria stand on each pull request that addresses it. */
+  /** The pull requests behind it, each with what shows its claims. For a ticket, those that address it. */
   changes: (ClaimsOfChange)[];
+  /** How many more pull requests are in it. Open them for their evidence. */
+  changes_not_shown: number;
 } };
   /** Says, after comparing the two, that what a check states is what the claim means. Not for whoever made the change or proposed the link. Changing either asks for it again. */
   "evidence.accept_match": { input: {
@@ -17065,7 +17069,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "documents.restore": { title: "Go back to version", about: "Makes the text of a document what it was at an earlier version. This is a new edit, so nothing is lost, and it can be taken back the same way.", query: false, destructive: false, needs: ["document","version"], fields: {"document":"text","version":"json"} },
   "documents.since": { title: "Edits since", about: "The edits of a document's text after a version, in order, to bring a copy up to date.", query: true, destructive: false, needs: ["document","version"], fields: {"document":"text","version":"json"} },
   "documents.type": { title: "Type in document", about: "Carries out an edit made to a certain version of the text, as an editor does while someone types. If the text has changed since, take in the edits from documents.since first. To change a passage you can quote, use documents.edit.", query: false, destructive: false, needs: ["document","version","puts"], fields: {"document":"text","version":"json","puts":"json"} },
-  "evidence.about": { title: "Evidence of a run or ticket", about: "What a run produced as evidence, or how the acceptance criteria of a ticket stand on the pull requests that address it.", query: true, destructive: false, needs: ["of"], fields: {"of":"text"} },
+  "evidence.about": { title: "Evidence behind something", about: "What a run produced as evidence, how the acceptance criteria of a ticket stand on the pull requests that address it, or what shows the claims of the pull requests in a deployment, preview or release.", query: true, destructive: false, needs: ["of"], fields: {"of":"text"} },
   "evidence.accept_match": { title: "Accept match", about: "Says, after comparing the two, that what a check states is what the claim means. Not for whoever made the change or proposed the link. Changing either asks for it again.", query: false, destructive: false, needs: ["on","claim","check"], fields: {"on":"text","claim":"text","check":"text","statement":"text"} },
   "evidence.accept_report": { title: "Accept report against claim", about: "Takes a failing result that was sent in as true. The claim is then shown as failing, whatever else supports it.", query: false, destructive: false, needs: ["repo","claim","evidence"], fields: {"repo":"text","claim":"text","evidence":"text"} },
   "evidence.accept_warning": { title: "Accept weakened check", about: "Accepts that a change weakens one check, with a reason. A person who did not make the change has to do this. It covers exactly the old and new text shown.", query: false, destructive: false, needs: ["on","warning","why"], fields: {"on":"text","warning":"text","why":"text"} },
@@ -17619,6 +17623,7 @@ export const events: Record<string, string> = {
   "ticket.moved_team": "A ticket moved from one team to another.",
   "ticket.must_wait": "A ticket that someone holds waits on something again.",
   "ticket.noted": "The holder wrote down where the work stands.",
+  "ticket.promise_kept": "What a ticket was flagged for happened, or is not wanted any more.",
   "ticket.ready": "What a ticket waited on has finished, so it can be started.",
   "ticket.released": "The holder gave a ticket back.",
   "ticket.reopened": "A closed ticket was opened again.",

@@ -30,6 +30,9 @@ It answers:
 | `owners` | list of {member}\|{team} |  |
 | `critical` | list of {path, reason, symbol, lines} | The parts of it that are critical. |
 
+```sh
+plumbline code about-path shop prices/total.py
+```
 
 ## Accept change to rules
 
@@ -63,6 +66,9 @@ It answers:
 | `by` | {member, client, run} |  |
 | `at` | number | Milliseconds since 1970. |
 
+```sh
+plumbline code accept shop .forge/workflows/deploy.toml   # refused
+```
 
 ## Add key
 
@@ -98,6 +104,9 @@ It answers:
 | `caps` | list of {elsewhere, places, operations} | Optional. What connecting with it is limited to: the same as the access token it was added with. |
 | `until` | number | Optional. Connecting with it ends with the access token it was added with. |
 
+```sh
+KEY=$(plumbline code add-key "My laptop" "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIItNTRxb45nrZbehk1vhYKuNMm+d698hhgWXhn++hMLF" --only fingerprint)
+```
 
 ## Allow credential
 
@@ -127,6 +136,9 @@ It answers:
 | `at` | number | Milliseconds since 1970. |
 | `allowed` | {by, at, reason} | Optional. |
 
+```sh
+plumbline code allow-secret shop k3f9ak3f9ak3f9ak "Only for a test"   # refused
+```
 
 ## Archive repository
 
@@ -161,6 +173,9 @@ It answers:
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 
+```sh
+plumbline code archive my-website
+```
 
 ## Repositories on their way
 
@@ -174,6 +189,9 @@ Changes nothing.
 | Command line | `plumbline code arrivals` |
 | API | `POST /api/v1/ORGANIZATION/code.arrivals` |
 
+```sh
+plumbline code arrivals
+```
 
 ## Who wrote each line
 
@@ -256,6 +274,9 @@ It takes:
 |---|---|---|
 | `repo` | text | Its name or identifier. |
 
+```sh
+plumbline code cancel-transfer website
+```
 
 ## Commit
 
@@ -363,6 +384,7 @@ It answers:
 ```sh
 LAST=$(plumbline code commits web --only items.0.id)
 plumbline code commits web --at cakes --path shop/menu.toml
+NOW=$(plumbline code commits shop --only items.0.id)
 ```
 
 ## Compare
@@ -430,6 +452,9 @@ It answers:
 | `behind` | number | Commits the copy does not have yet. At most 10,000 are counted. |
 | `ahead` | number | Commits only the copy has. |
 
+```sh
+plumbline code compare-fork my-website
+```
 
 ## New repository
 
@@ -470,7 +495,7 @@ It answers:
 ```sh
 plumbline code create web --description "The shop's website" --visibility private
 REPO=$(plumbline code create web --visibility private --only id)
-plumbline code create shop
+SHOP=$(plumbline code create shop --visibility private --only id)
 ```
 
 ## New release
@@ -515,6 +540,9 @@ It answers:
 | `published_at` | number | Optional. Absent for a draft, which only those who can write see. |
 | `origin` | {hash, untrusted} |  |
 
+```sh
+plumbline code create-release shop v1.0 --title "The first menu" --notes "Tea." --files $FILE --at main --draft
+```
 
 ## Critical code
 
@@ -542,6 +570,9 @@ It answers:
 | `marks` | list of {line, pattern, part, reason} |  |
 | `problems` | list of {line, text} |  |
 
+```sh
+plumbline code critical shop
+```
 
 ## Delete repository
 
@@ -572,6 +603,9 @@ It answers:
 | `at` | number | Milliseconds since 1970, as is the other. |
 | `until` | number | Until when it can be restored. |
 
+```sh
+plumbline code delete website website
+```
 
 ## Delete release
 
@@ -592,6 +626,9 @@ It takes:
 | `repo` | text |  |
 | `release` | text | Its tag, or its identifier. |
 
+```sh
+plumbline code delete-release shop v1.0
+```
 
 ## Deleted repositories
 
@@ -605,6 +642,9 @@ Changes nothing.
 | Command line | `plumbline code deleted` |
 | API | `POST /api/v1/ORGANIZATION/code.deleted` |
 
+```sh
+plumbline code deleted
+```
 
 ## Dependencies
 
@@ -638,6 +678,9 @@ It answers:
 | `files` | list of {path, packages, unreadable} | Those that were read, on the default branch. |
 | `reading` | yes or no | The code changed, and this is from before. |
 
+```sh
+plumbline code dependencies shop
+```
 
 ## Changed lines
 
@@ -711,6 +754,9 @@ It answers:
 | `gone_at` | number | Optional. Since when no vulnerable version is used any more. |
 | `dismissed` | {by, at, reason} | Optional. |
 
+```sh
+plumbline code dismiss-vulnerability shop GHSA-0000-0000-0000 "We never open files with it."   # refused
+```
 
 ## Draft release notes
 
@@ -740,6 +786,9 @@ It answers:
 | `since` | text | Optional. The tag of the release before it. Absent for the first one. |
 | `notes` | text | Markdown, from the titles of what was merged since. |
 
+```sh
+plumbline code draft-notes shop v1.0
+```
 
 ## Edit files
 
@@ -769,6 +818,11 @@ It answers:
 | `commit` | text |  |
 | `branch` | text |  |
 
+```sh
+FIRST=$(plumbline code edit shop "Begin" '[{"do": "add", "path": "deploy", "text": "echo Deployed\n"}]' --only commit)
+SECOND=$(plumbline code edit shop "Say more" '[{"do": "write", "path": "deploy", "text": "echo Deployed again\n"}]' --from $FIRST --only commit)
+BASE=$(plumbline code edit shop "Write down the prices" '[{"do": "add", "path": "prices.toml", "text": "coffee = 12\ntea = 9\n"}]' --only commit)
+```
 
 ## Edit release
 
@@ -812,6 +866,9 @@ It answers:
 | `published_at` | number | Optional. Absent for a draft, which only those who can write see. |
 | `origin` | {hash, untrusted} |  |
 
+```sh
+plumbline code edit-release shop v1.0 v1.0 --title "The first menu" --notes "Tea, and only tea." --files $FILE --publish
+```
 
 ## Edit repository
 
@@ -849,6 +906,9 @@ It answers:
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 
+```sh
+plumbline code edit-repository web --name website --description "What visitors see"
+```
 
 ## File
 
@@ -905,6 +965,9 @@ It takes:
 |---|---|---|
 | `repo` | text |  |
 
+```sh
+plumbline code file-locks shop
+```
 
 ## All files
 
@@ -1036,6 +1099,9 @@ It answers:
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 
+```sh
+plumbline code fork website --name my-website
+```
 
 ## Forks
 
@@ -1055,6 +1121,9 @@ It takes:
 |---|---|---|
 | `repo` | text | Its name or identifier. |
 
+```sh
+plumbline code forks website
+```
 
 ## One release
 
@@ -1094,6 +1163,9 @@ It answers:
 | `published_at` | number | Optional. Absent for a draft, which only those who can write see. |
 | `origin` | {hash, untrusted} |  |
 
+```sh
+plumbline code get-release shop v1.0
+```
 
 ## What a change of visibility means
 
@@ -1126,6 +1198,9 @@ It answers:
 | `forks` | number | Copies that stay as open as they are now. |
 | `invited` | number | How many members and teams are invited, who keep their access. |
 
+```sh
+plumbline code if-visibility website organization
+```
 
 ## Keys
 
@@ -1145,6 +1220,9 @@ It takes:
 |---|---|---|
 | `member` | text | Optional. Whose. Yours if left out. |
 
+```sh
+plumbline code keys
+```
 
 ## Lock file
 
@@ -1173,6 +1251,9 @@ It answers:
 | `member` | text |  |
 | `at` | number | Milliseconds since 1970. |
 
+```sh
+LOCK=$(plumbline code lock-file shop logo.png --only id)
+```
 
 ## Look up name
 
@@ -1202,6 +1283,9 @@ It answers:
 | `used` | list of {repo, repo_name, commit, path, lines, more, symbol} | Where else it is written in code, in this repository. |
 | `more` | yes or no | There are more uses than are listed. |
 
+```sh
+plumbline code look-up shop tea --path src/orders.py
+```
 
 ## Mirror now
 
@@ -1236,6 +1320,9 @@ It answers:
 | `url` | text | Optional. The whole address, for those who manage the repository. |
 | `user` | text | Optional. |
 
+```sh
+plumbline code mirror-now my-website to
+```
 
 ## Mirrors
 
@@ -1255,6 +1342,9 @@ It takes:
 |---|---|---|
 | `repo` | text | Its name or identifier. |
 
+```sh
+plumbline code mirrors my-website
+```
 
 ## Transfer repository
 
@@ -1286,6 +1376,9 @@ It answers:
 | `at` | number | Milliseconds since 1970, as is the other. |
 | `until` | number | When the code stops working. |
 
+```sh
+plumbline code offer-transfer website $HASH website   # refused
+```
 
 ## Offered transfer
 
@@ -1305,6 +1398,9 @@ It takes:
 |---|---|---|
 | `repo` | text | Its name or identifier. |
 
+```sh
+plumbline code offered-transfer website
+```
 
 ## Code owners
 
@@ -1334,6 +1430,9 @@ It answers:
 | `problems` | list of {line, text} |  |
 | `unowned` | number | How many files have no owner. |
 
+```sh
+plumbline code owners shop
+```
 
 ## Move branches
 
@@ -1391,6 +1490,9 @@ It answers:
 |---|---|---|
 | `items` | list of {id, repo, tag, title, notes, files, early, commit, since, pulls, made_by, made_at, published_at, origin} | Drafts come first, for those who can write. Then the newest. |
 
+```sh
+plumbline code releases shop
+```
 
 ## Remove key
 
@@ -1426,6 +1528,9 @@ It answers:
 | `caps` | list of {elsewhere, places, operations} | Optional. What connecting with it is limited to: the same as the access token it was added with. |
 | `until` | number | Optional. Connecting with it ends with the access token it was added with. |
 
+```sh
+plumbline code remove-key $KEY
+```
 
 ## Remove branch rule
 
@@ -1555,6 +1660,9 @@ It answers:
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 
+```sh
+plumbline code restore $WEB
+```
 
 ## Rule history
 
@@ -1642,6 +1750,10 @@ It answers:
 | `next` | text | Optional. Give it as `after` for more. Absent if everything was looked through. |
 | `waiting` | list of text | Repositories that are not ready to be searched yet, which takes a moment after the first push. |
 
+```sh
+plumbline code search "tea path:src"
+plumbline code search "symbol:order"
+```
 
 ## Credentials in code
 
@@ -1667,6 +1779,9 @@ It answers:
 |---|---|---|
 | `items` | list of {repo, id, seen, at, allowed, from} | Those that need something done come first. |
 
+```sh
+plumbline code secrets shop
+```
 
 ## Set mirror
 
@@ -1707,6 +1822,9 @@ It answers:
 | `url` | text | Optional. The whole address, for those who manage the repository. |
 | `user` | text | Optional. |
 
+```sh
+plumbline code set-mirror my-website to https://git.example.com/acme/website.git --user sam --secret TOKEN-FROM-THERE
+```
 
 ## Set branch rule
 
@@ -1794,6 +1912,9 @@ It answers:
 | `forks` | number | Copies that stay as open as they are now. |
 | `invited` | number | How many members and teams are invited, who keep their access. |
 
+```sh
+plumbline code set-visibility website organization website
+```
 
 ## Git over SSH
 
@@ -1807,6 +1928,9 @@ Changes nothing.
 | Command line | `plumbline code ssh` |
 | API | `POST /api/v1/ORGANIZATION/code.ssh` |
 
+```sh
+plumbline code ssh
+```
 
 ## Stop mirror
 
@@ -1827,6 +1951,9 @@ It takes:
 | `repo` | text |  |
 | `direction` | from\|to |  |
 
+```sh
+plumbline code stop-mirror my-website to
+```
 
 ## Sync fork
 
@@ -1853,6 +1980,9 @@ It answers:
 | `from` | text | Optional. Where it is now, as far as you know. Absent if it does not exist. The move is refused if it has moved since. |
 | `to` | text | Optional. Where it should be. Absent to delete it. |
 
+```sh
+plumbline code sync-fork my-website
+```
 
 ## Tags
 
@@ -1915,6 +2045,9 @@ It answers:
 | `at` | number | Milliseconds since 1970. |
 | `state` | arrived\|on_its_way\|refused |  |
 
+```sh
+plumbline code take-over acme.$SECRET website   # refused
+```
 
 ## Open archived repository
 
@@ -1949,6 +2082,9 @@ It answers:
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 
+```sh
+plumbline code unarchive my-website
+```
 
 ## Take back dismissal
 
@@ -1984,6 +2120,9 @@ It answers:
 | `gone_at` | number | Optional. Since when no vulnerable version is used any more. |
 | `dismissed` | {by, at, reason} | Optional. |
 
+```sh
+plumbline code undismiss-vulnerability shop GHSA-0000-0000-0000   # refused
+```
 
 ## Unlock file
 
@@ -2013,6 +2152,9 @@ It answers:
 | `member` | text |  |
 | `at` | number | Milliseconds since 1970. |
 
+```sh
+plumbline code unlock-file shop $LOCK
+```
 
 ## Known vulnerabilities
 
@@ -2040,3 +2182,7 @@ It answers:
 | `stands` | list of {ecosystem, at, problem} | How far what is published is known, for each place that packages come from. |
 | `checking` | yes or no | Something changed, and is not compared yet. |
 | `has_packages` | yes or no | Whether any file names packages. |
+
+```sh
+plumbline code vulnerabilities shop
+```

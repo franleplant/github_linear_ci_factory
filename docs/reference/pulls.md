@@ -521,7 +521,7 @@ It answers:
 ```sh
 TARTS=$(plumbline pulls create shop tarts "Sell tarts" --into cakes --description "They sell well elsewhere." --only pull.id)
 PULL=$(plumbline pulls create shop cakes "Sell cakes" --description "Customers ask for them every day." --only pull.id)
-PULL=$(plumbline pulls create web hours "Open at eight" --description "The shop opens at eight from May." --only pull.id)
+PULL=$(PLUMBLINE_TOKEN=$SECRET plumbline pulls create shop tea "Tea pays for the new cups" --description "The cups cost more than we thought." --only pull.id)
 ```
 
 ## Changed lines

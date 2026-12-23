@@ -98,6 +98,7 @@ It answers:
 | `note` | text | Optional. In words, if what runs there is not certain. |
 
 ```sh
-plumbline targets set team:core production --policy '{"approvals": 1, "branches": ["main"]}'
 plumbline targets set team:core staging --url https://staging.example.com
+plumbline targets set team:core production
+plumbline targets set team:core production --policy '{"approvals": 1, "branches": ["main"]}'
 ```

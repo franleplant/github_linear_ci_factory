@@ -4,7 +4,7 @@
 .agents-numbers { display: flex; flex-wrap: wrap; gap: var(--s4) var(--s6); }
 .agents-numbers > div { display: grid; gap: 2px; }
 .agents-numbers dt { font-size: var(--small); color: var(--muted); }
-.agents-numbers dd { font-size: var(--title); font-weight: 560; font-stretch: 88%; line-height: 1.1; margin: 0; }
+.agents-numbers dd { font-size: var(--title); font-weight: 500; line-height: 1.1; margin: 0; }
 .agents-numbers [data-tone="active"] dd { color: var(--chalk); }
 .agents-numbers [data-tone="wait"] dd { color: var(--warn); }
 .agents-numbers [data-tone="bad"] dd { color: var(--bad); }
@@ -70,7 +70,7 @@
 .ready h2 { font-size: inherit; }
 .agents-memory { list-style: none; padding: 0; display: grid; gap: var(--s4); }
 .agents-memory > li { border-block-end: 1px solid var(--line); padding-block-end: var(--s4); display: grid; gap: var(--s2); }
-.agents-milestones [aria-current] { font-weight: 560; }
+.agents-milestones [aria-current] { font-weight: 500; }
 @media (prefers-reduced-motion: no-preference) {
   .agents-milestones [aria-current] svg, .now .lucide { animation: at-it 1.6s var(--ease) infinite alternate; }
   @keyframes at-it { from { opacity: 1; } to { opacity: 0.45; } }
@@ -110,7 +110,7 @@
 .switch [aria-pressed="true"] { background: var(--text); color: var(--on-text); }
 .agent-fields { display: grid; gap: var(--s5); grid-template-columns: minmax(0, 1fr); }
 .agent-fields fieldset { border: 0; border-block-start: 1px solid var(--line); padding: var(--s3) 0 0; margin: 0; display: grid; gap: var(--s3); min-inline-size: 0; }
-.agent-fields legend { font-weight: 560; padding: 0; }
+.agent-fields legend { font-weight: 500; padding: 0; }
 .agents-tools > details { border-block-end: 1px solid var(--line); padding-block: var(--s2); }
 .agents-tools summary { display: flex; justify-content: space-between; gap: var(--s4); min-block-size: 24px; align-items: center; }
 .check-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); min-block-size: var(--control); }
@@ -163,15 +163,15 @@
 .inspector details { border-block-start: 1px solid var(--line); padding-block-start: var(--s3); }
 .inspector details[open] { display: grid; gap: var(--s3); }
 .inspector details[open] > * + * { margin-block-start: var(--s3); }
-.inspector summary { cursor: pointer; font-weight: 560; }
+.inspector summary { cursor: pointer; font-weight: 500; }
 .inspector .one, .pairs { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s3); margin: 0; display: grid; gap: var(--s3); min-inline-size: 0; }
-.inspector legend { font-weight: 560; padding-inline: var(--s1); max-inline-size: 100%; overflow-wrap: anywhere; }
+.inspector legend { font-weight: 500; padding-inline: var(--s1); max-inline-size: 100%; overflow-wrap: anywhere; }
 .pairs > div { display: flex; align-items: end; gap: var(--s1); }
 .pairs label { display: grid; flex: 1; min-inline-size: 0; }
 .pairs input { inline-size: 100%; min-block-size: var(--control); border: 1px solid var(--edge); border-radius: var(--radius); background: var(--surface); padding: 4px 8px; }
 .agents-chosen { display: grid; gap: var(--s2); }
 .usable { display: flex; flex-wrap: wrap; gap: var(--s1); }
-.usable .button { font-size: var(--tiny); font-weight: 450; min-block-size: 26px; padding-inline: var(--s2); white-space: normal; overflow-wrap: anywhere; }
+.usable .button { font-size: var(--tiny); font-weight: 400; min-block-size: 26px; padding-inline: var(--s2); white-space: normal; overflow-wrap: anywhere; }
 .agents-side-by-side { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); align-items: end; }
 .making { display: grid; gap: var(--s4); grid-template-columns: minmax(0, 1fr); }
 .making-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
@@ -184,7 +184,7 @@
 
 /* Two versions on the same tasks. */
 .agent-compared { list-style: none; padding: 0; display: grid; gap: var(--s6); }
-.agent-compared h3 { font-size: var(--body); font-weight: 560; }
+.agent-compared h3 { font-size: var(--body); font-weight: 500; }
 .agent-tries { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--s4) var(--s6); margin-block: var(--s2); }
 .attempt { display: grid; align-content: start; gap: var(--s1); }
 .judged { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }

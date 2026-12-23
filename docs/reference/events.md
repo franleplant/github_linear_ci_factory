@@ -2496,6 +2496,17 @@ The holder wrote down where the work stands.
 | `ticket` | text |  |
 
 
+## ticket.promise_kept
+
+What a ticket was flagged for happened, or is not wanted any more.
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+| `promise` | answer\|resolve\|review |  |
+| `target` | text |  |
+
+
 ## ticket.ready
 
 What a ticket waited on has finished, so it can be started.

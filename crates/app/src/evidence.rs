@@ -2,13 +2,16 @@
 
 use ::evidence::format::{Exit, Format};
 use ::evidence::intake::Produced;
-use ::evidence::links::{Affected, Change, Counting, Criterion, Demand, Does, Links, Marked, Repository, Stage};
+use ::evidence::links::{
+    Affected, Behind, Change, Counting, Criterion, Demand, Does, Links, Marked, Repository, Stage,
+};
 use ::evidence::model::{Made, Said, Strength};
 use ::evidence::{standing, uses};
 use ::pulls::Pull;
 use ::pulls::others::{About, Evidence as Shown, Unmet};
 use ::queue::model::Testing;
 use code::model::{ChangeKind, HEADS, Ref, Repo, Rule};
+use code::ops::releases::{GetRelease, WhichRelease};
 use files::store::Kept;
 use kernel::*;
 use objects::{Mode, Oid, Source, diff};
@@ -21,6 +24,7 @@ use workflows::kept::Artifact;
 use workflows::model::{Run, Status, Workflow};
 use workflows::ops::{Repeat, RepeatIn};
 use workflows::results::{Aside, Unsteady};
+use workflows::{deploy, doors};
 
 pub fn links() -> Links {
     Links {
@@ -29,6 +33,7 @@ pub fn links() -> Links {
         resolve,
         change,
         open,
+        behind,
         addressing: |v, ticket| {
             let all = v.by::<tickets::model::Pull>("closes", &(ticket,), None, usize::MAX)?.items;
             let all = all.into_iter().filter(|p| p.counts && p.state != tickets::model::PullState::Closed);
@@ -137,14 +142,48 @@ fn of(v: &View, p: &Pull, about: About) -> Result<Change, Fault> {
         open: !p.state.is_finished(),
     })
 }
+/// Each of these can bring pull requests that the reader has no access to. Those stay out.
+fn behind(v: &View, of: &str) -> Result<Option<Behind>, Fault> {
+    let (runs, all) = match of.split_once(':') {
+        Some(("deployment", id)) => {
+            let d = deploy::Get::run(v, deploy::WhichDeployment { deployment: id.into() })?;
+            let runs = std::iter::once(d.deployment.run).chain(d.deployment.runs.into_iter().map(|r| r.run));
+            (runs.collect(), d.brings.into_iter().map(|b| b.pull).collect())
+        }
+        Some(("preview", id)) => {
+            let d = doors::Get::run(v, doors::WhichDoor { preview: id.into() })?;
+            (vec![d.from], vec![d.about])
+        }
+        Some(("release", id)) => {
+            let (repo, release) = id.split_once('/').ok_or_else(|| Fault::not_found("such release"))?;
+            let which = WhichRelease { repo: repo.into(), release: release.into() };
+            (vec![], GetRelease::run(v, which)?.pulls.into_iter().map(|p| p.subject).collect::<Vec<_>>())
+        }
+        _ => return Ok(None),
+    };
+    let mut changes = Vec::new();
+    for on in all {
+        if let Some(id) = pull(&on)
+            && v.get::<Pull>(&id)?.is_some()
+        {
+            changes.push(on);
+        }
+    }
+    Ok(Some(Behind { runs, changes }))
+}
 fn open(v: &View, repo: &str) -> Result<Vec<String>, Fault> {
     let all = v.by::<Pull>("repo", &(repo, false), None, usize::MAX)?.items;
     Ok(all.iter().map(Pull::subject).collect())
 }
 /// What keeps a pull request from merging, as far as evidence goes.
 pub fn lacks(v: &View, p: &Pull, rules: &[Rule], about: About) -> Result<Shown, Fault> {
+    // A policy for merging without a person asks for evidence too, and is no rule of the branch.
+    let repo = code::ops::find(v, &p.repo)?;
+    let of_branch: Vec<String> = code::gate::rules_for(v, &repo, &p.into)?.into_iter().map(|r| r.id).collect();
+    let more: Vec<Demand> = rules.iter().filter(|r| !of_branch.contains(&r.id)).flat_map(demanded).collect();
     // Nobody looks at it again before it merges.
-    let found = ::evidence::policy::lacks(v, &of(v, p, about)?, p.auto.is_some())?;
+    let unattended = p.auto.is_some() || !more.is_empty();
+    let found = ::evidence::policy::lacks(v, &of(v, p, about)?, unattended, more)?;
     // What holds for every change is said with the first rule that can refuse a merge.
     let first = rules.iter().find(|r| !r.rule.report_only).map(|r| r.id.clone());
     let mut unmet: BTreeMap<String, Vec<Unmet>> = BTreeMap::new();
@@ -203,17 +242,17 @@ fn demands(v: &View, c: &Change) -> Result<Vec<Demand>, Fault> {
     let pulled = pull(&c.subject).map(|id| v.get::<Pull>(&id)).transpose()?.flatten();
     let into = pulled.map_or_else(|| repo.default_branch.clone(), |p| p.into);
     let rules = code::gate::rules_for(v, &repo, &into)?;
-    let mut out = Vec::new();
-    for r in rules.into_iter().filter(|r| !r.rule.report_only) {
-        out.extend(r.rule.evidence.into_iter().map(|d| Demand {
-            rule: r.id.clone(),
-            paths: d.paths,
-            kinds: d.kinds.into_iter().map(does).collect(),
-            at_least: strength(d.at_least),
-            before_and_after: d.before_and_after,
-        }));
-    }
-    Ok(out)
+    Ok(rules.iter().filter(|r| !r.rule.report_only).flat_map(demanded).collect())
+}
+fn demanded(r: &Rule) -> Vec<Demand> {
+    let one = |d: &code::model::EvidenceDemand| Demand {
+        rule: r.id.clone(),
+        paths: d.paths.clone(),
+        kinds: d.kinds.iter().copied().map(does).collect(),
+        at_least: strength(d.at_least),
+        before_and_after: d.before_and_after,
+    };
+    r.rule.evidence.iter().map(one).collect()
 }
 fn does(k: ChangeKind) -> Does {
     match k {

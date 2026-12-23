@@ -1,11 +1,11 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: evidence
 
-Everything that can be done with evidence.
+Everything that can be done with evidence. [The guide](../guide/evidence.md) explains how it fits together.
 
-## Evidence of a run or ticket
+## Evidence behind something
 
-What a run produced as evidence, or how the acceptance criteria of a ticket stand on the pull requests that address it.
+What a run produced as evidence, how the acceptance criteria of a ticket stand on the pull requests that address it, or what shows the claims of the pull requests in a deployment, preview or release.
 
 Changes nothing.
 
@@ -19,15 +19,19 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `of` | text | `run:ID` or `ticket:ID`. |
+| `of` | text | `run:ID`, `ticket:ID`, `deployment:ID`, `preview:ID` or `release:REPOSITORY/ID`. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
 | `reports` | list of {id, repo, commit, tree, tool, version, source, inputs, report, files, results, failed, undecided, by, at, seq, origin, kept_for} | What the tools of a run said, in order. |
-| `changes` | list of {on, repo, claims} | For a ticket, how its criteria stand on each pull request that addresses it. |
+| `changes` | list of {on, repo, summary, claims} | The pull requests behind it, each with what shows its claims. For a ticket, those that address it. |
+| `changes_not_shown` | number | How many more pull requests are in it. Open them for their evidence. |
 
+```sh
+plumbline evidence about ticket:$TICKET
+```
 
 ## Accept match
 
@@ -63,6 +67,9 @@ It answers:
 | `origin` | {hash, untrusted} |  |
 | `accepted` | {by, at, on, of} | Optional. |
 
+```sh
+plumbline evidence accept-match pull:$PULL $CLAIM "$CHECK"
+```
 
 ## Accept report against claim
 
@@ -82,6 +89,9 @@ It takes:
 | `claim` | text |  |
 | `evidence` | text | The evidence, as `batch.number` or the batch. |
 
+```sh
+plumbline evidence accept-report shop $CLAIM $REPORT.2
+```
 
 ## Accept weakened check
 
@@ -110,6 +120,9 @@ It answers:
 | `warning` | text | Identifies the warning with its old and new text. |
 | `said` | {by, at, why, origin} |  |
 
+```sh
+plumbline evidence accept-warning pull:$PULL k3f9a "The test moved to another file."   # refused
+```
 
 ## Add claim
 
@@ -142,6 +155,10 @@ It answers:
 | `at` | number |  |
 | `origin` | {hash, untrusted} |  |
 
+```sh
+CLAIM=$(PLUMBLINE_TOKEN=$SECRET plumbline evidence add-claim --on pull:$PULL --text "Two teas cost 22" --only id)
+ALWAYS=$(plumbline evidence add-claim --repo shop --text "No price is below zero" --paths prices.toml --only id)
+```
 
 ## Ask for stronger evidence
 
@@ -174,6 +191,9 @@ It answers:
 | `withdrawn` | {by, at, why, origin} | Optional. It no longer counts. |
 | `wanted` | {at_least, by, at, why, origin, assignee} | Optional. |
 
+```sh
+plumbline evidence ask shop $CLAIM tested "Show it for more than one order." --assignee $ADA --on pull:$PULL
+```
 
 ## Claim history
 
@@ -204,6 +224,9 @@ It answers:
 | `points` | list of {repo, claim, seq, at, commit, standing, pull} | How it stood on the main branch, newest first. |
 | `events` | list of {seq, at, actor, event} | What happened to it, newest first. |
 
+```sh
+plumbline evidence claim-history $CLAIM --repo shop
+```
 
 ## Custom view of evidence
 
@@ -230,6 +253,9 @@ It answers:
 | `view` | {path, html} | Optional. |
 | `looked_for` | list of text | The files it could be in, first the one that wins. |
 
+```sh
+plumbline evidence custom-view $REPORT.0
+```
 
 ## Dispute claim
 
@@ -260,6 +286,10 @@ It answers:
 | `withdrawn` | {by, at, why, origin} | Optional. It no longer counts. |
 | `wanted` | {at_least, by, at, why, origin, assignee} | Optional. |
 
+```sh
+plumbline evidence dispute-claim shop $CLAIM "They do." --undo
+plumbline evidence dispute-claim shop $CLAIM "Nobody orders two teas."
+```
 
 ## Edit claim
 
@@ -292,6 +322,9 @@ It answers:
 | `at` | number |  |
 | `origin` | {hash, untrusted} |  |
 
+```sh
+plumbline evidence edit-claim shop $ALWAYS --text "Every price is above zero"
+```
 
 ## Piece of evidence
 
@@ -321,6 +354,9 @@ It answers:
 | `claims` | list of {claim, link} | The claims it is linked to in this repository. |
 | `kept_for` | text | Optional. |
 
+```sh
+plumbline evidence get $REPORT.0
+```
 
 ## Link check to claim
 
@@ -358,6 +394,10 @@ It answers:
 | `origin` | {hash, untrusted} |  |
 | `accepted` | {by, at, on, of} | Optional. |
 
+```sh
+plumbline evidence link shop $CLAIM "JUnit/cups are counted" "There are 40 cups after two teas."
+PLUMBLINE_TOKEN=$SECRET plumbline evidence link shop $CLAIM "$CHECK" "One order of two teas costs 22."
+```
 
 ## Evidence of a repository
 
@@ -386,6 +426,9 @@ It answers:
 | `batches` | list of {id, repo, commit, tree, tool, version, source, inputs, report, files, results, failed, undecided, by, at, seq, origin, kept_for} |  |
 | `next` | text | Optional. Pass as `after` for the next page. |
 
+```sh
+plumbline evidence list shop --commit $NEXT
+```
 
 ## Open ticket for failing case
 
@@ -410,6 +453,9 @@ It answers:
 |---|---|---|
 | `ticket` | text |  |
 
+```sh
+plumbline evidence open-ticket $REPORT.2 core
+```
 
 ## Add or remove critical code
 
@@ -442,6 +488,9 @@ It answers:
 | `shown` | yes or no |  |
 | `said` | {by, at, why, origin} |  |
 
+```sh
+plumbline evidence pick-code pull:$PULL prices.toml --shown --why "The one number that changes."
+```
 
 ## Evidence settings
 
@@ -468,6 +517,9 @@ It answers:
 | `now` | {repo, version, trusted, retries_count, matches_accepted, warnings_accepted, keep_days, set_by, set_at} |  |
 | `before` | list of {repo, version, trusted, retries_count, matches_accepted, warnings_accepted, keep_days, set_by, set_at} | Earlier versions, newest first. |
 
+```sh
+plumbline evidence policy shop
+```
 
 ## Property catalog
 
@@ -497,6 +549,9 @@ It answers:
 | `properties` | list of {claim, state, standing, support, reviews, history, weaker, stopped} |  |
 | `withdrawn` | list of {claim, said} |  |
 
+```sh
+plumbline evidence properties shop
+```
 
 ## Make evidence again
 
@@ -520,6 +575,9 @@ It answers:
 |---|---|---|
 | `run` | text |  |
 
+```sh
+plumbline evidence repeat $REPORT.2   # refused
+```
 
 ## Results of one report
 
@@ -548,6 +606,9 @@ It answers:
 | `results` | list of {id, check, kind, ended, strength, current, reported} | Failed ones first. |
 | `next` | number | Optional. |
 
+```sh
+plumbline evidence results $REPORT
+```
 
 ## Review claim
 
@@ -581,6 +642,9 @@ It answers:
 | `said` | {by, at, why, origin} |  |
 | `of` | text | The claim's words they looked at, as a hash. |
 
+```sh
+plumbline evidence review-claim pull:$PULL $CLAIM --holds --why "I ordered two teas and paid 22."
+```
 
 ## Change evidence settings
 
@@ -614,6 +678,9 @@ It answers:
 | `set_by` | {member, client, run} |  |
 | `set_at` | number |  |
 
+```sh
+plumbline evidence set-policy shop "{\"trusted\": [{\"member\": \"$ADA\"}], \"retries_count\": true, \"matches_accepted\": true, \"warnings_accepted\": true}"   # refused
+```
 
 ## Send evidence
 
@@ -659,6 +726,9 @@ It answers:
 | `origin` | {hash, untrusted} |  |
 | `kept_for` | text | Optional. It justified a merge, and so is kept as long as the repository exists. |
 
+```sh
+REPORT=$(PLUMBLINE_TOKEN=$SECRET plumbline evidence submit shop $NEXT junit $FILE --from "Ada's machine" --only id)
+```
 
 ## Take back match
 
@@ -693,6 +763,9 @@ It answers:
 | `origin` | {hash, untrusted} |  |
 | `accepted` | {by, at, on, of} | Optional. |
 
+```sh
+plumbline evidence take-back-match shop $CLAIM "$CHECK"
+```
 
 ## Unlink check from claim
 
@@ -712,6 +785,9 @@ It takes:
 | `claim` | text |  |
 | `check` | text |  |
 
+```sh
+plumbline evidence unlink shop $CLAIM "$CHECK"
+```
 
 ## Evidence
 
@@ -751,6 +827,9 @@ It answers:
 | `added` | number |  |
 | `removed` | number |  |
 
+```sh
+plumbline evidence view pull:$PULL
+```
 
 ## Withdraw claim
 
@@ -780,3 +859,7 @@ It answers:
 | `disputed` | {by, at, why, origin} | Optional. The author disagrees with it. It still counts. |
 | `withdrawn` | {by, at, why, origin} | Optional. It no longer counts. |
 | `wanted` | {at_least, by, at, why, origin, assignee} | Optional. |
+
+```sh
+PLUMBLINE_TOKEN=$SECRET plumbline evidence withdraw-claim shop $CLAIM "It is clear from the number."
+```

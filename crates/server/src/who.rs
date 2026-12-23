@@ -1,7 +1,7 @@
 //! Who is asking: someone signed in on a device, or a program with an access token.
 
 use crate::auth::{device_of, front, look, session};
-use crate::http::{COOKIE, Shared, text, work};
+use crate::http::{Shared, text, work};
 use crate::now;
 use access::account::model::{Account, Session};
 use access::sso;
@@ -12,30 +12,21 @@ use serde_json::json;
 
 enum Shown {
     Nothing,
-    /// An access token, and how it came.
-    Token(String, &'static str),
+    /// A program's access token.
+    Token(String),
     /// The cookie of a signed-in device.
     Device(String),
 }
-fn shown(org: &str, h: &HeaderMap, bearer_route: &'static str) -> Shown {
+fn shown(h: &HeaderMap) -> Shown {
     if let Some(b) = text(h, "authorization").and_then(|v| v.strip_prefix("Bearer ")) {
-        return Shown::Token(b.into(), bearer_route);
+        return Shown::Token(b.into());
     }
-    let token = text(h, "cookie")
-        .into_iter()
-        .flat_map(|c| c.split(';'))
-        .find_map(|c| c.trim().strip_prefix(COOKIE)?.strip_prefix('=')?.split_once('.'))
-        .filter(|(o, _)| *o == org);
-    match (token, device_of(h).filter(|d| !d.is_empty())) {
-        (Some((_, t)), _) => Shown::Token(t.into(), "web"),
-        (None, Some(d)) => Shown::Device(d.into()),
-        (None, None) => Shown::Nothing,
-    }
+    device_of(h).filter(|d| !d.is_empty()).map_or(Shown::Nothing, |d| Shown::Device(d.into()))
 }
 
 /// Who asks to see something in an organization.
 pub(crate) async fn who(e: &Shared, org: &str, h: &HeaderMap, bearer_route: &'static str) -> Result<Actor, Fault> {
-    let (e, org, shown) = (e.clone(), org.to_owned(), shown(org, h, bearer_route));
+    let (e, org, shown) = (e.clone(), org.to_owned(), shown(h));
     work(move || in_organization(&e, &org, shown, bearer_route, false)).await
 }
 /// Who asks for an operation, and in which log it runs.
@@ -46,7 +37,7 @@ pub(crate) async fn who_runs(
     op: &str,
     route: &'static str,
 ) -> Result<(String, Actor), Fault> {
-    let (e, org, shown, op) = (e.clone(), org.to_owned(), shown(org, h, route), op.to_owned());
+    let (e, org, shown, op) = (e.clone(), org.to_owned(), shown(h), op.to_owned());
     work(move || {
         let info = e.registry().ops.get(op.as_str());
         if let (true, Shown::Device(d)) = (info.is_some_and(|o| o.personal), &shown) {
@@ -97,7 +88,7 @@ fn in_organization(e: &Shared, org: &str, shown: Shown, route: &'static str, act
     }
     let cookie = match shown {
         Shown::Nothing => return Ok(Actor::nobody(route)),
-        Shown::Token(t, route) => return e.sign_in(org, &t, route, e.now()),
+        Shown::Token(t) => return e.sign_in(org, &t, route, e.now()),
         Shown::Device(d) => d,
     };
     // Being signed out is no reason to refuse what everyone can see.
