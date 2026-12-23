@@ -38,6 +38,8 @@ pub trait Shelf: Send + Sync {
     fn open(&self, hash: &str) -> io::Result<Option<Arc<dyn Contents>>>;
     /// Only for clearing up, once no record names it.
     fn remove(&self, hash: &str) -> io::Result<()>;
+    /// Some of the hashes after this one, in order. None if there are no more.
+    fn list(&self, after: &str) -> io::Result<Vec<String>>;
 }
 
 fn unavailable(e: &io::Error) -> Fault {
@@ -70,6 +72,50 @@ impl Files {
     }
     pub fn remove(&self, hash: &str) -> Result<(), Fault> {
         self.0.remove(hash).map_err(|e| unavailable(&e))
+    }
+}
+
+/// What copying did, one [`Files::copy`] after another.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Copied {
+    pub new: u64,
+    pub bytes: u64,
+    /// They were there already.
+    pub kept: u64,
+}
+impl Files {
+    /// Calls `each` with the hash of everything kept here, in order.
+    pub fn each(&self, mut each: impl FnMut(&str) -> Result<(), Fault>) -> Result<(), Fault> {
+        let mut after = String::new();
+        loop {
+            let hashes = self.0.list(&after).map_err(|e| unavailable(&e))?;
+            let Some(last) = hashes.last() else { return Ok(()) };
+            after.clone_from(last);
+            hashes.iter().try_for_each(|h| each(h))?;
+        }
+    }
+    /// Copies one file unless `to` has it, checking that it is what its name says, and counts it
+    /// in `done`. False if it is not here.
+    pub fn copy(&self, hash: &str, to: &Files, done: &mut Copied) -> Result<bool, Fault> {
+        if to.0.open(hash).map_err(|e| unavailable(&e))?.is_some() {
+            done.kept += 1;
+            return Ok(true);
+        }
+        let Some(from) = self.0.open(hash).map_err(|e| unavailable(&e))? else { return Ok(false) };
+        let kept = to.put(&mut Reading { from, at: 0 })?;
+        if kept.hash != hash {
+            to.remove(&kept.hash)?;
+            return Err(Fault::Broken(format!("the file {hash} is damaged where it is kept")));
+        }
+        done.new += 1;
+        done.bytes += kept.size;
+        Ok(true)
+    }
+    /// Whether what is kept under this hash is still what its name says.
+    pub fn is_sound(&self, hash: &str) -> Result<bool, Fault> {
+        let mut from = Reading { from: self.open(hash)?, at: 0 };
+        let kept = measure(&mut from, &mut io::sink()).map_err(|e| unavailable(&e))?;
+        Ok(kept.hash == hash)
     }
 }
 
@@ -108,7 +154,7 @@ impl Measure {
     }
 }
 
-fn is_hash(h: &str) -> bool {
+pub fn is_hash(h: &str) -> bool {
     h.len() == 64 && h.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
@@ -126,6 +172,21 @@ impl Directory {
         self.at.join(&hash[..2]).join(&hash[2..])
     }
 }
+/// Copies everything, and says what it was.
+pub fn measure(from: &mut dyn Read, to: &mut dyn Write) -> io::Result<Kept> {
+    let mut measure = Measure::new();
+    let mut buffer = vec![0; 1 << 16];
+    loop {
+        let n = match from.read(&mut buffer) {
+            Ok(0) => return Ok(measure.done()),
+            Ok(n) => n,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        measure.see(&buffer[..n]);
+        to.write_all(&buffer[..n])?;
+    }
+}
 impl Shelf for Directory {
     fn put(&self, from: &mut dyn Read) -> io::Result<Kept> {
         // Several servers may share the directory, so a name is tried until it is new.
@@ -139,20 +200,8 @@ impl Shelf for Directory {
             }
         };
         let mut fill = || {
-            let mut measure = Measure::new();
-            let mut buffer = vec![0; 1 << 16];
-            loop {
-                let n = match from.read(&mut buffer) {
-                    Ok(0) => break,
-                    Ok(n) => n,
-                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                    Err(e) => return Err(e),
-                };
-                measure.see(&buffer[..n]);
-                file.write_all(&buffer[..n])?;
-            }
+            let kept = measure(from, &mut file)?;
             file.sync_all()?;
-            let kept = measure.done();
             let to = self.path(&kept.hash);
             let folder = to.parent().unwrap_or(&self.at);
             fs::create_dir_all(folder)?;
@@ -183,6 +232,29 @@ impl Shelf for Directory {
             Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
             _ => Ok(()),
         }
+    }
+    fn list(&self, after: &str) -> io::Result<Vec<String>> {
+        // One folder at a time, beginning with the one that `after` is in.
+        for first in (0..=255u8).map(|b| format!("{b:02x}")).filter(|f| after.is_empty() || f.as_str() >= &after[..2]) {
+            let mut found = Vec::new();
+            match fs::read_dir(self.at.join(&first)) {
+                Ok(all) => {
+                    for f in all {
+                        let hash = format!("{first}{}", f?.file_name().to_string_lossy());
+                        if is_hash(&hash) && hash.as_str() > after {
+                            found.push(hash);
+                        }
+                    }
+                }
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e),
+            }
+            if !found.is_empty() {
+                found.sort();
+                return Ok(found);
+            }
+        }
+        Ok(vec![])
     }
 }
 struct OnDisk {
@@ -219,6 +291,11 @@ impl Shelf for Memory {
     fn remove(&self, hash: &str) -> io::Result<()> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).remove(hash);
         Ok(())
+    }
+    fn list(&self, after: &str) -> io::Result<Vec<String>> {
+        let all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let after = (std::ops::Bound::Excluded(after), std::ops::Bound::Unbounded);
+        Ok(all.range::<str, _>(after).take(1000).map(|(hash, _)| hash.clone()).collect())
     }
 }
 impl Contents for InMemory {

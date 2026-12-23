@@ -258,7 +258,7 @@ fn branches_move_only_as_their_rules_allow_through_failures() {
 
 #[test]
 fn the_reference_store_keeps_its_own_contract() {
-    sim::contract::check(&MemStore::default(), "r");
+    sim::contract::check(&[&MemStore::default()], "r");
 }
 
 #[test]
