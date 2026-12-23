@@ -718,7 +718,7 @@ test("someone who can only read changes a copy on screen, and the change comes b
   await page.locator("#L2 .code-number").click();
   const why = page.getByRole("region", { name: "Why these lines are here" });
   await look(page);
-  await why.locator(".behind").getByRole("link").first().click();
+  await why.getByRole("link", { name: /^Pull request/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Make the light warm" })).toBeVisible();
   await expect(page.getByText("Cold light keeps the hedgehogs awake.")).toBeVisible();
   await look(page);
