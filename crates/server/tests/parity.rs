@@ -228,6 +228,7 @@ async fn a_preview_changes_nothing_and_a_repeat_changes_nothing_more() {
     s.begin(&mut seen).await;
     let ops: Vec<_> = s.engine.registry().ops.values().filter(|o| !o.is_query()).cloned().collect();
     let mut done = BTreeMap::new();
+    let mut why: BTreeMap<&str, BTreeMap<String, u32>> = BTreeMap::new();
     // As many tries for each, however many operations there are.
     for step in 0..50 * ops.len() {
         let op = &ops[step % ops.len()];
@@ -260,10 +261,12 @@ async fn a_preview_changes_nothing_and_a_repeat_changes_nothing_more() {
             assert_eq!(after, s.history(), "{}: a repeat changed something", op.name);
             seen.learn_from(op.name, &Value::from(op.output.clone()), v);
             *done.entry(op.name).or_insert(0) += 1;
+        } else if let Err(e) = &first {
+            *why.entry(op.name).or_default().entry(format!("{} {}", e["code"], e["message"])).or_insert(0) += 1;
         }
     }
-    let never: Vec<_> = ops.iter().map(|o| o.name).filter(|o| !done.contains_key(o)).collect();
-    println!("carried out: {done:?}\nalways refused: {never:?}");
+    why.retain(|op, _| !done.contains_key(op));
+    println!("carried out: {done:?}\nalways refused, and with what: {why:#?}");
     assert!(done.len() * 2 > ops.len());
 }
 

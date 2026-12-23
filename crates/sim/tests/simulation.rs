@@ -8,7 +8,7 @@ use kernel::store::MemStore;
 use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
-use sim::{access, code, inbox, pulls, queue, runs, tickets, trust, world};
+use sim::{access, code, evidence, inbox, pulls, queue, runs, tickets, trust, world};
 use std::sync::Arc;
 
 /// Runs one history for each seed. Set SIM_SEED to replay one, or SIM_SEEDS to try more. Says
@@ -195,11 +195,32 @@ fn branches_move_only_as_their_rules_allow_through_failures() {
         total.unchecked += t.unchecked;
         total.queued += t.queued;
         total.waived += t.waived;
+        total.edited += t.edited;
+        total.overtaken += t.overtaken;
+        total.unsigned += t.unsigned;
+        total.critical += t.critical;
     }
     println!("{total:?}");
     if many {
+        let edits = total.edited > 500 && total.overtaken > 200 && total.unsigned > 200 && total.critical > 100;
+        assert!(edits, "{total:?}");
         let enough = total.moved > 3000 && total.refused > 3000 && total.checked > 300 && total.unchecked > 300;
         assert!(enough && total.queued > 200 && total.waived > 100, "{total:?}");
+    }
+}
+
+/// G6, G7, EV-4 to EV-9, EV-11, EV-26: what the page says about a claim is what follows from what
+/// happened, and from nothing else.
+#[test]
+fn claims_stand_as_the_model_says_through_failures() {
+    let mut total = evidence::Tally::default();
+    let (done, enough) = histories(300, |seed| evidence::run(seed, 40, &mut evidence::judge));
+    for t in done {
+        total.add(t);
+    }
+    println!("{total:?}");
+    if enough {
+        assert!(total.least() > 100, "{total:?}");
     }
 }
 

@@ -171,3 +171,30 @@ covers = "code"
 file = "crates/store-pg/tests/operation.rs"
 check = "servers_of_different_releases_never_work_at_once"
 limits = "Servers are seen by their connection to Postgres. If Postgres restarts at the moment of an upgrade, an old server can go on for up to 5 seconds."
+
+[[claim]]
+supports = ["QUAL-4"]
+claim = "Code can be pushed and merged while everything that only follows from events is broken, and administrators see what is held up."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/broken_parts.rs"
+check = "code_is_pushed_and_merged_while_everything_that_follows_is_broken"
+limits = "One repository without checks. What fails is code that answers with a fault or stops. Does not cover code that never comes back, reactions that run inside the command, or a broken file store, mail server or model provider."
+
+[[claim]]
+supports = ["QUAL-4", "G11"]
+claim = "A follower that fails holds up only what is about the same object, catches up in order once it works, and hears nothing twice."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/kernel.rs"
+check = "a_broken_follower_holds_up_only_what_it_fails_at"
+limits = "One example with two broken objects, on a store in memory."
+
+[[claim]]
+supports = ["G11"]
+claim = "However many servers follow the log at once, each event is heard once."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/kernel.rs"
+check = "many_servers_hear_each_event_once"
+limits = "Four threads and 160 events on a store in memory, which keeps commits apart as Postgres does."

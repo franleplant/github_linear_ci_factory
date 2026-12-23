@@ -175,8 +175,9 @@ impl Start {
 /// The exact version an event is about, if it names one.
 fn contents(event: &Value) -> Option<Contents> {
     let text = |name: &str| event["data"][name].as_str().map(str::to_owned);
-    // Where a branch or a tag moved to.
-    let commit = text("commit").or_else(|| text("to").filter(|_| text("branch").or_else(|| text("tag")).is_some()))?;
+    let moved = || text("to").filter(|_| text("branch").or_else(|| text("tag")).is_some());
+    // Where a branch or a tag moved to, or the last commit of a pull request.
+    let commit = text("commit").or_else(moved).or_else(|| text("head"))?;
     Some(Contents { repo: text("repo")?, commit })
 }
 
@@ -202,6 +203,11 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     let has_agent = d.steps.iter().any(|s| s.kind() == Kind::Agent);
     if has_agent && stopped(tx, &w.place)? {
         return Ok(Err((Reason::Emergency, "All agent activity here is stopped.".into())));
+    }
+    if let Ok(r) = tx.service::<Repositories>()
+        && r.0.is_at_rest(tx, &w.place)?
+    {
+        return Ok(Err((Reason::Paused, "The repository is archived.".into())));
     }
     let per_hour = usize::try_from(d.limits.per_hour()).unwrap_or(usize::MAX);
     let latest = tx.by::<Run>("workflow", &(&w.id,), None, per_hour)?.items;

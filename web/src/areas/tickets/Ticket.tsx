@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import { type Refused, useAct, useActNow, useRead, useStart } from "../../api/client";
 import { type LinkKind, type Ops, type Project } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Act, By, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers } from "../../ui";
+import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers } from "../../ui";
 import { ConflictsOf } from "./Conflicts";
 import { promiseFacts } from "./Flagged";
 import { Exchange } from "./Outside";
@@ -477,6 +477,7 @@ export function One() {
             {x.description ? <Said text={x.description} /> : !d.compact && <p className="muted">{t("No description.")}</p>}
             {x.category === "not_started" && !d.ready && <WhyNot ticket={x} />}
             <Criteria ticket={x} />
+            <EvidenceOf subject={`ticket:${x.id}`} />
             {d.from_outside && <Exchange ticket={x} from={d.from_outside} />}
             <LatestNote detail={d} mine={mine} />
             {d.pulls.length > 0 && (

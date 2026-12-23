@@ -1,7 +1,7 @@
 import type { APIRequestContext } from "@playwright/test";
 import { expect, look, say, test } from "./film";
 import { Code, type Files, Machine } from "./machine";
-import { Agent, open, signIn } from "./product";
+import { Agent, open, signIn, goTo } from "./product";
 
 /** A small shop. `check.sh` runs everything that adds up a price, for real. */
 const shop: Files = {
@@ -50,7 +50,7 @@ test("a bad combination never lands, and only the one responsible leaves the que
 
   await signIn(page);
   await say(page, "Three pull requests wait to merge. The checks of each pass by itself.");
-  await page.getByRole("navigation", { name: "Areas" }).getByRole("link", { name: "Merge queues" }).click();
+  await goTo(page, "Merge queues");
   await page.getByRole("link", { name: "shop / main" }).click();
   await expect(page.getByText("Nobody is in line")).toBeVisible();
   await say(page, "One renames a function. Another uses it by its old name. Nobody has noticed.");
@@ -203,6 +203,11 @@ test("a stack lands in one move, and an unreliable check is tried again and show
   await page.screenshot({ path: "../evidence-out/queue-stack.png", fullPage: true });
   for (const p of [beds, roses]) expect((await s.boss.use("pulls_get", { pull: p.id })).pull.state).toBe("merged");
   expect(s.code.read("main", "pages/roses.sh")).toContain("beds");
+  // What landed is one step from where it was tested (NAV-1).
+  await page.getByRole("complementary", { name: "Details" }).getByRole("link").last().click();
+  await expect(page).toHaveURL(/\/code\/[^/]+\/commit\//);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(roses.title);
+  await look(page);
   s.code.remove();
 });
 

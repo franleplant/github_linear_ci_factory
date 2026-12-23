@@ -3,7 +3,7 @@ use crate::{REPEAT, SEND, sign};
 use files::store::Files;
 use kernel::access::Place;
 use kernel::event::Event;
-use kernel::tx::Page;
+use kernel::tx::{Happened, Page};
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -279,20 +279,20 @@ fn delivery(tx: &mut Tx, a: &Address, body: &Body, place: &Scope) -> Result<Deli
         failures: 0,
     })
 }
-fn body(tx: &Tx, kind: &str, subject: &str, place: &Scope, untrusted: bool, event: Value) -> Body {
-    let by = tx.actor();
+fn told(tx: &Tx, h: &Happened) -> Body {
+    let e = &h.event;
     Body {
-        kind: kind.into(),
-        timestamp: tx.now(),
+        kind: e.kind.clone(),
+        timestamp: h.at,
         data: BodyData {
             organization: tx.realm().into(),
-            seq: tx.seq(),
-            subject: subject.into(),
-            place: place.0.clone(),
-            by: by.member.clone(),
-            route: by.route.clone(),
-            untrusted,
-            event,
+            seq: h.seq,
+            subject: e.subject.clone(),
+            place: e.scope.0.clone(),
+            by: h.actor.member.clone(),
+            route: h.actor.route.clone(),
+            untrusted: e.untrusted,
+            event: e.data.clone(),
         },
     }
 }
@@ -301,8 +301,10 @@ operation!(Try: Which => Delivery, "outgoing.try", "Send a test", "Sends a reque
 impl Command for Try {
     fn run(tx: &mut Tx, i: Which) -> Result<Delivery, Fault> {
         let a = find(tx, &i.address)?;
-        let b = body(tx, "outgoing.test", &a.subject(), &a.place, false, json!({}));
-        let d = delivery(tx, &a, &b, &a.place)?;
+        let (kind, subject, scope) = ("outgoing.test".into(), a.subject(), a.place.clone());
+        let event = Event { kind, subject, scope, data: json!({}), untrusted: false, audited: false };
+        let h = Happened { seq: tx.seq(), at: tx.now(), actor: tx.actor().clone(), event };
+        let d = delivery(tx, &a, &told(tx, &h), &a.place)?;
         let now = tx.now();
         send(tx, d, now)
     }
@@ -378,18 +380,22 @@ pub(crate) fn repeat_some(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     tx.at(REPEAT, &a.place, payload.clone(), tx.now() + SECOND).map(drop)
 }
 
-/// Whatever happens, in the same commit: one request for each address that wants it and whose
-/// owner can see it.
-pub(crate) fn send_on(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+fn is_for(a: &Address, e: &Event) -> bool {
+    a.active && a.wants(&e.kind) && (a.place == Scope::org() || a.place == e.scope)
+}
+pub(crate) fn concerns(v: &View, e: &Event) -> Result<bool, Fault> {
+    Ok(v.list::<Address>(&(), None, MOST)?.items.iter().any(|a| is_for(a, e)))
+}
+
+/// Just after anything happens: one request for each address that wants it and whose owner can see
+/// it. What happened before an address was set up is not for it.
+pub(crate) fn send_on(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let e = &h.event;
     for a in tx.list::<Address>(&(), None, MOST)?.items {
-        if !a.active || !a.wants(&e.kind) || (a.place != Scope::org() && a.place != e.scope) {
+        if !is_for(&a, e) || h.at < a.created || tx.level_for(&a.authority, &e.scope)? < Level::Read {
             continue;
         }
-        if tx.level_for(&a.authority, &e.scope)? < Level::Read {
-            continue;
-        }
-        let b = body(tx, &e.kind, &e.subject, &e.scope, e.untrusted, e.data.clone());
-        let d = delivery(tx, &a, &b, &e.scope)?;
+        let d = delivery(tx, &a, &told(tx, h), &e.scope)?;
         let now = tx.now();
         send(tx, d, now)?;
     }

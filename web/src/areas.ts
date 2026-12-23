@@ -4,6 +4,7 @@ import { activity } from "./areas/activity/area";
 import { members } from "./areas/access/area";
 import { programs } from "./areas/programs/area";
 import { outgoing } from "./areas/outgoing/area";
+import { evidence } from "./areas/evidence/area";
 import { documents } from "./areas/documents/area";
 import { queue } from "./areas/queue/area";
 import { code } from "./areas/code/area";
@@ -16,6 +17,7 @@ export const areas: Area[] = [
   tickets, //
   code,
   plans,
+  evidence,
   documents,
   queue,
   members,

@@ -314,7 +314,7 @@ plumbline queue measures web --days 30
 
 ## Pause merge queue
 
-Stops testing and merging until someone resumes the queue. Everyone keeps their place, and tests that run already go on.
+Stops testing and merging until a time you set, or until someone resumes the queue. A pause by an agent needs an end. Everyone keeps their place, and tests that run already go on.
 
 | Through | Call |
 |---|---|
@@ -328,6 +328,7 @@ It takes:
 |---|---|---|
 | `repo` | text |  |
 | `branch` | text | Optional. |
+| `until` | number | Optional. When the queue goes on by itself, in milliseconds since 1970, at most 90 days from now. An agent has to give this. Left out by a person, the pause lasts until someone ends it. |
 | `reason` | text | Everyone who has something in line sees this. |
 
 It answers:

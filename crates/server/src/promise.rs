@@ -75,6 +75,15 @@ fn kinds(s: &Value) -> Vec<String> {
             .collect(),
     }
 }
+/// Whether both name themselves, in a field that has one value, and by the same name.
+fn same_form(a: &Value, b: &Value) -> bool {
+    let named = |s: &Value| -> Vec<(String, Value)> {
+        let fields = s["properties"].as_object().into_iter().flatten();
+        fields.filter_map(|(k, of)| Some((k.clone(), of.get("const")?.clone()))).collect()
+    };
+    let b = named(b);
+    named(a).iter().any(|n| b.contains(n))
+}
 fn names(v: &Value) -> BTreeSet<&str> {
     v.as_array().into_iter().flatten().filter_map(Value::as_str).collect()
 }
@@ -101,9 +110,12 @@ impl Compare<'_> {
         ways(wide_root, wide, &mut w);
         ways(narrow_root, narrow, &mut n);
         for one in n {
+            // In an answer, `{"state": "by", …}` is read as that, so it cannot pass for another form.
+            let same: Vec<&Value> = w.iter().copied().filter(|other| same_form(other, one)).collect();
+            let w = if self.way == Way::Out && !same.is_empty() { &same } else { &w };
             // As good as the best of the alternatives.
             let mut best: Option<Vec<String>> = None;
-            for other in &w {
+            for other in w {
                 let key = (other.to_string(), one.to_string());
                 if !self.met.insert(key.clone()) {
                     // Being looked at further up, or done.

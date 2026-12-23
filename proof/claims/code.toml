@@ -35,13 +35,13 @@ check = "changing_the_rules_always_needs_acceptance"
 limits = "All cases of the rule. Which files count is a list in the code. Accepting one on screen is not built yet."
 
 [[claim]]
-supports = ["G1", "G2", "CODE-8", "CODE-17"]
-claim = "Branches move exactly when a separately written model says so, while two servers push, merge, change rules and report checks, and their store fails."
+supports = ["G1", "G2", "CODE-8", "CODE-17", "CODE-6", "CODE-11"]
+claim = "Branches move exactly when a separately written model says so, while two servers push, merge, edit files on screen, change rules and report checks, and their store fails. An edit is refused exactly when the file changed since it was looked at, or the rules say so."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/simulation.rs"
 check = "branches_move_only_as_their_rules_allow_through_failures"
-limits = "600 seeds of 80 steps, one repository, up to 3 rules. Approvals and the queue are played by the test. Signed commits, evidence by path, and named people are not in it."
+limits = "600 seeds of 80 steps, one repository, up to 3 rules, one critical file. Approvals and the queue are played by the test. Evidence by path and named people are not in it."
 
 [[claim]]
 supports = ["CODE-1"]
@@ -50,7 +50,7 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/git.rs"
 check = "git_clones_fetches_and_pushes_as_with_any_other_host"
-limits = "One version of git, over HTTP, on small repositories. SSH and large file storage are not built yet."
+limits = "One version of git, over HTTP, on small repositories. SSH, submodules and large files have claims of their own."
 
 [[claim]]
 supports = ["G8", "CODE-2"]
@@ -104,7 +104,7 @@ level = "demonstrated"
 covers = "code"
 file = "web/e2e/code.spec.ts"
 check = "a project is pushed with git, then read, explained and compared on screen"
-limits = "One small project. HTML inside Markdown and notebooks is shown as text. Lines do not lead to a pull request, ticket or evidence yet, because those areas are not built."
+limits = "One small project. HTML inside Markdown and notebooks is shown as text. The pull request behind a line is shown by its number until pull requests have pages."
 
 [[claim]]
 supports = ["CODE-8", "G1", "CODE-3", "CODE-4"]
@@ -114,3 +114,479 @@ covers = "code"
 file = "web/e2e/code.spec.ts"
 check = "a rule keeps an unchecked change off the main branch, and other branches show notebooks, pictures and moved files"
 limits = "One rule with one check. Approvals, evidence and the queue come with their own areas."
+
+[[claim]]
+supports = ["CODE-6", "CODE-11"]
+claim = "An edit on screen is one commit that git reads as intended and finds signed. It never undoes what someone else did to the same file since, and never goes around the rules for the branch."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "an_edit_on_screen_is_one_commit_that_git_finds_signed"
+limits = "Chosen edits, with one version of git."
+
+[[claim]]
+supports = ["CODE-11", "CODE-8"]
+claim = "Commits and tags show who signed them, a signature that was moved to something else shows as wrong, and a branch can take only signed commits."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "commits_and_tags_show_who_signed_them"
+limits = "SSH keys, with the real git and ssh-keygen. That a member really holds the private half of a key they add is not checked, as nothing is granted for it."
+
+[[claim]]
+supports = ["CODE-11"]
+claim = "An SSH signature counts exactly when it was made for git, over exactly this data, with exactly this key."
+level = "tested"
+covers = "code"
+file = "crates/signatures/tests/programs.rs"
+check = "ssh_signatures_count_exactly_when_ssh_keygen_says_so"
+limits = "Ed25519, ECDSA and RSA keys made by one version of ssh-keygen. Keys on security devices are not tried. The mathematics is that of the ssh-key crate."
+
+[[claim]]
+supports = ["CODE-11"]
+claim = "An OpenPGP signature counts when made by a key, or a part of one, that may sign and was not revoked."
+level = "tested"
+covers = "code"
+file = "crates/signatures/tests/programs.rs"
+check = "openpgp_signatures_count_when_made_with_a_key_that_may_sign"
+limits = "Two keys made by one version of gpg. A key revoked elsewhere counts until its owner removes it or adds it again."
+
+[[claim]]
+supports = ["CODE-6", "CODE-11"]
+claim = "A person fixes a file, moves one, writes one, deletes one and uploads one without a copy of the project, and sees each as a signed commit in their name."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/code.spec.ts"
+check = "files are changed on screen, and each change is a signed commit"
+limits = "Proposing the result as a pull request belongs to the pull request area."
+
+[[claim]]
+supports = ["CODE-9", "CODE-10", "CODE-17"]
+claim = "Owners and critical code are read from files in the repository, lines marked critical are followed as the file changes, mistakes in these files are pointed out, and a change to critical code needs what the rule asks, also when the same push takes the mark away."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "owners_and_critical_code_come_from_files_in_the_repository"
+limits = "One small repository. Asking owners for a review belongs to the pull request area, and showing critical changes first to the evidence area."
+
+[[claim]]
+supports = ["CODE-10"]
+claim = "Lines marked critical are followed through any one edit of the file, compared with a list of the lines themselves."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/code/src/critical.rs"
+check = "marked_lines_are_followed_through_edits"
+limits = "A file of 20 lines and one edit of up to 5 lines out and 3 lines in, at every place."
+
+[[claim]]
+supports = ["CODE-10"]
+claim = "Definitions are found by name in Rust, TypeScript, JavaScript, Python, Go, Java and Lean, so that a mark on a name covers it wherever it moves in the file."
+level = "tested"
+covers = "code"
+file = "crates/symbols/tests/languages.rs"
+check = "rust"
+limits = "One example of each kind of definition, with a test like this for each language. Names made by macros or at run time are not found."
+
+[[claim]]
+supports = ["CODE-9", "CODE-10"]
+claim = "A person marks critical code on screen, sees owners and reasons beside the file, sees a mark that covers nothing pointed out, and a rule then refuses a change to that code and to nothing else."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/code.spec.ts"
+check = "critical code is marked with the reason, and a rule asks more of changes to it"
+limits = "One rule and three marks."
+
+[[claim]]
+supports = ["CODE-18", "CODE-17"]
+claim = "A change to a file that decides what automation may do counts as accepted only when a person who manages the repository accepted exactly it: this file, from these contents to those."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/accepting.rs"
+check = "a_change_counts_only_once_a_person_who_manages_accepted_exactly_it"
+limits = "Which changes need accepting is decided by the workflow area."
+
+[[claim]]
+supports = ["CODE-18"]
+claim = "A workflow that asks for more than it had takes effect when it lands if a person who manages the repository accepted exactly that change while it was reviewed, and otherwise waits."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "workflows_in_a_repository_follow_its_branches_and_cannot_widen_themselves"
+limits = "One repository, with changes to which hosts a workflow can reach."
+
+[[claim]]
+supports = ["CODE-13"]
+claim = "A push or an edit that brings a credential in any of its commits or messages changes nothing and says where it is, without showing it, until someone who manages the repository allows it with a reason."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_credential_does_not_get_in_unless_someone_who_manages_allows_it"
+limits = "Files over 20 MB are not looked through. Merges made by Plumbline combine contents that were."
+
+[[claim]]
+supports = ["CODE-13"]
+claim = "History that came in without being looked through is looked through in the background, and what is found is listed with its place."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "what_was_there_before_is_looked_through_too"
+limits = "One pack with one credential."
+
+[[claim]]
+supports = ["CODE-13"]
+claim = "Twenty forms of credentials are recognised on their line wherever they are in a file, and examples, placeholders and checksums are left alone."
+level = "tested"
+covers = "code"
+file = "crates/secrets/tests/forms.rs"
+check = "each_kind_is_found_on_its_line_wherever_it_is"
+limits = "Only credentials with a form of their own. A plain password in a setting is not recognised, and whether a credential still works is not tried."
+
+[[claim]]
+supports = ["CODE-13"]
+claim = "A person is refused a file with an access key, allows the key with a reason because it was replaced, and sees it on record."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/code.spec.ts"
+check = "a credential is kept out, and allowed only with a reason"
+limits = "One key."
+completes = true
+
+[[claim]]
+supports = ["CODE-12"]
+claim = "A release makes a signed tag at the version it was drafted for, its notes start from what changed since the release before, a draft is seen only by those who can write, and its files can be downloaded by those who can read."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_release_has_a_signed_tag_notes_from_what_changed_and_files"
+limits = "Notes from pull requests and tickets, and links to their evidence, start once the pull request area is connected."
+
+[[claim]]
+supports = ["CODE-12"]
+claim = "A person drafts and publishes a release with a file, starting from what changed, and git finds its signed tag."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/code.spec.ts"
+check = "a version is released with notes from what changed and a file to download"
+limits = "Two releases of a small project."
+
+[[claim]]
+supports = ["CODE-5"]
+claim = "A search finds exactly the lines that looking through every file one by one finds, for words, exact text, regular expressions, either size of letters, and limits on path and language."
+level = "tested"
+covers = "code"
+file = "crates/search/tests/finding.rs"
+check = "the_index_never_hides_a_file_that_matches"
+limits = "Two thousand random sets of files and queries over a small alphabet. Files over 1 MB and files that are not text are found by path only."
+
+[[claim]]
+supports = ["CODE-5"]
+claim = "A search covers the default branch of every repository the searcher can read and no other, and a name leads to its definitions and uses in the same family of languages, not to comments."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "code_is_found_in_every_repository_the_searcher_can_read"
+limits = "Two repositories. Names are matched by spelling, without types, so other definitions with the same name are listed as well."
+
+[[claim]]
+supports = ["CODE-5"]
+claim = "The index stays right through any changes to the files, also when it falls behind, and stays in few parts."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "the_index_follows_any_number_of_changes"
+limits = "Sixty random commits to one small repository. How fast it is was measured by hand once, with 200,000 files, and is not checked again."
+
+[[claim]]
+supports = ["CODE-5"]
+claim = "A person searches two repositories at once, narrows it down, opens a result at its line, and goes from a name to its definition in the other repository."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/code.spec.ts"
+check = "code is found in every repository, and a name leads to where it is defined and used"
+limits = "Python, in two small repositories."
+completes = true
+
+[[claim]]
+supports = ["CODE-1"]
+claim = "The ordinary git and ssh programs clone, also shallow and partial, fetch and push over SSH with Ed25519, ECDSA and RSA keys that a member added, with the same access as elsewhere. A removed or unknown key is not let in, and nothing but Git can be run."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "git_works_over_ssh_with_the_keys_someone_added"
+limits = "OpenSSH as the client. How it holds up against broken or hostile clients rests on the russh library."
+
+[[claim]]
+supports = ["CODE-1", "ACC-6"]
+claim = "Connecting with a key that was added with a limited access token is limited in the same way, and ends when the token does."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_key_added_with_a_limited_token_is_limited_too"
+limits = "Revoking the token does not remove keys that were added with it."
+
+[[claim]]
+supports = ["CODE-1"]
+claim = "The ordinary git-lfs program pushes and pulls large files over HTTPS and over SSH, and locks files. Knowing the hash of a file does not give access to it in another repository."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "large_files_are_kept_beside_the_repository"
+limits = "Files of 12 MB. A push whose large files were not uploaded is not refused. The file then says so on screen."
+
+[[claim]]
+supports = ["CODE-7", "G8"]
+claim = "What someone outside the organization has at their own copy of public code allows them no action that reading public code does not, whatever the action. It never applies to a member, or to code that is not public."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/access.rs"
+check = "an_outsiders_copy_allows_no_more_than_public_things_do"
+limits = "The rule alone. That pushing to the copy asks for its level, and that nobody else's copy gives it, is tested."
+
+[[claim]]
+supports = ["CODE-2", "CODE-7", "CODE-16", "ACC-13"]
+claim = "Through any order of creating, copying, opening, closing, renaming, archiving, deleting and restoring repositories, and of time passing, everyone sees exactly the repositories they should, by every name each ever had. Nobody makes a copy more open than its original unless they manage that, a name is never given to another repository, and after 30 days a deleted one is gone."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/repositories.rs"
+check = "repositories_are_seen_named_and_ended_as_the_simple_account_says"
+limits = "20 random histories of 60 steps in each run, one operation at a time, with an owner, two members, a guest, someone outside and someone not signed in. The repositories hold no code."
+
+[[claim]]
+supports = ["CODE-7"]
+claim = "Someone who is no member forks public code, clones it, pushes to it and brings it up to date with the original. They can change nothing in the original, their copy runs no workflows, and commits on both sides are merged and never thrown away."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_fork_is_its_owners_and_keeps_up_with_the_original"
+limits = "Where both changed the same lines, it has to be settled with Git. Proposing the change back is part of pull requests."
+
+[[claim]]
+supports = ["CODE-16"]
+claim = "Git goes on working with the old name after a rename, refuses pushes to an archived repository, finds a deleted one missing, and finds all of it again after it is restored."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_repository_can_be_renamed_archived_deleted_and_brought_back"
+limits = "Transfer to another organization is not covered."
+
+[[claim]]
+supports = ["CODE-2", "CODE-7", "CODE-16"]
+claim = "On screen, someone copies a repository, brings the copy up to date, is told what opening the original means before confirming it, renames, archives and deletes it, and restores it."
+level = "tested"
+covers = "code"
+file = "web/e2e/code.spec.ts"
+check = "a repository is copied, kept up to date, renamed, closed, archived, deleted and restored"
+limits = "One person who manages everything, in Chromium."
+
+[[claim]]
+supports = ["CODE-15"]
+claim = "A mirror from another Git host brings its branches and tags here, marks them as decided there, and refuses to change or protect them here. A branch with commits that exist only here is left alone and reported. It stops when whoever set it up no longer manages the repository."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_mirror_follows_another_host_and_leaves_the_rest_alone"
+limits = "Between two repositories of one server, over HTTP. Other hosts speak the same protocol, and were not tried. Large files are not mirrored."
+
+[[claim]]
+supports = ["CODE-15"]
+claim = "A mirror to another Git host sends what changes here with the ordinary Git protocol, overwrites nothing that was changed there by others, and says which branch it left and why."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_mirror_sends_what_changes_here_and_overwrites_nothing"
+limits = "Between two repositories of one server, over HTTP."
+
+[[claim]]
+supports = ["CODE-15"]
+claim = "On screen, someone sets up a mirror, is told what is wrong with its password, corrects it, sees which branches the other host decides, and brings it in step at once."
+level = "tested"
+covers = "code"
+file = "web/e2e/code.spec.ts"
+check = "a repository is kept in step with another Git host, which then decides its branches"
+limits = "A mirror from another repository of the same server, in Chromium. A mirror in the other direction is not shown."
+completes = true
+
+[[claim]]
+supports = ["CODE-14"]
+claim = "Through any order of changing lock files, publishing, correcting and withdrawing advisories, and dismissing, the vulnerabilities shown are exactly those that a version in a lock file has. One published under two names is shown once, one dismissed stays so when the version changes, and every license that can be known is known in the end."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/packages.rs"
+check = "what_is_vulnerable_is_what_the_simple_account_says"
+limits = "30 random histories of 40 steps in each run, with five Cargo packages in three files and whole versions such as 3.0.0."
+
+[[claim]]
+supports = ["CODE-14"]
+claim = "Versions are put in the order that each of eight ecosystems documents."
+level = "tested"
+covers = "code"
+file = "crates/packages/src/version.rs"
+check = "versions_are_in_the_order_each_ecosystem_documents"
+limits = "Examples from the documentation of each. They were also compared once, by hand, with 3.6 million versions that published advisories list: 0.5% did not fit their own ranges, and those are recognised one by one."
+
+[[claim]]
+supports = ["CODE-14"]
+claim = "The lock files of Cargo, npm, pnpm, Yarn, Go, uv, Poetry, PDM, Pipenv, pip, Bundler, Composer, NuGet, Gradle and Maven are read, with which packages are private, asked for by name, and under which license, where the file says so."
+level = "tested"
+covers = "code"
+file = "crates/packages/src/locks.rs"
+check = "each_kind_of_file_is_read_as_its_tool_writes_it"
+limits = "Short examples written by hand, except for Cargo and npm, where the files of this repository are read. Maven has no lock file, so only versions written in pom.xml are known. Workspaces of other tools, and files with other names, are not read."
+
+[[claim]]
+supports = ["CODE-14"]
+claim = "All published advisories of an ecosystem are fetched when a repository first uses it, and every hour after that only what changed. If the source does not answer, what was known stays, and people are told why it is not newer."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/advisories.rs"
+check = "everything_is_fetched_once_and_then_only_what_changed"
+limits = "A stand-in for the public source. The real one was read once by hand, for three ecosystems."
+
+[[claim]]
+supports = ["CODE-14"]
+claim = "A repository shows the license of a package that its lock file leaves out, a vulnerability with the version that fixes it, and that it is gone after the update. Where advisories come from is never asked about a package by name."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/advisories.rs"
+check = "a_repository_shows_licenses_and_vulnerabilities_until_they_are_fixed"
+limits = "Licenses are asked for at the public registry of each kind of package, by name and version. A server without a way to the internet, or with ADVISORIES=off, does not know them."
+
+[[claim]]
+supports = ["CODE-14"]
+claim = "On screen, someone sees the packages of a repository, narrows them down by license, sees which are vulnerable and what fixes them, dismisses one with a reason, and sees the others go when the update is pushed."
+level = "tested"
+covers = "code"
+file = "web/e2e/code.spec.ts"
+check = "a repository shows what it is made of, and which of it is known to be vulnerable"
+limits = "One repository with npm packages and three advisories kept with the test, in Chromium."
+completes = true
+
+[[claim]]
+supports = ["CODE-1", "QUAL-1"]
+claim = "However many small pushes a repository gets, it is kept in few packs. Nothing is lost by putting them together, also not what no branch leads to any more, and people clone it meanwhile."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "many_small_pushes_are_put_together_and_nothing_is_lost"
+limits = "110 pushes of small files, and five clones at the same time. Time is not measured. The bytes of packs that were replaced stay in the file store."
+
+[[claim]]
+supports = ["CODE-1", "QUAL-5"]
+claim = "Files can be kept in a bucket of a service like S3. What one server saves another reads at once, large files are sent and read in parts, and what is kept on a server's own disk stays within its limit."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/s3.rs"
+check = "files_are_kept_in_a_bucket_and_read_in_parts"
+limits = "Garage 2.6 on the same machine, with files up to 23 MB. S3 itself was not tried. Its way of signing is checked against one example in its documentation."
+
+[[claim]]
+supports = ["CODE-4", "CODE-12"]
+claim = "Any line that came with a pull request leads to that pull request and its tickets, as do the commit itself and a release that has it. Tickets the reader may not know about are left out, and are not lost when that reader edits the release."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "a_line_leads_to_the_pull_request_and_tickets_behind_it"
+limits = "One pull request merged with a merge commit. Beyond 5,000 commits in one pull request, the older ones are not noted. The evidence is on the page of the pull request, which has its own checks."
+
+[[claim]]
+supports = ["CODE-10", "CODE-17"]
+claim = "Where a branch rule asks for more approvals for critical code, a pull request that touches such code waits for them, and one beside it that does not touch any merges with the usual number."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "critical_code_needs_the_approvals_that_its_rule_asks_for"
+limits = "One rule, one mark on a folder, and two pull requests. Merges in general are compared with a model in the simulation."
+
+[[claim]]
+supports = ["FAC-5", "TKT-15"]
+claim = "The guidance that agents are given for a repository is what its CLAUDE.md and AGENTS.md files say on its default branch now, also after another branch becomes the default one."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "guidance_follows_the_default_branch"
+limits = "Chosen changes on two branches. Files longer than 256 KB are cut. That a run shows what it used belongs to the software factory."
+
+[[claim]]
+supports = ["CODE-16"]
+claim = "A repository goes to another organization only with a code from someone who may manage it at that moment, once, and within 7 days. Its code, branches, releases and rules arrive closed to everyone but the one who took it, with nothing in them that names members of the organization it left. There it is read-only, unlisted, and says where it went."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/transfer.rs"
+check = "a_repository_goes_to_another_organization_and_leaves_a_way_to_it"
+limits = "One small repository with one release without files. Pull requests, tickets, results of checks, mirrors and accepted workflows stay behind on purpose."
+
+[[claim]]
+supports = ["CODE-16", "QUAL-4"]
+claim = "A transfer interrupted by failures of the store at any step ends with exactly one repository in the new organization and a sign to it in the old one."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/transfer.rs"
+check = "a_server_that_stops_in_the_middle_neither_loses_nor_doubles_a_repository"
+limits = "40 random patterns of failure, in which about one step in three fails, on an empty repository. One worker at a time."
+
+[[claim]]
+supports = ["CODE-16", "CODE-1"]
+claim = "The ordinary git program at the address from before a transfer fetches what is new at the new one, and no push reaches what was left behind."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "git_follows_a_repository_to_another_organization"
+limits = "Over HTTPS, for a public repository. A private one asks for a token of the new organization. Over SSH the answer names the new address and git has to be told."
+
+[[claim]]
+supports = ["CODE-16"]
+claim = "A person gives a repository to another organization with a code made on screen, takes it over there, and an old link to a file leads to the same file at its new place."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/code.spec.ts"
+check = "a repository goes to another organization, and its old address leads there"
+limits = "One person who belongs to both organizations. Others see where it went and a link."
+completes = true
+
+[[claim]]
+supports = ["CODE-5"]
+claim = "Every file that has the letters looked for in its path, or in a name it defines, is found through the index, however they are written in large and small letters."
+level = "tested"
+covers = "code"
+file = "crates/search/tests/finding.rs"
+check = "names_and_paths_are_never_hidden"
+limits = "2,000 random sets of up to 12 files with short names and few letters, some outside ASCII, compared with looking at every path and name."
+
+[[claim]]
+supports = ["ACC-5", "ACC-11"]
+claim = "Who moved a branch, allowed a credential or deleted a repository is kept with the program and the run it came through."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/repositories.rs"
+check = "what_a_program_or_a_run_does_in_a_repository_says_so"
+limits = "Written cases. Releases, dismissed vulnerabilities and transfers are kept in the same way and are not tried here."
+
+[[claim]]
+supports = ["CODE-1"]
+claim = "The ordinary git program adds a repository inside another as a submodule and clones both, and the folder shows which commit of it is used."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "a_repository_can_have_another_inside_as_a_submodule"
+limits = "Over HTTPS, two repositories of one organization, named by a relative address. The page of a submodule shows its commit and does not lead to the other repository."
+completes = true
+
+[[claim]]
+supports = ["CODE-3"]
+claim = "A very large file and one that is not text are not put on the page, and can be downloaded whole."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/git.rs"
+check = "what_is_too_large_or_not_text_is_offered_as_a_file"
+limits = "A text of 5 MB and a file of 3 bytes. Larger ones are covered with large file storage."
+completes = true
+
+[[claim]]
+supports = ["CODE-2"]
+claim = "Before someone opens or closes a repository on screen, they are told who will be able to read what, and they type its name to confirm."
+level = "tested"
+covers = "code"
+file = "web/e2e/code.spec.ts"
+check = "a repository is copied, kept up to date, renamed, closed, archived, deleted and restored"
+limits = "One person who manages everything, in Chromium. Who can read a repository afterwards is covered by other claims."
+completes = true

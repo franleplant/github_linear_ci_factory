@@ -154,7 +154,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/queue.rs"
 check = "a_pass_that_leaves_out_what_failed_does_not_count"
-limits = "The machine is played by the test. A step that is still running when the required check passes is not looked at. Telling the owner of an unreliable check needs the inbox."
+limits = "The machine is played by the test."
 
 [[claim]]
 supports = ["MQ-6"]
@@ -307,3 +307,40 @@ covers = "code"
 file = "crates/sim/tests/queue.rs"
 check = "the_program_behind_a_person_is_named"
 limits = "One history written by hand. Merging without what is missing still names only the person."
+
+[[claim]]
+supports = ["MQ-5", "G1"]
+claim = "A check that passed counts only when every test that failed before has passed too, and what was decided against it stays so when those still being tried end."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/queue.rs"
+check = "a_check_counts_only_when_all_that_failed_passed"
+limits = "Up to four tests that failed before. Finding them, and reading what became of them, is not part of the rule."
+
+[[claim]]
+supports = ["MQ-5"]
+claim = "A test that failed before has to pass again also in a step that no rule asks for: the queue waits for it after the required check passed, and takes the pull request out when it fails again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "what_failed_has_to_pass_also_next_to_the_required_check"
+limits = "One history with two steps, where the machine is played by the test. A test that someone set aside may fail until the date they gave. The simulation has no such steps. A step that is allowed to fail holds nobody up, which `a_step_that_may_fail_holds_nobody_up` shows."
+completes = true
+
+[[claim]]
+supports = ["MQ-10"]
+claim = "A pause or freeze that an agent sets always ends by itself, within the longest time allowed."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/queue.rs"
+check = "what_an_agent_halts_goes_on_by_itself"
+limits = "All inputs of the rule. An agent can set another when one has ended. Something a person's own program or a workflow sets counts as set by that person."
+
+[[claim]]
+supports = ["MQ-10"]
+claim = "An agent has to say when a pause ends, and the queue then goes on with nobody doing anything."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "what_an_agent_pauses_goes_on_by_itself"
+limits = "One history written by hand. The simulation has no pauses with an end."

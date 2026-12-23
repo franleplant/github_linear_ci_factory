@@ -85,6 +85,7 @@ It answers:
 | `paused` | yes or no |  |
 | `owner` | text |  |
 | `made` | list of text | The tickets it made, latest first, 20 at most. |
+| `problem` | text | Optional. Why no ticket came the last time, if something has to be changed first. |
 | `origin` | {hash, untrusted} |  |
 
 ```sh
