@@ -50,6 +50,7 @@
 .release-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
 .release-notes { display: grid; gap: var(--s2); }
 .release-notes .actions { flex-wrap: wrap; }
+.release details > section { margin-block-start: var(--s4); }
 .release-pulls li { display: flex; flex-wrap: wrap; gap: var(--s2); }
 .downloads li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-block-size: 28px; }
 .downloads a { display: inline-flex; align-items: center; gap: var(--s2); }

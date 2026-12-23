@@ -328,7 +328,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Evidence of a run or ticket | evidence | `evidence_about` | `plumbline evidence about` |
+| Evidence behind something | evidence | `evidence_about` | `plumbline evidence about` |
 | Accept match | evidence | `evidence_accept_match` | `plumbline evidence accept-match` |
 | Accept report against claim | evidence | `evidence_accept_report` | `plumbline evidence accept-report` |
 | Accept weakened check | evidence | `evidence_accept_warning` | `plumbline evidence accept-warning` |
@@ -484,7 +484,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Close preview | workflows | `previews_close` | `plumbline previews close` |
 | Enter preview | Not on screen | `previews_enter` | `plumbline previews enter` |
 | Preview | workflows | `previews_get` | `plumbline previews get` |
-| Previews | workflows | `previews_list` | `plumbline previews list` |
+| Previews | evidence, workflows | `previews_list` | `plumbline previews list` |
 | Start preview again | workflows | `previews_start_again` | `plumbline previews start-again` |
 
 ## programs

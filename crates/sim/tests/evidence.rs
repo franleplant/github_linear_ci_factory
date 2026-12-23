@@ -652,6 +652,69 @@ fn evidence_behind_a_merge_is_kept() {
     assert!(!has(&mut l, &old) && has(&mut l, &used));
 }
 
+/// EV-24: a deployment, a preview and a release show how the claims of what is in them stand, and
+/// what the runs behind them said.
+#[test]
+fn what_was_made_from_changes_shows_their_evidence() {
+    let (mut l, _, head) = lab();
+    let (boss, ada, repo) = (l.boss.clone(), l.ada.clone(), l.repo.clone());
+    let c = claim(&mut l, &ada, "A cap holds");
+    link(&mut l, &ada, &c, CHECK);
+    l.ran(&Ran::new(head, Format::Kani, PASS));
+    let place = json!(format!("repo:{repo}"));
+    let by = json!({ "member": ada.member });
+    let door = json!({
+        "id": "door1", "place": place, "kind": "preview", "state": "closed", "name": "Shop", "note": "", "from": "run1",
+        "at": 0, "item": 0, "step": "s", "workflow": "w", "version": 1, "about": "pull:1", "run": "run2", "port": 80,
+        "opened_by": ada.member, "created_at": 1, "created_seq": 1, "started_seq": 1, "minutes": 60,
+    });
+    l.system(move |tx| {
+        tx.put(&serde_json::from_value::<workflows::doors::Door>(door.clone())?)?;
+        Ok(Value::Null)
+    })
+    .unwrap();
+    let about = |l: &mut Lab, who: &Actor, of: &str| l.ask(who, "evidence.about", json!({ "of": of }));
+    let shows =
+        |a: &Value| (a["changes"][0]["on"].clone(), a["changes"][0]["claims"][0]["standing"]["strength"].clone());
+    let expected = (json!("pull:1"), json!("checked_within_limits"));
+    let preview = about(&mut l, &ada, "preview:door1").unwrap();
+    assert_eq!(shows(&preview), expected, "{preview}");
+    assert_eq!(preview["reports"][0]["tool"], "Kani");
+
+    let merged = l.ask(&ada, "pulls.merge", json!({ "pull": 1, "head": head })).unwrap();
+    let commit = l.ask(&ada, "code.branches", json!({ "repo": repo })).unwrap();
+    let commit = commit["items"].as_array().unwrap().iter().find(|b| b["name"] == "main").unwrap()["commit"].clone();
+    let commit = commit.as_str().map_or(commit["id"].clone(), |c| json!(c));
+    assert!(commit.is_string(), "{merged} {commit}");
+    let deployment = json!({
+        "id": "dep1", "place": place, "target": "shop", "state": "live", "run": "run1", "at": 0, "step": "s",
+        "workflow": "w", "version": 1, "name": "Shop", "contents": { "repo": repo, "commit": commit }, "asked_by": by,
+        "parts": [100], "done": 1, "next": "part", "urgent": false, "created_at": 1, "created_seq": 1, "given": null,
+    });
+    l.system(move |tx| {
+        tx.put(&serde_json::from_value::<workflows::deploy::Deployment>(deployment.clone())?)?;
+        Ok(Value::Null)
+    })
+    .unwrap();
+    let deployed = about(&mut l, &ada, "deployment:dep1").unwrap();
+    assert_eq!(shows(&deployed), expected, "{deployed}");
+    assert_eq!((&deployed["reports"][0]["tool"], &deployed["changes_not_shown"]), (&json!("Kani"), &json!(0)));
+    let new = json!({ "repo": repo, "tag": "v1", "at": "main", "title": "One", "notes": "First." });
+    let r = l.ask(&boss, "code.create_release", new).unwrap();
+    let released = about(&mut l, &ada, &format!("release:{repo}/{}", r["id"].as_str().unwrap())).unwrap();
+    assert_eq!(shows(&released), expected, "{released}");
+
+    // Someone who may not read the code learns nothing from it.
+    let private = json!({ "repo": repo, "visibility": "private", "confirm": "shop" });
+    l.ask(&boss, "code.set_visibility", private).unwrap();
+    let who = l.ask(&boss, "access.add_member", json!({ "name": "Cal", "kind": "agent" })).unwrap();
+    let cal = Actor::member(who["id"].as_str().unwrap(), "api");
+    for of in ["preview:door1", "deployment:dep1"] {
+        assert!(about(&mut l, &cal, of).is_err(), "{of}");
+    }
+    assert!(refused(about(&mut l, &ada, "message:x")).contains("with its kind"));
+}
+
 /// CI-6, EV-9: a run that a push starts is about the version that was pushed.
 #[test]
 fn a_run_started_by_a_push_knows_its_version() {
