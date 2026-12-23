@@ -1587,3 +1587,55 @@ fn an_improvement_is_proposed_from_failures_compared_and_applied_only_by_a_perso
     assert_eq!((&now()["version"], &now()["definition"]["instructions"]), (&json!(2), &json!("Ask which team it is for.")));
     assert!(apply(&owner).is_err(), "applied twice");
 }
+
+/// FAC-12: an agent that changed code cannot simply say that it is done. It is told what nothing
+/// shows, and what it leaves out all the same is written into how its work ended.
+#[test]
+fn an_agent_shows_each_criterion_or_says_that_it_could_not() {
+    let o = Org::new().with_a_model();
+    let shop = o.ok(&o.owner, "code.create", json!({ "name": "shop" }))["id"].as_str().unwrap().to_owned();
+    let add = |path: &str, text: &str| json!([{ "do": "add", "path": path, "text": text }]);
+    let input = json!({ "repo": shop, "message": "Begin", "changes": add("README.md", "Shop") });
+    let base = o.ok(&o.owner, "code.edit", input)["commit"].clone();
+    let set = json!({ "team": "core", "title": "Red links", "criteria": ["Links are red", "It is fast"] });
+    let t = o.ok(&o.owner, "tickets.create", set);
+    let id = t["id"].as_str().unwrap();
+    let claim = |n: usize| format!("{id}-{}", t["criteria"][n]["id"].as_str().unwrap());
+    let more = format!(
+        "tools = ['code.*', 'pulls.*', 'evidence.*', 'tickets.*']\nmay = {{ write = ['team:core', 'repo:{shop}'] }}"
+    );
+    o.agent(&o.owner, &more).unwrap();
+    let does = |operation: &str, input: Value| ("use", json!({ "operation": operation, "input": input }));
+    let edit = json!({ "repo": shop, "from": base, "new_branch": "red", "message": "Red", "changes": add("a.css", "a { color: red }") });
+    let pull = json!({ "repo": shop, "branch": "red", "title": "Red links", "description": "As asked.", "closes": [id] });
+    let not = |claim: Value| does("evidence.not_shown", json!({ "on": "pull:1", "claim": claim, "why": "No browser." }));
+    o.says(vec![
+        vec![does("code.edit", edit)],
+        vec![does("pulls.create", pull)],
+        finish(),
+        vec![not(json!(claim(0))), not(Value::Null)],
+        finish(),
+        finish(),
+    ]);
+    let run = o.ok(&o.owner, "agents.assign", json!({ "agent": "helper", "task": "Go.", "place": "team:core" }));
+    o.settle();
+    let input = json!({ "run": run["id"], "at": 0 });
+    let record = o.ok(&o.owner, "agents.transcript", input.clone());
+    let told: Vec<String> = record["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|l| l["part"]["results"][0]["text"].as_str())
+        .filter(|t| t.starts_with("Not yet."))
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(told.len(), 2, "{record}");
+    assert!(told[0].contains(&claim(0)) && told[0].contains(&claim(1)) && told[0].contains("How it looks"), "{told:?}");
+    assert!(!told[1].contains(&claim(0)) && told[1].contains(&claim(1)) && !told[1].contains("How it looks"));
+    // It said nothing about the second one, so Plumbline does.
+    let work = o.ok(&o.owner, "agents.work", input);
+    assert_eq!(work["outcome"]["unproven"], json!([{ "on": "pull:1", "claim": claim(1) }]));
+    let page = o.ok(&o.owner, "evidence.view", json!({ "on": "pull:1" }));
+    let said: Vec<bool> = page["claims"].as_array().unwrap().iter().map(|c| c["not_shown"].is_object()).collect();
+    assert_eq!(said.iter().filter(|s| **s).count(), 1, "{page}");
+}

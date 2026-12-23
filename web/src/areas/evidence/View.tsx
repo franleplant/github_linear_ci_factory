@@ -357,8 +357,17 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
                 ))}
               </Section>
             )}
-            {(v.scenes.length > 0 || v.measurements.length > 0) && (
+            {(v.scenes.length > 0 || v.measurements.length > 0 || v.no_scenes) && (
               <Section title={t("Before and after")}>
+                {v.no_scenes && v.scenes.length === 0 && (
+                  <div className="aside" data-tone="wait">
+                    <StatusMark mark="half" tone="wait">
+                      {t("Not recorded")}
+                    </StatusMark>
+                    <By of={v.no_scenes.by} />
+                    <span dir="auto">{v.no_scenes.why}</span>
+                  </div>
+                )}
                 {v.scenes.map((s) => (
                   <Scene key={`${s.kind} ${s.name}`} scene={s} subject={p.subject} />
                 ))}

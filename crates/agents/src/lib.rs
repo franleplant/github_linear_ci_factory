@@ -19,6 +19,7 @@ pub(crate) mod improve;
 pub mod mcp;
 pub mod memory;
 pub mod ops;
+pub mod owed;
 pub mod own;
 pub mod people;
 pub mod providers;

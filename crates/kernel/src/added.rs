@@ -112,7 +112,7 @@ impl Tx<'_> {
             if by == agent || !self.state.get::<Member>(by)?.is_some_and(|m| m.is_agent()) {
                 continue;
             }
-            let mut could = self.could(&[])?;
+            let mut could = self.could(&me, &[])?;
             if let Some(old) = self.state.get::<Counts>(&(agent.to_owned(), by.clone()))? {
                 could = could.and(&old.could);
             }
@@ -126,7 +126,8 @@ impl Tx<'_> {
         for c in self.state.list::<Counts>(&(agent,))? {
             self.as_system("whoever takes it over may, which was decided before", |tx| tx.remove(&c))?;
         }
-        let could = self.could(&[])?;
+        let me = self.actor().clone();
+        let could = self.could(&me, &[])?;
         self.keep_count(Counts { agent: agent.into(), by: self.actor().member.clone(), could })
     }
     fn keep_count(&mut self, c: Counts) -> Result<(), Fault> {

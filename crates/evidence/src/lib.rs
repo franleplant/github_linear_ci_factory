@@ -33,6 +33,7 @@ pub mod links;
 pub mod measure;
 pub mod model;
 pub mod ops;
+pub mod owed;
 pub mod page;
 pub mod pictures;
 pub mod policy;
@@ -53,6 +54,7 @@ pub fn register(r: Registry) -> Registry {
         .command::<claims::Withdraw>()
         .command::<claims::Dispute>()
         .command::<claims::Ask>()
+        .command::<owed::Say>()
         .command::<claims::StopAsking>()
         .command::<claims::Link>()
         .command::<claims::Unlink>()

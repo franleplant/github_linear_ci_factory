@@ -2,7 +2,8 @@
 //! and takes some over. A model written apart from the product says what each may do (CODE-18).
 
 use crate::lab::Lab;
-use crate::{FaultyStore, Rng};
+use crate::faults::FaultyStore;
+use crate::rng::Rng;
 use kernel::{Actor, Level};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};

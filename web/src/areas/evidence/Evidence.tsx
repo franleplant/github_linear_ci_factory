@@ -155,7 +155,7 @@ function Properties() {
 
 /** What someone did to a claim. */
 function did(kind: string, data: unknown): string {
-  const d = data as { withdrawn?: boolean; disputed?: boolean; holds?: boolean };
+  const d = data as { withdrawn?: boolean; disputed?: boolean; taken_back?: boolean; holds?: boolean };
   switch (kind) {
     case "claim.added":
       return t("wrote it");
@@ -165,6 +165,8 @@ function did(kind: string, data: unknown): string {
       return d.withdrawn ? t("withdrew it") : t("counts it again");
     case "claim.disputed":
       return d.disputed ? t("disputed it") : t("took back the dispute");
+    case "claim.not_shown":
+      return d.taken_back ? t("took back that nothing shows it") : t("said that nothing shows it");
     case "claim.evidence_wanted":
       return t("asked for stronger evidence");
     case "claim.match_proposed":

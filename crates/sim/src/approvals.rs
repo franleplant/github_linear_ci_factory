@@ -3,7 +3,8 @@
 //! (FAC-9).
 
 use crate::lab::Lab;
-use crate::{FaultyStore, Rng};
+use crate::faults::FaultyStore;
+use crate::rng::Rng;
 use kernel::{Actor, Fault};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -150,8 +151,8 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 if !on && !rules[n] || on && rules[n] {
                     continue;
                 }
-                let operations = if on { json!([["tickets.update", "tickets.*"][n]]) } else { json!([]) };
-                let i = json!({ "place": ["team:core", "org"][n], "operations": operations, "reason": "To be sure" });
+                let operations = if on { json!([(["tickets.update", "tickets.*"][n])]) } else { json!([]) };
+                let i = json!({ "place": (["team:core", "org"][n]), "operations": operations, "reason": "To be sure" });
                 l.ask(&boss, "approvals.set_policy", i).unwrap();
                 rules[n] = on;
             }

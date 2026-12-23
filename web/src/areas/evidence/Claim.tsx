@@ -244,6 +244,15 @@ export function Claim(p: About & { here: string; /** On a page of its own, which
               <Act op="evidence.dispute_claim" input={{ repo: p.repo, claim: claim.id, undo: true, why: "" }} label={t("Take back the dispute")} icon={Undo2} />
             </div>
           )}
+          {p.of.not_shown && !standing.supported && (
+            <div className="aside" data-tone="wait">
+              <StatusMark mark="half" tone="wait">
+                {t("Not shown")}
+              </StatusMark>
+              <By of={p.of.not_shown.by} />
+              <span dir="auto">{p.of.not_shown.why}</span>
+            </div>
+          )}
           {state.wanted && (
             <div className="aside">
               <span>{rich("{who} asks for this to be at least {level}", { who: <By of={state.wanted.by} />, level: strengths[state.wanted.at_least].toLowerCase() })}</span>

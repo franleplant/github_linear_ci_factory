@@ -12,6 +12,7 @@ use crate::flags;
 use crate::hands::{self, Guide};
 use crate::memory;
 use crate::ops::{self, Agent};
+use crate::owed;
 use crate::own;
 use crate::people;
 use crate::providers::{self, Model, Provider};
@@ -191,6 +192,9 @@ pub struct Session {
     pub step_failures: u64,
     /// It stopped without saying how it went, and was asked.
     pub asked_how: bool,
+    /// How often it was told that nothing shows what it did.
+    #[serde(default)]
+    pub owing: u64,
     pub plan: Vec<Milestone>,
     pub started_at: u64,
     pub ended_at: Option<u64>,
@@ -258,6 +262,10 @@ pub struct Outcome {
     /// Whether it ran tests, and how they went. Compared with what was recorded (FAC-30).
     #[serde(default)]
     pub tests: Tests,
+    /// Acceptance criteria of its changes that nothing shows, and that it said nothing about
+    /// (FAC-12). Worked out by Plumbline, whatever the agent says.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unproven: Vec<owed::Unproven>,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -541,6 +549,7 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
         failures: 0,
         step_failures: doing.steps[i].failures,
         asked_how: false,
+        owing: 0,
         plan: Vec::new(),
         started_at: tx.now(),
         ended_at: None,
@@ -663,7 +672,7 @@ pub fn tools(hands: &[Hand], helped: bool, memory: bool) -> Vec<Tool> {
         ),
         tool(
             "finish",
-            "Ends your work and reports how it went. Nothing can be done after it.",
+            "Ends your work and reports how it went. Nothing can be done after it. If you changed code, first show that each acceptance criterion holds, or say why you could not.",
             json!({
                 "type": "object", "additionalProperties": false, "required": ["outcome", "summary"],
                 "properties": {
@@ -948,7 +957,8 @@ fn took(tx: &mut Tx, mut s: Session, a: Answer, cost: u64) -> Result<(), Fault> 
     // It only spoke. What it said is its result, once it was asked to report properly.
     if s.asked_how || !s.told.is_empty() {
         if s.told.is_empty() {
-            let o = Outcome { summary: text, ..Outcome::default() };
+            let unproven = if s.rehearses { vec![] } else { owed::owed(tx, &s)? };
+            let o = Outcome { summary: text, unproven, ..Outcome::default() };
             return end(tx, s, o);
         }
         return ask(tx, s, 0);
@@ -1038,7 +1048,14 @@ fn act(tx: &mut Tx, mut s: Session) -> Result<(), Fault> {
             "find" => done(find(tx, &s, what.input["words"].as_str().unwrap_or_default())?, false),
             "finish" if !s.told.is_empty() => done("Someone wrote to you since. Read that first.".into(), true),
             "finish" => match serde_json::from_value::<Outcome>(what.input.clone()) {
-                Ok(o) => {
+                Ok(mut o) => {
+                    o.unproven = if s.rehearses { vec![] } else { owed::owed(tx, &s)? };
+                    if o.outcome != How::Failed
+                        && let Some(first) = owed::first(&mut s, &o.unproven)
+                    {
+                        s.wanted[n].result = done(first, true);
+                        continue;
+                    }
                     s.wanted[n].result = done("Reported.".into(), false);
                     flags::reported(tx, &s, &o)?;
                     return end(tx, s, o);

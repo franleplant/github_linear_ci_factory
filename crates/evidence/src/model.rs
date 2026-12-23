@@ -628,6 +628,9 @@ events! {
     ClaimAdded "claim.added" "A claim was added to a repository or a pull request." { repo: String, claim: String, on: Option<String> }
     ClaimEdited "claim.edited" "The words of a claim, or where it applies, changed." { repo: String, claim: String }
     ClaimDisputed "claim.disputed" "The author of a change disputes a claim, or no longer does." { repo: String, claim: String, disputed: bool }
+    SaidNotShown "claim.not_shown" "Someone who worked on a change said that nothing shows a claim there, or took that back. Without a claim, it is about the recording from before and after." {
+        repo: String, on: String, claim: Option<String>, taken_back: bool,
+    }
     ClaimWithdrawn "claim.withdrawn" "A claim no longer counts, or counts again." (AUDITED) { repo: String, claim: String, withdrawn: bool }
     EvidenceWanted "claim.evidence_wanted" "Someone asked for stronger evidence for a claim." {
         repo: String, claim: String, at_least: Strength, assignee: Option<String>, on: Option<String>,

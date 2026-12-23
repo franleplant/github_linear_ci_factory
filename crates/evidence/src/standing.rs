@@ -133,6 +133,9 @@ pub struct Judged {
     pub standing: Shown,
     pub support: Vec<Support>,
     pub reviews: Vec<Examined>,
+    /// Someone who worked on the change says that nothing shows it here, and why (FAC-12).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_shown: Option<crate::model::Said>,
     #[serde(skip)]
     pub(crate) rule: Kept,
 }
@@ -559,7 +562,8 @@ pub fn judge(v: &View, pool: &Pool, claim: Known) -> Result<Judged, Fault> {
         let failed = s.why_not == Some(WhyNot::Failed);
         (std::cmp::Reverse((failed, s.counts, strength)), s.link.check.clone())
     });
-    Ok(Judged { claim, state, standing: all.into(), support, reviews, rule: Kept(all) })
+    let not_shown = crate::owed::not_shown(v, &pool.change.subject, &claim.id)?;
+    Ok(Judged { claim, state, standing: all.into(), support, reviews, not_shown, rule: Kept(all) })
 }
 fn why_not(e: Option<rule::Evidence>, settled: Settled) -> Option<WhyNot> {
     let e = e?;

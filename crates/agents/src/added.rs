@@ -148,7 +148,7 @@ fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         }
         let mut works = false;
         let mut held = false;
-        for s in tx.list::<Session>(&(&r.id,))? {
+        for s in tx.list::<Session>(&(&r.id,), None, usize::MAX)?.items {
             if work::is_live(tx, &s)? {
                 works = true;
                 held |= match tx.get::<Member>(&s.agent)? {

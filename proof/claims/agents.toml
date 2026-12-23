@@ -736,3 +736,21 @@ covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "an_improvement_is_proposed_from_failures_compared_and_applied_only_by_a_person"
 limits = "A scripted model and three tasks. Whether a real model proposes something useful is what the comparison is for. Changes to workflows are not proposed yet. That a proposal is hidden from those who cannot read the tasks it goes by has no test."
+
+[[claim]]
+supports = ["FAC-12"]
+claim = "An agent that changed code and says that it is done is told which acceptance criteria nothing shows, and whether a recording from before and after is missing. It then shows them or says why it could not. What it leaves out all the same is written into the outcome of its work by Plumbline."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_shows_each_criterion_or_says_that_it_could_not"
+limits = "One agent with a scripted model and one pull request. An agent is told twice, and then its work ends with what is missing on record. Code that is pushed without a pull request, or for no ticket, has no criteria to answer for."
+
+[[claim]]
+supports = ["FAC-12"]
+claim = "An acceptance criterion is owed until a check that ran on this version of the change passed, or someone who worked on the change said why nothing shows it. A recording from before and after is owed when files that decide how something looks changed."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "what_a_change_still_has_to_show_is_known"
+limits = "Whether something visible changed goes by the endings of file names, such as .css and .tsx, so a change to what a page says that is made elsewhere is missed. Whether the check really shows the criterion is for a reviewer to accept."

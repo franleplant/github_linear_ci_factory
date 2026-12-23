@@ -56,6 +56,18 @@ export function OutcomeOf(p: { outcome: AgentOutcome }) {
           {o.produced.map((x) => (/^\w+:[\w/.-]+$/.test(x) ? <Reference key={x} subject={x} /> : <span key={x}>{x}</span>))}
         </p>
       )}
+      {o.unproven && o.unproven.length > 0 && (
+        <div>
+          <h4>{t("Nothing shows this, and it did not say why")}</h4>
+          <ul>
+            {o.unproven.map((u) => (
+              <li key={`${u.on} ${u.claim}`}>
+                <Reference subject={u.on} /> {u.claim ? t("claim {id}", { id: u.claim }) : t("how it looks before and after")}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {lists.map(
         ([name, all]) =>
           all &&

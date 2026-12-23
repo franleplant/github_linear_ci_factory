@@ -1,5 +1,6 @@
 //! Evidence, connected to code, pull requests, tickets and runs.
 
+use ::agents::owed::Unproven;
 use ::evidence::format::{Exit, Format};
 use ::evidence::intake::Produced;
 use ::evidence::links::{
@@ -508,4 +509,21 @@ fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         }
         standing::main_moved(tx, &id)
     })
+}
+
+/// What is still to be shown on a change that an agent made (FAC-12), as far as the agent can see
+/// the tickets that ask for it.
+pub(crate) fn owed(v: &View, on: &str, who: &Actor) -> Result<Vec<Unproven>, Fault> {
+    let owed = ::evidence::owed::of(v, on)?;
+    let mut out = Vec::new();
+    for (ticket, claim) in owed.claims {
+        let Some(t) = v.get::<Ticket>(&ticket)? else { continue };
+        if v.level_for(who, &t.scope())? >= Level::Read {
+            out.push(Unproven { on: on.to_owned(), claim: Some(claim) });
+        }
+    }
+    if owed.before_and_after {
+        out.push(Unproven { on: on.to_owned(), claim: None });
+    }
+    Ok(out)
 }

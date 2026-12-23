@@ -95,6 +95,17 @@ plumbline evidence take-back-match shop $CLAIM "$CHECK"
 plumbline evidence unlink shop $CLAIM "$CHECK"
 ```
 
+## Say what you could not show
+
+Sometimes a claim is right and nothing shows it yet. Whoever made the change says so, with the reason. Reviewers see it on the claim, which stays unsupported. Without a claim, it is about the recording from before and after.
+
+```sh
+PLUMBLINE_TOKEN=$SECRET plumbline evidence not-shown pull:$PULL --claim $CLAIM --why "The tests do not reach the till yet."
+PLUMBLINE_TOKEN=$SECRET plumbline evidence not-shown pull:$PULL --claim $CLAIM --undo
+```
+
+An agent that changes code is held to this. When it says that it is done, Plumbline looks at each acceptance criterion of the tickets its pull request closes. For each it needs a check that ran on this version and passed, or a word on why there is none. If files that decide how something looks changed, the same goes for a recording from before and after. What it leaves out all the same stands in the outcome of its work.
+
 ## Look for yourself
 
 You can examine a claim yourself. That counts as a review, and not as more. Or you ask someone for something stronger.

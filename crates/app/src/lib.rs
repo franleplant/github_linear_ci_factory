@@ -49,6 +49,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(workflows::triggers::Subjects(Arc::new(subjects::Subjects)))
         .with(Library(Arc::new(guides::InCode)))
         .with(links())
+        .with(agents::owed::Owes(evidence::owed))
         .with(pulls::others())
         .with(queue::others())
         .with(code::gate::Guard(pulls::may_push))
