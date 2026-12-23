@@ -4,11 +4,10 @@
 //! Teams are not taken from the provider, and it is told so in `ServiceProviderConfig`.
 
 use crate::auth::look;
-use crate::http::{Shared, text, work};
+use crate::http::{Door, Shared, text, work};
 use crate::now;
 use access::account::model::Address;
 use access::sso::{User, delete_user, put_user, settings, user, users};
-use axum::Router;
 use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -19,12 +18,33 @@ use kernel::{Actor, Engine, Fault, Tx, View};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-pub fn routes() -> Router<Shared> {
-    Router::new()
-        .route("/scim/{org}/ServiceProviderConfig", get(config))
-        .route("/scim/{org}/ResourceTypes", get(types))
-        .route("/scim/{org}/Users", get(list).post(create))
-        .route("/scim/{org}/Users/{id}", get(read).put(replace).patch(change).delete(remove))
+pub(crate) fn doors() -> Vec<Door> {
+    vec![
+        Door::new(
+            "/scim/{org}/ServiceProviderConfig",
+            "An identity provider keeps the members of an organization current.",
+            "This same address with an access token, or the operations of access, such as access_members.",
+            || get(config),
+        ),
+        Door::new(
+            "/scim/{org}/ResourceTypes",
+            "An identity provider keeps the members of an organization current.",
+            "This same address with an access token, or the operations of access, such as access_members.",
+            || get(types),
+        ),
+        Door::new(
+            "/scim/{org}/Users",
+            "An identity provider keeps the members of an organization current.",
+            "This same address with an access token, or the operations of access, such as access_members.",
+            || get(list).post(create),
+        ),
+        Door::new(
+            "/scim/{org}/Users/{id}",
+            "An identity provider keeps the members of an organization current.",
+            "This same address with an access token, or the operations of access, such as access_members.",
+            || get(read).put(replace).patch(change).delete(remove),
+        ),
+    ]
 }
 
 const USER: &str = "urn:ietf:params:scim:schemas:core:2.0:User";

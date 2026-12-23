@@ -61,7 +61,7 @@ What this costs: one organization's changes are not parallel. Reads are. Command
    Ask `tx.allow(Action::…, &place)` for anything in the table of ACC-13: it also knows what needs a person, what being public opens, and who to ask in a refusal. An outsider who may comment on a public thing still cannot save a record, so save it in `as_system` after `allow`.
 2. **Everything has one place.** Each record belongs to an organization, team, repository, channel, or member, and access is set only there. A place that nobody described is sealed.
 3. **Authority only narrows.** An actor carries every limit it passed through: token, workflow, run, sponsor, and who asked. The result is the least of them, looked up at each command (G9, ACC-12).
-4. **Every action and view is a registered operation.** The API, MCP tools, web client, and command line come from the registry. The web app has no other way to talk to the server, and a check enforces that, so parity (G15) holds by construction.
+4. **Every action and view is a registered operation.** The API, MCP tools, web client, and command line come from the registry. The web app has no other way to talk to the server: one file does it, the page may contact no other server, and `server::http::doors` lists every other route with what an agent uses in its place. So parity (G15) holds by construction, and a test sends random requests for every operation over every route and compares answers and history.
    Content keeps where it came from: store the `Origin` that `tx.origin` gives beside it, and list it in `Record::origins`. The kernel marks a run that reads it while it is untrusted, before the run is given it, and everything that run writes is then untrusted (ACC-14). Only `mark_untrusted`, for code a run executes and pages it reads, is left to the area.
 5. **Time and randomness are inputs.** `tx.now()` and `tx.new_id()` are the only sources, and lints refuse the others in product crates. Any run can be repeated exactly from its seed.
 6. **Work outside the log goes through the outbox** (below).
@@ -99,7 +99,11 @@ An operation may use the file store directly, through `view.service::<Files>()`,
 
 Postgres holds two tables: key and value pairs, and the log. The meaning of keys belongs to the kernel, which also keeps every index in step with its record.
 
-`transact` locks the organization's row before reading. Any server can serve any organization, no server is a leader, and a server that dies loses its lock with its connection. After a commit every server is told which organization to look at again (`Store::listen`), so waiting for a change needs no asking. The notice is only a hint and can be lost, so whoever waits also looks now and then. Durability, replicas, and backup are Postgres's own (QUAL-5, ADM-10).
+`transact` locks the organization's row before reading. Any server can serve any organization, no server is a leader, and a server that dies loses its lock with its connection. After a commit every server is told which organization to look at again (`Store::listen`), so waiting for a change needs no asking. The notice is only a hint and can be lost, so whoever waits also looks now and then. Durability and replicas are Postgres's own (QUAL-5).
+
+Each server remembers what it read, so that a command seldom has to ask. Every commit moves the organization's state on by one version and notes which keys it changed. A server that is behind drops exactly those before it answers, or everything if it is too far behind (`store_pg::known`). A command reads its version from the row it has just locked, so nobody can commit between what it remembers and what it decides, and its own changes are remembered only once Postgres has confirmed them. After a connection broke it drops everything, because another machine may have taken over.
+
+A backup is made while servers work: the database at one moment, and the files it refers to. Restoring checks every history from its first entry (ADM-10). Servers of different releases never work at the same time, because an older one would drop what a newer one added to a record. A new one waits until the old ones have stopped.
 
 The file store is a directory or any S3-compatible service. Search indexes, usage reports, and similar are built from the log by followers and can be rebuilt from it at any time.
 
@@ -112,6 +116,10 @@ These are the decisions other parts rely on. Details belong to whoever builds th
 **Code.** Branches and tags are records in the log, not files, so moving a branch is a command like any other. `code::gate::move_ref` is the only way one moves, whether by a push, an edit on screen, a direct merge, or the queue, and `rules::branch` decides. Objects are in packs in the file store, named by their hash and listed in the log. `crates/objects` reads them without side effects, so an operation can browse, compare, and blame, and stays repeatable. `crates/githost` serves unmodified Git clients. The `git` program works on a copy of the repository that each server keeps for itself and can lose at any time: it only follows the log. What is pushed is checked and packed again before it is kept, so a repository never contains an object that refers to something missing.
 
 Files that decide how changes are judged are read from the branch being changed: `.forge/owners` or `CODEOWNERS`, `.forge/critical`, and `.forge/workflows/`. The folder's name carries no product name on purpose.
+
+**MCP, API, and command line.** Every operation in the registry is an MCP tool, an HTTP request, and a command, with nothing written for it by hand. Every other route is on one list, `doors()` in `crates/server`, with what an agent uses in its place. A client that follows a view is told when an event touches something the view read, and catches up from a position in the log. An operation that takes longer than a request starts a `work::Work`, answers with it, and does a part at a time from a timer.
+
+**Outgoing web requests.** `crates/outgoing` makes one delivery for each address in the commit of the event it tells about, so none is forgotten. It is sent from the outbox, with the authority of whoever set the address up, checked again when it is sent. The signing key of each address is derived from a key that the file store keeps for the server.
 
 **Merge queue.** The queue builds the exact commit that would land, tests it, and moves the branch to that commit and no other. The one function in `rules` that allows a protected branch to move takes the commit, the policy, and the passed checks for that commit. "Branch moved" and "pull request merged" are one commit in the log, so G1 and G2 are invariants of a single step.
 
@@ -126,6 +134,8 @@ Files that decide how changes are judged are read from the branch being changed:
 **Chat.** Messages are records, and their order is log order, so every reader sees the same one (G12). A client reconnects by asking for what came after its last position. A ticket's, pull request's, or run's discussion is a conversation record that chat and the object both show (CHAT-6). Documents that several people edit at once use a CRDT, with updates ordered by the log.
 
 **Search.** A follower keeps full-text and trigram indexes in Postgres. Every hit is read again through `View` before it is shown, so an old index cannot leak anything.
+
+**Inbox.** A follower of the log sorts what happened into inboxes, a hundred commands at a time and in one commit with how far it read. So no command waits for its notifications, a refused one tells nobody, and after a crash each thing is still told once. Who hears of an event is written in one place, `crates/app/src/inbox.rs`: an area adds its events there and never writes to an inbox itself. What waits for someone is named, and settled by that name when it is done. An item keeps no text that people wrote, and each line is shown only to who can read its place at that moment.
 
 **Between organizations.** A shared channel belongs to one organization, and the other's members take part as guests of it. No commit spans two organizations.
 

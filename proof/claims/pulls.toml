@@ -114,3 +114,93 @@ covers = "code"
 file = "crates/sim/tests/pulls.rs"
 check = "someone_who_took_part_does_not_approve_it"
 limits = "Chosen cases. Runs started by other runs are recognized once runs exist."
+
+[[claim]]
+supports = ["PR-12"]
+claim = "In a stack, each pull request shows only its own change, waits for the one below, takes in what changes there, and goes into the target once the one below has merged."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "those_above_follow_when_a_lower_one_changes_or_merges"
+limits = "One stack of three with chosen changes. The merge queue takes stacks together in its own area."
+
+[[claim]]
+supports = ["PR-13"]
+claim = "A conflict names the lines and the merged pull request that brought them, and settling it makes one commit with exactly what was chosen, unless either branch moved meanwhile."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "a_conflict_names_the_change_it_came_from_and_can_be_settled_here"
+limits = "Chosen conflicts. The merge itself is compared with Git on random histories. What came to the target branch without a pull request has no name to show."
+
+[[claim]]
+supports = ["PR-16"]
+claim = "Reverting opens a pull request that takes back what one change did, keeps everything that came after it, and is linked from both sides."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "reverting_takes_back_one_change_and_nothing_after_it"
+limits = "Chosen histories. Where a later change touched the same lines, it says so and nothing is made. The link to evidence comes with the area for evidence."
+
+[[claim]]
+supports = ["PR-14"]
+claim = "An agent asked to settle something answers with a new version, which is linked to the request."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "an_agent_is_asked_and_answers_with_a_new_version"
+limits = "A script plays the agent. That it settled the matter well is for the checks and the reviewers to say."
+
+[[claim]]
+supports = ["PR-7"]
+claim = "Reviewers are suggested by what they worked on and how much waits for them, and a team hands reviews to the members with the fewest waiting."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "reviews_go_to_those_who_know_the_files_and_have_time"
+limits = "Chosen members and changes. It looks at the last 100 merged pull requests of a repository."
+
+[[claim]]
+supports = ["PR-10"]
+claim = "A file counts as viewed until it changes, and only for whoever viewed it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "files_count_as_viewed_until_they_change_and_only_for_whoever_viewed_them"
+limits = "One chosen story."
+
+[[claim]]
+supports = ["PR-5"]
+claim = "What changed since a review leaves out what only came from the target branch, and says where the two cannot be told apart."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "what_changed_since_a_review_leaves_out_what_came_from_the_target"
+limits = "Chosen histories, one of them rewritten."
+
+[[claim]]
+supports = ["PR-10"]
+claim = "Files come in the order in which they matter, those that programs write come last, and lines that only moved are told from new ones, across files too."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "moved_lines_are_told_from_new_ones"
+limits = "What a file is for is told from its name, its first lines and .gitattributes. Blocks of fewer than three lines, or with hardly any letters, are not called moved."
+
+[[claim]]
+supports = ["PR-10"]
+claim = "Lines shown as moved were taken out in one place and put in at the other, word for word."
+level = "tested"
+covers = "code"
+file = "crates/pulls/src/files.rs"
+check = "moved_lines_are_the_same_lines"
+limits = "Random small files. It does not say that every move is found."
+
+[[claim]]
+supports = ["ACC-14", "PR-4"]
+claim = "What the product or anyone here sets off with commits from outside counts as from outside until a person accepts exactly those, so checks of them get no secrets."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "what_happens_to_commits_from_outside_is_from_outside_until_they_are_accepted"
+limits = "One chosen story, up to the event that starts checks. What a run may do then is shown by the area for workflows."

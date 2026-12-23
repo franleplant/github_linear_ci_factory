@@ -8,13 +8,34 @@
 //! The merge queue uses [`ready::standing`] with [`ready::Asking::queue`], [`life::land`] in the
 //! commit that moves the branch, and [`life::left_queue`]. Evidence calls [`life::touched`].
 
+macro_rules! operation {
+    ($name:ident: $in:ty => $out:ty, $op:literal, $title:literal, $about:literal $(, $flag:ident)*) => {
+        pub struct $name;
+        impl kernel::Operation for $name {
+            const NAME: &'static str = $op;
+            const TITLE: &'static str = $title;
+            const ABOUT: &'static str = $about;
+            $(const $flag: bool = true;)*
+            type In = $in;
+            type Out = $out;
+        }
+    };
+}
+
 pub mod change;
+pub mod conflicts;
 pub mod count;
+pub mod files;
+pub mod hand;
 pub mod life;
 pub mod model;
 pub mod ops;
 pub mod others;
 pub mod ready;
+pub mod revert;
+pub mod reviewers;
+pub mod stack;
+pub mod viewed;
 
 pub use model::{Pull, State};
 pub use others::Others;
@@ -22,5 +43,16 @@ pub use others::Others;
 use kernel::Registry;
 
 pub fn register(r: Registry) -> Registry {
-    ops::register(model::register_events(r)).reaction(life::react).timer("pulls.look", life::look_now)
+    let parts = [
+        ops::register,
+        stack::register,
+        conflicts::register,
+        revert::register,
+        hand::register,
+        reviewers::register,
+        viewed::register,
+        files::register,
+    ];
+    let r = parts.into_iter().fold(model::register_events(r), |r, part| part(r));
+    r.reaction(life::react).timer("pulls.look", life::look_now)
 }

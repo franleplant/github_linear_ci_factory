@@ -580,7 +580,7 @@ impl Command for Add {
                         "The rules of this branch do not name you as someone who can merge without what is missing.",
                     ));
                 }
-                Some(Bypass { by: tx.actor().member.clone(), reason })
+                Some(Bypass { by: tx.actor().author(), reason })
             }
             None => None,
         };
@@ -609,7 +609,7 @@ impl Command for Add {
 }
 /// Refuses an entry that something is missing for, and says what.
 fn missing(tx: &mut Tx, e: &Entry) -> Result<(), Fault> {
-    let asking = Asking { waived_by: e.bypass.as_ref().map(|b| b.by.clone()), unattended: false, queue: true };
+    let asking = Asking { waived_by: e.bypass.as_ref().map(|b| b.by.member.clone()), unattended: false, queue: true };
     let mut all = Vec::new();
     for q in &e.pulls {
         let p = build::as_queued(tx, e, q)?;
