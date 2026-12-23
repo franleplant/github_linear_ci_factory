@@ -1,6 +1,5 @@
 //! What a step writes, on its way to the server: secrets hidden, in whole lines, about once a second.
 
-use crate::Trouble;
 use crate::client::{Server, call};
 use serde_json::json;
 use std::io::Read;
@@ -74,7 +73,7 @@ pub fn send(from: Receiver<Written>, s: &dyn Server, a: &Attempt, mut hider: Hid
                 match call::<Said>(s, "machines.say", &input, go_on) {
                     Ok(said) => part = said.parts,
                     // Nothing more can be written. The step itself is told to stop another way.
-                    Err(Trouble::Failed(_) | Trouble::Stopped) => sent = MOST + 1,
+                    Err(_) => sent = MOST + 1,
                 }
             }
             if !more {

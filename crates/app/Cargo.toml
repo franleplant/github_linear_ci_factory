@@ -17,3 +17,4 @@ access.workspace = true
 files.workspace = true
 workflows.workspace = true
 code.workspace = true
+objects.workspace = true

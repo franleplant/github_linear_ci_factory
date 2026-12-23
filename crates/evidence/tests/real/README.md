@@ -1,0 +1,16 @@
+# What the tools really printed
+
+Each file is the output of a real run, so that adapters are tested against the tools and not
+against what we remember of them. Lists of samples and findings were shortened. Paths are as they were.
+
+| Files | Tool | What was checked |
+|---|---|---|
+| `lean.*` | Lean 4.37.1 | A proof, one with `sorry`, one on an added axiom, one by `native_decide`, a name that does not exist |
+| `tlc-*` | TLC 2.19 | A lock that works, one that lets two in, one that lets someone wait forever, random behaviors, a file that did not parse |
+| `kani*` | Kani 0.69.0 | A bound that holds, one that does not, limits that are too small |
+| `cargo-test.txt` | cargo 1.97, proptest 1.12, quickcheck 1.1 | A total that can be negative |
+| `pytest*`, `cobertura.xml` | pytest, Hypothesis, coverage.py, pytest-benchmark | The same |
+| `node*`, `vitest*` | Node 22, Vitest 5, fast-check | The same. In `*-outside.xml` the test forgot to wait for the property, and so passed |
+| `go*` | Go, rapid | The same |
+| `stryker.json` | Stryker | A function with one weak test |
+| `ruff.sarif` | Ruff | A file with several problems |

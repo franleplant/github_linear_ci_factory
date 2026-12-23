@@ -231,7 +231,7 @@ pub struct ReadIn {
     #[serde(default)]
     pub limit: Option<u64>,
 }
-#[derive(Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct LogLine {
     pub n: u64,
     /// As written, with the codes for colours.

@@ -8,6 +8,7 @@ import { Avatar, Loaded, Notice, Said, useMembers, useNames } from "../../ui";
 import { Composer } from "./Composer";
 import { Cards, Message, type Place, posted } from "./Message";
 import { type Talk, type Waiting, blockOf, isNear, useLooking, useMe, useOutbox, useTalk, visits } from "./talk";
+import "./chat.css";
 
 const TOGETHER = 5 * 60_000;
 const folds = (m: MessageShown): boolean => posted(m) || (m.automatic && m.author.kind === "agent" && !m.progress);

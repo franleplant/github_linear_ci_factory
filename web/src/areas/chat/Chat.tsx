@@ -18,10 +18,21 @@ function Line(p: { line: ChannelLine }) {
   const other = l.with[0];
   const [one, two] = l.with;
   return (
-    <NavLink to={`/chat/c/${l.channel.id}`} data-unread={l.unread > 0} data-muted={l.muted} aria-label={l.unread > 0 ? plural(l.unread, { one: "{name}, {n} new message", other: "{name}, {n} new messages" }, { name: l.name }) : undefined}>
+    <NavLink to={`/chat/c/${l.channel.id}`} data-unread={l.unread > 0} data-muted={l.muted}>
       {l.channel.kind === "direct" ? <Avatar member={two ? undefined : (other ?? one)} /> : l.channel.kind === "private" ? <Lock aria-hidden="true" /> : <Hash aria-hidden="true" />}
       <bdi>{l.name}</bdi>
-      {l.mentions > 0 ? <span className="badge tabular">{l.mentions}</span> : l.unread > 0 && <span className="count">{l.unread}</span>}
+      {l.mentions > 0 ? (
+        <span className="badge tabular" aria-hidden="true">
+          {l.mentions}
+        </span>
+      ) : (
+        l.unread > 0 && (
+          <span className="count" aria-hidden="true">
+            {l.unread}
+          </span>
+        )
+      )}
+      {l.unread > 0 && <span className="unseen">{plural(l.unread, { one: ", {n} new message", other: ", {n} new messages" })}</span>}
     </NavLink>
   );
 }

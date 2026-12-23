@@ -10,8 +10,8 @@
 .chat-side nav h2 { font-size: var(--small); color: var(--muted); font-weight: 560; }
 .chat-side nav header .button { inline-size: var(--control); padding: 0; border-color: transparent; background: none; box-shadow: none; color: var(--muted); font-size: 0; gap: 0; }
 .chat-side nav header .button:hover { background: var(--sunk); color: var(--text); }
-.chat-side nav a { display: flex; align-items: center; gap: var(--s2); min-block-size: 30px; padding: 0 var(--s2); border-radius: var(--radius); color: var(--muted); text-decoration: none; }
-.chat-side nav a > bdi, .chat-side nav a > span:not(.count, .badge, .avatar) { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-side nav a { display: flex; position: relative; align-items: center; gap: var(--s2); min-block-size: 30px; padding: 0 var(--s2); border-radius: var(--radius); color: var(--muted); text-decoration: none; }
+.chat-side nav a > bdi, .chat-side nav a > span:not(.count, .badge, .avatar, .unseen) { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-side nav a .lucide { inline-size: 15px; block-size: 15px; margin-inline: 2.5px; }
 .chat-side nav a:hover { background: var(--sunk); color: var(--text); }
 .chat-side nav a[data-unread="true"] { color: var(--text); font-weight: 640; }

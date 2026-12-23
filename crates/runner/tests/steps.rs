@@ -409,3 +409,82 @@ fn a_stopped_step_ends_and_a_lost_one_is_taken_again() {
     assert_eq!(r["run"]["state"], "running", "{r}");
     until(&run, true);
 }
+
+/// CI-3, CI-7, CI-8: one step on several images, test files divided over machines, and results that
+/// show which test cannot be relied on.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn tests_run_in_parts_and_an_unreliable_one_is_found() {
+    let s = Site::new("tests");
+    let files: Vec<_> = (0..7).map(|n| (format!("tests/{n}.sh"), "true\n")).collect();
+    let files: Vec<_> = files.iter().map(|(p, t)| (p.as_str(), *t)).collect();
+    let code = s.push("shop", &files);
+    let w = s.workflow(&format!(
+        r#"
+name = "Test"
+on = [{{ by_hand = true }}]
+[[steps]]
+id = "images"
+matrix = {{ alpine = ["3.19", "3.20"], size = ["small", "large"] }}
+without = [{{ alpine = "3.19", size = "large" }}]
+image = "mirror.gcr.io/library/alpine:{{{{ each.alpine }}}}"
+env = {{ SIZE = "{{{{ each.size }}}}" }}
+run = 'echo "version $(cut -d. -f1,2 /etc/alpine-release) $SIZE"'
+[[steps]]
+id = "test"
+image = "{ALPINE}"
+split = {{ into = 2, files = "tests/*.sh" }}
+retries = 1
+env = {{ ATTEMPT = "{{{{ run.attempt }}}}" }}
+keep = [{{ path = "results.xml", format = "junit" }}]
+run = '''
+{{ echo "<testsuite name='shop'>"
+  while read -r f; do
+    echo "ran $f" >&2
+    test "$f" = tests/3.sh && test "$ATTEMPT" = 1 && bad="<failure message='too late'/>" || bad=
+    echo "<testcase name='$f' file='$f' time='1'>$bad</testcase>"
+  done < "$TESTS"; echo "</testsuite>"; }} > results.xml
+! grep -q failure results.xml
+'''
+"#
+    ));
+    let run = s.start(&w, &code);
+    let r = s.ended(&run);
+    assert_eq!(r["run"]["state"], "succeeded", "{r}");
+    let log = |step: &str, item: u64| {
+        let all = r["steps"].as_array().unwrap();
+        let at = all.iter().find(|s| s["id"] == step).unwrap()["at"].clone();
+        let log = s.must("runs.log", json!({ "run": run, "at": at, "item": item, "limit": 1000 }));
+        log["lines"].as_array().unwrap().iter().map(|l| l["text"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    for (n, said) in ["version 3.19 small", "version 3.20 small", "version 3.20 large"].iter().enumerate() {
+        assert!(log("images", n as u64 + 1).iter().any(|l| l == said), "{:?}", log("images", n as u64 + 1));
+    }
+    let results = s.must("tests.results", json!({ "run": run }));
+    assert_eq!((&results["passed"], &results["failed"]), (&json!(7), &json!(0)), "{results}");
+
+    let known = s.must("tests.unreliable", json!({ "place": "team:core" }));
+    let known = known["items"].as_array().unwrap();
+    assert_eq!(known.len(), 1, "{known:?}");
+    assert_eq!((&known[0]["test"], &known[0]["times"]), (&json!("shop > tests/3.sh"), &json!(1)));
+
+    // Set aside, its failure no longer fails the step, and the step says so.
+    let which = json!({ "workflow": w, "step": "test", "test": "shop > tests/3.sh" });
+    let mut aside = which.clone();
+    aside["reason"] = "It waits for a clock.".into();
+    aside["until"] = (server::now() + 60_000).into();
+    s.must("tests.set_aside", aside);
+    let run = s.start(&w, &code);
+    let r = s.ended(&run);
+    assert_eq!(r["run"]["state"], "succeeded", "{r}");
+    assert!(r.to_string().contains("without counting 1 failed tests"), "{r}");
+    let results = s.must("tests.results", json!({ "run": run }));
+    let first = &results["tests"][0];
+    assert_eq!(
+        (&first["outcome"], &first["change"], &first["unreliable"]),
+        (&json!("failed"), &json!("broken"), &json!(true))
+    );
+    assert_eq!(first["message"], "too late");
+    let history = s.must("tests.history", which);
+    assert_eq!(history["results"].as_array().unwrap().len(), 3, "{history}");
+}
