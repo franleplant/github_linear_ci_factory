@@ -13,6 +13,8 @@ export const shape = (path: string): string => {
   const [area, , what] = path.split("/");
   return what ? `${area}/*/${what} ${/\.\w+$/.exec(path)?.[0] ?? ""}` : path;
 };
+/** Only the views of one area, such as `pulls`, for whoever works on that. */
+const only = process.env.VIEWS ?? "";
 type View = { path: string; reads: string[] };
 /** Each run has an address of its own, so this never holds what another run found. */
 const kept = join(tmpdir(), `plumbline-views-${new URL(process.env.E2E_URL ?? "http://none:0").port}.json`);
@@ -26,7 +28,7 @@ export async function views(page: Page, each = 5_000): Promise<View[]> {
   await signIn(page);
   const all = JSON.parse(readFileSync(kept, "utf8")) as View[];
   test.setTimeout(60_000 + all.length * each);
-  return all;
+  return all.filter((v) => v.path.startsWith(only));
 }
 
 export async function settle(page: Page): Promise<void> {
@@ -62,7 +64,9 @@ export async function crawl(page: Page): Promise<void> {
     const links = await page.locator("a[href]").evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).pathname));
     for (const link of links) {
       const next = link.startsWith(`/${org}/`) ? link.slice(org.length + 2) : "";
-      const parent = next.slice(0, next.lastIndexOf("/") + 1);
+      const cut = next.lastIndexOf("/") + 1;
+      // Objects are counted apart from the lists beside them: `pulls/12` is not like `pulls/open`.
+      const parent = next.slice(0, cut) + (cut > 0 && /\d/.test(next.slice(cut)) ? "1" : "");
       const n = alike.get(parent) ?? 0;
       const same = alike.get(shape(next)) ?? 0;
       if (!next || known.has(next) || (parent && n >= ALIKE) || same >= ALIKE) continue;
