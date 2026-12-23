@@ -1,0 +1,980 @@
+<!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
+# Reference: access
+
+Everything that can be done with access. [The guide](../guide/access.md) explains how it fits together.
+
+## Add member
+
+Creates an agent with a sponsor, or adds a person who will sign in later. To invite a person, use access.invite.
+
+| Through | Call |
+|---|---|
+| MCP | `access_add_member` |
+| Command line | `plumbline access add-member` |
+| API | `POST /api/v1/ORGANIZATION/access.add_member` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `name` | text |  |
+| `kind` | person\|agent |  |
+| `role` | owner\|admin\|member\|guest\|outsider | Optional. `member` if left out. Only an owner can appoint owners and administrators. |
+| `sponsor` | {member}\|{team} | Optional. The person or team accountable for an agent. You, if left out. |
+| `about` | text | Optional. What the agent is for. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `name` | text |  |
+| `kind` | person\|agent |  |
+| `role` | owner\|admin\|member\|guest\|outsider |  |
+| `sponsor` | {member}\|{team} | Optional. The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing. |
+| `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
+| `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
+| `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
+
+```sh
+GRACE=$(plumbline access add-member "Grace" person --only id)
+ADA=$(plumbline access add-member "Ada" agent --about "Fixes what users report" --only id)
+```
+
+## Add to team
+
+Puts a member in a team, with everything the team can reach.
+
+Has consequences that are hard to undo. Preview it first.
+
+| Through | Call |
+|---|---|
+| MCP | `access_add_to_team` |
+| Command line | `plumbline access add-to-team` |
+| API | `POST /api/v1/ORGANIZATION/access.add_to_team` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `member` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `member` | text |  |
+
+```sh
+plumbline access add-to-team payments $GRACE
+```
+
+## Create access token
+
+Creates a token for signing in from a program, limited to what you choose. It never does more than the member can, and what it does is shown as done by it.
+
+| Through | Call |
+|---|---|
+| MCP | `access_add_token` |
+| Command line | `plumbline access add-token` |
+| API | `POST /api/v1/ORGANIZATION/access.add_token` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `name` | text |  |
+| `hash` | text | SHA-256, in lower-case hexadecimal, of a random secret of at least 32 bytes. Whoever makes the token keeps the secret. Plumbline never sees it. |
+| `member` | text | Optional. The member it signs in as: you, or an agent you answer for. You, if left out. |
+| `caps` | {elsewhere, places, operations} | Optional. What it is limited to. Everything the member can do, if left out. |
+| `expires` | number | Optional. Milliseconds since 1970. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `client` | text | Names the token, here and beside everything done with it. |
+| `name` | text |  |
+| `member` | text | Whom it signs in as. |
+| `caps` | list of {elsewhere, places, operations} |  |
+| `expires` | number | Optional. Milliseconds since 1970, as are the others. |
+| `created` | number |  |
+| `last_used` | number | Optional. To within five minutes. |
+
+```sh
+TOKEN=$(plumbline access add-token "Ada's laptop" $HASH --member $ADA --only client)
+```
+
+## Audit log
+
+Who changed access, policy, secrets and members, when and through which route, newest first. For administrators. Follow `next` to export all of it.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `access_audit` |
+| Command line | `plumbline access audit` |
+| API | `POST /api/v1/ORGANIZATION/access.audit` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `member` | text | Optional. A person or agent who did it, or for whom it was done. |
+| `object` | text | Optional. What it was done to, such as `team:core` or `member:k3f9`. |
+| `event` | text | Optional. The start of the event's name, such as `access.` or `token.revoked`. |
+| `since` | number | Optional. Milliseconds since 1970. From this time on. |
+| `until` | number | Optional. Milliseconds since 1970. Before this time. |
+| `everything` | yes or no | Optional. Include ordinary work as well, where you can see it. |
+| `before` | number | Optional. The `next` value of the page before. |
+| `limit` | number | Optional. 100 if left out, 1,000 at most. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `entries` | list of {seq, at, operation, by, route, events, hidden, hash, previous} | Newest first. |
+| `next` | number | Optional. Pass as `before` to continue. There can be more even when this page has few or none. |
+| `intact` | yes or no | Every record read for this page is unaltered and follows the one before it. |
+
+```sh
+plumbline access audit --object team:payments --event access.
+plumbline access audit --limit 10
+```
+
+## Change organization
+
+Changes the organization's name, or whether content by any member is trusted.
+
+Has consequences that are hard to undo. Preview it first.
+
+| Through | Call |
+|---|---|
+| MCP | `access_change_organization` |
+| Command line | `plumbline access change-organization` |
+| API | `POST /api/v1/ORGANIZATION/access.change_organization` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `name` | text | Optional. |
+| `trusts_members` | yes or no | Optional. Trust what any member writes, even where they cannot write to the repository or team. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `name` | text |  |
+| `trusts_members` | yes or no | Optional. Content by any member counts as trusted, and not only by those who can write where it is. |
+
+```sh
+plumbline access change-organization --trusts-members=false
+```
+
+## Change team
+
+Renames a team or changes who can read it without being invited.
+
+Has consequences that are hard to undo. Preview it first.
+
+| Through | Call |
+|---|---|
+| MCP | `access_change_team` |
+| Command line | `plumbline access change-team` |
+| API | `POST /api/v1/ORGANIZATION/access.change_team` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `name` | text | Optional. |
+| `visibility` | public\|organization\|private\|sealed | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `scope` | text |  |
+| `name` | text |  |
+| `visibility` | public\|organization\|private\|sealed |  |
+
+```sh
+plumbline access change-team payments --name "Payments and billing"
+plumbline access change-team payments --name "Payments and billing" --preview
+```
+
+## New team
+
+Creates a team, with you in it and managing it. Everyone in a team can write to it.
+
+| Through | Call |
+|---|---|
+| MCP | `access_create_team` |
+| Command line | `plumbline access create-team` |
+| API | `POST /api/v1/ORGANIZATION/access.create_team` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `name` | text |  |
+| `handle` | text | Short lower-case name used in addresses, such as `core`. Cannot be changed. |
+| `visibility` | public\|organization\|private\|sealed | Optional. Who can read it without being invited. `organization` if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `scope` | text |  |
+| `name` | text |  |
+| `visibility` | public\|organization\|private\|sealed |  |
+
+```sh
+plumbline access create-team "Payments" payments --visibility private
+plumbline access create-team "Refunds" refunds
+```
+
+## Why can they do this?
+
+Says whether a member can do something to an object, and which rule decides it. For yourself, or for anyone where you have manage access.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `access_explain` |
+| Command line | `plumbline access explain` |
+| API | `POST /api/v1/ORGANIZATION/access.explain` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+| `object` | text | A place such as `repo:web`, or an object in one such as `ticket:k3f9`. |
+| `action` | view\|comment\|view_transcript\|edit\|approve\|start_workflow\|answer_decision\|accept_untrusted\|change_workflow\|manage_secrets\|control_runs\|change_policy\|accept_rule_change | Optional. What they would do there. `view` if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `allowed` | yes or no |  |
+| `because` | text | The answer in one sentence, with the rule that decided it. |
+| `place` | text |  |
+| `level` | none\|read\|write\|manage |  |
+| `steps` | list of {reason, level, through} | What gives them access, and then everything that limits it. |
+
+```sh
+plumbline access explain $ADA team:payments --action edit
+```
+
+## Give access
+
+Sets what a member or team can do in a team, repository or channel.
+
+Has consequences that are hard to undo. Preview it first.
+
+| Through | Call |
+|---|---|
+| MCP | `access_give` |
+| Command line | `plumbline access give` |
+| API | `POST /api/v1/ORGANIZATION/access.give` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `place` | text |  |
+| `to` | {member}\|{team} |  |
+| `level` | none\|read\|write\|manage | `none` takes access away. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `scope` | text |  |
+| `subject` | {member}\|{team} |  |
+| `level` | none\|read\|write\|manage |  |
+
+```sh
+plumbline access give team:payments "{\"member\": \"$ADA\"}" write
+plumbline access give team:payments "{\"member\": \"$ADA\"}" write --preview
+```
+
+## Invitations
+
+Open invitations you can withdraw.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `access_invitations` |
+| Command line | `plumbline access invitations` |
+| API | `POST /api/v1/ORGANIZATION/access.invitations` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `after` | text | Optional. The `next` value of the page before. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {id, email, hash, role, place, level, by, expires} |  |
+| `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+```sh
+plumbline access invitations
+```
+
+## Invite
+
+Invites a person to the organization by email, by a link, or both. Whoever manages a place can invite guests to it.
+
+| Through | Call |
+|---|---|
+| MCP | `access_invite` |
+| Command line | `plumbline access invite` |
+| API | `POST /api/v1/ORGANIZATION/access.invite` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `email` | text | Optional. Only someone who has shown that this address is theirs can accept. |
+| `hash` | text | Optional. To make a link that works for whoever has it: the SHA-256, in lower-case hexadecimal, of a random secret of at least 32 bytes that goes in the link. |
+| `role` | owner\|admin\|member\|guest\|outsider | Optional. `member` if left out. A guest sees only what they are invited to. |
+| `place` | text | Optional. A team, repository or channel they can use once they join. |
+| `level` | none\|read\|write\|manage | Optional. What they can do there. `read` if left out. |
+| `days` | number | Optional. How long it stays open. 7 if left out, 30 at most. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `email` | text | Optional. |
+| `hash` | text | Optional. SHA-256 of the secret in its link. |
+| `role` | owner\|admin\|member\|guest\|outsider |  |
+| `place` | text | Optional. What they can also do once they join. |
+| `level` | none\|read\|write\|manage |  |
+| `by` | text |  |
+| `expires` | number | Milliseconds since 1970. |
+
+```sh
+INVITED=$(plumbline access invite --email kim@example.com --role guest --place team:payments --days 3 --only id)
+plumbline access invite --email sam@example.com
+```
+
+## Who am I
+
+The member you are signed in as.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `access_me` |
+| Command line | `plumbline access me` |
+| API | `POST /api/v1/ORGANIZATION/access.me` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `name` | text |  |
+| `kind` | person\|agent |  |
+| `role` | owner\|admin\|member\|guest\|outsider |  |
+| `sponsor` | {member}\|{team} | Optional. The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing. |
+| `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
+| `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
+| `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
+
+```sh
+PLUMBLINE_TOKEN=$SECRET plumbline access me   # refused
+plumbline access me
+```
+
+## Member
+
+One member: their profile, teams, access, and the agents they answer for.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `access_member` |
+| Command line | `plumbline access member` |
+| API | `POST /api/v1/ORGANIZATION/access.member` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `member` | {id, name, kind, role, sponsor, created_by, account, active} |  |
+| `about` | text |  |
+| `paused` | yes or no | The agent can do nothing until someone becomes its sponsor. |
+| `teams` | list of text | The teams they are in that you can see. |
+| `access` | list of {scope, subject, level} | What they were given, where you can see it. |
+| `sponsors` | list of {id, name, kind, role, sponsor, created_by, account, active} | The agents they answer for. |
+| `can` | {edit, change_role, remove, sponsor} | What you can do here. |
+
+```sh
+plumbline access member $GRACE
+```
+
+## Members
+
+Everyone in the organization, people and agents. A guest sees those they share a place with.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `access_members` |
+| Command line | `plumbline access members` |
+| API | `POST /api/v1/ORGANIZATION/access.members` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `after` | text | Optional. The `next` value of the page before. |
+| `left` | yes or no | Optional. Those who left as well. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {id, name, kind, role, sponsor, created_by, account, active} |  |
+| `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+```sh
+plumbline access members
+```
+
+## Organization
+
+The organization's name and settings.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `access_organization` |
+| Command line | `plumbline access organization` |
+| API | `POST /api/v1/ORGANIZATION/access.organization` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `name` | text |  |
+| `trusts_members` | yes or no | Optional. Content by any member counts as trusted, and not only by those who can write where it is. |
+
+```sh
+plumbline access organization
+```
+
+## Picture
+
+A member's picture.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `access_picture` |
+| Command line | `plumbline access picture` |
+| API | `POST /api/v1/ORGANIZATION/access.picture` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `picture` | text | Optional. A `data:` address, if they have a picture. |
+
+```sh
+plumbline access picture $GRACE
+```
+
+## Pictures
+
+Which members have a picture. Get one with access.picture.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `access_pictures` |
+| Command line | `plumbline access pictures` |
+| API | `POST /api/v1/ORGANIZATION/access.pictures` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `pictures` | JSON | For each member who has one, by identifier, something that changes when the picture does. |
+
+```sh
+plumbline access pictures
+```
+
+## Who has access
+
+Who was given access to a team, repository or channel, and who can read it without that. Owners and administrators manage every place except private channels.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `access_place` |
+| Command line | `plumbline access place` |
+| API | `POST /api/v1/ORGANIZATION/access.place` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `place` | text | Such as `team:core` or `repo:web`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `place` | {scope, name, visibility} |  |
+| `given` | list of {scope, subject, level} |  |
+| `can_manage` | yes or no |  |
+
+```sh
+plumbline access place team:payments
+```
+
+## Remove from team
+
+Takes a member out of a team, or lets you leave it. What they were given directly stays.
+
+Has consequences that are hard to undo. Preview it first.
+
+| Through | Call |
+|---|---|
+| MCP | `access_remove_from_team` |
+| Command line | `plumbline access remove-from-team` |
+| API | `POST /api/v1/ORGANIZATION/access.remove_from_team` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `member` | text |  |
+
+```sh
+plumbline access remove-from-team payments $GRACE
+```
+
+## Remove from organization
+
+Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause, and what they made stays.
+
+Has consequences that are hard to undo. Preview it first.
+
+| Through | Call |
+|---|---|
+| MCP | `access_remove_member` |
+| Command line | `plumbline access remove-member` |
+| API | `POST /api/v1/ORGANIZATION/access.remove_member` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `paused` | list of {id, name, kind, role, sponsor, created_by, account, active} | The agents they answered for, which can do nothing until someone takes them over. |
+
+```sh
+plumbline access remove-member $GRACE
+plumbline access remove-member $GRACE --preview
+```
+
+## Revoke access token
+
+Stops an access token, and any made with it, from working at once. Administrators can revoke anyone's.
+
+Has consequences that are hard to undo. Preview it first.
+
+| Through | Call |
+|---|---|
+| MCP | `access_revoke_token` |
+| Command line | `plumbline access revoke-token` |
+| API | `POST /api/v1/ORGANIZATION/access.revoke_token` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `client` | text |  |
+
+```sh
+plumbline access revoke-token $TOKEN
+```
+
+## Edit profile
+
+Changes the name, description or picture of you, or of an agent you answer for.
+
+| Through | Call |
+|---|---|
+| MCP | `access_set_profile` |
+| Command line | `plumbline access set-profile` |
+| API | `POST /api/v1/ORGANIZATION/access.set_profile` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+| `name` | text | Optional. |
+| `about` | text | Optional. |
+| `picture` | text | Optional. A PNG, JPEG or WebP image of up to 100 KB as a `data:` address. Empty to remove it. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `name` | text |  |
+| `kind` | person\|agent |  |
+| `role` | owner\|admin\|member\|guest\|outsider |  |
+| `sponsor` | {member}\|{team} | Optional. The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing. |
+| `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
+| `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
+| `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
+
+```sh
+plumbline access set-profile $GRACE --about "Looks after payments"
+```
+
+## Let the provider manage members
+
+Lets the identity provider add and remove members by itself, with SCIM, using a secret you give it.
+
+Has consequences that are hard to undo. Preview it first.
+
+A person has to confirm it with their own sign-in.
+
+| Through | Call |
+|---|---|
+| MCP | `access_set_provisioning` |
+| Command line | `plumbline access set-provisioning` |
+| API | `POST /api/v1/ORGANIZATION/access.set_provisioning` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `hash` | text | Optional. SHA-256, in lower-case hexadecimal, of a random secret of at least 32 bytes that you give to the provider. Whoever makes it keeps it. Stops provisioning, if left out. |
+
+```sh
+plumbline access set-provisioning --hash $HASH   # refused
+```
+
+## Change role
+
+Changes a member's role in the organization. Only an owner can appoint or change owners and administrators.
+
+Has consequences that are hard to undo. Preview it first.
+
+| Through | Call |
+|---|---|
+| MCP | `access_set_role` |
+| Command line | `plumbline access set-role` |
+| API | `POST /api/v1/ORGANIZATION/access.set_role` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+| `role` | owner\|admin\|member\|guest\|outsider |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `name` | text |  |
+| `kind` | person\|agent |  |
+| `role` | owner\|admin\|member\|guest\|outsider |  |
+| `sponsor` | {member}\|{team} | Optional. The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing. |
+| `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
+| `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
+| `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
+
+```sh
+plumbline access set-role $GRACE admin
+```
+
+## Set up single sign-on
+
+Lets members sign in through an identity provider, with OpenID Connect or SAML, and can require it.
+
+Has consequences that are hard to undo. Preview it first.
+
+A person has to confirm it with their own sign-in.
+
+| Through | Call |
+|---|---|
+| MCP | `access_set_single_sign_on` |
+| Command line | `plumbline access set-single-sign-on` |
+| API | `POST /api/v1/ORGANIZATION/access.set_single_sign_on` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `provider` | {oidc}\|{saml} | Optional. Turns single sign-on off, if left out. |
+| `required` | yes or no | Optional. Members can get in no other way. Owners still can, so that a broken provider locks nobody out for good. Access tokens go on working. |
+| `joins` | yes or no | Optional. Whoever the provider knows becomes a member by signing in. Otherwise they have to be invited, or added by the provider. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `provider` | {oidc}\|{saml} | Optional. None is set up, if left out. |
+| `has_secret` | yes or no | Whether the secret the provider gave for Plumbline is set. Only some providers need one. |
+| `required` | yes or no |  |
+| `joins` | yes or no |  |
+| `provisioning` | yes or no | Whether the provider can add and remove members by itself. |
+
+```sh
+plumbline access set-single-sign-on --joins --provider '{"oidc": {"issuer": "https://login.example.com", "client": "plumbline"}}'   # refused
+```
+
+## Become sponsor
+
+Makes you, another person or a team accountable for an agent. A paused agent continues with whatever its new sponsor can do.
+
+Has consequences that are hard to undo. Preview it first.
+
+| Through | Call |
+|---|---|
+| MCP | `access_set_sponsor` |
+| Command line | `plumbline access set-sponsor` |
+| API | `POST /api/v1/ORGANIZATION/access.set_sponsor` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `sponsor` | {member}\|{team} | Optional. You, if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `name` | text |  |
+| `kind` | person\|agent |  |
+| `role` | owner\|admin\|member\|guest\|outsider |  |
+| `sponsor` | {member}\|{team} | Optional. The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing. |
+| `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
+| `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
+| `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
+
+```sh
+plumbline access set-sponsor $ADA
+plumbline access set-sponsor $ADA --sponsor "{\"member\": \"$GRACE\"}"
+```
+
+## Single sign-on
+
+How members sign in through the organization's identity provider.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `access_single_sign_on` |
+| Command line | `plumbline access single-sign-on` |
+| API | `POST /api/v1/ORGANIZATION/access.single_sign_on` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `provider` | {oidc}\|{saml} | Optional. None is set up, if left out. |
+| `has_secret` | yes or no | Whether the secret the provider gave for Plumbline is set. Only some providers need one. |
+| `required` | yes or no |  |
+| `joins` | yes or no |  |
+| `provisioning` | yes or no | Whether the provider can add and remove members by itself. |
+
+```sh
+plumbline access single-sign-on
+```
+
+## Team
+
+One team: who is in it and what it can reach.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `access_team` |
+| Command line | `plumbline access team` |
+| API | `POST /api/v1/ORGANIZATION/access.team` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `team` | text | Its handle, such as `core`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `place` | {scope, name, visibility} |  |
+| `members` | list of text | Who is in it, by member identifier. |
+| `access` | list of {scope, subject, level} | What the team was given elsewhere, where you can see it. |
+| `can_manage` | yes or no |  |
+
+```sh
+plumbline access team payments
+```
+
+## Teams
+
+The teams you can see.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `access_teams` |
+| Command line | `plumbline access teams` |
+| API | `POST /api/v1/ORGANIZATION/access.teams` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `after` | text | Optional. The `next` value of the page before. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {scope, name, visibility} |  |
+| `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+```sh
+plumbline access teams
+```
+
+## Access tokens
+
+Access tokens of you or an agent you answer for: what each is limited to and when it was last used.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `access_tokens` |
+| Command line | `plumbline access tokens` |
+| API | `POST /api/v1/ORGANIZATION/access.tokens` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `member` | text | Optional. You, if left out, or an agent you answer for. |
+
+```sh
+plumbline access tokens --member $ADA
+```
+
+## Who did this
+
+The names to show beside something: the member, their sponsor if it is an agent, and the program that acted for them.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `access_who` |
+| Command line | `plumbline access who` |
+| API | `POST /api/v1/ORGANIZATION/access.who` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+| `client` | text | Optional. The program that did it for them. It is then shown as done by that program, and never as written by the person. |
+| `run` | text | Optional. The run it came from. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `name` | text |  |
+| `kind` | person\|agent |  |
+| `active` | yes or no |  |
+| `has_picture` | yes or no |  |
+| `sponsor` | text | Optional. Who answers for the agent. |
+| `client` | text | Optional. The program that acted for them. |
+
+```sh
+plumbline access who $ADA
+```
+
+## Withdraw invitation
+
+Stops an invitation from being accepted.
+
+Has consequences that are hard to undo. Preview it first.
+
+| Through | Call |
+|---|---|
+| MCP | `access_withdraw_invitation` |
+| Command line | `plumbline access withdraw-invitation` |
+| API | `POST /api/v1/ORGANIZATION/access.withdraw_invitation` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `invitation` | text |  |
+
+```sh
+plumbline access withdraw-invitation $INVITED
+```

@@ -176,7 +176,7 @@ pub struct Problem {
 pub fn read(text: &str) -> Result<Definition, Problem> {
     toml::from_str(text).map_err(|e: toml::de::Error| {
         let line = e.span().map(|s| text[..s.start.min(text.len())].matches('\n').count() + 1);
-        Problem { line, field: String::new(), message: e.message().to_owned() }
+        Problem { line, field: String::new(), message: workflows::definition::sentence(e.message()) }
     })
 }
 pub fn write(d: &Definition) -> Result<String, String> {

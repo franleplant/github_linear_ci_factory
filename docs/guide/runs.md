@@ -1,0 +1,92 @@
+# Runs
+
+A run is one time that a workflow did its work, with every step, what it wrote, and what it cost.
+
+The examples use this workflow. Its second step tells another service.
+
+```toml
+# publish.toml
+name = "Publish"
+on = [{ by_hand = true }]
+may = { reach = ["shop.example.com"] }
+
+[[steps]]
+id = "build"
+run = "make site"
+keep = [{ path = "site/**" }]
+
+[[steps]]
+id = "tell"
+call = { method = "POST", url = "https://shop.example.com/refresh" }
+```
+
+```sh
+FLOW=$(plumbline workflows save --place team:core - --only id < publish.toml)
+plumbline workflows turn-on $FLOW
+RUN=$(plumbline workflows start $FLOW --only id)
+```
+
+## Look at one
+
+`note` says in a sentence why a run is where it is. Each step has a position, counted from 0.
+
+```sh
+plumbline runs list --place team:core --open
+plumbline runs get $RUN
+plumbline runs get $RUN --only run.note
+```
+
+An agent can follow `plumbline://runs/get?run=RUN` and is told when it changes, as [Connect an agent](connect.md) shows.
+
+## Read what a step wrote
+
+Start at the first error, or search. Files that the step kept are listed with the date until which they are kept.
+
+```sh
+plumbline runs log $RUN 0 --at-error
+plumbline runs log $RUN 0 --search "warning*"
+plumbline runs files $RUN
+```
+
+## Pause, resume, and cancel
+
+A step that is interrupted by a pause starts again when the run goes on. Cancelling still runs the cleanup steps.
+
+```sh
+plumbline runs pause $RUN
+plumbline runs resume $RUN
+plumbline runs cancel $RUN
+```
+
+## Run it again
+
+This makes a new run and leaves the first as it was. With `--from-failed`, steps that succeeded are not repeated.
+
+```sh
+AGAIN=$(plumbline runs rerun $RUN --from-failed --only id)
+```
+
+## When nobody knows whether a step happened
+
+If the connection breaks after a request was sent, the other service may or may not have done it. Plumbline does not guess, and does not send it twice. The run waits for a person to say.
+
+```toml
+# tell.toml
+name = "Tell the shop"
+on = [{ by_hand = true }]
+may = { reach = ["shop.example.com"] }
+
+[[steps]]
+id = "tell"
+call = { method = "POST", url = "https://shop.example.com/refresh" }
+```
+
+```sh
+TELL=$(plumbline workflows save --place team:core - --only id < tell.toml)
+plumbline workflows turn-on $TELL
+DOUBT=$(plumbline workflows start $TELL --only id)
+plumbline runs get $DOUBT --only run.note
+plumbline runs record-step $DOUBT 0 true
+```
+
+If doing it twice does no harm, write `repeatable = true` in the step, and Plumbline tries again by itself.

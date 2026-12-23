@@ -157,7 +157,7 @@ impl Command for Say {
             if i.text.len() > PART {
                 return Err(Fault::invalid("A part has at most 512 KB."));
             }
-            let doing = Doing::load(tx, &i.attempt.run)?;
+            let doing = Doing::named(tx, &i.attempt)?;
             let a = &i.attempt;
             // The last words of a step that was stopped or took too long are worth having, so
             // it is enough that this machine was the last to have it.

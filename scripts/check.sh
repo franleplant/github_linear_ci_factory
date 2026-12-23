@@ -9,6 +9,8 @@
 set -euo pipefail
 . "$(dirname "$0")/env.sh"
 cd "$(dirname "$0")/.."
+# Installs the toolchain if it is not there. Checks side by side would each try, and break it.
+cargo --version >/dev/null
 
 rust() {
   cargo fmt --all --check
@@ -41,6 +43,8 @@ web() {
     return 1
   fi
   (cd web && npm run -s build)
+  # A command shown on screen has to be the one the program itself would write.
+  cargo xtask commands | node web/test/commands.ts
 }
 e2e() { scripts/e2e.sh; }
 spec() {

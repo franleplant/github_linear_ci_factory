@@ -1,0 +1,35 @@
+[package]
+name = "cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "plumbline"
+path = "src/main.rs"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+getrandom.workspace = true
+ureq = { workspace = true, features = ["json", "platform-verifier"] }
+
+[dev-dependencies]
+outgoing.workspace = true
+workflows.workspace = true
+hmac.workspace = true
+sha2.workspace = true
+docs.workspace = true
+app.workspace = true
+access.workspace = true
+files.workspace = true
+kernel.workspace = true
+server.workspace = true
+sim.workspace = true
+tokio.workspace = true
+axum.workspace = true

@@ -3,6 +3,7 @@ import { lazy } from "react";
 import { call } from "../../api/client";
 import { t } from "../../text";
 import type { Area } from "../../ui";
+import { sentence } from "./history";
 import { ProposalMark, State, titleOfGoal } from "./state";
 
 export const tickets: Area = {
@@ -18,6 +19,7 @@ export const tickets: Area = {
       name: t("Ticket"),
       icon: CircleDot,
       to: (id) => `/tickets/t/${id}`,
+      happened: (what) => sentence(what, what.event.subject.slice("ticket:".length)),
       written: /(?<![\w&/#])#([0-9a-z]{5,12})\b/,
       look: async (id) => {
         const { ticket } = await call("tickets.get", { ticket: id });
