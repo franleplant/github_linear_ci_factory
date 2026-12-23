@@ -468,6 +468,12 @@ pub struct Outside {
     pub finished: bool,
     /// How it ended, such as the answer that was chosen.
     pub outcome: Option<String>,
+    /// The objects it is about, such as `ticket:k3f9a`.
+    #[serde(default)]
+    pub about: Vec<String>,
+    /// Where words in it came from. Absent for a run, whose name is that of its workflow.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
 }
 impl Record for Outside {
     const TABLE: &'static str = "ticket_outside";
@@ -477,6 +483,12 @@ impl Record for Outside {
     }
     fn scope(&self) -> Scope {
         self.scope.clone()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        self.about.iter().map(|a| index("about", (a, self.kind.name(), &self.id))).collect()
+    }
+    fn origins(&self) -> Vec<&Origin> {
+        self.origin.iter().collect()
     }
 }
 

@@ -124,6 +124,38 @@ fn a_ticket_follows_its_pull_request_and_a_pull_request_waits_for_its_ticket() {
     assert_eq!((&why["automatic"], &why["by"]["member"]), (&json!(true), &json!(o.boss.member)));
 }
 
+/// TKT-7, G5: a stack waits from the bottom up, so tickets must not make its lower parts wait for
+/// the upper ones, in whatever order all of that comes about.
+#[test]
+fn a_stack_and_its_tickets_never_wait_for_each_other_in_a_circle() {
+    for lower_first in [true, false] {
+        let o = Org::new();
+        let (low, high) = (o.ticket("Low"), o.ticket("High"));
+        let block = json!({ "ticket": low, "other": high, "kind": "blocked_by" });
+        let open = |branch: &str, into: &str, closes: &str| {
+            let input = json!({ "repo": o.repo, "branch": branch, "into": into, "title": branch, "description": "D", "closes": [closes] });
+            o.at(10, &o.boss, "pulls.create", input).map(|p| p["pull"]["id"].as_u64().unwrap())
+        };
+        let a = o.push(&o.boss, "one", None, &[o.main], &[("a", "1"), ("b", "1")]);
+        o.push(&o.boss, "two", None, &[a], &[("a", "1"), ("b", "1"), ("c", "1")]);
+        if lower_first {
+            let one = open("one", "main", &low).unwrap();
+            open("two", "one", &high).unwrap();
+            // What the lower one closes would wait for what the upper one closes.
+            let refused = o.no(&o.boss, "tickets.link", block);
+            assert!(refused.message.contains("circle"), "{}", refused.message);
+            assert_eq!(o.get(one)["pull"]["closes"], json!([low]));
+        } else {
+            open("two", "one", &high).unwrap();
+            o.ok(&o.boss, "tickets.link", block);
+            // Only with the lower one is there a stack, so that is where the circle would close.
+            let refused = open("one", "main", &low).unwrap_err();
+            assert!(refused.message.contains("circle"), "{}", refused.message);
+            open("one", "main", &o.ticket("Another")).unwrap();
+        }
+    }
+}
+
 #[test]
 fn links_to_hidden_tickets_are_neither_made_nor_shown() {
     let o = Org::new();

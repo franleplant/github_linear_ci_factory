@@ -11,7 +11,7 @@
 .found-kind { flex: none; inline-size: 16px; block-size: 16px; margin-block-start: 3px; color: var(--muted); }
 .found-main { flex: 1; min-inline-size: 0; display: grid; gap: 2px; }
 .found-text { max-inline-size: 78ch; color: var(--muted); font-size: var(--small); overflow-wrap: anywhere; }
-.found mark { padding-inline: 1px; border-radius: 2px; background: var(--chalk-soft); color: var(--text); font-weight: 560; }
+.found mark { padding-inline: 1px; border-radius: 2px; background: var(--chalk-soft); color: var(--text); font-weight: 500; }
 .found .row-end { flex: none; align-items: start; }
 .found-where { display: flex; gap: var(--s3); }
 .found-where .reference { position: relative; }
@@ -22,7 +22,7 @@
 .search-ask { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 .answered { display: grid; gap: var(--s5); max-inline-size: 72ch; }
 .answer { display: grid; gap: var(--s3); font-size: var(--large); line-height: 1.55; }
-.answer-mark { display: inline-grid; place-items: center; min-inline-size: 24px; min-block-size: 24px; margin-inline-start: 2px; border-radius: 12px; font-size: var(--tiny); font-weight: 560; vertical-align: 1px; background: var(--chalk-soft); text-decoration: none; }
+.answer-mark { display: inline-grid; place-items: center; min-inline-size: 24px; min-block-size: 24px; margin-inline-start: 2px; border-radius: 12px; font-size: var(--tiny); font-weight: 500; vertical-align: 1px; background: var(--chalk-soft); text-decoration: none; }
 .answer-sources { display: grid; gap: var(--s1); padding-inline-start: 2.2em; }
 .answer-sources > li { padding: var(--s1) var(--s2); border-radius: var(--radius); }
 .answer-sources > li:is([data-near], :target) { background: var(--chalk-soft); }
