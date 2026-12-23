@@ -35,7 +35,7 @@ impl EventType for Written {
 #[derive(Serialize, Deserialize, JsonSchema)]
 struct WriteIn {
     id: String,
-    /// What to do after writing: `refuse`, `stop`, `send`, or nothing.
+    /// What to do after writing: `refuse`, `stop`, `send`, `later`, or nothing.
     then: String,
 }
 struct Write;
@@ -53,6 +53,7 @@ impl Command for Write {
         match i.then.as_str() {
             "refuse" => Err(Fault::conflict("Changed its mind.")),
             "stop" => panic!("a defect in an area"),
+            "later" => Ok(tx.at("later", &Scope::org(), json!({ "note": i.id }), 100)?.into()),
             "send" => Ok(tx.effect("send", &Scope::org(), json!({ "note": i.id }), 0)?.into()),
             _ => Ok(Value::Null),
         }
@@ -80,6 +81,12 @@ fn sent(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), Fault> {
     n.text += result.as_str().unwrap();
     tx.put(&n)
 }
+fn later(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
+    if payload["note"] == "bad" {
+        return Err(Fault::Broken("a defect in a timer".into()));
+    }
+    sent(tx, payload, &json!("!"))
+}
 fn refuse_cursed(_: &mut Tx, e: &Event) -> Result<(), Fault> {
     if e.subject == "note:cursed" { Err(Fault::conflict("Another area refused.")) } else { Ok(()) }
 }
@@ -100,6 +107,9 @@ impl Store for Gate {
     fn read(&self, realm: &str, look: &mut Look) -> Result<(), StoreError> {
         self.inner.read(realm, look)
     }
+    fn realms(&self) -> Result<Vec<String>, StoreError> {
+        self.inner.realms()
+    }
 }
 
 struct World {
@@ -113,7 +123,8 @@ fn world() -> World {
         .query::<Notes>()
         .event::<Written>()
         .reaction(refuse_cursed)
-        .effect("send", sent);
+        .effect("send", sent)
+        .timer("later", later);
     let (open, rx) = mpsc::channel();
     let gate = Arc::new(Gate { inner: MemStore::default(), closed: AtomicBool::new(false), open: rx.into() });
     let engine = Engine::new(registry, gate.clone());
@@ -184,6 +195,51 @@ fn work_outside_the_log_has_its_effect_once() {
     assert!(!w.engine.finish_effect("r", &first, json!("!"), 130).unwrap());
     assert_eq!(w.notes(), json!(["n!"]));
     assert_eq!(take("c", 1000), None);
+}
+
+/// A command and the bookkeeping around it happen together or not at all, and the command itself
+/// has no more access than its actor.
+#[test]
+fn a_command_within_something_larger_shares_its_commit() {
+    let w = world();
+    let go = |member: &str, id: &str, then: &str, called_off: bool| {
+        let actor = Actor::member(member, "run");
+        let input = json!({ "id": id, "then": then });
+        let r = Request { actor, op: "notes.write".into(), input, key: None, expect: None, preview: false };
+        let note = |id: String| Note { id, text: String::new() };
+        let (before, after) = (note(format!("{id}-before")), note(format!("{id}-after")));
+        w.engine.run_within(
+            "r",
+            r,
+            1,
+            move |tx| if called_off { Err(Fault::conflict("The run was stopped.")) } else { tx.put(&before) },
+            move |tx, _| tx.put(&after),
+        )
+    };
+    let seq = go("me", "a", "", false).unwrap().seq;
+    assert!(go("me", "b", "refuse", false).is_err());
+    assert!(go("me", "c", "", true).is_err());
+    assert!(go("stranger", "d", "", false).is_err(), "bookkeeping does not lend its access");
+    assert_eq!(w.notes(), json!(["a", "a-after", "a-before"]));
+    let (log, _) = w.engine.look("r", Actor::member("me", "api"), 1, |v| v.log(seq - 1, 9)).unwrap();
+    assert_eq!(log.len(), 1);
+    assert_eq!((log[0].actor.member.as_str(), log[0].op.as_str()), ("me", "notes.write"));
+}
+
+/// A timer rings once, not early, and one that fails does not hold up the others.
+#[test]
+fn a_timer_rings_once_and_a_broken_one_is_put_off() {
+    let w = world();
+    w.write("bad", "later").unwrap();
+    w.write("good", "later").unwrap();
+    let ring = |now| w.engine.ring("r", "later", now);
+    assert!(!ring(99).unwrap(), "too early");
+    let went: Vec<_> = (0..4).map(|_| ring(100)).collect();
+    assert_eq!(went.iter().filter(|r| r.is_err()).count(), 1, "{went:?}");
+    assert_eq!(went.iter().filter(|r| **r == Ok(true)).count(), 1, "{went:?}");
+    assert_eq!(w.notes(), json!(["bad", "good!"]));
+    assert!(ring(100 + 60_000).is_err(), "the broken one is tried again later");
+    assert_eq!(w.engine.realms().unwrap(), ["r"]);
 }
 
 #[test]

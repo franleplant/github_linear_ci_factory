@@ -1,0 +1,61 @@
+//! What Plumbline does without being asked: ringing timers and calling outside services (WF-16).
+//!
+//! Every server does this for every organization. Two servers doing it at once is safe, because
+//! what is due is taken in the log.
+
+use crate::now;
+use kernel::{Engine, Fault};
+use std::sync::Arc;
+use std::time::Duration;
+
+/// How long to rest when there was nothing to do.
+const REST: Duration = Duration::from_millis(200);
+/// How many pieces of one kind to do before looking at the next organization.
+const TURN: usize = 50;
+
+/// Runs `one` in every organization until it has nothing to do there, then rests. Never returns.
+fn keep(engine: &Engine, name: &str, one: impl Fn(&str) -> Result<bool, Fault>) {
+    loop {
+        let mut did = false;
+        match engine.realms() {
+            Ok(realms) => {
+                for realm in realms {
+                    for _ in 0..TURN {
+                        match one(&realm) {
+                            Ok(true) => did = true,
+                            Ok(false) => break,
+                            Err(e) => {
+                                eprintln!("{name} in {realm}: {e:?}");
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            Err(e) => eprintln!("{name}: {e:?}"),
+        }
+        if !did {
+            std::thread::sleep(REST);
+        }
+    }
+}
+
+/// Starts it in the background, for as long as the server runs. Each worker has a thread of its
+/// own, so a slow outside service holds up nothing else (QUAL-4).
+pub fn start(engine: &Arc<Engine>) {
+    let e = Arc::clone(engine);
+    std::thread::spawn(move || {
+        let kinds: Vec<&str> = e.registry().timers.keys().copied().collect();
+        keep(&e, "timers", |realm| {
+            let mut did = false;
+            for kind in &kinds {
+                did |= e.ring(realm, kind, now())?;
+            }
+            Ok(did)
+        });
+    });
+    for (&name, &work) in &engine.registry().workers {
+        let e = Arc::clone(engine);
+        std::thread::spawn(move || keep(&e, name, |realm| work(&e, realm, now())));
+    }
+}

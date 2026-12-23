@@ -74,6 +74,8 @@ Running a container, calling a model, sending an email, and fetching a mirror ca
 
 If a worker dies, its hold ends and another starts. So the work happens at least once and its effect inside Plumbline exactly once (G11). An outside call that is not safe to repeat is marked so, and after an unclear failure becomes "unknown" and not a retry (WF-12).
 
+A timer is a wish with nothing to do outside: `tx.at` sets it and `Registry::timer` says what happens then. Every server rings timers and runs the registered workers for every organization, so work goes on after a restart without anyone asking.
+
 Large bytes go to the file store first, under the hash of their contents, and the commit then refers to them. A crash in between leaves an unused file, never a missing one.
 
 ## Storage
