@@ -31,7 +31,7 @@ export function Steps(p: { found: FailingCase; claim?: string | undefined }) {
   const names = [...new Set(cells.map((c) => c.of ?? ""))];
   if (steps.length === 0) return p.found.replay ? <Snippet text={p.found.replay} label={t("How to repeat it")} /> : null;
   return (
-    <div className="steps">
+    <div className="evidence-steps">
       <div className="steps-list">
         <ol ref={list} onKeyDown={keys} aria-label={t("Steps")}>
           {steps.map((s, n) => (

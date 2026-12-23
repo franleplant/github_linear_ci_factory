@@ -302,7 +302,7 @@ function Report() {
               <Row key={o.id} to={resultRow(o).to} title={resultRow(o).title} lead={<Ended of={{ ended: o.ended, inconsistent: false }} />} meta={kinds[o.kind]} {...(o.ended === "passed" ? { status: <Strength strength={o.strength} /> } : {})} />
             ))}
           </Rows>
-          <div className="choices">
+          <div className="evidence-choices">
             {from > 0 && (
               <button type="button" className="button" onClick={() => setFrom(Math.max(0, from - 100))}>
                 {t("Show those before")}
@@ -575,7 +575,7 @@ function Settings() {
     <Page title={useName(repo)} crumbs={[home]} tabs={<RepoTabs repo={repo} />}>
       <Loaded read={read}>
         {({ now, before }) => (
-          <div className="settings">
+          <div className="evidence-settings">
             <Form
               op="evidence.set_policy"
               editing={`evidence_policy:${now.repo}`}

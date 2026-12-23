@@ -114,7 +114,7 @@ function CodeToRead(p: { of: Page; on: string; here: string }) {
       {critical.shown.map((c) => (
         <Critical key={`${c.path} ${c.name}`} of={c} on={p.on} claims={p.of.claims} here={p.here} />
       ))}
-      <div className="choices">
+      <div className="evidence-choices">
         {left.length > 0 && (
           <Picker
             label={t("Add a piece of this change")}
