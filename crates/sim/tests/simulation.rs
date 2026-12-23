@@ -8,7 +8,7 @@ use kernel::store::MemStore;
 use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
-use sim::{access, tickets, trust, world};
+use sim::{access, code, tickets, trust, world};
 use std::sync::Arc;
 
 /// Runs one history for each seed. Set SIM_SEED to replay one, or SIM_SEEDS to try more. Says
@@ -111,6 +111,25 @@ fn trust_agrees_with_the_model_through_failures() {
 }
 
 #[test]
+fn branches_move_only_as_their_rules_allow_through_failures() {
+    let (done, many) = histories(600, |seed| code::run(seed, 80));
+    let mut total = code::Tally::default();
+    for t in done {
+        total.moved += t.moved;
+        total.refused += t.refused;
+        total.checked += t.checked;
+        total.unchecked += t.unchecked;
+        total.queued += t.queued;
+        total.waived += t.waived;
+    }
+    println!("{total:?}");
+    if many {
+        let enough = total.moved > 3000 && total.refused > 3000 && total.checked > 300 && total.unchecked > 300;
+        assert!(enough && total.queued > 200 && total.waived > 100, "{total:?}");
+    }
+}
+
+#[test]
 fn the_reference_store_keeps_its_own_contract() {
     sim::contract::check(&MemStore::default(), "r");
 }
@@ -152,6 +171,8 @@ fn an_outsider_cannot_tell_what_is_there() {
             .to_owned();
         let team = if secret { "hidden" } else { "elsewhere" };
         ask("access.create_team", json!({ "name": "H", "handle": team, "visibility": "private" }), 1);
+        let repo = if secret { "secret-code" } else { "other-code" };
+        ask("code.create", json!({ "name": repo, "visibility": "private" }), 1);
         let t = ask("tickets.create", json!({ "team": team, "title": "Secret" }), 1)["id"].as_str().unwrap().to_owned();
         (engine, guest, t)
     };
@@ -165,6 +186,7 @@ fn an_outsider_cannot_tell_what_is_there() {
                 json!({
                     "ticket": t, "other": t, "team": "hidden", "place": "team:hidden", "kind": "blocked_by", "epoch": 1,
                     "title": "T", "name": "N", "handle": "new", "hash": "a".repeat(64), "to": { "member": guest }, "level": "read",
+                    "repo": "secret-code", "rule": { "pattern": "main" }, "id": "none", "moves": [{ "name": "refs/heads/x" }],
                 })
             };
             let a = world::ask(&with, "r", &actor, op.name, input(&ticket), None, 5);
