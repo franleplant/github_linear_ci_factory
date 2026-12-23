@@ -9,6 +9,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+access.workspace = true
+app.workspace = true
+files.workspace = true
 kernel.workspace = true
 workflows.workspace = true
 network.workspace = true
@@ -17,13 +20,15 @@ serde_json.workspace = true
 base64.workspace = true
 ureq.workspace = true
 getrandom.workspace = true
+rustix.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
 server.workspace = true
-app.workspace = true
 sim.workspace = true
 agents.workspace = true
 files.workspace = true
 githost.workspace = true
 axum.workspace = true
-tokio.workspace = true
+futures-util.workspace = true
+tokio-tungstenite.workspace = true

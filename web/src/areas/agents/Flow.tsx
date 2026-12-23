@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FlowDay, FlowItem, FlowLane, FlowStage, Ops } from "../../api/ops.gen";
-import { Act, Dialog, FormButton, Loaded, Menu, Notice, Reference, SelectField, Time, Who, usePlaces } from "../../ui";
+import { Act, By, Dialog, FormButton, Loaded, Menu, Notice, Reference, SelectField, Time, Who, usePlaces } from "../../ui";
 import { duration, fromServer, fullTime, number, plural, shortDate, t } from "../../text";
 import { AreaPage } from "./Agents";
 import { RunMark, dollars } from "./parts";
@@ -142,7 +142,7 @@ function Stopped(p: { flow: FlowOut }) {
   return p.flow.stops.map((s) => (
     <Notice key={s.place} title={s.place === "org" ? t("All agents are stopped") : t("Agents in {place} are stopped", { place: places.find((x) => x.value === s.place)?.name ?? s.place.slice(s.place.indexOf(":") + 1) })} icon={OctagonX} state="stopped">
       <p>
-        <Who id={s.by} /> <Time at={s.at} />
+        <By of={s.by} /> <Time at={s.at} />
       </p>
       <p>{s.place === "org" ? t("No agent run starts or goes on until this is lifted. Nothing was cleaned up.") : t("No agent run starts or goes on there until this is lifted. Nothing was cleaned up.")}</p>
       <div className="actions">
