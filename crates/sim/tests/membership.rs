@@ -1,0 +1,333 @@
+//! What administrators, guests and programs can see and do with members, tokens, invitations and
+//! the audit log.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use ::access::invitations::{Joining, accept};
+use kernel::access::Place;
+use kernel::log::sha256_hex;
+use kernel::op::RefusalCode;
+use kernel::store::MemStore;
+use kernel::*;
+use serde_json::{Value, json};
+use sim::world;
+use std::sync::Arc;
+
+const DAY: u64 = 86_400_000;
+
+struct Org {
+    engine: Engine,
+    owner: String,
+}
+impl Org {
+    fn new() -> Self {
+        let engine = Engine::new(app::registry(), Arc::new(MemStore::default()));
+        let owner = world::found(&engine, "r").owner;
+        Org { engine, owner }
+    }
+    fn at(&self, now: u64, who: &Actor, op: &str, input: Value) -> Result<Reply, Refusal> {
+        world::ask(&self.engine, "r", who, op, input, None, now).map_err(|f| match f {
+            Fault::Refused(r) => r,
+            other => panic!("{op}: {other:?}"),
+        })
+    }
+    fn ok(&self, who: &str, op: &str, input: Value) -> Value {
+        self.at(10, &Actor::member(who, "web"), op, input).unwrap_or_else(|r| panic!("{op}: {}", r.message)).output
+    }
+    fn no(&self, who: &str, op: &str, input: Value) -> String {
+        self.at(10, &Actor::member(who, "web"), op, input).expect_err(op).message
+    }
+    fn add(&self, name: &str, kind: &str, role: &str) -> String {
+        let input = json!({ "name": name, "kind": kind, "role": role });
+        self.ok(&self.owner, "access.add_member", input)["id"].as_str().unwrap().into()
+    }
+    fn join(&self, now: u64, j: Joining) -> Result<Member, Refusal> {
+        match self.engine.system("r", "join", now, move |tx| Ok(serde_json::to_value(accept(tx, &j)?)?)) {
+            Ok(r) => Ok(serde_json::from_value(r.output).unwrap()),
+            Err(Fault::Refused(r)) => Err(r),
+            Err(e) => panic!("{e:?}"),
+        }
+    }
+}
+fn who(account: &str, emails: &[&str], hash: Option<String>, invitation: Option<&str>) -> Joining {
+    Joining {
+        account: account.into(),
+        name: format!("Person {account}"),
+        emails: emails.iter().map(|e| (*e).into()).collect(),
+        hash,
+        invitation: invitation.map(Into::into),
+    }
+}
+
+#[test]
+fn an_invitation_opens_only_for_whom_it_is_meant() {
+    let o = Org::new();
+    let invite = |input| o.ok(&o.owner, "access.invite", input);
+    let id = |v: &Value| v["id"].as_str().unwrap().to_owned();
+
+    // By email: only for someone who has shown that the address is theirs, and only once.
+    let v = id(&invite(json!({ "email": " Ana@Example.com " })));
+    assert!(o.join(20, who("a1", &["eve@example.com"], None, Some(&v))).is_err());
+    let ana = o.join(20, who("a1", &["ana@example.com"], None, Some(&v))).unwrap();
+    assert_eq!((ana.role, ana.account.as_deref()), (Role::Member, Some("a1")));
+    assert!(o.join(21, who("a2", &["ana@example.com"], None, Some(&v))).is_err());
+
+    // By link, for a guest of one team, who then sees that team and nothing else.
+    o.ok(&o.owner, "access.create_team", json!({ "name": "Ops", "handle": "ops", "visibility": "private" }));
+    let hash = sha256_hex(b"secret");
+    let input = json!({ "hash": hash, "role": "guest", "place": "team:ops", "level": "write", "days": 2 });
+    invite(input.clone());
+    assert!(o.join(20, who("g", &[], Some(sha256_hex(b"guess")), None)).is_err());
+    assert!(o.join(20 + 2 * DAY, who("g", &[], Some(hash.clone()), None)).is_err(), "it has expired");
+    let guest = o.join(20, who("g", &[], Some(hash.clone()), None)).unwrap();
+    let teams = o.ok(&guest.id, "access.teams", json!({}));
+    let names: Vec<&str> = teams["items"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["Ops"]);
+    let seen = o.ok(&guest.id, "access.members", json!({}))["items"].as_array().unwrap().len();
+    assert_eq!(seen, 2, "the owner, who manages it, and themselves");
+    assert!(o.no(&guest.id, "access.member", json!({ "member": ana.id })).contains("no such member"));
+
+    // Someone who left comes back as who they were, but without what they had been given.
+    let give = json!({ "place": "team:ops", "to": { "member": ana.id }, "level": "manage" });
+    o.ok(&o.owner, "access.give", give);
+    o.ok(&o.owner, "access.remove_member", json!({ "member": ana.id }));
+    let v = id(&invite(json!({ "email": "ana@example.com", "role": "admin" })));
+    let again = o.join(20, who("a1", &["ana@example.com"], None, Some(&v))).unwrap();
+    assert_eq!((again.id, again.role, again.active), (ana.id.clone(), Role::Admin, true));
+    let page = o.ok(&o.owner, "access.member", json!({ "member": ana.id }));
+    assert_eq!(page["access"], json!([]));
+
+    // Administrators invite members but not owners, and what they sent ends with their own role.
+    assert!(o.no(&ana.id, "access.invite", json!({ "email": "x@y.zz", "role": "owner" })).contains("Only an owner"));
+    let v = id(&o.ok(&ana.id, "access.invite", json!({ "email": "bo@example.com" })));
+    o.ok(&o.owner, "access.set_role", json!({ "member": ana.id, "role": "member" }));
+    let r = o.join(20, who("b", &["bo@example.com"], None, Some(&v))).unwrap_err();
+    assert!(r.message.contains("Ask for a new invitation"), "{}", r.message);
+
+    // Whoever manages a place invites guests to it and nobody more.
+    o.ok(&o.owner, "access.give", json!({ "place": "team:ops", "to": { "member": ana.id }, "level": "manage" }));
+    let to_ops = |role| json!({ "email": "c@example.com", "role": role, "place": "team:ops" });
+    o.ok(&ana.id, "access.invite", to_ops("guest"));
+    o.no(&ana.id, "access.invite", to_ops("member"));
+}
+
+#[test]
+fn a_token_never_outgrows_what_made_it() {
+    let o = Org::new();
+    let boss = Actor::member(&o.owner, "web");
+    let make = |by: &Actor, secret: &str, more: Value| {
+        let mut input = json!({ "name": secret, "hash": sha256_hex(secret.as_bytes()) });
+        input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        o.at(10, by, "access.add_token", input)
+    };
+    let use_it = |secret: &str, now| match o.engine.sign_in("r", secret, "mcp", now) {
+        Ok(a) => Ok(a),
+        Err(Fault::Refused(r)) => Err(r),
+        Err(e) => panic!("{e:?}"),
+    };
+    let caps =
+        json!({ "elsewhere": "none", "places": { "team:core": "write" }, "operations": ["tickets.*", "access.*"] });
+    make(&boss, "first", json!({ "caps": caps, "expires": 1000 })).unwrap();
+    let first = use_it("first", 20).unwrap();
+    assert!(!first.in_person && first.client.is_some());
+    let create = |a: &Actor, team: &str| o.at(20, a, "tickets.create", json!({ "team": team, "title": "T" }));
+    create(&first, "core").unwrap();
+    let r = o.at(20, &first, "access.add_member", json!({ "name": "X", "kind": "agent" })).unwrap_err();
+    assert_eq!(r.code, RefusalCode::NotFound, "it has no say in the organization");
+    // It cannot reach its owner's own things, so it cannot make another token either.
+    assert!(make(&first, "second", json!({})).is_err());
+
+    // One that can make tokens passes on its limits and its end, and takes them with it.
+    let caps = json!({ "elsewhere": "write", "places": {}, "operations": ["access.*"] });
+    make(&boss, "third", json!({ "caps": caps, "expires": 2000 })).unwrap();
+    let third = use_it("third", 20).unwrap();
+    make(&third, "fourth", json!({ "expires": 9_999_999 })).unwrap();
+    let fourth = use_it("fourth", 1999).unwrap();
+    assert_eq!(create(&fourth, "core").unwrap_err().code, RefusalCode::Forbidden);
+    assert!(use_it("fourth", 2000).is_err(), "it lasts no longer than the one that made it");
+    let list = o.ok(&o.owner, "access.tokens", json!({}));
+    let list = list.as_array().unwrap();
+    let find = |name: &str| list.iter().find(|t| t["name"] == name).unwrap();
+    assert_eq!(find("first")["last_used"], 20);
+    assert!(!list.iter().any(|t| t.to_string().contains(&sha256_hex(b"first"))), "the whole hash is not shown");
+    o.ok(&o.owner, "access.revoke_token", json!({ "client": find("third")["client"] }));
+    assert!(use_it("third", 21).is_err() && use_it("fourth", 21).is_err() && use_it("first", 21).is_ok());
+
+    // What it did still says that a program did it, after the token is gone.
+    o.ok(&o.owner, "access.revoke_token", json!({ "client": first.client }));
+    let by = json!({ "member": o.owner, "client": first.client });
+    assert_eq!(o.ok(&o.owner, "access.who", by)["client"], "first");
+
+    // A run cannot leave a way in behind.
+    let run = Actor { run: Some("run1".into()), ..boss };
+    assert!(make(&run, "fifth", json!({})).is_err());
+}
+
+#[test]
+fn only_those_who_answer_for_an_agent_handle_its_tokens() {
+    let o = Org::new();
+    let (ana, bo) = (o.add("Ana", "person", "member"), o.add("Bo", "person", "member"));
+    let agent = o.add("Ada", "agent", "member");
+    let token = |by: &str, secret: &str| {
+        let hash = sha256_hex(secret.as_bytes());
+        o.at(10, &Actor::member(by, "web"), "access.add_token", json!({ "name": "t", "hash": hash, "member": agent }))
+    };
+    assert!(token(&ana, "1").is_err());
+    let team = json!({ "team": "core" });
+    o.ok(&o.owner, "access.add_to_team", json!({ "team": "core", "member": ana }));
+    o.ok(&o.owner, "access.set_sponsor", json!({ "agent": agent, "sponsor": team }));
+    let client = token(&ana, "2").unwrap().output["client"].clone();
+    assert!(token(&bo, "3").is_err());
+    assert!(o.no(&bo, "access.tokens", json!({ "member": agent })).contains("no such member"));
+    assert!(o.no(&bo, "access.revoke_token", json!({ "client": client })).contains("no such token"));
+    o.ok(&o.owner, "access.revoke_token", json!({ "client": client }));
+}
+
+#[test]
+fn an_explanation_names_the_rule_that_decides() {
+    let o = Org::new();
+    let (ana, guest) = (o.add("Ana", "person", "member"), o.add("Gil", "person", "guest"));
+    let input = json!({ "name": "Ada", "kind": "agent", "sponsor": { "member": ana } });
+    let ada = o.ok(&o.owner, "access.add_member", input)["id"].as_str().unwrap().to_owned();
+    o.ok(&o.owner, "access.give", json!({ "place": "team:core", "to": { "member": ada }, "level": "manage" }));
+    let ticket = o.ok(&o.owner, "tickets.create", json!({ "team": "core", "title": "T" }))["id"].clone();
+    let object = format!("ticket:{}", ticket.as_str().unwrap());
+    let why = |by: &str, member: &str, action: &str| {
+        let r = o.ok(by, "access.explain", json!({ "member": member, "object": object, "action": action }));
+        (r["allowed"].as_bool().unwrap(), r["because"].as_str().unwrap().to_owned())
+    };
+    let boss = o.owner.clone();
+    let expect = [
+        (
+            &boss,
+            "change_policy",
+            true,
+            "Owner can do this, because owners and administrators manage every place that is not a private channel.",
+        ),
+        (&ana, "view", true, "Ana can do this, because the place can be read without an invitation."),
+        (
+            &ana,
+            "edit",
+            false,
+            "Ana cannot do this. It needs write access, and the place can be read without an invitation.",
+        ),
+        (&guest, "view", false, "Gil cannot do this, because nobody gave them access."),
+        (
+            &ada,
+            "edit",
+            false,
+            "Ada cannot do this. It needs write access, and an agent has no more than its sponsor, and Ana has read access.",
+        ),
+    ];
+    for (who, action, yes, said) in expect {
+        assert_eq!(why(&boss, who, action), (yes, said.to_owned()));
+    }
+    o.ok(&boss, "access.add_to_team", json!({ "team": "core", "member": ana }));
+    assert_eq!(why(&boss, &ana, "edit").1, "Ana can do this, because the core team was given write access.");
+    assert_eq!(
+        why(&boss, &ada, "accept_untrusted").1,
+        "Ada cannot do this, because it needs a person with this level to confirm it."
+    );
+    // About yourself you can always ask, about others only where you manage.
+    why(&ana, &ana, "edit");
+    assert!(o.no(&ana, "access.explain", json!({ "member": ada, "object": object })).contains("manage access"));
+    let nothing = o.no(&guest, "access.explain", json!({ "member": guest, "object": object }));
+    assert_eq!(nothing, o.no(&guest, "access.explain", json!({ "member": guest, "object": "ticket:none" })));
+}
+
+#[test]
+fn the_audit_log_finds_what_was_done_and_hides_private_channels() {
+    let o = Org::new();
+    let ana = o.add("Ana", "person", "admin");
+    let engine = &o.engine;
+    // A private channel, with something said in it, as the chat area will do.
+    let (channel, me) = (Scope::channel("c1"), ana.clone());
+    let place = channel.clone();
+    engine
+        .system("r", "channel", 11, move |tx| {
+            tx.put(&Place { scope: place.clone(), name: "Pay".into(), visibility: Visibility::Sealed })?;
+            tx.put(&Grant { scope: place.clone(), subject: Subject::Member(me), level: Level::Manage })?;
+            Ok(Value::Null)
+        })
+        .unwrap();
+    for i in 0..30 {
+        let at = |who: &str, op: &str, input| o.at(100 + i, &Actor::member(who, "web"), op, input).unwrap();
+        at(&o.owner, "tickets.create", json!({ "team": "core", "title": "T" }));
+        if i % 10 == 0 {
+            let name = format!("Agent {i}");
+            at(&ana, "access.add_member", json!({ "name": name, "kind": "agent" }));
+            at(&ana, "access.give", json!({ "place": "channel:c1", "to": { "member": o.owner }, "level": "none" }));
+        }
+    }
+    let all = |input: Value| {
+        let (mut found, mut before) = (Vec::new(), Value::Null);
+        loop {
+            let mut input = input.clone();
+            input["before"] = before;
+            let page = o.ok(&o.owner, "access.audit", input);
+            assert_eq!(page["intact"], true);
+            found.extend(page["entries"].as_array().unwrap().clone());
+            before = page["next"].clone();
+            if before.is_null() {
+                return found;
+            }
+        }
+    };
+    let ops = |v: Vec<Value>| v.iter().map(|e| e["operation"].as_str().unwrap().to_owned()).collect::<Vec<_>>();
+    let by_ana = all(json!({ "member": ana, "since": 100, "limit": 2 }));
+    assert_eq!(by_ana.len(), 6);
+    assert!(by_ana.windows(2).all(|w| w[0]["seq"].as_u64() > w[1]["seq"].as_u64()), "newest first, none twice");
+    assert!(ops(all(json!({ "since": 100, "until": 101 }))).iter().all(|o| o.starts_with("access.")));
+    assert_eq!(all(json!({ "event": "tickets.", "everything": true })).len(), 0);
+    assert_eq!(all(json!({ "event": "ticket.", "everything": true, "limit": 7 })).len(), 30);
+    assert_eq!(all(json!({ "object": "channel:c1" })).len(), 3, "access to a private channel is on record");
+    assert!(o.no(&o.add("Bo", "person", "member"), "access.audit", json!({})).contains("manage access"));
+}
+
+/// The owner cannot see into a private channel, and the audit log does not tell them either.
+#[test]
+fn ordinary_events_in_a_sealed_place_are_counted_and_not_shown() {
+    let o = Org::new();
+    let seal = |tx: &mut Tx| {
+        let scope = Scope::team("core");
+        tx.put(&Place { scope, name: "Core".into(), visibility: Visibility::Sealed })?;
+        for g in tx.list::<Grant>(&("team:core",), None, 9)?.items {
+            tx.remove(&g)?;
+        }
+        Ok(Value::Null)
+    };
+    let ana = o.add("Ana", "person", "member");
+    o.ok(&o.owner, "tickets.create", json!({ "team": "core", "title": "T" }));
+    assert_eq!(
+        o.ok(&o.owner, "access.audit", json!({ "everything": true, "event": "ticket." }))["entries"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    o.engine.system("r", "seal", 20, seal).unwrap();
+    let page = o.ok(&o.owner, "access.audit", json!({ "everything": true, "event": "ticket." }));
+    assert_eq!((page["entries"].as_array().unwrap().len(), &page["intact"]), (0, &json!(true)));
+    assert_ne!(ana, o.owner);
+}
+
+#[test]
+fn a_picture_is_a_picture() {
+    let o = Org::new();
+    let set = |p: &str| {
+        let input = json!({ "member": o.owner, "picture": p });
+        o.at(10, &Actor::member(&o.owner, "web"), "access.set_profile", input)
+    };
+    set("data:image/png;base64,iVBORw0KGgoAAAA=").unwrap();
+    assert_eq!(o.ok(&o.owner, "access.who", json!({ "member": o.owner }))["has_picture"], true);
+    for bad in [
+        "data:image/svg+xml;base64,PHN2Zz4=",
+        "data:image/png;base64,PHN2Zz4=",
+        "https://example.com/a.png",
+        "data:image/png;base64,iVBORw0KGgo\" onload=\"x",
+    ] {
+        assert!(set(bad).is_err(), "{bad}");
+    }
+    set("").unwrap();
+    assert_eq!(o.ok(&o.owner, "access.picture", json!({ "member": o.owner }))["picture"], Value::Null);
+}
