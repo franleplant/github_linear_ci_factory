@@ -32,6 +32,7 @@ type Drawing = Stage & { pressed?: boolean; menu?: { x: number; y: number; width
 async function draw(page: Page, drawing: Drawing): Promise<void> {
   for (let tries = 0; ; tries++) {
     try {
+      await page.waitForFunction(() => document.body);
       return await drawNow(page, drawing);
     } catch (e) {
       // The click before this may be loading another page, which ends what runs in this one.
