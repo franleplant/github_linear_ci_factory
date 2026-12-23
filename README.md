@@ -9,11 +9,12 @@ With [Nix](https://nixos.org), `nix develop` gives you everything below. Without
 ```sh
 export DATABASE_URL=postgres://plumbline@localhost/plumbline
 (cd web && npm ci && npm run build)
-cargo run --release -p server -- init --org acme --owner "Your name"   # prints your access token
 cargo run --release -p server -- serve --web web/dist
 ```
 
-Open http://127.0.0.1:8080 and sign in with the organization `acme` and the token. Connect an MCP client to `http://127.0.0.1:8080/mcp/acme` with the same token as a bearer token.
+Open http://localhost:8080 and create your account, with a passkey or a password, and then your organization. You own it, and invite others from there. Until you connect a mail server, Plumbline prints its emails in the terminal it runs in, and the code you are asked for is among them.
+
+Scripts and agents use access tokens, which you create on your page under Members. For an organization called `acme`, connect an MCP client to `http://localhost:8080/mcp/acme` with one as a bearer token.
 
 ## Work on it
 

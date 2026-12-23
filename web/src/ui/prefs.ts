@@ -6,8 +6,12 @@ export type Prefs = {
   language: string;
   /** Shortcuts of one letter can get in the way of speech input, so they can be turned off (WCAG 2.1.4). */
   letterKeys: boolean;
+  /** Changed code: both versions side by side, without lines where only spaces changed, by path. */
+  split: boolean;
+  ignoreSpace: boolean;
+  byPath: boolean;
 };
-const start: Prefs = { theme: "system", language: "en", letterKeys: true };
+const start: Prefs = { theme: "system", language: "en", letterKeys: true, split: false, ignoreSpace: false, byPath: false };
 
 function read(): Prefs {
   try {

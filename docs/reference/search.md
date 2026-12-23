@@ -27,6 +27,7 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `question` | text |  |
+| `about` | text | Optional. The object you were looking at when you asked. |
 | `at` | number | Milliseconds since 1970. |
 | `state` | answered\|looking\|not_in_sources\|{failed} |  |
 | `searches` | list of text | What was searched for. |
@@ -53,6 +54,7 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `question` | text | The question, as you would ask a colleague. |
+| `about` | text | Optional. The object you are looking at, such as `ticket:k3f9`. It is the first source, so you can ask about "this". |
 
 It answers:
 
@@ -60,6 +62,7 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `question` | text |  |
+| `about` | text | Optional. The object you were looking at when you asked. |
 | `at` | number | Milliseconds since 1970. |
 | `state` | answered\|looking\|not_in_sources\|{failed} |  |
 | `searches` | list of text | What was searched for. |
@@ -93,20 +96,21 @@ It takes:
 | `who` | text | Optional. Only what this member made or works on. |
 | `open` | yes or no | Optional. Only what is still open, or only what is closed. |
 | `since` | number | Optional. Only what changed since this time, in milliseconds since 1970. |
-| `after` | text | Optional. From the previous page. |
+| `about` | text | Optional. The object you are looking at, such as `ticket:k3f9`. Up to 5 things that are directly connected to it come first, if they fit. Everything else that fits is still found. |
+| `after` | text | Optional. From the previous page. Everything else has to be the same as it was there. |
 | `limit` | number | Optional. How many at most, up to 50. 20 if left out. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {subject, title, extract, place, open, at} | Best first: those with every word in the title, then the latest. |
+| `items` | list of {subject, title, extract, place, open, at, near} | Best first: those with every word in the title, then the latest. Before them comes what is connected to `about`. |
 | `next` | text | Optional. Pass as `after` to go on. Absent when nothing else fits. |
 
 ```sh
+plumbline search find --text crane --about ticket:$CRANE
 plumbline search find --place team:core --who $ME
 plumbline search find --text "crane wind" --kinds ticket --open
-plumbline search find --text harbour
 ```
 
 ## Your questions

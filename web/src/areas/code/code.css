@@ -34,17 +34,6 @@
 
 .file > header { flex-wrap: wrap; }
 
-.counts { display: inline-flex; gap: var(--s2); font-size: var(--small); }
-.counts .added { color: var(--good); }
-.counts .removed { color: var(--bad); }
-.changes { min-inline-size: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
-.change { min-inline-size: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
-.change > summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-block-size: var(--row); padding: 0 var(--s3); cursor: pointer; }
-.change > summary::before { content: ""; inline-size: 0; block-size: 0; border-block: 4px solid transparent; border-inline-start: 5px solid var(--muted); }
-.change[open] > summary::before { transform: rotate(90deg); }
-.change > summary > .mono { overflow-wrap: anywhere; min-inline-size: 0; }
-.change > summary > .counts { margin-inline-start: auto; }
-.change .code { border: 0; border-block-start: 1px solid var(--line); border-radius: 0; }
 .open-file { display: inline-block; padding: var(--s2) var(--s3); }
 
 .code-choose { display: flex; gap: var(--s1); }

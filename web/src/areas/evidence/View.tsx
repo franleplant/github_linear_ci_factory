@@ -11,6 +11,7 @@ import { Measure } from "./Measures";
 import { Ended, resultRow } from "./Result";
 import { Scene } from "./Scenes";
 import { does, impacts, kinds, reason, revert, strengths, summary, weakened } from "./words";
+import "./evidence.css";
 
 type Page = Ops["evidence.view"]["output"];
 
