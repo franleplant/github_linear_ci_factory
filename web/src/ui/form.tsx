@@ -211,6 +211,9 @@ export function Form<O extends OpName>(p: FormProps<O>) {
   const [overtaken, setOvertaken] = useState(false);
   const form = useRef<HTMLFormElement>(null);
   const saving = useRef(false);
+  // The reader was asked what to keep while a save was under way. Then only they save again.
+  const asked = useRef(false);
+  const again = useRef(false);
   const current = useCurrent();
   // What cannot take in changes by itself is saved only over what it showed when it opened.
   const opened = useRef<number | undefined>(undefined);
@@ -220,6 +223,7 @@ export function Form<O extends OpName>(p: FormProps<O>) {
 
   const look = (): Clash[] => {
     const left = form.current ? bringIn(form.current) : [];
+    if (left.length > 0) asked.current = true;
     setClashes((before) => (same(before, left) ? before : left));
     return left;
   };
@@ -240,7 +244,7 @@ export function Form<O extends OpName>(p: FormProps<O>) {
     for (let tries = 0; form.current && tries < 5; tries++) {
       const version = whole(form.current) ? current.at() : opened.current;
       await drawn();
-      if (!form.current || look().length > 0) return;
+      if (!form.current || look().length > 0 || asked.current) return;
       expect.current = subject && version !== undefined ? { subject, version } : undefined;
       try {
         const output = await act.mutateAsync(p.input(new FormData(form.current)));
@@ -264,12 +268,21 @@ export function Form<O extends OpName>(p: FormProps<O>) {
   };
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (saving.current || clashes.length > 0) return;
+    if (clashes.length > 0) return;
+    if (saving.current) {
+      again.current = asked.current;
+      return;
+    }
     saving.current = true;
-    setOvertaken(false);
-    await save().finally(() => {
+    try {
+      do {
+        again.current = asked.current = false;
+        setOvertaken(false);
+        await save();
+      } while (again.current);
+    } finally {
       saving.current = false;
-    });
+    }
   };
   return (
     <form
