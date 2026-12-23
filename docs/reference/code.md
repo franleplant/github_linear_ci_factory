@@ -247,7 +247,7 @@ It answers:
 ```sh
 plumbline code create web --description "The shop's website" --visibility private
 REPO=$(plumbline code create web --visibility private --only id)
-WEB=$(plumbline code create web --visibility private --only id)
+plumbline code create web --visibility private
 ```
 
 ## Changed lines
@@ -644,6 +644,7 @@ It answers:
 ```sh
 plumbline code set-rule web '{"pattern": "main", "checks": ["test"], "approvals": 2, "report_only": true}' --id $RULE
 RULE=$(plumbline code set-rule web '{"pattern": "main", "checks": ["test"], "approvals": 1}' --only id)
+plumbline code set-rule web '{"pattern": "main", "queue": true, "checks": ["test"]}'
 ```
 
 ## Tags

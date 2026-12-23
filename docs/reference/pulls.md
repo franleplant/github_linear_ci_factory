@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: pulls
 
-Everything that can be done with pulls.
+Everything that can be done with pulls. [The guide](../guide/pulls.md) explains how it fits together.
 
 ## Accept commits from outside
 
@@ -41,6 +41,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls accept-content $PULL $HEAD   # refused, as only a person can do this
+```
 
 ## Accept change to rules
 
@@ -80,6 +83,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls accept-rules $PULL $HEAD   # refused, as only a person can do this
+```
 
 ## Approve
 
@@ -116,6 +122,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls approve $PULL $HEAD --text "Good now."   # refused, as this is your own
+```
 
 ## Ask for review
 
@@ -152,6 +161,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls ask-review $PULL --who '[{"team": "core"}]'
+```
 
 ## Merge when ready
 
@@ -187,6 +199,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls auto-merge $SUNDAYS true
+```
 
 ## Close
 
@@ -221,6 +236,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls close $SUNDAYS
+```
 
 ## Commits
 
@@ -246,6 +264,9 @@ It answers:
 |---|---|---|
 | `commits` | list of {id, title, message, author, pushed_by, at} | Oldest first, 500 at most. |
 
+```sh
+plumbline pulls commits $PULL
+```
 
 ## New pull request
 
@@ -288,6 +309,11 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+SUNDAYS=$(plumbline pulls create web later "Open on Sundays" --description "The shop also opens on Sundays." --draft --only pull.id)
+PULL=$(plumbline pulls create web hours "Open at eight" --description "The shop opens at eight from May." --closes $TICKET --only pull.id)
+PULL=$(plumbline pulls create web hours "Open at eight" --description "The shop opens at eight from May." --only pull.id)
+```
 
 ## Edit pull request
 
@@ -327,6 +353,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls edit $PULL --title "Open at eight from May"
+```
 
 ## Pull request
 
@@ -363,6 +392,11 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+REVIEW=$(plumbline pulls get $PULL --only reviews.1.id)
+HEAD=$(plumbline pulls get $PULL --only pull.head)
+plumbline pulls get $PULL
+```
 
 ## Pull requests
 
@@ -393,6 +427,9 @@ It answers:
 | `items` | list of {pull, repo_name, changes_requested, approvals} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline pulls list --repo web
+```
 
 ## Merge
 
@@ -431,6 +468,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls merge $PULL $HEAD
+```
 
 ## Mark ready
 
@@ -465,6 +505,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls ready $PULL
+```
 
 ## Review without a verdict
 
@@ -501,6 +544,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls remark $PULL $HEAD --text "Is this for every shop?"
+```
 
 ## Reopen
 
@@ -535,6 +581,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls reopen $SUNDAYS
+```
 
 ## Request changes
 
@@ -571,6 +620,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls request-changes $PULL $HEAD --text "Please also say when we close."
+```
 
 ## Set review aside
 
@@ -607,6 +659,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls set-aside-review $PULL $REVIEW "We close at the same time as before."
+```
 
 ## Test with the latest version
 
@@ -641,6 +696,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls try-merge $PULL
+```
 
 ## Mark as draft
 
@@ -675,6 +733,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls unready $PULL
+```
 
 ## Versions
 
@@ -699,3 +760,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `versions` | list of {pull, repo, number, head, base, by, why, at} | Oldest first. |
+
+```sh
+plumbline pulls versions $PULL
+```

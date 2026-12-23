@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: queue
 
-Everything that can be done with queue.
+Everything that can be done with queue. [The guide](../guide/queue.md) explains how it fits together.
 
 ## Add to merge queue
 
@@ -37,6 +37,9 @@ It answers:
 | `too_often` | text | Optional. Why it cannot be queued again with these contents, if it cannot. `queue.allow_try` lets it. |
 | `lost` | list of text | Tests that failed before and kept it out because they were not tried again, by name, the first 20. They have to pass, or `queue.let_cases_go` accepts that they are gone. |
 
+```sh
+ENTRY=$(plumbline queue add $PULL $HEAD --only entry.id)
+```
 
 ## Allow one more try
 
@@ -62,6 +65,9 @@ It answers:
 | `pull` | number |  |
 | `head` | text | The commit it can be queued at. |
 
+```sh
+plumbline queue allow-try $PULL "The machine had no space left"   # refused, as it never failed
+```
 
 ## Queue entry
 
@@ -97,6 +103,9 @@ It answers:
 | `too_often` | text | Optional. Why it cannot be queued again with these contents, if it cannot. `queue.allow_try` lets it. |
 | `lost` | list of text | Tests that failed before and kept it out because they were not tried again, by name, the first 20. They have to pass, or `queue.let_cases_go` accepts that they are gone. |
 
+```sh
+plumbline queue entry --pull $PULL
+```
 
 ## Freeze merging
 
@@ -136,6 +145,9 @@ It answers:
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline queue freeze web $UNTIL "Nothing changes during the sale"
+```
 
 ## Merge queue
 
@@ -175,6 +187,9 @@ It answers:
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline queue get web
+```
 
 ## Queue history
 
@@ -203,6 +218,9 @@ It answers:
 | `items` | list of {entry, pulls, place, why, expected} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
+```sh
+plumbline queue history web
+```
 
 ## Accept lost tests
 
@@ -228,6 +246,9 @@ It answers:
 | `pull` | number |  |
 | `tests` | list of text | The tests, by name. |
 
+```sh
+plumbline queue let-cases-go $PULL "They tested the old page"   # refused, as no test is missing
+```
 
 ## Merge queues
 
@@ -253,6 +274,9 @@ It answers:
 |---|---|---|
 | `queues` | list of {repo, repo_name, branch, waiting, testing, paused, frozen} |  |
 
+```sh
+plumbline queue list
+```
 
 ## Queue measures
 
@@ -284,6 +308,9 @@ It answers:
 | `causes` | list of {cause, times} |  |
 | `unreliable` | list of {check, times} | Checks that failed and then passed on the same contents, most often first. |
 
+```sh
+plumbline queue measures web --days 30
+```
 
 ## Pause merge queue
 
@@ -322,6 +349,9 @@ It answers:
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline queue pause web "The machines are being replaced"
+```
 
 ## Try another priority
 
@@ -351,6 +381,9 @@ It answers:
 | `to` | number | Its place afterwards. |
 | `retested` | number | How many entries have to be tested again. |
 
+```sh
+plumbline queue preview $ENTRY --priority high
+```
 
 ## Change queue priority
 
@@ -381,6 +414,9 @@ It answers:
 | `to` | number | Its place afterwards. |
 | `retested` | number | How many entries have to be tested again. |
 
+```sh
+plumbline queue prioritize $ENTRY "The shop shows the wrong hours" --priority high
+```
 
 ## Remove from merge queue
 
@@ -414,6 +450,9 @@ It answers:
 | `too_often` | text | Optional. Why it cannot be queued again with these contents, if it cannot. `queue.allow_try` lets it. |
 | `lost` | list of text | Tests that failed before and kept it out because they were not tried again, by name, the first 20. They have to pass, or `queue.let_cases_go` accepts that they are gone. |
 
+```sh
+plumbline queue remove $ENTRY --reason "The hours are not decided yet"
+```
 
 ## Resume merge queue
 
@@ -451,6 +490,9 @@ It answers:
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline queue resume web
+```
 
 ## Change queue settings
 
@@ -496,6 +538,9 @@ It answers:
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline queue set web --most 10 --wait-minutes 5 --retries 1
+```
 
 ## End freeze
 
@@ -532,3 +577,7 @@ It answers:
 | `usual` | number | Optional. How long a test usually takes, in milliseconds. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
+
+```sh
+plumbline queue thaw web
+```
