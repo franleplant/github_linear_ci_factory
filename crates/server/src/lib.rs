@@ -7,6 +7,7 @@
 pub mod catalog;
 pub mod http;
 pub mod mcp;
+pub mod upkeep;
 
 /// Where the server gets the time from. Tests give it their own.
 pub type Clock = std::sync::Arc<dyn Fn() -> u64 + Send + Sync>;

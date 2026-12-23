@@ -1,7 +1,8 @@
 // The only file that talks to the server, so everything the screen can do is an operation, and
 // every operation is also an MCP tool (G15). `scripts/check.sh` fails if another file calls fetch.
 import { type QueryKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { asMcp as mcp } from "./command";
 import { type OpName, type Ops, ops } from "./ops.gen";
 
 export type Refusal = { code: string; message: string; try_again?: string; detail?: unknown };
@@ -48,15 +49,17 @@ export const org = (): string => localStorage.getItem("org") ?? "";
 export function useRead<O extends OpName>(op: O, input: Ops[O]["input"], enabled = true) {
   return useQuery<Ops[O]["output"], Refused>({
     queryKey: [op, input] as QueryKey,
-    queryFn: () => call(org(), op, input),
+    // Some things can be read without signing in, whatever the organization is called.
+    queryFn: () => call(org() || "public", op, input),
     retry: (n, e) => again(e) && n < 5,
     enabled,
   });
 }
 
 /** An action. A lost reply is retried with the same key, so it never happens twice. */
-export function useAct<O extends OpName>(op: O) {
+export function useAct<O extends OpName>(op: O, input?: Ops[O]["input"]) {
   const client = useQueryClient();
+  useOffer(op, input);
   return useMutation<Ops[O]["output"], Refused, Ops[O]["input"]>({
     mutationFn: async (input) => {
       const key = crypto.randomUUID();
@@ -108,9 +111,30 @@ export async function signOut(): Promise<void> {
   localStorage.removeItem("org");
 }
 
-/** The same request for an agent (MCP-4). */
-export function asMcp<O extends OpName>(op: O, input: Ops[O]["input"]): string {
-  const params = { name: op.replace(".", "_"), arguments: input };
-  return JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params }, null, 2);
+export type Call = { op: OpName; input: object };
+
+/** The actions the page on screen offers now. */
+const offers = new Set<{ current: Call }>();
+function useOffer(op: OpName, input?: object) {
+  // Without an input yet, what has to be filled in is shown by name.
+  const blank = () => Object.fromEntries(ops[op].needs.map((f) => [f, f.toUpperCase()]));
+  const offer = useRef<Call>({ op, input: {} });
+  offer.current = { op, input: input ?? blank() };
+  useEffect(() => {
+    offers.add(offer);
+    return () => void offers.delete(offer);
+  }, []);
 }
+
+/** Everything the page on screen reads and offers, for showing as calls (MCP-4). */
+export function useCalls(): { reads: Call[]; acts: Call[] } {
+  const active = useQueryClient().getQueryCache().findAll({ type: "active" });
+  const once = (calls: Call[]) => [...new Map(calls.map((c) => [JSON.stringify([c.op, c.input]), c])).values()];
+  return {
+    reads: once(active.map((q) => ({ op: q.queryKey[0] as OpName, input: q.queryKey[1] as object }))),
+    acts: once([...offers].map((o) => o.current)),
+  };
+}
+
+export const asMcp = <O extends OpName>(op: O, input: Ops[O]["input"]): string => mcp(op, input);
 export const titleOf = (op: OpName): string => ops[op].title;

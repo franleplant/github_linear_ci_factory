@@ -20,6 +20,7 @@ getrandom.workspace = true
 ureq.workspace = true
 
 [dev-dependencies]
+docs.workspace = true
 app.workspace = true
 access.workspace = true
 kernel.workspace = true

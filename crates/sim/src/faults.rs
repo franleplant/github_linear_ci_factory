@@ -40,4 +40,7 @@ impl Store for FaultyStore {
     fn read(&self, realm: &str, look: &mut Look) -> Result<(), StoreError> {
         self.inner.read(realm, look)
     }
+    fn realms(&self) -> Result<Vec<String>, StoreError> {
+        self.inner.realms()
+    }
 }

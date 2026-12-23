@@ -212,6 +212,11 @@ impl<'a> View<'a> {
         self.levels.borrow_mut().insert(scope.clone(), l);
         Ok(l)
     }
+    /// What someone else could do in `scope`, narrowed by all their limits. For work that will run
+    /// later with their authority, such as a workflow's.
+    pub fn level_for(&self, actor: &Actor, scope: &Scope) -> Result<Level, Fault> {
+        access::level(self.state, actor, scope)
+    }
     /// Reads without access checks, for deciding rather than showing. Filter what you show.
     pub fn as_system<T>(&self, _why: &'static str, f: impl FnOnce(&Self) -> Result<T, Fault>) -> Result<T, Fault> {
         let before = self.system.replace(true);
@@ -390,6 +395,11 @@ impl<'a> Tx<'a> {
             untrusted: self.actor().untrusted,
         });
         Ok(())
+    }
+
+    /// Sets a timer of a kind in the registry, to ring at `due`. Returns its identifier.
+    pub fn at(&mut self, kind: &str, scope: &Scope, payload: Value, due: u64) -> Result<String, Fault> {
+        self.effect(kind, scope, payload, due)
     }
 
     /// Asks for work outside the log, to be done once this commits. Returns its identifier.

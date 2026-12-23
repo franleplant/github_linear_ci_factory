@@ -128,7 +128,8 @@ fn carry_out(args: &[String], io: &mut Io) -> Result<()> {
         }
         ["follow", ..] => {
             let schema = json!({ "properties": { "after": { "type": "integer" } } });
-            let (given, _) = command::read(&args[1..], &schema, &mut how, &mut || read_all(io.input)).map_err(misused)?;
+            let (given, _) =
+                command::read(&args[1..], &schema, &mut how, &mut || read_all(io.input)).map_err(misused)?;
             follow(&Client::new(config::load(io.env).map_err(misused)?), given["after"].as_u64(), how.json, io.out)
         }
         [area] | [area, "help"] => {
@@ -167,10 +168,18 @@ fn carry_out(args: &[String], io: &mut Io) -> Result<()> {
                 let found = show::only(output, path);
                 format!("{}\n", found.ok_or_else(|| misused(format!("The answer has no {path}. It is: {output}")))?)
             } else if how.json {
-                let shown = if how.preview { json!({ "preview": true, "would_answer": output, "events": answer["events"] }) } else { output.clone() };
+                let shown = if how.preview {
+                    json!({ "preview": true, "would_answer": output, "events": answer["events"] })
+                } else {
+                    output.clone()
+                };
                 format!("{shown}\n")
             } else if how.preview {
-                format!("Nothing was changed. This would happen:\n\n{}\n{}", events(&answer["events"]), show::answer(output))
+                format!(
+                    "Nothing was changed. This would happen:\n\n{}\n{}",
+                    events(&answer["events"]),
+                    show::answer(output)
+                )
             } else {
                 show::answer(output)
             });
@@ -188,7 +197,9 @@ fn read_all(input: &mut dyn BufRead) -> std::result::Result<String, String> {
     Ok(text)
 }
 fn events(v: &Value) -> String {
-    let of = |e: &Value| format!("  {} {}\n", e["subject"].as_str().unwrap_or_default(), e["kind"].as_str().unwrap_or_default());
+    let of = |e: &Value| {
+        format!("  {} {}\n", e["subject"].as_str().unwrap_or_default(), e["kind"].as_str().unwrap_or_default())
+    };
     v.as_array().into_iter().flatten().map(of).collect()
 }
 
@@ -208,7 +219,11 @@ fn area_help(catalog: &Value, area: &str) -> Result<String> {
     for op in catalog["ops"].as_array().into_iter().flatten() {
         let name = op["name"].as_str().unwrap_or_default();
         if name.split_once('.').is_some_and(|(a, _)| a == area) {
-            out.push_str(&format!("  {PROGRAM} {}\n      {}\n", command::words(name), op["about"].as_str().unwrap_or_default()));
+            out.push_str(&format!(
+                "  {PROGRAM} {}\n      {}\n",
+                command::words(name),
+                op["about"].as_str().unwrap_or_default()
+            ));
         }
     }
     if out.is_empty() {
@@ -223,7 +238,11 @@ pub fn usage(op: &Value) -> String {
     let mut line = format!("{PROGRAM} {}", command::words(op["name"].as_str().unwrap_or_default()));
     let needed = command::needed(schema);
     for f in &needed {
-        line.push_str(&format!(" {} {}", command::option(f), command::takes(schema, &schema["properties"][*f]).replace(' ', "-")));
+        line.push_str(&format!(
+            " {} {}",
+            command::option(f),
+            command::takes(schema, &schema["properties"][*f]).replace(' ', "-")
+        ));
     }
     if schema["properties"].as_object().is_some_and(|p| p.len() > needed.len()) {
         line.push_str(" [options]");
@@ -293,7 +312,12 @@ impl Client {
             let answer = r.send_json(input).map_err(|e| self.unreachable(e)).and_then(|mut r| {
                 let ok = r.status().is_success();
                 let status = r.status();
-                let body: Value = r.body_mut().with_config().limit(1 << 30).read_json().map_err(|e| self.unreachable(format!("{status}, {e}")))?;
+                let body: Value = r
+                    .body_mut()
+                    .with_config()
+                    .limit(1 << 30)
+                    .read_json()
+                    .map_err(|e| self.unreachable(format!("{status}, {e}")))?;
                 if ok { Ok(body) } else { Err(Failed::Refused(body)) }
             });
             let again = match &answer {
@@ -324,7 +348,9 @@ fn follow(client: &Client, after: Option<u64>, as_json: bool, out: &mut dyn Writ
             .call();
         match r {
             Ok(mut r) if !r.status().is_success() => {
-                return Err(Failed::Refused(r.body_mut().read_json().unwrap_or_else(|e| json!({ "message": e.to_string() }))));
+                return Err(Failed::Refused(
+                    r.body_mut().read_json().unwrap_or_else(|e| json!({ "message": e.to_string() })),
+                ));
             }
             Ok(r) => {
                 for line in BufReader::new(r.into_body().into_reader()).lines() {

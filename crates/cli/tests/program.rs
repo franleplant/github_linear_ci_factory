@@ -95,11 +95,20 @@ fn people_can_read_the_answers() {
     let id = s.run(&["tickets", "create", "core", "Retry failed payments", "--priority", "1", "--only", "id"]).out;
     let id = id.trim();
     let list = s.run(&["tickets", "list", "core"]).out;
-    assert_eq!(list, format!("ID     TITLE                  STATUS       PRIORITY  CLAIMS  CREATED AT            CREATED BY\n{id}  Retry failed payments  not_started  1         0       2027-01-15 08:00 UTC  {}\n", created_by(&s, id)));
+    assert_eq!(
+        list,
+        format!(
+            "ID     TITLE                  STATUS       PRIORITY  CLAIMS  CREATED AT            CREATED BY\n{id}  Retry failed payments  not_started  1         0       2027-01-15 08:00 UTC  {}\n",
+            created_by(&s, id)
+        )
+    );
     assert_eq!(s.run(&["tickets", "list", "core", "--finished"]).out, "Nothing here.\n");
 
     let preview = s.run(&["tickets", "claim", id, "--preview"]).out;
-    assert!(preview.starts_with(&format!("Nothing was changed. This would happen:\n\n  ticket:{id} ticket.claimed\n")), "{preview}");
+    assert!(
+        preview.starts_with(&format!("Nothing was changed. This would happen:\n\n  ticket:{id} ticket.claimed\n")),
+        "{preview}"
+    );
     assert_eq!(s.run(&["tickets", "get", id, "--only", "ticket.status"]).out, "not_started\n");
 }
 fn created_by(s: &Server, id: &str) -> String {

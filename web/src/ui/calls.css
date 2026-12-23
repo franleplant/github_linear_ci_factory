@@ -1,0 +1,10 @@
+.calls { display: grid; gap: var(--s5); padding: var(--s5); max-height: 70vh; overflow-y: auto; }
+.calls header { display: grid; gap: var(--s3); }
+.calls h1 { font-size: var(--large); }
+.calls [role="group"] { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.calls [aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.calls section, .calls ul { display: grid; gap: var(--s3); min-width: 0; }
+.calls ul { list-style: none; padding: 0; }
+.calls li { min-width: 0; }
+.calls li > div { display: flex; justify-content: space-between; align-items: center; }
+.calls pre { padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); white-space: pre-wrap; overflow-wrap: anywhere; }

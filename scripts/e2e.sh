@@ -5,7 +5,7 @@ set -euo pipefail
 . "$(dirname "$0")/env.sh"
 cd "$(dirname "$0")/.."
 if [ -z "${DATABASE_URL:-}" ]; then exec scripts/with-postgres.sh "$0" "$@"; fi
-cargo build -q --release -p server
+cargo build -q --release -p server -p cli
 (cd web && npm run -s build)
 export E2E_ORG=acme E2E_URL="http://127.0.0.1:$((40000 + RANDOM % 9000))"
 E2E_TOKEN=$(target/release/server init --org "$E2E_ORG" --owner "Sam")

@@ -89,3 +89,12 @@ covers = "code"
 file = "crates/kernel/tests/kernel.rs"
 check = "a_change_based_on_an_old_version_is_refused"
 limits = "Only when the client says which version it read. The web app does not yet."
+
+[[claim]]
+supports = ["WF-16"]
+claim = "A timer rings once and not early, and one that fails does not hold up the others."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/kernel.rs"
+check = "a_timer_rings_once_and_a_broken_one_is_put_off"
+limits = "One fixed history. The loop in the server that rings them is only exercised by the recordings."

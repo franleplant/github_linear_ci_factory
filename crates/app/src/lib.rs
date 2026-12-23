@@ -5,6 +5,7 @@ pub use kernel::Registry;
 pub fn registry() -> Registry {
     let r = Registry::default();
     let r = access::register(r);
+    let r = docs::register(r);
     tickets::register(r)
 }
 

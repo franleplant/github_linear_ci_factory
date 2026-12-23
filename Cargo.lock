@@ -31,6 +31,7 @@ name = "app"
 version = "0.1.0"
 dependencies = [
  "access",
+ "docs",
  "kernel",
  "tickets",
 ]
@@ -271,6 +272,7 @@ dependencies = [
  "access",
  "app",
  "axum",
+ "docs",
  "getrandom 0.3.4",
  "kernel",
  "serde",
@@ -446,6 +448,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "docs"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+ "schemars",
+ "serde",
 ]
 
 [[package]]
@@ -2495,8 +2506,12 @@ name = "xtask"
 version = "0.1.0"
 dependencies = [
  "app",
+ "cli",
+ "docs",
  "serde",
  "serde_json",
+ "server",
+ "sim",
  "toml",
 ]
 

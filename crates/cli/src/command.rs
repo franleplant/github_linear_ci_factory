@@ -174,9 +174,8 @@ fn give(input: &mut Map<String, Value>, schema: &Value, field: &str, text: &str)
             }
             json!([text])
         }
-        Kind::Flag | Kind::Json => {
-            serde_json::from_str(text).map_err(|e| format!("{} has to be JSON, such as 5 or '{{\"a\": 1}}': {e}", option(field)))?
-        }
+        Kind::Flag | Kind::Json => serde_json::from_str(text)
+            .map_err(|e| format!("{} has to be JSON, such as 5 or '{{\"a\": 1}}': {e}", option(field)))?,
     };
     input.insert(field.into(), v);
     Ok(())
