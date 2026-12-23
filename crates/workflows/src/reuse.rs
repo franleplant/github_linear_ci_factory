@@ -59,7 +59,7 @@ fn key(v: &View, doing: &Doing, i: usize) -> Result<Option<String>, Fault> {
         .map(in_run)
         .collect();
     let all = json!({
-        "files": files, "given": given, "command": work.command, "env": work.env, "image": work.image,
+        "files": files, "given": given, "command": work.command, "setup": work.setup, "env": work.env, "image": work.image,
         "size": work.size, "services": work.services, "keep": work.keep, "split": work.split,
         "secrets": work.secrets, "reach": work.reach, "each": doing.steps[i].each,
     });

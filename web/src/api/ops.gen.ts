@@ -1036,6 +1036,8 @@ export type MachineWork = {
   /** The names of secrets to ask for with `machines.secrets`, and to set in the environment. */
   secrets: (string)[];
   services: (StepService)[];
+  /** Commands that prepare the container first. */
+  setup?: string | null;
   size: MachineSize;
   split?: MachineSplit | null;
   /** Files that earlier steps kept and this one takes: where each goes, and what to fetch. */
@@ -2166,6 +2168,14 @@ export type WaitStep = {
 export type Which = {
   ticket: string;
 };
+/** A place to run commands in: always the same, clean, and shut off from others (CI-2). */
+export type WorkEnvironment = {
+  env?: Record<string, string>;
+  image?: string | null;
+  /** Commands that prepare it, such as installing a tool. */
+  setup?: string | null;
+  size?: MachineSize;
+};
 export type Workflow = {
   about: string;
   created_at: number;
@@ -2186,6 +2196,8 @@ export type Workflow = {
   place: Scope;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
+  /** A change to it waits until someone else accepts it. */
+  reviewed?: boolean;
   /** Other workflows can run it, or use its step. */
   shared?: boolean;
   status: WorkflowStatus;
@@ -2193,6 +2205,8 @@ export type Workflow = {
   uses?: (string)[];
   /** The version that runs. Versions count from 1. */
   version: number;
+  /** The version that waits, if it is not kept in a repository. */
+  waits?: WorkflowWaits | null;
 };
 export type WorkflowAsStep = {
   /** The workflow's identifier. */
@@ -2204,6 +2218,8 @@ export type WorkflowAsStep = {
 export type WorkflowDefinition = {
   /** What it is for, in a sentence. */
   about?: string;
+  /** Where steps run, by name, such as `dev`. Checks, agents and people who open a terminal in a run all get the same. */
+  environments?: Record<string, WorkEnvironment>;
   /** How to use it, for others who run it from their workflows. A few lines. */
   help?: string;
   /** Asked for when it is started by hand or by another workflow. Read as `inputs.name`. */
@@ -2325,6 +2341,8 @@ export type WorkflowStep = {
   each?: unknown;
   /** For commands and agents. */
   env?: Record<string, string>;
+  /** The name of the environment it runs in. What the step itself says wins. */
+  environment?: string | null;
   /** Short name for use in other steps, such as `test`. */
   id: string;
   /** What to do when nobody knows whether it happened. */
@@ -2360,6 +2378,8 @@ export type WorkflowStep = {
   secrets?: (string)[];
   /** Started before the step, ready when it starts, and reached at `localhost`. */
   services?: (StepService)[];
+  /** Commands that prepare the container before the step's own work, such as installing a tool. */
+  setup?: string | null;
   size?: MachineSize;
   /** Divides test files over several machines by how long they took before. */
   split?: StepSplit | null;
@@ -6812,7 +6832,7 @@ export interface Ops {
   /** In the order to show them. One group without a key if nothing was asked to group by. */
   groups: (TicketGroup)[];
 } };
-  /** Accepts a change to a workflow in a repository that lets it do more than before. Until then the earlier version runs. */
+  /** Accepts a change to a workflow that waits: one in a repository that lets it do more than before, or any change where a second person is asked for. Until then the earlier version runs. */
   "workflows.accept": { input: {
   /** Exactly the version you looked at. */
   version: number;
@@ -6837,6 +6857,8 @@ export interface Ops {
   place: Scope;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
+  /** A change to it waits until someone else accepts it. */
+  reviewed?: boolean;
   /** Other workflows can run it, or use its step. */
   shared?: boolean;
   status: WorkflowStatus;
@@ -6844,6 +6866,8 @@ export interface Ops {
   uses?: (string)[];
   /** The version that runs. Versions count from 1. */
   version: number;
+  /** The version that waits, if it is not kept in a repository. */
+  waits?: WorkflowWaits | null;
 } };
   /** Finds the mistakes in a workflow's text without saving it, and says in words what it could do. */
   "workflows.check": { input: {
@@ -6856,6 +6880,43 @@ export interface Ops {
   /** The same workflow as data, if the text could be read. */
   definition?: WorkflowDefinition | null;
   problems: (WorkflowProblem)[];
+} };
+  /** Turns down a change to a workflow that waits. The version in force stays, and the text of the change can still be read among the versions. */
+  "workflows.decline": { input: {
+  /** Exactly the version you looked at. */
+  version: number;
+  workflow: string;
+}; output: {
+  about: string;
+  created_at: number;
+  created_by: string;
+  id: string;
+  /** The number of the newest version. One that waits to be accepted does not run yet. */
+  latest?: number;
+  /** The event kinds it listens to, and where. */
+  listens: ((unknown)[])[];
+  /** Events that matched while it was paused. */
+  missed: number;
+  name: string;
+  /** Accountable for what it does. It can never do more than they can (ACC-12). */
+  owner: string;
+  /** The file in its repository that says what it is, if it is kept there. */
+  path?: string | null;
+  /** The team, repository or organization it belongs to. */
+  place: Scope;
+  /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
+  repairs?: boolean;
+  /** A change to it waits until someone else accepts it. */
+  reviewed?: boolean;
+  /** Other workflows can run it, or use its step. */
+  shared?: boolean;
+  status: WorkflowStatus;
+  /** The components that it uses, so that whoever changes one knows for whom. */
+  uses?: (string)[];
+  /** The version that runs. Versions count from 1. */
+  version: number;
+  /** The version that waits, if it is not kept in a repository. */
+  waits?: WorkflowWaits | null;
 } };
   /** One workflow: its text, the same as data, what it may do, and what it may do in words. */
   "workflows.get": { input: {
@@ -6935,6 +6996,8 @@ export interface Ops {
   place: Scope;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
+  /** A change to it waits until someone else accepts it. */
+  reviewed?: boolean;
   /** Other workflows can run it, or use its step. */
   shared?: boolean;
   status: WorkflowStatus;
@@ -6942,6 +7005,8 @@ export interface Ops {
   uses?: (string)[];
   /** The version that runs. Versions count from 1. */
   version: number;
+  /** The version that waits, if it is not kept in a repository. */
+  waits?: WorkflowWaits | null;
 } };
   /** Steps of workflows that failed when they last ran, each with since when and in how many runs. Whoever is accountable for a workflow is told once when a problem begins, and not again for each run. */
   "workflows.problems": { input: {
@@ -7047,6 +7112,42 @@ export interface Ops {
   worked: number;
   workflow: string;
 } };
+  /** Decides whether changes to a workflow that is on wait until someone other than their author accepts them. For workflows that are not kept in a repository, where pull requests do this. */
+  "workflows.review": { input: {
+  needed: boolean;
+  workflow: string;
+}; output: {
+  about: string;
+  created_at: number;
+  created_by: string;
+  id: string;
+  /** The number of the newest version. One that waits to be accepted does not run yet. */
+  latest?: number;
+  /** The event kinds it listens to, and where. */
+  listens: ((unknown)[])[];
+  /** Events that matched while it was paused. */
+  missed: number;
+  name: string;
+  /** Accountable for what it does. It can never do more than they can (ACC-12). */
+  owner: string;
+  /** The file in its repository that says what it is, if it is kept there. */
+  path?: string | null;
+  /** The team, repository or organization it belongs to. */
+  place: Scope;
+  /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
+  repairs?: boolean;
+  /** A change to it waits until someone else accepts it. */
+  reviewed?: boolean;
+  /** Other workflows can run it, or use its step. */
+  shared?: boolean;
+  status: WorkflowStatus;
+  /** The components that it uses, so that whoever changes one knows for whom. */
+  uses?: (string)[];
+  /** The version that runs. Versions count from 1. */
+  version: number;
+  /** The version that waits, if it is not kept in a repository. */
+  waits?: WorkflowWaits | null;
+} };
   /** Creates a workflow, or saves a new version of one. A new one does nothing until it is turned on. */
   "workflows.save": { input: {
   /** Also turns a new one on, which takes manage access. */
@@ -7077,6 +7178,8 @@ export interface Ops {
   place: Scope;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
+  /** A change to it waits until someone else accepts it. */
+  reviewed?: boolean;
   /** Other workflows can run it, or use its step. */
   shared?: boolean;
   status: WorkflowStatus;
@@ -7084,6 +7187,8 @@ export interface Ops {
   uses?: (string)[];
   /** The version that runs. Versions count from 1. */
   version: number;
+  /** The version that waits, if it is not kept in a repository. */
+  waits?: WorkflowWaits | null;
 } };
   /** Starts a workflow by hand with values for its inputs, if the workflow allows that. */
   "workflows.start": { input: {
@@ -7171,6 +7276,8 @@ export interface Ops {
   place: Scope;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
+  /** A change to it waits until someone else accepts it. */
+  reviewed?: boolean;
   /** Other workflows can run it, or use its step. */
   shared?: boolean;
   status: WorkflowStatus;
@@ -7178,6 +7285,8 @@ export interface Ops {
   uses?: (string)[];
   /** The version that runs. Versions count from 1. */
   version: number;
+  /** The version that waits, if it is not kept in a repository. */
+  waits?: WorkflowWaits | null;
 } };
   /** The tests of a workflow, newest first. They are not among its runs. */
   "workflows.tests": { input: {
@@ -7280,6 +7389,8 @@ export interface Ops {
   place: Scope;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
+  /** A change to it waits until someone else accepts it. */
+  reviewed?: boolean;
   /** Other workflows can run it, or use its step. */
   shared?: boolean;
   status: WorkflowStatus;
@@ -7287,6 +7398,8 @@ export interface Ops {
   uses?: (string)[];
   /** The version that runs. Versions count from 1. */
   version: number;
+  /** The version that waits, if it is not kept in a repository. */
+  waits?: WorkflowWaits | null;
 } };
   /** Every saved version of a workflow, oldest first. To restore one, save its text again. */
   "workflows.versions": { input: {
@@ -7512,8 +7625,9 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "views.remove": { title: "Remove view", about: "Removes a saved view for everyone who uses it. The tickets stay as they are.", query: false, destructive: true },
   "views.save": { title: "Save view", about: "Keeps a way of looking at tickets, for yourself or for a team.", query: false, destructive: false },
   "views.show": { title: "Look at tickets", about: "Tickets of one or more teams, filtered, grouped and sorted as you say. Give the identifier of a saved view, or say what you want to see.", query: true, destructive: false },
-  "workflows.accept": { title: "Accept workflow", about: "Accepts a change to a workflow in a repository that lets it do more than before. Until then the earlier version runs.", query: false, destructive: false },
+  "workflows.accept": { title: "Accept workflow", about: "Accepts a change to a workflow that waits: one in a repository that lets it do more than before, or any change where a second person is asked for. Until then the earlier version runs.", query: false, destructive: false },
   "workflows.check": { title: "Check a workflow", about: "Finds the mistakes in a workflow's text without saving it, and says in words what it could do.", query: true, destructive: false },
+  "workflows.decline": { title: "Decline change", about: "Turns down a change to a workflow that waits. The version in force stays, and the text of the change can still be read among the versions.", query: false, destructive: false },
   "workflows.get": { title: "Workflow", about: "One workflow: its text, the same as data, what it may do, and what it may do in words.", query: true, destructive: false },
   "workflows.history": { title: "What it considered", about: "The events a workflow looked at, newest first, with the run each started or the reason it did not.", query: true, destructive: false },
   "workflows.in_code": { title: "Workflows in code", about: "The workflows that a repository keeps in its code: which wait to be accepted, which cannot be used and why, and what a branch says differently.", query: true, destructive: false },
@@ -7526,6 +7640,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "workflows.receive": { title: "Receive a web request", about: "For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account.", query: false, destructive: false },
   "workflows.remove": { title: "Remove workflow", about: "Removes a workflow and stops its runs. The record of its runs is kept.", query: false, destructive: true },
   "workflows.replay": { title: "Replay event", about: "Starts a workflow on purpose from an event it considered before, such as one it missed while paused.", query: false, destructive: false },
+  "workflows.review": { title: "Ask for a second person", about: "Decides whether changes to a workflow that is on wait until someone other than their author accepts them. For workflows that are not kept in a repository, where pull requests do this.", query: false, destructive: false },
   "workflows.save": { title: "Save workflow", about: "Creates a workflow, or saves a new version of one. A new one does nothing until it is turned on.", query: false, destructive: false },
   "workflows.start": { title: "Start", about: "Starts a workflow by hand with values for its inputs, if the workflow allows that.", query: false, destructive: false },
   "workflows.take_over": { title: "Take over", about: "Makes you accountable for a workflow. From then on it can do no more than you can.", query: false, destructive: false },
@@ -7652,15 +7767,17 @@ export const events: Record<string, string> = {
   "view.pinned": "Someone pinned or unpinned a view.",
   "view.removed": "A view of tickets was removed.",
   "view.saved": "A view of tickets was saved or changed.",
-  "workflow.accepted": "Someone accepted that a workflow can do more than before.",
+  "workflow.accepted": "Someone accepted a change to a workflow that waited.",
   "workflow.broke": "A step of a workflow failed that did not fail before. It is said once, and not again for each run until the step has succeeded.",
+  "workflow.declined": "A change to a workflow that waited was declined. The version before it stays in force.",
   "workflow.held_up": "A paused run of a workflow keeps later ones waiting. It is said once for each pause.",
   "workflow.looped": "Workflows started each other so many times in a row that the next one was not started.",
   "workflow.paused": "A workflow was paused. It starts nothing until it is resumed.",
   "workflow.removed": "A workflow was removed. Its runs are kept.",
+  "workflow.review_set": "Whether changes to a workflow need a second person was changed.",
   "workflow.saved": "A workflow was created, or a new version of it was saved.",
   "workflow.taken_over": "Someone else became accountable for a workflow.",
   "workflow.turned_on": "A workflow was turned on, or resumed after a pause.",
-  "workflow.waiting": "A workflow in a repository was changed to do more than before. Someone who manages the repository has to accept it.",
+  "workflow.waiting": "A workflow was changed, and the change waits until someone who manages the place accepts it.",
   "workflow.works_again": "A step of a workflow that had failed succeeded.",
 };

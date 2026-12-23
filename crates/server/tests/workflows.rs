@@ -663,3 +663,59 @@ fn a_failed_run_is_offered_to_the_agents_that_repair() {
     s.must("workflows.pause", json!({ "workflow": fix }));
     assert_eq!(offered(&s.boss).unwrap(), 0);
 }
+
+/// WF-5: a change to a workflow can wait for a second person, and its author is not one.
+#[test]
+fn a_change_waits_for_a_second_person_where_that_is_asked_for() {
+    let s = Site::new();
+    let add = json!({ "name": "Bo", "kind": "person", "role": "admin" });
+    let bo = Actor::member(s.must("access.add_member", add)["id"].as_str().unwrap(), "api");
+    let text = |say: &str| format!("name = 'W'\non = [{{ by_hand = true }}]\n[[steps]]\nid = 'a'\nrun = '{say}'\n");
+    let w = s.workflow(&text("one"));
+    let save = |say: &str| s.must("workflows.save", json!({ "workflow": w, "text": text(say) }));
+    assert_eq!(save("two")["version"], 2);
+    s.must("workflows.review", json!({ "workflow": w, "needed": true }));
+    let saved = save("three");
+    assert_eq!((&saved["version"], &saved["waits"]["version"]), (&json!(2), &json!(3)));
+    let accept = |who: &Actor, n: u64| s.ask(who, "workflows.accept", json!({ "workflow": w, "version": n }));
+    assert!(format!("{:?}", accept(&s.boss, 3).unwrap_err()).contains("someone else"));
+    // Nor can its author get around that.
+    assert!(s.ask(&s.boss, "workflows.review", json!({ "workflow": w, "needed": false })).is_err());
+    // What was looked at is not what waits any more.
+    assert_eq!(save("four")["waits"]["version"], 4);
+    assert!(accept(&bo, 3).is_err());
+    let run = s.must("workflows.start", json!({ "workflow": w }));
+    assert_eq!(run["version"], 2);
+    let done = accept(&bo, 4).unwrap();
+    assert_eq!((&done["version"], done.get("waits")), (&json!(4), None));
+    // One that is declined never runs, and stays among the versions.
+    save("five");
+    s.ask(&bo, "workflows.decline", json!({ "workflow": w, "version": 5 })).unwrap();
+    assert_eq!(s.must("workflows.start", json!({ "workflow": w }))["version"], 4);
+    assert_eq!(s.must("workflows.versions", json!({ "workflow": w }))["items"].as_array().unwrap().len(), 5);
+}
+
+/// CI-2: an environment is described once, and every step that names it gets all of it.
+#[test]
+fn an_environment_is_shared_by_the_steps_that_name_it() {
+    let s = Site::new();
+    s.workflow(
+        "name = 'W'\non = [{ by_hand = true }]\n[environments.dev]\nimage = 'tools:1'\nsetup = 'install'\nsize = 'large'\nenv = { MODE = 'dev', KEEP = 'yes' }\n\
+         [[steps]]\nid = 'a'\nenvironment = 'dev'\nrun = 'a'\n[[steps]]\nid = 'b'\nneeds = []\nenvironment = 'dev'\nimage = 'tools:2'\nenv = { MODE = 'other' }\nrun = 'b'\n",
+    );
+    let id = s.must("workflows.list", json!({}))["items"][0]["id"].clone();
+    s.must("workflows.start", json!({ "workflow": id }));
+    s.tick();
+    let next = || s.machine("machines.take", json!({ "doing": [] })).unwrap()["work"].clone();
+    let a = next();
+    let (image, setup, size, env) = (&a["image"], &a["setup"], &a["size"], &a["env"]);
+    assert_eq!((image, setup, size), (&json!("tools:1"), &json!("install"), &json!("large")));
+    assert_eq!(env, &json!({ "MODE": "dev", "KEEP": "yes" }));
+    s.machine("machines.finish", json!({ "attempt": a["attempt"], "ok": true })).unwrap();
+    s.tick();
+    let b = next();
+    assert_eq!((&b["image"], &b["setup"], &b["env"]["MODE"]), (&json!("tools:2"), &json!("install"), &json!("other")));
+    let text = "name = 'W'\n[[steps]]\nid = 'a'\nenvironment = 'none'\nrun = 'a'\n";
+    let wrong = s.must("workflows.check", json!({ "place": "team:core", "text": text }))["problems"].to_string();
+    assert!(wrong.contains("no environment called none"));
+}

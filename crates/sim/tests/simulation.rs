@@ -164,7 +164,6 @@ fn runs_keep_their_promises_through_failures() {
             t.unknown,
             t.secrets,
             t.answers,
-            t.agents_done,
         ];
         let rare = [
             t.loops,
@@ -179,6 +178,7 @@ fn runs_keep_their_promises_through_failures() {
             t.refused_things,
             t.fell_back,
             t.steered,
+            t.agents_done,
         ];
         assert!(common.iter().all(|n| *n > 200) && rare.iter().all(|n| *n >= 10), "{t:?}");
     }

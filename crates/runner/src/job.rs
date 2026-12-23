@@ -590,6 +590,9 @@ impl Step<'_> {
         let (here, w) = (self.here, self.w);
         let ours = room.join("ours");
         fs::write(ours.join("script"), command).while_(doing)?;
+        if let Some(s) = &w.setup {
+            fs::write(ours.join("setup"), s).while_(doing)?;
+        }
         fs::write(ours.join("output"), "").while_(doing)?;
         // One on each line: the test, a tab, and its seed if it recorded one.
         let line = |c: &FailedCase| format!("{}\t{}\n", c.test, c.seed.as_deref().unwrap_or_default());
@@ -631,13 +634,21 @@ impl Step<'_> {
             }
         }
         // Stops at the first command that fails, also in the middle of a pipe where the shell can.
-        let start = format!(
-            "if command -v bash >/dev/null 2>&1; then exec bash -eo pipefail {OURS}/script; fi; exec sh -e {OURS}/script"
-        );
+        let with_shell = |file: &str| {
+            format!("if command -v bash >/dev/null 2>&1; then exec bash -eo pipefail {OURS}/{file}; fi; exec sh -e {OURS}/{file}")
+        };
+        let setup = w.setup.as_ref().map_or(String::new(), |_| {
+            let run = with_shell("setup");
+            format!("({run}) || {{ code=$?; echo \"[Setting up the environment ended with code $code.]\"; exit $code; }}; ")
+        });
+        let start = with_shell("script");
         if let Some(d) = w.door.as_ref().filter(|d| d.kind == DoorKind::Terminal) {
             env.push(("TERM".into(), "xterm-256color".into()));
             let first = if d.command_first {
-                format!("({start}); code=$?; echo; echo \"The step's command ended with code $code.\"; ")
+                format!("({setup}{start}); code=$?; echo; echo \"The step's command ended with code $code.\"; ")
+            } else if w.setup.is_some() {
+                // They look into it too if it is what fails.
+                format!("({}); ", with_shell("setup"))
             } else {
                 String::new()
             };
@@ -661,7 +672,7 @@ impl Step<'_> {
             return status.map(|_| ExitStatus::default());
         }
         let (said, output) = std::io::pipe().while_(doing)?;
-        let command = vec!["sh".into(), "-c".into(), start];
+        let command = vec!["sh".into(), "-c".into(), setup + &start];
         let p = Program { command, at: WORK.into(), env, folders, output: At::Pipe(&output) };
         let mut running = pod.start("command", image, &p)?;
         drop(output);

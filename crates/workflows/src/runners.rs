@@ -251,6 +251,9 @@ pub struct Work {
     pub kind: Kind,
     /// For a command.
     pub command: Option<String>,
+    /// Commands that prepare the container first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<String>,
     /// For an agent, with its task's values filled in.
     pub agent: Option<AgentStep>,
     pub env: BTreeMap<String, String>,
@@ -432,6 +435,7 @@ pub(crate) fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, Str
         name: s.name.clone(),
         kind: s.kind,
         command: d.run.clone(),
+        setup: d.setup.clone(),
         agent,
         env,
         image: filled["image"].as_str().map(str::to_owned),

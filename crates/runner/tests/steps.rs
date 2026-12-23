@@ -740,10 +740,11 @@ fn a_workflow_runs_here_for_the_files_as_they_are_now() {
     put("ignored", "x\n");
     std::fs::remove_file(code.join("gone")).unwrap();
     let text = "name = 'Shop'\non = [{ event = 'branch.moved' }, { by_hand = true }]\nmay = { write = ['org'], secrets = ['TOKEN'] }\n\
+         [environments.tools]\nsetup = 'echo \"echo greeted\" > /usr/bin/greet; chmod +x /usr/bin/greet; if [ -n \"$BREAK\" ]; then exit 4; fi'\n\
          [[inputs]]\nname = 'size'\nkind = 'number'\ndefault = 1\n\
          [[steps]]\nid = 'build'\nrun = '''\nls\ncat old new\necho \"size $SIZE token $TOKEN\"\nmkdir out\necho built > out/shop\necho '{\"n\": 7}' > $OUTPUT\n'''\n\
          env = { SIZE = '{{ inputs.size }}' }\nsecrets = ['TOKEN']\nkeep = [{ path = 'out/*' }]\n\
-         [[steps]]\nid = 'test'\nrun = 'test -f out/shop; echo \"part $PART of $N\"'\ntake = ['build']\nmatrix = { p = [1, 2] }\nmachines = 'big'\n\
+         [[steps]]\nid = 'test'\nenvironment = 'tools'\nrun = 'greet; test -f out/shop; echo \"part $PART of $N\"'\ntake = ['build']\nmatrix = { p = [1, 2] }\nmachines = 'big'\n\
          env = { PART = '{{ each.p }}', N = '{{ steps.build.output.n }}' }\n\
          [[steps]]\nid = 'tell'\nact = { op = 'access.create_team', input = { name = 'T{{ steps.build.output.n }}', handle = 't' } }\n";
     put(".forge/workflows/shop.toml", text);
@@ -759,7 +760,7 @@ fn a_workflow_runs_here_for_the_files_as_they_are_now() {
     let (ok, said) = run(&["--input", "size=3", "--keep", kept.to_str().unwrap()], Some(TOKEN));
     assert!(ok, "{said}");
     for expected in
-        ["changed\nnew\nsize 3 token ***\n", "part 1 of 7", "part 2 of 7", "tell: not done", "\"T7\"", "Succeeded."]
+        ["changed\nnew\nsize 3 token ***\n", "greeted", "part 1 of 7", "part 2 of 7", "tell: not done", "\"T7\"", "Succeeded."]
     {
         assert!(said.contains(expected), "{expected} is not in {said}");
     }
@@ -781,7 +782,8 @@ fn a_workflow_runs_here_for_the_files_as_they_are_now() {
 #[test]
 #[ignore = "fetches container images: scripts/check.sh runner"]
 fn what_is_proposed_for_a_repository_works() {
-    let shops: [(&str, &str, &[(&str, &str)]); 3] = [
+    type Files = &'static [(&'static str, &'static str)];
+    let shops: [(&str, &str, Files); 3] = [
         (
             "node",
             "docker.io/library/node:24",
@@ -813,7 +815,7 @@ fn what_is_proposed_for_a_repository_works() {
             ],
         ),
     ];
-    let try_it = |(kind, image, files): &(&str, &str, &[(&str, &str)])| {
+    let try_it = |(kind, image, files): &(&str, &str, Files)| {
         let folder = Path::new("/var/tmp").join(format!("runner-quick-{kind}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         let texts = files.iter().map(|(n, t)| ((*n).to_owned(), (*t).to_owned())).collect();
@@ -857,41 +859,41 @@ fn what_is_proposed_for_a_repository_works() {
 fn built_in_components_do_what_they_say() {
     // The name, what it is given, what it may reach, and a file with a good and a bad content.
     let all = [
-        (
+        [
             "node-test",
             "",
             "'registry.npmjs.org'",
             "a.test.js",
             "require('node:test')('a', () => {});",
             "require('node:test')('a', () => { throw 1 });",
-        ),
-        (
+        ],
+        [
             "shell-check",
             "folder = '.'",
             "",
             "a.sh",
             "#!/bin/sh\necho \"$1\"\n",
             "#!/bin/sh\nif [ $1 = ]; then echo; fi\n",
-        ),
-        ("find-secrets", "", "", "a.txt", "nothing\n", concat!("aws = AKIA", "Z7QH3VLKD5XWN2TB\n")),
-        (
+        ],
+        ["find-secrets", "", "", "a.txt", "nothing\n", concat!("aws = AKIA", "Z7QH3VLKD5XWN2TB\n")],
+        [
             "web-check",
             "url = 'https://registry.npmjs.org/ms', holds = 'HOLDS'",
             "'registry.npmjs.org'",
             "a.txt",
             "x",
             "x",
-        ),
-        (
+        ],
+        [
             "python-test",
             "",
             "'pypi.org', 'files.pythonhosted.org'",
             "test_a.py",
             "def test_a(): pass\n",
             "def test_a(): assert False\n",
-        ),
+        ],
     ];
-    let try_it = |(id, with, reach, file, good, bad): (&str, &str, &str, &str, &str, &str)| {
+    let try_it = |[id, with, reach, file, good, bad]: [&str; 6]| {
         let folder = Path::new("/var/tmp").join(format!("runner-component-{id}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();

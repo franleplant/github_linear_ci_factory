@@ -57,6 +57,10 @@ pub struct Definition {
     /// What it may do, beyond reading its own repository or team.
     #[serde(default, skip_serializing_if = "is_default")]
     pub may: May,
+    /// Where steps run, by name, such as `dev`. Checks, agents and people who open a terminal in a run
+    /// all get the same.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub environments: BTreeMap<String, Environment>,
     #[serde(default)]
     pub steps: Vec<Step>,
     /// What a workflow that runs this one gets back, such as `{ link = "{{ steps.build.output }}" }`.
@@ -100,6 +104,45 @@ pub struct Trigger {
     /// A condition, such as `event.data.branch == 'main'`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub when: Option<String>,
+}
+
+/// A place to run commands in: always the same, clean, and shut off from others (CI-2).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "WorkEnvironment")]
+pub struct Environment {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<String>,
+    /// Commands that prepare it, such as installing a tool.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<String>,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub size: Size,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub env: BTreeMap<String, String>,
+}
+impl Definition {
+    /// Gives each step what its environment says, and says which steps name one that is not there.
+    pub(crate) fn settle_in(&mut self) -> Vec<Problem> {
+        let mut wrong = Vec::new();
+        for (at, s) in self.steps.iter_mut().enumerate() {
+            let Some(name) = &s.environment else { continue };
+            let Some(e) = self.environments.get(name) else {
+                let message = format!("There is no environment called {name}. Describe it under environments.{name}.");
+                wrong.push(Problem { line: None, step: Some(at), field: "environment".into(), message });
+                continue;
+            };
+            s.image = s.image.take().or_else(|| e.image.clone());
+            s.setup = s.setup.take().or_else(|| e.setup.clone());
+            if s.size == Size::default() {
+                s.size = e.size;
+            }
+            for (k, v) in &e.env {
+                s.env.entry(k.clone()).or_insert_with(|| v.clone());
+            }
+        }
+        wrong
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -354,9 +397,15 @@ pub struct Step {
     /// Secrets given to this step only, as environment variables of the same name.
     #[serde(default, skip_serializing_if = "is_default")]
     pub secrets: Vec<String>,
+    /// The name of the environment it runs in. What the step itself says wins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub environment: Option<String>,
     /// The image it runs in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
+    /// Commands that prepare the container before the step's own work, such as installing a tool.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub setup: Option<String>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub size: Size,
     /// The group of machines that runs it. Any that this place may use, if left out.
@@ -1104,8 +1153,10 @@ fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &K
     if s.run.as_ref().is_some_and(|r| r.trim().is_empty()) {
         c.say("run", "The command is empty.");
     }
-    if s.run.as_ref().is_some_and(|r| r.contains("{{")) {
-        c.say("run", "Give values to a command through env, and read them as \"$NAME\". Filled into the command, text that someone else wrote could run as part of it.");
+    for (field, text) in [("setup", &s.setup), ("run", &s.run)] {
+        if text.as_ref().is_some_and(|r| r.contains("{{")) {
+            c.say(field, "Give values to a command through env, and read them as \"$NAME\". Filled into the command, text that someone else wrote could run as part of it.");
+        }
     }
     for (name, v) in &s.env {
         if !is_name(name) || name.contains('-') {
@@ -1116,7 +1167,7 @@ fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &K
     for name in s.secrets.iter().filter(|n| !c.d.may.secrets.contains(n)).cloned().collect::<Vec<_>>() {
         c.say("secrets", format!("Add {name} to may.secrets, so that whoever turns this on sees it."));
     }
-    if !s.has_machine() && !(s.env.is_empty() && s.image.is_none() && s.machines.is_none()) {
+    if !s.has_machine() && !(s.env.is_empty() && s.image.is_none() && s.setup.is_none() && s.machines.is_none()) {
         c.say("env", "Only commands and agents have an environment.");
     }
     let kept = s.services.is_empty() && s.keep.is_empty() && s.take.is_empty() && s.cache.is_empty();

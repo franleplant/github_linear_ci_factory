@@ -163,8 +163,10 @@ function Text(p: { detail: Detail }) {
       { workflow: w.id, text },
       {
         onSuccess: (saved) => {
-          setBase({ text, at });
-          toast({ text: t("Saved as version {n}", { n: saved.version }) });
+          // One that waits is among the versions, and what is in force stays here.
+          if (saved.waits) setText(version.text);
+          else setBase({ text, at });
+          toast({ text: saved.waits ? t("Saved as version {n}. It waits for a second person.", { n: saved.waits.version }) : t("Saved as version {n}", { n: saved.version }) });
         },
       },
     );
@@ -401,8 +403,34 @@ function Actions(p: { detail: Detail }) {
       )}
       {w.status === "on" && <Act op="workflows.pause" input={{ workflow: w.id }} undo={() => ({ op: "workflows.turn_on", input: { workflow: w.id } })} />}
       {me && me !== w.owner && <Act op="workflows.take_over" input={{ workflow: w.id }} />}
+      {!w.path && w.status !== "draft" && !w.waits && (
+        <Act op="workflows.review" input={{ workflow: w.id, needed: !w.reviewed }} label={w.reviewed ? t("Stop asking for a second person") : t("Ask for a second person")} />
+      )}
       {!w.path && <Act op="workflows.remove" input={{ workflow: w.id }} onDone={() => void go("/workflows/all")} />}
     </>
+  );
+}
+
+/** A change that waits because every change to this workflow needs a second person (WF-5). */
+function SecondPerson(p: { workflow: Detail["workflow"]; waits: NonNullable<Detail["workflow"]["waits"]> }) {
+  const { version, widens, by } = p.waits;
+  const me = useRead("access.me", {}).data?.id;
+  const input = { workflow: p.workflow.id, version };
+  return (
+    <div className="notice boxed" role="status">
+      <strong>{t("Version {n} waits for a second person", { n: version })}</strong>
+      <p>
+        {rich("{who} changed this workflow. Version {n} stays in force until someone else who manages it accepts the change.", { who: <Who id={by} />, n: p.workflow.version })}
+      </p>
+      {widens.length > 0 && <Abilities all={widens} />}
+      <div className="actions">
+        {me !== by && <Act op="workflows.accept" input={input} />}
+        <Act op="workflows.decline" input={input} />
+        <Link className="button quiet" to={`/workflows/w/${p.workflow.id}/versions`}>
+          {t("See what changed")}
+        </Link>
+      </div>
+    </div>
   );
 }
 
@@ -412,6 +440,7 @@ function Waits(p: { workflow: Detail["workflow"] }) {
   const repo = w.place.startsWith("repo:") ? w.place.slice("repo:".length) : "";
   const files = useRead("workflows.in_code", { repo }, Boolean(repo && w.path)).data?.files;
   const file = files?.find((f) => f.workflow === w.id);
+  if (w.waits) return <SecondPerson workflow={w} waits={w.waits} />;
   if (!file?.waits && !file?.problem) return null;
   return (
     <div className="notice boxed" role="status">
@@ -468,6 +497,7 @@ export function OneWorkflow() {
           [t("Accountable"), <Who key="o" id={w.owner} />],
           [t("Where"), <PlaceName key="p" scope={w.place} />],
           [t("Version"), number(w.version)],
+          ...(w.reviewed ? [[t("Changes"), t("Need a second person")] as [string, ReactNode]] : []),
           ...(next_at ? [[t("Next start"), <Time key="n" at={next_at} />] as [string, ReactNode]] : []),
         ];
         return (

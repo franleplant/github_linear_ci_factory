@@ -97,6 +97,12 @@ pub struct Workflow {
     /// The number of the newest version. One that waits to be accepted does not run yet.
     #[serde(default)]
     pub latest: u64,
+    /// A change to it waits until someone else accepts it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reviewed: bool,
+    /// The version that waits, if it is not kept in a repository.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits: Option<crate::in_code::Waits>,
     /// The file in its repository that says what it is, if it is kept there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
@@ -711,8 +717,10 @@ events! {
     Saved "workflow.saved" "A workflow was created, or a new version of it was saved." { workflow: String, version: u64 }
     TurnedOn "workflow.turned_on" "A workflow was turned on, or resumed after a pause." { workflow: String, version: u64 }
     TurnedOff "workflow.paused" "A workflow was paused. It starts nothing until it is resumed." { workflow: String }
-    Waiting "workflow.waiting" "A workflow in a repository was changed to do more than before. Someone who manages the repository has to accept it." { workflow: String, version: u64 }
-    Accepted "workflow.accepted" "Someone accepted that a workflow can do more than before." { workflow: String, version: u64 }
+    Waiting "workflow.waiting" "A workflow was changed, and the change waits until someone who manages the place accepts it." { workflow: String, version: u64 }
+    Declined "workflow.declined" "A change to a workflow that waited was declined. The version before it stays in force." { workflow: String, version: u64 }
+    ReviewSet "workflow.review_set" "Whether changes to a workflow need a second person was changed." { workflow: String, reviewed: bool }
+    Accepted "workflow.accepted" "Someone accepted a change to a workflow that waited." { workflow: String, version: u64 }
     Removed "workflow.removed" "A workflow was removed. Its runs are kept." { workflow: String }
     TakenOver "workflow.taken_over" "Someone else became accountable for a workflow." { workflow: String, owner: String }
     Broke "workflow.broke" "A step of a workflow failed that did not fail before. It is said once, and not again for each run until the step has succeeded." { workflow: String, step: String, run: String, owner: String }

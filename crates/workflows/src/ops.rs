@@ -4,7 +4,7 @@ use crate::components;
 use crate::definition::{self, Definition, Known, Problem};
 use crate::engine::{self, Start, version};
 use crate::explain;
-use crate::in_code::Repositories;
+use crate::in_code::{Repositories, Waits};
 use crate::model::*;
 use crate::triggers;
 use kernel::access::names::LevelName;
@@ -35,6 +35,7 @@ pub(crate) fn register(r: Registry) -> Registry {
     r.query::<CheckText>()
         .command::<Save>()
         .command::<TurnOn>()
+        .command::<Review>()
         .command::<TurnOff>()
         .command::<Remove>()
         .command::<TakeOver>()
@@ -236,6 +237,8 @@ impl Command for Save {
                 status: Status::Draft,
                 version: 0,
                 latest: 0,
+                reviewed: false,
+                waits: None,
                 path: None,
                 listens: Vec::new(),
                 uses: Vec::new(),
@@ -254,9 +257,20 @@ impl Command for Save {
         if w.status != Status::Draft {
             may_grant(tx, &w.place, &d)?;
         }
+        if w.reviewed && w.status != Status::Draft {
+            let force = version(tx, &w.id, w.version)?.definition;
+            let by = tx.actor().member.clone();
+            let widens = crate::in_code::widens(Some(&force), &d, &w.place);
+            let number = crate::in_code::save(tx, &mut w, &i.text, &d)?;
+            // A newer change takes the place of one that still waited.
+            w.waits = Some(Waits { version: number, widens, by });
+            tx.put(&w)?;
+            tx.emit(&w.place, &subject(&w.id), &Waiting { workflow: w.id.clone(), version: number })?;
+            return Ok(w);
+        }
         let listens = listens(&w.place, &d);
-        w.version += 1;
-        w.latest = w.version;
+        w.latest += 1;
+        w.version = w.latest;
         w.name = d.name.trim().to_owned();
         w.about.clone_from(&d.about);
         w.listens = listens;
@@ -314,6 +328,32 @@ impl Command for TurnOn {
             triggers::arm(tx, &w, &v.definition)?;
         }
         tx.emit(&w.place, &subject(&w.id), &TurnedOn { workflow: w.id.clone(), version: w.version })?;
+        Ok(w)
+    }
+}
+
+operation!(Review: ReviewIn => Workflow, "workflows.review", "Ask for a second person", "Decides whether changes to a workflow that is on wait until someone other than their author accepts them. For workflows that are not kept in a repository, where pull requests do this.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowReviewIn")]
+pub struct ReviewIn {
+    pub workflow: String,
+    pub needed: bool,
+}
+impl Command for Review {
+    fn run(tx: &mut Tx, i: ReviewIn) -> Result<Workflow, Fault> {
+        let mut w = workflow(tx, &i.workflow)?;
+        tx.require(&w.place, Level::Manage)?;
+        in_code(&w)?;
+        if w.reviewed == i.needed {
+            return Ok(w);
+        }
+        // Or the author of a change would only have to switch this off.
+        if w.waits.is_some() {
+            return Err(Fault::conflict("A change waits to be accepted. Accept or decline it first."));
+        }
+        w.reviewed = i.needed;
+        tx.put(&w)?;
+        tx.emit(&w.place, &subject(&w.id), &ReviewSet { workflow: w.id.clone(), reviewed: i.needed })?;
         Ok(w)
     }
 }

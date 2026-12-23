@@ -82,7 +82,10 @@ pub fn put_in(v: &View, d: Definition) -> Result<(Definition, Vec<Problem>), Fau
             found.insert(name.clone(), find(v, id, Some(n))?);
         }
     }
-    Ok(expand(d, |name| found.get(name).cloned().flatten().map(|f| f.0)))
+    let mut d = d;
+    let missing = d.settle_in();
+    let (d, wrong) = expand(d, |name| found.get(name).cloned().flatten().map(|f| f.0));
+    Ok((d, missing.into_iter().chain(wrong).collect()))
 }
 /// `NAME@VERSION`
 fn parts(name: &str) -> Option<(&str, u64)> {
@@ -145,6 +148,8 @@ fn expand(mut d: Definition, find: impl Fn(&str) -> Option<Definition>) -> (Defi
             size: if own.size == Default::default() { inner.size } else { own.size },
             uses: Some(name.clone()),
             with: given,
+            // What that says is in the step already.
+            environment: None,
             ..inner.clone()
         };
         let mut rest = own.clone();

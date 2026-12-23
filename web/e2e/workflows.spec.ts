@@ -553,6 +553,7 @@ test("a failed run is handed to an agent, and a paused one says what it holds up
   await page.getByRole("dialog").getByRole("button", { name: "Turn on" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await open(page, `workflows/run/${failed.id}`);
+  await expect(page.getByRole("button", { name: "Ask an agent: Fix what failed" })).toBeVisible();
   await say(page, "From now on, one click hands a failure to the agent.");
   await page.screenshot({ path: "../evidence-out/ask-an-agent.png", fullPage: true });
   await page.getByRole("button", { name: "Ask an agent: Fix what failed" }).click();
@@ -568,4 +569,29 @@ test("a failed run is handed to an agent, and a paused one says what it holds up
   await page.screenshot({ path: "../evidence-out/held-up.png", fullPage: true });
   await page.getByRole("link", { name: "Open that run" }).click();
   await expect(page.getByText("Paused by hand")).toBeVisible();
+});
+
+test("a change to a workflow waits for a second person", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  const text = (say: string) => `name = "Pay the invoices"\non = [{ by_hand = true }]\n[[steps]]\nid = "pay"\nrun = "./pay ${say}"\n`;
+  const w = await owner.use("workflows_save", { place: "org", text: text("--limit 100"), on: true });
+  await signIn(page);
+  await open(page, `workflows/w/${w.id}`);
+  await say(page, "This workflow pays invoices, so no one should change it alone.");
+  await page.getByRole("button", { name: "Ask for a second person" }).click();
+  await expect(page.getByText("Need a second person")).toBeVisible();
+  await page.getByRole("link", { name: "Text", exact: true }).click();
+  await page.getByRole("textbox", { name: "The workflow as text" }).fill(text("--limit 9000"));
+  await page.getByRole("button", { name: "Save workflow" }).click();
+  await expect(page.getByText("Version 2 waits for a second person")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Accept workflow" })).toHaveCount(0);
+  await say(page, "The change is saved, and does nothing yet. Whoever made it cannot accept it.");
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/second-person.png", fullPage: true });
+  await page.getByRole("link", { name: "See what changed" }).click();
+  await expect(page.getByText("--limit 9000")).toBeVisible();
+  await look(page);
+  await page.getByRole("button", { name: "Decline change" }).click();
+  await expect(page.getByText("Version 2 waits for a second person")).toHaveCount(0);
+  await say(page, "Sam sees the mistake and declines it. The version before stays in force.");
 });

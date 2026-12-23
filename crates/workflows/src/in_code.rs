@@ -26,7 +26,7 @@ use std::sync::Arc;
 pub const FOLDER: &str = ".forge/workflows";
 
 pub(crate) fn register(r: Registry) -> Registry {
-    r.command::<Accept>().query::<Kept>()
+    r.command::<Accept>().command::<Decline>().query::<Kept>()
 }
 
 /// One file in [`FOLDER`].
@@ -203,6 +203,8 @@ fn known(tx: &mut Tx, repo: &str, path: &str) -> Result<(InCode, Workflow), Faul
         status: Status::Draft,
         version: 0,
         latest: 0,
+        reviewed: false,
+        waits: None,
         path: Some(path.to_owned()),
         listens: Vec::new(),
         uses: Vec::new(),
@@ -217,7 +219,7 @@ fn known(tx: &mut Tx, repo: &str, path: &str) -> Result<(InCode, Workflow), Faul
     tx.put(&c)?;
     Ok((c, w))
 }
-fn save(tx: &mut Tx, w: &mut Workflow, text: &str, d: &Definition) -> Result<u64, Fault> {
+pub(crate) fn save(tx: &mut Tx, w: &mut Workflow, text: &str, d: &Definition) -> Result<u64, Fault> {
     w.latest = w.latest.max(w.version) + 1;
     let v = Version {
         workflow: w.id.clone(),
@@ -371,7 +373,7 @@ pub fn of_branch(v: &View, repo: &str, branch: &str) -> Result<Vec<OnBranch>, Fa
     Ok(v.list::<OnBranch>(&(repo, branch), None, usize::MAX)?.items)
 }
 
-operation!(Accept: AcceptIn => Workflow, "workflows.accept", "Accept workflow", "Accepts a change to a workflow in a repository that lets it do more than before. Until then the earlier version runs.");
+operation!(Accept: AcceptIn => Workflow, "workflows.accept", "Accept workflow", "Accepts a change to a workflow that waits: one in a repository that lets it do more than before, or any change where a second person is asked for. Until then the earlier version runs.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "WorkflowAcceptIn")]
 pub struct AcceptIn {
@@ -386,8 +388,21 @@ impl Command for Accept {
         let me = tx.actor().clone();
         let person = tx.get::<Member>(&me.member)?.is_some_and(|m| m.kind == MemberKind::Person);
         if !person || me.run.is_some() {
-            let why = "A person who manages the repository has to accept this.";
+            let why = "A person who manages the place has to accept this.";
             return Err(Fault::refuse(RefusalCode::NeedsPerson, why));
+        }
+        if let Some(q) = w.waits.take() {
+            if q.version != i.version {
+                return Err(Fault::conflict("Another version waits by now. Look at the workflow again."));
+            }
+            if q.by == me.member {
+                let why = "You made this change, so someone else has to accept it.";
+                return Err(Fault::refuse(RefusalCode::Forbidden, why));
+            }
+            may_grant(tx, &w.place, &version(tx, &w.id, i.version)?.definition)?;
+            put_in_force(tx, &mut w, i.version, (!q.widens.is_empty()).then_some(me.member.as_str()))?;
+            tx.emit(&w.place, &subject(&w.id), &Accepted { workflow: w.id.clone(), version: i.version })?;
+            return Ok(w);
         }
         let kept = tx.by::<InCode>("workflow", &(&w.id,), None, 1)?.items.pop();
         let Some(mut c) = kept.filter(|c| c.waits.as_ref().is_some_and(|q| q.version == i.version)) else {
@@ -399,6 +414,20 @@ impl Command for Accept {
         // Whoever lets it do more answers for it.
         put_in_force(tx, &mut w, i.version, Some(&me.member))?;
         tx.emit(&w.place, &subject(&w.id), &Accepted { workflow: w.id.clone(), version: i.version })?;
+        Ok(w)
+    }
+}
+
+operation!(Decline: AcceptIn => Workflow, "workflows.decline", "Decline change", "Turns down a change to a workflow that waits. The version in force stays, and the text of the change can still be read among the versions.");
+impl Command for Decline {
+    fn run(tx: &mut Tx, i: AcceptIn) -> Result<Workflow, Fault> {
+        let mut w = workflow(tx, &i.workflow)?;
+        tx.require(&w.place, Level::Manage)?;
+        if w.waits.take().is_none_or(|q| q.version != i.version) {
+            return Err(Fault::conflict("This version does not wait to be accepted. Look at the workflow again."));
+        }
+        tx.put(&w)?;
+        tx.emit(&w.place, &subject(&w.id), &Declined { workflow: w.id.clone(), version: i.version })?;
         Ok(w)
     }
 }
