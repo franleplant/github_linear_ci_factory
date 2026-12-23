@@ -55,7 +55,9 @@ fn fields(schema: &Value, out: &mut String) {
 fn on_screen(dir: &Path, place: &str, r: &Registry, found: &mut BTreeMap<&'static str, BTreeSet<String>>) {
     for f in std::fs::read_dir(dir).into_iter().flatten().flatten() {
         let (path, name) = (f.path(), f.file_name().to_string_lossy().into_owned());
-        if path.is_dir() {
+        if path.is_dir() && name == "api" {
+            // It carries requests, and shows nothing.
+        } else if path.is_dir() {
             // `areas/tickets` is the tickets area; `help` and `shell` are themselves.
             let inner = if name == "areas" || !place.is_empty() { place.to_owned() } else { name.clone() };
             let inner = if dir.ends_with("areas") { name } else { inner };
@@ -89,7 +91,8 @@ fn parity(r: &Registry) -> String {
                 write!(out, "\n## {area}\n\n| View or action | On screen | MCP | Command line |\n|---|---|---|---|\n");
         }
         let places = found.get(op.name).map_or("Not on screen".into(), |p| {
-            p.iter().map(|p| if p.is_empty() { "everywhere" } else { p }).collect::<Vec<_>>().join(", ")
+            let named = |p: &String| if matches!(p.as_str(), "" | "ui" | "shell") { "everywhere".into() } else { p.clone() };
+            p.iter().map(named).collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>().join(", ")
         });
         let _ = writeln!(
             out,

@@ -1,0 +1,121 @@
+// Text people and agents wrote, wherever it appears: descriptions, comments, messages, notes.
+import { useMemo } from "react";
+import Markdown, { type Components } from "react-markdown";
+import { Link } from "react-router";
+import remarkGfm from "remark-gfm";
+import { org } from "../api/client";
+import { type Kind, Reference, useKinds } from "./things";
+import { WhoByName } from "./who";
+
+type Node = { type: string; value?: string; url?: string; children?: Node[] };
+
+const NAMED = /\b([a-z]+):([A-Za-z0-9_./-]*[A-Za-z0-9])/;
+const PERSON = /(?<![\w@./])@([\p{L}\p{N}][\p{L}\p{N}_-]*)/u;
+
+/** Splits text into plain parts and references. */
+export function references(text: string, kinds: Pick<Kind, "kind" | "written">[]): ({ text: string } | { subject: string } | { name: string })[] {
+  const out: ReturnType<typeof references> = [];
+  let rest = text;
+  while (rest) {
+    let best: { at: number; length: number; part: (typeof out)[number] } | undefined;
+    const offer = (m: RegExpExecArray | null, part: (typeof out)[number]) => {
+      if (m && (!best || m.index < best.at)) best = { at: m.index, length: m[0].length, part };
+    };
+    for (const k of kinds) {
+      const named = new RegExp(NAMED.source.replace("[a-z]+", k.kind)).exec(rest);
+      offer(named, { subject: `${k.kind}:${named?.[2]}` });
+      const written = k.written?.exec(rest) ?? null;
+      offer(written, { subject: `${k.kind}:${written?.[1]}` });
+    }
+    const person = PERSON.exec(rest);
+    offer(person, { name: person?.[1] ?? "" });
+    if (!best) break;
+    if (best.at) out.push({ text: rest.slice(0, best.at) });
+    out.push(best.part);
+    rest = rest.slice(best.at + best.length);
+  }
+  if (rest) out.push({ text: rest });
+  return out;
+}
+
+/** Turns references in text into links that carry the reference, outside code and other links. */
+function linkReferences(kinds: Kind[]) {
+  const walk = (n: Node): void => {
+    if (!n.children || n.type === "link" || n.type === "linkReference") return;
+    n.children = n.children.flatMap((c): Node[] => {
+      if (c.type !== "text") {
+        walk(c);
+        return [c];
+      }
+      return references(c.value ?? "", kinds).map((r) => {
+        if ("text" in r) return { type: "text", value: r.text };
+        const [url, value] = "subject" in r ? [`/at/${r.subject}`, r.subject] : [`/who/${encodeURIComponent(r.name)}`, `@${r.name}`];
+        return { type: "link", url, children: [{ type: "text", value }] };
+      });
+    });
+  };
+  return () => (tree: unknown) => walk(tree as Node);
+}
+
+/** The object behind an address in this organization, pasted whole. */
+function pasted(href: string, kinds: Kind[]): string | undefined {
+  const start = `${location.origin}/${org()}`;
+  const path = href.startsWith(`${start}/`) ? href.slice(start.length) : href;
+  if (path.startsWith("/at/")) return decodeURIComponent(path.slice(4));
+  if (path === href) return undefined;
+  for (const k of kinds) {
+    const [before = "", after = ""] = k.to("\0").split("\0");
+    if (path.startsWith(before) && path.endsWith(after) && !path.includes("#")) {
+      const id = path.slice(before.length, path.length - after.length);
+      if (id && !id.includes("/")) return `${k.kind}:${id}`;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Shows Markdown. References such as `ticket:k3f9`, `#k3f9`, `@ada` and pasted addresses become
+ * links with the object's title (NAV-9). Raw HTML is shown as text. Each paragraph takes its
+ * direction from its own first letter (QUAL-9).
+ */
+export function Said(p: { text: string }) {
+  const kinds = useKinds();
+  const plugins = useMemo(() => [remarkGfm, linkReferences(kinds)], [kinds.map((k) => k.kind).join()]);
+  const components: Components = {
+    a: ({ href = "", children }) => {
+      const subject = pasted(href, kinds);
+      if (subject) return <Reference subject={subject} />;
+      if (href.startsWith("/who/")) return <WhoByName name={decodeURIComponent(href.slice(5))} />;
+      if (href.startsWith("/")) return <Link to={href}>{children}</Link>;
+      return (
+        <a href={href} rel="noreferrer nofollow ugc" target="_blank">
+          {children}
+        </a>
+      );
+    },
+    p: ({ children }) => <p dir="auto">{children}</p>,
+    li: ({ children }) => <li dir="auto">{children}</li>,
+    blockquote: ({ children }) => <blockquote dir="auto">{children}</blockquote>,
+    td: ({ children }) => <td dir="auto">{children}</td>,
+    pre: ({ children }) => (
+      // Wide code scrolls, and what scrolls has to be reachable from the keyboard.
+      <pre dir="ltr" tabIndex={0}>
+        {children}
+      </pre>
+    ),
+    // The page has its own headings, so written ones start below them.
+    h1: ({ children }) => <h3 dir="auto">{children}</h3>,
+    h2: ({ children }) => <h4 dir="auto">{children}</h4>,
+    h3: ({ children }) => <h5 dir="auto">{children}</h5>,
+    h4: ({ children }) => <h6 dir="auto">{children}</h6>,
+    h5: ({ children }) => <h6 dir="auto">{children}</h6>,
+    h6: ({ children }) => <h6 dir="auto">{children}</h6>,
+  };
+  return (
+    <div className="said">
+      <Markdown remarkPlugins={plugins} components={components}>
+        {p.text}
+      </Markdown>
+    </div>
+  );
+}

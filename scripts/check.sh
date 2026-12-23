@@ -31,6 +31,8 @@ web() {
     echo "Only web/src/api/client.ts may talk to the server." >&2
     return 1
   fi
+  node web/check/text.ts
+  node --test --test-reporter=dot 'web/check/*.test.ts'
   (cd web && npm run -s build)
   # A command shown on screen has to be the one the program itself would write.
   cargo xtask commands | node web/test/commands.ts

@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-27 views and actions. 18 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+27 views and actions. 17 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -11,10 +11,10 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | Add member | Not on screen | `access_add_member` | `plumbline access add-member` |
 | Create access token | Not on screen | `access_add_token` | `plumbline access add-token` |
-| Create team | tickets | `access_create_team` | `plumbline access create-team` |
+| New team | tickets | `access_create_team` | `plumbline access create-team` |
 | Give access | Not on screen | `access_give` | `plumbline access give` |
-| Who am I | shell, tickets | `access_me` | `plumbline access me` |
-| Members | access | `access_members` | `plumbline access members` |
+| Who am I | everywhere, tickets | `access_me` | `plumbline access me` |
+| Members | access, everywhere | `access_members` | `plumbline access members` |
 | Revoke access token | Not on screen | `access_revoke_token` | `plumbline access revoke-token` |
 | Teams | tickets | `access_teams` | `plumbline access teams` |
 
@@ -32,7 +32,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | Discard upload | Not on screen | `files_discard` | `plumbline files discard` |
 | File | Not on screen | `files_get` | `plumbline files get` |
-| Upload file | api | `files_put` | `plumbline files put` |
+| Upload file | Not on screen | `files_put` | `plumbline files put` |
 
 ## tickets
 

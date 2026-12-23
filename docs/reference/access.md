@@ -73,7 +73,7 @@ plumbline access add-token "Old laptop" $MY_HASH
 plumbline access add-token "Ada's laptop" $HASH --member $ADA
 ```
 
-## Create team
+## New team
 
 Creates a team, with you managing it.
 
