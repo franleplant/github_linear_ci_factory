@@ -16,6 +16,7 @@ export { Said, references } from "./said";
 export { Loaded, Notice, RefusalText } from "./states";
 export { type Mark, StatusMark, Tag, type Tone } from "./status";
 export { type Area, type Connection, EvidenceOf, type Found, type Glance, type Kind, Reference, useGlance, useKind, useKinds } from "./things";
+export { type Area, Commit, type Connection, type Found, type Glance, type Kind, Reference, short, useGlance, useKind, useKinds } from "./things";
 export { Day, Lasting, Time, useNow } from "./time";
 export { Share, type Span, Timeline } from "./timeline";
 export { UNDO_SECONDS, toast } from "./toast";
