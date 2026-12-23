@@ -1,0 +1,82 @@
+<!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
+# Reference: recurring
+
+Everything that can be done with recurring.
+
+## Repeating tickets
+
+The tickets a team creates on a schedule, by when the next one comes.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `recurring_list` |
+| Command line | `plumbline recurring list` |
+| API | `POST /api/v1/ORGANIZATION/recurring.list` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+
+
+## Stop repeating
+
+Removes a schedule. The tickets it created stay.
+
+Has consequences that are hard to undo. Preview it first.
+
+| Through | Call |
+|---|---|
+| MCP | `recurring_remove` |
+| Command line | `plumbline recurring remove` |
+| API | `POST /api/v1/ORGANIZATION/recurring.remove` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `schedule` | text |  |
+
+
+## Repeat a ticket
+
+Creates a ticket like this one again and again, on the days you say. Give the identifier of a schedule to change it.
+
+| Through | Call |
+|---|---|
+| MCP | `recurring_save` |
+| Command line | `plumbline recurring save` |
+| API | `POST /api/v1/ORGANIZATION/recurring.save` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `schedule` | text | Optional. Changes this one. Leave it out for a new one. |
+| `team` | text |  |
+| `title` | text |  |
+| `set` | {description, type, priority, assignee, labels, estimate, start, due, project, milestone, cycle, repositories, needs, fields, criteria, proof} | Optional. What else each ticket says. |
+| `rhythm` | {days}\|{weeks}\|{months} |  |
+| `from` | text | Optional. The first day, `YYYY-MM-DD`. Today, if left out. |
+| `wait` | yes or no | Optional. Skip a time while the ticket before is still open. |
+| `paused` | yes or no | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `team` | text |  |
+| `title` | text |  |
+| `set` | JSON |  |
+| `rhythm` | {days}\|{weeks}\|{months} |  |
+| `from` | text | The first day, from which the rhythm is counted. |
+| `next` | text | The next day on which a ticket is created. Days begin at midnight UTC. |
+| `wait` | yes or no | Skip a time while the ticket before is still open. |
+| `paused` | yes or no |  |
+| `owner` | text |  |
+| `made` | list of text | The tickets it made, latest first, 20 at most. |
+| `origin` | {hash, untrusted} |  |

@@ -493,6 +493,25 @@ It answers:
 plumbline tickets finish $FIRST --epoch $MINE
 ```
 
+## Needs someone now
+
+Tickets that are about to miss a target of the team or already did, and those whose pull request has waited on others for too long. The most pressing first.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_flagged` |
+| Command line | `plumbline tickets flagged` |
+| API | `POST /api/v1/ORGANIZATION/tickets.flagged` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+
+
 ## Ticket
 
 One ticket with what it waits on, what waits on it, its parts, its pull requests, and where the work stands.
@@ -530,6 +549,8 @@ It answers:
 | `compact` | yes or no | It was closed long ago, and only its summary is here. Ask with `full` for the original. |
 | `done_without_support` | yes or no | Done, although not all of its criteria are supported by evidence. |
 | `untrusted` | yes or no | Its text is from outside the team, or from a run that read such text, and nobody here has accepted it. |
+| `promises` | list of {ticket, team, promise, target, since, due, flagged, missed, kept} | What it was promised by the team's targets, and whether that was kept. |
+| `from_outside` | {at, email, said} | Optional. It was sent through the public form or by email, and this was said since. |
 | `version` | number | Pass as `expect` when changing the ticket, to be refused if it changed in between. |
 
 ```sh
@@ -1290,6 +1311,54 @@ It takes:
 ```sh
 plumbline tickets settle-conflict $CONFLICT --take
 ```
+
+## These tickets
+
+Tickets by their identifiers, in the order given. Those you cannot see are left out.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_some` |
+| Command line | `plumbline tickets some` |
+| API | `POST /api/v1/ORGANIZATION/tickets.some` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `tickets` | list of text | 500 at most. |
+
+
+## Suggestions
+
+What to do with a ticket, taken from similar ones in the team: whether it is probably a duplicate, who could take it, its labels and its priority. Each comes with the tickets it rests on.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `tickets_suggest` |
+| Command line | `plumbline tickets suggest` |
+| API | `POST /api/v1/ORGANIZATION/tickets.suggest` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `ticket` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `duplicates` | list of {ticket, percent, shared} | Probably the same thing, most alike first. |
+| `owner` | {value, speaks, of, because} | Optional. Who finished most of the similar tickets and is still here. |
+| `labels` | list of {value, speaks, of, because} | Labels that at least half of the similar tickets have. |
+| `priority` | {value, speaks, of, because} | Optional. The priority that most similar tickets have, 0 to 4. |
+| `similar` | list of {ticket, percent, shared} | The tickets that owner, labels and priority were taken from. |
+
 
 ## Summarize ticket
 
