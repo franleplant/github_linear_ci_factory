@@ -292,14 +292,19 @@ needs = []
   await screen.pressSequentially("ls -ln prices.txt", { delay: 40 });
   await screen.press("Enter");
   await expect(page.getByText("1000 9 prices.txt").first()).toBeVisible();
+  await machine.say(inside, `error: cannot read prices.txt\n\nThe step's command ended with code 1.\n${prompt}ls -ln prices.txt\n-rw-------  1 1000  1000  9 prices.txt\n`);
   await say(page, "The file belongs to another user there. That explains it.");
   await page.screenshot({ path: "../evidence-out/terminal.png", fullPage: true });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.screenshot({ path: "../evidence-out/terminal-dark.png" });
+  await page.emulateMedia({ colorScheme: "light" });
   // A keyboard can leave it again.
   await screen.press("F6");
   await expect(screen).not.toBeFocused();
   await page.getByRole("button", { name: "Close terminal" }).click();
   await expect(page.locator(".facts").getByText("Closed")).toBeVisible();
   await expect(page.getByText("Closed by Sam.")).toBeVisible();
+  await expect(page.locator(".log-text").getByText("ls -ln prices.txt")).toBeVisible();
   await say(page, "Who opened it, and what was typed and shown, stays on record.");
   await page.screenshot({ path: "../evidence-out/terminal-closed.png", fullPage: true });
   await stranger.dispose();

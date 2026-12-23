@@ -119,7 +119,7 @@ export default function Terminal(p: { id: string; name: string }) {
 
   return (
     <div className="terminal-frame" data-state={state}>
-      <div className="terminal mono" ref={at} />
+      <div className="terminal-screen mono" ref={at} />
       <p ref={after} tabIndex={-1} className="muted small" role="status">
         {state === "connected" ? t("Everyone who opens this page uses the same terminal. Press F6 to leave it with the keyboard.") : state === "connecting" ? t("Connecting to the machine.") : t("The connection was lost. Trying again.")}
       </p>

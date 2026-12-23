@@ -200,6 +200,7 @@
 
 .terminal-frame { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: clip; min-inline-size: 0; }
 .terminal-frame:focus-within { border-color: var(--chalk); }
-.terminal { font-size: var(--small); block-size: min(65vh, 620px); padding: var(--s3); direction: ltr; }
-.terminal-frame[data-state="away"] .terminal { opacity: 0.6; }
+.terminal-screen { font-size: var(--small); block-size: min(65vh, 620px); padding: var(--s3); direction: ltr; }
+.terminal-frame[data-state="away"] .terminal-screen { opacity: 0.6; }
 .terminal-frame > p { padding: var(--s2) var(--s3); border-block-start: 1px solid var(--line); }
+.terminal-screen .xterm-viewport { background: none; }
