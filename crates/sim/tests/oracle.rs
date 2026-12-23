@@ -11,6 +11,7 @@ use files::store::Files;
 use kernel::store::MemStore;
 use kernel::{Actor, Engine, Fault, Scope};
 use serde_json::{Value, json};
+use sim::evidence::{Fact, Said, Verdict};
 use sim::rng::Rng;
 use sim::world;
 use std::collections::BTreeMap;
@@ -320,6 +321,62 @@ fn the_product_agrees_with_the_proved_ticket_rules() {
         }
         assert_eq!(seen.len(), 14, "{seen:?}");
     }
+}
+
+/// What the proved rule says about the same facts.
+fn proved(oracle: &mut Oracle, facts: &[Fact]) -> Verdict {
+    const LEVELS: [&str; 6] = ["asserted", "reviewed", "demonstrated", "tested", "checked", "proved"];
+    let evidence: Vec<Value> = facts
+        .iter()
+        .enumerate()
+        .map(|(n, f)| {
+            // Each one has inputs of its own, so that nothing is taken for another.
+            let inputs = 2 * n;
+            json!({
+                "level": LEVELS[usize::from(f.level)],
+                "outcome": match f.said { Said::Pass => "pass", Said::Fail => "fail", Said::Nothing => "none" },
+                "origin": if f.ours { "plumbline" } else if f.trusted { "reported_accepted" } else { "reported" },
+                "version": usize::from(f.exact),
+                "inputs": inputs,
+                "inputs_now": if f.current && !f.exact { inputs } else { inputs + 1 },
+                "model": f.model, "tied": f.tied, "by_producer": f.by_producer, "matched": f.matched,
+                "against": f.against,
+            })
+        })
+        .collect();
+    let (ok, reply) = oracle.ask("evidence.headline", "s", 0, &json!({ "version": 1, "evidence": evidence }));
+    assert!(ok, "{reply}");
+    let r = &reply["result"];
+    let level = match r["headline"].as_str().unwrap() {
+        "failing" | "none" => 0,
+        l => LEVELS.iter().position(|x| *x == l).unwrap() as u8,
+    };
+    let is = |f: &str| r[f] == true;
+    Verdict { failing: r["headline"] == "failing", level, matched: is("match_reviewed"), supported: is("supported") }
+}
+/// G6, G7: in random histories, the page says what the proved rule says about what happened.
+#[test]
+#[ignore = "needs the Lean oracle: run scripts/check.sh spec"]
+fn the_evidence_page_agrees_with_the_proved_rule() {
+    let from = std::env::var("SIM_SEED").ok().and_then(|s| s.parse::<u64>().ok());
+    let seeds: Vec<u64> = from.map_or(1000..1240, |s| s..s + 1).collect();
+    let total = std::thread::scope(|s| {
+        let run = |seeds: &[u64]| {
+            let mut oracle = Oracle::start();
+            let mut total = sim::evidence::Tally::default();
+            for seed in seeds {
+                total.add(sim::evidence::run(*seed, 40, &mut |f| proved(&mut oracle, f)));
+            }
+            total
+        };
+        let parts: Vec<_> = seeds.chunks(seeds.len().div_ceil(4)).map(|c| s.spawn(move || run(c))).collect();
+        parts.into_iter().map(|p| p.join().unwrap()).fold(sim::evidence::Tally::default(), |mut a, b| {
+            a.add(b);
+            a
+        })
+    });
+    println!("{total:?}");
+    assert!(from.is_some() || total.least() > 100, "{total:?}");
 }
 
 #[test]

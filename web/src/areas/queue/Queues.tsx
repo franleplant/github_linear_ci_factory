@@ -4,11 +4,11 @@ import { Route, Routes, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Listed, QueueHalt, QueueRow, QueueTestShown } from "../../api/ops.gen";
 import { fromServer, fullTime, list, plural, rich, t } from "../../text";
-import { Act, By, CheckField, FormButton, Loaded, More, Notice, Page, Picker, Row, Rows, StatusMark, Tabs, TextField, Time } from "../../ui";
+import { Act, By, CheckField, FormButton, Loaded, More, Notice, Page, Picker, Row, Rows, StatusMark, Tabs, TextField, Time, short } from "../../ui";
 import { OneEntry } from "./Entry";
 import { Measured } from "./Measured";
 import { Settings } from "./Settings";
-import { Checks, type QueueNow, EntryState, Expected, Place, lineAt, numbersOf, pullsNamed, short, titleOfEntry } from "./state";
+import { Checks, type QueueNow, EntryState, Expected, Place, lineAt, numbersOf, pullsNamed, titleOfEntry } from "./state";
 import "./queue.css";
 
 function All() {

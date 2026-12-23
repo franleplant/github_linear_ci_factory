@@ -84,16 +84,21 @@ struct Browser {
     site: Arc<Site>,
     cookies: BTreeMap<String, String>,
     passkey: Option<Authenticator>,
+    /// The key that repeating a request goes by.
+    key: Option<&'static str>,
 }
 type Answer = (StatusCode, HeaderMap, String);
 impl Browser {
     fn new(site: &Arc<Site>) -> Self {
-        Browser { site: site.clone(), cookies: BTreeMap::new(), passkey: None }
+        Browser { site: site.clone(), cookies: BTreeMap::new(), passkey: None, key: None }
     }
     async fn send(&mut self, method: &str, path: &str, kind: &str, body: String) -> Answer {
         let cookies: Vec<String> = self.cookies.iter().map(|(k, v)| format!("{k}={v}")).collect();
         let mut r = Request::builder().method(method).uri(path).header("cookie", cookies.join("; "));
         r = r.header("origin", ORIGIN).header("content-type", kind).header("user-agent", "Test browser");
+        if let Some(key) = self.key {
+            r = r.header("idempotency-key", key);
+        }
         let r = server::http::router(self.site.engine.clone(), None).oneshot(r.body(Body::from(body)).unwrap());
         let r = r.await.unwrap();
         for c in r.headers().get_all("set-cookie") {
@@ -321,6 +326,44 @@ async fn devices_are_signed_out_at_once_and_a_token_is_never_the_person() {
     assert_eq!(new.no("/api/v1/-/account.me", json!({})).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(tool.no("/api/v1/red/access.me", json!({})).await.0, StatusCode::UNAUTHORIZED);
     assert!(site.mail("ana@example.com").0.contains("deleted"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_confirms_what_a_program_asked_for_and_the_program_learns_it() {
+    let site = Site::new("confirms");
+    let (mut ana, _) = Browser::sign_up(&site, "Ana", "ana@example.com").await;
+    ana.create("red").await;
+    let secret = "s".repeat(40);
+    ana.op("red", "access.add_token", json!({ "name": "Tool", "hash": sha256_hex(secret.as_bytes()) })).await;
+    let mut tool = Browser::new(&site);
+    tool.ok("/sign-in/red", json!({ "token": secret })).await;
+    tool.key = Some("asked-once");
+    let hash = sha256_hex(b"another code");
+    let provider = json!({ "oidc": { "issuer": "http://localhost:1", "client": "plumbline" } });
+    for (op, input, place, to) in [
+        // In the organization, and in the person's own account.
+        ("access.set_single_sign_on", json!({ "provider": provider }), "red", "red"),
+        ("account.set_recovery_code", json!({ "hash": hash }), "account", "-"),
+    ] {
+        let path = format!("/api/v1/red/{op}");
+        let (status, refusal) = tool.post(&path, input.clone()).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{op}: {refusal}");
+        let link = refusal["link"].as_str().unwrap();
+        let (page, asked) = link.split_once('#').unwrap();
+        assert!(page.ends_with(&format!("/{place}/confirm/{op}")), "{link}");
+        let asked: Value = serde_json::from_slice(&from_base64url(asked).unwrap()).unwrap();
+        assert_eq!(asked, json!({ "input": input, "key": "asked-once" }));
+
+        // The page does what the link says, as the person. Asking again gives what came of it.
+        ana.key = Some("asked-once");
+        let answer = ana.ok(&format!("/api/v1/{to}/{op}"), asked["input"].clone()).await;
+        let learned = tool.ok(&path, input.clone()).await;
+        assert_eq!((&learned["output"], &learned["repeated"]), (&answer["output"], &json!(true)), "{op}");
+        // Only for exactly what was confirmed.
+        tool.key = Some("not-confirmed");
+        assert_eq!(tool.post(&path, input).await.1["code"], "needs_person", "{op}");
+        tool.key = Some("asked-once");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

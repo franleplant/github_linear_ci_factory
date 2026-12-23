@@ -69,7 +69,11 @@ export function rich(source: string, values: Record<string, ReactNode>): ReactNo
 
 const locale = (): string | undefined => (code === "en" || code in PSEUDO ? navigator.language : code);
 
-export const number = (n: number, options?: Intl.NumberFormatOptions): string => new Intl.NumberFormat(locale(), options).format(n);
+export const number = (n: number, options?: Intl.NumberFormatOptions): string => {
+  const all = new Intl.NumberFormat(locale(), options).format(n);
+  // A unit is written in the language too.
+  return code in PSEUDO && options?.style === "unit" ? `⟦${all}⟧` : all;
+};
 export const list = (items: string[]): string => {
   const all = new Intl.ListFormat(locale() ?? "en", { type: "conjunction" }).format(items);
   return code in PSEUDO ? `⟦${all}⟧` : all;
