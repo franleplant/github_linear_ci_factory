@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-48 views and actions. 17 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+61 views and actions. 17 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -60,6 +60,21 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | File | Not on screen | `files_get` | `plumbline files get` |
 | Upload file | Not on screen | `files_put` | `plumbline files put` |
 
+## outgoing
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Outgoing address | Not on screen | `outgoing_address` | `plumbline outgoing address` |
+| New outgoing address | Not on screen | `outgoing_create` | `plumbline outgoing create` |
+| Deliveries | Not on screen | `outgoing_deliveries` | `plumbline outgoing deliveries` |
+| Delivery | Not on screen | `outgoing_delivery` | `plumbline outgoing delivery` |
+| Edit outgoing address | Not on screen | `outgoing_edit` | `plumbline outgoing edit` |
+| Outgoing web requests | Not on screen | `outgoing_list` | `plumbline outgoing list` |
+| Remove outgoing address | Not on screen | `outgoing_remove` | `plumbline outgoing remove` |
+| Send again | Not on screen | `outgoing_repeat` | `plumbline outgoing repeat` |
+| Send all that failed again | Not on screen | `outgoing_repeat_failed` | `plumbline outgoing repeat-failed` |
+| Send a test | Not on screen | `outgoing_try` | `plumbline outgoing try` |
+
 ## tickets
 
 | View or action | On screen | MCP | Command line |
@@ -77,6 +92,14 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Renew hold | Not on screen | `tickets_renew` | `plumbline tickets renew` |
 | Reopen | tickets | `tickets_reopen` | `plumbline tickets reopen` |
 | Remove link | Not on screen | `tickets_unlink` | `plumbline tickets unlink` |
+
+## work
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Cancel lengthy work | Not on screen | `work_cancel` | `plumbline work cancel` |
+| Lengthy work | Not on screen | `work_get` | `plumbline work get` |
+| All lengthy work | Not on screen | `work_list` | `plumbline work list` |
 
 ## Left to a person
 

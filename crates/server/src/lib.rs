@@ -9,6 +9,7 @@ pub mod files;
 pub mod follow;
 pub mod http;
 pub mod mcp;
+pub mod outgoing;
 pub mod upkeep;
 
 /// Where the server gets the time from. Tests give it their own.

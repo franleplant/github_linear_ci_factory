@@ -16,6 +16,8 @@ pub fn registry() -> Registry {
     let r = access::register(r);
     let r = docs::register(r);
     let r = activity::register(r);
+    let r = work::register(r);
+    let r = outgoing::register(r);
     let r = files::register(r);
     tickets::register(r)
 }

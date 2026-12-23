@@ -201,7 +201,7 @@ async fn nothing_that_changes_a_view_goes_untold() {
                 before.push(read(&s, "owner", u).await);
             }
             for _ in 0..6 {
-                for _ in 0..4 {
+                for _ in 0..12 {
                     let op = &ops[rng.below(ops.len())];
                     // Signing the reader out ends the stream, which has its own test.
                     if op.name == "access.revoke_token" {

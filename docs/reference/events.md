@@ -100,6 +100,25 @@ A setting of the whole organization changed.
 | `trusts_members` | yes or no |  |
 
 
+## outgoing.changed
+
+An address that is told what happens was added, changed or removed.
+
+| Field | Value | |
+|---|---|---|
+| `address` | text |  |
+| `removed` | yes or no | It no longer exists. |
+
+
+## outgoing.stopped
+
+Plumbline stopped sending to an address, because nothing had reached it for days or it asked to be left alone.
+
+| Field | Value | |
+|---|---|---|
+| `address` | text |  |
+
+
 ## team.changed
 
 A team's name or visibility changed.
@@ -224,3 +243,22 @@ An access token was revoked.
 | Field | Value | |
 |---|---|---|
 | `client` | text |  |
+
+
+## work.ended
+
+Something that takes a while finished, failed or was cancelled.
+
+| Field | Value | |
+|---|---|---|
+| `state` | going\|finished\|cancelled\|failed |  |
+| `work` | text |  |
+
+
+## work.started
+
+Something that takes a while was started.
+
+| Field | Value | |
+|---|---|---|
+| `work` | text |  |

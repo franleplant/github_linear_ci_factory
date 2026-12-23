@@ -17,6 +17,8 @@ files = { path = "crates/files" }
 store-pg = { path = "crates/store-pg" }
 app = { path = "crates/app" }
 sim = { path = "crates/sim" }
+work = { path = "crates/work" }
+outgoing = { path = "crates/outgoing" }
 activity = { path = "crates/activity" }
 docs = { path = "crates/docs" }
 cli = { path = "crates/cli" }
@@ -34,6 +36,7 @@ tokio-stream = "0.1"
 tower-http = { version = "0.6", features = ["fs", "set-header"] }
 tokio-util = { version = "0.7", features = ["io", "io-util"] }
 tower = { version = "0.5", features = ["util"] }
+ring = "0.17"
 getrandom = "0.3"
 ureq = { version = "3", features = ["json", "platform-verifier"] }
 

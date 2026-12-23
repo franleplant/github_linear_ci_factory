@@ -6,7 +6,7 @@ use files::store::Files;
 use kernel::log::{LogRecord, sha256_hex};
 use kernel::store::{MemStore, Store};
 use kernel::{Engine, Reply};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -45,6 +45,16 @@ impl Server {
         let url = format!("http://{}", listener.local_addr().unwrap());
         runtime.spawn(async move { axum::serve(listener, router).await.unwrap() });
         Server { url, engine, clock, store, _runtime: runtime }
+    }
+
+    /// Does what the server does in the background, with the rest of the internet switched off.
+    pub fn nothing_answers(&self) {
+        let now = self.clock.load(Ordering::SeqCst);
+        while let Some(e) = self.engine.take_effect("acme", outgoing::SEND, "test", 1000, now).unwrap() {
+            let attempt =
+                json!({ "at": now, "status": null, "problem": "It could not be reached.", "milliseconds": 1 });
+            self.engine.finish_effect("acme", &e, attempt, now).unwrap();
+        }
     }
 
     pub fn env(&self) -> BTreeMap<String, String> {

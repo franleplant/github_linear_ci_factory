@@ -87,6 +87,7 @@ fn every_example_in_the_guides_works() {
         let mut shell = Shell { env: server.env(), names: [("TOKEN".to_owned(), OWNER.to_owned())].into() };
         for line in examples(text).filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
             let (said, op) = shell.line(line);
+            server.nothing_answers();
             let refused = line.ends_with("# refused");
             assert_eq!(said.code, u8::from(refused), "{page}: {line}\n{}{}", said.out, said.err);
             ran += 1;

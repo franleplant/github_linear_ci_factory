@@ -31,3 +31,9 @@ It answers:
 | `changes` | list of {asked_by, at, by, data, kind, place, route, run, seq, subject, untrusted} |  |
 | `more` | yes or no | There is more after `reached` already. |
 | `reached` | number | Everything up to here was looked at. Pass it as `after` to go on from here, now or later. |
+
+```sh
+plumbline activity list --after $SEEN
+SEEN=$(plumbline activity list --only reached)
+plumbline activity list --subject ticket:$TICKET
+```

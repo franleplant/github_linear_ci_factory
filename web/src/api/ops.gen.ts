@@ -2,6 +2,35 @@
 import type { Kind } from "./command";
 
 export type ActionName = "view" | "comment" | "view_transcript" | "edit" | "approve" | "start_workflow" | "answer_decision" | "accept_untrusted" | "change_workflow" | "manage_secrets" | "control_runs" | "change_policy" | "accept_rule_change";
+/** An address as it is shown. */
+export type AddressView = {
+  active: boolean;
+  /** Whoever set it up. It is sent only what they can see. */
+  by: string;
+  /** Milliseconds since 1970. */
+  created: number;
+  id: string;
+  /** The kinds of event it is sent. Empty for all. */
+  kinds: (string)[];
+  name: string;
+  place: Scope;
+  /** Why it is not active, if Plumbline stopped it. */
+  problem?: string | null;
+  /** Checks the signature on what arrives. */
+  public_key: string;
+  url: string;
+};
+/** One time it was sent. */
+export type Attempt = {
+  /** Milliseconds since 1970. */
+  at: number;
+  /** How long the answer took. */
+  milliseconds: number;
+  /** What went wrong, if something did. */
+  problem?: string | null;
+  /** The HTTP status of the answer. Absent if there was none. */
+  status?: number | null;
+};
 /** One command, with what it did. */
 export type AuditEntry = {
   /** Milliseconds since 1970. */
@@ -58,6 +87,27 @@ export type Change = {
   /** It came from a run that had read or executed untrusted content. */
   untrusted?: boolean;
 };
+/** One thing that happened, for one address. */
+export type Delivery = {
+  address: string;
+  /** The latest 20. */
+  attempts: (Attempt)[];
+  /** Exactly what is sent. */
+  body: string;
+  /** Milliseconds since 1970. */
+  created: number;
+  /** How often it has failed since it was made or last repeated. */
+  failures: number;
+  /** Sent as `webhook-id`, and the same each time this is sent. */
+  id: string;
+  /** The kind of event, such as `ticket.closed`. */
+  kind: string;
+  /** When it is sent next, if it is. Milliseconds since 1970. */
+  next?: number | null;
+  place: Scope;
+  state: DeliveryState;
+};
+export type DeliveryState = "delivered" | "waiting" | "failed";
 export type DocHit = {
   /** The first line that has one of the words. */
   line: string;
@@ -205,6 +255,28 @@ export type TokenInfo = {
   name: string;
 };
 export type VisibilityName = "public" | "organization" | "private" | "sealed";
+export type Work = {
+  /** Who started it. */
+  by: string;
+  /** How many of `of` are done. */
+  done: number;
+  /** Milliseconds since 1970. Absent while it goes on. */
+  ended?: number | null;
+  id: string;
+  /** Absent while it is not known. */
+  of?: number | null;
+  /** The operation that started it. */
+  operation: string;
+  place: Scope;
+  /** Why it failed, and what to do. */
+  problem?: string | null;
+  /** Milliseconds since 1970. */
+  started: number;
+  state: WorkState;
+  /** What it works on, such as `outgoing_address:k3f9`. */
+  subject: string;
+};
+export type WorkState = "going" | "finished" | "cancelled" | "failed";
 
 export interface Ops {
   /** Creates an agent with a sponsor, or adds a person who will sign in later. To invite a person, use access.invite. */
@@ -642,6 +714,188 @@ export interface Ops {
   place: Scope;
   size: number;
 } };
+  /** One address that is told what happens, and the key that checks what it is sent. */
+  "outgoing.address": { input: {
+  address: string;
+}; output: {
+  active: boolean;
+  /** Whoever set it up. It is sent only what they can see. */
+  by: string;
+  /** Milliseconds since 1970. */
+  created: number;
+  id: string;
+  /** The kinds of event it is sent. Empty for all. */
+  kinds: (string)[];
+  name: string;
+  place: Scope;
+  /** Why it is not active, if Plumbline stopped it. */
+  problem?: string | null;
+  /** Checks the signature on what arrives. */
+  public_key: string;
+  url: string;
+} };
+  /** Sends what happens to a web address of yours, as signed web requests. It gets only what you can see yourself. */
+  "outgoing.create": { input: {
+  /** The kinds of event to send, such as `ticket.closed`, or `ticket.` for all about tickets. All kinds, if left out. */
+  kinds?: (string)[];
+  name: string;
+  /** Only what happens here, such as `team:core`. The whole organization, if left out. */
+  place?: Scope | null;
+  /** Such as `https://example.com/plumbline`. */
+  url: string;
+}; output: {
+  active: boolean;
+  /** Whoever set it up. It is sent only what they can see. */
+  by: string;
+  /** Milliseconds since 1970. */
+  created: number;
+  id: string;
+  /** The kinds of event it is sent. Empty for all. */
+  kinds: (string)[];
+  name: string;
+  place: Scope;
+  /** Why it is not active, if Plumbline stopped it. */
+  problem?: string | null;
+  /** Checks the signature on what arrives. */
+  public_key: string;
+  url: string;
+} };
+  /** What was sent to an address, newest first, with each attempt and what came of it. */
+  "outgoing.deliveries": { input: {
+  address: string;
+  after?: string | null;
+  /** Only those whose every attempt failed. */
+  failed?: boolean;
+}; output: {
+  items: (Delivery)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** One web request: exactly what is sent, and each attempt. */
+  "outgoing.delivery": { input: {
+  delivery: string;
+}; output: {
+  address: string;
+  /** The latest 20. */
+  attempts: (Attempt)[];
+  /** Exactly what is sent. */
+  body: string;
+  /** Milliseconds since 1970. */
+  created: number;
+  /** How often it has failed since it was made or last repeated. */
+  failures: number;
+  /** Sent as `webhook-id`, and the same each time this is sent. */
+  id: string;
+  /** The kind of event, such as `ticket.closed`. */
+  kind: string;
+  /** When it is sent next, if it is. Milliseconds since 1970. */
+  next?: number | null;
+  place: Scope;
+  state: DeliveryState;
+} };
+  /** Changes where events are sent, which ones, or whether they are sent at all. From then on it is sent what you can see. */
+  "outgoing.edit": { input: {
+  /** Stops and starts it. What happens while it is stopped is not sent later. */
+  active?: boolean | null;
+  address: string;
+  kinds?: (string)[] | null;
+  name?: string | null;
+  /** Make a new signing key. What is sent from then on is signed with it. */
+  new_key?: boolean;
+  url?: string | null;
+}; output: {
+  active: boolean;
+  /** Whoever set it up. It is sent only what they can see. */
+  by: string;
+  /** Milliseconds since 1970. */
+  created: number;
+  id: string;
+  /** The kinds of event it is sent. Empty for all. */
+  kinds: (string)[];
+  name: string;
+  place: Scope;
+  /** Why it is not active, if Plumbline stopped it. */
+  problem?: string | null;
+  /** Checks the signature on what arrives. */
+  public_key: string;
+  url: string;
+} };
+  /** The addresses you manage that are told what happens in the organization. */
+  "outgoing.list": { input: Record<string, never>; output: {
+  addresses: (AddressView)[];
+} };
+  /** Stops sending to an address for good. What is still on its way is not sent. */
+  "outgoing.remove": { input: {
+  address: string;
+}; output: Record<string, never> };
+  /** Sends a request again now, with the same id and content, whether or not it arrived before. */
+  "outgoing.repeat": { input: {
+  delivery: string;
+}; output: {
+  address: string;
+  /** The latest 20. */
+  attempts: (Attempt)[];
+  /** Exactly what is sent. */
+  body: string;
+  /** Milliseconds since 1970. */
+  created: number;
+  /** How often it has failed since it was made or last repeated. */
+  failures: number;
+  /** Sent as `webhook-id`, and the same each time this is sent. */
+  id: string;
+  /** The kind of event, such as `ticket.closed`. */
+  kind: string;
+  /** When it is sent next, if it is. Milliseconds since 1970. */
+  next?: number | null;
+  place: Scope;
+  state: DeliveryState;
+} };
+  /** Sends every request to an address again whose attempts all failed, a few at a time. Answers at once with the work, to follow or cancel. */
+  "outgoing.repeat_failed": { input: {
+  address: string;
+}; output: {
+  /** Who started it. */
+  by: string;
+  /** How many of `of` are done. */
+  done: number;
+  /** Milliseconds since 1970. Absent while it goes on. */
+  ended?: number | null;
+  id: string;
+  /** Absent while it is not known. */
+  of?: number | null;
+  /** The operation that started it. */
+  operation: string;
+  place: Scope;
+  /** Why it failed, and what to do. */
+  problem?: string | null;
+  /** Milliseconds since 1970. */
+  started: number;
+  state: WorkState;
+  /** What it works on, such as `outgoing_address:k3f9`. */
+  subject: string;
+} };
+  /** Sends a request of the kind outgoing.test to an address now, to see whether it arrives. */
+  "outgoing.try": { input: {
+  address: string;
+}; output: {
+  address: string;
+  /** The latest 20. */
+  attempts: (Attempt)[];
+  /** Exactly what is sent. */
+  body: string;
+  /** Milliseconds since 1970. */
+  created: number;
+  /** How often it has failed since it was made or last repeated. */
+  failures: number;
+  /** Sent as `webhook-id`, and the same each time this is sent. */
+  id: string;
+  /** The kind of event, such as `ticket.closed`. */
+  kind: string;
+  /** When it is sent next, if it is. Milliseconds since 1970. */
+  next?: number | null;
+  place: Scope;
+  state: DeliveryState;
+} };
   /** Closes a ticket without doing it. */
   "tickets.cancel": { input: {
   /** Needed when you hold it. */
@@ -846,6 +1100,63 @@ export interface Ops {
   other: string;
   ticket: string;
 }; output: Record<string, never> };
+  /** Stops something that takes a while. What it has done already stays done. */
+  "work.cancel": { input: {
+  work: string;
+}; output: {
+  /** Who started it. */
+  by: string;
+  /** How many of `of` are done. */
+  done: number;
+  /** Milliseconds since 1970. Absent while it goes on. */
+  ended?: number | null;
+  id: string;
+  /** Absent while it is not known. */
+  of?: number | null;
+  /** The operation that started it. */
+  operation: string;
+  place: Scope;
+  /** Why it failed, and what to do. */
+  problem?: string | null;
+  /** Milliseconds since 1970. */
+  started: number;
+  state: WorkState;
+  /** What it works on, such as `outgoing_address:k3f9`. */
+  subject: string;
+} };
+  /** How far something is that takes a while: what is done, whether it goes on, and why it stopped if it failed. */
+  "work.get": { input: {
+  work: string;
+}; output: {
+  /** Who started it. */
+  by: string;
+  /** How many of `of` are done. */
+  done: number;
+  /** Milliseconds since 1970. Absent while it goes on. */
+  ended?: number | null;
+  id: string;
+  /** Absent while it is not known. */
+  of?: number | null;
+  /** The operation that started it. */
+  operation: string;
+  place: Scope;
+  /** Why it failed, and what to do. */
+  problem?: string | null;
+  /** Milliseconds since 1970. */
+  started: number;
+  state: WorkState;
+  /** What it works on, such as `outgoing_address:k3f9`. */
+  subject: string;
+} };
+  /** What takes a while and was started in places you can see. What still goes on comes first, then the newest. */
+  "work.list": { input: {
+  /** The `next` value of the page before. */
+  after?: string | null;
+}; output: {
+  items: (Work)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
 }
 export type OpName = keyof Ops;
 
@@ -885,6 +1196,16 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "files.discard": { title: "Discard upload", about: "Removes a file you uploaded and have not used anywhere.", query: false, destructive: false, needs: ["file"], fields: {"file":"text"} },
   "files.get": { title: "File", about: "What a file is, and its contents if it is small. Larger files have an address to download from.", query: true, destructive: false, needs: ["file"], fields: {"file":"text"} },
   "files.put": { title: "Upload file", about: "Uploads a small file that only you can see, to then use in a message, comment or release. Larger files go to the upload address.", query: false, destructive: false, needs: ["name","base64"], fields: {"base64":"text","name":"text"} },
+  "outgoing.address": { title: "Outgoing address", about: "One address that is told what happens, and the key that checks what it is sent.", query: true, destructive: false, needs: ["address"], fields: {"address":"text"} },
+  "outgoing.create": { title: "New outgoing address", about: "Sends what happens to a web address of yours, as signed web requests. It gets only what you can see yourself.", query: false, destructive: true, needs: ["name","url"], fields: {"kinds":"texts","name":"text","place":"text","url":"text"} },
+  "outgoing.deliveries": { title: "Deliveries", about: "What was sent to an address, newest first, with each attempt and what came of it.", query: true, destructive: false, needs: ["address"], fields: {"address":"text","after":"text","failed":"flag"} },
+  "outgoing.delivery": { title: "Delivery", about: "One web request: exactly what is sent, and each attempt.", query: true, destructive: false, needs: ["delivery"], fields: {"delivery":"text"} },
+  "outgoing.edit": { title: "Edit outgoing address", about: "Changes where events are sent, which ones, or whether they are sent at all. From then on it is sent what you can see.", query: false, destructive: true, needs: ["address"], fields: {"active":"flag","address":"text","kinds":"texts","name":"text","new_key":"flag","url":"text"} },
+  "outgoing.list": { title: "Outgoing web requests", about: "The addresses you manage that are told what happens in the organization.", query: true, destructive: false, needs: [], fields: {} },
+  "outgoing.remove": { title: "Remove outgoing address", about: "Stops sending to an address for good. What is still on its way is not sent.", query: false, destructive: true, needs: ["address"], fields: {"address":"text"} },
+  "outgoing.repeat": { title: "Send again", about: "Sends a request again now, with the same id and content, whether or not it arrived before.", query: false, destructive: false, needs: ["delivery"], fields: {"delivery":"text"} },
+  "outgoing.repeat_failed": { title: "Send all that failed again", about: "Sends every request to an address again whose attempts all failed, a few at a time. Answers at once with the work, to follow or cancel.", query: false, destructive: false, needs: ["address"], fields: {"address":"text"} },
+  "outgoing.try": { title: "Send a test", about: "Sends a request of the kind outgoing.test to an address now, to see whether it arrives.", query: false, destructive: false, needs: ["address"], fields: {"address":"text"} },
   "tickets.cancel": { title: "Cancel ticket", about: "Closes a ticket without doing it.", query: false, destructive: false, needs: ["ticket"], fields: {"epoch":"json","ticket":"text"} },
   "tickets.claim": { title: "Claim", about: "Takes a ticket that is ready, so that nobody else works on it. The answer has the epoch to quote when changing it.", query: false, destructive: false, needs: ["ticket"], fields: {"minutes":"json","ticket":"text"} },
   "tickets.claim_next": { title: "Claim next", about: "Claims the first ready ticket of a team in one step. No ticket in the answer means nothing is ready.", query: false, destructive: false, needs: ["team"], fields: {"minutes":"json","team":"text"} },
@@ -898,6 +1219,9 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.renew": { title: "Renew hold", about: "Keeps your hold on a ticket for longer.", query: false, destructive: false, needs: ["ticket","epoch"], fields: {"epoch":"json","minutes":"json","ticket":"text"} },
   "tickets.reopen": { title: "Reopen", about: "Opens a finished or cancelled ticket again.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "tickets.unlink": { title: "Remove link", about: "Removes a link between two tickets.", query: false, destructive: false, needs: ["ticket","kind","other"], fields: {"kind":"text","other":"text","ticket":"text"} },
+  "work.cancel": { title: "Cancel lengthy work", about: "Stops something that takes a while. What it has done already stays done.", query: false, destructive: false, needs: ["work"], fields: {"work":"text"} },
+  "work.get": { title: "Lengthy work", about: "How far something is that takes a while: what is done, whether it goes on, and why it stopped if it failed.", query: true, destructive: false, needs: ["work"], fields: {"work":"text"} },
+  "work.list": { title: "All lengthy work", about: "What takes a while and was started in places you can see. What still goes on comes first, then the newest.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
 };
 
 /** What each kind of event says happened. */
@@ -912,6 +1236,8 @@ export const events: Record<string, string> = {
   "member.removed": "Someone left the organization or was removed from it.",
   "member.role_changed": "A member was given another role in the organization.",
   "organization.changed": "A setting of the whole organization changed.",
+  "outgoing.changed": "An address that is told what happens was added, changed or removed.",
+  "outgoing.stopped": "Plumbline stopped sending to an address, because nothing had reached it for days or it asked to be left alone.",
   "team.changed": "A team's name or visibility changed.",
   "team.created": "A team was created.",
   "team.joined": "A member was added to a team.",
@@ -925,4 +1251,6 @@ export const events: Record<string, string> = {
   "ticket.unlinked": "A link between two tickets was removed.",
   "token.added": "A member created an access token.",
   "token.revoked": "An access token was revoked.",
+  "work.ended": "Something that takes a while finished, failed or was cancelled.",
+  "work.started": "Something that takes a while was started.",
 };

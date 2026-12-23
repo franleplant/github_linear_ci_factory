@@ -15,6 +15,8 @@ files.workspace = true
 access.workspace = true
 store-pg.workspace = true
 cli.workspace = true
+outgoing.workspace = true
+ureq.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 axum.workspace = true
@@ -26,6 +28,8 @@ getrandom.workspace = true
 base64.workspace = true
 
 [dev-dependencies]
+docs.workspace = true
+ring.workspace = true
 sim.workspace = true
 tower.workspace = true
 sha2.workspace = true

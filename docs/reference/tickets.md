@@ -79,6 +79,7 @@ It answers:
 
 ```sh
 EPOCH=$(plumbline tickets claim $OTHER --minutes 60 --only hold.epoch)
+plumbline tickets claim $TICKET
 ```
 
 ## Claim next
