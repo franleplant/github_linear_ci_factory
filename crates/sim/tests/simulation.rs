@@ -8,20 +8,20 @@ use kernel::store::MemStore;
 use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
-use sim::{runs, tickets, world};
+use sim::{runs, tickets, trust, world};
 use std::sync::Arc;
 
-/// Set SIM_SEED to replay one history, or SIM_SEEDS to try more.
-fn seeds(usual: u64) -> (u64, u64) {
+/// Runs one history for each seed. Set SIM_SEED to replay one, or SIM_SEEDS to try more. Says
+/// whether there were enough for the tally to mean something.
+fn histories<T: Send>(usual: u64, one: impl Fn(u64) -> T + Sync) -> (Vec<T>, bool) {
     let number = |name: &str| std::env::var(name).ok().and_then(|v| v.parse::<u64>().ok());
-    match number("SIM_SEED") {
+    let (from, to) = match number("SIM_SEED") {
         Some(s) => (s, s + 1),
         None => (0, number("SIM_SEEDS").unwrap_or(usual)),
-    }
-}
-fn side_by_side<T: Send>(from: u64, to: u64, one: impl Fn(u64) -> T + Sync) -> Vec<T> {
+    };
+    // Each history has one thread and one seed. Different histories can run side by side.
     let next = std::sync::atomic::AtomicU64::new(from);
-    let histories = || {
+    let some = || {
         let mut done = Vec::new();
         loop {
             let seed = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -31,45 +31,64 @@ fn side_by_side<T: Send>(from: u64, to: u64, one: impl Fn(u64) -> T + Sync) -> V
             done.push(one(seed));
         }
     };
-    std::thread::scope(|s| {
-        let threads: Vec<_> = (0..4).map(|_| s.spawn(histories)).collect();
+    let done = std::thread::scope(|s| {
+        let threads: Vec<_> = (0..4).map(|_| s.spawn(some)).collect();
         threads.into_iter().flat_map(|t| t.join().unwrap()).collect()
-    })
-}
-
-/// Random workflows keep every promise while machines die, replies are lost and people interfere.
-#[test]
-fn runs_keep_their_promises_through_failures() {
-    let (from, to) = seeds(300);
-    let mut total = runs::Tally::default();
-    side_by_side(from, to, |seed| runs::run(seed, 80)).into_iter().for_each(|t| total.add(t));
-    println!("seeds {from}..{to}: {total:?}");
-    if to - from >= 100 {
-        let t = total;
-        let common = [t.succeeded, t.failed, t.cancelled, t.not_started, t.acts, t.lost_machines, t.cleaned_up];
-        let rare = [t.loops, t.late_results, t.paused, t.retried, t.out_of_money, t.emergencies, t.not_cleaned_up];
-        assert!(common.iter().all(|n| *n > 200) && rare.iter().all(|n| *n >= 10), "{t:?}");
-    }
+    });
+    (done, to - from >= 100)
 }
 
 #[test]
 fn tickets_agree_with_the_model_through_failures() {
-    let (from, to) = seeds(400);
     let mut total = tickets::Tally::default();
-    // Each history has one thread and one seed. Different histories can run side by side.
-    for t in side_by_side(from, to, |seed| tickets::run(seed, 60)) {
+    let (done, enough) = histories(400, |seed| tickets::run(seed, 60));
+    for t in done {
         total.accepted += t.accepted;
         total.refused += t.refused;
         total.repeated += t.repeated;
         total.expired += t.expired;
     }
-    println!("seeds {from}..{to}: {total:?}");
+    println!("{total:?}");
     // A simulation that never reaches the interesting cases proves nothing.
-    if to - from >= 100 {
+    if enough {
         assert!(
             total.accepted > 1000 && total.refused > 1000 && total.repeated > 1000 && total.expired > 50,
             "{total:?}"
         );
+    }
+}
+
+/// ACC-14: content is untrusted, and stays so, exactly when a separately written model says.
+#[test]
+fn trust_agrees_with_the_model_through_failures() {
+    let mut total = trust::Tally::default();
+    let (done, enough) = histories(400, |seed| trust::run(seed, 60));
+    for t in done {
+        total.untrusted_read += t.untrusted_read;
+        total.accepted += t.accepted;
+        total.not_accepted += t.not_accepted;
+        total.kept_by_rewriting += t.kept_by_rewriting;
+        total.clean_runs += t.clean_runs;
+    }
+    println!("{total:?}");
+    if enough {
+        let least =
+            [total.untrusted_read, total.accepted, total.not_accepted, total.kept_by_rewriting, total.clean_runs];
+        assert!(least.iter().all(|n| *n > 300), "{total:?}");
+    }
+}
+
+/// Random workflows keep every promise while machines die, replies are lost and people interfere.
+#[test]
+fn runs_keep_their_promises_through_failures() {
+    let mut t = runs::Tally::default();
+    let (done, enough) = histories(300, |seed| runs::run(seed, 80));
+    done.into_iter().for_each(|one| t.add(one));
+    println!("{t:?}");
+    if enough {
+        let common = [t.succeeded, t.failed, t.cancelled, t.not_started, t.acts, t.lost_machines, t.cleaned_up];
+        let rare = [t.loops, t.late_results, t.paused, t.retried, t.out_of_money, t.emergencies, t.not_cleaned_up];
+        assert!(common.iter().all(|n| *n > 200) && rare.iter().all(|n| *n >= 10), "{t:?}");
     }
 }
 
@@ -116,22 +135,28 @@ fn an_outsider_cannot_tell_what_is_there() {
         let team = if secret { "hidden" } else { "elsewhere" };
         ask("access.create_team", json!({ "name": "H", "handle": team, "visibility": "private" }), 1);
         let t = ask("tickets.create", json!({ "team": team, "title": "Secret" }), 1)["id"].as_str().unwrap().to_owned();
-        (engine, guest, t)
+        let text = "name = 'Secret'\n[[on]]\nby_hand = true\n[[steps]]\nid = 'a'\nrun = 'true'\n";
+        let saved = ask("workflows.save", json!({ "place": format!("team:{team}"), "text": text }), 1);
+        let workflow = saved["id"].as_str().unwrap().to_owned();
+        ask("workflows.turn_on", json!({ "workflow": workflow }), 1);
+        let run = ask("workflows.start", json!({ "workflow": workflow }), 1)["id"].as_str().unwrap().to_owned();
+        (engine, guest, [t, workflow, run])
     };
-    let (with, guest, ticket) = build(true);
+    let (with, guest, hidden) = build(true);
     let (without, same_guest, _) = build(false);
     assert_eq!(guest, same_guest);
     let actor = Actor::member(&guest, "mcp");
     for op in app::registry().ops.values() {
         {
-            let input = |t: &str| {
+            let input = |[t, w, r]: [&str; 3]| {
                 json!({
                     "ticket": t, "other": t, "team": "hidden", "place": "team:hidden", "kind": "blocked_by", "epoch": 1,
+                    "workflow": w, "run": r, "at": 0, "ok": true, "text": "name = 'N'",
                     "title": "T", "name": "N", "handle": "new", "hash": "a".repeat(64), "to": { "member": guest }, "level": "read",
                 })
             };
-            let a = world::ask(&with, "r", &actor, op.name, input(&ticket), None, 5);
-            let b = world::ask(&without, "r", &actor, op.name, input("zzzzz"), None, 5);
+            let a = world::ask(&with, "r", &actor, op.name, input(hidden.each_ref().map(String::as_str)), None, 5);
+            let b = world::ask(&without, "r", &actor, op.name, input(["zzzzz"; 3]), None, 5);
             // Asked for its own things, such as a token, a guest succeeds in both.
             assert_eq!(a.map(|r| r.output), b.map(|r| r.output), "{} tells them apart", op.name);
         }
@@ -157,7 +182,7 @@ proptest! {
         let boss = Actor::member(&w.owner, "api");
         let ask = |op: &str, input| world::ask(&engine, "r", &boss, op, input, None, 1).unwrap().output;
         let person = ask("access.add_member", json!({ "name": "P", "kind": "person" }))["id"].as_str().unwrap().to_owned();
-        let agent = ask("access.add_member", json!({ "name": "A", "kind": "agent", "sponsor": person }))["id"].as_str().unwrap().to_owned();
+        let agent = ask("access.add_member", json!({ "name": "A", "kind": "agent", "sponsor": { "member": person } }))["id"].as_str().unwrap().to_owned();
         ask("access.create_team", json!({ "name": "H", "handle": "h", "visibility": "private" }));
         for (who, l) in [(&person, sponsor), (&agent, own)] {
             ask("access.give", json!({ "place": "team:h", "to": { "member": who }, "level": l.1 }));

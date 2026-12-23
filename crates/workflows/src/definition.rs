@@ -511,7 +511,7 @@ impl Definition {
                 *has = (*has).max(level);
             }
         }
-        Caps { elsewhere: Level::None, places }
+        Caps { elsewhere: Level::None, places, operations: None }
     }
     /// What cleanup can cost at most, set aside when a run starts (G16).
     pub fn cleanup_cost(&self) -> u64 {

@@ -16,4 +16,6 @@ access.workspace = true
 tickets.workspace = true
 workflows.workspace = true
 serde_json.workspace = true
+serde.workspace = true
+schemars.workspace = true
 proptest.workspace = true

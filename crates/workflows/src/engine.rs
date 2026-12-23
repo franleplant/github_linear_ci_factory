@@ -199,6 +199,9 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     };
     tx.put(&money)?;
     tx.put(&run)?;
+    if run.untrusted {
+        tx.mark_untrusted(&run.id);
+    }
     for (at, step) in (0..).zip(&d.steps) {
         tx.put(&fresh(&run, at, 0, step, None))?;
     }
@@ -1143,7 +1146,7 @@ impl Doing {
             contents: self.run.contents.clone(),
             // It does no more than whoever is behind this run could have started by hand.
             asked_by: me.asked_by.or(Some(me.member)),
-            untrusted: self.run.untrusted,
+            untrusted: self.run.untrusted || tx.is_untrusted_run(&self.run.id)?,
             parent: Some(self.run.clone()),
             draws: self.run.draws.clone(),
             ..Start::new(cause)
@@ -1208,6 +1211,9 @@ impl Doing {
             return Ok(());
         }
         tx.put(&self.run)?;
+        if self.run.untrusted && !self.stored_run.untrusted {
+            tx.mark_untrusted(&self.run.id);
+        }
         if self.run.state != self.stored_run.state {
             moved(tx, &self.run)?;
             if self.run.state.is_final() {
@@ -1241,7 +1247,7 @@ fn child_ended(tx: &mut Tx, child: &Run) -> Result<(), Fault> {
     let ok = child.state == RunState::Succeeded;
     let output = json!({ "run": child.id, "state": child.state, "outputs": child.output });
     doing.wake(tx, i, ok, output, &child.note)?;
-    if child.untrusted {
+    if child.untrusted || tx.is_untrusted_run(&child.id)? {
         doing.run.untrusted = true;
     }
     doing.go(tx)?;

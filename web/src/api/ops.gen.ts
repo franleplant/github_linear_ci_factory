@@ -46,6 +46,8 @@ export type CallStep = {
 export type Caps = {
   /** The limit for places not listed in `places`. */
   elsewhere: LevelName;
+  /** The only operations allowed: names such as `tickets.claim`, or `tickets.*` for a whole area. Every operation, if left out. */
+  operations?: (string)[] | null;
   places: Record<string, LevelName>;
 };
 /** A pass or fail result about exact contents. Every result is kept, so a check that failed and then passed on the same contents can be recognised as unreliable (MQ-5, CI-8). */
@@ -158,13 +160,18 @@ export type MachineWork = {
   workflow: string;
 };
 export type Member = {
+  /** The person's account, which is how they sign in. Agents have none. */
+  account?: string | null;
+  /** False once they left or were removed. They stay on record, because what they did does. */
   active: boolean;
+  /** The agent or person that created this agent. An agent cannot raise one it created (ACC-12). */
+  created_by?: string | null;
   id: string;
   kind: MemberKind;
   name: string;
   role: RoleName;
-  /** The person accountable for an agent. An agent without one can do nothing (ACC-5). */
-  sponsor?: string | null;
+  /** The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing (ACC-5). */
+  sponsor?: Subject | null;
 };
 export type MemberKind = "person" | "agent";
 export type NotStartedReason = "condition" | "overlap" | "too_many" | "loop" | "emergency" | "paused" | "access" | "broken";
@@ -527,16 +534,21 @@ export interface Ops {
   name: string;
   /** `member` if left out. Only an owner can appoint owners and administrators. */
   role?: RoleName | null;
-  /** The person accountable for an agent. You, if left out. */
-  sponsor?: string | null;
+  /** The person or team accountable for an agent. You, if left out. */
+  sponsor?: Subject | null;
 }; output: {
+  /** The person's account, which is how they sign in. Agents have none. */
+  account?: string | null;
+  /** False once they left or were removed. They stay on record, because what they did does. */
   active: boolean;
+  /** The agent or person that created this agent. An agent cannot raise one it created (ACC-12). */
+  created_by?: string | null;
   id: string;
   kind: MemberKind;
   name: string;
   role: RoleName;
-  /** The person accountable for an agent. An agent without one can do nothing (ACC-5). */
-  sponsor?: string | null;
+  /** The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing (ACC-5). */
+  sponsor?: Subject | null;
 } };
   /** Creates a token for signing in from a program, limited to what you choose. */
   "access.add_token": { input: {
@@ -582,13 +594,18 @@ export interface Ops {
 } };
   /** The member you are signed in as. */
   "access.me": { input: Record<string, never>; output: {
+  /** The person's account, which is how they sign in. Agents have none. */
+  account?: string | null;
+  /** False once they left or were removed. They stay on record, because what they did does. */
   active: boolean;
+  /** The agent or person that created this agent. An agent cannot raise one it created (ACC-12). */
+  created_by?: string | null;
   id: string;
   kind: MemberKind;
   name: string;
   role: RoleName;
-  /** The person accountable for an agent. An agent without one can do nothing (ACC-5). */
-  sponsor?: string | null;
+  /** The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing (ACC-5). */
+  sponsor?: Subject | null;
 } };
   /** Everyone in the organization, people and agents. */
   "access.members": { input: {

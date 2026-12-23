@@ -416,7 +416,7 @@ impl Command for StartByHand {
             inputs,
             contents: i.contents,
             asked_by: (!by_hand.lends_access).then(|| me.asked_by.unwrap_or(me.member)),
-            untrusted: me.untrusted,
+            untrusted: tx.in_untrusted_run(),
             parent,
             ..Start::new(cause)
         };
@@ -493,7 +493,7 @@ impl Command for Replay {
             replays: Some(c.id.clone()),
         };
         let parent = tx.actor().run.clone().map(|r| tx.get::<Run>(&r)).transpose()?.flatten();
-        let untrusted = c.event["untrusted"] == true || tx.actor().untrusted;
+        let untrusted = c.event["untrusted"] == true || tx.in_untrusted_run();
         let run = started(tx, &w, w.version, Start { untrusted, parent, ..Start::new(cause) })?;
         c.replayed = Some(run.id.clone());
         tx.put(&c)?;
@@ -626,7 +626,7 @@ impl Command for Repeat {
             contents: old.contents.clone(),
             // Repeating does not get around a limit the first run had.
             asked_by: old.asked_by.clone(),
-            untrusted: old.untrusted || me.untrusted,
+            untrusted: old.untrusted || tx.is_untrusted_run(&old.id)? || tx.in_untrusted_run(),
             parent,
             ..Start::new(cause)
         };
