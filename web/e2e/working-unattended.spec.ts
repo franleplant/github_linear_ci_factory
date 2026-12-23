@@ -6,7 +6,7 @@ import { Agent, open, org } from "./product";
 test("a person tries a policy on what merged before, turns it on, and only what it covers merges by itself", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
   await owner.use("access_create_team", { handle: "handbook", name: "Handbook" });
-  const code = await Code.create(owner, "handbook", { "README.md": "How we work.\n", "site.sh": "echo Hello\n" });
+  const code = await Code.create(owner, "house-rules", { "README.md": "How we work.\n", "site.sh": "echo Hello\n" });
   const propose = async (branch: string, title: string, files: Record<string, string>) => {
     const head = code.push(branch, files, title);
     const made = await owner.use("pulls_create", { repo: code.id, branch, title, description: `${title}.` });
@@ -30,7 +30,7 @@ test("a person tries a policy on what merged before, turns it on, and only what 
   await signUp(page, "Noor", "noor@example.com");
   await page.getByRole("button", { name: `Join ${org}` }).click();
   await expect(page.getByRole("navigation", { name: "Main screens" }).first()).toBeVisible();
-  await open(page, "code/handbook/rules");
+  await open(page, "code/house-rules/rules");
   await say(page, "Nothing merges by itself to begin with. Noor wants small changes to the handbook to.");
   const part = page.getByRole("region", { name: "Merging without a person" });
   await part.getByRole("button", { name: "Add a policy" }).click();
