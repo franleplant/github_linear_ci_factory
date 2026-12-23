@@ -41,6 +41,34 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await expect(waiting).toHaveCount(0);
   await say(page, "It left the list by itself. Nothing has to be ticked off.");
 
+  const { id: channel } = await boss.use("chat_create_channel", { name: "jetty", purpose: "Work on the jetty" });
+  await boss.use("chat_add_members", { channel, members: [its] });
+  await agent.use("decisions_ask", {
+    conversation: `channel:${channel}`,
+    question: "The winch squeaks. Do we grease it now or replace it?",
+    options: [
+      { label: "Replace it", consequence: "It takes three days" },
+      { label: "Grease it", consequence: "Done today, and again in spring" },
+    ],
+    recommended: 1,
+    ask: [me],
+  });
+  const asked = page.getByRole("list", { name: "Agents wait for you" }).locator(".home-row", { hasText: "The winch squeaks" });
+  await expect(asked).toContainText("Only you were asked to decide this.");
+  await expect(asked.getByRole("button").first()).toHaveAccessibleName(/^Grease it/);
+  await expect(asked).toContainText("Recommended. Done today, and again in spring");
+  await asked.scrollIntoViewIfNeeded();
+  await say(page, "Porter asks a question that only Sam can answer. The options are right here, with what happens for each.");
+  await page.screenshot({ path: "../evidence-out/home-decision.png" });
+  await asked.getByRole("button", { name: /^Grease it/ }).click();
+  await expect(asked).toHaveCount(0);
+  await agent.use("chat_post", { conversation: `channel:${channel}`, text: `@member:${me} thank you, I am on it.` });
+  const wrote = page.getByRole("list", { name: "holding nobody up" }).getByRole("listitem").filter({ hasText: "thank you, I am on it." });
+  await expect(wrote).toContainText("You were mentioned here.");
+  await say(page, "Porter answers. What is said to Sam is here too, until it is read.");
+  await wrote.getByRole("button", { name: /^Mark as read/ }).click();
+  await expect(wrote).toHaveCount(0);
+
   const porter = page.locator(".home-agent").filter({ hasText: "Porter" });
   await expect(porter).toContainText("Doing nothing right now");
   await agent.use("tickets_claim", { ticket: fit });

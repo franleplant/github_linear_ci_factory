@@ -6,7 +6,7 @@ import { Link, Navigate } from "react-router";
 import { useRead, useStart } from "../../api/client";
 import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
-import { Act, Day, Loaded, Notice, Page, Rows, Section, StatusMark, Tag, Time, Who, useKind, useMembers } from "../../ui";
+import { Act, Day, Loaded, Notice, Page, Rows, Said, Section, StatusMark, Tag, Time, Who, useKind, useMembers } from "../../ui";
 import "./home.css";
 
 const headings = () => ({
@@ -33,7 +33,7 @@ function Title(p: { about: string; title: string | null | undefined }) {
     <span className="row-main">{title}</span>
   );
 }
-function Line(p: { about: string; title: string | null | undefined; what: string; more?: ReactNode; end?: ReactNode; since: number; actions?: ReactNode }) {
+function Line(p: { about: string; title: string | null | undefined; what: string; more?: ReactNode; end?: ReactNode; since: number; actions?: ReactNode; under?: ReactNode }) {
   const { kind } = useKind(p.about);
   const Icon = kind?.icon ?? CircleHelp;
   return (
@@ -45,6 +45,7 @@ function Line(p: { about: string; title: string | null | undefined; what: string
           <span dir="auto">{fromServer(p.what)}</span>
           {p.more}
         </p>
+        {p.under}
       </div>
       <span className="row-end">
         {p.end}
@@ -74,18 +75,46 @@ function Actions(p: { need: Need }) {
   ));
 }
 
+/** The options of a decision, each with what happens then. The answer counts at once, as in Talk. */
+function Options(p: { need: Need }) {
+  return (
+    <ul className="home-options">
+      {p.need.actions.map((a: NeedAction) => (
+        <li key={JSON.stringify(a.input)}>
+          <Act op={a.op as OpName} input={a.input as Ops[OpName]["input"]} label={a.label ?? ""} of={p.need.title ?? ""} primary={a.recommended === true} />
+          <span className="muted small">
+            {a.recommended && <>{t("Recommended")}. </>}
+            <bdi>{a.then}</bdi>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const SHOWN = 3;
 function NeedRow(p: { need: Need }) {
   const { need } = p;
   const more = need.holds_up.length - SHOWN;
   const page = useKind(need.about).kind;
+  const chooses = need.kind === "decision" && need.actions.length > 0;
   return (
     <Line
       about={need.about}
       title={need.title}
       what={need.what}
       since={need.since}
-      actions={((need.kind === "review" && page) || need.actions.length > 0) && <Actions need={need} />}
+      actions={!chooses && ((need.kind === "review" && page) || need.actions.length > 0) && <Actions need={need} />}
+      under={
+        <>
+          {need.said && (
+            <blockquote className="home-said">
+              <Said text={need.said} />
+            </blockquote>
+          )}
+          {chooses && <Options need={need} />}
+        </>
+      }
       more={
         <>
           {need.holds_up.slice(0, SHOWN).map((m) => (

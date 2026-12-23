@@ -1,6 +1,8 @@
 //! What there is to find. An area that has something to find adds its kind here: when it changes,
 //! and what is written in it. See `find::Sources`.
 
+use ::chat::model::{Decision, Message, Outcome};
+use ::chat::{spot, text};
 use ::code::model::{Repo, RepoState};
 use ::find::{Sources, Thing};
 use ::pulls::Pull;
@@ -12,7 +14,19 @@ use tickets::model::{Note, Ticket};
 use tickets::projects::{Initiative, Project, ProjectState};
 use workflows::model::{Run, Status, Workflow};
 
-const KINDS: &[&str] = &["ticket", "pull", "project", "initiative", "document", "run", "workflow", "repo", "member"];
+const KINDS: &[&str] = &[
+    "ticket",
+    "pull",
+    "message",
+    "decision",
+    "project",
+    "initiative",
+    "document",
+    "run",
+    "workflow",
+    "repo",
+    "member",
+];
 
 pub fn sources() -> Sources {
     Sources { kinds: KINDS, touched, thing }
@@ -37,6 +51,8 @@ fn thing(v: &View, subject: &str) -> Result<Option<Thing>, Fault> {
             let p = id.parse().ok().map(|id| v.get::<Pull>(&id)).transpose()?.flatten();
             p.map(|p| pull(v, p)).transpose()?
         }
+        "message" => spot::message_by_id(v, &id)?.map(|m| message(v, m)).transpose()?.flatten(),
+        "decision" => v.get::<Decision>(&id)?.map(|d| decision(d.at(v.now()))),
         "project" => v.get::<Project>(&id)?.map(|p| Thing {
             place: p.scope(),
             text: lines([p.goal.clone()].into_iter().chain(p.milestones.iter().map(|m| m.name.clone()))),
@@ -109,6 +125,38 @@ fn ticket(v: &View, t: Ticket) -> Result<Thing, Fault> {
     who.extend(t.hold.map(|h| h.holder));
     let (place, open) = (Scope::team(&t.team), Some(!t.category.is_closed()));
     Ok(Thing { title: t.title, text: lines(all), place, who, open, at: t.updated_at })
+}
+
+/// How much of a message or a question stands for its title.
+const TITLE: usize = 120;
+
+/// Nothing for what only stands for something else, such as the question of a decision, and for
+/// what is past the time that messages are kept.
+fn message(v: &View, m: Message) -> Result<Option<Thing>, Fault> {
+    let is_itself = m.deleted_by.is_none() && m.decision.is_none() && m.repeats.is_none() && m.shows.is_none();
+    if !is_itself || m.text.trim().is_empty() || !spot::is_kept(v, &m)? {
+        return Ok(None);
+    }
+    Ok(Some(Thing {
+        title: text::excerpt(&m.text, TITLE),
+        place: m.place,
+        text: m.text,
+        who: vec![m.by],
+        open: None,
+        at: m.at,
+    }))
+}
+
+fn decision(d: Decision) -> Thing {
+    let options = d.options.into_iter().flat_map(|o| [o.label, o.consequence]);
+    Thing {
+        title: text::excerpt(&d.question, TITLE),
+        place: d.place,
+        text: lines([d.question, d.comment].into_iter().chain(options)),
+        who: [d.asked_by].into_iter().chain(d.ask).chain(d.closed_by).collect(),
+        open: Some(d.state == Outcome::Open),
+        at: d.closed_at.unwrap_or(d.asked_at),
+    }
 }
 
 fn pull(v: &View, p: Pull) -> Result<Thing, Fault> {

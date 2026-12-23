@@ -25,8 +25,7 @@ use std::sync::Arc;
 use workflows::in_code::Repositories;
 
 /// The product on top of its storage: the log and state in one, large bytes in the other.
-/// Search finds only what this process read, until it is given an index that servers share.
-/// The product on top of its storage: the log and state in one, large bytes in the other. Commits
+/// Search finds only what this process read, until it is given an index that servers share. Commits
 /// it makes are not signed until it is given a [`Signing`] with a key.
 pub fn engine(store: Arc<dyn Store>, files: Files) -> Engine {
     over(registry(), store, files)
@@ -93,6 +92,20 @@ mod tests {
         for op in r.ops.values() {
             assert!(op.name.split_once('.').is_some_and(|(a, b)| !a.is_empty() && !b.is_empty()), "{}", op.name);
             assert!(op.about.ends_with('.'), "{} needs a sentence about it", op.name);
+        }
+    }
+
+    /// Merging keeps the lines of both sides in this file, so a line that both touched can end up
+    /// here twice, and a reaction would then happen twice. Areas are covered by the names above.
+    #[test]
+    fn no_reaction_and_no_part_is_put_in_twice() {
+        let text = include_str!("lib.rs").split("#[cfg(test)]").next().unwrap_or_default();
+        for call in [".reaction(", ".with("] {
+            let mut put: Vec<&str> = text.split(call).skip(1).filter_map(|x| x.split([')', '(', ';']).next()).collect();
+            assert!(put.len() > 3, "{call} is written in another way now");
+            put.sort_unstable();
+            let twice: Vec<_> = put.windows(2).filter(|w| w[0] == w[1]).map(|w| w[0]).collect();
+            assert!(twice.is_empty(), "{call}{twice:?} is there twice");
         }
     }
 }
