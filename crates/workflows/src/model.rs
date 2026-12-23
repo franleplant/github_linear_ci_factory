@@ -244,6 +244,19 @@ pub enum PauseCause {
     /// An agent that added or changed its workflow is paused or gone (CODE-18).
     Author,
 }
+/// There was at most one once, written without a list.
+fn one_or_more<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Read {
+        One(String),
+        More(Vec<String>),
+    }
+    Ok(match Read::deserialize(d)? {
+        Read::One(b) => vec![b],
+        Read::More(all) => all,
+    })
+}
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "RunPause")]
 pub struct Pause {
@@ -470,9 +483,10 @@ pub struct StepRun {
     /// How large its machine is, if its agent wanted a larger one than the step names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<Size>,
-    /// A budget that pays for its machine besides the run's: that of the agent that wanted it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub also_pays: Option<String>,
+    /// Budgets that pay for its machine besides the run's: that of the agent that wanted it, and of
+    /// those that added it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "one_or_more")]
+    pub also_pays: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold: Option<Hold>,
     /// The machine that has or had the current attempt.

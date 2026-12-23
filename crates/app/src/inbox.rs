@@ -658,6 +658,19 @@ fn automation(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
                 if e.data["new"] == true { new } else { "An agent changed this workflow, and you answer for it." };
             tell(tx, h, &text(h, "owner"), Why::Yours, &notice(h, Kind::Outcome, what))
         }
+        "agent.changed_by_agent" => {
+            let new = "An agent added this agent, and you answer for it.";
+            let what = if e.data["new"] == true { new } else { "An agent changed this agent, and you answer for it." };
+            let Some(sponsor) = tx.get::<Member>(&text(h, "agent"))?.and_then(|m| m.sponsor) else { return Ok(()) };
+            let (to, why) = match sponsor {
+                Subject::Member(m) => (vec![m], Why::Yours),
+                Subject::Team(t) => (team(tx, &t)?, Why::Team(t)),
+            };
+            for m in to {
+                tell(tx, h, &m, why.clone(), &notice(h, Kind::Outcome, what))?;
+            }
+            Ok(())
+        }
         "workflow.paused_with_agent" => {
             let what = "This workflow was paused, because an agent that added or changed it is paused or gone.";
             tell_owner(tx, h, &text(h, "workflow"), Kind::Outcome, what, None)

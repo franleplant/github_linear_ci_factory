@@ -602,8 +602,11 @@ pub enum Reason {
     Nothing,
     /// An agent never has more than its sponsor.
     Sponsor,
-    /// The agent is paused, because it has no sponsor or its sponsor left.
+    /// The agent is paused, because it has no sponsor or its sponsor left, or because an agent that
+    /// added or changed it is paused or gone.
     Paused,
+    /// An agent never does more than whoever added it or changed what it is.
+    AddedBy,
     /// An agent never does more for someone than they could do.
     AskedBy,
     /// A workflow never does more than the person or agent who answers for it.
@@ -721,23 +724,37 @@ fn sponsor_of(state: &State, agent: &Member, scope: &Scope) -> Result<(Standing,
     Ok((standing, step))
 }
 
+/// Whether an agent can do nothing now, because nobody is accountable for it, or because an agent that
+/// counts for it is paused or gone itself (CODE-18).
+pub(crate) fn is_paused(state: &State, m: &Member) -> Result<bool, Fault> {
+    Ok(m.is_agent() && (has_nobody(state, m)? || held_by(state, m)?.is_some()))
+}
+/// The first agent that added or changed this one and is paused or gone.
+pub(crate) fn held_by(state: &State, m: &Member) -> Result<Option<Member>, Fault> {
+    for c in crate::added::all(state, &m.id)? {
+        let Some(by) = state.get::<Member>(&c.by)?.filter(Member::is_agent) else { continue };
+        if by.id != m.id && (!by.active || has_nobody(state, &by)?) {
+            return Ok(Some(by));
+        }
+    }
+    Ok(None)
+}
 /// Whether nobody is accountable for an agent now: its sponsor left, or the sponsoring team has no
 /// person in it.
-pub(crate) fn is_paused(state: &State, m: &Member) -> Result<bool, Fault> {
+fn has_nobody(state: &State, m: &Member) -> Result<bool, Fault> {
     let person = |id: &String| Ok::<_, Fault>(state.get::<Member>(id)?.is_some_and(|p| p.is_active_person()));
-    Ok(m.is_agent()
-        && match &m.sponsor {
-            None => true,
-            Some(Subject::Member(id)) => !person(id)?,
-            Some(Subject::Team(t)) => {
-                for x in state.list::<TeamMember>(&(t,))? {
-                    if person(&x.member)? {
-                        return Ok(false);
-                    }
+    Ok(match &m.sponsor {
+        None => true,
+        Some(Subject::Member(id)) => !person(id)?,
+        Some(Subject::Team(t)) => {
+            for x in state.list::<TeamMember>(&(t,))? {
+                if person(&x.member)? {
+                    return Ok(false);
                 }
-                true
             }
-        })
+            true
+        }
+    })
 }
 
 /// What `actor` may do in `scope`: their own standing, narrowed by their sponsor, whoever asked,
@@ -762,6 +779,17 @@ pub(crate) fn decide(state: &State, actor: &Actor, scope: &Scope) -> Result<Deci
         if let Some(agent) = state.get::<Member>(id)?.filter(Member::is_agent) {
             let (s, step) = sponsor_of(state, &agent, scope)?;
             limit(s, step);
+            // Its own things, such as its inbox, are nobody else's to limit.
+            let counting = if *scope == Scope::member(id) { Vec::new() } else { crate::added::all(state, id)? };
+            for c in counting {
+                let through = Some(Subject::Member(c.by.clone()));
+                let mut level = c.could.at(scope);
+                if let Some(by) = state.get::<Member>(&c.by)?.filter(Member::is_agent) {
+                    let now = [own(state, &by.id, scope)?.0.level, sponsor_of(state, &by, scope)?.0.level];
+                    level = rule::narrowed(level, &now);
+                }
+                limit(Standing { level, inside: true }, Step { reason: Reason::AddedBy, level, through });
+            }
         }
     }
     if let Some(audience) = &actor.audience {
@@ -798,16 +826,28 @@ pub(crate) fn could(state: &State, actor: &Actor, also: &[Scope]) -> Result<Caps
 
 /// Refuses someone who cannot act at all now, or whose token does not cover the operation.
 pub(crate) fn may_run(state: &State, actor: &Actor, operation: &str) -> Result<(), Fault> {
-    if let Some(m) = state.get::<Member>(&actor.member)?
-        && is_paused(state, &m)?
-    {
-        return Err(Fault::refuse(
-            RefusalCode::Forbidden,
-            format!(
+    let paused = |why: String| Err(Fault::refuse(RefusalCode::Forbidden, why));
+    if let Some(m) = state.get::<Member>(&actor.member)?.filter(Member::is_agent) {
+        if has_nobody(state, &m)? {
+            return paused(format!(
                 "{} is paused, because nobody is accountable for it. Someone who manages members can become its sponsor.",
                 m.name
-            ),
-        ));
+            ));
+        }
+        if let Some(by) = held_by(state, &m)? {
+            return paused(format!(
+                "{} is paused, because {}, which added or changed it, is paused or gone. A person who manages the organization can take it over.",
+                m.name, by.name
+            ));
+        }
+        for c in crate::added::all(state, &m.id)? {
+            if !c.could.allows(operation) {
+                return paused(format!(
+                    "{operation} is not among what whoever added or changed {} could do. A person who manages the organization can take it over.",
+                    m.name
+                ));
+            }
+        }
     }
     if actor.caps.iter().any(|c| !c.allows(operation)) {
         return Err(Fault::refuse(

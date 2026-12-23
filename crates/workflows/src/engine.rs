@@ -145,8 +145,18 @@ pub fn left_in(v: &View, draws: &[String]) -> Result<u64, Fault> {
 /// Sets money aside for something inside a step, such as one request to a model (G16). Answers
 /// with the budgets it came from, or with the one that cannot cover it.
 pub fn reserve(tx: &mut Tx, run: &Run, more: &[String], most: u64) -> Result<Result<Vec<String>, String>, Fault> {
-    let draws: Vec<String> = run.draws.iter().chain(more).cloned().collect();
+    let draws = once(run.draws.iter().chain(more));
     Ok(set_aside(tx, &draws, most)?.map(|()| draws))
+}
+/// Each budget once, so that nothing counts twice against one.
+fn once<'a>(all: impl Iterator<Item = &'a String>) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for b in all {
+        if !found.contains(b) {
+            found.push(b.clone());
+        }
+    }
+    found
 }
 /// Takes back what [`reserve`] set aside, less what it came to, which is added to the step.
 pub fn spend(tx: &mut Tx, a: &Attempt, draws: &[String], most: u64, cost: u64) -> Result<(), Fault> {
@@ -316,7 +326,8 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     if w.place != Scope::org() {
         draws.push(Scope::org().0);
     }
-    for b in s.draws {
+    // What an agent added spends from its budget, and from that of whoever added it (CODE-18).
+    for b in authors::budgets(tx, &w.id, number)?.into_iter().chain(s.draws) {
         if (b.starts_with("run:") || b.starts_with("agent:")) && !draws.contains(&b) {
             draws.push(b);
         }
@@ -473,7 +484,7 @@ fn fresh(run: &Run, at: u64, item: u64, step: &Step, each: Option<Value>) -> Ste
         deployment: None,
         door: None,
         size: None,
-        also_pays: None,
+        also_pays: Vec::new(),
         rest: None,
         aside: 0,
         cost: 0,
@@ -1085,7 +1096,7 @@ impl Doing {
         tx: &mut Tx,
         i: usize,
         least: Size,
-        budget: String,
+        budgets: Vec<String>,
     ) -> Result<Result<(), String>, Fault> {
         if self.steps[i].offered.is_some() {
             return Ok(Ok(()));
@@ -1093,7 +1104,7 @@ impl Doing {
         let size = self.step(i)?.size.max(least);
         let left = self.steps[i].until.unwrap_or(u64::MAX).saturating_sub(tx.now()).min(self.step(i)?.millis());
         let most = budget::cost(left, size.per_minute());
-        self.steps[i].also_pays = Some(budget);
+        self.steps[i].also_pays = budgets;
         if let Err(short) = set_aside(tx, &self.payers(i), most)? {
             return Ok(Err(short));
         }
@@ -1113,7 +1124,7 @@ impl Doing {
 
     /// The budgets that a step's machine is paid from.
     fn payers(&self, i: usize) -> Vec<String> {
-        self.run.draws.iter().chain(&self.steps[i].also_pays).cloned().collect()
+        once(self.run.draws.iter().chain(&self.steps[i].also_pays))
     }
     /// Takes back what was set aside for the attempt, less what it cost.
     fn pay(&mut self, tx: &mut Tx, i: usize) -> Result<(), Fault> {

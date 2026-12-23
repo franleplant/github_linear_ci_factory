@@ -7,6 +7,7 @@
 //! and another goes on from the same place.
 
 pub mod act;
+pub(crate) mod added;
 pub mod compare;
 pub mod connections;
 pub mod definition;
@@ -57,6 +58,7 @@ pub(crate) use {event, operation};
 
 pub fn register(r: Registry) -> Registry {
     let r = ops::register(r);
+    let r = added::register(r);
     let r = draft::register(r);
     let r = compare::register(r);
     let r = own::register(r);

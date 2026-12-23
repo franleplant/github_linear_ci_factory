@@ -479,6 +479,7 @@ impl<'a> View<'a> {
         message += &match held_back.map(|s| s.reason) {
             Some(access::Reason::Limit) => "You have it, but this access token or run is limited to less.".into(),
             Some(access::Reason::Sponsor) => "This agent has it, but its sponsor does not.".into(),
+            Some(access::Reason::AddedBy) => "Whoever added or changed this agent does not have it.".into(),
             Some(access::Reason::Owner) => "The owner of this workflow does not have it.".into(),
             Some(access::Reason::Helps) => "This is help for someone who does not have it.".into(),
             Some(access::Reason::AskedBy) => "The person who asked for this does not have it.".into(),
@@ -665,6 +666,11 @@ impl<'a> View<'a> {
     /// Whether nobody is accountable for an agent now, so that it can do nothing (ACC-5).
     pub fn is_paused(&self, m: &Member) -> Result<bool, Fault> {
         access::is_paused(self.state, m)
+    }
+    /// The agent because of which this one is paused: it added or changed it, and is paused or gone
+    /// itself (CODE-18).
+    pub fn held_by(&self, m: &Member) -> Result<Option<Member>, Fault> {
+        access::held_by(self.state, m)
     }
     /// The position of the last command, which is how long the log is.
     pub fn position(&self) -> Result<u64, Fault> {

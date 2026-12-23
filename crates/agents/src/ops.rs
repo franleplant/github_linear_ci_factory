@@ -1,7 +1,7 @@
 //! Making agents, and looking at them (FAC-1).
 
 use crate::definition::{self, Definition, Problem, millionths};
-use crate::{event, operation, providers, work};
+use crate::{added, event, operation, providers, work};
 use ::access::model::MemberAdded;
 use kernel::access::names::LevelName;
 use kernel::op::RefusalCode;
@@ -136,7 +136,7 @@ pub(crate) fn at_version(v: &View, agent: &str, number: u64) -> Result<Option<Ag
     let read = read.map_err(|p| Fault::Broken(format!("agents: a saved version cannot be read: {}", p.message)))?;
     Ok(read.map(|definition| Agent { id: agent.to_owned(), version: number, definition }))
 }
-fn member(v: &View, id: &str) -> Result<Member, Fault> {
+pub(crate) fn member(v: &View, id: &str) -> Result<Member, Fault> {
     let found = v.get::<Member>(&id.to_owned())?;
     found.filter(|m| m.is_agent()).ok_or_else(|| Fault::not_found("such agent"))
 }
@@ -151,20 +151,22 @@ pub(crate) fn answers_for(v: &View, agent: &Member) -> Result<bool, Fault> {
         None => false,
     })
 }
-/// Whether the actor may change what an agent is. Never an agent for itself or one it made
-/// (ACC-12), and never a run that read something from outside.
 /// What an agent is limited to by what it is now, for the workflows that it had a part in (CODE-18).
 pub fn limits(v: &View, agent: &str) -> Result<Option<Caps>, Fault> {
     Ok(v.get::<Agent>(&agent.to_owned())?.map(|a| a.definition.caps()))
 }
+/// Whether the actor may change what an agent is. Never an agent for itself or one it made (ACC-12),
+/// nor one that may do what it may not (CODE-18), and never a run that read something from outside.
 fn may_change(v: &View, agent: &Member) -> Result<bool, Fault> {
     let actor = v.actor();
     let Some(me) = v.get::<Member>(&actor.member)?.filter(|m| m.active) else { return Ok(false) };
     let its_own = me.is_agent() && (me.id == agent.id || agent.created_by.as_ref() == Some(&me.id));
     // The level narrows with the token or run, so a limited one does not carry its owner's right.
     let level = v.level(&Scope::org())?;
-    Ok(!its_own
-        && !v.in_untrusted_run()
+    if its_own || (me.is_agent() && !v.beyond(&agent.id)?.is_empty()) {
+        return Ok(false);
+    }
+    Ok(!v.in_untrusted_run()
         && (level >= Level::Manage || (level >= Level::Read && !me.is_agent() && answers_for(v, agent)?)))
 }
 
@@ -243,6 +245,7 @@ impl Command for Save {
         if now != m || i.agent.is_none() {
             tx.as_system("whether they may was decided above", |tx| tx.put(&now))?;
         }
+        added::changed(tx, &m.id, i.agent.is_none())?;
         let waits_for = give(tx, &m, old.as_ref().map(|a| &a.definition), &d)?;
         budget(tx, &m.id, old.as_ref().map(|a| &a.definition), &d)?;
         let a = Agent { id: m.id.clone(), version: old.map_or(1, |a| a.version + 1), definition: d };
@@ -398,6 +401,8 @@ pub struct AgentPage {
     /// Its text. Absent if it names places you cannot see.
     pub text: Option<String>,
     pub paused: bool,
+    /// Which agents added or changed it, and what it added or changed itself.
+    pub tree: added::Tree,
     pub can_change: bool,
     /// Pass as `expect` for `member:` and its identifier when changing it.
     pub at: u64,
@@ -428,6 +433,7 @@ impl Query for Get {
             at,
             paused: v.is_paused(&m)?,
             can_change: m.active && may_change(v, &m)?,
+            tree: added::tree(v, &m)?,
             member: m,
             agent,
             text,

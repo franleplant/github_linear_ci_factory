@@ -144,8 +144,9 @@ pub fn ask(tx: &mut Tx, a: &Attempt, lent: Lent, what: What) -> Result<Asked, Fa
     let old = desk(tx, &doing.steps[i])?;
     let has = doing.steps[i].hold.is_some();
     if !has {
-        let budget = format!("agent:{}", lent.member);
-        if let Err(short) = doing.offer_running(tx, i, lent.size, budget)? {
+        let more = tx.added_by(&lent.member)?;
+        let budgets = std::iter::once(&lent.member).chain(&more).map(|a| format!("agent:{a}")).collect();
+        if let Err(short) = doing.offer_running(tx, i, lent.size, budgets)? {
             return Ok(Asked::Short(short));
         }
     }

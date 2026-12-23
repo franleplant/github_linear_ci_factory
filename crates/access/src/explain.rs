@@ -75,7 +75,10 @@ impl Query for Explain {
                     Reason::Sponsor => {
                         format!("an agent has no more than its sponsor, and {through} has {level} access")
                     }
-                    Reason::Paused => "the agent is paused until someone becomes its sponsor".into(),
+                    Reason::Paused => "the agent is paused".into(),
+                    Reason::AddedBy => {
+                        format!("an agent has no more than whoever added or changed it, and {through} has {level} access")
+                    }
                     Reason::AskedBy => format!("{through}, who asked, has {level} access"),
                     Reason::Audience => match &s.through {
                         None => "more people could read the answer than may see this".into(),

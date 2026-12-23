@@ -471,7 +471,7 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
         None => Err(format!("There is no agent called {} that Plumbline runs.", wants.agent)),
         Some((m, _)) if !m.active => Err(format!("{} was removed.", m.name)),
         Some((m, _)) if tx.is_paused(&m)? => {
-            Err(format!("{} is paused, because nobody answers for it. Someone can become its sponsor.", m.name))
+            Err(crate::added::why_paused(tx, &m)?)
         }
         Some((m, g)) => {
             let g = rehearsed.clone().unwrap_or(g);
@@ -790,7 +790,7 @@ fn ask(tx: &mut Tx, mut s: Session, delay: u64) -> Result<(), Fault> {
         input = s.known + s.fresh + AROUND;
     }
     let run = tx.get::<workflows::model::Run>(&s.run)?.ok_or_else(|| Fault::Broken("agents: no run".into()))?;
-    let own = [budget_of(&s.agent)];
+    let own = crate::added::budgets(tx, &s.agent)?;
     let rest = s.rest();
     let left = engine::left(tx, &run, &own)?.min(rest);
     let price = s.model.price(input);
