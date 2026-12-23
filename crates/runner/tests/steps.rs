@@ -118,6 +118,9 @@ impl Site {
     }
     /// Puts files in a repository, and gives the commit as a run is told about it.
     fn push(&self, repo: &str, files: &[(&str, &str)]) -> Value {
+        self.push_seen_by("private", repo, files)
+    }
+    fn push_seen_by(&self, visibility: &str, repo: &str, files: &[(&str, &str)]) -> Value {
         let at = self.folder.join(repo);
         let git = |args: &[&str]| {
             let mut c = Command::new("git");
@@ -128,7 +131,7 @@ impl Site {
             String::from_utf8(o.stdout).unwrap().trim().to_owned()
         };
         if !at.exists() {
-            self.must("code.create", json!({ "name": repo, "visibility": "private" }));
+            self.must("code.create", json!({ "name": repo, "visibility": visibility }));
             std::fs::create_dir_all(&at).unwrap();
             git(&["init", "-q", "-b", "main"]);
             git(&["remote", "add", "origin", &format!("http://me:boss@{}/git/acme/{repo}", self.at)]);
@@ -160,7 +163,8 @@ fn step(r: &Value, n: usize) -> &Value {
 #[ignore = "fetches container images: scripts/check.sh runner"]
 fn a_step_gets_the_code_and_later_steps_get_what_it_made() {
     let s = Site::new("files");
-    let code = s.push("payments", &[("src/a.txt", "from the repository\n"), ("build.sh", "echo built > out/app\n")]);
+    let sources = [("src/a.txt", "from the repository\n"), ("build.sh", "echo built > out/app\n")];
+    let code = s.push_seen_by("organization", "payments", &sources);
     let w = s.workflow(&format!(
         r#"
 name = "Build"
@@ -185,7 +189,7 @@ echo "leak=$TOKEN" >> "$OUTPUT"
 ticket='{{"team":"core","title":"From a step"}}'
 {{ printf 'POST %s/api/%s/tickets.create HTTP/1.1\r\nAuthorization: Bearer %s\r\n' "$FORGE_URL" "$FORGE_ORG" "$FORGE_TOKEN"
   printf 'Content-Type: application/json\r\nContent-Length: %s\r\n\r\n%s' "${{#ticket}}" "$ticket"; sleep 1; }} |
-  nc 127.0.0.1 3128 | grep "From a step"
+  nc 127.0.0.1 3128 > answer; grep -o "read something in secrets" answer || true; grep "From a step" answer
 '''
 [[steps]]
 id = "use"
@@ -224,6 +228,12 @@ exit 3
         (&step(&r, 1)["state"], &step(&r, 1)["note"]),
         (&json!("failed"), &json!("The command ended with code 3."))
     );
+
+    // FAC-27: if fewer people can read the code than the team, a ticket there would tell the others.
+    let run = s.start(&w, &s.push("secrets", &sources));
+    assert_eq!(step(&s.ended(&run), 0)["state"], "failed");
+    let log = s.log(&run, 0);
+    assert!(log.contains("read something in secrets"), "{log}");
 }
 
 /// WF-12, CI-3: a step reaches only what the workflow names, and sees nothing of its machine.
@@ -567,7 +577,7 @@ task = "Change it."
     assert_eq!(said[1], ("src/a.txt:2: two\n", false));
     assert_eq!(said[2], ("Changed src/a.txt in 1 place.", false));
     assert!(said[3].1 && said[3].0.contains("does not contain"), "{said:?}");
-    assert!(said[5].1, "{said:?}");
+    assert!(said[5].1 && said[5].0.contains("leads out of the folder"), "{said:?}");
     assert_eq!(said[6], ("by Coder\n", false));
     assert_eq!(said[7], ("(It wrote nothing.)", false));
     assert_eq!(said[8], ("token ***\n\n(It ended with code 4.)", true));
