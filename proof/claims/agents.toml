@@ -594,12 +594,12 @@ limits = "One exchange and a stand-in model. A message that gets too old is foun
 
 [[claim]]
 supports = ["FAC-29"]
-claim = "What an agent asked its helpers and what they reported can be read as one exchange."
+claim = "What an agent asked its helpers and what they reported can be read as one exchange, and an open flag on their work is shown with it."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "an_agent_given_a_task_gets_help_within_what_it_may_do_itself"
-limits = "One run with two helpers. Messages to a run at work from people are not part of it."
+limits = "One run with two helpers, one of which did something that is flagged. Messages to a run at work from people are not part of it."
 
 [[claim]]
 supports = ["FAC-29"]
@@ -609,3 +609,4 @@ covers = "code"
 file = "web/e2e/working-between.spec.ts"
 check = "a person reads what agents told each other in plain words, with the messages behind each statement"
 limits = "Three agents, a stand-in model that follows a script, in Chrome."
+completes = true
