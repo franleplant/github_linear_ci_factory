@@ -392,7 +392,12 @@ fn a_stopped_step_ends_and_a_lost_one_is_taken_again() {
     s.must("runs.cancel", json!({ "run": run }));
     until(&run, false);
     assert_eq!(s.ended(&run)["run"]["state"], "cancelled");
-    assert!(s.log(&run, 0).contains("begun"));
+    // What it wrote last is sent a moment after it had to stop.
+    let end = Instant::now() + Duration::from_secs(20);
+    while !s.log(&run, 0).contains("begun") {
+        assert!(Instant::now() < end, "{}", s.log(&run, 0));
+        std::thread::sleep(Duration::from_millis(100));
+    }
 
     // The machine breaks down. Nothing of the step is left on it, and another takes it over.
     let run = s.start(&w, &Value::Null);
