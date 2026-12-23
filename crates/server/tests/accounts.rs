@@ -41,7 +41,7 @@ impl Site {
     fn new(name: &str) -> Arc<Self> {
         let folder = std::env::temp_dir().join(format!("accounts-{name}-{}", std::process::id()));
         let files = Files::directory(&folder.join("files")).unwrap();
-        let front = Front::new(ORIGIN, Some(&"k".repeat(32))).unwrap();
+        let front = Front::new(ORIGIN, &[[7; 32]]).unwrap();
         let engine = Arc::new(app::engine(Arc::new(MemStore::default()), files).with(front));
         Arc::new(Site { engine, folder })
     }

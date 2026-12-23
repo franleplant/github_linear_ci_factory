@@ -15,11 +15,14 @@ tickets = { path = "crates/tickets" }
 access = { path = "crates/access" }
 identity = { path = "crates/identity" }
 files = { path = "crates/files" }
+workflows = { path = "crates/workflows" }
+network = { path = "crates/network" }
 objects = { path = "crates/objects" }
 code = { path = "crates/code" }
 githost = { path = "crates/githost" }
 store-pg = { path = "crates/store-pg" }
 app = { path = "crates/app" }
+server = { path = "crates/server" }
 sim = { path = "crates/sim" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -31,6 +34,13 @@ crc32fast = "1"
 imara-diff = "0.2"
 base64 = "0.22"
 proptest = "1"
+toml = "0.9"
+hmac = "0.12"
+chacha20poly1305 = "0.10"
+aho-corasick = "1"
+ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
+# Only the time zones it brings along, so that every server agrees on them.
+jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bundle-always"] }
 postgres = "0.19"
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", "signal"] }

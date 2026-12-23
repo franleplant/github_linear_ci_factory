@@ -8,7 +8,7 @@ use kernel::store::MemStore;
 use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
-use sim::{access, accounts, code, tickets, trust, world};
+use sim::{access, accounts, code, runs, tickets, trust, world};
 use std::sync::Arc;
 
 /// Runs one history for each seed. Set SIM_SEED to replay one, or SIM_SEEDS to try more. Says
@@ -143,6 +143,32 @@ fn trust_agrees_with_the_model_through_failures() {
     }
 }
 
+/// Random workflows keep every promise while machines die, replies are lost and people interfere.
+#[test]
+fn runs_keep_their_promises_through_failures() {
+    let mut t = runs::Tally::default();
+    let (done, enough) = histories(300, |seed| runs::run(seed, 80));
+    done.into_iter().for_each(|one| t.add(one));
+    println!("{t:?}");
+    if enough {
+        let common = [
+            t.succeeded,
+            t.failed,
+            t.cancelled,
+            t.not_started,
+            t.acts,
+            t.lost_machines,
+            t.cleaned_up,
+            t.scheduled,
+            t.calls,
+            t.unknown,
+            t.secrets,
+        ];
+        let rare = [t.loops, t.late_results, t.paused, t.retried, t.out_of_money, t.emergencies, t.not_cleaned_up];
+        assert!(common.iter().all(|n| *n > 200) && rare.iter().all(|n| *n >= 10), "{t:?}");
+    }
+}
+
 #[test]
 fn branches_move_only_as_their_rules_allow_through_failures() {
     let (done, many) = histories(600, |seed| code::run(seed, 80));
@@ -207,23 +233,29 @@ fn an_outsider_cannot_tell_what_is_there() {
         let repo = if secret { "secret-code" } else { "other-code" };
         ask("code.create", json!({ "name": repo, "visibility": "private" }), 1);
         let t = ask("tickets.create", json!({ "team": team, "title": "Secret" }), 1)["id"].as_str().unwrap().to_owned();
-        (engine, guest, t)
+        let text = "name = 'Secret'\n[[on]]\nby_hand = true\n[[steps]]\nid = 'a'\nrun = 'true'\n";
+        let saved = ask("workflows.save", json!({ "place": format!("team:{team}"), "text": text }), 1);
+        let workflow = saved["id"].as_str().unwrap().to_owned();
+        ask("workflows.turn_on", json!({ "workflow": workflow }), 1);
+        let run = ask("workflows.start", json!({ "workflow": workflow }), 1)["id"].as_str().unwrap().to_owned();
+        (engine, guest, [t, workflow, run])
     };
-    let (with, guest, ticket) = build(true);
+    let (with, guest, hidden) = build(true);
     let (without, same_guest, _) = build(false);
     assert_eq!(guest, same_guest);
     let actor = Actor::member(&guest, "mcp");
     for op in app::registry().ops.values() {
         {
-            let input = |t: &str| {
+            let input = |[t, w, r]: [&str; 3]| {
                 json!({
                     "ticket": t, "other": t, "team": "hidden", "place": "team:hidden", "kind": "blocked_by", "epoch": 1,
+                    "workflow": w, "run": r, "at": 0, "ok": true, "text": "name = 'N'",
                     "title": "T", "name": "N", "handle": "new", "hash": "a".repeat(64), "to": { "member": guest }, "level": "read",
                     "repo": "secret-code", "rule": { "pattern": "main" }, "id": "none", "moves": [{ "name": "refs/heads/x" }],
                 })
             };
-            let a = world::ask(&with, "r", &actor, op.name, input(&ticket), None, 5);
-            let b = world::ask(&without, "r", &actor, op.name, input("zzzzz"), None, 5);
+            let a = world::ask(&with, "r", &actor, op.name, input(hidden.each_ref().map(String::as_str)), None, 5);
+            let b = world::ask(&without, "r", &actor, op.name, input(["zzzzz"; 3]), None, 5);
             // Asked for its own things, such as a token, a guest succeeds in both.
             assert_eq!(a.map(|r| r.output), b.map(|r| r.output), "{} tells them apart", op.name);
         }

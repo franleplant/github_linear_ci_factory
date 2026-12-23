@@ -11,6 +11,8 @@ workspace = true
 [dependencies]
 kernel.workspace = true
 app.workspace = true
+workflows.workspace = true
+network.workspace = true
 files.workspace = true
 githost.workspace = true
 base64.workspace = true
@@ -39,3 +41,4 @@ sha2.workspace = true
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 ring = "0.17"
 axum = { workspace = true, features = ["form"] }
+hmac.workspace = true

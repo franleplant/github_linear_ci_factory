@@ -1,0 +1,242 @@
+//! Matching what happens to workflows, inside the commit it happens in, so that nothing is missed
+//! and nothing is matched twice (G10).
+
+use crate::definition::{Definition, Trigger};
+use crate::engine::{self, Doing, Start, start, version};
+use crate::expr;
+use crate::model::*;
+use crate::ops::operation;
+use crate::{schedule, secrets, vault};
+use kernel::op::RefusalCode;
+use kernel::{Command, Event, Fault, Level, Operation, Tx};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+/// Rings when a schedule is due.
+pub const SCHEDULE: &str = "workflows.schedule";
+
+/// An event as conditions read it.
+pub fn seen(tx: &Tx, e: &Event) -> Value {
+    json!({
+        "kind": e.kind, "subject": e.subject, "place": e.scope, "data": e.data, "at": tx.now(),
+        "actor": tx.actor().member, "untrusted": e.untrusted,
+    })
+}
+
+/// Every event of the product comes through here once. Faults only when storage or Plumbline itself is
+/// broken: whatever is wrong with a workflow becomes a recorded reason.
+pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    let listening = tx.by::<Workflow>("listens", &(&e.kind, &e.scope.0), None, usize::MAX)?.items;
+    let waiting = tx.by::<StepRun>("awaits", &(&e.kind,), None, usize::MAX)?.items;
+    if listening.is_empty() && waiting.is_empty() {
+        return Ok(());
+    }
+    let event = seen(tx, e);
+    // The run that made it happen: its own identity, or the run the event is about.
+    let cause = tx.actor().run.clone().or_else(|| {
+        let about_run = e.kind.starts_with("run.") || e.kind.starts_with("step.") || e.kind.starts_with("check.");
+        e.data["run"].as_str().filter(|_| about_run).map(str::to_owned)
+    });
+    let parent = cause.map(|r| tx.get::<Run>(&r)).transpose()?.flatten();
+    for w in listening {
+        let d = version(tx, &w.id, w.version)?.definition;
+        let here = |t: &&Trigger| t.event.as_ref() == Some(&e.kind) && *t.place.as_ref().unwrap_or(&w.place) == e.scope;
+        let on: Vec<&Trigger> = d.on.iter().filter(here).collect();
+        consider(tx, &w, &d, &on, StartedBy::Event, e, &event, parent.as_ref())?;
+    }
+    for s in waiting {
+        awaited(tx, &s, e, &event)?;
+    }
+    Ok(())
+}
+
+/// Starts one run or records one reason (G10), for the triggers `on` that this is an event for.
+#[allow(clippy::too_many_arguments)]
+fn consider(
+    tx: &mut Tx,
+    w: &Workflow,
+    d: &Definition,
+    on: &[&Trigger],
+    by: StartedBy,
+    e: &Event,
+    event: &Value,
+    parent: Option<&Run>,
+) -> Result<(), Fault> {
+    let mut outcome = match why_not(d, on, event) {
+        Some(why) => Err((Reason::Condition, why)),
+        None => Ok(()),
+    };
+    if outcome.is_ok() && w.status == Status::Paused {
+        outcome = Err((Reason::Paused, "The workflow was paused.".into()));
+        tx.put(&Workflow { missed: w.missed + 1, ..w.clone() })?;
+    }
+    if outcome.is_ok() && !can_see(tx, w, d, e)? {
+        outcome = Err((Reason::Access, format!("Its owner, or the workflow itself, cannot read {}.", e.scope.0)));
+    }
+    let outcome = match outcome {
+        Ok(()) => {
+            let cause = Cause {
+                by,
+                event: event.clone(),
+                member: None,
+                run: parent.map(|p| p.id.clone()),
+                repeats: None,
+                replays: None,
+            };
+            let s = Start { untrusted: e.untrusted, parent: parent.cloned(), ..Start::new(cause) };
+            start(tx, w, w.version, s)?.map(|r| r.id)
+        }
+        Err(why) => Err(why),
+    };
+    let considered = Considered {
+        id: tx.new_id(),
+        workflow: w.id.clone(),
+        place: w.place.clone(),
+        seq: tx.seq(),
+        at: tx.now(),
+        event: event.clone(),
+        outcome: match outcome {
+            Ok(run) => Outcome::Started { run },
+            Err((reason, why)) => Outcome::Not { reason, why },
+        },
+        replayed: None,
+    };
+    tx.put(&considered)
+}
+
+/// Whether the workflow, with its owner's present access, can read where the event happened.
+fn can_see(tx: &Tx, w: &Workflow, d: &Definition, e: &Event) -> Result<bool, Fault> {
+    let me = kernel::Actor { caps: vec![d.caps(&w.place)], ..kernel::Actor::member(&w.owner, "run") };
+    Ok(tx.level_for(&me, &e.scope)? >= Level::Read)
+}
+
+/// `None` if one of the triggers and the workflow's own condition hold for the event.
+pub fn why_not(d: &Definition, on: &[&Trigger], event: &Value) -> Option<String> {
+    let about = json!({ "event": event });
+    let holds = |when: &Option<String>| match when.as_ref().map(|t| expr::parse(t)) {
+        None => None,
+        Some(Ok(c)) => expr::why_not(&c, &about),
+        Some(Err(why)) => Some(why),
+    };
+    let mut first = None;
+    for t in on {
+        match holds(&t.when) {
+            None => return holds(&d.when),
+            why => first = first.or(why),
+        }
+    }
+    first.or_else(|| Some("It does not listen to this event here.".into()))
+}
+
+/// The next time each schedule of a workflow is due after `now`, with the position of its trigger.
+pub fn due(d: &Definition, now: u64) -> impl Iterator<Item = (usize, u64)> {
+    d.on.iter().enumerate().filter_map(move |(i, t)| {
+        let s = schedule::read(t.schedule.as_ref()?, t.zone.as_deref()).ok()?;
+        Some((i, s.next(now)?))
+    })
+}
+/// Sets a timer for each schedule. Timers of earlier versions do nothing when they ring.
+pub fn arm(tx: &mut Tx, w: &Workflow, d: &Definition) -> Result<(), Fault> {
+    for (trigger, at) in due(d, tx.now()) {
+        ring_at(tx, w, trigger, at)?;
+    }
+    Ok(())
+}
+fn ring_at(tx: &mut Tx, w: &Workflow, trigger: usize, at: u64) -> Result<(), Fault> {
+    let what = json!({ "workflow": w.id, "version": w.version, "trigger": trigger, "due": at });
+    tx.at(SCHEDULE, &w.place, what, at).map(|_| ())
+}
+/// A schedule is due. After a time when no server ran, it starts once and not once for each time
+/// missed.
+pub fn on_due(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
+    let id = payload["workflow"].as_str().unwrap_or_default().to_owned();
+    let Some(w) = tx.get::<Workflow>(&id)? else { return Ok(()) };
+    if payload["version"] != w.version || w.status == Status::Removed {
+        return Ok(());
+    }
+    let trigger = payload["trigger"].as_u64().and_then(|t| usize::try_from(t).ok()).unwrap_or(usize::MAX);
+    let d = version(tx, &w.id, w.version)?.definition;
+    let Some(t) = d.on.get(trigger) else { return Ok(()) };
+    if let Some((_, at)) = due(&d, tx.now()).find(|(i, _)| *i == trigger) {
+        ring_at(tx, &w, trigger, at)?;
+    }
+    let e = Event {
+        kind: "schedule".into(),
+        subject: subject(&w.id),
+        scope: w.place.clone(),
+        data: json!({ "schedule": t.schedule, "zone": t.zone, "due": payload["due"] }),
+        untrusted: false,
+        audited: false,
+    };
+    let event = seen(tx, &e);
+    consider(tx, &w, &d, &[t], StartedBy::Schedule, &e, &event, None)
+}
+
+/// Goes on with a step that waited for this event.
+fn awaited(tx: &mut Tx, s: &StepRun, e: &Event, event: &Value) -> Result<(), Fault> {
+    let doing = Doing::load(tx, &s.run)?;
+    let Some(i) = doing.find(s.at, s.item) else { return Ok(()) };
+    if tx.level_for(&doing.actor(), &e.scope)? < Level::Read {
+        return Ok(());
+    }
+    let mut about = doing.about(Some(i));
+    about["cause"] = about["event"].take();
+    about["event"] = event.clone();
+    let when = doing.step(i)?.wait.as_ref().and_then(|w| w.when.clone());
+    let holds = when.is_none_or(|t| expr::parse(&t).is_ok_and(|c| expr::holds(&c, &about)));
+    if holds { engine::happened(tx, doing, i, event.clone(), e.untrusted) } else { Ok(()) }
+}
+
+operation!(Receive: ReceiveIn => Received, "workflows.receive", "Receive a web request", "For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowReceiveIn")]
+pub struct ReceiveIn {
+    pub workflow: String,
+    /// The name of the request in the workflow.
+    pub name: String,
+    /// The request's body, exactly as it was signed. At most 64 KB.
+    pub body: String,
+    /// HMAC-SHA256 of the body with the shared secret, in hexadecimal, with or without `sha256=`.
+    pub signature: String,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowReceived")]
+pub struct Received {
+    /// Whether a run started, or why not, is for those who can see the workflow.
+    pub received: bool,
+}
+impl Command for Receive {
+    fn run(tx: &mut Tx, i: ReceiveIn) -> Result<Received, Fault> {
+        tx.as_system("the sender is let in by its signature", |tx| {
+            // The same for everything that is wrong, so that nothing can be found out by trying.
+            let no = || Fault::refuse(RefusalCode::SignIn, "Nothing listens here, or the signature is wrong.");
+            let w = tx.get::<Workflow>(&i.workflow)?.ok_or_else(no)?;
+            if !matches!(w.status, Status::On | Status::Paused) {
+                return Err(no());
+            }
+            let d = version(tx, &w.id, w.version)?.definition;
+            let t = d.on.iter().find(|t| t.request.as_ref() == Some(&i.name)).ok_or_else(no)?;
+            let key = secrets::shared(tx, &w.place, t.signed_with.as_deref().unwrap_or_default())?.ok_or_else(no)?;
+            if !vault::signed(&key, i.body.as_bytes(), &i.signature) {
+                return Err(no());
+            }
+            if i.body.len() > engine::OUTPUT {
+                return Err(Fault::invalid("A request has at most 64 KB."));
+            }
+            let body = serde_json::from_str(&i.body).unwrap_or(Value::String(i.body));
+            let e = Event {
+                kind: "request".into(),
+                subject: subject(&w.id),
+                scope: w.place.clone(),
+                data: json!({ "name": i.name, "body": body }),
+                // A signature says who sent it, and not that what it says can be relied on (ACC-14).
+                untrusted: true,
+                audited: false,
+            };
+            let event = seen(tx, &e);
+            consider(tx, &w, &d, &[t], StartedBy::Request, &e, &event, None)?;
+            Ok(Received { received: true })
+        })
+    }
+}

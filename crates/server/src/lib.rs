@@ -10,6 +10,7 @@ pub mod files;
 pub mod front;
 pub mod git;
 pub mod http;
+pub mod machines;
 pub mod mail;
 pub mod mcp;
 pub mod outside;

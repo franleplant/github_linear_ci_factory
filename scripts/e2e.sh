@@ -15,7 +15,7 @@ files=$(mktemp -d)
 E2E_TOKEN=$(target/release/server init --org "$E2E_ORG" --owner "Sam" --files "$files")
 E2E_EMPTY_TOKEN=$(target/release/server init --org empty --owner "Sam" --files "$files")
 # Mail is written there, for the scripts to read as a person would.
-export E2E_TOKEN E2E_EMPTY_TOKEN PUBLIC_URL="$E2E_URL" MAIL_DIR="$files/mail" SECRET_KEY="only for one run of the scripts, then gone"
+export E2E_TOKEN E2E_EMPTY_TOKEN PUBLIC_URL="$E2E_URL" MAIL_DIR="$files/mail"
 target/release/server serve --listen "127.0.0.1:${E2E_URL##*:}" --web web/dist --files "$files" --copies "$files/copies" &
 server=$!
 trap 'kill $server; rm -rf "$files"' EXIT

@@ -10,11 +10,13 @@ pub struct Front {
     pub site: Site,
     /// Cookies are only sent over HTTPS, except to one's own machine.
     pub secure: bool,
-    key: Option<LessSafeKey>,
+    /// The first one seals. The others still open what they sealed before.
+    keys: Vec<LessSafeKey>,
 }
 impl Front {
-    /// `url` is where people reach it, such as `https://plumbline.example`. `secret` is any long text.
-    pub fn new(url: &str, secret: Option<&str>) -> Result<Self, String> {
+    /// `url` is where people reach it, such as `https://plumbline.example`. `keys` are those of the server.
+    /// Those used here are made from them, so that no key ever serves two ways of sealing.
+    pub fn new(url: &str, keys: &[[u8; 32]]) -> Result<Self, String> {
         let origin = url.trim_end_matches('/').to_owned();
         let (scheme, rest) = origin.split_once("://").ok_or("PUBLIC_URL starts with https:// or http://")?;
         let host = rest.rsplit_once(':').map_or(rest, |(h, port)| if port.contains(']') { rest } else { h });
@@ -28,42 +30,38 @@ impl Front {
                     .into(),
             );
         }
-        let key = match secret {
-            Some(s) if s.len() < 32 => return Err("SECRET_KEY has to be at least 32 characters.".into()),
-            Some(s) => {
-                let bytes = ring::digest::digest(&ring::digest::SHA256, s.as_bytes());
-                let key = UnboundKey::new(&AES_256_GCM, bytes.as_ref()).map_err(|_| "SECRET_KEY cannot be used")?;
-                Some(LessSafeKey::new(key))
-            }
-            None => None,
+        let key = |k: &[u8; 32]| {
+            let bytes = ring::digest::digest(&ring::digest::SHA256, &[b"signing in".as_slice(), k].concat());
+            UnboundKey::new(&AES_256_GCM, bytes.as_ref()).map(LessSafeKey::new)
         };
+        let keys = keys.iter().map(key).collect::<Result<_, _>>().map_err(|_| "The key for secrets cannot be used")?;
         let host = host.to_owned();
-        Ok(Front { secure: scheme == "https", site: Site { origin, host }, key })
-    }
-    fn key(&self) -> Result<&LessSafeKey, Fault> {
-        self.key.as_ref().ok_or_else(|| {
-            Fault::conflict("This Plumbline cannot keep secrets yet. Whoever runs it has to set SECRET_KEY.")
-        })
+        Ok(Front { secure: scheme == "https", site: Site { origin, host }, keys })
     }
     /// Encrypts a secret for one `purpose`. It cannot be read for another.
     pub fn seal(&self, purpose: &str, secret: &[u8]) -> Result<String, Fault> {
         let broken = |_| Fault::Broken("a secret could not be encrypted".into());
         let nonce: [u8; NONCE_LEN] = random()?;
         let mut data = secret.to_vec();
-        let key = self.key()?;
+        let key = self.keys.first().ok_or_else(|| Fault::Broken("there is no key for secrets".into()))?;
         let nonce_ = Nonce::assume_unique_for_key(nonce);
         key.seal_in_place_append_tag(nonce_, Aad::from(purpose.as_bytes()), &mut data).map_err(broken)?;
         Ok(identity::base64url(&[&nonce[..], &data].concat()))
     }
     pub fn open(&self, purpose: &str, sealed: &str) -> Result<Vec<u8>, Fault> {
-        let broken = || Fault::Broken("a secret cannot be decrypted: was SECRET_KEY changed?".into());
+        let broken = || {
+            Fault::Broken("a secret cannot be decrypted: was SECRETS_KEY changed without keeping the old one?".into())
+        };
         let all = identity::from_base64url(sealed).map_err(|_| broken())?;
         let (nonce, data) = all.split_at_checked(NONCE_LEN).ok_or_else(broken)?;
-        let nonce = Nonce::try_assume_unique_for_key(nonce).map_err(|_| broken())?;
-        let mut data = data.to_vec();
-        let n = self.key()?.open_in_place(nonce, Aad::from(purpose.as_bytes()), &mut data).map_err(|_| broken())?.len();
-        data.truncate(n);
-        Ok(data)
+        for key in &self.keys {
+            let nonce = Nonce::try_assume_unique_for_key(nonce).map_err(|_| broken())?;
+            let mut data = data.to_vec();
+            if let Ok(secret) = key.open_in_place(nonce, Aad::from(purpose.as_bytes()), &mut data) {
+                return Ok(secret.to_vec());
+            }
+        }
+        Err(broken())
     }
 }
 
@@ -84,7 +82,10 @@ mod tests {
     use super::*;
     #[test]
     fn a_secret_opens_only_with_its_key_and_for_its_purpose() {
-        let front = |k: &str| Front::new("https://p.example", Some(&k.repeat(32))).unwrap();
+        let front = |k: &str| {
+            let keys: Vec<[u8; 32]> = k.bytes().map(|b| [b; 32]).collect();
+            Front::new("https://p.example", &keys).unwrap()
+        };
         let sealed = front("a").seal("app", b"hidden").unwrap();
         assert!(!sealed.contains(&identity::base64url(b"hidden")));
         assert_ne!(sealed, front("a").seal("app", b"hidden").unwrap());
@@ -92,16 +93,19 @@ mod tests {
         assert!(front("a").open("other", &sealed).is_err());
         assert!(front("b").open("app", &sealed).is_err());
         assert!(front("a").open("app", &sealed[..sealed.len() - 2]).is_err());
-        assert!(Front::new("https://p.example", None).unwrap().seal("app", b"x").is_err());
+        // After a change of key, the old one still opens what it sealed, and seals nothing more.
+        assert_eq!(front("ba").open("app", &sealed).unwrap(), b"hidden");
+        let newer = front("ba").seal("app", b"hidden").unwrap();
+        assert!(front("a").open("app", &newer).is_err());
+        assert!(front("").seal("app", b"x").is_err());
     }
     #[test]
     fn addresses() {
         for (url, host) in [("https://p.example/", "p.example"), ("http://localhost:8080", "localhost")] {
-            assert_eq!(Front::new(url, None).unwrap().site.host, host);
+            assert_eq!(Front::new(url, &[]).unwrap().site.host, host);
         }
         for bad in ["p.example", "http://p.example", "https://p.example/x", "https://", "ftp://localhost"] {
-            assert!(Front::new(bad, None).is_err(), "{bad}");
+            assert!(Front::new(bad, &[]).is_err(), "{bad}");
         }
-        assert!(Front::new("https://p.example", Some("short")).is_err());
     }
 }
