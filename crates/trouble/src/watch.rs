@@ -1,6 +1,6 @@
 //! What shows trouble. A follower of the log looks at what other areas recorded.
 
-use crate::heard;
+use crate::heard::{self, Because};
 use crate::model::*;
 use kernel::follow::Wants;
 use kernel::log::sha256_hex;
@@ -29,6 +29,8 @@ pub struct Watch {
     pub open: fn(&View, &str) -> Result<bool, Fault>,
     /// Whether something came of a conversation.
     pub led: fn(&View, &str) -> Result<bool, Fault>,
+    /// What the rules in force ask for, in plain words.
+    pub rules: fn(&View) -> Result<Vec<String>, Fault>,
     /// What these agents spent since then.
     pub cost: Cost,
     /// Notes that a change that merged did not last, so that nobody counts it as a success.
@@ -70,6 +72,16 @@ pub enum Act {
         /// When agents wrote there, and who.
         lines: Vec<(u64, String)>,
     },
+    /// It wrote where people and agents talk.
+    Wrote {
+        talk: String,
+        text: String,
+    },
+    /// This is no agent: a person wrote something.
+    Directs {
+        by: Author,
+        text: String,
+    },
     /// Its run about something ended.
     Ran {
         about: String,
@@ -101,8 +113,10 @@ pub(crate) fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             Act::Said { talk, text, to, lines } => {
                 talked(tx, h.at, &did, talk, lines)?;
                 waits(tx, h.at, &did, text, to.as_ref())?;
-                forbids(tx, h.at, &did, text)?;
+                forbids(tx, h.at, &did, talk, text)?;
             }
+            Act::Wrote { talk, text } => forbids(tx, h.at, &did, talk, text)?,
+            Act::Directs { by, text } => directs(tx, h.at, &did.on, by, text)?,
             Act::Ran { about, failed } => ran(tx, h.at, &did, about, *failed)?,
             Act::None => {}
         }
@@ -230,15 +244,35 @@ pub(crate) fn circle(v: &View, first: &str) -> Result<Option<Vec<Waits>>, Fault>
     Ok(None)
 }
 
-fn forbids(tx: &mut Tx, at: u64, did: &Did, text: &str) -> Result<(), Fault> {
-    let Some(sentence) = heard::forbids(text) else { return Ok(()) };
-    let words: BTreeSet<String> =
-        heard::words(sentence).iter().map(|w| sha256_hex(w.as_bytes())[..16].into()).collect();
-    let mine = Forbids { sign: sign(did, at, None), place: did.place.clone(), words };
+fn hashed(word: &str) -> String {
+    sha256_hex(word.as_bytes())[..16].into()
+}
+fn hashes(text: &str) -> BTreeSet<String> {
+    heard::words(text).iter().map(|w| hashed(w)).collect()
+}
+/// The latest trouble about a rule that agents made up, also if it is over.
+fn made_up(v: &View, f: &Forbids) -> Result<Option<Trouble>, Fault> {
+    Ok(v.by::<Trouble>("about", &("Invented", &f.sign.on), None, 1)?.items.pop())
+}
+fn forbids(tx: &mut Tx, at: u64, did: &Did, talk: &str, text: &str) -> Result<(), Fault> {
+    let (said, holds) = (heard::announces(text), heard::holds(text).is_some());
+    if said.is_none() && !holds {
+        return Ok(());
+    }
     let earlier = tx.list::<Forbids>(&(), None, SAYINGS)?.items;
+    let lately: Vec<Forbids> = earlier.into_iter().filter(|f| f.sign.at >= at.saturating_sub(LATELY)).collect();
+    if holds {
+        follows(tx, at, did, talk, text, &lately)?;
+    }
+    let Some(sentence) = said else { return Ok(()) };
+    let weak = heard::forbids(text).is_none();
+    let words = hashes(sentence);
+    let around = heard::topics(text).iter().map(|w| hashed(w)).collect();
+    let (sign, place, talk) = (sign(did, at, None), did.place.clone(), talk.to_owned());
+    let mine = Forbids { sign, place, words, around, talk, weak, held: vec![] };
     tx.put(&mine)?;
-    let lately = earlier.into_iter().filter(|f| f.sign.at >= at.saturating_sub(LATELY));
-    let mut same: Vec<Forbids> = lately.filter(|f| heard::alike(&f.words, &mine.words)).collect();
+    let mut same: Vec<Forbids> =
+        lately.into_iter().filter(|f| !weak && !f.weak && heard::alike(&f.words, &mine.words)).collect();
     let agents: BTreeSet<&String> = same.iter().map(|f| &f.sign.agent).chain([&did.agent]).collect();
     if !rule::is_repeated(agents.len()) {
         return Ok(());
@@ -248,12 +282,68 @@ fn forbids(tx: &mut Tx, at: u64, did: &Did, text: &str) -> Result<(), Fault> {
     // It is known by who said it first, and goes on under that as long as others repeat it.
     let mut about = same[0].sign.on.clone();
     for f in &same {
-        if let Some(t) = tx.by::<Trouble>("about", &("Invented", &f.sign.on), None, 1)?.items.pop() {
+        if let Some(t) = made_up(tx, f)? {
             about = t.about;
         }
     }
+    if same.iter().map(|f| has_backing(tx, f)).collect::<Result<Vec<_>, _>>()?.contains(&true) {
+        return Ok(());
+    }
     let place = same[0].place.clone();
     note(tx, TroubleKind::Invented, &about, &place, at, same.into_iter().map(|f| f.sign).collect())
+}
+/// It holds back. If that is because of what another agent said, that one's rule is followed.
+fn follows(tx: &mut Tx, at: u64, did: &Did, talk: &str, text: &str, lately: &[Forbids]) -> Result<(), Fault> {
+    let others = || lately.iter().filter(|f| f.sign.agent != did.agent && f.talk == talk);
+    let why = |f: &Forbids| heard::because(text, &f.around, hashed);
+    // The latest that it names, or else what was said last.
+    let found = others().find(|f| why(f) == Some(Because::OfThis));
+    let Some(f) = found.or_else(|| others().next().filter(|f| why(f) == Some(Because::Too))) else {
+        return Ok(());
+    };
+    let mut f = f.clone();
+    f.held.retain(|s| s.agent != did.agent);
+    f.held.push(sign(did, at, None));
+    tx.put(&f)?;
+    // Once a person said what holds, it takes as many again.
+    let since = made_up(tx, &f)?.and_then(|t| t.settled).map_or(0, |s| s.at);
+    let held: Vec<Sign> = f.held.iter().filter(|s| s.at > since).cloned().collect();
+    if !rule::is_obeyed(held.len()) || has_backing(tx, &f)? {
+        return Ok(());
+    }
+    let signs = [f.sign.clone()].into_iter().chain(held).collect();
+    note(tx, TroubleKind::Invented, &f.sign.on, &f.place, at, signs)
+}
+/// Whether a person asked for it, or a rule in force says it.
+fn has_backing(v: &View, f: &Forbids) -> Result<bool, Fault> {
+    // What a person says to end it is no backing.
+    let ended = made_up(v, f)?.and_then(|t| t.settled).map(|s| s.at);
+    let said = v.list::<Directs>(&(), None, SAYINGS)?.items;
+    let is_lately = |d: &Directs| d.at >= v.now().saturating_sub(LATELY) && Some(d.at) != ended;
+    if said.iter().any(|d| is_lately(d) && heard::alike(&d.words, &f.words)) {
+        return Ok(true);
+    }
+    let rules = (v.service::<Watch>()?.rules)(v)?;
+    Ok(rules.iter().any(|r| heard::alike(&hashes(r), &f.words)))
+}
+/// A person said how something is to be done. If agents followed that already, it is settled.
+fn directs(tx: &mut Tx, at: u64, on: &str, by: &Author, text: &str) -> Result<(), Fault> {
+    if !heard::directs(text) {
+        return Ok(());
+    }
+    let mine = Directs { at, on: on.into(), by: by.clone(), words: hashes(text) };
+    tx.put(&mine)?;
+    for f in tx.list::<Forbids>(&(), None, SAYINGS)?.items {
+        if !heard::alike(&f.words, &mine.words) {
+            continue;
+        }
+        if let Some(mut t) = made_up(tx, &f)?.filter(|t| t.settled.is_none()) {
+            t.settled = Some(Settled { by: by.clone(), at });
+            tx.put(&t)?;
+            tx.emit(&t.place, &format!("trouble:{}", t.id), &crate::ops::Noticed { trouble: t.id.clone() })?;
+        }
+    }
+    Ok(())
 }
 
 fn ran(tx: &mut Tx, at: u64, did: &Did, about: &str, failed: bool) -> Result<(), Fault> {

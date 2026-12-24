@@ -298,6 +298,7 @@ export function OneAgent() {
             ) : (
               <>
                 {x.member.active && <p>{t("Plumbline does not run this agent. It works in its own program, joins with an access token, and can only do what it was given access to.")}</p>}
+                <CorrectionsOf agent={id} ifAny />
                 <Added page={x} />
               </>
             )}

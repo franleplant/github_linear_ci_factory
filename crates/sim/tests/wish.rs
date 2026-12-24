@@ -289,6 +289,24 @@ fn work_whose_goal_changed_is_listed_until_it_has_caught_up() {
     assert_eq!(o.astray(&ana).len(), 1);
     say(&out);
     assert!(o.astray(&ana).is_empty(), "{:?}", o.astray(&ana));
+    // Once a pull request came of it, the work is listed once and not twice.
+    let repo = id(&o.boss("code.create", json!({ "name": "harbor" })));
+    let edit = |who: &str, text: &str, more: Value| {
+        let mut input =
+            json!({ "repo": repo, "message": text, "changes": [{ "do": "add", "path": text, "text": text }] });
+        input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        o.ask(who, "code.edit", input)["commit"].clone()
+    };
+    let main = edit(&o.owner, "one", json!({}));
+    o.boss("access.give", json!({ "to": { "member": out }, "place": format!("repo:{repo}"), "level": "write" }));
+    edit(&out, "two", json!({ "from": main, "new_branch": "red" }));
+    let closes = [t.strip_prefix("ticket:")];
+    let pull =
+        json!({ "repo": repo, "branch": "red", "title": "Red", "description": "Red.", "closes": closes, "unsure": {} });
+    let pull = format!("pull:{}", o.ask(&out, "pulls.create", pull)["pull"]["id"]);
+    assert_eq!(o.wish(&ana, &pull)["steps"][0]["about"], json!(t), "{}", o.wish(&ana, &pull));
+    o.boss("projects.edit", json!({ "project": goal, "goal": "No ships." }));
+    assert_eq!(o.astray(&ana), [(pull, "changed".into())]);
 }
 
 #[test]

@@ -7,7 +7,7 @@
 .chat-side { display: flex; flex-direction: column; padding: var(--s3) 0 0; border-inline-end: 1px solid var(--line); min-block-size: 0; }
 /* The lists scroll above the status, so that it never covers one of them. */
 .chat-lists { flex: 1; display: flex; flex-direction: column; gap: var(--s4); min-block-size: 0; padding: 2px var(--s3) var(--s3); overflow: auto; }
-.chat-side nav { display: grid; gap: 1px; }
+.chat-side nav { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
 .chat-side nav header { display: flex; justify-content: space-between; align-items: center; padding-inline-start: var(--s2); }
 .chat-side nav h2 { font-size: var(--small); color: var(--muted); font-weight: 500; }
 .chat-side nav header .button { inline-size: var(--control); padding: 0; border-color: transparent; background: none; box-shadow: none; color: var(--muted); font-size: 0; gap: 0; }

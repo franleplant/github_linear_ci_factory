@@ -21,6 +21,12 @@ pub fn is_repeated(agents: usize) -> bool {
     agents > 1
 }
 
+/// Whether something that one agent said is followed like a rule: at least two others say that they hold
+/// back because of it. One that does so may simply do what it was asked.
+pub fn is_obeyed(others: usize) -> bool {
+    others > 1
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;
@@ -30,5 +36,14 @@ mod proofs {
     fn a_change_made_undone_and_made_again_is_trouble() {
         let turns: usize = kani::any();
         assert_eq!(back_and_forth(turns), turns >= 3);
+    }
+
+    /// FAC-37. All counts: a rule that nobody follows is no trouble, nor is one that a single other agent
+    /// holds to. More of them never make it less.
+    #[kani::proof]
+    fn a_rule_is_followed_only_if_others_hold_back() {
+        let others: usize = kani::any();
+        assert_eq!(is_obeyed(others), others >= 2);
+        assert!(!is_obeyed(others) || is_obeyed(others.saturating_add(1)));
     }
 }

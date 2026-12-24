@@ -424,6 +424,8 @@ fn teams(v: &View, me: &str) -> Result<Vec<String>, Fault> {
 /// The same for other areas, all of it.
 pub fn astray(v: &View, of_whom: Option<Whose>) -> Result<Vec<Astray>, Fault> {
     let mut all = Vec::new();
+    // What something else came of, such as a ticket with a pull request.
+    let mut led = BTreeSet::new();
     for o in (v.service::<Wishes>()?.open)(v, of_whom)? {
         let Some(w) = of(v, &o.about)? else { continue };
         let (Some(trouble), Some(last)) = (w.trouble, w.steps.last()) else { continue };
@@ -436,6 +438,8 @@ pub fn astray(v: &View, of_whom: Option<Whose>) -> Result<Vec<Astray>, Fault> {
             (Trouble::Over, _) => "The goal that this work is for is over.",
             (Trouble::Changed, _) => "What was asked for changed after this work began.",
         };
+        let before = w.steps.iter().filter_map(|s| s.about.clone()).filter(|a| *a != o.about);
+        led.extend(before.map(|a| (a, w.because.clone())));
         all.push(Astray {
             title: last.title.clone(),
             about: o.about,
@@ -446,6 +450,8 @@ pub fn astray(v: &View, of_whom: Option<Whose>) -> Result<Vec<Astray>, Fault> {
             since: last.at.unwrap_or_default(),
         });
     }
+    // The same work is listed once, with the latest that came of it.
+    all.retain(|a| !led.contains(&(a.about.clone(), a.because.clone())));
     all.sort_by(|a, b| b.since.cmp(&a.since).then_with(|| a.about.cmp(&b.about)));
     Ok(all)
 }

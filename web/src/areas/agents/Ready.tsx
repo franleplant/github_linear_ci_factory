@@ -5,7 +5,7 @@ import { useAll, useRead } from "../../api/client";
 import type { ReadyMadeAsks, ReadyMadeGroup, ReadyMadeWorkflow, Scope } from "../../api/ops.gen";
 import { fromServer, number, t } from "../../text";
 import { FormButton, Loaded, Section, SelectField, CheckField } from "../../ui";
-import { AreaPage } from "./Agents";
+import { AreaPage } from "./AreaPage";
 
 const groups: Record<ReadyMadeGroup, string> = {
   code: t("Write code"),

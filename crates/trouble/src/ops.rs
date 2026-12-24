@@ -19,11 +19,12 @@ impl EventType for Noticed {
 
 const WHY: &str = "each is shown only to those who answer for an agent in it, as far as they can read it";
 /// Said on the page, so that an empty list is never read as nothing being wrong.
-const COVERS: [&str; 5] = [
+const COVERS: [&str; 6] = [
     "Lines that agents change, change back and change again, in pull requests that merged within a week.",
     "More than 20 direct messages between agents within a week from which nothing was made.",
     "Two agents with an open pull request for the same ticket, and an agent whose runs failed five times in a row at the same thing.",
     "Agents that write that they wait for each other, for something that is not there or has ended, or that others may not do something. This goes by fixed words in English, and only by what they write here.",
+    "A rule that an agent announces and that another repeats or two others there hold back because of, if no person asked for it in a message and no rule in force says it. A person may have said it elsewhere.",
     "It does not cover what agents that work elsewhere do or spend there.",
 ];
 
@@ -106,7 +107,7 @@ fn shown(v: &View, t: Trouble) -> Result<Option<TroubleOut>, Fault> {
             signs.push(SignShown { sign: s.clone(), says: None });
         } else if let Some(text) = (w.text)(v, &s.on)? {
             let says = match t.kind {
-                TroubleKind::Invented => heard::forbids(&text),
+                TroubleKind::Invented => heard::announces(&text).or_else(|| heard::holds(&text)),
                 TroubleKind::Circle | TroubleKind::Nothing => heard::waits(&text),
                 _ => None,
             };

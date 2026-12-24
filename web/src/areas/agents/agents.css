@@ -336,10 +336,10 @@
 }
 
 /* What an agent may do alone, next to its record. */
-.freedom td,
-.freedom th {
-  vertical-align: top;
-}
+.freedom { border-collapse: collapse; inline-size: 100%; }
+.freedom :is(td, th) { vertical-align: top; text-align: start; font-weight: 400; padding-block: var(--s2); padding-inline: 0 var(--s4); border-block-end: 1px solid var(--line); }
+.freedom thead th { color: var(--muted); font-size: var(--small); font-weight: 500; }
+.freedom tbody th .muted { display: block; }
 .freedom-policy + .freedom-policy {
   margin-top: var(--s3);
 }
@@ -375,3 +375,9 @@
 /* What an agent leaves behind. */
 .left-work { list-style: none; padding: 0; max-block-size: 40vh; overflow: auto; }
 .left-work > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px var(--s4); min-block-size: 32px; padding-block: var(--s1); border-block-end: 1px solid var(--line); }
+/* Several agents by name, in a line or many. */
+.agent-names { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; }
+/* How something stands, and what that means. */
+.agent-state { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.correction-places { display: grid; gap: var(--s2); margin: 0; padding: 0; border: 0; }
+.correction-places label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s2); }

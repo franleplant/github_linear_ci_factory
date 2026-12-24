@@ -6,7 +6,7 @@ import { useRead } from "../../api/client";
 import type { FlowDay, FlowItem, FlowLane, FlowStage, Ops } from "../../api/ops.gen";
 import { About, Act, By, Dialog, FormButton, Loaded, Menu, Notice, RunMark, Section, SelectField, Time, Who, useMembers, usePlaces, useRunFlags } from "../../ui";
 import { duration, fromServer, fullTime, number, plural, shortDate, t } from "../../text";
-import { AreaPage } from "./Agents";
+import { AreaPage } from "./AreaPage";
 import { WhoDoesWhat } from "./AtWork";
 import { LatestBetween } from "./Between";
 import { OpenFlags } from "./Flags";
