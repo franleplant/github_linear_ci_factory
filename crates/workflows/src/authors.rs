@@ -554,21 +554,24 @@ pub fn agent_changed(tx: &mut Tx, agent: &str) -> Result<(), Fault> {
     for id in ids {
         let Some(mut w) = tx.get::<Workflow>(&id)? else { continue };
         let holds = away(tx, &id, w.version)?.is_some();
-        if holds && w.status == Status::On {
+        // One that is paused by hand keeps this cause too.
+        if holds && !w.held && (w.status == Status::On || w.is_paused_by_hand() && w.paused_by.is_some()) {
             (w.status, w.held) = (Status::Paused, true);
             tx.put(&w)?;
             tx.emit(&w.place, &subject(&id), &PausedWith { workflow: id.clone(), agent: agent.into() })?;
         } else if !holds && w.held {
-            (w.status, w.held) = (Status::On, false);
+            crate::ops::go_on(&mut w);
             tx.put(&w)?;
-            tx.emit(&w.place, &subject(&id), &TurnedOn { workflow: id.clone(), version: w.version })?;
+            if w.status == Status::On {
+                tx.emit(&w.place, &subject(&id), &TurnedOn { workflow: id.clone(), version: w.version })?;
+            }
         }
         for r in tx.by::<Run>("unfinished", &(&id,), None, usize::MAX)?.items {
             let holds = away(tx, &id, r.version)?.is_some();
             if gone && holds && r.state != RunState::Queued {
                 crate::engine::pause(tx, &r.id, PauseCause::Author, None)?;
-            } else if !holds && r.pause.as_ref().is_some_and(|p| p.cause == PauseCause::Author) {
-                let _ = crate::engine::resume(tx, &r.id)?;
+            } else if !holds {
+                crate::engine::over(tx, &r, PauseCause::Author)?;
             }
         }
     }

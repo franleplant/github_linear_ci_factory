@@ -329,12 +329,17 @@ fn history(seed: u64, met: &mut Met) {
         area = op.name.split('.').next().unwrap_or_default();
         *met.owner.entry(op.name).or_default() += 1;
         org.seen.learn_from(op.name, &Value::from(op.output.clone()), &r.output);
+        // A connection that was private is opened to everyone, with the name it was given before.
+        let opened = op.name == "connections.connect" && input["private"] == false;
         for i in 0..2 {
             let (no, yes) = org.places(before, &org.outsiders[i]);
             if yes.is_empty() && !no.is_empty() {
                 org.hidden[i].insert(n);
             } else if !op.is_query() {
-                let given = words(&input.to_string());
+                let mut given = words(&input.to_string());
+                if opened {
+                    given.extend(words(&r.output.to_string()));
+                }
                 org.hidden[i].retain(|w| !given.contains(w));
             }
         }

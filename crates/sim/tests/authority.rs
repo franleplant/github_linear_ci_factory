@@ -117,7 +117,6 @@ fn a_run_stops_when_its_owner_leaves_until_someone_takes_it_over() {
     assert!(no.message.contains("take it over"), "{}", no.message);
 
     o.ok(2 * MINUTE, &o.boss, "workflows.take_over", json!({ "workflow": workflow }));
-    o.ok(2 * MINUTE, &o.boss, "runs.resume", json!({ "run": run }));
     o.work(4 * MINUTE);
     assert_eq!((o.edited(), &o.run(4 * MINUTE, &run)["state"]), (true, &json!("succeeded")));
 }

@@ -255,6 +255,89 @@ fn a_workflow_pauses_with_the_agent_that_made_it_and_goes_on_with_it() {
     assert!(o.ask(&o.owner, "workflows.start", json!({ "workflow": kept })).is_err());
 }
 
+/// LIFE-4 and CODE-18: whatever pauses a run or a workflow is kept, also when it is paused already, and
+/// it goes on only when all of it is gone.
+#[test]
+fn what_is_paused_for_several_causes_goes_on_when_the_last_is_gone() {
+    let o = Org::new();
+    let ana = o.person("Ana", &[("core", "manage")]);
+    let sponsor = |who: &str| {
+        o.ok("access.set_sponsor", json!({ "agent": o.agent, "sponsor": { "member": who } }));
+    };
+    sponsor(&ana);
+    let text = "name = 'Slow'\non = [{ by_hand = true }]\n[[steps]]\nid = 'a'\nrun = 'sleep 100'\n";
+    let w = o.save(&o.agent, text);
+    o.ok("workflows.take_over", json!({ "workflow": w }));
+    o.change(&o.agent, &w, &text.replace("100", "200"));
+    let run = o.run(&w);
+    let which = json!({ "run": run["run"]["id"] });
+    let causes = || {
+        let p = o.ok("runs.get", which.clone())["run"]["pause"].clone();
+        let also = p["also"].as_array().cloned().unwrap_or_default();
+        [p].into_iter().chain(also).map(|c| c["cause"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    let workflow = || o.page(&w)["workflow"].clone();
+
+    o.ok("runs.pause", which.clone());
+    assert!(o.ask(&o.owner, "runs.pause", which.clone()).unwrap_err().contains("already paused by hand"));
+    o.ok("workflows.pause", json!({ "workflow": w }));
+    // What a person paused, no agent continues.
+    let no = o.ask(&o.agent, "runs.resume", which.clone()).unwrap_err();
+    assert!(no.contains("only a person can continue it"), "{no}");
+    let no = o.ask(&o.agent, "workflows.turn_on", json!({ "workflow": w })).unwrap_err();
+    assert!(no.contains("only a person can turn it on"), "{no}");
+    o.ok("access.remove_member", json!({ "member": ana }));
+    o.ok("agents.stop_all", json!({ "place": "team:core" }));
+    assert_eq!(causes(), ["person", "author", "emergency"]);
+    assert_eq!((&workflow()["held"], &workflow()["paused_by"]["member"]), (&json!(true), &json!(o.owner)));
+
+    // Each is gone by itself, and none takes another with it.
+    sponsor(&o.owner);
+    assert_eq!((causes(), &workflow()["status"]), (vec!["person".into(), "emergency".into()], &json!("paused")));
+    assert_eq!(o.ok("runs.resume", which.clone())["state"], "paused");
+    assert_eq!(causes(), ["emergency"]);
+    let no = o.ask(&o.owner, "runs.resume", which.clone()).unwrap_err();
+    assert!(no.contains("Lift the emergency stop first"), "{no}");
+    o.ok("agents.lift_stop", json!({ "place": "team:core", "resume": true }));
+    assert_eq!(o.state(&run), "running");
+    o.ok("workflows.turn_on", json!({ "workflow": w }));
+    assert_eq!((&workflow()["status"], workflow().get("paused_by")), (&json!("on"), None));
+
+    // Someone who no longer pauses it by hand leaves it to the agent, and accepting it ends that.
+    let bo = o.person("Bo", &[]);
+    sponsor(&bo);
+    o.ok("access.remove_member", json!({ "member": bo }));
+    assert_eq!(causes(), ["author"]);
+    o.ok("workflows.pause", json!({ "workflow": w }));
+    o.ok("workflows.turn_on", json!({ "workflow": w }));
+    assert_eq!((&workflow()["status"], workflow().get("paused_by")), (&json!("paused"), None));
+    o.accept(&o.owner, &w, workflow()["version"].as_u64().unwrap()).unwrap();
+    assert_eq!((&workflow()["status"], o.state(&run)), (&json!("on"), json!("running")));
+}
+
+/// ACC-5 and G16: runs go on by themselves when someone answers for them again, or pays for them.
+#[test]
+fn runs_go_on_when_they_have_an_owner_or_a_budget_again() {
+    let o = Org::new();
+    let ana = o.person("Ana", &[("core", "manage")]);
+    let text = "name = 'Slow'\non = [{ by_hand = true }]\n[[steps]]\nid = 'a'\nrun = 'sleep 100'\n";
+    let run = o.run(&o.save(&ana, text));
+    o.ok("access.remove_member", json!({ "member": ana }));
+    assert_eq!(o.state(&run), "paused");
+    o.ok("workflows.take_over", json!({ "workflow": run["run"]["workflow"] }));
+    assert_eq!(o.state(&run), "running");
+    o.ok("runs.cancel", json!({ "run": run["run"]["id"] }));
+
+    let budget = |dollars: f64| {
+        o.ok("budgets.set", json!({ "budget": "team:core", "dollars": dollars }));
+    };
+    budget(0.0);
+    let run = o.run(&o.save(&o.owner, text));
+    assert_eq!(run["run"]["pause"]["cause"], "budget", "{run}");
+    budget(100.0);
+    assert_eq!(o.state(&run), "running");
+}
+
 /// A repository whose workflow makes tickets in the teams that its text names.
 struct Site {
     o: Org,

@@ -3,7 +3,7 @@
 use ::evidence::format::{Exit, Format};
 use ::evidence::intake::Produced;
 use ::evidence::links::{
-    Affected, Behind, Change, Counting, Criterion, Demand, Does, Links, Marked, Repository, Since, Stage,
+    Affected, Behind, Change, Counting, Criterion, Demand, Does, Links, Marked, Named, Repository, Since, Stage,
 };
 use ::evidence::model::{Made, Said, Strength};
 use ::evidence::{standing, uses};
@@ -13,6 +13,7 @@ use ::pulls::others::{About, Evidence as Shown, Unmet};
 use ::queue::model::Testing;
 use code::model::{ChangeKind, HEADS, Ref, Repo, Rule};
 use code::ops::releases::{GetRelease, WhichRelease};
+use code::ops::repos::{List, ListIn};
 use files::store::Kept;
 use kernel::*;
 use objects::{Mode, Oid, Source, diff};
@@ -30,6 +31,12 @@ use workflows::{deploy, doors};
 pub fn links() -> Links {
     Links {
         repository,
+        repositories: |v, after| {
+            let page = List::run(v, ListIn { after })?;
+            let items = page.items.into_iter().map(|r| Named { id: r.repo.id, name: r.repo.name }).collect();
+            Ok(kernel::tx::Page { items, next: page.next })
+        },
+        title: |v, on| Ok(pull(on).map(|id| v.get::<Pull>(&id)).transpose()?.flatten().map(|p| p.title)),
         code: |v, repo| Ok(Box::new(code::packs::Reader::open(v, repo)?)),
         resolve,
         change,

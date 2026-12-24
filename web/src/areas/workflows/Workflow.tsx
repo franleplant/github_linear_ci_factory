@@ -535,7 +535,7 @@ function Actions(p: { detail: Detail }) {
           {w.status === "draft" && <p className="muted small">{t("You will be accountable for it, and it can do no more than you can.")}</p>}
         </FormButton>
       )}
-      {w.status === "on" && <Act op="workflows.pause" input={{ workflow: w.id }} undo={() => ({ op: "workflows.turn_on", input: { workflow: w.id } })} />}
+      {(w.status === "on" || (w.held && !w.paused_by)) && <Act op="workflows.pause" input={{ workflow: w.id }} undo={() => ({ op: "workflows.turn_on", input: { workflow: w.id } })} />}
       {me && me !== w.owner && <Act op="workflows.take_over" input={{ workflow: w.id }} />}
       {!w.path && w.status !== "draft" && !w.waits && (
         <Act op="workflows.review" input={{ workflow: w.id, needed: !w.reviewed }} label={w.reviewed ? t("Stop asking for a second person") : t("Ask for a second person")} />
@@ -739,6 +739,12 @@ export function OneWorkflow() {
             }
           >
             <Waits workflow={w} />
+            {w.status === "paused" && w.paused_by && (
+              <p className="notice boxed">
+                <span>{t("Paused by hand")}</span> <By of={w.paused_by} />
+                <span className="muted">{t("It starts nothing until someone turns it on again.")}</span>
+              </p>
+            )}
             {version.number === w.version && <MadeBy detail={d} />}
             <Failing workflow={w.id} />
             <NewerParts of={version.definition} />
