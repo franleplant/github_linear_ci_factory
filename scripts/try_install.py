@@ -212,6 +212,19 @@ def attach(token: str) -> None:
     subprocess.run(command, check=True, stdout=subprocess.DEVNULL, env=os.environ | {"RUNNER_KEY": key})
 
 
+def push_large(token: str, folder: Path) -> bool:
+    """Pushes more than Git sends in one piece. What is random cannot be made smaller on the way."""
+    ask(token, "code.create", {"name": "large"})
+    code = folder / "code"
+    code.mkdir()
+    (code / "large").write_bytes(os.urandom(12_000_000))
+    named = ["-c", "user.name=Try", "-c", "user.email=owner@example.com"]
+    to = URL.replace("://", f"://try:{token}@") + "/git/try/large.git"
+    for args in (["init", "-q", "-b", "main"], ["add", "."], [*named, "commit", "-q", "-m", "Large"]):
+        subprocess.run(["git", *args], cwd=code, check=True)
+    return subprocess.run(["git", "-c", "credential.helper=", "push", "-q", to, "main"], cwd=code).returncode == 0
+
+
 def run_state(token: str, run: str, wanted: tuple[str, ...], seconds: int) -> dict:
     """The run's only step, once it is in one of these states."""
     for _ in range(seconds):
@@ -240,6 +253,7 @@ def main() -> None:
         ask(token, "access.create_team", {"name": "Core", "handle": "core"})
         with urllib.request.urlopen(URL, timeout=10) as page:
             check("the web app is served", b"<script" in page.read())
+        check("a large push arrives", push_large(token, folder))
 
         print("== Attaching a machine and starting a workflow")
         attach(token)
