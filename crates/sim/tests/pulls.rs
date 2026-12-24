@@ -325,6 +325,39 @@ fn a_change_to_the_rules_waits_for_someone_who_manages_them() {
     assert_eq!(landed["met"], json!([{ "what": { "rules_accepted": { "by": o.boss.author() } } }]));
 }
 
+/// CODE-3. The list of repositories says how each is doing now.
+#[test]
+fn the_list_of_repositories_says_how_each_is_doing() {
+    let o = Org::new();
+    let ada = o.add("Ada", "person", Some("write"));
+    let doing = |who: &Actor| {
+        let all = o.ok(who, "code.repositories", json!({ "doing": true }));
+        all["items"].as_array().unwrap().iter().find(|r| r["id"] == o.repo.as_str()).map(|r| r["doing"].clone())
+    };
+    let (_, head) = o.propose(&ada, "one", json!({}));
+    let report = |at: Oid, check: &str, passed: bool| {
+        let (repo, check) = (o.repo.clone(), check.to_owned());
+        let say = move |tx: &mut kernel::Tx| {
+            let repo = code::ops::find(tx, &repo)?;
+            let tree = objects::Source::commit(&repo.reader(tx)?, at).unwrap().tree;
+            code::checks::report(tx, &repo, tree, &check, passed, "run-1").map(|()| Value::Null)
+        };
+        o.engine.system("r", "test", 10, say).unwrap();
+    };
+    // What fails for a pull request does not fail on the main branch.
+    report(head, "test", false);
+    let now = doing(&ada).unwrap();
+    assert_eq!((&now["commit"], &now["open_pulls"], &now["failing"]), (&json!(o.main), &json!(1), &json!([])));
+    report(o.main, "test", false);
+    report(o.main, "lint", true);
+    assert_eq!(doing(&ada).unwrap()["failing"], json!(["test"]));
+    // It passed when it ran once more.
+    report(o.main, "test", true);
+    assert_eq!(doing(&ada).unwrap()["failing"], json!([]));
+    // Nobody pays for it who did not ask.
+    assert!(o.ok(&ada, "code.repositories", json!({}))["items"][0].get("doing").is_none());
+}
+
 #[test]
 fn a_merge_says_why_it_was_allowed() {
     let o = Org::new();

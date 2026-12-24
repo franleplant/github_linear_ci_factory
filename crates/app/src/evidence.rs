@@ -31,7 +31,7 @@ pub fn links() -> Links {
     Links {
         repository,
         repositories: |v, after| {
-            let page = List::run(v, ListIn { after })?;
+            let page = List::run(v, ListIn { after, doing: false })?;
             let items = page.items.into_iter().map(|r| Named { id: r.repo.id, name: r.repo.name }).collect();
             Ok(kernel::tx::Page { items, next: page.next })
         },
