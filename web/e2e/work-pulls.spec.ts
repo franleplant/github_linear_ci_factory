@@ -178,6 +178,7 @@ test("an agent proposes a change, a person judges it, and it merges by itself", 
   await shot(page, "since");
 
   await say(page, "It may merge as soon as nothing is missing.");
+  await page.getByRole("button", { name: "Details" }).click();
   await page.getByRole("button", { name: "Merge when ready" }).click();
   await expect(page.getByText("Merges when ready").first()).toBeVisible();
   await say(page, "Ana's approval was the last thing, so it merges by itself.");
@@ -455,7 +456,7 @@ test("the evidence a reviewer had seen is kept, and what counts since is told ap
   await page.getByRole("dialog").getByRole("button", { name: "Request changes" }).click();
   await expect(page.getByRole("heading", { name: "From people" })).toHaveCount(1);
   // The order of EV-1, now that someone wrote something.
-  const parts = page.locator(".evidence > section > header, .evidence > section > h2");
+  const parts = page.locator(".evidence > section > header, .evidence > section > h2, .evidence > details > summary");
   await expect(parts).toHaveText([/became weaker/, /^Intent/, /^Claims/, /^Before and after/, /^Critical code/, /^Impact/, /^From people/, /^Everything else/]);
   const review = page.getByRole("article", { name: "Review" }).first();
   await expect(review.getByText(/items of evidence counted then/)).toBeVisible();

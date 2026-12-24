@@ -46,8 +46,8 @@ const empty: Record<string, string> = {
   closed: t("Nothing has been closed yet. Tickets come here when they are done or cancelled."),
 };
 
-/** What is set up once, or read now and then. */
-const rare = new Set(["proposals", "templates", "repeating", "memory", "workflow"]);
+/** What is set up once, or looked for now and then. Open, with what is ready marked in it, is what people come for. */
+const rare = new Set(["ready", "closed", "views", "proposals", "templates", "repeating", "memory", "workflow"]);
 
 type Showing = { team: string; view: string; teams: Place[] };
 
@@ -61,16 +61,16 @@ function TeamPage(p: Showing & { actions?: ReactNode; children: ReactNode }) {
   const counts: Record<string, number> = { conflicts: waiting, ...(toDecide ? { triage: toDecide } : {}) };
   const tabs: [string, string][] = [
     ["open", t("Open")],
+    ...(waiting > 0 || view === "conflicts" ? [["conflicts", t("Edits to decide on")] as [string, string]] : []),
+    ["triage", t("Triage")],
     ["ready", t("Ready")],
     ["closed", t("Closed")],
-    ["triage", t("Triage")],
     ["views", t("Views")],
     ["proposals", t("Proposals")],
     ["templates", t("Templates")],
     ["repeating", t("Repeating")],
     ["memory", t("Memory")],
     ["workflow", t("Workflow")],
-    ...(waiting > 0 || view === "conflicts" ? [["conflicts", t("Edits to decide on")] as [string, string]] : []),
   ];
   return (
     <Page
@@ -96,7 +96,7 @@ function TeamPage(p: Showing & { actions?: ReactNode; children: ReactNode }) {
         <Tabs
           label={t("Which tickets")}
           at={`/tickets/${team}/${view}`}
-          tabs={tabs.map(([path, name]) => ({ to: `/tickets/${team}/${path}`, name, rare: rare.has(path), ...(path in counts ? { count: counts[path] } : {}) }))}
+          tabs={tabs.map(([path, name]) => ({ to: `/tickets/${team}/${path}`, name, rare: rare.has(path) || (path === "triage" && toDecide === 0), ...(path in counts ? { count: counts[path] } : {}) }))}
         />
       }
     >

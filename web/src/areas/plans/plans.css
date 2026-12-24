@@ -113,3 +113,8 @@
 .wall[data-rows="5"] .tile-rows > li:nth-child(n + 6), .wall[data-rows="3"] .tile-rows > li:nth-child(n + 4), .wall[data-rows="0"] .tile-rows, .wall:is([data-rows="5"], [data-rows="3"], [data-rows="0"]) .tile-more { display: none; }
 .wall .tile a:hover { text-decoration: underline; }
 @media (forced-colors: active) { .tile-bars :is(i, b) { forced-color-adjust: none; } }
+/* With less in a row it keeps to one line on all but phones. */
+@media (min-width: 721px) {
+  .project-rows.few > .row { grid-template-columns: minmax(0, 1fr) 160px 220px; }
+  .project-rows.few > .row > :nth-child(n) { grid-row: 1; grid-column: auto; justify-self: start; }
+}

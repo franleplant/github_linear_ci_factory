@@ -115,27 +115,28 @@ export function HiddenNote(p: { hidden: Hidden }) {
 
 type Over = { on: string; by: string; mine: boolean; hidden: Hidden | null | undefined };
 
-/** What holds for a ticket or a pull request by order of those who manage its place, if anything does. */
+/**
+ * What holds for a ticket or a pull request by order of those who manage its place, if anything does. It is
+ * in plain view, because it says why someone cannot take part.
+ */
 export function Order(p: Over) {
   const now = useRead("moderation.get", { on: p.on }).data;
   if (!now || !(p.hidden || now.locked || now.limited)) return null;
   const { yours, locked, limited } = now;
   return (
-    <Side title={t("Moderation")}>
-      <div className="stacked">
-        {p.hidden && <HiddenNote hidden={p.hidden} />}
-        {locked && (
-          <p className="muted">
-            <Lock aria-hidden="true" /> {t("Locked. Only those who can write here go on with it.")} {yours && <span dir="auto">{locked.reason}</span>}
-          </p>
-        )}
-        {limited && (
-          <p className="muted">
-            {limited.only_members ? t("Only members take part here until") : t("Only those who are invited take part here until")} <Time at={limited.until} />
-          </p>
-        )}
-      </div>
-    </Side>
+    <div className="stacked">
+      {p.hidden && <HiddenNote hidden={p.hidden} />}
+      {locked && (
+        <p className="muted">
+          <Lock aria-hidden="true" /> {t("Locked. Only those who can write here go on with it.")} {yours && <span dir="auto">{locked.reason}</span>}
+        </p>
+      )}
+      {limited && (
+        <p className="muted">
+          {limited.only_members ? t("Only members take part here until") : t("Only those who are invited take part here until")} <Time at={limited.until} />
+        </p>
+      )}
+    </div>
   );
 }
 

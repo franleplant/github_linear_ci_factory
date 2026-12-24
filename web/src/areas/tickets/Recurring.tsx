@@ -151,7 +151,7 @@ export function OneRepeating() {
               { name: t("Tickets"), to: "/tickets" },
               { name: t("Repeating"), to: back },
             ]}
-            actions={<Actions schedule={s} onRemoved={() => void go(back)} />}
+            more={<Actions schedule={s} onRemoved={() => void go(back)} />}
           >
             <About schedule={s} />
             <Section title={t("Tickets it created")}>

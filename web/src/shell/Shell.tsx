@@ -42,17 +42,20 @@ function PlaceLink(p: { place: Place; here: boolean }) {
       <place.icon aria-hidden="true" />
       <span>{place.name}</span>
       {/* Only what it opens on: what is deeper would be a second number that means something else. */}
-      {Badge && !(p.here && place.holds.length) && <Badge />}
+      {Badge && !(p.here && place.daily.length) && <Badge />}
     </Link>
   );
 }
 
 /** The pages of the place someone is in, one step away while they are there. */
 function Inside(p: { place: Place | undefined; className: string }) {
-  if (!p.place?.holds.length) return null;
+  const path = useLocation().pathname.split("/")[1];
+  // Someone who came to a rarer one by a link sees where they are.
+  const shown = p.place?.holds.filter((a) => p.place?.daily.includes(a) || a.path === path) ?? [];
+  if (!p.place || shown.length === 0) return null;
   return (
     <nav className={p.className} aria-label={p.place.name}>
-      {[p.place.leads, ...p.place.holds].map((a) => (
+      {[p.place.leads, ...shown].map((a) => (
         <NavLink key={a.path} to={`/${a.path}`}>
           <span>{a.name}</span>
           {a.badge && <a.badge />}

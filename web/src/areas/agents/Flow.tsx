@@ -185,6 +185,9 @@ export function Flow() {
     <AreaPage
       at="/agents"
       actions={
+        <StopAgents everywhere={me?.role === "owner" || me?.role === "admin"} stops={read.data?.stops ?? []} />
+      }
+      more={
         <>
           <Link to="/workflows/new" className="button">
             <Plus aria-hidden="true" />
@@ -199,7 +202,6 @@ export function Flow() {
             }
             choices={periods.map((d) => ({ name: periodName(d), chosen: d === days, run: () => setDays(d) }))}
           />
-          <StopAgents everywhere={me?.role === "owner" || me?.role === "admin"} stops={read.data?.stops ?? []} />
         </>
       }
     >
@@ -216,7 +218,7 @@ export function Flow() {
                 <p>{t("A workflow starts work by itself when something happens, such as a new ticket. Once one is on, everything it does is on this page while it happens.")}</p>
               </Notice>
             ) : (
-              <Section title={t("What goes through workflows")}>
+              <Section title={t("What goes through workflows")} folded note={plural(flow.lanes.length, { one: "{n} workflow", other: "{n} workflows" })}>
                 <div className="overview">
                   <Numbers flow={flow} />
                   {days > 1 && <Days days={flow.days} />}

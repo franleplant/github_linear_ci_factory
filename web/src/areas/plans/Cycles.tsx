@@ -98,7 +98,7 @@ export function OneCycle() {
             ]}
             status={c.is_current ? <Tag tone="active">{t("Now")}</Tag> : <Tag>{c.ended ? t("Over") : t("To come")}</Tag>}
             facts={<span>{days(c)}</span>}
-            actions={c.ended ? undefined : <SetUpCycles team={c.team} />}
+            more={c.ended ? undefined : <SetUpCycles team={c.team} />}
             side={
               <Side title={t("Details")}>
                 <Facts

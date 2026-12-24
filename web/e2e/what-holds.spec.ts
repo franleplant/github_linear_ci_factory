@@ -38,7 +38,7 @@ test("a change is judged by what shows that it works, and a failing case explain
   const claim = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: /Two clerks giving money back/ }) });
   await expect(page.getByText("1 of 6 claims is failing on this version.")).toBeVisible();
   // The order of EV-1, with what is empty left out.
-  const parts = page.locator(".evidence > section > header, .evidence > section > h2");
+  const parts = page.locator(".evidence > section > header, .evidence > section > h2, .evidence > details > summary");
   await expect(parts).toHaveText([/became weaker/, /^Intent/, /^Claims/, /^Before and after/, /^Critical code/, /^Impact/, /^Everything else/]);
   await say(page, "Before any code, the page says what should hold, and what shows it. One claim fails.");
   await expect(claim.getByText("Failing", { exact: true })).toBeVisible();

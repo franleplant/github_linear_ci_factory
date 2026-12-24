@@ -35,7 +35,7 @@ function May(p: { d: AgentDefinition }) {
   const { may = {}, tools = [] } = p.d;
   const places = (["read", "write", "manage"] as const).flatMap((level) => (may[level] ?? []).map((s) => ({ s, level })));
   return (
-    <Section title={t("What it may do")}>
+    <Section title={t("What it may do")} folded>
       {tools.length === 0 ? (
         <p className="muted">{t("It can use nothing in Plumbline. It only answers with what it was given.")}</p>
       ) : (
@@ -177,7 +177,7 @@ function Added(p: { page: AgentPage }) {
   const name = useNames();
   if (agents.length + workflows.length === 0) return null;
   return (
-    <Section title={t("What it added")}>
+    <Section title={t("What it added")} folded>
       <p className="muted">{t("This pauses when the agent does, and spends from its budget too.")}</p>
       <Rows label={t("What it added")}>
         {agents.map((id) => (
@@ -209,7 +209,8 @@ export function OneAgent() {
             crumbs={[{ name: t("Agents"), to: "/agents/all" }]}
             status={!x.member.active ? <StatusMark mark="failed">{t("Retired")}</StatusMark> : x.paused ? <StatusMark mark="paused" tone="wait">{x.tree.held_by || x.holds.length > 0 ? t("Paused") : t("Paused, nobody answers for it")}</StatusMark> : x.used_up ? <StatusMark mark="paused" tone="wait">{t("Paused, its budget is used up")}</StatusMark> : <DoingNow work={working} outside={!d} />}
             facts={!d && <Tag>{t("Works elsewhere")}</Tag>}
-            actions={
+            actions={x.member.active && d && !x.paused && <Assign agent={id} d={d} />}
+            more={
               x.member.active && (
                 <>
                   <Retire agent={x.member} />
@@ -220,7 +221,7 @@ export function OneAgent() {
                       {t("Edit agent")}
                     </button>
                   )}
-                  {d && !x.paused && <Assign agent={id} d={d} />}
+                  <SteerButton of={`agent:${id}`} />
                 </>
               )
             }
@@ -242,11 +243,6 @@ export function OneAgent() {
                         : []),
                     ]}
                   />
-                  {x.member.active && (
-                    <div className="stacked more-of">
-                      <SteerButton of={`agent:${id}`} />
-                    </div>
-                  )}
                 </Side>
                 <Questions by={`member:${id}`} />
                 {versions.length > 0 && (

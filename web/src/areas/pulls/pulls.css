@@ -7,11 +7,15 @@
 /* What few need, one line each and without boxes, so that it does not outweigh what everyone does. */
 .old-intent { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
 
-/* What is still needed. Its place is at the side, so it is short, and says whose move it is. */
+/* What is still needed. One line each, which opens to say whose move it is. */
 .needs, .reviewers, .about, .pulls-requests, .conditions, .causes, .stack, .moments { list-style: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
 .about, .causes { gap: var(--s1); overflow-wrap: anywhere; }
 .needs > li { display: grid; gap: var(--s1); padding-block-end: var(--s3); border-block-end: 1px solid var(--line); }
 .needs > li > p, .needs > li > .about { padding-inline-start: 20px; }
+.needs summary { display: flex; align-items: center; min-block-size: 28px; cursor: pointer; list-style: none; }
+.needs summary::-webkit-details-marker { display: none; }
+.needs summary::after { content: ""; margin-inline-start: var(--s2); border-block: 4px solid transparent; border-inline-start: 5px solid var(--muted); }
+.needs details[open] > summary::after { transform: rotate(90deg); }
 .needs > li > .actions { padding-inline-start: 20px; }
 .needs > li > .actions:empty { display: none; }
 .needs .status, .conditions .status, .let-through .status { white-space: normal; align-items: baseline; }

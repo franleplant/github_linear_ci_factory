@@ -57,7 +57,7 @@ export function Memory(p: { agent: string; name: string; on: boolean }) {
   if (!x || (!p.on && nothing && !search)) return null;
   const clearable = x.items.length > 0 && x.items.every((e) => e.can_change) && !search;
   return (
-    <Section title={t("Memory")} actions={clearable && <Act op="agents.forget" input={{ agent: p.agent }} label={t("Forget everything")} />}>
+    <Section title={t("Memory")} folded actions={clearable && <Act op="agents.forget" input={{ agent: p.agent }} label={t("Forget everything")} />}>
       <p className="small muted">{t("What it keeps from one task to the next. You see what came from places that you can read, and it uses each thing only for people who can read where that came from.")}</p>
       {!p.on && <Notice title={t("Its memory is off")}>{t("It keeps nothing new and uses none of this. Turn it on by editing the agent.")}</Notice>}
       {(!nothing || search) && (

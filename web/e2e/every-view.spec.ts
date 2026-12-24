@@ -18,7 +18,7 @@ async function accessible(page: Page, where: string): Promise<void> {
 const prefer = (page: Page, prefs: object) => page.addInitScript((p) => localStorage.setItem("prefs", JSON.stringify(p)), prefs);
 
 test.describe.configure({ mode: "parallel", timeout: 300_000 });
-test.use({ video: "off", contextOptions: { reducedMotion: "reduce" } });
+test.use({ full: false, video: "off", contextOptions: { reducedMotion: "reduce" } });
 
 test("every view meets WCAG 2.2 AA as far as a program can tell, light and dark", async ({ page }) => {
   for (const { path } of await views(page)) {
@@ -170,12 +170,15 @@ test("a closed part says what it holds, and hides nothing that warns", async ({ 
         const vague = !/\p{L}/u.test(summary) || /^(more|details|show|show more|other|advanced)$/i.test(summary) ? [`says only "${summary}"`] : [];
         // What went wrong or stops work, unless the same words are in plain view.
         const inView = [...document.querySelectorAll('#main :is([data-tone="bad"], [role="alert"])')].filter(seen).map((e) => e.textContent?.trim());
-        // It can say so itself, such as "12 other results, 1 failed".
-        if (d.querySelector('summary [data-tone="bad"]')) return vague;
+        // It can say so itself, such as "12 other results, 1 failed", or with the sign that shared parts put there.
+        if ([...d.querySelectorAll('summary :is([data-tone="bad"], .warns)')].some(seen)) return vague;
         const hidden = [...d.querySelectorAll('[data-tone="bad"], [role="alert"]')].filter((e) => !seen(e) && !inView.includes(e.textContent?.trim()));
         return [...vague, ...new Set(hidden.map((e) => `"${summary}" hides "${e.textContent?.trim().slice(0, 60)}"`))];
       });
     });
+    // Details are closed to begin with, and have the same sign on their button.
+    const behind = page.locator("#main .object aside[hidden]").locator('[data-tone="bad"], [role="alert"]');
+    if ((await behind.count()) > 0) await expect.soft(page.locator(".details-button > .warns"), path).toBeVisible();
     expect.soft(wrong, path).toEqual([]);
   }
 });
@@ -183,10 +186,11 @@ test("a closed part says what it holds, and hides nothing that warns", async ({ 
 test("every object has a permanent address, which opens its page, is a link in text, and is found in the menu", async ({ page, request }) => {
   // One of each kind, with its title.
   const kinds = new Map<string, { subject: string; title: string }>();
+  await prefer(page, { details: true });
   for (const { path } of await views(page)) {
     await open(page, path);
     await settle(page);
-    const copy = page.getByRole("button", { name: /Copy link$/ }).and(page.locator(".subject"));
+    const copy = page.locator(".object .columns > aside > .more-of").getByRole("button", { name: /^Copy link/ });
     if ((await copy.count()) === 0) continue;
     const title = await page.locator("#main h1").first().innerText();
     await copy.first().click();

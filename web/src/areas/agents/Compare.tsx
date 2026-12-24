@@ -37,6 +37,7 @@ export function Comparisons(p: ({ agent: string } | { workflow: string }) & { ve
   return (
     <Section
       title={t("Versions on the same tasks")}
+      folded
       actions={
         "workflow" in p ? (
           <FormButton op="agents.compare_workflow" label={t("Compare versions")} submit={t("Compare")} input={(form) => ({ workflow: p.workflow, ...chosen(form) })} onDone={done}>

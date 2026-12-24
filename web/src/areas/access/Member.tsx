@@ -104,6 +104,13 @@ export function OneMember() {
       {({ member: m, about, taken, paused, teams: inside, access, sponsors, can }) => {
         const mine = me.data?.id === m.id;
         const agent = m.kind === "agent";
+        const profile = can.edit && (
+                  <FormButton op="access.set_profile" editing={`member:${m.id}`} submit={t("Save")} input={(form) => ({ member: m.id, name: String(form.get("name")), about: String(form.get("about")) })}>
+                    <PictureField member={m} />
+                    <TextField name="name" label={t("Name")} required autoFocus defaultValue={m.name} maxLength={100} />
+                    <TextField name="about" label={agent ? t("What it is for") : t("About you")} rows={4} defaultValue={about} />
+                  </FormButton>
+                );
         return (
           <ObjectPage
             subject={`member:${m.id}`}
@@ -129,7 +136,11 @@ export function OneMember() {
               </>
             }
             actions={
+              mine && profile
+            }
+            more={
               <>
+                {!mine && profile}
                 {can.remove && (
                   <Act op="access.remove_member" input={{ member: m.id }} {...(mine ? {} : { why: (why: string) => ({ member: m.id, why }) })} label={mine ? t("Leave organization") : t("Remove from organization")} onDone={() => (mine ? location.reload() : void go("/members"))} />
                 )}
@@ -140,13 +151,6 @@ export function OneMember() {
                   </FormButton>
                 )}
                 {can.sponsor && !paused && <ChangeSponsor agent={m.id} />}
-                {can.edit && (
-                  <FormButton op="access.set_profile" editing={`member:${m.id}`} primary submit={t("Save")} input={(form) => ({ member: m.id, name: String(form.get("name")), about: String(form.get("about")) })}>
-                    <PictureField member={m} />
-                    <TextField name="name" label={t("Name")} required autoFocus defaultValue={m.name} maxLength={100} />
-                    <TextField name="about" label={agent ? t("What it is for") : t("About you")} rows={4} defaultValue={about} />
-                  </FormButton>
-                )}
               </>
             }
             side={
