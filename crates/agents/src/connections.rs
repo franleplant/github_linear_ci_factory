@@ -169,6 +169,9 @@ pub struct Connection {
     /// The last time it sent something, if it ever did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heard_at: Option<u64>,
+    /// The last time an agent used one of its tools.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub used_at: Option<u64>,
     /// The last thing that went wrong with it, in words, until it works again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trouble: Option<String>,
@@ -448,6 +451,7 @@ impl Command for Connect {
             inside: i.inside.or(old.map(|c| c.inside)).unwrap_or(false),
             connected_by: tx.actor().author(),
             at: old.map_or(tx.now(), |c| c.at),
+            used_at: old.and_then(|c| c.used_at),
             heard_at: old.and_then(|c| c.heard_at),
             trouble: None,
             service: kind,

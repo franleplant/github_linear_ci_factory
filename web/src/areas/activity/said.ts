@@ -6,6 +6,9 @@
 import { t } from "../../text";
 
 export const said: Record<string, string | null> = {
+  "access_review.answered": t("{who} confirmed access, or ended it"),
+  "access_review.over": t("The review of access is over"),
+  "access_review.started": t("A review of who has access started"),
   "account.created": t("{who} signed up"),
   "account.deleted": t("{who} deleted their account"),
   "account.recovered": t("{who} got their account back, and every other way into it was closed"),
@@ -90,6 +93,7 @@ export const said: Record<string, string | null> = {
   "message.mentioned": null,
   "message.pinned": t("{who} pinned a message, or took a pin away"),
   "message.reacted": null,
+  "organization.access_review_changed": t("{who} changed when access is reviewed"),
   "organization.changed": t("{who} changed a setting of the organization"),
   "organization.provisioning_changed": t("{who} changed whether the identity provider adds and removes members"),
   "organization.single_sign_on_changed": t("{who} changed how members sign in"),
@@ -153,6 +157,7 @@ export const said: Record<string, string | null> = {
   "secret.removed": t("{who} removed it"),
   "secret.set": t("{who} set it"),
   "secret.used": null,
+  "proof.given": null,
   "signing_key.added": t("{who} added a signing key"),
   "signing_key.removed": t("{who} removed a signing key"),
   "step.agent": null,
@@ -163,6 +168,7 @@ export const said: Record<string, string | null> = {
   "target.set": t("{who} added it, or changed its policy"),
   "team.changed": t("{who} changed its name or who can see it"),
   "team.created": t("{who} created it"),
+  "team.follows_group": t("Whether a group of the identity provider says who is in it was changed"),
   "team.reviews_changed": t("{who} changed how it shares reviews"),
   "team.workflow_changed": t("{who} changed how it works"),
   "template.removed": t("{who} removed it"),

@@ -53,8 +53,6 @@ pub struct Hands<'a> {
     pub step: &'a Step<'a>,
     pub pod: &'a Pod,
     pub room: &'a Path,
-    /// Never leaves this machine in what an agent is told.
-    pub hide: &'a [String],
 }
 
 impl Hands<'_> {
@@ -120,7 +118,7 @@ impl Hands<'_> {
                 Err(Trouble::Stopped) => return Err(Trouble::Stopped),
                 Err(Trouble::Failed(text) | Trouble::Command(text)) => Came { text, failed: true, picture: None },
             };
-            let text = Hider::text(self.hide, &came.text)?;
+            let text = Hider::text(&self.step.hide(), &came.text)?;
             let input = json!({
                 "attempt": self.step.w.attempt, "number": number, "text": text, "failed": came.failed,
                 "picture": came.picture,

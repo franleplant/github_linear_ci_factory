@@ -36,6 +36,7 @@ It answers:
 | `connected_by` | {member, client, run} |  |
 | `at` | number |  |
 | `heard_at` | number | Optional. The last time it sent something, if it ever did. |
+| `used_at` | number | Optional. The last time an agent used one of its tools. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it works again. |
 
 ```sh
@@ -83,6 +84,7 @@ It answers:
 | `connected_by` | {member, client, run} |  |
 | `at` | number |  |
 | `heard_at` | number | Optional. The last time it sent something, if it ever did. |
+| `used_at` | number | Optional. The last time an agent used one of its tools. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it works again. |
 
 ```sh
@@ -125,6 +127,7 @@ It answers:
 | `connected_by` | {member, client, run} |  |
 | `at` | number |  |
 | `heard_at` | number | Optional. The last time it sent something, if it ever did. |
+| `used_at` | number | Optional. The last time an agent used one of its tools. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it works again. |
 
 ```sh
@@ -163,6 +166,7 @@ It answers:
 | `connected_by` | {member, client, run} |  |
 | `at` | number |  |
 | `heard_at` | number | Optional. The last time it sent something, if it ever did. |
+| `used_at` | number | Optional. The last time an agent used one of its tools. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it works again. |
 
 ```sh
@@ -193,7 +197,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `connection` | {id, service, name, address, tools, has_key, inside, connected_by, at, heard_at, trouble} |  |
+| `connection` | {id, service, name, address, tools, has_key, inside, connected_by, at, heard_at, used_at, trouble} |  |
 | `can_manage` | yes or no |  |
 | `hook` | text | Optional. The end of the address to which it sends what happens, after your organization's own. |
 | `setup` | text | Optional. |
@@ -223,7 +227,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, service, name, address, tools, has_key, inside, connected_by, at, heard_at, trouble} |  |
+| `items` | list of {id, service, name, address, tools, has_key, inside, connected_by, at, heard_at, used_at, trouble} |  |
 
 ```sh
 plumbline connections list

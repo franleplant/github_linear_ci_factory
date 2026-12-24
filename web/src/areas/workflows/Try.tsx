@@ -6,11 +6,10 @@ import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { useAct, useRead } from "../../api/client";
 import { type OpName, type Ops, type Run, type StepRun, type TrialStep, type TryEvent, type WorkflowTrigger, events, ops } from "../../api/ops.gen";
 import { fromServer, number, relative, rich, t } from "../../text";
-import { Facts, Loaded, More, Notice, Reference, RefusalText, Section, SelectField, StatusMark, TextField, Time, Who } from "../../ui";
+import { Facts, Loaded, More, Notice, Reference, RefusalText, Section, SelectField, StatusMark, TextField, Time, Who, runStates } from "../../ui";
 import { dollars } from "./common";
 import { saySchedule } from "./schedule";
 import { InputField, inputsOf } from "./inputs";
-import { runStates } from "./marks";
 import { RunRows } from "./rows";
 
 type Detail = Ops["workflows.get"]["output"];

@@ -6,6 +6,7 @@ use crate::hands::Hands;
 use crate::image::{Image, Images};
 use crate::limits::Limits;
 use crate::log::{self, Written};
+use crate::proofs::Proofs;
 use crate::proxy::{HERE, Proxy, Reach, SOCKET, is_here};
 use crate::sandbox::{At, OURS, Pod, Program, Running, Users, WORK, confined, open_to, run, unprivileged, way_out};
 use crate::{Result, Trouble, While, folder};
@@ -68,6 +69,8 @@ impl Here {
 
 /// How often the server is told that the step is still worked on.
 const RENEW: Duration = Duration::from_secs(10);
+/// Proofs of who a step is last for ten minutes, and a program may take some to use one.
+const RENEW_PROOFS: Duration = Duration::from_secs(4 * 60);
 /// The step may be given to another machine after this long without an answer.
 const LAPSE: Duration = Duration::from_millis(HOLD - 10_000);
 /// How long the command of a preview may take before it answers.
@@ -143,15 +146,19 @@ fn attempt(
     images: &Mutex<Vec<UsedImage>>,
     go_on: &(dyn Fn() -> bool + Sync),
 ) -> Result<Value> {
-    let secrets = if w.secrets.is_empty() {
-        BTreeMap::new()
+    let ValuesOut { values: secrets, proofs } = if w.secrets.is_empty() && w.prove.is_empty() {
+        ValuesOut { values: BTreeMap::new(), proofs: BTreeMap::new() }
     } else {
-        call::<ValuesOut>(s, "machines.secrets", &json!({ "attempt": w.attempt }), go_on)?.values
+        call(s, "machines.secrets", &json!({ "attempt": w.attempt }), go_on)?
     };
-    let hider = Hider::new(secrets.values().map(String::as_str).chain([token]))?;
-    let hide: Vec<String> = secrets.values().cloned().chain([token.to_owned()]).collect();
+    let hide = secrets.values().cloned().chain([token.to_owned()]);
+    let hide: Vec<String> = hide.chain(proofs.values().flat_map(|p| Proofs::hidden(p))).collect();
+    let hider = Hider::new(hide.iter().map(String::as_str))?;
+    let proofs = Proofs::new(proofs, here.users.root(), RENEW_PROOFS);
+    // More are added while it runs.
+    let hide = Mutex::new(hide);
+    let over = AtomicBool::new(false);
     let (to, from) = std::sync::mpsc::channel();
-    let hidden = &hide;
     let result = std::thread::scope(|scope| {
         // The end of a log is worth sending even if the step has to stop.
         let until = Instant::now();
@@ -166,13 +173,22 @@ fn attempt(
                 let _ = answer.send(agreed);
             }
         });
-        let step = Step { here, s, w, token, go_on, log: to, tell, images };
-        let result = step.run(&secrets, hidden);
+        let renewing = (!w.prove.is_empty()).then(|| {
+            let (log, proofs, over, hide) = (to.clone(), &proofs, &over, &hide);
+            scope.spawn(move || proofs.renew(s, w, over, go_on, hide, &log))
+        });
+        let step = Step { here, s, w, token, go_on, log: to, tell, images, hide: &hide, proofs: &proofs };
+        let result = step.run(&secrets);
+        over.store(true, Ordering::Relaxed);
+        if let Some(r) = renewing {
+            r.thread().unpark();
+        }
         if let Err(Trouble::Failed(why) | Trouble::Command(why)) = &result {
             step.note(why);
         }
         result
     });
+    let hide = hide.into_inner().unwrap_or_else(PoisonError::into_inner);
     // What the server keeps must not depend on it alone to hide them.
     match result {
         Ok(v) => {
@@ -221,6 +237,8 @@ pub struct Step<'a> {
     tell: Sender<Tell>,
     /// What it runs in, for the record of where its files came from.
     images: &'a Mutex<Vec<UsedImage>>,
+    hide: &'a Mutex<Vec<String>>,
+    proofs: &'a Proofs,
 }
 
 /// A cache of the step: where its folders are while the step runs.
@@ -236,7 +254,12 @@ impl Step<'_> {
         let _ = self.log.send(Written::Note(text.to_owned()));
     }
 
-    fn run(&self, secrets: &BTreeMap<String, String>, hide: &[String]) -> Result<Value> {
+    /// What never leaves this machine, as of now.
+    pub fn hide(&self) -> Vec<String> {
+        self.hide.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    fn run(&self, secrets: &BTreeMap<String, String>) -> Result<Value> {
         let (here, w) = (self.here, self.w);
         let doing = "Making a folder for the step";
         let room = Room(here.steps.join(crate::random()?));
@@ -310,7 +333,7 @@ impl Step<'_> {
                 self.command(&pod, &room.0, command, &image, env, folders).map(Some)
             }
             Kind::Agent => {
-                let hands = Hands { step: self, pod: &pod, room: &room.0, hide };
+                let hands = Hands { step: self, pod: &pod, room: &room.0 };
                 hands.work(&image, env, folders).map(|()| None)
             }
             _ => Err(Trouble::Failed("This machine cannot do this kind of step. Update its runner program.".into())),
@@ -321,7 +344,7 @@ impl Step<'_> {
         drop(pod);
 
         let Some(status) = ended else {
-            self.keep(&room.0, hide)?;
+            self.keep(&room.0)?;
             self.save_all(&room.0, &caches)?;
             return Ok(Value::Null);
         };
@@ -339,7 +362,7 @@ impl Step<'_> {
             })
         };
         // Also after a failure, when results and recordings are needed most.
-        self.keep(&room.0, hide)?;
+        self.keep(&room.0)?;
         if result.is_ok() {
             self.save_all(&room.0, &caches)?;
         }
@@ -509,7 +532,7 @@ impl Step<'_> {
         folder::own(&to, root).while_(&doing)
     }
     /// Keeps what the step leaves behind.
-    fn keep(&self, room: &Path, hide: &[String]) -> Result<()> {
+    fn keep(&self, room: &Path) -> Result<()> {
         let work = room.join("work");
         for (n, k) in self.w.keep.iter().enumerate() {
             let doing = format!("Keeping {}", k.path);
@@ -520,7 +543,7 @@ impl Step<'_> {
             for name in &found {
                 let at = folder::inside(&work, name).while_(&doing)?;
                 let clean = room.join("clean");
-                let at = if hide_in(&at, &clean, hide).while_(&doing)? { clean } else { at };
+                let at = if hide_in(&at, &clean, &self.hide()).while_(&doing)? { clean } else { at };
                 let what = [("keep", n.to_string()), ("name", name.clone())];
                 let what = what.each_ref().map(|(k, v)| (*k, v.as_str()));
                 again(self.go_on, || self.s.send(&self.w.attempt, &what, &at)).map_err(|e| match e {
@@ -715,7 +738,18 @@ impl Step<'_> {
         env.extend(w.env.clone());
         env.extend(secrets.clone());
 
+        let proofs = room.join("proofs");
+        if !w.prove.is_empty() {
+            for d in [&proofs, &ours.join("proofs")] {
+                fs::create_dir(d).while_(doing)?;
+                fs::set_permissions(d, std::os::unix::fs::PermissionsExt::from_mode(0o755)).while_(doing)?;
+            }
+            env.extend(self.proofs.put(&proofs)?);
+        }
         let mut folders = vec![(room.join("work"), WORK.to_owned()), (ours, OURS.to_owned())];
+        if !w.prove.is_empty() {
+            folders.push((proofs, format!("{OURS}/proofs")));
+        }
         for (n, c) in caches.iter().enumerate() {
             for (i, path) in c.of.paths.iter().enumerate().filter(|(_, p)| p.starts_with('/')) {
                 folders.push((room.join(format!("caches/{n}/{i}")), path.clone()));
