@@ -1782,7 +1782,9 @@ fn a_paused_agent_waits_with_all_it_added_until_no_cause_is_left() {
     assert_eq!((page(&top)["holds"].as_array().unwrap().len(), &page(&made)["holds"]), (2, &json!([])));
     assert_eq!((&page(&made)["paused"], &page(&made)["tree"]["held_by"]), (&json!(true), &json!(top)));
     let make = json!({ "team": "core", "title": "No" });
-    assert!(o.no(&top, "tickets.create", make.clone()).contains("It renames things."));
+    // It names one of the two reasons.
+    let why = o.no(&top, "tickets.create", make.clone());
+    assert!(why.contains("It renames things.") || why.contains("Costs too much."), "{why}");
     assert!(o.no(&made, "tickets.create", make).contains("because Top"));
 
     // What is over for one cause is not over for another. An area names its own.
@@ -1896,7 +1898,7 @@ fn an_agent_shows_each_criterion_or_says_that_it_could_not() {
     let does = |operation: &str, input: Value| ("use", json!({ "operation": operation, "input": input }));
     let edit = json!({ "repo": shop, "from": base, "new_branch": "red", "message": "Red", "changes": add("a.css", "a { color: red }") });
     let pull =
-        json!({ "repo": shop, "branch": "red", "title": "Red links", "description": "As asked.", "closes": [id] });
+        json!({ "repo": shop, "branch": "red", "title": "Red links", "description": "As asked.", "unsure": {}, "closes": [id] });
     let not =
         |claim: Value| does("evidence.not_shown", json!({ "on": "pull:1", "claim": claim, "why": "No browser." }));
     o.says(vec![

@@ -44,7 +44,7 @@ test("an agent proposes a rule, a person reads what would change and agrees, and
 
   // The rule stops the agent, and says why.
   const head = code.push("open-longer", { "hours.txt": "9 to 18\n" }, "Open an hour longer");
-  const { pull } = await bot.use("pulls_create", { repo, branch: "open-longer", title: "Open an hour longer", description: "Customers come after work." });
+  const { pull } = await bot.use("pulls_create", { repo, branch: "open-longer", title: "Open an hour longer", description: "Customers come after work.", unsure: {} });
   await expect(bot.use("pulls_merge", { pull: pull.id, head })).rejects.toThrow(/Two changes broke the till last week.*can change it/s);
   await expect(page.getByRole("link", { name: "Open an hour longer" })).toBeVisible();
   await say(page, "The agent tried to merge without approvals. The rule lists what it stopped.");
