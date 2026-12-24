@@ -3,7 +3,7 @@ import { Fragment, type KeyboardEvent, type ReactNode, createContext, useContext
 import { Button, Dialog as Box, DialogTrigger, Popover } from "react-aria-components";
 import { Link, useNavigate } from "react-router";
 import { Refused, fileUrl, useAll, useStart } from "../../api/client";
-import type { Card, OpName, Ops, MessageShown } from "../../api/ops.gen";
+import type { Card, OpName, Ops, MessageShown, QuestionPage } from "../../api/ops.gen";
 import { clock, number, plural, rich, t } from "../../text";
 import { EVERYONE, Asked, Avatar, type Choice, Dialog, Emoji, Form, Menu, Preview, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, toast, useEmoji, useKinds } from "../../ui";
 import { AskDecision, DecisionCard } from "./Decision";
@@ -335,6 +335,9 @@ function Edit(p: { m: MessageShown; onClose: () => void }) {
   );
 }
 
+/** The question that a conversation is about, if it is about one. */
+export const Asking = createContext<QuestionPage | null>(null);
+
 export type Place = { canWrite: boolean; canManage: boolean; inThread: boolean };
 
 /** One message in its conversation. Without `head`, it continues the one above it. */
@@ -347,9 +350,20 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
   const close = () => setDoing(null);
   const mine = m.by === me && !m.automatic;
   const alive = !m.deleted_by && !m.private;
+  const asked = useContext(Asking);
+  const isAnswer = asked?.answer?.message === m.id;
+  const canAnswer = asked?.can_change && asked.kind === "question" && !asked.closed && m.id !== asked.message && !place.inThread;
   const thread = place.inThread || m.repeats ? undefined : threadPath(m);
   const choices: Choice[] = alive
     ? [
+        ...(canAnswer
+          ? [
+              {
+                name: isAnswer ? t("Not the answer any more") : t("Mark as the answer"),
+                run: () => act("questions.mark_answer", { question: asked.id, message: isAnswer ? null : m.id }),
+              },
+            ]
+          : []),
         ...(thread ? [{ name: t("Reply in thread"), run: () => void go(thread) }] : []),
         ...(place.canWrite && !m.shows ? [{ name: t("Make a ticket"), run: () => setDoing("ticket") }] : []),
         ...(place.canWrite && !m.shows ? [{ name: t("Make a document"), run: () => setDoing("document") }] : []),
@@ -403,6 +417,7 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
             <Link className="when" to={`/chat/m/${m.id}`}>
               <Time at={m.at} style="clock" />
             </Link>
+            {isAnswer && <Tag>{t("Answer")}</Tag>}
             {m.pinned && <Pin className="muted" aria-label={t("Pinned")} />}
           </p>
         )}

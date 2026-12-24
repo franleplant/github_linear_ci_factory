@@ -131,7 +131,7 @@ fn question_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
         (QuestionState::Open, QuestionKind::Discussion) => ("Open", Tone::Active),
     };
     let kind = if q.kind == QuestionKind::Question { "Question" } else { "Discussion" };
-    Ok(plain(q.subject(), kind, q.title, state, format!("/questions/{id}")))
+    Ok(plain(q.subject(), kind, q.title, state, format!("/code/~question/{id}")))
 }
 /// The page of each kind that has one, and the kind.
 const PAGES: [(&str, &str); 5] = [
@@ -139,7 +139,7 @@ const PAGES: [(&str, &str); 5] = [
     ("/plans/p/", "project"),
     ("/plans/i/", "initiative"),
     ("/plans/c/", "cycle"),
-    ("/questions/", "topic"),
+    ("/code/~question/", "topic"),
 ];
 
 /// Pull requests count up from 1.

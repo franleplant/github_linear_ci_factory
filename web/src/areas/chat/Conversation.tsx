@@ -7,7 +7,7 @@ import { list, moment, plural, t } from "../../text";
 import { Avatar, Loaded, Notice, Said, useMembers, useNames } from "../../ui";
 import { Composer } from "./Composer";
 import { NewDirect, others } from "./Direct";
-import { Cards, Message, type Place, posted } from "./Message";
+import { Asking, Cards, Message, type Place, posted } from "./Message";
 import { type Talk, type Waiting, blockOf, isNear, useLooking, useMe, useOutbox, useTalk, visits } from "./talk";
 import "./chat.css";
 
@@ -404,9 +404,14 @@ export function Conversation(p: { conversation: string; /** The number of a mess
 /** The conversation of any object, on its page and wherever it is followed (CHAT-6). */
 export function Discussion(p: { subject: string }) {
   const n = Number(new URLSearchParams(useLocation().search).get("n")) || null;
+  // Under a question, one of the replies can be marked as its answer (CHAT-18).
+  const topic = p.subject.startsWith("topic:") ? p.subject.slice("topic:".length) : undefined;
+  const asked = useRead("questions.get", { question: topic ?? "" }, topic !== undefined).data;
   return (
     <div className="discussion">
-      <Conversation conversation={p.subject} at={n} inline empty={<p className="muted">{t("Nothing said yet. What is written here can also be followed in a channel.")}</p>} />
+      <Asking.Provider value={asked ?? null}>
+        <Conversation conversation={p.subject} at={n} inline empty={<p className="muted">{t("Nothing said yet. What is written here can also be followed in a channel.")}</p>} />
+      </Asking.Provider>
     </div>
   );
 }
