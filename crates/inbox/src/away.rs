@@ -27,7 +27,7 @@ pub struct AwayLine {
     pub answer: Option<String>,
     /// Whoever did it. Absent if nobody did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub by: Option<String>,
+    pub by: Option<Author>,
     /// Milliseconds since 1970.
     pub at: u64,
 }

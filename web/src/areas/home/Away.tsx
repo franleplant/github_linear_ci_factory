@@ -5,7 +5,7 @@ import { Link, useSearchParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { AwayPart, Ops } from "../../api/ops.gen";
 import { clock, plural, shortDate, t } from "../../text";
-import { Loaded, Page, Rows, Section, Tabs, Who } from "../../ui";
+import { By, Loaded, Page, Rows, Section, Tabs } from "../../ui";
 import { dollars } from "../workflows/common";
 import { Line } from "./Line";
 import "./home.css";
@@ -79,7 +79,7 @@ function Lines(p: { title: string; none: string; part: AwayPart; to: string }) {
                   <bdi>{l.answer}</bdi>
                 </strong>
               )}
-              {l.by && <Who id={l.by} />}
+              {l.by && <By of={l.by} />}
             </>
           }
         />

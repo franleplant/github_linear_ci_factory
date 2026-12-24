@@ -7,7 +7,7 @@ import { Link, Navigate, Route, Routes, useNavigate, useSearchParams } from "rea
 import { useAll, useRead, useStart } from "../../api/client";
 import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops, SameQuestion } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
-import { Act, Day, Keys, Loaded, Notice, Page, Reference, Rows, Said, Section, StatusMark, Tag, Time, Who, WishMark, useCommand, useKind, useMembers, useNames } from "../../ui";
+import { Act, By, Day, Keys, Loaded, Notice, Page, Reference, Rows, Said, Section, StatusMark, Tag, Time, Who, WishMark, useCommand, useKind, useMembers, useNames } from "../../ui";
 import { Away } from "./Away";
 import { Line } from "./Line";
 import "./home.css";
@@ -126,12 +126,12 @@ function Askers(p: { same: SameQuestion[]; option: number; says: boolean; apart:
           <li key={s.about}>
             <input
               type="checkbox"
-              aria-label={t("Answer {who} with this", { who: names(s.by) })}
+              aria-label={t("Answer {who} with this", { who: names(s.by.member) })}
               checked={!p.apart.includes(s.about)}
               onChange={(e) => p.onApart(e.currentTarget.checked ? p.apart.filter((a) => a !== s.about) : [...p.apart, s.about])}
             />
             <span>
-              <Who id={s.by} />{" "}
+              <By of={s.by} />{" "}
               {s.affects.map((a) => (
                 <Reference key={a} subject={a} plain />
               ))}

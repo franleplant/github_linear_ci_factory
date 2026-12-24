@@ -1193,7 +1193,8 @@ fn the_same_question_from_several_is_one_and_one_answer_settles_it() {
     let needs = shown();
     assert_eq!(needs.len(), 1 + apart.len());
     let one = &needs[0];
-    let who: Vec<_> = one["same"].as_array().unwrap().iter().map(|s| (s["by"].clone(), s["then"][0].clone())).collect();
+    let who: Vec<_> =
+        one["same"].as_array().unwrap().iter().map(|s| (s["by"]["member"].clone(), s["then"][0].clone())).collect();
     let all: Vec<_> = bots.iter().enumerate().map(|(i, b)| (json!(b.member), json!(format!("Part {i}")))).collect();
     assert_eq!(who, all);
     assert_eq!(one["holds_up"].as_array().unwrap().len(), 3);

@@ -52,7 +52,7 @@ fn decided(v: &View, r: &Reader, since: u64) -> Result<All, Fault> {
             title: excerpt(&d.question, TITLE),
             what: what.into(),
             answer: d.chosen.and_then(|c| d.options.get(c)).map(|o| o.label.clone()),
-            by: d.closed_by.map(|c| c.member),
+            by: d.closed_by,
             at,
         });
     }
@@ -121,7 +121,7 @@ fn alone(v: &View, r: &Reader, since: u64) -> Result<All, Fault> {
             about: p.subject(),
             what: "It merged with no person involved.".into(),
             answer: None,
-            by: Some(p.author.member.clone()),
+            by: Some(p.author.clone()),
             at: landed.at,
             title: p.title,
         });
@@ -143,7 +143,7 @@ fn alone(v: &View, r: &Reader, since: u64) -> Result<All, Fault> {
                 title: format!("{} to {}", d.name, d.target),
                 what: "It was deployed with no person involved.".into(),
                 answer: None,
-                by: Some(d.asked_by.member).filter(|m| !m.is_empty()),
+                by: Some(d.asked_by).filter(|a| !a.member.is_empty()),
                 at,
             });
         }
@@ -175,7 +175,7 @@ fn flags(v: &View, _: &Reader, since: u64) -> Result<All, Fault> {
                 }
                 .into(),
                 answer: None,
-                by: last.map(|d| d.by.member.clone()),
+                by: last.map(|d| d.by.clone()),
                 at,
             });
         }
