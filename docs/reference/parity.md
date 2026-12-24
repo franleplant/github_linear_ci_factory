@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-610 views and actions. 568 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+618 views and actions. 576 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -315,6 +315,17 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Resume deployment | workflows | `deployments_resume` | `plumbline deployments resume` |
 | Roll back deployment | workflows | `deployments_roll_back` | `plumbline deployments roll-back` |
 | Withdraw deployment | workflows | `deployments_withdraw` | `plumbline deployments withdraw` |
+
+## directions
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Agree to a change of direction | plans | `directions_agree` | `plumbline directions agree` |
+| Alter a change of direction | plans | `directions_alter` | `plumbline directions alter` |
+| Drop a change of direction | plans | `directions_drop` | `plumbline directions drop` |
+| Change of direction | plans | `directions_get` | `plumbline directions get` |
+| Changes of direction | plans | `directions_list` | `plumbline directions list` |
+| Change direction | plans | `directions_propose` | `plumbline directions propose` |
 
 ## docs
 
@@ -630,9 +641,11 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Requests to agents | pulls | `pulls_requests` | `plumbline pulls requests` |
 | Resolve | pulls | `pulls_resolve_thread` | `plumbline pulls resolve-thread` |
 | Revert | pulls | `pulls_revert` | `plumbline pulls revert` |
+| Say what you were unsure of | pulls | `pulls_say_unsure` | `plumbline pulls say-unsure` |
 | Set review aside | pulls | `pulls_set_aside_review` | `plumbline pulls set-aside-review` |
 | Share reviews in a team | pulls | `pulls_set_team_reviews` | `plumbline pulls set-team-reviews` |
 | Set policy for merging without a person | code | `pulls_set_unattended` | `plumbline pulls set-unattended` |
+| Settle assumption | pulls | `pulls_settle_assumption` | `plumbline pulls settle-assumption` |
 | Settle conflicts | pulls | `pulls_settle_conflicts` | `plumbline pulls settle-conflicts` |
 | Stack | pulls | `pulls_stack` | `plumbline pulls stack` |
 | Suggest reviewers | pulls | `pulls_suggest_reviewers` | `plumbline pulls suggest-reviewers` |
@@ -904,6 +917,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Take over repository. Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.
 - Set a standing answer. Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. Changing one ends what it let runs do so far. An agent that works from outside has no run to hold, so its questions go to a person.
 - Approve deployment. Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.
+- Agree to a change of direction. Makes it happen, for everything that you may change yourself. The rest waits for someone who may. Agents at work are told, and go on, stop or start over as agreed. Refused if anything is not as you were shown, and says what.
 - Correct what a word means. Corrects how a retelling explains a word that agents made up. It stays when the exchange is retold again.
 - Accept a repaired version. After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. Any other version stays held.
 - Decide about a flag. Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.
@@ -916,6 +930,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Show to everyone. Puts a comment by a program or agent among those of people, with your name on it.
 - Remove policy for merging without a person. Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.
 - Set policy for merging without a person. Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can set it. Anyone else can propose it with `rules.propose`.
+- Settle assumption. Says whether something the author assumed is right. The ticket then says so too, and a correction becomes one of its acceptance criteria and sends the pull request back to its author. Takes a person who can write to the ticket.
 - Agree to a proposed rule. Makes a proposed rule count from now on, exactly as you read it. Refused if its text changed since, or the rule that it changes did.
 - Confirm a rule. Says that a rule should stay as it is, and that you stand behind it from now on. For rules whose person is gone, and those that were brought in without a reason.
 - Say what happened. For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.

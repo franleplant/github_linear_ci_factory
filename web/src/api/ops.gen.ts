@@ -526,6 +526,22 @@ export type Author = {
   /** The run it came from (ACC-5). */
   run?: string | null;
 };
+/** One thing the author was unsure of. */
+export type AuthorDoubt = {
+  pull: number;
+  repo: string;
+  /** Counts from 1 on each pull request. */
+  n: number;
+  kind: DoubtKind;
+  text: string;
+  origin: Origin;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** Its author did not say this. No evidence addresses this criterion, and someone said whether that is all right. */
+  about?: CriterionOf | null;
+  settled?: SettledDoubt | null;
+};
 /** Someone asked for it to merge as soon as it is ready (PR-15). */
 export type Auto = {
   /** With all their limits, because it is still them who merges. For a policy, whoever set it. */
@@ -830,6 +846,31 @@ export type ChangeImpact = {
 };
 /** What a change does, as far as reading it tells (EV-21). */
 export type ChangeKind = "public_interface" | "stored_data" | "permissions" | "dependencies" | "configuration" | "cost" | "critical_code";
+/** A change of a goal that someone wants. */
+export type ChangeOfDirection = {
+  id: string;
+  project: string;
+  kind: DirectionKind;
+  /** What the goal becomes. Empty unless it becomes another. */
+  goal: string;
+  /** In the words of whoever wants it. Those who work on it are told. */
+  why: string;
+  state: DirectionState;
+  by: Author;
+  at: number;
+  seq: number;
+  /** The log position at which someone last altered what is to happen. */
+  edited: number;
+  /** Tickets to create. */
+  new: (NewTicket)[];
+  /** The tickets that were created. */
+  made: (string)[];
+  goal_done?: DirectionAgreedBy | null;
+  new_done?: DirectionAgreedBy | null;
+  /** The log position at which someone first agreed. Tickets from after that are not part of it. */
+  begun?: number | null;
+  origin: Origin;
+};
 /** A commit in the list of what changed. */
 export type ChangeOfPart = {
   commit: Oid;
@@ -1481,6 +1522,11 @@ export type Criterion = {
   /** An independent reviewer accepted that the evidence matches it (EV-26). */
   accepted?: boolean;
 };
+/** An acceptance criterion of a ticket. */
+export type CriterionOf = {
+  ticket: string;
+  criterion: string;
+};
 /** A mark where it is in one version of a file. */
 export type CriticalCode = {
   path: string;
@@ -1834,6 +1880,44 @@ export type Device = {
 };
 /** Which side decides. */
 export type Direction = "from" | "to";
+export type DirectionAgreedBy = {
+  by: Author;
+  at: number;
+};
+export type DirectionKind = "new_goal" | "stop" | "go_on";
+/** A change of direction, and what it means for each ticket that the reader can see. */
+export type DirectionOut = {
+  direction: ChangeOfDirection;
+  /** What the project is called, and what its goal is now. */
+  project: string;
+  goal_now: string;
+  tickets: (TicketAffected)[];
+  /** Other tickets it is about, which the reader cannot see and which are not private. */
+  hidden: number;
+  /** The reader can alter what is to happen. */
+  can_edit: boolean;
+  /** The reader may change the goal itself. */
+  may_change_goal: boolean;
+  /** The reader may create the new tickets. */
+  may_create: boolean;
+  /** How many parts would happen if the reader agreed now. The goal and the new tickets count as one each. */
+  yours: number;
+  /** How many would wait for someone else. */
+  others: number;
+  /** Send this back to agree to exactly what is here. */
+  seen: DirectionSeen;
+  /** Its words came from outside, and nobody here has accepted them. */
+  untrusted: boolean;
+};
+/** Everything someone was shown. Send it back as it came to agree to exactly that. */
+export type DirectionSeen = {
+  /** What is to happen, as of its last edit. */
+  direction: number;
+  /** The goal as it is now. */
+  goal: number;
+  tickets: Record<string, TicketShown>;
+};
+export type DirectionState = "agreed" | "dropped" | "open" | "partly";
 /** Why an approval does not count. */
 export type Discounted = "no_write" | "contributed" | "took_part" | "related" | "sponsor_contributed" | "agent" | "same_sponsor" | "asked" | "outdated";
 export type DismissedAs = {
@@ -1983,6 +2067,7 @@ export type DoorKind = "preview" | "terminal";
 export type DoorState = "open" | "closed" | "starting";
 /** Where the record says something else than a person did. */
 export type Doubt = "work_is_left" | "is_worked_on" | "is_stuck" | "is_late" | "is_finished";
+export type DoubtKind = "assumed" | "least_sure" | "tried";
 /** Something not sent yet, on every device of whoever wrote it. */
 export type Draft = {
   member: string;
@@ -2144,6 +2229,13 @@ export type EvidenceDemand = {
 };
 /** What a file holds. The names are those a workflow step uses. */
 export type EvidenceFormat = "lcov" | "cobertura" | "lean" | "tlc" | "kani" | "junit" | "cargo_test" | "go_test" | "go_cover" | "mutation" | "sarif" | "go_bench" | "pytest_benchmark" | "hyperfine" | "axe" | "evidence";
+/** How the evidence of a pull request stands, in a few words (EV-2). */
+export type EvidenceInShort = {
+  /** Such as "4 of 5 claims supported, 1 failing". */
+  summary: string;
+  /** There are claims, every one is supported and undisputed, and no check became weaker. */
+  good: boolean;
+};
 /** The kinds of evidence with a view of their own (EV-19). */
 export type EvidenceKind = "theorem_prover" | "model_checker" | "property_test" | "simulation" | "fuzzing" | "test" | "coverage" | "mutation" | "static_check" | "security_scan" | "benchmark" | "video" | "screenshot" | "accessibility" | "document" | "model_based_test" | "output";
 /** The settings of one repository, with who set them. Every version stays. */
@@ -2642,6 +2734,19 @@ export type GoalMoved = {
   open: number;
 };
 export type GoalStand = "empty" | "not_begun" | "moves" | "waits_for_person" | "stuck" | "finished";
+/** What a project's goal was from some moment on. Whoever began before the latest one may not know it. */
+export type GoalVersion = {
+  project: string;
+  /** The log position at which it was set. */
+  seq: number;
+  goal: string;
+  by: Author;
+  at: number;
+  why?: string | null;
+  /** The change of direction that it came with. */
+  direction?: string | null;
+  origin: Origin;
+};
 /** Access given to a member or a team. */
 export type Grant = {
   scope: Scope;
@@ -3207,6 +3312,8 @@ export type Listed = {
   /** Changes were asked for and not answered yet. */
   changes_requested: boolean;
   approvals: number;
+  /** How its evidence stands. What it waits for is on the pull request. */
+  stands?: EvidenceInShort | null;
 };
 /** A way of looking at tickets that someone keeps. */
 export type ListedView = {
@@ -3897,7 +4004,7 @@ export type NeededAction = {
 };
 /** Whose move it is. */
 export type NeededFrom = "author" | "reviewers" | "checks" | "writer" | "manager" | "others";
-export type NeededWhat = "draft" | "branch_gone" | "conflicts" | "changes_requested" | "check_failed" | "check_waiting" | "approvals" | "evidence" | "rules" | "untrusted" | "before" | "nothing_to_merge" | "commits" | "threads" | "left_queue" | "policy" | "flagged" | "queue";
+export type NeededWhat = "draft" | "branch_gone" | "conflicts" | "changes_requested" | "check_failed" | "check_waiting" | "approvals" | "evidence" | "rules" | "untrusted" | "before" | "nothing_to_merge" | "commits" | "corrected" | "threads" | "left_queue" | "policy" | "flagged" | "queue";
 /** A ticket to create as part of something larger. */
 export type NewTicket = {
   /** What to call it in the changes after this one, as `$name`. */
@@ -4449,6 +4556,16 @@ export type Pull = {
   /** The log position at which it merged. Kept here too. */
   merged?: number | null;
 };
+/** A pull request about a ticket that has not merged. */
+export type PullAboutTicket = {
+  id: string;
+  title: string;
+  state: PullState;
+  /** Its latest commit. */
+  head: string;
+  /** What runs that did something to it have spent, in millionths of a dollar. */
+  spent: number;
+};
 /** A branch, which can be in a fork. */
 export type PullBranch = {
   repo: string;
@@ -4502,6 +4619,8 @@ export type PullRequest = {
   contributors: (Contributor)[];
   /** The last commit when the description was written or confirmed. */
   described: Oid;
+  /** Its author said what they were unsure of, or that there was nothing (PR-19). */
+  said_unsure?: boolean;
   /** Tickets it closes when it merges. */
   closes: (string)[];
   /** Someone with write access stands behind those links. */
@@ -4516,6 +4635,8 @@ export type PullRequest = {
   by_hand?: boolean;
   /** Something it still needs waits on its author (TKT-24), as of the last look. */
   needs_work: boolean;
+  /** The first thing it still needs, as of the last look. Absent once it is queued or finished, or if no rule holds it back. */
+  waits_for?: WaitsFor | null;
   rules_accepted?: RulesAccepted | null;
   left_queue?: LeftQueue | null;
   trial?: MergeTrial | null;
@@ -5489,6 +5610,19 @@ export type Run = {
   /** When it next looks at its own time limits. */
   alarm?: number | null;
 };
+/** A run about a ticket. */
+export type RunAboutTicket = {
+  id: string;
+  name: string;
+  /** The agent that works in it, if one does. */
+  agent?: string | null;
+  is_over: boolean;
+  is_paused: boolean;
+  /** In millionths of a dollar. */
+  spent: number;
+  /** The reader may stop it. */
+  may_stop: boolean;
+};
 /** What started a run (WF-14). */
 export type RunCause = {
   by: RunStartedBy;
@@ -5704,6 +5838,19 @@ export type SetStatusIn = {
 export type Settled = {
   by: Author;
   at: number;
+};
+/** What a person said about an assumption. */
+export type SettledDoubt = {
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** The last commit then. New ones answer a correction. */
+  head: Oid;
+  /** What holds instead. Absent if the assumption is right. */
+  correction?: string | null;
+  /** The ticket that says so now. */
+  ticket?: string | null;
+  origin: Origin;
 };
 export type SettledFile = {
   path: string;
@@ -6102,12 +6249,16 @@ export type SuggestedReviewer = {
 export type SuggestionState = "looking" | "ready" | "done" | {
   cannot: string;
 };
-/** When the daily summary goes out. */
+/** When the summary goes out, and what is in it. */
 export type SummaryTime = {
   /** The hour of the day, from 0 to 23. */
   hour: number;
   /** The time zone, such as `America/Argentina/Buenos_Aires`. */
   zone: string;
+  /** Once a week, on Mondays, instead of every day. */
+  weekly?: boolean;
+  /** It begins with what happened since the one before, as `home.away` shows it. It then goes out even if nothing else is in it. */
+  away?: boolean;
 };
 export type TagView = {
   name: string;
@@ -6305,6 +6456,52 @@ export type Ticket = {
   /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
   changed?: Record<string, number>;
 };
+/** One ticket that a change of direction is about. */
+export type TicketAffected = {
+  ticket: Brief;
+  /** What it says now. */
+  description: string;
+  criteria: (string)[];
+  fate: TicketFate;
+  work: WorkOn;
+  /** What it would say. */
+  new_title?: string | null;
+  new_description?: string | null;
+  new_criteria?: (string)[] | null;
+  /** Nobody chose this. It is what happens unless someone says otherwise. */
+  is_default: boolean;
+  runs: (RunAboutTicket)[];
+  pulls: (PullAboutTicket)[];
+  /** What all runs about it have spent, in millionths of a dollar. */
+  spent: number;
+  /** The reader may do this themselves. */
+  may_change: boolean;
+  done?: TicketCarriedOut | null;
+};
+/** What was done to a ticket. */
+export type TicketCarriedOut = {
+  by: Author;
+  at: number;
+  /** Who held it until then, if their hold was ended. */
+  holder?: string | null;
+  /** The runs that were stopped or began again. */
+  runs: (string)[];
+  /** What could not be done, and why. */
+  problem?: string | null;
+};
+/** What someone wants to happen to a ticket. */
+export type TicketChoice = {
+  ticket: string;
+  fate: TicketFate;
+  /** What those who work on it do. Setting a ticket aside or cancelling it always stops them. */
+  work?: WorkOn;
+  /** Only for one that is rewritten. What is left out stays as it is. */
+  title?: string | null;
+  description?: string | null;
+  criteria?: (string)[] | null;
+};
+/** What becomes of a ticket. */
+export type TicketFate = "cancel" | "keep" | "rewrite" | "aside" | "back";
 export type TicketGroup = {
   /** What its tickets have in common, such as a status or a member's identifier. Absent for those that have none. */
   key?: string | null;
@@ -6323,6 +6520,18 @@ export type TicketNode = {
   elsewhere: number;
   /** Finishing only this one makes these ready, unless someone put them off. */
   unblocks: (string)[];
+};
+/** What someone was shown about a ticket. Sent back by whoever agrees. */
+export type TicketShown = {
+  /** The log position at which its words last changed. */
+  words?: number;
+  status?: string;
+  /** Who holds it, and which hold that is. */
+  holder?: string;
+  /** Runs about it that are not over. */
+  runs?: (string)[];
+  /** Pull requests about it, with their latest commits. */
+  pulls?: (string)[];
 };
 /** What is shown of a token. Its secret is never kept. */
 export type TokenInfo = {
@@ -6459,6 +6668,12 @@ export type TypeDef = {
   id: string;
   name: string;
 };
+/** A criterion that no evidence addresses, so the pull request leaves open whether it holds. */
+export type Unaddressed = {
+  ticket: string;
+  criterion: string;
+  text: string;
+};
 export type UnattendedJudged = {
   policy: string;
   version: number;
@@ -6576,6 +6791,15 @@ export type UnreliableTest = {
   /** The ticket about it, once there is one. */
   ticket?: string | null;
   aside?: TestSetAside | null;
+};
+/** What an author was unsure of. Leave a list empty if there is nothing to say. */
+export type Unsure = {
+  /** What was tried and given up, and why. */
+  tried?: (string)[];
+  /** What was assumed about what people want, where nobody had said. */
+  assumed?: (string)[];
+  /** What is most likely to be wrong, or was hardest to check. */
+  least_sure?: (string)[];
 };
 /** Why content is untrusted. */
 export type Untrusted = "author" | "run" | "outside";
@@ -6707,6 +6931,14 @@ export type WaitStep = {
   when?: string | null;
   /** The step fails if the event has not come by then. */
   at_most_minutes?: number | null;
+};
+/** What keeps a pull request from merging, in short, for lists (PR-1). `needed` on the pull request itself says all of it. */
+export type WaitsFor = {
+  /** In plain words. */
+  text: string;
+  waits: NeededFrom;
+  /** How many more things it needs. */
+  more: number;
 };
 /** Stronger support that someone asked for (EV-22). */
 export type WantedEvidence = {
@@ -6852,6 +7084,8 @@ export type WorkEnvironment = {
   size?: MachineSize;
   env?: Record<string, string>;
 };
+/** What agents and people who work on a ticket do. */
+export type WorkOn = "go_on" | "stop" | "start_over";
 export type WorkState = "going" | "finished" | "cancelled" | "failed";
 export type Workflow = {
   id: string;
@@ -11301,6 +11535,165 @@ export interface Ops {
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
+  /** Makes it happen, for everything that you may change yourself. The rest waits for someone who may. Agents at work are told, and go on, stop or start over as agreed. Refused if anything is not as you were shown, and says what. */
+  "directions.agree": { input: {
+  direction: string;
+  /** What you were shown, as `directions.get` gave it. */
+  seen: DirectionSeen;
+}; output: {
+  direction: ChangeOfDirection;
+  /** What the project is called, and what its goal is now. */
+  project: string;
+  goal_now: string;
+  tickets: (TicketAffected)[];
+  /** Other tickets it is about, which the reader cannot see and which are not private. */
+  hidden: number;
+  /** The reader can alter what is to happen. */
+  can_edit: boolean;
+  /** The reader may change the goal itself. */
+  may_change_goal: boolean;
+  /** The reader may create the new tickets. */
+  may_create: boolean;
+  /** How many parts would happen if the reader agreed now. The goal and the new tickets count as one each. */
+  yours: number;
+  /** How many would wait for someone else. */
+  others: number;
+  /** Send this back to agree to exactly what is here. */
+  seen: DirectionSeen;
+  /** Its words came from outside, and nobody here has accepted them. */
+  untrusted: boolean;
+} };
+  /** Changes what would happen before anyone agrees: the goal, the reason, what becomes of each ticket and of the work on it, and which tickets are created. */
+  "directions.alter": { input: {
+  direction: string;
+  goal?: string | null;
+  why?: string | null;
+  /** What happens to these tickets. The others stay as they are here. */
+  tickets?: (TicketChoice)[];
+  /** All of the tickets to create. */
+  new?: (NewTicket)[] | null;
+}; output: {
+  direction: ChangeOfDirection;
+  /** What the project is called, and what its goal is now. */
+  project: string;
+  goal_now: string;
+  tickets: (TicketAffected)[];
+  /** Other tickets it is about, which the reader cannot see and which are not private. */
+  hidden: number;
+  /** The reader can alter what is to happen. */
+  can_edit: boolean;
+  /** The reader may change the goal itself. */
+  may_change_goal: boolean;
+  /** The reader may create the new tickets. */
+  may_create: boolean;
+  /** How many parts would happen if the reader agreed now. The goal and the new tickets count as one each. */
+  yours: number;
+  /** How many would wait for someone else. */
+  others: number;
+  /** Send this back to agree to exactly what is here. */
+  seen: DirectionSeen;
+  /** Its words came from outside, and nobody here has accepted them. */
+  untrusted: boolean;
+} };
+  /** Gives up what has not happened yet. What someone agreed to before stays as it is. */
+  "directions.drop": { input: {
+  direction: string;
+}; output: {
+  id: string;
+  project: string;
+  kind: DirectionKind;
+  /** What the goal becomes. Empty unless it becomes another. */
+  goal: string;
+  /** In the words of whoever wants it. Those who work on it are told. */
+  why: string;
+  state: DirectionState;
+  by: Author;
+  at: number;
+  seq: number;
+  /** The log position at which someone last altered what is to happen. */
+  edited: number;
+  /** Tickets to create. */
+  new: (NewTicket)[];
+  /** The tickets that were created. */
+  made: (string)[];
+  goal_done?: DirectionAgreedBy | null;
+  new_done?: DirectionAgreedBy | null;
+  /** The log position at which someone first agreed. Tickets from after that are not part of it. */
+  begun?: number | null;
+  origin: Origin;
+} };
+  /** What a change of direction does to each ticket, with who holds it, the runs and pull requests about it, and what was spent on each. Says what you may do yourself and what waits for someone else. */
+  "directions.get": { input: {
+  direction: string;
+}; output: {
+  direction: ChangeOfDirection;
+  /** What the project is called, and what its goal is now. */
+  project: string;
+  goal_now: string;
+  tickets: (TicketAffected)[];
+  /** Other tickets it is about, which the reader cannot see and which are not private. */
+  hidden: number;
+  /** The reader can alter what is to happen. */
+  can_edit: boolean;
+  /** The reader may change the goal itself. */
+  may_change_goal: boolean;
+  /** The reader may create the new tickets. */
+  may_create: boolean;
+  /** How many parts would happen if the reader agreed now. The goal and the new tickets count as one each. */
+  yours: number;
+  /** How many would wait for someone else. */
+  others: number;
+  /** Send this back to agree to exactly what is here. */
+  seen: DirectionSeen;
+  /** Its words came from outside, and nobody here has accepted them. */
+  untrusted: boolean;
+} };
+  /** What was wanted of a project over time: each version of its goal, who changed it and why, and the changes of direction that wait for someone to agree. */
+  "directions.list": { input: {
+  project: string;
+}; output: {
+  /** Those that wait for someone to agree, the latest first. */
+  open: (DirectionOut)[];
+  /** What the goal was over time, the latest first, with who changed it and why. */
+  goals: (GoalVersion)[];
+  /** Changes of direction that are over, the latest first. */
+  earlier: (ChangeOfDirection)[];
+} };
+  /** Says that a project's goal should become another, that work on it should stop, or that it should be taken up again. Shows what that means for each ticket, run and pull request. Nothing changes until a person agrees with `directions.agree`. */
+  "directions.propose": { input: {
+  project: string;
+  kind: DirectionKind;
+  /** What the goal becomes, for the kind `new_goal`. */
+  goal?: string;
+  /** Why, in your own words. Everyone who works on it is told. */
+  why: string;
+  /** What happens to tickets, where that is not what would happen anyway. */
+  tickets?: (TicketChoice)[];
+  /** Tickets to create for it. */
+  new?: (NewTicket)[];
+}; output: {
+  direction: ChangeOfDirection;
+  /** What the project is called, and what its goal is now. */
+  project: string;
+  goal_now: string;
+  tickets: (TicketAffected)[];
+  /** Other tickets it is about, which the reader cannot see and which are not private. */
+  hidden: number;
+  /** The reader can alter what is to happen. */
+  can_edit: boolean;
+  /** The reader may change the goal itself. */
+  may_change_goal: boolean;
+  /** The reader may create the new tickets. */
+  may_create: boolean;
+  /** How many parts would happen if the reader agreed now. The goal and the new tickets count as one each. */
+  yours: number;
+  /** How many would wait for someone else. */
+  others: number;
+  /** Send this back to agree to exactly what is here. */
+  seen: DirectionSeen;
+  /** Its words came from outside, and nobody here has accepted them. */
+  untrusted: boolean;
+} };
   /** Every page of the documentation: a guide and a reference for each area, and guides to getting connected. */
   "docs.list": { input: Record<string, never>; output: {
   pages: (DocPage)[];
@@ -12936,7 +13329,7 @@ export interface Ops {
   /** The items that changed, by the objects they are about. */
   changed: (string)[];
 } };
-  /** Chooses what reaches you in the app, in the browser, by email and in the daily summary, when that summary is sent, and whether taking part in something follows it. */
+  /** Chooses what reaches you in the app, in the browser, by email and in the summary, when that summary is sent and whether it begins with what happened while you were away, and whether taking part in something follows it. */
   "inbox.choose": { input: {
   /** The ways to change. Those left out stay as they are. */
   routes?: (NoticeRoute)[];
@@ -12944,7 +13337,7 @@ export interface Ops {
   reset?: boolean;
   /** Whether taking part in something follows it from now on. */
   follow_by_taking_part?: boolean | null;
-  /** When the daily summary goes out. */
+  /** When the summary goes out, and what is in it. */
   summary?: SummaryTime | null;
 }; output: {
   /** One for each kind and source. */
@@ -14311,6 +14704,10 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
+  verdict: string;
+  /** How its evidence stands. `evidence.view` has all of it. */
+  stands?: EvidenceInShort | null;
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -14325,6 +14722,10 @@ export interface Ops {
   may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
+  /** What its author tried, assumed and is least sure of, and what people said about it. */
+  unsure: (AuthorDoubt)[];
+  /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
+  unaddressed: (Unaddressed)[];
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -14345,6 +14746,10 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
+  verdict: string;
+  /** How its evidence stands. `evidence.view` has all of it. */
+  stands?: EvidenceInShort | null;
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -14359,6 +14764,10 @@ export interface Ops {
   may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
+  /** What its author tried, assumed and is least sure of, and what people said about it. */
+  unsure: (AuthorDoubt)[];
+  /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
+  unaddressed: (Unaddressed)[];
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -14391,6 +14800,10 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
+  verdict: string;
+  /** How its evidence stands. `evidence.view` has all of it. */
+  stands?: EvidenceInShort | null;
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -14405,6 +14818,10 @@ export interface Ops {
   may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
+  /** What its author tried, assumed and is least sure of, and what people said about it. */
+  unsure: (AuthorDoubt)[];
+  /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
+  unaddressed: (Unaddressed)[];
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -14426,6 +14843,10 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
+  verdict: string;
+  /** How its evidence stands. `evidence.view` has all of it. */
+  stands?: EvidenceInShort | null;
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -14440,6 +14861,10 @@ export interface Ops {
   may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
+  /** What its author tried, assumed and is least sure of, and what people said about it. */
+  unsure: (AuthorDoubt)[];
+  /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
+  unaddressed: (Unaddressed)[];
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -14460,6 +14885,10 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
+  verdict: string;
+  /** How its evidence stands. `evidence.view` has all of it. */
+  stands?: EvidenceInShort | null;
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -14474,6 +14903,10 @@ export interface Ops {
   may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
+  /** What its author tried, assumed and is least sure of, and what people said about it. */
+  unsure: (AuthorDoubt)[];
+  /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
+  unaddressed: (Unaddressed)[];
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -14527,6 +14960,10 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
+  verdict: string;
+  /** How its evidence stands. `evidence.view` has all of it. */
+  stands?: EvidenceInShort | null;
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -14541,6 +14978,10 @@ export interface Ops {
   may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
+  /** What its author tried, assumed and is least sure of, and what people said about it. */
+  unsure: (AuthorDoubt)[];
+  /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
+  unaddressed: (Unaddressed)[];
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -14621,12 +15062,18 @@ export interface Ops {
   after?: (number)[];
   /** Not ready for review yet. */
   draft?: boolean;
+  /** What you tried and gave up, assumed, and are least sure of. An agent has to say this before its pull request can be reviewed. Give empty lists if there is nothing to say. */
+  unsure?: Unsure | null;
 }; output: {
   pull: PullRequest;
   /** How many tickets and pull requests it is linked to that you cannot see. */
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
+  verdict: string;
+  /** How its evidence stands. `evidence.view` has all of it. */
+  stands?: EvidenceInShort | null;
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -14641,6 +15088,10 @@ export interface Ops {
   may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
+  /** What its author tried, assumed and is least sure of, and what people said about it. */
+  unsure: (AuthorDoubt)[];
+  /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
+  unaddressed: (Unaddressed)[];
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -14684,6 +15135,10 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
+  verdict: string;
+  /** How its evidence stands. `evidence.view` has all of it. */
+  stands?: EvidenceInShort | null;
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -14698,6 +15153,10 @@ export interface Ops {
   may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
+  /** What its author tried, assumed and is least sure of, and what people said about it. */
+  unsure: (AuthorDoubt)[];
+  /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
+  unaddressed: (Unaddressed)[];
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -14716,6 +15175,10 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
+  verdict: string;
+  /** How its evidence stands. `evidence.view` has all of it. */
+  stands?: EvidenceInShort | null;
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -14730,6 +15193,10 @@ export interface Ops {
   may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
+  /** What its author tried, assumed and is least sure of, and what people said about it. */
+  unsure: (AuthorDoubt)[];
+  /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
+  unaddressed: (Unaddressed)[];
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -14812,6 +15279,10 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
+  verdict: string;
+  /** How its evidence stands. `evidence.view` has all of it. */
+  stands?: EvidenceInShort | null;
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -14826,6 +15297,10 @@ export interface Ops {
   may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
+  /** What its author tried, assumed and is least sure of, and what people said about it. */
+  unsure: (AuthorDoubt)[];
+  /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
+  unaddressed: (Unaddressed)[];
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -14876,6 +15351,10 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
+  verdict: string;
+  /** How its evidence stands. `evidence.view` has all of it. */
+  stands?: EvidenceInShort | null;
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -14890,6 +15369,10 @@ export interface Ops {
   may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
+  /** What its author tried, assumed and is least sure of, and what people said about it. */
+  unsure: (AuthorDoubt)[];
+  /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
+  unaddressed: (Unaddressed)[];
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -14911,6 +15394,10 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
+  verdict: string;
+  /** How its evidence stands. `evidence.view` has all of it. */
+  stands?: EvidenceInShort | null;
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -14925,6 +15412,10 @@ export interface Ops {
   may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
+  /** What its author tried, assumed and is least sure of, and what people said about it. */
+  unsure: (AuthorDoubt)[];
+  /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
+  unaddressed: (Unaddressed)[];
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -14950,6 +15441,10 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
+  verdict: string;
+  /** How its evidence stands. `evidence.view` has all of it. */
+  stands?: EvidenceInShort | null;
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -14964,6 +15459,10 @@ export interface Ops {
   may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
+  /** What its author tried, assumed and is least sure of, and what people said about it. */
+  unsure: (AuthorDoubt)[];
+  /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
+  unaddressed: (Unaddressed)[];
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -15016,6 +15515,10 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
+  verdict: string;
+  /** How its evidence stands. `evidence.view` has all of it. */
+  stands?: EvidenceInShort | null;
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -15030,6 +15533,10 @@ export interface Ops {
   may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
+  /** What its author tried, assumed and is least sure of, and what people said about it. */
+  unsure: (AuthorDoubt)[];
+  /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
+  unaddressed: (Unaddressed)[];
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -15088,6 +15595,10 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
+  verdict: string;
+  /** How its evidence stands. `evidence.view` has all of it. */
+  stands?: EvidenceInShort | null;
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -15102,6 +15613,58 @@ export interface Ops {
   may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
+  /** What its author tried, assumed and is least sure of, and what people said about it. */
+  unsure: (AuthorDoubt)[];
+  /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
+  unaddressed: (Unaddressed)[];
+  /** The commits come from outside and nobody has accepted them. */
+  untrusted: boolean;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pull requests that take this one back. */
+  reverted_by: (number)[];
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
+} };
+  /** Adds what you tried and gave up, what you assumed because nobody had said, and what you are least sure of. People see your assumptions first, and confirm or correct them. */
+  "pulls.say_unsure": { input: {
+  pull: number;
+  /** What was tried and given up, and why. */
+  tried?: (string)[];
+  /** What was assumed about what people want, where nobody had said. */
+  assumed?: (string)[];
+  /** What is most likely to be wrong, or was hardest to check. */
+  least_sure?: (string)[];
+  /** Numbers of those you take back. Only your own, and only while nobody has answered them. */
+  remove?: (number)[];
+}; output: {
+  pull: PullRequest;
+  /** How many tickets and pull requests it is linked to that you cannot see. */
+  hidden_links: number;
+  /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
+  needed: (Needed)[];
+  /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
+  verdict: string;
+  /** How its evidence stands. `evidence.view` has all of it. */
+  stands?: EvidenceInShort | null;
+  /** It merges through the queue. */
+  needs_queue: boolean;
+  /** How its commits will be put on the branch. */
+  method: Method;
+  /** Approvals, and whether they count. */
+  approvals: (Counted)[];
+  /** Reviews, oldest first. */
+  reviews: (Review)[];
+  /** The evidence on it now, by identifier. */
+  evidence: (string)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
+  /** The description was written for an earlier version. */
+  description_is_old: boolean;
+  /** What its author tried, assumed and is least sure of, and what people said about it. */
+  unsure: (AuthorDoubt)[];
+  /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
+  unaddressed: (Unaddressed)[];
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -15122,6 +15685,10 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
+  verdict: string;
+  /** How its evidence stands. `evidence.view` has all of it. */
+  stands?: EvidenceInShort | null;
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -15136,6 +15703,10 @@ export interface Ops {
   may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
+  /** What its author tried, assumed and is least sure of, and what people said about it. */
+  unsure: (AuthorDoubt)[];
+  /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
+  unaddressed: (Unaddressed)[];
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -15170,6 +15741,54 @@ export interface Ops {
 }; output: {
   policy: UnattendedPolicy;
   tried: UnattendedTried;
+} };
+  /** Says whether something the author assumed is right. The ticket then says so too, and a correction becomes one of its acceptance criteria and sends the pull request back to its author. Takes a person who can write to the ticket. */
+  "pulls.settle_assumption": { input: {
+  pull: number;
+  /** The number of the assumption. */
+  n?: number | null;
+  /** Instead of a number: a criterion that no evidence addresses. Confirming says that it may stay open. */
+  about?: CriterionOf | null;
+  /** What holds instead. Leave it out if the assumption is right. */
+  correction?: string | null;
+  /** The ticket that is to say so. Needed only if the pull request finishes several. */
+  ticket?: string | null;
+}; output: {
+  pull: PullRequest;
+  /** How many tickets and pull requests it is linked to that you cannot see. */
+  hidden_links: number;
+  /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
+  needed: (Needed)[];
+  /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
+  verdict: string;
+  /** How its evidence stands. `evidence.view` has all of it. */
+  stands?: EvidenceInShort | null;
+  /** It merges through the queue. */
+  needs_queue: boolean;
+  /** How its commits will be put on the branch. */
+  method: Method;
+  /** Approvals, and whether they count. */
+  approvals: (Counted)[];
+  /** Reviews, oldest first. */
+  reviews: (Review)[];
+  /** The evidence on it now, by identifier. */
+  evidence: (string)[];
+  /** Which of the reviews you may set aside. */
+  may_set_aside: (number)[];
+  /** The description was written for an earlier version. */
+  description_is_old: boolean;
+  /** What its author tried, assumed and is least sure of, and what people said about it. */
+  unsure: (AuthorDoubt)[];
+  /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
+  unaddressed: (Unaddressed)[];
+  /** The commits come from outside and nobody has accepted them. */
+  untrusted: boolean;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pull requests that take this one back. */
+  reverted_by: (number)[];
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
 } };
   /** Decides what each file in conflict should have in it, and commits that to the pull request's branch, joined with the target branch. */
   "pulls.settle_conflicts": { input: {
@@ -15247,6 +15866,10 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
+  verdict: string;
+  /** How its evidence stands. `evidence.view` has all of it. */
+  stands?: EvidenceInShort | null;
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -15261,6 +15884,10 @@ export interface Ops {
   may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
+  /** What its author tried, assumed and is least sure of, and what people said about it. */
+  unsure: (AuthorDoubt)[];
+  /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
+  unaddressed: (Unaddressed)[];
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -15300,6 +15927,10 @@ export interface Ops {
   hidden_links: number;
   /** What is still needed before it can merge. Empty when nothing is, or when it is finished. */
   needed: (Needed)[];
+  /** Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. */
+  verdict: string;
+  /** How its evidence stands. `evidence.view` has all of it. */
+  stands?: EvidenceInShort | null;
   /** It merges through the queue. */
   needs_queue: boolean;
   /** How its commits will be put on the branch. */
@@ -15314,6 +15945,10 @@ export interface Ops {
   may_set_aside: (number)[];
   /** The description was written for an earlier version. */
   description_is_old: boolean;
+  /** What its author tried, assumed and is least sure of, and what people said about it. */
+  unsure: (AuthorDoubt)[];
+  /** Criteria of its tickets that no evidence addresses, and that the author did not mention. */
+  unaddressed: (Unaddressed)[];
   /** The commits come from outside and nobody has accepted them. */
   untrusted: boolean;
   /** What you may do here: `read`, `write` or `manage`. */
@@ -19593,6 +20228,12 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "deployments.resume": { title: "Resume deployment", about: "Lets a paused deployment go on. If it was paused because something failed, that is tried again.", query: false, destructive: false, needs: ["deployment"], fields: {"deployment":"text"} },
   "deployments.roll_back": { title: "Roll back deployment", about: "Restores the version that was live before this deployment.", query: false, destructive: false, needs: ["deployment","why"], fields: {"deployment":"text","why":"text"} },
   "deployments.withdraw": { title: "Withdraw deployment", about: "Takes a deployment that has not begun out of the line.", query: false, destructive: false, needs: ["deployment"], fields: {"deployment":"text"} },
+  "directions.agree": { title: "Agree to a change of direction", about: "Makes it happen, for everything that you may change yourself. The rest waits for someone who may. Agents at work are told, and go on, stop or start over as agreed. Refused if anything is not as you were shown, and says what.", query: false, destructive: false, needs: ["direction","seen"], fields: {"direction":"text","seen":"json"} },
+  "directions.alter": { title: "Alter a change of direction", about: "Changes what would happen before anyone agrees: the goal, the reason, what becomes of each ticket and of the work on it, and which tickets are created.", query: false, destructive: false, needs: ["direction"], fields: {"direction":"text","goal":"text","why":"text","tickets":"json","new":"json"} },
+  "directions.drop": { title: "Drop a change of direction", about: "Gives up what has not happened yet. What someone agreed to before stays as it is.", query: false, destructive: false, needs: ["direction"], fields: {"direction":"text"} },
+  "directions.get": { title: "Change of direction", about: "What a change of direction does to each ticket, with who holds it, the runs and pull requests about it, and what was spent on each. Says what you may do yourself and what waits for someone else.", query: true, destructive: false, needs: ["direction"], fields: {"direction":"text"} },
+  "directions.list": { title: "Changes of direction", about: "What was wanted of a project over time: each version of its goal, who changed it and why, and the changes of direction that wait for someone to agree.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
+  "directions.propose": { title: "Change direction", about: "Says that a project's goal should become another, that work on it should stop, or that it should be taken up again. Shows what that means for each ticket, run and pull request. Nothing changes until a person agrees with `directions.agree`.", query: false, destructive: false, needs: ["project","kind","why"], fields: {"project":"text","kind":"text","goal":"text","why":"text","tickets":"json","new":"json"} },
   "docs.list": { title: "Documentation", about: "Every page of the documentation: a guide and a reference for each area, and guides to getting connected.", query: true, destructive: false, needs: [], fields: {} },
   "docs.read": { title: "Read documentation", about: "One page of the documentation, as Markdown. The names are in the list of pages.", query: true, destructive: false, needs: ["page"], fields: {"page":"text"} },
   "docs.search": { title: "Search documentation", about: "Finds the sections of the documentation that contain all the given words.", query: true, destructive: false, needs: ["words"], fields: {"words":"text"} },
@@ -19680,7 +20321,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "imports.stop": { title: "Stop import", about: "Stops an import where it is. What it wrote stays, and imports.begin goes on from there.", query: false, destructive: false, needs: ["import"], fields: {"import":"text"} },
   "inbox.arrived": { title: "What just arrived", about: "What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once.", query: true, destructive: false, needs: [], fields: {"after":"json"} },
   "inbox.bring_back": { title: "Bring back", about: "Puts items that were cleared or put off in front of you again. What was dealt with in the meantime stays done.", query: false, destructive: false, needs: ["about"], fields: {"about":"texts"} },
-  "inbox.choose": { title: "Change notification settings", about: "Chooses what reaches you in the app, in the browser, by email and in the daily summary, when that summary is sent, and whether taking part in something follows it.", query: false, destructive: false, needs: [], fields: {"routes":"json","reset":"flag","follow_by_taking_part":"flag","summary":"json"} },
+  "inbox.choose": { title: "Change notification settings", about: "Chooses what reaches you in the app, in the browser, by email and in the summary, when that summary is sent and whether it begins with what happened while you were away, and whether taking part in something follows it.", query: false, destructive: false, needs: [], fields: {"routes":"json","reset":"flag","follow_by_taking_part":"flag","summary":"json"} },
   "inbox.clear": { title: "Clear", about: "Takes items out of your inbox. They come back when something new happens. What you were asked to do is still yours to do.", query: false, destructive: false, needs: ["seen"], fields: {"about":"texts","seen":"json"} },
   "inbox.count": { title: "Count your inbox", about: "How many items are open in your inbox, and how many of them wait for you to do something.", query: true, destructive: false, needs: [], fields: {} },
   "inbox.follow": { title: "Follow or mute", about: "Chooses what you hear of a ticket, project, document, pull request, workflow, repository, or a path in a repository. What was chosen nearest to an object counts: the object itself, then what it is in.", query: false, destructive: false, needs: ["subject","choice"], fields: {"subject":"text","choice":"text"} },
@@ -19774,7 +20415,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.comment": { title: "Comment", about: "Comments on a pull request, or on some of its lines, perhaps with what they should be instead. To reply, use chat.post with thread: and the comment's identifier.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","text":"text","on":"json","suggestion":"text","topic":"text"} },
   "pulls.commits": { title: "Commits", about: "The commits of a pull request that its target branch does not have, oldest first.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.conflicts": { title: "Conflicts", about: "What a pull request and its target branch both changed in ways that do not go together, and which merged pull requests that comes from.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
-  "pulls.create": { title: "New pull request", about: "Proposes the commits of a branch for another branch. Say what was asked and what changes, or link the ticket.", query: false, destructive: false, needs: ["repo","branch","title"], fields: {"repo":"text","branch":"text","from_repo":"text","into":"text","title":"text","description":"text","closes":"texts","after":"json","draft":"flag"} },
+  "pulls.create": { title: "New pull request", about: "Proposes the commits of a branch for another branch. Say what was asked and what changes, or link the ticket.", query: false, destructive: false, needs: ["repo","branch","title"], fields: {"repo":"text","branch":"text","from_repo":"text","into":"text","title":"text","description":"text","closes":"texts","after":"json","draft":"flag","unsure":"json"} },
   "pulls.diff": { title: "Changed lines", about: "The lines of one file that a pull request changes, or only what changed since one of its versions.", query: true, destructive: false, needs: ["pull","path"], fields: {"pull":"json","since":"json","path":"text","around":"json","ignore_space":"flag"} },
   "pulls.edit": { title: "Edit pull request", about: "Changes what a pull request says, the branch it goes into, the tickets it closes, or what it waits for. Leave out what stays. Sending the description again confirms that it fits the latest commits.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","title":"text","description":"text","into":"text","closes":"texts","after":"json"} },
   "pulls.get": { title: "Pull request", about: "One pull request: what it is for, its reviews, and everything it still needs before it can merge.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
@@ -19793,9 +20434,11 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.requests": { title: "Requests to agents", about: "What agents were asked to settle on a pull request, and what came of it.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.resolve_thread": { title: "Resolve", about: "Says that a comment and its replies are settled.", query: false, destructive: false, needs: ["pull","thread"], fields: {"pull":"json","thread":"text"} },
   "pulls.revert": { title: "Revert", about: "Opens a pull request that takes back what a merged one did, and nothing that came after it. Say why.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text"} },
+  "pulls.say_unsure": { title: "Say what you were unsure of", about: "Adds what you tried and gave up, what you assumed because nobody had said, and what you are least sure of. People see your assumptions first, and confirm or correct them.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","tried":"texts","assumed":"texts","least_sure":"texts","remove":"json"} },
   "pulls.set_aside_review": { title: "Set review aside", about: "Makes a review stop counting, with a reason. Reviewers can do this with their own, and those who manage the repository with any. If an agent asked for changes, anyone whose approval would count can too.", query: false, destructive: false, needs: ["pull","review","reason"], fields: {"pull":"json","review":"json","reason":"text"} },
   "pulls.set_team_reviews": { title: "Share reviews in a team", about: "Hands each review a team is asked for to its members who have the fewest waiting.", query: false, destructive: false, needs: ["team","each","skip"], fields: {"team":"text","each":"json","skip":"texts"} },
   "pulls.set_unattended": { title: "Set policy for merging without a person", about: "Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can set it. Anyone else can propose it with `rules.propose`.", query: false, destructive: true, needs: ["repo","policy","reason"], fields: {"repo":"text","id":"text","policy":"json","reason":"text"} },
+  "pulls.settle_assumption": { title: "Settle assumption", about: "Says whether something the author assumed is right. The ticket then says so too, and a correction becomes one of its acceptance criteria and sends the pull request back to its author. Takes a person who can write to the ticket.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","n":"json","about":"json","correction":"text","ticket":"text"} },
   "pulls.settle_conflicts": { title: "Settle conflicts", about: "Decides what each file in conflict should have in it, and commits that to the pull request's branch, joined with the target branch.", query: false, destructive: false, needs: ["pull","head","onto","files"], fields: {"pull":"json","head":"text","onto":"text","files":"json"} },
   "pulls.stack": { title: "Stack", about: "The pull requests that build on each other around one of them, in the order in which they have to merge.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.suggest_reviewers": { title: "Suggest reviewers", about: "People who own or know the files a pull request changes and are not too busy with other reviews, with the reasons.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
@@ -20026,6 +20669,11 @@ export const events: Record<string, string> = {
   "decision.withdrawn": "A decision is no longer needed.",
   "deployment.moved": "A deployment changed state, such as awaiting approval, live, or rolled back.",
   "deployment.went_on": "Something about a deployment changed, but not its state, such as how much of it is out.",
+  "direction.agreed": "A person agreed to a change of direction, for what they may change.",
+  "direction.altered": "What a change of direction would do was edited.",
+  "direction.carried_out": "A change of direction reached a ticket, and those who work on it are told.",
+  "direction.dropped": "A change of direction was dropped.",
+  "direction.proposed": "Someone wants to change a goal, stop work on it, or take it up again. Nothing happens until a person agrees.",
   "document.archived": "A document was put away, or brought back.",
   "document.changed": "The text of a document changed. While someone types, this comes several times a minute.",
   "document.comment_resolved": "A comment on a document was settled, or opened again.",
@@ -20102,6 +20750,7 @@ export const events: Record<string, string> = {
   "provider.tried": "Someone had a model provider tried, or it is known how that went.",
   "publishing.changed": "Someone allowed a workflow to publish what it reads in a place, or stopped that.",
   "pull.accepted": "A person accepted content from outside, or a change to the rules for judging changes.",
+  "pull.assumption_settled": "A person confirmed or corrected something that a pull request assumed.",
   "pull.auto_merge": "Someone asked for a pull request to merge once it is ready, or took that back.",
   "pull.comment_changed": "A program brought its comment on a pull request up to date.",
   "pull.comment_promoted": "A person showed a program's comment to everyone, or folded it away again.",
@@ -20121,6 +20770,7 @@ export const events: Record<string, string> = {
   "pull.reviewed": "Someone approved a pull request, asked for changes, or commented on it.",
   "pull.thread_settled": "A comment on a pull request was resolved, or reopened.",
   "pull.tried": "The files a pull request would leave on its target branch are ready for checks to run on.",
+  "pull.unsure_said": "Someone said what they tried, assumed or were least sure of in a pull request.",
   "pull.updated": "A pull request has new commits.",
   "queue.added": "A pull request, or a stack of them, was added to a merge queue.",
   "queue.agents_let_pause": "Someone let agents pause a merge queue or freeze its merges again, before a day had passed since one did.",

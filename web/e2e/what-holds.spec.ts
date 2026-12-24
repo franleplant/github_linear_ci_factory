@@ -13,6 +13,7 @@ async function change(page: Parameters<typeof shop>[0], request: Parameters<type
   const made = await shop(page, request, name);
   const first = made.shop.push("first", "refund-a-part", "Give back a part of an order");
   const { pull } = await made.shop.ada.use("pulls_create", {
+    unsure: {},
     repo: made.shop.repo,
     branch: "refund-a-part",
     title: "Give back a part of an order",
@@ -449,7 +450,7 @@ preview = { port = 3000, hours = 4 }
   const { id: workflow } = await boss.use("workflows_save", { place, text });
   await boss.use("workflows_turn_on", { workflow });
   const head = made.shop.push("second", "refund-a-part", "Give back a part of an order");
-  const { pull } = await made.shop.ada.use("pulls_create", { repo, branch: "refund-a-part", title: "Give back a part of an order", description: "A clerk can give back any part of what was paid." });
+  const { pull } = await made.shop.ada.use("pulls_create", { unsure: {}, repo, branch: "refund-a-part", title: "Give back a part of an order", description: "A clerk can give back any part of what was paid." });
   const on = `pull:${pull.id}`;
   await claims(made, on);
   await made.shop.submit("second", head);
@@ -532,7 +533,7 @@ deploy = { to = "production", parts = [100] }
   await page.screenshot({ path: "../evidence-out/evidence-of-deployment.png" });
 
   shop.push("second", "say-thanks", "Thank people on the receipt", { "src/thanks.rs": "/// The last line of each receipt.\npub const THANKS: &str = \"Thank you\";\n" });
-  const { pull: thanks } = await shop.ada.use("pulls_create", { repo, branch: "say-thanks", title: "Thank people on the receipt", description: "Customers asked for it." });
+  const { pull: thanks } = await shop.ada.use("pulls_create", { unsure: {}, repo, branch: "say-thanks", title: "Thank people on the receipt", description: "Customers asked for it." });
   await open(page, `evidence/pull/${thanks.id}`);
   const affected = page.locator(".affected");
   await expect(affected).toContainText("production");
