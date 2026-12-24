@@ -2,7 +2,7 @@
 
 Everything Plumbline does works on your own machines. It contacts nothing outside except what you connect: your mail server, model providers, other services your workflows call, and the public lists of known vulnerabilities, which `ADVISORIES=off` turns off. While it is installed, the packages it is built from are fetched.
 
-`plumbline --help` explains every setting. Here is how to install it, keep it safe, and what to do when something breaks. `scripts/check.sh install` does most of this page with a new installation, so that the page stays true. It needs Docker and only runs when named, so name it after changing the images, the settings or this page.
+`plumbline --help` explains every setting. Here is how to install it, keep it safe, and what to do when something breaks. `scripts/check.sh install` does most of this page with a new installation, so that the page stays true. `scripts/try_stranger.py` goes further with the first part: it copies the commands out of this page, word for word, and then has a bug repaired on what they installed. Both need Docker and only run when named, so name them after changing the images, the settings or this page.
 
 ## On one machine
 
@@ -40,6 +40,8 @@ docker run --detach --restart unless-stopped --privileged --env RUNNER_KEY \
 ```
 
 `--privileged` lets it keep each step in a box of its own: a step sees neither the machine nor other steps. Without Docker, `cargo build --release -p runner` makes the program, and `runner --help` says what it needs. It also runs on macOS and Windows, without containers: read [Machines](guide/machines.md) first.
+
+To look at Plumbline on a single computer first, set `PUBLIC_URL=http://localhost`, and add `--network host` to `docker run`, because only the computer itself is found under that name. Do not let others in like that: nothing is encrypted, and the work runs beside your data.
 
 ## So that no single machine matters
 

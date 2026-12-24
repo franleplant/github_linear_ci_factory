@@ -9,8 +9,6 @@ Approves or refuses exactly this deployment: its version, its target, and the pa
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `deployments_approve` |
@@ -71,8 +69,6 @@ One deployment: what it changes, how far it is, who approved it, and what it wou
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `deployments_get` |
@@ -107,8 +103,6 @@ The deployments to a target, newest first.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `deployments_list` |
@@ -139,8 +133,6 @@ DEPLOYMENT=$(plumbline deployments list team:core production --only items.0.id)
 ## Pause deployment
 
 Stops a deployment from going further. The part that has begun is finished.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -198,8 +190,6 @@ plumbline deployments pause $DEPLOYMENT "Orders look slow."
 
 Goes on to everyone now, without the parts and the waiting between.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `deployments_promote` |
@@ -254,8 +244,6 @@ plumbline deployments promote $DEPLOYMENT
 ## Put deployment first
 
 Puts an urgent deployment ahead of the others that wait. One that waits for approval steps back in line.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -312,8 +300,6 @@ plumbline deployments put-first $URGENT "It repairs the checkout."
 ## Report health
 
 Tells a deployment that is on its way or live whether it is healthy, for services that watch it. If it is not, it is paused or rolled back, as its workflow says.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -372,8 +358,6 @@ plumbline deployments report $DEPLOYMENT true
 
 Lets a paused deployment go on. If it was paused because something failed, that is tried again.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `deployments_resume` |
@@ -428,8 +412,6 @@ plumbline deployments resume $DEPLOYMENT
 ## Roll back deployment
 
 Restores the version that was live before this deployment.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -486,8 +468,6 @@ plumbline deployments roll-back $NEWER "Orders fail."
 ## Withdraw deployment
 
 Takes a deployment that has not begun out of the line.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

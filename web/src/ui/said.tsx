@@ -11,7 +11,7 @@ import { Who, WhoByName } from "./who";
 
 type Node = { type: string; value?: string; url?: string; children?: Node[] };
 
-const NAMED = /\b([a-z]+):([A-Za-z0-9_./-]*[A-Za-z0-9])/;
+const NAMED = /\b([a-z]+):([A-Za-z0-9_./:-]*[A-Za-z0-9])/;
 /** Leaves no doubt which of two people with the same name. */
 const MEMBER = /(?<![\w@./])@member:([A-Za-z0-9]+)/;
 const PICTURE = /:([a-z0-9][a-z0-9_-]*):/;
@@ -75,17 +75,21 @@ function linkReferences(kinds: Kind[], pictures: ReadonlySet<string>) {
   return () => (tree: unknown) => walk(tree as Node);
 }
 
-/** The object behind an address in this organization, pasted whole. */
-function pasted(href: string, kinds: Kind[]): string | undefined {
+/** The object behind an address in this organization, pasted whole, and the part of it that the address leads to, such as a comment. */
+export function pasted(href: string, kinds: Kind[]): { subject: string; part?: string } | undefined {
   const start = `${location.origin}/${org()}`;
-  const path = href.startsWith(`${start}/`) ? href.slice(start.length) : href;
-  if (path.startsWith("/at/")) return decodeURIComponent(path.slice(4));
-  if (path === href) return undefined;
+  const whole = href.startsWith(`${start}/`) ? href.slice(start.length) : href;
+  // One that also says how the page is to be shown, such as with a filter, stays an address.
+  const [path = "", part] = whole.split(/#(.*)/s);
+  if (path.includes("?")) return undefined;
+  const of = (subject: string) => (part ? { subject, part } : { subject });
+  if (path.startsWith("/at/")) return of(decodeURIComponent(path.slice(4)));
+  if (whole === href) return undefined;
   for (const k of kinds) {
     const [before = "", after = ""] = k.to("\0").split("\0");
-    if (path.startsWith(before) && path.endsWith(after) && !path.includes("#")) {
+    if (path.startsWith(before) && path.endsWith(after)) {
       const id = path.slice(before.length, path.length - after.length);
-      if (id && !id.includes("/")) return `${k.kind}:${id}`;
+      if (id && !id.includes("/")) return of(`${k.kind}:${id}`);
     }
   }
   return undefined;
@@ -119,8 +123,8 @@ const Around = createContext<{ kinds: Kind[]; resolve?: Resolve }>({ kinds: [] }
 function Address(p: { written: string; children: ReactNode }) {
   const { kinds, resolve } = useContext(Around);
   const href = resolve?.(p.written, "link") ?? p.written;
-  const subject = pasted(href, kinds);
-  if (subject) return <Reference subject={subject} />;
+  const object = pasted(href, kinds);
+  if (object) return <Reference {...object} />;
   if (href.startsWith("/member/")) return <Who id={href.slice(8)} />;
   if (href.startsWith("/emoji/")) return <Emoji of={`:${href.slice(7)}:`} />;
   if (href.startsWith("/who/")) return <WhoByName name={decodeURIComponent(href.slice(5))} />;

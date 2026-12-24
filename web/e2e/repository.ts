@@ -20,9 +20,10 @@ export class Repository {
   static async create(owner: Agent, name: string): Promise<Repository> {
     return new Repository((await owner.use("code_create", { name })).id, name);
   }
+  /** Without the settings of whoever runs it. */
   git(...args: string[]): string {
     const who = { GIT_AUTHOR_NAME: "Sam", GIT_AUTHOR_EMAIL: "sam@example.com", GIT_COMMITTER_NAME: "Sam", GIT_COMMITTER_EMAIL: "sam@example.com" };
-    return execFileSync("git", args, { cwd: this.at, encoding: "utf8", env: { ...process.env, ...who, GIT_TERMINAL_PROMPT: "0" }, stdio: "pipe" }).trim();
+    return execFileSync("git", args, { cwd: this.at, encoding: "utf8", env: { ...process.env, ...who, GIT_TERMINAL_PROMPT: "0", GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" }, stdio: "pipe" }).trim();
   }
   /** Commits these files and pushes. Gives back the commit. */
   push(message: string, files: Record<string, string>): string {

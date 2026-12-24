@@ -61,7 +61,7 @@ function OneGroup(p: { group: Group }) {
             </div>
             {s.now ? (
               <p>
-                <bdi>{s.now.value}</bdi> {from[s.now.from] && <Tag>{from[s.now.from]}</Tag>}
+                <bdi>{fromServer(s.now.value)}</bdi> {from[s.now.from] && <Tag>{from[s.now.from]}</Tag>}
               </p>
             ) : (
               <p className="muted small">{of === "team" ? t("Choose a team above to see it.") : t("Choose a repository above to see it.")}</p>

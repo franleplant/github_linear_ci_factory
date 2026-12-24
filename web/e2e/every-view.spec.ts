@@ -5,7 +5,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./film";
-import { open, org, signIn, signInToEmpty } from "./product";
+import { Agent, open, org, signIn, signInToEmpty } from "./product";
 import { Keys, signUp } from "./person";
 import { fits, settle, shape, views } from "./views";
 
@@ -64,15 +64,17 @@ async function offers(page: Page): Promise<Set<string>> {
     for (const d of document.querySelectorAll<HTMLDetailsElement>("#main details")) d.open = true;
   });
   for (let last = 0, i = 0; i < 20; i++) {
-    // Step by step, because some rows only ask for what they show once they are in sight.
-    const tall = await page.evaluate(async () => {
-      for (let y = 0; y < document.body.scrollHeight; y += window.innerHeight) {
+    // Step by step, because some rows only ask for what they show once they are in sight. Only as far as the
+    // page went when the round began, because a long list grows as fast as one scrolls.
+    const tall = await page.evaluate(async (from) => {
+      const end = document.body.scrollHeight;
+      for (let y = Math.max(0, from - window.innerHeight); y < end; y += window.innerHeight) {
         window.scrollTo(0, y);
         await new Promise((seen) => requestAnimationFrame(() => setTimeout(seen, 20)));
       }
       window.scrollTo(0, document.body.scrollHeight);
-      return document.body.scrollHeight;
-    });
+      return end;
+    }, last);
     await page.waitForTimeout(150);
     const more = page.locator('#main button[aria-busy="true"], #main [data-state="loading"]');
     await expect(more).toHaveCount(0, { timeout: 15_000 });
@@ -82,8 +84,9 @@ async function offers(page: Page): Promise<Set<string>> {
   const names = (among: string) =>
     page.locator(among).evaluateAll((all) =>
       all.flatMap((e) => {
-        // A button that opens a menu is not an offer by itself. What is in the menu is.
-        if (!e.checkVisibility() || e.closest("[inert]") || e.matches("[aria-haspopup=menu], [aria-haspopup=true], .tabs-rare > button")) return [];
+        // A button that opens a menu is not an offer by itself. What is in the menu is. Nor is a list of one
+        // file beside that file.
+        if (!e.checkVisibility() || e.closest("[inert]") || e.closest(".change-list:not(:has(li ~ li))") || e.matches("[aria-haspopup=menu], [aria-haspopup=true], .tabs-rare > button")) return [];
         const label = (e as HTMLInputElement).labels?.[0]?.innerText;
         // Without the key that does the same, which is only shown to those who have a keyboard.
         const keys = [...e.querySelectorAll<HTMLElement>("kbd, .keys")].map((k) => k.innerText);
@@ -156,8 +159,30 @@ test("everything that a view offers on a wide screen, it offers on a phone", asy
   await phone.close();
 });
 
-test("every object has a permanent address, which opens its page", async ({ page }) => {
-  const kinds = new Set<string>();
+test("a closed part says what it holds, and hides nothing that warns", async ({ page }) => {
+  for (const { path } of await views(page)) {
+    await open(page, path);
+    await settle(page);
+    const wrong = await page.evaluate(() => {
+      const seen = (e: Element) => e.checkVisibility();
+      return [...document.querySelectorAll<HTMLDetailsElement>("#main details:not([open])")].filter(seen).flatMap((d) => {
+        const summary = d.querySelector("summary")?.innerText.trim() ?? "";
+        const vague = !/\p{L}/u.test(summary) || /^(more|details|show|show more|other|advanced)$/i.test(summary) ? [`says only "${summary}"`] : [];
+        // What went wrong or stops work, unless the same words are in plain view.
+        const inView = [...document.querySelectorAll('#main :is([data-tone="bad"], [role="alert"])')].filter(seen).map((e) => e.textContent?.trim());
+        // It can say so itself, such as "12 other results, 1 failed".
+        if (d.querySelector('summary [data-tone="bad"]')) return vague;
+        const hidden = [...d.querySelectorAll('[data-tone="bad"], [role="alert"]')].filter((e) => !seen(e) && !inView.includes(e.textContent?.trim()));
+        return [...vague, ...new Set(hidden.map((e) => `"${summary}" hides "${e.textContent?.trim().slice(0, 60)}"`))];
+      });
+    });
+    expect.soft(wrong, path).toEqual([]);
+  }
+});
+
+test("every object has a permanent address, which opens its page, is a link in text, and is found in the menu", async ({ page, request }) => {
+  // One of each kind, with its title.
+  const kinds = new Map<string, { subject: string; title: string }>();
   for (const { path } of await views(page)) {
     await open(page, path);
     await settle(page);
@@ -168,15 +193,38 @@ test("every object has a permanent address, which opens its page", async ({ page
     const address = await page.evaluate(() => navigator.clipboard.readText());
     const kind = /\/at\/([a-z_]+):/.exec(address)?.[1];
     expect(kind, path).toBeDefined();
-    kinds.add(kind ?? "");
+    if (kind && !kinds.has(kind)) kinds.set(kind, { subject: decodeURIComponent(address.split(/\/at\/|#/)[1] ?? ""), title });
     await page.goto(address);
     await settle(page);
     await expect.soft(page.locator("#main h1").first(), `${address}, copied on ${path}`).toHaveText(title);
   }
   if (process.env.VIEWS) return;
   // Without this, an empty Plumbline would pass.
-  for (const kind of ["agent", "claim", "commit", "deployment", "document", "evidence", "member"]) expect([...kinds]).toContain(kind);
-  expect(kinds.size, [...kinds].join(", ")).toBeGreaterThan(10);
+  for (const kind of ["agent", "claim", "commit", "deployment", "document", "evidence", "member"]) expect([...kinds.keys()]).toContain(kind);
+  expect(kinds.size, [...kinds.keys()].join(", ")).toBeGreaterThan(10);
+
+  // Written into text by its name, each becomes a link that says what it is.
+  const all = [...kinds.values()];
+  const description = all.map((x) => `- see ${x.subject} here`).join("\n");
+  const ticket = await Agent.owner(request).use("tickets_create", { team: "core", title: "One of everything", description });
+  await open(page, `at/ticket:${ticket.id}`);
+  const lines = page.locator(".said li");
+  await expect(lines).toHaveCount(all.length);
+  for (const [i, { subject }] of all.entries()) {
+    const link = lines.nth(i).locator("a.reference");
+    await expect.soft(link, `${subject} in text`).toBeVisible();
+    await expect.soft(link, `${subject} in text`).not.toHaveText(subject.slice(subject.indexOf(":") + 1));
+  }
+  // The menu goes to each by its name.
+  for (const { subject, title } of all) {
+    await open(page, "tickets");
+    await settle(page);
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("combobox", { name: "Find, do or ask" }).fill(subject, { timeout: 15_000 });
+    await page.locator(`.command-menu [data-subject="${subject}"]`).click({ timeout: 15_000 });
+    await settle(page);
+    await expect.soft(page.locator("#main h1").first(), `${subject} from the menu`).toHaveText(title);
+  }
 });
 
 test("every view can be used with the keyboard alone, and shows where it is", async ({ page }) => {
@@ -250,8 +298,9 @@ for (let part = 0; part < parts; part++) {
         });
         await open(page, path);
       };
-      // The page More reads nothing itself. What was read there is for the menu, which is on every page.
-      if (reads.length === 0 || path === "more") continue;
+      // The page More reads nothing itself, nor does a search for nothing. What was read there is for the
+      // menu, which is on every page.
+      if (reads.length === 0 || path === "more" || path === "code/~search") continue;
       await failing(reads, "never");
       await expect.soft(page.locator('#main [data-state="loading"]').first(), `${path} loading`).toBeVisible();
       for (const f of failures) {
@@ -305,6 +354,8 @@ test("no text on any view is left out of translation", async ({ page }) => {
           now = now.replace(/⟦[^⟦⟧]*⟧/g, "");
           s = now;
         }
+        // Days and dates are written by the browser, which knows each language, but not this made-up one.
+        if (/^((Mon|Tue|Wed|Thu|Fri|Sat|Sun)|[A-Z][a-z]{2} \d{1,2}(, \d{4})?)$/.test(s.trim())) return "";
         // Around a link or a time, one text is in several pieces.
         return s.replace(/⟦[^⟦⟧]*$/, "").replace(/^[^⟦⟧]*⟧/, "");
       };
@@ -319,6 +370,8 @@ test("no text on any view is left out of translation", async ({ page }) => {
           // React Aria has translations of its own for the button with which a screen reader leaves a dialog.
           if (a === "title" && e.matches(".mono")) continue;
           if (v === "Dismiss" && e.matches("button[tabindex='-1']")) continue;
+          // The whole address of a file whose name is in it.
+          if (v && [...e.querySelectorAll(theirs)].some((x) => x.textContent?.startsWith(v.split("/").at(-1) ?? ""))) continue;
           if (v && e.tagName !== "TIME" && /\p{L}{2}/u.test(plain(v))) out.push(`${a}: ${v}`);
         }
       return out;

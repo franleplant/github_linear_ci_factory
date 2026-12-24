@@ -137,13 +137,14 @@ check = "a day of work by six people and three hundred agents"
 limits = "Nobody has looked for the trouble with a clock running yet, so this does not show that a person finds it within ten minutes. What agents say is written in a script, and the eight that Plumbline runs have a stand-in for a model. The hours pass in two minutes, on a server whose clock is moved. It runs only when named, with a second version on request."
 
 [[claim]]
-supports = ["J11", "QUAL-15"]
-claim = "After the test day someone comes back to 308 agents. One screen says what changed, what was decided and what it cost. A question that six agents asked is answered once, a goal is changed in one sentence, and it is seen which work stops and which goes on differently."
+supports = ["J11"]
+completes = true
+claim = "After the test day one person comes back to 308 agents. One screen says what changed, what was decided and what it cost. A question that six agents asked is answered once. A goal is changed in one sentence, and it is seen which work stops and which goes on differently. A result goes back with a correction, which the next run of that agent begins with and keeps to. Two merged changes that the server picked at random are looked at, by their evidence and without code."
 level = "demonstrated"
 covers = "code"
 file = "web/e2e/day/monday.spec.ts"
 check = "J11: one person steers many agents"
-limits = "The first half of the journey. Sending one result back with a correction that holds later, and looking at two merged changes picked at random, are not in it yet. A script plays the person, so it does not show that ten minutes are enough for someone who was not there."
+limits = "A script plays the person, so it does not show that ten minutes are enough for someone who was not there: that is QUAL-15. It is one long day and not a weekend. The model of the corrected agent is a stand-in that keeps to the correction once it is in its instructions, so this shows that the agent is told, and not that a real model obeys."
 
 [[claim]]
 supports = ["J1", "J8", "ADM-4"]
@@ -162,3 +163,22 @@ covers = "code"
 file = "crates/server/tests/moving_in.rs"
 check = "a_repository_moves_here_from_github_with_all_that_belongs_to_it"
 limits = "One small repository with one branch of each kind, against a made-up GitHub. That a branch moved while the import was being accepted is left out is not tried."
+
+[[claim]]
+supports = ["J1", "ADM-9"]
+claim = "Someone who has only the public instructions gets from nothing to a merged repair. The commands of docs/OPERATE.md are copied out of the page and run in a fresh clone, an account and an organization are made in a browser, a machine is attached as the page says, and J1 passes there."
+level = "demonstrated"
+covers = "code"
+file = "scripts/try_stranger.py"
+check = "A stranger gets through J1 with what the page says."
+limits = "A program is not a stranger: it does not show that a person understands the page. It installs at http://localhost, so without a certificate and without mail, and the code to sign up with is read from the log. A script sets up the team, its workflows and its agents, and stands in for the model. It takes about 15 minutes and Docker, so it runs only when named."
+
+[[claim]]
+supports = ["ADM-9"]
+completes = true
+claim = "Plumbline needs nothing outside the computer it runs on. Every browser script passes on a computer whose network leads nowhere, with the server, its database and the browser on it."
+level = "tested"
+covers = "code"
+file = "scripts/cut_off.py"
+check = "Cut off: this computer reaches only itself."
+limits = "The programs are built before, which needs the network, and so does the installation with Docker. Stand-ins on the same computer play the model provider, the mail server and what else a script connects. Lists of known vulnerabilities come from a file. By itself a server fetches them from a public place, unless ADVISORIES=off is set or they are given as files. The journeys with real containers are not run this way. It runs only when named and needs root."

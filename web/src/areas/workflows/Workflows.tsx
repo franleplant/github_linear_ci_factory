@@ -138,7 +138,6 @@ export function Workflows() {
       <Route path="w/:id" element={<OneWorkflow />} />
       <Route path="w/:id/:tab" element={<OneWorkflow />} />
       <Route path="run/:id" element={<OneRun />} />
-      <Route path="run/:id/:tab" element={<OneRun />} />
       <Route path="component/:id" element={<OneComponent />} />
       <Route path="deployment/:id" element={<OneDeployment />} />
       <Route path="preview/:id" element={<OnePreview />} />

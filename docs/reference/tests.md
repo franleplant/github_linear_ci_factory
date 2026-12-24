@@ -7,8 +7,6 @@ Everything that can be done with tests. [The guide](../guide/tests.md) explains 
 
 Says who looks after an unreliable test, and which ticket is about it.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `tests_assign` |
@@ -53,8 +51,6 @@ How one test did in the latest runs of its step, newest first.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `tests_history` |
@@ -85,8 +81,6 @@ plumbline tests history $FLOW test "cart > sums prices"
 What each test of a run did, failures first, and what changed since an earlier version.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -126,8 +120,6 @@ plumbline tests results $RUN
 ## Set test aside
 
 Lets a step pass although this unreliable test fails, until a date and for a reason. It is shown as a weakened check.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -171,8 +163,6 @@ plumbline tests set-aside $FLOW test "cart > sums prices" --until $UNTIL --reaso
 
 Ends the time in which a test's failures do not count.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `tests_take_back` |
@@ -214,8 +204,6 @@ plumbline tests take-back $FLOW test "cart > sums prices"
 Tests that passed and failed on the same contents, with who looks after each and whether it is set aside. Of every place you can see, if you name none.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

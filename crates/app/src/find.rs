@@ -2,18 +2,32 @@
 //! and what is written in it. See `find::Sources`.
 
 use ::chat::model::{Decision, Message, Outcome};
+use ::chat::questions::{Question, QuestionState};
 use ::chat::{spot, text};
+use ::code::advice::Advice;
 use ::code::model::{Repo, RepoState};
 use ::code::releases::Release;
 use ::evidence::model::{Claim, Match};
 use ::find::{Asked, Sources, Stands, Thing};
+use ::import::model::Import;
+use ::outgoing::Address;
 use ::pulls::model::Review;
 use ::pulls::{Pull, State};
+use ::queue::model::Line;
+use ::security::Report;
 use kernel::tx::Happened;
 use kernel::*;
+use tickets::customers::Customer;
+use tickets::cycles::Cycle;
+use tickets::dashboards::Dashboard;
+use tickets::direction::Direction;
 use tickets::documents::Doc;
 use tickets::model::{Category, Note, Ticket};
 use tickets::projects::{Initiative, Project, ProjectState};
+use tickets::proposals::Proposal;
+use tickets::recurring::Recurring;
+use tickets::templates::Template;
+use tickets::views::SavedView;
 use workflows::deploy::Deployment;
 use workflows::model::{DeploymentState, Run, RunState, Status, Workflow};
 
@@ -32,6 +46,20 @@ const KINDS: &[&str] = &[
     "workflow",
     "repo",
     "member",
+    "topic",
+    "advisory",
+    "vulnerability",
+    "proposal",
+    "direction",
+    "template",
+    "schedule",
+    "view",
+    "dashboard",
+    "customer",
+    "cycle",
+    "queue",
+    "import",
+    "outgoing_address",
 ];
 
 pub fn sources() -> Sources {
@@ -151,6 +179,75 @@ fn thing(v: &View, subject: &str) -> Result<Option<Thing>, Fault> {
             at: 0,
             title: m.name,
         }),
+        _ => further(v, kind, &id)?,
+    })
+}
+
+/// What people look for less often, and by its name.
+fn further(v: &View, kind: &str, id: &String) -> Result<Option<Thing>, Fault> {
+    // Its scope says who may read it, as it does wherever else it is shown.
+    fn named(r: &impl Record, title: &str, text: String, who: Vec<String>, at: u64) -> Thing {
+        Thing { title: text::excerpt(title, TITLE), text, place: r.scope(), who, stands: None, at }
+    }
+    Ok(match kind {
+        "topic" => v.get::<Question>(id)?.filter(|q| q.hidden.is_none()).map(|q| Thing {
+            stands: Some(match q.state() {
+                QuestionState::Open => Stands::Open,
+                QuestionState::Answered => Stands::Answered,
+                QuestionState::Closed => Stands::Done,
+            }),
+            // What it says is a message, which is found as one.
+            ..named(&q, &q.title, String::new(), vec![q.by.member.clone()], q.at)
+        }),
+        "advisory" => v.get::<Advice>(id)?.map(|a| {
+            named(&a, &a.text.title, a.text.details.clone(), vec![a.by.member.clone()], a.changed_at.unwrap_or(a.at))
+        }),
+        "vulnerability" => {
+            v.get::<Report>(id)?.map(|r| named(&r, &r.title, r.description.clone(), vec![r.by.member.clone()], r.at))
+        }
+        "proposal" => v.get::<Proposal>(id)?.map(|p| {
+            let text = lines([p.goal.clone(), p.remarks.clone()]);
+            named(&p, &p.goal, text, vec![p.asked_by.member.clone()], p.written_at.unwrap_or(p.asked_at))
+        }),
+        "direction" => v.get::<Direction>(id)?.map(|d| {
+            let title = if d.goal.trim().is_empty() { &d.why } else { &d.goal };
+            named(&d, title, lines([d.goal.clone(), d.why.clone()]), vec![d.by.member.clone()], d.at)
+        }),
+        "template" => v
+            .get::<Template>(id)?
+            .map(|t| named(&t, &t.name, t.about.clone(), vec![t.changed_by.member.clone()], t.changed_at)),
+        "schedule" => v.get::<Recurring>(id)?.map(|r| named(&r, &r.title, String::new(), vec![r.owner.clone()], 0)),
+        "view" => {
+            v.get::<SavedView>(id)?.map(|x| named(&x, &x.name, String::new(), vec![x.owner.clone()], x.changed_at))
+        }
+        "dashboard" => {
+            v.get::<Dashboard>(id)?.map(|d| named(&d, &d.name, String::new(), vec![d.by.member.clone()], d.changed_at))
+        }
+        "customer" => v.get::<Customer>(id)?.map(|c| {
+            let text = lines([c.note.clone(), c.email.clone().unwrap_or_default()]);
+            named(&c, &c.name, text, vec![c.contact.clone()], c.at)
+        }),
+        // Those to come are found once they begin.
+        "cycle" => v.get::<Cycle>(id)?.map(|c| {
+            let title = format!("{} cycle {}", c.team, c.number);
+            named(&c, &title, lines([c.id.clone(), c.start.clone(), c.end.clone()]), vec![], 0)
+        }),
+        "queue" => match id.split_once('/') {
+            Some((repo, branch)) => match v.get::<Line>(&(repo.to_owned(), branch.to_owned()))? {
+                Some(l) => {
+                    let name = v.get::<Repo>(&l.repo)?.map_or(String::new(), |r| r.name);
+                    Some(named(&l, &format!("{name} {branch}"), String::new(), vec![], 0))
+                }
+                None => None,
+            },
+            None => None,
+        },
+        "import" => {
+            v.get::<Import>(id)?.map(|i| named(&i, &i.name, lines(i.address.clone()), vec![i.by.member.clone()], i.at))
+        }
+        "outgoing_address" => v
+            .get::<Address>(id)?
+            .map(|a| named(&a, &a.name, a.url.clone(), vec![a.authority.member.clone()], a.created)),
         _ => None,
     })
 }

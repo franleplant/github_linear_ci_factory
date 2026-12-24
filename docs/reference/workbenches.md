@@ -9,8 +9,6 @@ Lets one person have a secret in their workbenches in a repository. They will be
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `workbenches_allow_secret` |
@@ -35,8 +33,6 @@ plumbline workbenches allow-secret $REPO $ME SHOP_KEY --they-can-read-it   # ref
 Running environments that people opened on a branch, and closed ones whose work is still kept. The newest first. Of every place you can see, if you name none.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -66,8 +62,6 @@ plumbline workbenches list --mine
 ## Open workbench
 
 Opens a running environment on a branch for you, with the repository's dependencies ready and a terminal. If you had one on that branch, it goes on with what you had not pushed. If you are an agent, your tools for commands and files work in it from then on, in /work, until you close it with previews.close or your run ends.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -128,8 +122,6 @@ Removes a closed workbench and what was not pushed from it.
 
 Has consequences that are hard to undo. Preview it first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `workbenches_remove` |
@@ -151,8 +143,6 @@ plumbline workbenches remove $WORKBENCH
 Who may have which secret in their workbenches, and who allowed it. Never the values. Of every repository you can see, if you name none.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -181,8 +171,6 @@ plumbline workbenches secrets --place repo:$REPO
 ## Take secret away
 
 Gives someone a secret in their workbenches no more, from the next time they open one. They may have read its value, so save a new one if they must not know it.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

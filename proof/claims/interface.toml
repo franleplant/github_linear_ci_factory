@@ -131,12 +131,32 @@ completes = true
 
 [[claim]]
 supports = ["NAV-9"]
-claim = "The address that the page of any object offers to copy opens that same page."
+completes = true
+claim = "The address that the page of any object offers to copy opens that same page, and its name written in text becomes a link that says what it is."
 level = "tested"
 covers = "code"
 file = "web/e2e/every-view.spec.ts"
-check = "every object has a permanent address, which opens its page"
-limits = "Objects that the other scripts leave behind, up to four pages of one kind. Compares titles. Decisions, releases and channels have an address, but their pages do not offer to copy it, so they are not tried. What has no page of its own, such as a secret, has no address."
+check = "every object has a permanent address, which opens its page, is a link in text, and is found in the menu"
+limits = "Objects that the other scripts leave behind, up to four pages of one kind, and one of each kind in text. Compares titles. Decisions, releases and channels have an address, but their pages do not offer to copy it, so they are not tried. What has no page of its own, such as a secret, has no address."
+
+[[claim]]
+supports = ["NAV-7"]
+completes = true
+claim = "The command menu goes to an object of any kind by its name, such as `run:k3f9`, or by its whole address."
+level = "tested"
+covers = "code"
+file = "web/e2e/every-view.spec.ts"
+check = "every object has a permanent address, which opens its page, is a link in text, and is found in the menu"
+limits = "One of each kind that the other scripts leave behind, by its name. An address is not tried there. By their titles the menu finds what the search of everything knows, which leaves out commits, evidence, exports, terminals and workbenches, and cycles that have not begun."
+
+[[claim]]
+supports = ["NAV-5", "NAV-7"]
+claim = "Proposals, templates, recurring tickets, views, dashboards, outgoing requests, customers, private reports, changes of direction, merge queues and questions about code are found by what they are called, and only by those who can read them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/find.rs"
+check = "what_has_a_name_is_found_by_it_and_only_by_those_who_can_read_it"
+limits = "One of each kind. Advisories, imports and cycles are found in the same way, and are not tried."
 
 [[claim]]
 supports = ["NAV-7"]
@@ -337,7 +357,26 @@ level = "tested"
 covers = "code"
 file = "web/e2e/your-screens.spec.ts"
 check = "a few main screens lead to every page there is"
-limits = "One page of each kind, in one browser. That no deeper page is reached only by its address is not shown by this."
+limits = "One page of each kind, in one browser. Deeper pages are the claim about links below."
+
+[[claim]]
+supports = ["NAV-12"]
+completes = true
+claim = "Every kind of page that the product declares is reached by following links and menus from the first page, or by a named action there, such as a button that opens an editor."
+level = "tested"
+covers = "code"
+file = "web/e2e/crawl.spec.ts"
+check = "every view is found by following links"
+limits = "Ten pages open after an action or for something chosen first, so the check goes to them itself and does not press the button. Four kinds are left out by name with the reason, such as the page where people outside send a message. Up to four pages of one kind. As the owner, in Chrome."
+
+[[claim]]
+supports = ["NAV-12"]
+claim = "On every view, a closed part says what it holds, and what went wrong inside it is said on it or shown elsewhere on the page."
+level = "tested"
+covers = "code"
+file = "web/e2e/every-view.spec.ts"
+check = "a closed part says what it holds, and hides nothing that warns"
+limits = "Goes by what is marked as bad or as an alert, and by a short list of words that say nothing, such as More. What stands in menus is not looked at. Up to four pages of one kind."
 
 [[claim]]
 supports = ["NAV-12"]

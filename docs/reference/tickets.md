@@ -703,8 +703,6 @@ The labels that repositories offer for tickets, with what each is for. Tickets c
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `tickets_labels` |
@@ -1276,8 +1274,6 @@ plumbline tickets reopen $ID --expect ticket:$ID@$VERSION   # refused
 ## Set labels of a repository
 
 Says which labels a repository offers for tickets about it, and what each is for. A new repository created from this one gets the same.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

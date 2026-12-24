@@ -61,7 +61,7 @@ function Work(p: { work: MovedWork }) {
             {conversation.map((w, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: the conversation never changes
               <li key={i} data-by={w.by}>
-                <h4>{names[w.by]}</h4>
+                <h3>{names[w.by]}</h3>
                 {w.by === "tool" ? <pre dir="auto">{w.text}</pre> : <Said text={w.text} />}
               </li>
             ))}

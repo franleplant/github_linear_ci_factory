@@ -9,8 +9,6 @@ The secrets of a place, with their limits and when each was last used. Never the
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `secrets_list` |
@@ -41,8 +39,6 @@ Removes a secret and its value. Steps that name it fail from then on.
 
 Has consequences that are hard to undo. Preview it first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `secrets_remove` |
@@ -64,8 +60,6 @@ plumbline secrets remove team:core SHOP_KEY
 ## Save secret
 
 Adds a secret for workflows to use, or replaces its value. Nobody can read the value back. Everyone who can change the code that runs with it, including scripts that a step calls, is trusted with it.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

@@ -7,8 +7,6 @@ Everything that can be done with customers. [The guide](../guide/customers.md) e
 
 Records what a customer asks for, how much it matters to them and where they said it, and links it to tickets and goals. Those show how many customers want them.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `customers_ask` |
@@ -52,8 +50,6 @@ Everything a customer asked for, what it is about, and the messages to them.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `customers_get` |
@@ -87,8 +83,6 @@ Allows a workflow to send messages to customers without a person looking at each
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `customers_let_send` |
@@ -118,8 +112,6 @@ plumbline customers let-send WORKFLOW --allowed   # refused
 Customers by name, with how much each has asked for, what of it is still open and what they cannot go on without, and whether a message to them waits.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -151,8 +143,6 @@ Removes a customer with everything they asked for and every message to them. Tic
 
 Has consequences that are hard to undo. Preview it first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `customers_remove` |
@@ -175,8 +165,6 @@ Removes something that a customer asked for, such as one that was recorded twice
 
 Has consequences that are hard to undo. Preview it first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `customers_remove_request` |
@@ -196,8 +184,6 @@ plumbline customers remove-request $ASKED
 ## Save customer
 
 Adds a customer, or edits one: their name, how to write to them, and who is in touch with them. Only those who were let in see customers. An administrator lets them in, with `access.give` for the place `customers`.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -238,8 +224,6 @@ Which workflows may send messages to customers without a person looking at each.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `customers_senders` |
@@ -260,8 +244,6 @@ plumbline customers senders
 ## Tell customer
 
 Sends the message that what a customer asked for is there, or notes that you told them yourself, or that nobody will. Only a person can, or a workflow that a person allowed to.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -302,8 +284,6 @@ plumbline customers tell $DRAFT email   # refused
 How many customers want a ticket or a goal. Those who may see customers also see who, how much it matters to them, and what they said.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

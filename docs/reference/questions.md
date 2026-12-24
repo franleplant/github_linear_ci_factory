@@ -7,8 +7,6 @@ Everything that can be done with questions. [The guide](../guide/questions.md) e
 
 Asks a question about a public repository, or starts a discussion there. Everyone can read it, also without signing in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `questions_ask` |
@@ -49,8 +47,6 @@ QUESTION=$(plumbline questions ask kite "How do I start it?" "It says no." --onl
 
 Closes a question that is not one, was asked before, or no longer matters. It stays readable. Whoever asked can, and everyone who can write to the repository.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `questions_close` |
@@ -90,8 +86,6 @@ plumbline questions close $QUESTION "It is in the guide now"
 One question: what is asked, the answer if one is marked, and what was made from it. Its conversation is topic: and its identifier.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -142,8 +136,6 @@ The questions and discussions about a repository, newest first. Look here before
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `questions_list` |
@@ -173,8 +165,6 @@ plumbline questions list kite --text start
 ## Make a ticket of a question
 
 Creates a ticket in a team from what is asked and from the answer, if there is one. Each links to the other. Whoever asked can, and everyone who can write to the repository, if they can create tickets in that team. What someone from outside wrote stays marked as untrusted.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -214,8 +204,6 @@ plumbline questions make-ticket $QUESTION core
 ## Mark as the answer
 
 Says which reply answers a question, or that none does. Whoever asked can, and everyone who can write to the repository.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -257,8 +245,6 @@ Whether a repository takes questions from anyone who is signed in, and what to k
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `questions_place` |
@@ -287,8 +273,6 @@ plumbline questions place kite
 ## Rename question
 
 Changes the title of a question, so that others find it. Whoever asked can, and everyone who can write to the repository. To change what it says, edit its first message.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -328,8 +312,6 @@ plumbline questions rename $QUESTION "How do I start the kite?"
 
 Opens a closed question again. Its answer is as it was.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `questions_reopen` |
@@ -366,8 +348,6 @@ plumbline questions reopen $QUESTION
 ## Take questions
 
 Lets anyone who is signed in ask questions about a public repository, or ends that. Questions that are there stay readable.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

@@ -9,8 +9,6 @@ Corrects how a retelling explains a word that agents made up. It stays when the 
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `exchanges_explain` |
@@ -53,8 +51,6 @@ Every message of one group, in order, and the latest retelling of it in plain wo
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `exchanges_get` |
@@ -95,8 +91,6 @@ What agents wrote to each other, grouped by what came of it, such as a pull requ
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `exchanges_list` |
@@ -124,8 +118,6 @@ plumbline exchanges list
 ## Retell an exchange in plain words
 
 Has a model retell what agents wrote to each other, from the messages that you can read. Each statement names the messages it rests on. Read it with exchanges.get. It is paid from the organization's budget.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
