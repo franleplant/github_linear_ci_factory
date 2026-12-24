@@ -411,3 +411,29 @@ test("access given by mistake is taken back at once", async ({ page, request }) 
   await said.getByRole("button", { name: /^Undo/ }).last().click();
   await expect.poll(level).toBe("read");
 });
+
+test("whoever opens another page with the keyboard is told its title", async ({ page, request }) => {
+  const { boss } = await team(request);
+  const ticket = await boss.use("tickets_create", { team: "core", title: "Read me out" });
+  await signIn(page);
+  await open(page, "tickets/core/open");
+  const heading = (name: string) => page.getByRole("heading", { level: 1, name });
+  await expect(heading("Tickets")).toBeVisible();
+  // From a list, the title is there only once the ticket was fetched.
+  const row = page.getByRole("link", { name: "Read me out" }).first();
+  await row.focus();
+  await page.keyboard.press("Enter");
+  await expect(heading("Read me out")).toBeFocused();
+  // From the menu, which stays.
+  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Talk" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("h1").first()).toBeFocused();
+  // A tab keeps the focus, so that the next one is one key away.
+  await open(page, `tickets/t/${ticket.id}`);
+  await open(page, "tickets/core/open");
+  const tab = page.getByRole("navigation", { name: "Which tickets" }).getByRole("link", { name: "Ready" });
+  await tab.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/core\/ready/);
+  await expect(tab).toBeFocused();
+});

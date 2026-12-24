@@ -76,8 +76,32 @@ test("two texts become one, and each side can be read back from it", () => {
       const read = (side: "before" | "after") => all.flatMap((l) => (l[side] == null ? [] : [l.text])).join("\n");
       assert.equal(read("before"), a.replace(/\n$/, ""));
       assert.equal(read("after"), b.replace(/\n$/, ""));
+      // Each side counts 1, 2, 3 and so on without gaps (ticket:7atj7 review).
+      for (const side of ["before", "after"] as const) {
+        const n = all.filter((l) => l[side] != null).map((l) => l[side]);
+        assert.deepEqual(n, n.map((_, k) => k + 1), `${side} for ${JSON.stringify(a)} and ${JSON.stringify(b)}`);
+      }
     }
   assert.equal(compare("a\nb\nc\n", "a\nc\n").filter((l) => l.after == null || l.before == null).length, 1);
+  // Long output with one line changed shows that one line, not everything after it (ticket:7atj7).
+  const long = (n: number, line11: string) => Array.from({ length: n }, (_, i) => (i === 10 ? line11 : `line ${i + 1}`)).join("\n");
+  const all = compare(long(1500, "line 11"), long(1500, "line 11 changed"));
+  const different = all.filter((l) => l.before == null || l.after == null);
+  assert.deepEqual(different.map((l) => l.text), ["line 11", "line 11 changed"]);
+  const read = (side: "before" | "after") => all.flatMap((l) => (l[side] == null ? [] : [l.text])).join("\n");
+  assert.equal(read("before"), long(1500, "line 11"));
+  assert.equal(read("after"), long(1500, "line 11 changed"));
+  // Identical texts with repeated lines show no change, short and long (ticket:7atj7 review).
+  for (const same of ["a\na\n\n\n", Array.from({ length: 1500 }, () => "a\n\n\n").join("\n")])
+    assert.deepEqual(compare(same, same).filter((l) => l.before == null || l.after == null).map((l) => l.text), []);
+  // A long output with repeated lines where one line changed shows only what changed.
+  const rep = (n: number, changed: boolean) => Array.from({ length: n }, (_, i) => (i === 10 && changed ? "one" : "a")).join("\n");
+  const repAll = compare(rep(1500, false), rep(1500, true));
+  assert.deepEqual(repAll.filter((l) => l.before == null || l.after == null).map((l) => l.text), ["a", "one"]);
+  // Short outputs with repeated lines match exactly as on main (ticket:7atj7 review).
+  const short = compare("ok\nok\nfail\nok\nok", "ok\nok\nok\nok\nok");
+  assert.deepEqual(short.filter((l) => l.before == null || l.after == null).map((l) => l.text), ["fail", "ok"]);
+  assert.equal(short.filter((l) => l.before != null && l.after != null).length, 4);
 });
 
 test("what differs between pictures is found, and what does not is not", () => {

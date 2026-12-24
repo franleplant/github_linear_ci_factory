@@ -7,7 +7,7 @@
 # program and the runner for Windows and macOS. journeys does the journeys of PRODUCT.md with real containers, and
 # needs root and the network. day makes the test day of docs/PROOF.md, with 308 agents.
 # model asks a real model provider with the key in MODEL_KEY: the Claude API, or the one at MODEL_ADDRESS
-# with MODEL_NAME. It costs a small part of a cent.
+# with MODEL_NAME. It costs a small part of a cent. A model on this computer needs its host in REACH_INSIDE.
 # scripts/land.sh runs some of them before a merge. All of them run on main again and again.
 #
 # Checks run side by side, except postgres and e2e, which measure time and so run alone afterwards.

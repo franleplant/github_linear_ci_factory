@@ -540,7 +540,7 @@ plumbline evidence open-ticket $REPORT.2 core
 
 ## Evidence overview
 
-For each repository you can read, by name: how many of the things it says always hold are supported, which of them fail, became weaker or are no longer checked, and which open pull requests have failing claims or weaken a check.
+For each repository you can read, by name: how many of the things it says always hold are supported, which of them fail, became weaker or are no longer checked, which open pull requests have failing claims or weaken a check, and how many changes merged lately without claiming anything.
 
 Changes nothing.
 
@@ -560,7 +560,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {repo, name, properties, supported, failing, weaker, stopped, to_look_at, look_at, pulls_to_look_at, pulls} |  |
+| `items` | list of {repo, name, properties, supported, failing, weaker, stopped, to_look_at, look_at, pulls_to_look_at, pulls, merged, silent} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh

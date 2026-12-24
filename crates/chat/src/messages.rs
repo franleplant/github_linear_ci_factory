@@ -265,6 +265,7 @@ fn append(tx: &mut Tx, s: &Spot, who: &Actor, new: Message) -> Result<Message, F
     c.lately.insert(0, who.member.clone());
     c.lately.truncate(5);
     save(tx, &c)?;
+    tx.is_free::<Message>(&m.key());
     save(tx, &m)?;
     let e = MessagePosted {
         message: m.id.clone(),

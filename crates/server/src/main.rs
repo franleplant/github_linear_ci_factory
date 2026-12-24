@@ -26,6 +26,12 @@ use store_pg::{PgIndex, PgStore};
 use workflows::outside::Outside;
 use workflows::vault::Vault;
 
+/// Hundreds of threads take and give back memory all the time. With the system's own allocator that
+/// was a quarter of all the work of a server with a thousand open pages (docs/MEASUREMENTS.md).
+#[cfg(target_os = "linux")]
+#[global_allocator]
+static MEMORY: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
+
 const HELP: &str = "\
 server serve [--listen ADDRESS] [--web DIR] [--files DIR] [--copies DIR]
              [--signing-key FILE] [--ssh ADDRESS] [--ssh-name NAME]

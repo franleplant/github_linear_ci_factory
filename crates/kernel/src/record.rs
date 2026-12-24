@@ -44,6 +44,14 @@ pub(crate) fn primary<R: Record>(k: &impl KeyPart) -> Vec<u8> {
 pub(crate) fn primary_prefix<R: Record>(p: &impl KeyPart) -> Vec<u8> {
     key::encode(&("r", R::TABLE, p))
 }
+/// Whether a stored key, or a beginning of keys, is of records whose own key begins with one of these
+/// identifiers.
+pub(crate) fn is_about(key: &[u8], one: impl Fn(&[u8]) -> bool) -> bool {
+    // Each part ends with these two, which are nowhere else in it.
+    let mut ends = key.windows(2).enumerate().filter(|(_, w)| *w == [0, 1]).map(|(at, _)| at + 2);
+    let (Some(kind), Some(table)) = (ends.next(), ends.next()) else { return false };
+    key[..kind] == key::encode("r") && ends.next().is_some_and(|end| one(&key[table..end]))
+}
 pub(crate) fn secondary<R: Record>(name: &str, parts: &[u8]) -> Vec<u8> {
     let mut out = key::encode(&("i", R::TABLE, name));
     out.extend(parts);

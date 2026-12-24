@@ -252,3 +252,30 @@ covers = "code"
 file = "crates/kernel/tests/access.rs"
 check = "what_an_administrator_could_do_is_found_at_once"
 limits = "1,000 teams and one administrator who is in all of them. Counts trips, not time. Members who are not administrators need more."
+
+[[claim]]
+supports = ["QUAL-1"]
+claim = "What a command just made is not looked for in the database, and is found once it is saved, in the same command and afterwards."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/kernel.rs"
+check = "what_is_new_is_found_once_it_is_saved"
+limits = "Two records. That fewer trips to the database are made was counted by hand under load."
+
+[[claim]]
+supports = ["QUAL-1"]
+claim = "An area that wrongly calls something new fails its own tests."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/kernel.rs"
+check = "what_is_wrongly_called_new_is_noticed"
+limits = "Only where tests run it: a released server does not look, and would leave the old entries of an index."
+
+[[claim]]
+supports = ["QUAL-1"]
+claim = "Postgres finds everything a server asks for along an index, also when it decided how while there was nothing in it."
+level = "tested"
+covers = "code"
+file = "crates/store-pg/tests/postgres.rs"
+check = "everything_is_found_along_an_index"
+limits = "Reading only, in a database with one new organization. Searches are left to Postgres to plan each time."

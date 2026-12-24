@@ -680,7 +680,19 @@ fn failures(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
 /// changed. It goes on until someone says what is to become of it.
 fn astray(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
     let mut all = Vec::new();
-    for w in ::find::wish::astray(v, Some((me, teams)))? {
+    let astray = ::find::wish::astray(v, Some((me, teams)))?;
+    // An agent that does this does it again. What it merged is one line, with the newest of it.
+    let mut merged = BTreeMap::<String, usize>::new();
+    for w in astray.iter().filter(|w| w.merged) {
+        *merged.entry(w.by.clone()).or_default() += 1;
+    }
+    for w in astray {
+        let more = if w.merged { merged.remove(&w.by) } else { Some(1) };
+        let Some(more) = more.map(|n| n - 1) else { continue };
+        let what = match more {
+            0 => w.what,
+            n => format!("{} The same goes for {n} more of this agent's changes.", w.what),
+        };
         let id = w.about.split_once(':').map_or("", |(_, id)| id);
         // Only a person who may change things there can say so.
         let Some(place) = v.place_of(&w.about)? else { continue };
@@ -700,7 +712,7 @@ fn astray(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
             title: Some(w.title),
             place,
             kind: NeedKind::Request,
-            what: w.what,
+            what,
             said: None,
             part_of: vec![],
             work: 0,
