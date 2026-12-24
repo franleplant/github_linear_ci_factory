@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-575 views and actions. 534 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+577 views and actions. 536 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -201,7 +201,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Changed lines | code | `code_diff` | `plumbline code diff` |
 | Dismiss vulnerability | code | `code_dismiss_vulnerability` | `plumbline code dismiss-vulnerability` |
 | Draft release notes | code | `code_draft_notes` | `plumbline code draft-notes` |
-| Edit files | code | `code_edit` | `plumbline code edit` |
+| Edit files | code, workflows | `code_edit` | `plumbline code edit` |
 | Edit release | code | `code_edit_release` | `plumbline code edit-release` |
 | Edit repository | code | `code_edit_repository` | `plumbline code edit-repository` |
 | File | code | `code_file` | `plumbline code file` |
@@ -226,7 +226,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Remove key | code | `code_remove_key` | `plumbline code remove-key` |
 | Remove branch rule | code | `code_remove_rule` | `plumbline code remove-rule` |
 | Repositories | agents, code, everywhere, evidence, pulls, workflows | `code_repositories` | `plumbline code repositories` |
-| Repository | code, everywhere, evidence, pulls | `code_repository` | `plumbline code repository` |
+| Repository | code, everywhere, evidence, pulls, workflows | `code_repository` | `plumbline code repository` |
 | Restore repository | code | `code_restore` | `plumbline code restore` |
 | Rule history | Not on screen | `code_rule_history` | `plumbline code rule-history` |
 | Branch rules | code | `code_rules` | `plumbline code rules` |
@@ -402,6 +402,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Import conflicts | imports | `imports_conflicts` | `plumbline imports conflicts` |
 | Import | imports | `imports_get` | `plumbline imports get` |
 | What was found | imports | `imports_items` | `plumbline imports items` |
+| Keep in step | imports | `imports_keep_in_step` | `plumbline imports keep-in-step` |
 | Imports | imports | `imports_list` | `plumbline imports list` |
 | Match person | imports | `imports_match_person` | `plumbline imports match-person` |
 | Not imported | imports | `imports_missed` | `plumbline imports missed` |
@@ -810,6 +811,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Accept workflow | workflows | `workflows_accept` | `plumbline workflows accept` |
 | Allow publishing | everywhere | `workflows_allow_publishing` | `plumbline workflows allow-publishing` |
 | Check a workflow | workflows | `workflows_check` | `plumbline workflows check` |
+| Convert workflows | workflows | `workflows_convert` | `plumbline workflows convert` |
 | Decline change | workflows | `workflows_decline` | `plumbline workflows decline` |
 | Workflow | workflows | `workflows_get` | `plumbline workflows get` |
 | What it considered | workflows | `workflows_history` | `plumbline workflows history` |
@@ -861,6 +863,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Decide about a flag. Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.
 - Change what is watched for. Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.
 - Accept import. Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.
+- Keep in step. Keeps an import and the service it came from in step, in both directions, about once a minute: what changes there changes here, and what changes here is changed there with the key of the import. A field that changed on both sides waits for someone to decide. For GitHub, Linear and Jira.
 - Accept commits from outside. Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.
 - Accept change to rules. Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.
 - Show to everyone. Puts a comment by a program or agent among those of people, with your name on it.

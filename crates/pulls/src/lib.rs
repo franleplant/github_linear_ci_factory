@@ -22,6 +22,7 @@ macro_rules! operation {
     };
 }
 
+pub mod arrive;
 pub mod change;
 pub mod comments;
 pub mod conflicts;
@@ -57,6 +58,6 @@ pub fn register(r: Registry) -> Registry {
         files::register,
         unattended::register,
     ];
-    let r = parts.into_iter().fold(model::register_events(r), |r, part| part(r));
+    let r = parts.into_iter().fold(model::register_events(r).event::<arrive::Imported>(), |r, part| part(r));
     r.reaction(life::react).timer("pulls.look", life::look_now)
 }

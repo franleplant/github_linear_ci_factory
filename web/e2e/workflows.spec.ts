@@ -746,8 +746,17 @@ test("a workflow is changed as a drawing, and its text keeps its comments", { ta
   await expect(page.getByRole("button", { name: /^Open both gates/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Ask the master/ })).toHaveCount(0);
   await say(page, "It goes the other way as well.");
+  // The new version is known here before the answer to saving it, and it is nobody else's.
+  let warned = -1;
+  await page.route("**/workflows.save", async (route) => {
+    const response = await route.fetch();
+    await page.waitForTimeout(1000);
+    warned = await page.getByText("Someone else saved another version").count();
+    await route.fulfill({ response });
+  });
   await page.getByRole("button", { name: "Save workflow" }).click();
   await expect(page.getByText("Saved as version 2")).toBeVisible();
+  expect(warned).toBe(0);
   expect((await owner.use("workflows_get", { workflow: w.id })).version.text).toContain("Open both gates");
 });
 
