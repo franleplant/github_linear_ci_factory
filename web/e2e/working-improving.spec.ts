@@ -21,7 +21,7 @@ test("a model proposes a change to an agent from what went wrong, and a person p
   let provider: { id: string } | undefined;
   try {
     await owner.use("access_create_team", { handle: "returns", name: "Returns" });
-    provider = await owner.use("providers_connect", { kind: "compatible", name: "Models for returns", address: await mind.start(), models: [{ name: "returns-large", context: 100_000, output: 4000, costs: { input: 3, output: 15 } }] });
+    provider = await owner.use("providers_connect", { kind: "compatible", name: "Models for returns", address: await mind.start(), uses: ["agents", "drafts"], models: [{ name: "returns-large", context: 100_000, output: 4000, costs: { input: 3, output: 15 } }] });
     const { agent } = await owner.use("agents_save", { text: text("Answer each wish.") });
     for (const w of wishes) await owner.use("agents_assign", { agent: agent.id, task: `Answer this: ${w}`, place: "team:returns" });
     await expect.poll(async () => (await owner.use("runs_list", { place: "team:returns", open: true })).items.length, { timeout: 60_000 }).toBe(0);
