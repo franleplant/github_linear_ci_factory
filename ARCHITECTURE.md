@@ -106,7 +106,7 @@ An operation may use the file store directly, through `view.service::<Files>()`,
 
 A page never asks whether something changed. While the server works out an answer, the kernel notes which keys it read and which stretches it looked through (`kernel::watch`). After a commit, a server knows which keys were written, so it knows which answers of its open pages can have changed. It works those out again, once for all pages of the same person that ask the same, and sends each page only the answers that are different.
 
-This rests on one rule: an answer depends on nothing but the state of its organization. So a query reads everything through `View`, and does not decide by what time it is where a page has to notice. `useRead` does the rest in the web app. A question the server no longer remembers, or that is now refused, is asked again by the page itself, and so are all of them after the connection was gone.
+This rests on one rule: an answer depends on nothing but the state of its organization. So a query reads everything through `View`, and does not decide by what time it is where a page has to notice. `useRead` does the rest in the web app. The same goes for what a page asks with `call` while it puts several answers together: when one of them is another one, the page asks for all of them again. A question the server no longer remembers, or that is now refused, is asked again by the page itself, and so are all of them after the connection was gone. A server keeps at most 100 questions for a page and sends answers of up to 256 KB. A longer one is only announced, and the page asks for it.
 
 ## Storage
 
@@ -183,6 +183,7 @@ Postgres, the operating system, browsers, Git, the Rust and Lean compilers, and 
 ## Known limits today
 
 - 1,000 simultaneous claims against four servers and one Postgres, all sharing 4 cores, are answered within a second in the best rounds (QUAL-3 asks for 1), with little to spare: on a busy machine other rounds take up to 1.5. `scripts/check.sh speed` measures it on main and does not stop a merge. That is with 1,000 tickets, not yet at the reference size.
-- Everything that happens and that someone can see makes their open page read again what it shows, at most twice a second, whether or not it is about that.
+- What an open page shows about one's own account, such as the list of one's organizations, comes from another log. It is read again on coming back to the page, not at once.
+- Answers over 256 KB, and those beyond the 100 questions of one page, are read again by the page itself: the first when they are another one, the others whenever something happens that the person can see, at most twice a second.
 - Whether a ticket waits is kept on the ticket and updated in the commit that changes it, which reads every ticket that commit frees. Closing one that thousands wait on is one large commit.
 - Connections to Postgres are not encrypted yet, and the server expects a TLS proxy in front.
