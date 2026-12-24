@@ -15,6 +15,8 @@ pub(crate) const LATELY: u64 = 7 * 24 * 3_600_000;
 const MOST: usize = 50;
 const SAYINGS: usize = 500;
 
+/// In millionths of a dollar. None if an agent works elsewhere, where nobody here sees what it costs.
+pub type Cost = fn(&View, &BTreeSet<String>, u64) -> Result<Option<u64>, Fault>;
 /// What other areas know about it. `crates/app` fills it in. All but `text` are asked as the system.
 pub struct Watch {
     pub wants: Wants,
@@ -27,9 +29,8 @@ pub struct Watch {
     pub open: fn(&View, &str) -> Result<bool, Fault>,
     /// Whether something came of a conversation.
     pub led: fn(&View, &str) -> Result<bool, Fault>,
-    /// What these agents spent since then, in millionths of a dollar. None if one works elsewhere, where
-    /// nobody here sees what it costs.
-    pub cost: fn(&View, &BTreeSet<String>, u64) -> Result<Option<u64>, Fault>,
+    /// What these agents spent since then.
+    pub cost: Cost,
     /// Notes that a change that merged did not last, so that nobody counts it as a success.
     pub undone: fn(&mut Tx, &str) -> Result<(), Fault>,
     /// Writes to these agents, as the actor.

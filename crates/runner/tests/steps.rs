@@ -1168,14 +1168,15 @@ fn an_agent_uses_a_browser_and_sees_the_page() {
         <button onclick=\"nowhere.at.all()\">Broken</button>\n";
     let s = Site::new("browser");
     let code = s.push("shop", &[("www/index.html", PAGE)]);
+    let repo = code["repo"].as_str().unwrap();
     let model = json!({ "name": "big", "context": 200_000, "output": 4000, "sees": true });
     s.must(
         "providers.connect",
-        json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "k", "models": [model] }),
+        json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "a-secret-key", "models": [model] }),
     );
     s.must(
         "agents.save",
-        json!({ "text": format!("name = 'Tester'\ninstructions = 'Try it.'\nhands = ['run', 'browse']\nmachine = {{ image = '{ALPINE}' }}") }),
+        json!({ "text": format!("name = 'Tester'\ninstructions = 'Try it.'\nhands = ['run', 'browse']\nmachine = {{ image = '{ALPINE}' }}\nmay = {{ write = ['repo:{repo}'] }}") }),
     );
     let run = |c: &str| ("run", json!({ "command": c }));
     s.model.says(vec![
@@ -1200,7 +1201,7 @@ fn an_agent_uses_a_browser_and_sees_the_page() {
     );
     let id = s.start(&w, &code);
     let r = s.ended(&id);
-    let log = s.log(&id, 0);
+    let log = s.last_words(&id, 0, "example.com");
     assert_eq!(step(&r, 0)["state"], "succeeded", "{r}\n{log}");
     let heard = s.model.heard.lock().unwrap();
     let results: Vec<_> = heard[2]
@@ -1235,14 +1236,15 @@ fn a_person_takes_over_the_machine_of_an_agent() {
     use tokio_tungstenite::tungstenite::client::IntoClientRequest;
     let s = Site::new("taken");
     let code = s.push("shop", &[("price.txt", "12 euros\n")]);
+    let repo = code["repo"].as_str().unwrap();
     let model = json!({ "name": "big", "context": 200_000, "output": 4000 });
     s.must(
         "providers.connect",
-        json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "k", "models": [model] }),
+        json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "a-secret-key", "models": [model] }),
     );
     s.must(
         "agents.save",
-        json!({ "text": format!("name = 'Coder'\ninstructions = 'Change code.'\nhands = ['read', 'change', 'run']\nmachine = {{ image = '{ALPINE}' }}") }),
+        json!({ "text": format!("name = 'Coder'\ninstructions = 'Change code.'\nhands = ['read', 'change', 'run']\nmachine = {{ image = '{ALPINE}' }}\nmay = {{ write = ['repo:{repo}'] }}") }),
     );
     let run = |c: &str| ("run", json!({ "command": c }));
     s.model.says(vec![
@@ -1295,7 +1297,7 @@ fn a_person_takes_over_the_machine_of_an_agent() {
     assert_eq!(s.model.heard.lock().unwrap().len(), 1, "it waits");
     s.must("agents.hand_back", which);
     let r = s.ended(&id);
-    let log = s.log(&id, 0);
+    let log = s.last_words(&id, 0, "is 42");
     assert_eq!(step(&r, 0)["state"], "succeeded", "{r}\n{log}");
     // What was typed there is on record, and the agent finds what they changed.
     assert!(log.contains("is 42"), "{log}");
@@ -1396,7 +1398,7 @@ const PINNED: &str =
 
 /// Lets an agent work with a program, on a repository with one file, and gives the run and the repository.
 fn with_program(s: &Site, kind: &str, command: &str, setup: &str, reach: &str) -> Value {
-    let code = s.push("shop", &[("a.txt", "one\n")]);
+    let code = s.push_seen_by("organization", "shop", &[("a.txt", "one\n")]);
     let model = json!({ "name": "big", "context": 200_000, "output": 4000, "costs": { "input": 1, "output": 5 } });
     s.must(
         "providers.connect",
@@ -1446,7 +1448,7 @@ git add made && git commit -qm Made && git push -q origin HEAD:refs/heads/made
     s.model.says(vec![vec![("Bash", json!({ "command": "touch made" }))], vec![("say", json!("All done"))]]);
     let r = with_program(&s, "compatible", program, "true", "");
     let id = r["run"]["id"].clone();
-    let log = s.log(&id, 0);
+    let log = s.last_words(&id, 0, "\n0\n");
     assert_eq!(step(&r, 0)["state"], "succeeded", "{r}\n{log}");
     let heard = s.model.heard.lock().unwrap();
     // The third asked for something to be fetched, so it went nowhere.
@@ -1456,7 +1458,7 @@ git add made && git commit -qm Made && git push -q origin HEAD:refs/heads/made
     assert!(log.contains("may not fetch them") && log.contains("Blocked a connection to example.com"), "{log}");
     assert!(log.contains("\n0\n"), "the key was on the machine: {log}");
     let work = s.must("agents.work", json!({ "run": id, "at": 0 }));
-    let text = work.to_string();
+    let text = format!("{work}{}", s.must("agents.transcript", json!({ "run": id, "at": 0 })));
     assert!(
         text.contains("touch made") && text.contains("It is there.") && text.contains("does not say what it planned"),
         "{text}"
@@ -1472,7 +1474,9 @@ git add made && git commit -qm Made && git push -q origin HEAD:refs/heads/made
 fn claude_code_works_as_an_agent_program() {
     let s = Site::new("claude-code");
     s.model.answers(|ask| {
-        let done = ask.turns.iter().filter(|t| matches!(t, Turn::Results(_))).count();
+        // It puts all results in one message, however many answers they belong to.
+        let results = ask.turns.iter().map(|t| if let Turn::Results(all) = t { all.len() } else { 0 });
+        let done: usize = results.sum();
         if !ask.system.contains("You are Coder, an agent that works in Plumbline") {
             // It also asks for other things, such as a title.
             return vec![("say", json!("Change"))];
@@ -1488,7 +1492,7 @@ fn claude_code_works_as_an_agent_program() {
     let setup = format!("curl -sSf {from} | tar xz -C /opt && ls /opt/package");
     let r = with_program(&s, "anthropic", command, &setup, "'registry.npmjs.org'");
     let id = r["run"]["id"].clone();
-    let log = s.log(&id, 0);
+    let log = s.last_words(&id, 0, "made a ticket.");
     let work = s.must("agents.work", json!({ "run": id, "at": 0 })).to_string();
     assert_eq!(step(&r, 0)["state"], "succeeded", "{r}\n{log}\n{work}");
     assert!(log.contains("I added a line and made a ticket."), "{log}");

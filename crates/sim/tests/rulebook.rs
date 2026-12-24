@@ -274,6 +274,7 @@ fn rules_that_stand_in_files_have_a_person_and_a_reason_too() {
         l.ask(&boss, "rules.list", json!({ "place": place })).unwrap()["rules"].clone()
     };
     // Pushed without a word: someone has to say what it is for.
+    l.message = "";
     let first = l.push(&boss, "main", &[], &[("CODEOWNERS", "*.rs @Ada\n"), ("a.rs", "1\n")]);
     let all = rules(&mut l);
     assert_eq!(all.as_array().unwrap().len(), 1, "{all}");
@@ -282,6 +283,14 @@ fn rules_that_stand_in_files_have_a_person_and_a_reason_too() {
     assert_eq!(all[0]["steps"][0]["agreed_by"], json!(boss.member));
     l.ask(&boss, "rules.confirm", json!({ "rule": id, "reason": "Ada wrote it" })).unwrap();
     assert_eq!(rules(&mut l)[0]["to_confirm"], false);
+    // What a commit says is a reason. Here it is not the last commit that was pushed.
+    l.message = "Ada knows all of it";
+    let first = l.push(&boss, "aside", &[first], &[("CODEOWNERS", "* @Ada\n"), ("a.rs", "1\n")]);
+    l.message = "Count to two";
+    let first = l.push(&boss, "main", &[first], &[("CODEOWNERS", "* @Ada\n"), ("a.rs", "2\n")]);
+    let owned = rules(&mut l)[0].clone();
+    let last = owned["steps"].as_array().unwrap().last().unwrap().clone();
+    assert_eq!((&last["reason"], &owned["to_confirm"]), (&json!("Ada knows all of it"), &json!(false)));
 
     let all = l.ask(&boss, "rules.list", json!({ "place": place })).unwrap();
     let said = |r: &Value| [&r["says"], &r["reason"]].iter().all(|x| x.as_str().is_some_and(|x| !x.is_empty()));
@@ -289,7 +298,7 @@ fn rules_that_stand_in_files_have_a_person_and_a_reason_too() {
 
     // An agent proposes critical code in a pull request, and a person accepts what that changes.
     let bot = l.member("Bot", "agent", "write");
-    let files = [("CODEOWNERS", "*.rs @Ada\n"), ("a.rs", "1\n"), (".forge/critical", "a.rs -- moves money\n")];
+    let files = [("CODEOWNERS", "* @Ada\n"), ("a.rs", "2\n"), (".forge/critical", "a.rs -- moves money\n")];
     let head = l.push(&bot, "pr-1", &[first], &files);
     assert_eq!(rules(&mut l).as_array().unwrap().len(), 1, "only proposed");
     let which = json!({ "pull": 1, "head": head });

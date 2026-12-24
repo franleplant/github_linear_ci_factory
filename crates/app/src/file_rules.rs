@@ -1,8 +1,8 @@
 //! Rules that a repository keeps in files: who owns its code, and which of it is critical (FAC-28).
 //!
 //! They are changed like code, so nobody fills in a reason for them. What the pull request said is the
-//! reason, and whoever accepted the change to the rules agreed to it. What was pushed without one has
-//! no reason, and whoever can change it is asked for one.
+//! reason, and whoever accepted the change to the rules agreed to it. For what was pushed without one,
+//! it is what the commit says. If that says nothing, whoever can change the rule is asked for a reason.
 
 use ::pulls::Pull;
 use code::critical::{self, MarkedPart};
@@ -138,11 +138,26 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             agreed_by = who.or(p.landed.as_ref().map(|l| l.by.member.clone()));
             reason = Some(if p.description.trim().is_empty() { p.title.clone() } else { p.description.clone() });
             by = p.author;
+        } else {
+            reason = Some(said_by_commit(&s, (from, to), kind)?);
         }
         let b = Brought { id, place: repo.scope(), removed: is.is_none(), reason, by, agreed_by };
         rulebook::brought(tx, b)?;
     }
     Ok(())
+}
+/// What the commit says that changed the file last, out of those that were pushed.
+fn said_by_commit(s: &Reader, (from, to): (Option<Oid>, Oid), kind: &str) -> Result<String, Fault> {
+    let is = contents(s, to, kind)?;
+    let mut at = s.commit(to).map_err(code::packs::fault)?;
+    for _ in 0..LINES {
+        let Some(before) = at.parents.first().copied().filter(|p| Some(*p) != from) else { break };
+        if contents(s, before, kind)? != is {
+            break;
+        }
+        at = s.commit(before).map_err(code::packs::fault)?;
+    }
+    Ok(at.message)
 }
 /// The pull request that changed the file, out of those that landed with this move.
 fn came_with(

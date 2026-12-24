@@ -237,6 +237,11 @@ impl Side {
         made.push(("chat.add_emoji", self.must("chat.add_emoji", picture).await));
         let service = json!({ "service": "gitlab", "name": "Elsewhere", "key": "glpat-0123456789" });
         made.push(("connections.connect", self.must("connections.connect", service).await));
+        let open = json!({ "name": "kite", "visibility": "public" });
+        made.push(("code.create", self.must("code.create", open).await));
+        self.must("questions.set_place", json!({ "repo": "kite", "open": true })).await;
+        let question = json!({ "repo": "kite", "title": "Why does it not fly?", "text": "There is wind." });
+        made.push(("questions.ask", self.must("questions.ask", question).await));
         for (op, answer) in made {
             seen.learn_from(op, &Value::from(self.engine.registry().ops[op].output.clone()), &answer);
         }

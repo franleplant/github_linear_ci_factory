@@ -28,6 +28,8 @@ pub struct Lab {
     pub ada: Actor,
     pub ben: Actor,
     pub now: u64,
+    /// What the next commits say.
+    pub message: &'static str,
     asked: u64,
 }
 
@@ -68,6 +70,7 @@ impl Lab {
             ben: nobody,
             boss,
             now: 1000,
+            message: "change",
             asked: 0,
         };
         let boss = l.boss.clone();
@@ -120,7 +123,7 @@ impl Lab {
     /// Pushes a commit with exactly these files. A new branch `pr-1` becomes pull request 1.
     pub fn push(&mut self, who: &Actor, branch: &str, parents: &[Oid], files: &[(&str, &str)]) -> Oid {
         let mut all = BTreeMap::new();
-        let id = commit(&mut all, parents, files);
+        let id = commit(&mut all, parents, files, self.message);
         let objects: Vec<Object> = all.into_values().collect();
         let pack = Packs::new(self.files.clone()).keep(&self.repo, &objects).unwrap();
         let name = format!("{HEADS}{branch}");
@@ -243,7 +246,7 @@ fn folder(all: &mut BTreeMap<Oid, Object>, files: &[(&str, &str)]) -> Oid {
     all.insert(id, tree);
     id
 }
-fn commit(all: &mut BTreeMap<Oid, Object>, parents: &[Oid], files: &[(&str, &str)]) -> Oid {
+fn commit(all: &mut BTreeMap<Oid, Object>, parents: &[Oid], files: &[(&str, &str)], message: &str) -> Oid {
     let tree = folder(all, files);
     let ada = Person { name: "Ada".into(), email: "a@x".into(), at: 1, zone: 0 };
     let c = Object::from_commit(&Commit {
@@ -252,7 +255,7 @@ fn commit(all: &mut BTreeMap<Oid, Object>, parents: &[Oid], files: &[(&str, &str
         author: ada.clone(),
         committer: ada,
         signature: None,
-        message: "change".into(),
+        message: message.into(),
     });
     let id = c.id();
     all.insert(id, c);

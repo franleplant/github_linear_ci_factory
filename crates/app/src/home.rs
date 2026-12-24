@@ -448,7 +448,12 @@ fn rules(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         needs.push(Need {
             about: r.rule.subject(),
             title: Some(r.reads.title),
-            what: "Nobody stands behind this rule any more. Keep it, with a reason, or end it.".into(),
+            what: if r.rule.last().is_some_and(|s| s.reason.is_none()) {
+                "Nobody said why this rule is there. Keep it, with a reason, or end it."
+            } else {
+                "Nobody stands behind this rule any more. Keep it, with a reason, or end it."
+            }
+            .into(),
             part_of: vec![],
             said: None,
             kind: NeedKind::Request,
