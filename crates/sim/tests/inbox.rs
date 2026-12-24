@@ -1469,6 +1469,71 @@ fn whoever_was_away_sees_what_happened_without_them() {
     assert!(o.at(&o.boss, "home.away", json!({ "since": 9_999_999 })).is_err());
 }
 
+/// NAV-13: what an agent deployed while nobody looked, and what the work of that time cost.
+#[test]
+fn whoever_was_away_sees_what_was_deployed_without_a_person_and_what_was_spent() {
+    const MINUTE: u64 = 60_000;
+    let o = Org::new();
+    let (repo, main) = o.repo();
+    let place = format!("repo:{repo}");
+    let (eve, bot) = (o.add("Eve", "person"), o.add("Scout", "agent"));
+    o.give(&place, &eve, "write");
+    o.give(&place, &bot, "write");
+    o.ok(&o.boss, "targets.set", json!({ "place": place, "name": "production" }));
+    let hash = kernel::log::sha256_hex(b"key");
+    let machine = o.ok(&o.boss, "machines.add", json!({ "place": "org", "name": "M", "hash": hash }))["id"].clone();
+    let text = format!(
+        "name = 'Release'\non = [{{ by_hand = true }}]\nmay = {{ deploy = ['production'], write = ['{place}'] }}\n\
+         [[steps]]\nid = 'ship'\nrun = './ship'\ndeploy = {{ to = 'production' }}\n"
+    );
+    let w = o.ok(&o.boss, "workflows.save", json!({ "place": place, "text": text }))["id"].clone();
+    o.ok(&o.boss, "workflows.turn_on", json!({ "workflow": w }));
+    let settle = || {
+        for _ in 0..20 {
+            for kind in o.engine.registry().timers.keys().filter(|k| k.starts_with("workflows.")) {
+                while o.engine.ring("r", kind, o.now.get()).unwrap() {}
+            }
+        }
+    };
+    let deploy = |who: &Actor| {
+        o.now.set(o.now.get() + 1000);
+        let contents = json!({ "repo": repo, "commit": main.to_string() });
+        o.ok(who, "workflows.start", json!({ "workflow": w, "contents": contents }));
+        settle();
+        let is = |more: Value| {
+            let mut input = json!({ "machine": machine, "key": "key" });
+            input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            input
+        };
+        let nobody = Actor::nobody("api");
+        let attempt = o.ok(&nobody, "machines.take", is(json!({ "doing": [] })))["work"]["attempt"].clone();
+        for _ in 0..4 {
+            o.now.set(o.now.get() + MINUTE / 2);
+            o.ok(&nobody, "machines.renew", is(json!({ "attempt": attempt })));
+        }
+        o.ok(&nobody, "machines.finish", is(json!({ "attempt": attempt, "ok": true, "by_command": true })));
+        settle();
+        let all = o.ok(&o.boss, "deployments.list", json!({ "place": place, "target": "production" }));
+        assert_eq!(all["items"][0]["state"], "live", "{all}");
+        format!("deployment:{}", all["items"][0]["id"].as_str().unwrap())
+    };
+    let since = o.now.get();
+    // One that a person started is not news of this kind.
+    deploy(&o.boss);
+    let alone = deploy(&bot);
+    let away = |who: &Actor| o.ok(who, "home.away", json!({ "since": since }));
+    let all = away(&o.boss);
+    let lines = all["alone"]["lines"].as_array().unwrap();
+    assert_eq!(lines.len(), 1, "{all}");
+    assert_eq!((&lines[0]["about"], &lines[0]["by"]["member"]), (&json!(alone), &json!(bot.member)));
+    assert_eq!(lines[0]["what"], "It was deployed with no person involved.");
+    // Each deployment is a run, and its one part is another. Together they worked for four minutes on a
+    // small machine.
+    assert_eq!((&all["spent"]["runs"], &all["spent"]["cost"]), (&json!(4), &json!(2 * 2 * 6_000)));
+    // It concerns whoever answers for the place, and not everyone who can write there.
+    assert_eq!(away(&eve)["alone"]["lines"], json!([]));
+}
+
 /// NAV-16, G8: what was saved, and the reminders that were asked for.
 #[test]
 fn what_was_saved_comes_back_at_its_time_or_when_something_happens_to_it() {
@@ -1526,6 +1591,37 @@ fn what_was_saved_comes_back_at_its_time_or_when_something_happens_to_it() {
     ring();
     let why = o.part(&ana, "open").iter().find(|i| i["about"] == subject(&door)).unwrap()["notifications"][0].clone();
     assert_eq!((&why["why"], &why["what"]), (&json!("reminded"), &json!("You asked to be reminded of this now.")));
+
+    // The same for things of other kinds, such as a pull request that merges.
+    let (repo, main) = o.repo();
+    o.give(&format!("repo:{repo}"), &ana, "read");
+    let head = o.push(&repo, &o.boss, "bell", Some(main), &[("bell", "2")]);
+    let new = json!({ "unsure": {}, "repo": repo, "branch": "bell", "title": "Bell", "description": "Why." });
+    let p = o.ok(&o.boss, "pulls.create", new)["pull"]["id"].as_u64().unwrap();
+    let goal = o.ok(&o.boss, "projects.create", json!({ "name": "Speed", "teams": ["core"], "lead": o.boss.member }));
+    let goal = goal["id"].as_str().unwrap();
+    let asked = json!({
+        "conversation": subject(&door), "question": "Which colour?", "ask": [o.boss.member],
+        "options": [{ "label": "Red" }, { "label": "Blue" }],
+    });
+    let asked = o.ok(&o.boss, "decisions.ask", asked)["id"].as_str().unwrap().to_owned();
+    let others = [format!("pull:{p}"), format!("project:{goal}"), format!("decision:{asked}")];
+    for about in &others {
+        save(about, json!({ "remind_when": if about.starts_with("project") { "changes" } else { "over" } })).unwrap();
+    }
+    let reminded = |about: &str| {
+        let open = o.part(&ana, "open");
+        let of = open.iter().filter(|i| i["about"] == about).flat_map(|i| i["notifications"].as_array().unwrap());
+        of.filter(|n| n["why"] == "reminded").count()
+    };
+    assert!(others.iter().all(|a| reminded(a) == 0));
+    o.ok(&o.boss, "pulls.merge", json!({ "pull": p, "head": head }));
+    o.ok(&o.boss, "projects.edit", json!({ "project": goal, "name": "More speed" }));
+    o.ok(&o.boss, "decisions.answer", json!({ "decision": asked, "option": 0 }));
+    for about in &others {
+        assert_eq!(reminded(about), 1, "{about}");
+        o.ok(&ana, "inbox.unsave", json!({ "about": about }));
+    }
 
     // What she can no longer read stays without its name, and reminds her of nothing.
     let secret =

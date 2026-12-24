@@ -47,6 +47,7 @@ fn organization() -> Vec<Kind> {
         "teams-that-follow" ::access::groups::Follows, "", "Which team follows which of those groups.";
         "team-members" kernel::access::TeamMember, "member", "Who is in which team.";
         "decided-about-content" kernel::trust::Acceptance, "by", "Content from outside that someone accepted.";
+        "let-in" kernel::access::LetIn, "member", "People from outside who were let into one private place, such as their own report.";
         "publishing" kernel::reads::Publishing, "by", "What was allowed to be made public.";
         "last-here" kernel::access::Here, "member", "When each member was last here.";
         "access-review-rules" ::access::reviews::Rules, "", "When access is reviewed, and what follows if nobody confirms it.";
@@ -132,6 +133,8 @@ fn code_and_changes() -> Vec<Kind> {
         "signing-keys" ::code::signing::SigningKey, "member", "Public keys that commits are signed with.";
         "found-credentials" ::code::secrets::Credential, "", "Where a credential was seen in code. It is not repeated here.";
         "vulnerabilities" ::code::parts::Vulnerability, "", "Known weaknesses in the packages that are used.";
+        "security-reports" ::security::model::Report, "by", "Reports of vulnerabilities, with who was let in. The words said about them are in `messages`.";
+        "advisories" ::code::advice::Advice, "by", "Advisories about vulnerabilities that were made public here.";
         "moved-repositories" ::code::transfer::MovedTo, "", "Repositories that another organization has now.";
         "mirrors" ::code::mirror::Mirror, "set_by", "Repositories kept the same as one elsewhere, without the keys.";
         "pull-request-doubts" p::doubts::Doubt, "", "What the author of a pull request was unsure of, and what people said about it.";
@@ -374,6 +377,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("evidence_seen", AGAIN),
     ("evidence_unfinished", AGAIN),
     ("export_part", AGAIN),
+    ("fix_copy", AGAIN),
     ("follow.behind", AGAIN),
     ("follow.reached", AGAIN),
     ("import_chunk", AGAIN),
@@ -398,6 +402,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("queue_had", AGAIN),
     ("queue_let_go", AGAIN),
     ("queue_search", AGAIN),
+    ("queue_stand_in", AGAIN),
     ("queue_takes_over", AGAIN),
     ("received", AGAIN),
     ("repo_name", AGAIN),

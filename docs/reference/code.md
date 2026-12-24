@@ -181,6 +181,7 @@ It answers:
 | `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
+| `fix_of` | text | Optional. The name of the repository that this is a private copy of, in which a vulnerability is fixed. What merges here merges there too, and is no longer private then. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 | `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
@@ -521,6 +522,7 @@ It answers:
 | `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
+| `fix_of` | text | Optional. The name of the repository that this is a private copy of, in which a vulnerability is fixed. What merges here merges there too, and is no longer private then. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 | `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
@@ -841,6 +843,7 @@ It answers:
 | `ecosystem` | crates.io\|npm\|Go\|PyPI\|RubyGems\|Packagist\|NuGet\|Maven |  |
 | `package` | text |  |
 | `names` | list of text | Under which it was published, such as its CVE number. |
+| `advisory` | text | Optional. The advisory of a repository here, by identifier, if that is where it was published. |
 | `summary` | text |  |
 | `severity` | unknown\|low\|medium\|high\|notice\|critical |  |
 | `published` | text | When it was published, as in `2026-12-22T09:45:02Z`. |
@@ -1007,6 +1010,7 @@ It answers:
 | `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
+| `fix_of` | text | Optional. The name of the repository that this is a private copy of, in which a vulnerability is fixed. What merges here merges there too, and is no longer private then. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 | `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
@@ -1213,6 +1217,7 @@ It answers:
 | `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
+| `fix_of` | text | Optional. The name of the repository that this is a private copy of, in which a vulnerability is fixed. What merges here merges there too, and is no longer private then. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 | `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
@@ -1843,7 +1848,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, name, description, default_branch, state, created_by, created_at, visibility, access, empty, forked_from, moved_to, doing} |  |
+| `items` | list of {id, name, description, default_branch, state, created_by, created_at, visibility, access, empty, forked_from, fix_of, moved_to, doing} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -1886,6 +1891,7 @@ It answers:
 | `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
+| `fix_of` | text | Optional. The name of the repository that this is a private copy of, in which a vulnerability is fixed. What merges here merges there too, and is no longer private then. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 | `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
@@ -1928,6 +1934,7 @@ It answers:
 | `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
+| `fix_of` | text | Optional. The name of the repository that this is a private copy of, in which a vulnerability is fixed. What merges here merges there too, and is no longer private then. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 | `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
@@ -2379,6 +2386,7 @@ It answers:
 | `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
+| `fix_of` | text | Optional. The name of the repository that this is a private copy of, in which a vulnerability is fixed. What merges here merges there too, and is no longer private then. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 | `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
@@ -2414,6 +2422,7 @@ It answers:
 | `ecosystem` | crates.io\|npm\|Go\|PyPI\|RubyGems\|Packagist\|NuGet\|Maven |  |
 | `package` | text |  |
 | `names` | list of text | Under which it was published, such as its CVE number. |
+| `advisory` | text | Optional. The advisory of a repository here, by identifier, if that is where it was published. |
 | `summary` | text |  |
 | `severity` | unknown\|low\|medium\|high\|notice\|critical |  |
 | `published` | text | When it was published, as in `2026-12-22T09:45:02Z`. |
@@ -2484,7 +2493,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {repo, id, ecosystem, package, names, summary, severity, published, uses, found_at, gone_at, dismissed} | Those that need something done come first, the worst before the others. |
+| `items` | list of {repo, id, ecosystem, package, names, advisory, summary, severity, published, uses, found_at, gone_at, dismissed} | Those that need something done come first, the worst before the others. |
 | `stands` | list of {ecosystem, at, problem} | How far what is published is known, for each place that packages come from. |
 | `checking` | yes or no | Something changed, and is not compared yet. |
 | `has_packages` | yes or no | Whether any file names packages. |

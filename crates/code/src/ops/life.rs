@@ -131,6 +131,7 @@ impl Command for SetVisibility {
     fn run(tx: &mut Tx, i: SetVisibilityIn) -> Result<Consequences, Fault> {
         let r = to_change(tx, &i.repo, Level::Manage)?;
         tx.allow(Action::ChangeAccess, &r.scope())?;
+        crate::fix::no_copy(tx, &r.id)?;
         let to: Visibility = i.visibility.into();
         if to == Visibility::Sealed {
             return Err(Fault::invalid("A repository is public, visible to the organization, or private."));
@@ -180,6 +181,7 @@ impl Command for MakeFork {
     fn run(tx: &mut Tx, i: ForkIn) -> Result<RepoView, Fault> {
         let from = find(tx, &i.repo)?;
         tx.allow(Action::Comment, &from.scope())?;
+        crate::fix::no_copy(tx, &from.id)?;
         let me = tx.actor().member.clone();
         let who = tx.as_system("their own record", |tx| tx.get::<Member>(&me))?;
         let who =

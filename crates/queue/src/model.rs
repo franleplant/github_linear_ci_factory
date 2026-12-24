@@ -318,6 +318,10 @@ pub struct Entry {
     pub removal: Option<Removal>,
     /// What the branch moved to.
     pub commit: Option<Oid>,
+    /// Something private is here, such as the fix of a vulnerability, and this says no more about it
+    /// (CODE-20).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub private: bool,
 }
 impl Entry {
     pub fn subject(&self) -> String {

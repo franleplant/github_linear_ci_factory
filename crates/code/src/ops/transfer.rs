@@ -37,6 +37,7 @@ operation!(OfferTransfer: OfferIn => Offered, "code.offer_transfer", "Transfer r
 impl Command for OfferTransfer {
     fn run(tx: &mut Tx, i: OfferIn) -> Result<Offered, Fault> {
         let r = find(tx, &i.repo)?;
+        crate::fix::no_copy(tx, &r.id)?;
         tx.require(&r.scope(), Level::Manage)?;
         tx.allow(Action::ChangeAccess, &r.scope())?;
         if r.state == RepoState::Moved {

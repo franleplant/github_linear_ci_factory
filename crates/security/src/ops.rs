@@ -23,13 +23,16 @@ macro_rules! operation {
         }
     };
 }
+pub(crate) use operation;
 pub(crate) fn register(r: Registry) -> Registry {
-    r.query::<List>()
+    crate::advisories::register(r)
+        .query::<List>()
         .query::<Get>()
         .command::<Send>()
         .command::<Edit>()
         .command::<Thank>()
         .command::<LetSomeoneIn>()
+        .command::<StartFix>()
         .command::<Close>()
         .command::<Reopen>()
 }
@@ -46,21 +49,28 @@ pub struct ReportView {
     pub report: Report,
     /// The name of the repository.
     pub repo_name: String,
+    /// The name of the private copy in which it is fixed, if you can see that.
+    pub fix_name: Option<String>,
+    /// You can start the fix, or work on it.
+    pub can_fix: bool,
     /// You manage the repository, so you decide what happens with this.
     pub can_manage: bool,
     /// You wrote it, so you decide whether you are thanked.
     pub yours: bool,
 }
-fn show(v: &View, report: Report) -> Result<ReportView, Fault> {
+pub(crate) fn show(v: &View, report: Report) -> Result<ReportView, Fault> {
     let repo = v.as_system("its name, for someone who can see the report", |v| v.get::<Repo>(&report.repo))?;
+    let fix = report.fix.as_ref().map(|f| v.get::<Repo>(f)).transpose()?.flatten();
     Ok(ReportView {
+        fix_name: fix.map(|r| r.name),
+        can_fix: v.level(&report.scope())? >= Level::Write,
         repo_name: repo.map(|r| r.name).unwrap_or_default(),
         can_manage: v.level(&report.scope())? == Level::Manage,
         yours: report.by.member == v.actor().member,
         report,
     })
 }
-fn find(v: &View, id: &str) -> Result<Report, Fault> {
+pub(crate) fn find(v: &View, id: &str) -> Result<Report, Fault> {
     v.get::<Report>(&id.to_owned())?.ok_or_else(|| Fault::not_found("such report"))
 }
 /// The report, for someone who manages its repository.
@@ -78,7 +88,7 @@ fn checked(title: &str, description: &str) -> Result<(), Fault> {
     }
     Ok(())
 }
-fn save(tx: &mut Tx, r: &Report) -> Result<(), Fault> {
+pub(crate) fn save(tx: &mut Tx, r: &Report) -> Result<(), Fault> {
     tx.as_system("checked by the caller", |tx| tx.put(r))
 }
 
@@ -129,6 +139,10 @@ impl Command for Send {
                 severity: i.severity,
                 people: vec![],
                 closed: None,
+                fix: None,
+                fixed: vec![],
+                draft: None,
+                advisory: None,
                 credit: None,
             };
             tx.as_system("whoever can read a repository can report something in it", |tx| {
@@ -238,6 +252,7 @@ impl Command for Thank {
             return Err(Fault::invalid("A name has at most 100 characters."));
         }
         save(tx, &r)?;
+        crate::advisories::credit(tx, &r)?;
         tx.emit(&r.scope(), &r.subject(), &ReportChanged { report: r.id.clone() })?;
         show(tx, r)
     }
@@ -280,6 +295,38 @@ impl Command for LetSomeoneIn {
     }
 }
 
+operation!(StartFix: Which => ReportView, "security.start_fix", "Start the fix", "Makes a private copy of the repository to fix a vulnerability in. Only those who see the report see it, with its branches, pull requests and checks. The rules of the repository hold there too. What merges in the copy merges in the repository at the same moment, and everyone who can read that can read the fix from then on.");
+impl Command for StartFix {
+    fn run(tx: &mut Tx, i: Which) -> Result<ReportView, Fault> {
+        let mut r = find(tx, &i.report)?;
+        tx.require(&r.scope(), Level::Write)?;
+        if r.is_done() {
+            return Err(Fault::conflict("This report is closed or fixed. If there is more to fix, report that."));
+        }
+        let (of, before) = tx.as_system("whoever is let into a report can work on its fix", |tx| {
+            let before = r.fix.as_ref().map(|f| tx.get::<Repo>(f)).transpose()?.flatten();
+            Ok((tx.get::<Repo>(&r.repo)?, before))
+        })?;
+        if let Some(b) = before {
+            return Err(Fault::conflict(match b.state {
+                code::model::RepoState::Deleted => {
+                    "The private copy for this fix was deleted. Someone who manages the repository can restore it."
+                }
+                _ => "The fix has its private copy already. Open a pull request there.",
+            }));
+        }
+        let of = of.filter(|o| o.state == code::model::RepoState::Active).ok_or_else(|| {
+            Fault::conflict("Nothing can be merged in this repository now, so there is nowhere to put a fix.")
+        })?;
+        let copy = code::fix::begin(tx, &of)?;
+        r.fix = Some(copy.id.clone());
+        save(tx, &r)?;
+        settle(tx, &r)?;
+        tx.emit(&r.scope(), &r.subject(), &FixStarted { report: r.id.clone(), repo: copy.id })?;
+        show(tx, r)
+    }
+}
+
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "CloseSecurityReportIn")]
 pub struct CloseIn {
@@ -293,6 +340,9 @@ impl Command for Close {
         let mut r = managed(tx, &i.report)?;
         if r.closed.is_some() {
             return Err(Fault::conflict("This report is closed already."));
+        }
+        if !r.fixed.is_empty() {
+            return Err(Fault::conflict("The fix is merged, so there is nothing left to close."));
         }
         let reason = i.reason.trim().to_owned();
         if reason.is_empty() || reason.chars().count() > 2000 {
