@@ -677,7 +677,7 @@ fn missing(tx: &mut Tx, e: &Entry) -> Result<(), Fault> {
     let refused = Fault::conflict(format!("This cannot be queued yet. {}", text.join(" ")))
         .with(serde_json::json!({ "needed": items }));
     let about = e.pulls.last().map(|q| pulls::model::subject(q.pull)).unwrap_or_default();
-    Err(rulebook::because(tx, refused, &ready::rules_of(&items), &about, &Scope::repo(&e.repo))?)
+    Err(rulebook::because(tx, refused, &ready::rules_of(&items, &e.repo), &about, &Scope::repo(&e.repo))?)
 }
 
 /// An entry that is still in line.

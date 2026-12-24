@@ -209,7 +209,7 @@ pub(crate) fn merge(tx: &mut Tx, p: &mut Pull, asking: &Asking, bypass: Option<B
             text.extend((others(tx)?.tests)(tx, p)?);
         }
         let e = Fault::conflict(format!("This cannot merge yet. {}", text.join(" "))).with(json!({ "needed": items }));
-        return Err(rulebook::because(tx, e, &ready::rules_of(&items), &p.subject(), &p.scope())?);
+        return Err(rulebook::because(tx, e, &ready::rules_of(&items, &p.repo), &p.subject(), &p.scope())?);
     }
     let (Some(l), Some(t)) = (landing, trial) else {
         return Err(Fault::Broken("nothing is missing, and there is nothing to merge".into()));
