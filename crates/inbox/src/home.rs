@@ -126,6 +126,14 @@ pub struct AgentWork {
     /// The step of its plan it is at, in its own words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<String>,
+    /// The question it asked, or else what it found, as its last note on the ticket says. These are
+    /// its own words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub noted: Option<String>,
+    /// When it last did something for this, in milliseconds since 1970. Only there if that is hours
+    /// ago, so it may have stopped although it holds the ticket.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quiet_since: Option<u64>,
     /// The goal it serves, such as `project:x7k2`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goal: Option<String>,
