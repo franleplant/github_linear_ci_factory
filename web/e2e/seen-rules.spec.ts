@@ -55,7 +55,7 @@ test("an agent keeps its ticket while others look, and a change to a check is ju
   await open(page, `tickets/t/${ticket}`);
   await page.screenshot({ path: "../evidence-out/seen-rules-ticket.png", fullPage: true });
   await expect(held).toContainText("No end while its pull request waits on others");
-  await say(page, "Only a review is missing, so there is nothing for Dot to do. Its time stands still, and it keeps the ticket.");
+  await say(page, "What is still missing is up to others. While Dot has nothing to do, its time stands still, and it keeps the ticket.");
   await look(page);
 });
 
