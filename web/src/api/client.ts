@@ -253,6 +253,19 @@ export function useAll<O extends Paged>(op: O, input: Ops[O]["input"], enabled =
 /** Only so that a mistake in the server cannot make a page ask forever. */
 const MOST_PAGES = 1000;
 
+/** The same where nothing is shown that has to stay current, such as in the command menu. */
+export async function callAll<O extends Paged>(op: O, input: Ops[O]["input"]): Promise<Ops[O]["output"]["items"][number][]> {
+  const items: unknown[] = [];
+  let at = input;
+  for (let pages = 0; pages < MOST_PAGES; pages++) {
+    const page: Page = await call(op, at);
+    items.push(...page.items);
+    if (!page.next) break;
+    at = { ...input, after: page.next };
+  }
+  return items as Ops[O]["output"]["items"][number][];
+}
+
 /** How far what is on screen is current for certain, and a way to read all of it again. */
 export function useCurrent(op: OpName): { at: () => number | undefined; refresh: () => Promise<void> } {
   const client = useQueryClient();

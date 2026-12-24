@@ -32,6 +32,11 @@ test("translated text, names of fields and code are left alone", () => {
     assert.equal(wrong(code), 0, code);
 });
 
+test("a time or a number written past text.ts is found", () => {
+  for (const code of ["new Intl.DateTimeFormat(undefined, {}).format(at)", "new Date().toLocaleString()", "new Date().toISOString().slice(0, 10)"]) assert.equal(wrong(code), 1, code);
+  for (const code of ["moment(at, {})", "new Date(at).toISOString()", "Intl.DateTimeFormat().resolvedOptions().timeZone"]) assert.equal(wrong(code), 0, code);
+});
+
 test("every form of a plural is given to translators", () => {
   assert.deepEqual(check('plural(n, { one: "{n} ticket", other: "{n} tickets" })', "a.ts").texts, ["{n} ticket", "{n} tickets"]);
 });
