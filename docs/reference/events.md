@@ -1690,6 +1690,11 @@ Someone had a model provider tried, or it is known how that went.
 | `provider` | text |  |
 
 
+## provider.uses_changed
+
+What may send content to a model was changed.
+
+
 ## publishing.changed
 
 Someone allowed a workflow to publish what it reads in a place, or stopped that.

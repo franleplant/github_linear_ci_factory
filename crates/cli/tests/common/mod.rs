@@ -70,7 +70,7 @@ impl Server {
                 .with(vault)
                 .with(mirroring)
                 .with(Outside(Arc::new(Silent)))
-                .with(Minds(Arc::new(script))),
+                .with(Minds::new(Arc::new(script))),
         );
         let clock = Arc::new(AtomicU64::new(now));
         let hash = sha256_hex(OWNER.as_bytes());

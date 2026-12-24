@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-672 views and actions. 628 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+674 views and actions. 630 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -676,7 +676,9 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Connect model provider | agents | `providers_connect` | `plumbline providers connect` |
 | Disconnect model provider | agents | `providers_disconnect` | `plumbline providers disconnect` |
 | Model providers | agents | `providers_list` | `plumbline providers list` |
+| Choose what uses models | agents | `providers_set_use` | `plumbline providers set-use` |
 | Try model provider | agents | `providers_try` | `plumbline providers try` |
+| What uses models | agents | `providers_uses` | `plumbline providers uses` |
 
 ## pulls
 
