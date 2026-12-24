@@ -304,8 +304,8 @@ function Files(p: { detail: Detail; me: string | undefined; out: Out; since: num
     const [folder, name] = [f.path.slice(0, f.path.lastIndexOf("/") + 1), f.path.slice(f.path.lastIndexOf("/") + 1)];
     return (
         <li key={f.path} data-viewed={isViewed(f)}>
-          <a href={`#${encodeURIComponent(`file-${f.path}`)}`} title={f.path}>
-            <span className="mono" dir="ltr">
+          <a href={`#${encodeURIComponent(`file-${f.path}`)}`}>
+            <span className="mono" dir="ltr" title={f.path}>
               {name}
               {twice.has(name) && <span className="change-folder">{folder}</span>}
             </span>
@@ -325,15 +325,17 @@ function Files(p: { detail: Detail; me: string | undefined; out: Out; since: num
   if (written.length > 0) groups.set(t("Written by programs"), written);
   const list = [...groups].map(([group, of]) => (
     <Fragment key={group}>
-      {group && <h3>{group}</h3>}
+      {group && <h2>{group}</h2>}
       <ul>{of.map(line)}</ul>
     </Fragment>
   ));
   return (
     <div className="change-page">
-      <nav className="change-list" aria-label={t("Changed files")}>
-        {list}
-      </nav>
+      {files.length > 1 && (
+        <nav className="change-list" aria-label={t("Changed files")}>
+          {list}
+        </nav>
+      )}
       <div className="changes">
         {p.tools(viewed, own.length)}
         <p className="muted small">

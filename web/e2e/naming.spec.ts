@@ -70,6 +70,8 @@ test("a document and a message offer tickets by their words and people by their 
   await page.keyboard.press("End");
   await page.keyboard.type("\n\nFirst #cupola", { delay: 30 });
   await expect(page.getByRole("option", { name: /Reline the cupola furnace/ })).toBeVisible();
+  // Until the answer to the last letter is there the list is dimmed, and Enter begins a new line.
+  await expect(page.locator(".cm-tooltip-autocomplete:not(.cm-tooltip-autocomplete-disabled)")).toBeVisible();
   await page.screenshot({ path: "../evidence-out/naming-document.png" });
   await page.keyboard.press("Enter");
   await page.keyboard.type("is for @tapp", { delay: 30 });

@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import type { AgentDoing } from "../../api/ops.gen";
 import { fromServer, inOrder, plural, t } from "../../text";
-import { Loaded, Reference, Rows, Section, StatusMark, Time, Who, useKind } from "../../ui";
+import { Loaded, Reference, Rows, Section, StatusMark, Time, Who, useGlance, useKind } from "../../ui";
 
 type Doing = { agent: string; work: AgentDoing };
 
@@ -114,14 +114,23 @@ function byGoal(all: Doing[]): [string, Doing[]][] {
   return [...goals].sort(([a, x], [b, y]) => Number(a === "") - Number(b === "") || y.length - x.length || inOrder(a, b));
 }
 
-/** A goal on one line, with who works for it one press away. */
+function GoalName(p: { goal: string }) {
+  return <bdi>{useGlance(p.goal).data?.title ?? t("A goal")}</bdi>;
+}
+
+/** A goal on one line, with who works for it, and the way to it, one press away. */
 function Goal(p: { goal: string; items: Doing[]; open: boolean }) {
   return (
     <details className="who-works-goal" open={p.open}>
       <summary>
-        <strong>{p.goal ? <Reference subject={p.goal} plain /> : t("For no goal")}</strong>
+        <strong>{p.goal ? <GoalName goal={p.goal} /> : t("For no goal")}</strong>
         <span className="muted small">{plural(agentsIn(p.items), { one: "{n} agent", other: "{n} agents" })}</span>
       </summary>
+      {p.goal && (
+        <div className="connected">
+          <Reference subject={p.goal} />
+        </div>
+      )}
       <Some label={p.goal ? t("Work for a goal") : t("For no goal")} items={p.items} />
     </details>
   );

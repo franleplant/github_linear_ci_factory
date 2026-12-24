@@ -569,9 +569,18 @@ function Again(p: { of: Piece }) {
   );
 }
 
-/** One result, with everything known about it. */
-function One() {
+/** A whole report is addressed like one of its results, only without a number. */
+function Whole(p: { report: string }) {
+  return <Loaded read={useRead("evidence.results", { report: p.report, from: 0 })}>{({ report }) => <Navigate to={`/evidence/r/${report.repo}/results/${report.id}`} replace />}</Loaded>;
+}
+
+function Kept() {
   const { id = "" } = useParams();
+  return id.includes(".") ? <One id={id} /> : <Whole report={id} />;
+}
+
+/** One result, with everything known about it. */
+function One({ id }: { id: string }) {
   const read = useRead("evidence.get", { evidence: id });
   return (
     <Loaded read={read}>
@@ -592,7 +601,7 @@ function One() {
                     [t("Tool"), <bdi key="v">{[r.tool, r.version].filter(Boolean).join(" ")}</bdi>],
                     [t("From"), <By key="w" of={r.by} />],
                     [t("When"), <Time key="t" at={r.at} />],
-                    ...(v.kept_for ? [[t("Kept for"), v.kept_for] as [string, string]] : []),
+                    ...(v.kept_for ? [[t("Kept for"), <Reference key="k" subject={v.kept_for} />] as [string, React.ReactNode]] : []),
                   ]}
                 />
               </Side>
@@ -737,7 +746,7 @@ export function Evidence() {
       <Route path="r/:repo/settings" element={<Settings />} />
       <Route path="pull/:pull" element={<Change />} />
       <Route path="compare/*" element={<Comparison />} />
-      <Route path="e/:id" element={<One />} />
+      <Route path="e/:id" element={<Kept />} />
       <Route index element={<Repositories />} />
       <Route path="*" element={<NotHere />} />
     </Routes>

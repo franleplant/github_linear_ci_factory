@@ -1715,3 +1715,30 @@ covers = "code"
 file = "web/e2e/working-made-up-rule.spec.ts"
 check = "a person sees that agents hold back because of a rule that one of them made up, and says what holds"
 limits = "Three agents that work from outside, with texts written for this. Nothing shows what a model makes of the answer."
+
+[[claim]]
+supports = ["G11", "FAC-8"]
+claim = "Wherever between two commits a server dies, or is so slow that another does its work, an agent does what it wants once, only while its run is running, and asks people the same thing once."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/sim/tests/every_order_of_a_run.rs"
+check = "an_agent_does_and_asks_everything_once_in_every_order"
+limits = "One agent that asks a question and makes a ticket at once, with one death and one such meeting. The model answers from a fixed list, the network and the clock are made up, the store is the one in memory, and time moves on only to the next moment at which something is due. Helpers, machines and approvals are not in it."
+
+[[claim]]
+supports = ["G11", "G16"]
+claim = "In whatever order its model fails, an answer is lost or a server dies, an agent's run can still come to an end, and no money stays set aside for a request."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/sim/tests/every_order_of_a_run.rs"
+check = "an_agent_goes_on_in_every_order_when_its_model_or_a_server_fails"
+limits = "One agent, with one refusal, one lost answer and one death. The model answers from a fixed list, the network and the clock are made up, the store is the one in memory, and time moves on only to the next moment at which something is due. Helpers, machines and approvals are not in it."
+
+[[claim]]
+supports = ["G11", "LIFE-4", "FAC-7"]
+claim = "An agent can be paused, continued and stopped at any moment: it does nothing while its run does not go on, goes on from where it was, and does nothing twice."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/sim/tests/every_order_of_a_run.rs"
+check = "an_agent_can_be_paused_and_stopped_in_every_order"
+limits = "One agent that waits for an answer before it acts and one that does not, with one pause and one cancellation. The model answers from a fixed list, the network and the clock are made up, the store is the one in memory, and time moves on only to the next moment at which something is due. Helpers, machines and approvals are not in it."

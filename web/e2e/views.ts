@@ -50,6 +50,8 @@ export async function crawl(page: Page): Promise<void> {
   const known = new Set(waiting);
   const alike = new Map<string, number>();
   const out: View[] = [];
+  const from = new Map<string, string>();
+  const nowhere: string[] = [];
   for (let path = waiting.shift(); path !== undefined; path = waiting.shift()) {
     const reads = new Set<string>();
     const listen = (r: Request) => {
@@ -58,8 +60,12 @@ export async function crawl(page: Page): Promise<void> {
     };
     page.on("request", listen);
     await open(page, path);
-    await settle(page);
+    const there = await settle(page).then(() => true, () => false);
     page.off("request", listen);
+    if (!there) {
+      nowhere.push(`${path}, from a link on ${from.get(path) || "the first page"}: ${await page.locator("#main").innerText()}`);
+      continue;
+    }
     if (path) out.push({ path, reads: [...reads] });
     const links = await page.locator("a[href]").evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).pathname));
     for (const link of links) {
@@ -71,6 +77,7 @@ export async function crawl(page: Page): Promise<void> {
       const same = alike.get(shape(next)) ?? 0;
       if (!next || known.has(next) || (parent && n >= ALIKE) || same >= ALIKE) continue;
       known.add(next);
+      from.set(next, path);
       alike.set(parent, n + 1);
       alike.set(shape(next), same + 1);
       waiting.push(next);
@@ -79,6 +86,8 @@ export async function crawl(page: Page): Promise<void> {
   expect(out.length, "the crawl found the areas").toBeGreaterThan(3);
   expect(out.filter((v) => v.reads.length > 0).length, "the crawl saw what views read").toBeGreaterThan(3);
   writeFileSync(kept, JSON.stringify(out));
+  // The others can still be checked, so all that lead nowhere are said at once.
+  expect(nowhere, "links that lead nowhere").toEqual([]);
 }
 
 export async function fits(page: Page, where: string): Promise<void> {

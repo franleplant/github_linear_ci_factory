@@ -219,7 +219,7 @@ function Impact(p: { of: Page["impact"] }) {
             <dd className="affected">
               {affected.map((a) => (
                 <span key={`${a.place} ${a.why}`}>
-                  <strong>{a.name}</strong> <span className="muted">{a.why}</span>
+                  <strong dir="auto">{a.name}</strong> <span className="muted">{fromServer(a.why)}</span>
                 </span>
               ))}
             </dd>
