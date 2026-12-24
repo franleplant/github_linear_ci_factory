@@ -72,6 +72,21 @@ The summary can come on Mondays only, and begin with what happened without you: 
 plumbline inbox choose --summary '{"hour": 7, "zone": "Europe/Lisbon", "weekly": true, "away": true}'
 ```
 
+What you choose for the browser also reaches your phone or computer while Plumbline is closed. Open the notification settings there and choose "Alert me on this device". On an iPhone or iPad, first add Plumbline to the Home Screen from the Share menu, and open it from there. A decision with two options can be answered right from the alert, if the device shows buttons. An approval always opens Plumbline.
+
+The company behind the browser passes alerts on. It learns the address of your Plumbline and when something was sent. It cannot read what the alert says.
+
+```sh
+plumbline inbox devices
+```
+
+A browser gives the address and the keys that `add_device` takes. These are made up.
+
+```sh
+DEVICE=$(plumbline inbox add_device --name Phone --address https://push.example/send/k3f9 --key BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4 --secret BTBZMqHH6r4Tts7J_aSIgg --only items.0.id)
+plumbline inbox remove_device $DEVICE
+```
+
 A program that shows notifications at once asks for what arrived since it last asked.
 
 ```sh

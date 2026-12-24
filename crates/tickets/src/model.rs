@@ -67,10 +67,20 @@ pub struct Hold {
     pub until: Option<u64>,
     /// How long it lasts without a sign of life, in milliseconds. Absent if it does not run out.
     pub length: Option<u64>,
+    /// Set while a pause of all agent work here stops the clock (FAC-34).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paused: Option<PausedHold>,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct PausedHold {
+    /// The pause, as in `fleet.steering`.
+    pub by: String,
+    /// How much time was left, in milliseconds. Absent if the clock did not run.
+    pub left: Option<u64>,
 }
 impl Hold {
     pub fn new(l: Lease<String>, length: Option<u64>) -> Self {
-        Hold { holder: l.holder, epoch: l.epoch, until: (l.until != u64::MAX).then_some(l.until), length }
+        Hold { holder: l.holder, epoch: l.epoch, until: (l.until != u64::MAX).then_some(l.until), length, paused: None }
     }
     pub fn lease(&self) -> Lease<String> {
         Lease { holder: self.holder.clone(), epoch: self.epoch, until: self.until.unwrap_or(u64::MAX) }

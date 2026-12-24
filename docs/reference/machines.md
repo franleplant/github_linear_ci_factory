@@ -21,7 +21,7 @@ It takes:
 |---|---|---|
 | `place` | text | `org` to work for everyone, or a team or repository to work only for that. |
 | `name` | text |  |
-| `group` | text | Optional. The group that steps ask for with `machines`. Empty if left out, for steps that do not ask. |
+| `group` | text | Optional. The group that steps ask for with `machines`, such as `gpu`. Empty if left out. Steps can always ask for what the machine is, such as `linux-arm64`, without a group. |
 | `hash` | text | SHA-256, in lower-case hexadecimal, of a random key of at least 32 bytes. Plumbline never sees the key itself. |
 
 It answers:
@@ -32,14 +32,15 @@ It answers:
 | `place` | text | It does work only for this team or repository, or for all if this is `org`. |
 | `name` | text |  |
 | `group` | text | The group that steps can ask for with `machines`. |
+| `is` | {system, processor, processors, memory} | Optional. What it said about itself. Absent until its runner program was started once. |
 | `added_by` | {member, client, run} |  |
 | `added_at` | number |  |
 | `seen_at` | number | When it last took, reported or asked for work. |
 
 ```sh
 OLD=$(plumbline machines add org "Old machine" $HASH --only id)
+plumbline machines add org "Render machine" $HASH --group gpu
 MACHINE=$(plumbline machines add org "Build machine" $HASH --only id)
-TESTS=$(plumbline machines add org "Test machine" $HASH --group tests --only id)
 ```
 
 ## Find cache
@@ -348,6 +349,43 @@ It answers:
 
 ```sh
 plumbline machines renew $MACHINE $KEY "$ATTEMPT"
+```
+
+## Say what a machine is
+
+For the runner program: that the machine is there, and what it is. Call it at the start, and every minute while there is no work.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `machines_report` |
+| Command line | `plumbline machines report` |
+| API | `POST /api/v1/ORGANIZATION/machines.report` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `machine` | text |  |
+| `key` | text | The key its hash was given for. |
+| `is` | {system, processor, processors, memory} | Optional. Steps can then ask for it by its kind, such as `linux-arm64`, and it gets none that are too large for it. Left out, it keeps what it said before. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `place` | text | It does work only for this team or repository, or for all if this is `org`. |
+| `name` | text |  |
+| `group` | text | The group that steps can ask for with `machines`. |
+| `is` | {system, processor, processors, memory} | Optional. What it said about itself. Absent until its runner program was started once. |
+| `added_by` | {member, client, run} |  |
+| `added_at` | number |  |
+| `seen_at` | number | When it last took, reported or asked for work. |
+
+```sh
+plumbline machines report $MACHINE $KEY --is '{"system": "linux", "processor": "x86_64", "processors": 8, "memory": 16000}'
 ```
 
 ## Write to the log

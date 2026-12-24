@@ -833,6 +833,7 @@ events! {
     MessagePinned "message.pinned" "A message was pinned or unpinned." { message: String, conversation: String, pinned: bool }
     MessageBecame "message.became" "Something was made from a message, such as a ticket." { message: String, conversation: String, object: String }
     DiscussionShown "message.discussion_shown" "The discussion of an object is now followed in a channel." { message: String, conversation: String, object: String }
+    OrderChanged "chat.order" "You changed how your channels are arranged. Only you see this." { }
     ReadingChanged "chat.read" "You read a conversation, or changed whether you follow it. Only you see this." { conversation: String }
     DraftChanged "chat.draft" "A draft or scheduled message of yours changed. Only you see this." { conversation: String }
     PresenceChanged "member.presence" "Someone changed their status, working hours, or do not disturb." { member: String }

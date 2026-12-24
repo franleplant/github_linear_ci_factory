@@ -6,6 +6,7 @@ import { useAct, useRead } from "../../api/client";
 import type { NoticeRoutes, Ops, RouteShown } from "../../api/ops.gen";
 import { fullTime, moment, t } from "../../text";
 import { Loaded, RefusalText, Section } from "../../ui";
+import { Devices } from "./Devices";
 import { canNotify, mayNotify, useMayNotify } from "./notify";
 import { kinds, sources } from "./words";
 
@@ -184,6 +185,7 @@ export function Settings() {
           <p>{t("Requests from people and decisions reach you soonest. What agents and Plumbline do waits for the summary unless you choose otherwise.")}</p>
           <Browser />
           <Table settings={settings} />
+          <Devices />
           <Daily settings={settings} />
           <TakingPart settings={settings} />
         </div>
