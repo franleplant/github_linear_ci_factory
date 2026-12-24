@@ -81,6 +81,10 @@ fn an_action_that_needs_approval_is_done_once_exactly_as_a_person_approved_it() 
     assert!(would.iter().any(|w| w["to"] == json!(format!("ticket:{}", s.ticket))), "{a}");
     assert_eq!(would.len(), a["happens"].as_array().unwrap().len());
     assert_eq!(a["behind"][0]["reason"], "A title was lost once");
+    // The question names what it is about, and each thing once.
+    let asked = s.l.ask(&person(&boss), "decisions.get", json!({ "decision": a["decision"] })).unwrap();
+    assert_eq!(asked["decision"]["question"], "Edit ticket: “Free”?");
+    assert_eq!(asked["decision"]["about"].as_array().unwrap().len(), 2, "{asked}");
 
     // Asking again asks nobody again.
     assert!(no(s.rename(&bot, "New")).message.contains("has not answered yet"));

@@ -1,12 +1,12 @@
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { Decision, DecisionOut, MessageShown, Need, Silence } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { Holding } from "./Holding";
 import { OfferStanding, SettledBy, WouldDo } from "./Standing";
-import { EVERYONE, Act, By, CheckField, Dialog, Form, Loaded, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, Written } from "../../ui";
+import { EVERYONE, Act, By, CheckField, Dialog, Form, InShort, Loaded, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, Written } from "../../ui";
 
 function silence(s: Silence, options: Decision["options"]): string {
   if (s === "wait") return t("If nobody answers in time, it stays open.");
@@ -33,6 +33,16 @@ export function DecisionState(p: { decision: Decision }) {
   return <StatusMark mark="crossed">{chosen ? rich("Nobody answered in time. Taken: {option}", { option: <bdi key="o">{chosen}</bdi> }) : t("Nobody answered in time")}</StatusMark>;
 }
 
+/** A request for approval, whose own page says exactly what would be done (FAC-9). */
+const approvalOf = (d: Decision): string | undefined => (d.conversation.startsWith("approval:") ? d.conversation : undefined);
+
+/** For a request for approval, what exactly is approved. Other questions say all of it themselves. */
+export function DecisionInShort(p: { id: string }) {
+  const d = useRead("decisions.get", { decision: p.id }).data?.decision;
+  const approval = d && approvalOf(d);
+  return approval ? <InShort subject={approval} /> : null;
+}
+
 /** A question with its options, answered where people talk (CHAT-9). */
 export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
   const { decision: d, can_answer, closed_by, asked_by } = p.out;
@@ -41,6 +51,10 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
   const [again, setAgain] = useState(false);
   const me = useRead("access.me", {}).data?.id;
   const open = d.state === "open";
+  const approval = approvalOf(d);
+  // Its own page shows what is approved above the question.
+  const there = useLocation().pathname.includes("/agents/approval/");
+  const about = d.about.filter((o) => o !== approval || !there);
   return (
     <div role="group" className="decision" data-decision={d.id} data-state={d.state} aria-label={t("Decision")}>
       <header>
@@ -49,18 +63,19 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
         {d.needs_person && <Tag>{t("A person decides")}</Tag>}
       </header>
       {p.alone ? <Said text={d.question} /> : <div className="question"><Said text={d.question} /></div>}
-      {open && <Known out={p.out} />}
+      {open && approval && !there && <InShort subject={approval} />}
+      {open && !approval && <Known out={p.out} />}
       {open && <Written question={`decision:${d.id}`} />}
       <ol className="choices-of">
         {d.options.map((o, i) => (
           <li key={i} data-chosen={d.chosen === i}>
             {open && can_answer ? (
               <button type="button" className="choice" aria-disabled={answer.isPending} onClick={() => !answer.isPending && answer.mutate({ decision: d.id, option: i, ...(comment.trim() ? { comment } : {}) })}>
-                <Option option={o} recommended={d.recommended === i} />
+                <Option option={o} recommended={d.recommended === i} plain={!!approval} />
               </button>
             ) : (
               <div className="choice">
-                <Option option={o} recommended={open && d.recommended === i} />
+                <Option option={o} recommended={open && d.recommended === i} plain={!!approval} />
               </div>
             )}
             {(d.would ?? []).filter((w) => w.option === i && (open || d.chosen === i)).map((w) => (
@@ -82,10 +97,10 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
         </p>
       )}
       {p.out.offer && <OfferStanding offer={p.out.offer} />}
-      {d.about.length > 0 && (
+      {about.length > 0 && (
         <p className="small became">
           <span className="muted">{t("Affects")}</span>
-          {d.about.map((o) => (
+          {about.map((o) => (
             <Reference key={o} subject={o} />
           ))}
         </p>
@@ -141,11 +156,11 @@ function Known(p: { out: DecisionOut }) {
     </div>
   );
 }
-function Option(p: { option: Decision["options"][number]; recommended: boolean }) {
+function Option(p: { option: Decision["options"][number]; recommended: boolean; plain?: boolean }) {
   return (
     <>
       <span className="label">
-        <bdi>{p.option.label}</bdi> {p.recommended && <Tag tone="active">{t("Recommended")}</Tag>} {p.option.approves && <Tag>{t("Approves")}</Tag>}
+        <bdi>{p.option.label}</bdi> {p.recommended && <Tag tone="active">{t("Recommended")}</Tag>} {p.option.approves && !p.plain && <Tag>{t("Approves")}</Tag>}
       </span>
       {p.option.consequence && (
         <span className="muted small" dir="auto">

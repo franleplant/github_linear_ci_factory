@@ -35,6 +35,7 @@ test("a model proposes a change to an agent from what went wrong, and a person p
     await expect(page.getByText("it answered without knowing the order")).toBeVisible({ timeout: 30_000 });
     await expect(page.locator(".agent-changed ins")).toContainText(better);
     await expect(page.getByRole("heading", { name: "Learned from 10 tasks that went wrong" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Answer this: Box was damaged" })).toBeVisible();
     await say(page, "A model read what went wrong. It says why, and which line it would change. Nothing has changed yet.");
     await page.screenshot({ path: "../evidence-out/improve.png", fullPage: true });
 
