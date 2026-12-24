@@ -8,6 +8,7 @@ export { ChangedLines, type ChangedRange, Code, CodeSnippet, Counts, Diagram, ty
 export { type Command, Keys, Repeated, useCommand } from "./commands";
 export { Dialog } from "./dialog";
 export { Follow, canFollow, followWord, useFollowChoices } from "./follow";
+export { ThingsField } from "./find";
 export { CheckField, Form, FormButton, type Option, Picker, SelectField, TextField } from "./form";
 export { Given } from "./given";
 export { More, Row, Rows, Tabs } from "./list";

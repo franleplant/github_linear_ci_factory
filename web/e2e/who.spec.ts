@@ -46,7 +46,8 @@ test("an agent is a member with a sponsor, and stops when nobody answers for it"
 
   await say(page, "Can it do this, and why? The answer names the rule that decides.");
   await open(page, `members/m/${iris}`);
-  await page.getByLabel("Object").fill("team:payments");
+  await page.getByLabel("What it is about").fill("team:payments");
+  await page.getByRole("option", { name: /Payments/i }).click();
   await page.getByLabel("What they would do").selectOption("edit");
   await page.getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page.locator(".access-answer")).toContainText("Not more than the sponsor");
@@ -99,7 +100,8 @@ test("whoever loses access is told who took it and why, and gets it back in one 
   await say(page, "Anyone who asks later why Kemal cannot do something gets the same answer.");
   const { id } = (await (await kemal.request.post(`/api/v1/${org}/access.me`, { data: {} })).json()).output;
   await open(page, `members/m/${id}`);
-  await page.getByLabel("Object").fill("team:payments");
+  await page.getByLabel("What it is about").fill("team:payments");
+  await page.getByRole("option", { name: /Payments/i }).click();
   await page.getByLabel("What they would do").selectOption("edit");
   await page.getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page.locator(".access-answer")).toContainText("Moved to the Shop team");

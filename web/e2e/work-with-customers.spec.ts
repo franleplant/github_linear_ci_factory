@@ -24,6 +24,8 @@ test("a customer's wish is counted, and they hear when it is there", { tag: "@fi
   await say(page, "They asked on the phone for something that there is a ticket for already.");
   await page.getByRole("button", { name: "Record a request" }).click();
   const asked = page.getByRole("dialog", { name: "Record a request" });
+  // It is chosen already where there is only one.
+  await asked.getByLabel("Customer", { exact: true }).selectOption({ label: "Northwind Ferries" });
   await asked.getByLabel("What they ask for").fill("Our guests have no phone at hand when they board. Can they print it?");
   await asked.getByLabel("How much it matters to them").selectOption("blocking");
   await asked.getByRole("button", { name: "Record", exact: true }).click();

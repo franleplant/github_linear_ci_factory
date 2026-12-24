@@ -39,6 +39,10 @@ select:not([multiple], [size]):dir(rtl) { background-position: left 10px top cal
 .check { display: grid; grid-template-columns: auto 1fr; gap: var(--s1) var(--s2); align-items: center; }
 .check input { inline-size: 18px; block-size: 18px; accent-color: var(--chalk); }
 .check .hint { grid-column: 2; }
+.found-name { display: inline-flex; align-items: center; gap: 6px; min-inline-size: 0; }
+.found-name svg { flex: none; inline-size: 14px; block-size: 14px; color: var(--muted); }
+.things-chosen { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.things-chosen li { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-inline-size: 0; }
 .with-button { position: relative; }
 .with-button input { padding-inline-end: 36px; }
 [dir="rtl"] .with-button input { padding-inline: 36px; }

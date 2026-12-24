@@ -6,7 +6,7 @@ import { useNavigate, useParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { Customer, CustomerNews, CustomerRequest, HowTold, Matters, Ops, SaidIn } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Act, By, Facts, FormButton, Loaded, Notice, ObjectPage, PlaceAccess, Reference, RefusalText, Row, Rows, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Time, Who, useMembers } from "../../ui";
+import { Act, By, Facts, FormButton, Loaded, Notice, ObjectPage, PlaceAccess, Reference, RefusalText, Row, Rows, Said, Section, SelectField, Side, StatusMark, Tag, TextField, ThingsField, Time, Who, useMembers } from "../../ui";
 import "./plans.css";
 
 type CustomerDetail = Ops["customers.get"]["output"];
@@ -55,7 +55,7 @@ function RequestFields(p: { of?: CustomerRequest; customer?: string }) {
   const customers = useAll("customers.list", {}, !p.customer && !p.of).data?.items ?? [];
   return (
     <>
-      {!p.customer && !p.of && <SelectField name="customer" label={t("Customer")} options={customers.map((c) => ({ value: c.customer.id, name: c.customer.name }))} />}
+      {!p.customer && !p.of && <SelectField key={customers.length} name="customer" label={t("Customer")} choose={customers.length > 1} options={customers.map((c) => ({ value: c.customer.id, name: c.customer.name }))} />}
       <TextField name="text" label={t("What they ask for")} hint={t("In their words, as far as you can.")} required autoFocus rows={4} defaultValue={p.of?.text ?? ""} />
       <SelectField name="matters" label={t("How much it matters to them")} defaultValue={p.of?.matters ?? "important"} options={optionsOf(matters)} />
       <SelectField name="said_in" label={t("Where they said it")} defaultValue={p.of?.said_in ?? "elsewhere"} options={optionsOf(saidIn)} />
@@ -64,11 +64,7 @@ function RequestFields(p: { of?: CustomerRequest; customer?: string }) {
   );
 }
 const requestOf = (form: FormData) => ({ text: text(form, "text"), matters: text(form, "matters") as Matters, said_in: text(form, "said_in") as SaidIn, link: text(form, "link") || null });
-const links = (typed: string): string[] =>
-  typed
-    .split(/[\s,]+/)
-    .filter(Boolean)
-    .map((x) => (x.includes(":") ? x : `ticket:${x}`));
+const links = (form: FormData): string[] => form.getAll("about").map(String);
 
 function OneRequest(p: { of: CustomerRequest; who?: ReactNode; canEdit: boolean }) {
   const { of: r } = p;
@@ -94,9 +90,9 @@ function OneRequest(p: { of: CustomerRequest; who?: ReactNode; canEdit: boolean 
         {!p.who && r.about.length === 0 && <span className="muted">{t("Not linked to a ticket or project yet")}</span>}
         {p.canEdit && (
           <>
-            <FormButton op="customers.ask" label={t("Edit request")} icon={<Pencil aria-hidden="true" />} submit={t("Save")} input={(form) => ({ ...edit, ...requestOf(form), about: p.who ? r.about : links(text(form, "about")) })}>
+            <FormButton op="customers.ask" label={t("Edit request")} icon={<Pencil aria-hidden="true" />} submit={t("Save")} input={(form) => ({ ...edit, ...requestOf(form), about: p.who ? r.about : links(form) })}>
               <RequestFields of={r} />
-              {!p.who && <TextField name="about" label={t("Tickets and projects")} hint={t("Their ids, such as k3f9 or project:p4x2.")} defaultValue={r.about.join(" ")} />}
+              {!p.who && <ThingsField name="about" label={t("Tickets and projects")} kinds={["ticket", "project"]} defaultValue={r.about} />}
             </FormButton>
             <Act op="customers.remove_request" input={{ request: r.id }} />
           </>
@@ -203,9 +199,9 @@ function Page(p: { of: CustomerDetail; onGone: () => void }) {
       actions={
         can_edit && (
           <>
-            <FormButton op="customers.ask" primary label={t("Record a request")} icon={<MessageSquareQuote aria-hidden="true" />} submit={t("Record")} input={(form) => ({ customer: c.id, ...requestOf(form), about: links(text(form, "about")) })}>
+            <FormButton op="customers.ask" primary label={t("Record a request")} icon={<MessageSquareQuote aria-hidden="true" />} submit={t("Record")} input={(form) => ({ customer: c.id, ...requestOf(form), about: links(form) })}>
               <RequestFields customer={c.id} />
-              <TextField name="about" label={t("Tickets and projects")} hint={t("Their ids, such as k3f9 or project:p4x2.")} />
+              <ThingsField name="about" label={t("Tickets and projects")} kinds={["ticket", "project"]} />
             </FormButton>
             <FormButton op="customers.save" label={t("Edit customer")} icon={<Pencil aria-hidden="true" />} submit={t("Save")} editing={`customer:${c.id}`} input={(form) => ({ customer: c.id, ...customerOf(form) })}>
               <CustomerFields of={c} />
