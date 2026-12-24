@@ -3,6 +3,7 @@
 
 pub mod account;
 pub mod audit;
+pub mod closing;
 pub mod explain;
 pub mod groups;
 pub mod held_up;
@@ -74,6 +75,9 @@ pub fn register(r: Registry) -> Registry {
         .event::<model::RoleChanged>()
         .event::<model::SponsorChanged>()
         .event::<model::OrganizationChanged>()
+        .event::<model::OrganizationClosed>()
+        .event::<model::OrganizationRestored>()
+        .command::<closing::DeleteOrganization>()
         .event::<model::TeamCreated>()
         .event::<model::TeamChanged>()
         .event::<model::TeamJoined>()

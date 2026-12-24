@@ -239,6 +239,16 @@ A rule that only reports would have refused a change to a branch.
 | `missing` | list of queue\|evidence\|{checks}\|{approvals}\|permission_to_push\|{no_merge_commit}\|{signature}\|history\|permission_to_delete\|{accepted_rules} |  |
 
 
+## budget.low
+
+Most of a budget is spent, or something did not fit in it any more.
+
+| Field | Value | |
+|---|---|---|
+| `budget` | text |  |
+| `used` | little\|most\|up |  |
+
+
 ## budget.set
 
 Someone changed how much may be spent.
@@ -876,6 +886,50 @@ Retelling what agents told each other began or ended.
 | `exchange` | text |  |
 
 
+## export.announced
+
+An export with private conversations was announced to everyone in the organization. It begins a day later.
+
+| Field | Value | |
+|---|---|---|
+| `export` | text |  |
+| `of` | organization\|mine |  |
+| `private` | yes or no |  |
+
+
+## export.began
+
+An export began.
+
+| Field | Value | |
+|---|---|---|
+| `export` | text |  |
+| `of` | organization\|mine |  |
+| `private` | yes or no |  |
+
+
+## export.finished
+
+An export is ready to be downloaded, or could not be made.
+
+| Field | Value | |
+|---|---|---|
+| `export` | text |  |
+| `of` | organization\|mine |  |
+| `private` | yes or no |  |
+
+
+## export.stopped
+
+An export was stopped, or deleted before its time.
+
+| Field | Value | |
+|---|---|---|
+| `export` | text |  |
+| `of` | organization\|mine |  |
+| `private` | yes or no |  |
+
+
 ## flag.changed
 
 A person decided about a flag, or accepted a version after a problem.
@@ -1235,6 +1289,74 @@ Someone reacted to a message, or took a reaction back.
 | `added` | yes or no |  |
 
 
+## moderation.blocked
+
+Someone may only read at a place, or in the whole organization.
+
+| Field | Value | |
+|---|---|---|
+| `place` | text |  |
+
+
+## moderation.hidden
+
+Content was hidden, or is shown again.
+
+| Field | Value | |
+|---|---|---|
+| `on` | text |  |
+| `hidden` | yes or no |  |
+
+
+## moderation.limited
+
+Only some may take part at a place for a while, or everyone may again.
+
+| Field | Value | |
+|---|---|---|
+| `place` | text |  |
+| `until` | number | Optional. |
+
+
+## moderation.locked
+
+A conversation was locked, or opened again.
+
+| Field | Value | |
+|---|---|---|
+| `on` | text |  |
+| `locked` | yes or no |  |
+
+
+## moderation.reported
+
+Someone reported content.
+
+| Field | Value | |
+|---|---|---|
+| `report` | text |  |
+| `on` | text |  |
+
+
+## moderation.settled
+
+Someone looked at a report and closed it.
+
+| Field | Value | |
+|---|---|---|
+| `report` | text |  |
+| `acted` | yes or no |  |
+
+
+## moderation.unblocked
+
+Someone may take part again.
+
+| Field | Value | |
+|---|---|---|
+| `place` | text |  |
+
+
 ## organization.access_review_changed
 
 When access is reviewed changed, or what follows if nobody confirms it.
@@ -1254,6 +1376,15 @@ A setting of the whole organization changed.
 | `trusts_members` | yes or no |  |
 
 
+## organization.closed
+
+An owner deleted the organization. It can be restored until a set time.
+
+| Field | Value | |
+|---|---|---|
+| `until` | number |  |
+
+
 ## organization.provisioning_changed
 
 Whether the identity provider can add and remove members changed.
@@ -1261,6 +1392,11 @@ Whether the identity provider can add and remove members changed.
 | Field | Value | |
 |---|---|---|
 | `on` | yes or no |  |
+
+
+## organization.restored
+
+An owner restored the organization.
 
 
 ## organization.single_sign_on_changed
@@ -1310,6 +1446,16 @@ Someone involved looked at an overlap and said how both go on.
 |---|---|---|
 | `overlap` | text |  |
 | `how` | go_on\|link\|put_off |  |
+
+
+## policy.changed
+
+What an organization or one of its places allows at most was changed.
+
+| Field | Value | |
+|---|---|---|
+| `place` | text |  |
+| `version` | number |  |
 
 
 ## preview.changed
@@ -2275,6 +2421,15 @@ Something else keeps a paused run from going on too, or one of several causes is
 |---|---|---|
 | `run` | text |  |
 | `workflow` | text |  |
+
+
+## sample.changed
+
+The sample project was made, or removed.
+
+| Field | Value | |
+|---|---|---|
+| `ready` | yes or no |  |
 
 
 ## search.answered

@@ -130,6 +130,16 @@ pub struct Listed {
     pub org: String,
     pub name: String,
     pub at: u64,
+    /// It is being deleted, and until then an owner can restore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub closing: Option<u64>,
+}
+/// An organization that was erased. Its handle is not used again, because addresses and connections
+/// with it are still out there, and would then lead to strangers.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Gone {
+    pub org: String,
+    pub at: u64,
 }
 /// Something asked of another organization's log, until it has answered.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -212,6 +222,7 @@ records! {
     Belongs "belongs", |r| (r.account.clone(), r.org.clone()) => (String, String), Scope::member(&r.account);
     Waiting "waiting", |r| (r.account.clone(), r.org.clone()) => (String, String), Scope::member(&r.account);
     Listed "listed", |r| r.org.clone() => String, Scope::org();
+    Gone "organization_gone", |r| r.org.clone() => String, Scope::org();
     Flow "flow", |r| r.hash.clone() => String, Scope::org();
     Tried "tried", |r| r.what.clone() => String, Scope::org();
     Used "used", |r| r.id.clone() => String, Scope::org();

@@ -64,8 +64,8 @@ impl ModelUse {
 }
 
 /// Which of them are on. Without one, only agents are.
-#[derive(Clone, Serialize, Deserialize)]
-struct Uses {
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+pub struct Uses {
     on: BTreeSet<ModelUse>,
 }
 impl Record for Uses {
@@ -77,7 +77,7 @@ impl Record for Uses {
         Scope::org()
     }
 }
-fn chosen(v: &View) -> Result<BTreeSet<ModelUse>, Fault> {
+pub fn chosen(v: &View) -> Result<BTreeSet<ModelUse>, Fault> {
     let uses = v.as_system("what may use a model is the same for everyone", |v| v.get::<Uses>(&()))?;
     Ok(uses.map_or_else(|| BTreeSet::from([Agents]), |u| u.on))
 }

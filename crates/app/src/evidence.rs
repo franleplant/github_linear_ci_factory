@@ -523,6 +523,19 @@ fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             ::evidence::ops::merged(tx, &on).map(|_| ())
         });
     }
+    if e.kind == "policy.changed" {
+        return tx.as_system("what policy asks of evidence holds in places its author may not see", |tx| {
+            let one = e.data["place"].as_str().and_then(|p| p.strip_prefix("repo:")).map(str::to_owned);
+            let all = match one {
+                Some(id) => tx.get::<Repo>(&id)?.into_iter().collect(),
+                None => tx.list::<Repo>(&(), None, usize::MAX)?.items,
+            };
+            for r in all.into_iter().filter(Repo::is_here) {
+                standing::changed(tx, &r.id, None)?;
+            }
+            Ok(())
+        });
+    }
     if e.kind != "branch.moved" {
         return Ok(());
     }

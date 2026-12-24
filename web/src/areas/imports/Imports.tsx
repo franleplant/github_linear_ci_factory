@@ -46,7 +46,7 @@ const whats: Record<ImportedWhat, string> = {
 const busy = (i: Pick<Import, "state" | "step" | "since">): boolean => i.since == null && (i.state === "reading" || i.state === "writing");
 
 /** One file, sent as soon as it is chosen. The form gets its identifier. */
-function FileField(p: { label: string; hint?: string; accept: string[] }) {
+function FileField(p: { label: string; hint?: ReactNode; accept: string[] }) {
   const [state, setState] = useState<{ id?: string; name?: string; busy?: boolean; error?: Refused }>({});
   const input = useRef<HTMLInputElement>(null);
   const pick = async (f: File | undefined) => {
@@ -87,7 +87,7 @@ const named = (text: string): ReactNode[] => text.split("`").map((x, n) => (n % 
 function Asked(p: { what: ImportAsks; of: ImportSource }) {
   switch (p.what) {
     case "file":
-      return <FileField label={t("File")} hint={t(p.of.how)} accept={p.of.files} />;
+      return <FileField label={t("File")} hint={named(t(p.of.how))} accept={p.of.files} />;
     case "address":
       return p.of.from === "jira" ? (
         <TextField name="address" label={t("Address")} placeholder={t("https://shop.atlassian.net")} required />

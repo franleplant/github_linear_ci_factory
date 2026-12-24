@@ -1,0 +1,8 @@
+name = "Test the café"
+about = "Runs the tests of the sample on each change. Turn it on once a machine is attached."
+on = [{ by_hand = true }, { event = "pull.tried" }]
+
+[[steps]]
+id = "test"
+run = "node --test"
+check = "tests"

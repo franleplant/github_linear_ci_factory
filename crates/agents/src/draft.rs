@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fmt::Write as _;
 use workflows::engine;
+use workflows::spending::Spent;
 
 const WRITE: &str = "agents.write";
 const HOLD: u64 = PATIENCE + 60_000;
@@ -345,7 +346,7 @@ fn answered(tx: &mut Tx, w: &Wish, result: Result<Answer, Failure>) -> Result<()
         Err(f) if f.may_cost => most,
         Err(_) => 0,
     };
-    engine::settle(tx, &d.draws(), most, cost)?;
+    engine::settle(tx, &d.draws(), most, cost, &Spent::asked(&d.place, &d.by))?;
     d.cost += cost;
     let trouble = result.as_ref().err().filter(|f| f.trouble != Trouble::Invalid).map(|f| f.why.clone());
     providers::answered(tx, &d.provider, trouble.as_deref())?;

@@ -94,7 +94,7 @@ pub struct Wishes {
 }
 
 /// A person said that work should go on, although nobody had asked for it or what it was for ended.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Wanted {
     pub about: String,
     pub place: Scope,

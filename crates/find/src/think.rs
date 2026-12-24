@@ -3,11 +3,12 @@
 //! changes anything by itself.
 
 use kernel::*;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// What a model is asked for. An organization turns each on by itself (QUAL-14).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum For {
     #[default]
@@ -17,7 +18,7 @@ pub enum For {
     Descriptions,
 }
 /// Money and a model for one request.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Held {
     #[serde(default)]
     pub what: For,
@@ -28,6 +29,9 @@ pub struct Held {
     /// In millionths of a dollar, and from which budgets.
     pub aside: u64,
     pub draws: Vec<String>,
+    /// Whoever asks.
+    #[serde(default)]
+    pub by: String,
 }
 /// Something a model may use.
 pub struct Tool {

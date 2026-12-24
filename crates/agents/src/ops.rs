@@ -270,6 +270,12 @@ fn create(tx: &mut Tx, me: &Member, d: &Definition, sponsor: Option<Subject>) ->
     if level < Level::Manage && (me.is_agent() || !member || sponsor != own) {
         tx.require(&Scope::org(), Level::Manage)?;
     }
+    if level < Level::Manage && tx.policy(&Scope::org())?.from.iter().any(|p| p.allows.agents.added_by_managers) {
+        return Err(Fault::refuse(
+            RefusalCode::Forbidden,
+            "In this organization, only people who manage it can add agents. Ask one of them to add this one for you.",
+        ));
+    }
     if tx.in_untrusted_run() {
         return Err(Fault::refuse(
             RefusalCode::Forbidden,
@@ -329,8 +335,16 @@ fn budget(tx: &mut Tx, agent: &str, old: Option<&Definition>, new: &Definition) 
     let has = tx.get::<Money>(&id)?;
     tx.as_system("whoever may change an agent may change what it spends", |tx| match (limit, has) {
         (Some(d), has) => {
-            let fresh =
-                Money { id, place: Scope::org(), limit: 0, spent: 0, aside: 0, period: Some(MONTH), since: tx.now() };
+            let fresh = Money {
+                id,
+                place: Scope::org(),
+                limit: 0,
+                spent: 0,
+                aside: 0,
+                period: Some(MONTH),
+                since: tx.now(),
+                told: workflows::model::Told::Little,
+            };
             let mut m = has.map_or(fresh, |m| m.at(tx.now()));
             m.set(m.budget().with_limit(millionths(d)));
             tx.put(&m)

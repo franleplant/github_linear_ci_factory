@@ -116,6 +116,14 @@ fn file(tx: &mut Tx, team: &str, title: &str, text: String, hash: String, email:
     if email.as_ref().is_some_and(|e| !plausible(e)) {
         return Err(Fault::invalid("This does not look like an email address. Correct it or leave it out."));
     }
+    if let Some(e) = &email
+        && tx.block(&format!("email:{e}"), &Scope::team(team))?.is_some()
+    {
+        return Err(Fault::refuse(
+            kernel::op::RefusalCode::Forbidden,
+            "This team does not take messages from this address.",
+        ));
+    }
     let since = tx.now().saturating_sub(HOUR);
     let lately = tx.by_from::<Submission>("team", &(team,), &(team, since), PER_HOUR)?.items.len();
     if lately >= PER_HOUR {

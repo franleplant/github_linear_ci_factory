@@ -33,7 +33,7 @@ impl Direction {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Mirror {
     pub repo: String,
     pub direction: Direction,

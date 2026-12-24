@@ -854,3 +854,12 @@ covers = "code"
 file = "crates/sim/tests/steer.rs"
 check = "a_team_is_paused_with_the_teams_inside_it"
 limits = "One team inside another. A team that is moved while a pause holds is not in the story."
+
+[[claim]]
+supports = ["FAC-36", "FAC-34"]
+claim = "The list of all agents says when one took a ticket or wrote a note however much happened since, and shows one whose work is paused as waiting and not as at work."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/fleet.rs"
+check = "what_an_agent_did_last_is_known_long_after_and_a_paused_one_is_not_at_work"
+limits = "One agent and 1,100 later changes. Comments and reads of an agent that holds no ticket are only found in the latest thousand entries of the log."

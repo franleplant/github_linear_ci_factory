@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 /// A group as the identity provider describes it.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ProviderGroup {
     pub id: String,
     pub name: String,
@@ -38,7 +38,8 @@ impl Record for ProviderGroup {
     }
 }
 /// The group that decides who is in a team.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "TeamThatFollows")]
 pub struct Follows {
     pub team: String,
     pub group: String,

@@ -115,6 +115,7 @@ pub fn save(tx: &mut Tx, id: Option<u64>, b: &Beginning, a: Arriving) -> Result<
     let mut p = match &old {
         Some(p) => p.clone(),
         None => Pull {
+            hidden: None,
             id: number(tx)?,
             repo: repo.id.clone(),
             title: String::new(),

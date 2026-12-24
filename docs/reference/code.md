@@ -2129,7 +2129,7 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `repo` | text |  |
+| `repo` | text | The repository, or `*` for every one there is and will be. For that you have to manage the organization. A repository can add rules of its own to it, and take nothing away. |
 | `id` | text | Optional. The rule to change. A new one, if left out. |
 | `rule` | {pattern, report_only, push, queue, checks, reported, evidence, approvals, critical, review, method, linear, signed, allow_rewrite, allow_delete, bypass} |  |
 | `reason` | text | Why it is there, for whoever it stops. |
@@ -2139,7 +2139,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `id` | text |  |
-| `repo` | text |  |
+| `repo` | text | `*` if it holds in every repository of the organization. |
 | `version` | number | Goes up by one with each change. |
 | `pattern` | text | The branches it covers: a name, or a pattern such as `release/*`. |
 | `report_only` | yes or no | Optional. Say what it would have refused, and refuse nothing. |
