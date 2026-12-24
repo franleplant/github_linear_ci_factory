@@ -1,11 +1,11 @@
 // The page of one ticket.
-import { BookOpen, CopyPlus, GitBranch, Link2, Pencil, X } from "lucide-react";
+import { ArrowRightLeft, BookOpen, CopyPlus, GitBranch, Link2, Pencil, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { type Refused, useAct, useActNow, useAll, useRead, useStart } from "../../api/client";
-import { type LinkKind, type Ops, type Project } from "../../api/ops.gen";
+import { type LinkKind, type Ops, type Project, type RelationKind } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
-import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers } from "../../ui";
+import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers, useTeams } from "../../ui";
 import { Order } from "../moderation/parts";
 import { ConflictsOf } from "./Conflicts";
 import { promiseFacts } from "./Flagged";
@@ -503,6 +503,29 @@ export function TicketInShort(p: { id: string }) {
   );
 }
 
+function MoveAway(p: { ticket: Ticket; epoch: number | undefined }) {
+  const others = [...useTeams()].filter(([id]) => id !== p.ticket.team);
+  if (others.length === 0) return null;
+  return (
+    <FormButton op="tickets.move" icon={<ArrowRightLeft aria-hidden="true" />} submit={t("Move")} input={(form) => ({ ticket: p.ticket.id, team: String(form.get("team")), ...(p.epoch === undefined ? {} : { epoch: p.epoch }) })}>
+      <SelectField name="team" label={t("Team")} hint={t("Its address, links and history stay. What the other team has no field for is dropped.")} options={others.map(([value, name]) => ({ value, name }))} />
+    </FormButton>
+  );
+}
+
+/** Links that hold nothing up, each under what it says, seen from this ticket. */
+const relations: [RelationKind, string, string][] = [
+  ["found_while", t("Was found while working on"), t("Found while working on this")],
+  ["replaces", t("Replaces"), t("Replaced by")],
+  ["duplicates", t("Says the same as"), t("Says the same as")],
+  ["related_to", t("Related"), t("Related")],
+];
+function related(d: Detail): [string, Detail["blocks"]][] {
+  const all = new Map<string, Detail["blocks"]>();
+  for (const [kind, from, to] of relations) for (const r of d.relations) if (r.kind === kind) all.set(r.outgoing ? from : to, [...(all.get(r.outgoing ? from : to) ?? []), r.ticket]);
+  return [...all];
+}
+
 export function One() {
   const { id = "" } = useParams();
   const go = useNavigate();
@@ -518,7 +541,7 @@ export function One() {
           [t("Waits on"), d.blocked_by],
           [t("Holds up"), d.blocks],
           [t("Parts"), d.children],
-          [t("Related"), d.relations.map((r) => r.ticket)],
+          ...related(d),
         ];
         return (
           <ObjectPage
@@ -528,6 +551,11 @@ export function One() {
             status={<State ticket={{ ...x, waiting: x.waiting }} />}
             facts={
               <>
+                {x.temporary_until && (
+                  <Tag>
+                    {t("Temporary, gone")} <Time at={x.temporary_until} />
+                  </Tag>
+                )}
                 {d.ready && <Tag tone="active">{t("Ready to start")}</Tag>}
                 {d.done_without_support && <Tag tone="wait">{t("Done, but not all of it is supported by evidence")}</Tag>}
               </>
@@ -542,6 +570,7 @@ export function One() {
                     {!isClosed(x.category) && <Link className="button" to={`/tickets/t/${x.id}/context`}><BookOpen aria-hidden="true" />{t("What an agent starts with")}</Link>}
                     {!isClosed(x.category) && <AddLink ticket={x} />}
                     {!isClosed(x.category) && <CopyBranch ticket={x} />}
+                    <MoveAway ticket={x} epoch={mine} />
                     {!isClosed(x.category) && <AskForTickets team={x.team} ticket={x} />}
                     <FormButton
                       op="templates.save_ticket"
@@ -614,6 +643,19 @@ export function One() {
                     <TicketRows label={title} tickets={tickets} />
                   </Section>
                 ),
+            )}
+            {d.steps.length > 0 && (
+              <Section title={t("What small steps left")}>
+                <p className="muted small">{t("Agents made temporary tickets for these. Only this is kept of them.")}</p>
+                <ul className="plain">
+                  {d.steps.map((s) => (
+                    <li key={s.ticket}>
+                      <bdi>{s.title}</bdi> <Time at={s.removed_at} />
+                      {s.outcome && <Said text={s.outcome} />}
+                    </li>
+                  ))}
+                </ul>
+              </Section>
             )}
             <History ticket={x.id} />
           </ObjectPage>
