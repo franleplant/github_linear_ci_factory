@@ -6,7 +6,7 @@ import { type ActivityChange as Change, type Happened, type Ops } from "../../ap
 import { t } from "../../text";
 import { Loaded, More, Notice, Page, Reference, Tabs, Tag, Through, Time } from "../../ui";
 import { useKind } from "../../ui/things";
-import { about, claimed, kinds, line } from "./lines";
+import { about, agentsIn, claimed, kinds, line } from "./lines";
 import { OneWork, WorkList } from "./Work";
 import "./activity.css";
 
@@ -120,9 +120,10 @@ function Stretch(p: { asked: Asked; before?: number; deep: number; onMore: () =>
   if (!page) return null;
   // Each thing once, where something last happened to it.
   const claims = claimed(page.changes);
+  const agents = agentsIn(page.changes);
   const groups = new Map<string, Change[]>();
   for (const c of page.changes) {
-    const it = about(c, claims);
+    const it = about(c, claims, agents);
     groups.set(it, [...(groups.get(it) ?? []), c]);
   }
   return (

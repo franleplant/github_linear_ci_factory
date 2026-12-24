@@ -147,6 +147,7 @@ test("a repository says what must always hold, and a bare claim gets its evidenc
   const { shop, property, boss } = await change(page, request, "counter");
   await signIn(page);
   await open(page, "evidence");
+  await expect(page.getByRole("listitem").filter({ has: page.getByRole("link", { name: "counter" }) })).toContainText("1 claim, supported");
   await page.getByRole("link", { name: "counter" }).click();
   await expect(page.getByText("The claim is supported on this version")).toBeVisible();
   await say(page, "Each repository has a list of what must always hold, whatever changes.");

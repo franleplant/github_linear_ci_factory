@@ -1,7 +1,7 @@
 // How tickets look wherever they appear.
 import { Link } from "react-router";
 import type { Brief, Category, FieldType, ProposalState, Ticket } from "../../api/ops.gen";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import { plural, rich, shortDate, t } from "../../text";
 import { type Mark, Reference, Rows, StatusMark, Tag, Time, type Tone, Who, useNames } from "../../ui";
 import { Choose } from "./Choose";
@@ -155,6 +155,8 @@ const columns = ["priority", "criteria", "assignee"];
 
 /** Tickets in columns that line up. `plain` where all of them are in the same state, which is said above them. */
 export function TicketRows(p: { label: string; tickets: Brief[]; fields?: string[]; plain?: boolean }) {
+  // Someone who looks over a list sees which work goes no further without an answer.
+  const asked = new Set(useAll("decisions.list", {}).data?.items.flatMap((x) => x.decision.about) ?? []);
   const fields = p.fields ?? usualFields;
   const beside = fields.filter((f) => !columns.includes(f));
   return (
@@ -173,6 +175,7 @@ export function TicketRows(p: { label: string; tickets: Brief[]; fields?: string
                 </span>
               </Link>
               {hasMeta(x, beside) && <Meta ticket={x} fields={beside} />}
+              {asked.has(`ticket:${x.id}`) && <Tag tone="wait">{t("Waits for an answer")}</Tag>}
               {p.plain && x.waiting && <Tag tone="wait">{t("Waiting")}</Tag>}
             </span>
             {!p.plain && (

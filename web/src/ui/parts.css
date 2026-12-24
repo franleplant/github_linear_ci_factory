@@ -75,6 +75,15 @@ input[type="range"]::-moz-range-thumb { inline-size: 12px; block-size: 12px; bor
 .toast > span { flex: 1; overflow-wrap: anywhere; }
 .toast[data-problem="true"] { border-color: var(--bad); }
 
+/* What can be done with an object now and then: a list, so that it does not compete with what is usual. */
+.more-of { gap: 0; margin-inline-start: calc(-1 * var(--s2)); }
+.more-of .button { min-block-size: 28px; padding-inline: var(--s2); border-color: transparent; background: none; font-weight: 400; }
+.more-of .button:hover { background: var(--hover); }
+/* What an object waits on, before anything else about it. */
+.asked-about { list-style: none; padding: 0; display: grid; gap: var(--s2); }
+.asked-about li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); padding: var(--s3) var(--s4); border: 1px solid var(--rim); border-radius: var(--radius); }
+.asked-about li > div { flex: 1 1 24ch; display: grid; gap: var(--s1); }
+.asked-about p { font-weight: 500; }
 .notice { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); justify-items: start; max-inline-size: 60ch; padding: var(--s5) 0; color: var(--muted); }
 .notice > .lucide { inline-size: 20px; block-size: 20px; }
 .notice > * { max-inline-size: 100%; }

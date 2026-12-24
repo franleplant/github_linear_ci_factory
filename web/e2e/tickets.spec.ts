@@ -5,7 +5,7 @@ test("a person plans work, and an agent claims and finishes it over MCP while th
   await signIn(page);
   await say(page, "Sam has just signed in to a new organization. First, a team.");
   await page.getByRole("button", { name: "Create the Core team" }).click();
-  await expect(page.getByText("Nothing is ready")).toBeVisible();
+  await expect(page.getByText("There is no open work")).toBeVisible();
 
   const add = async (title: string, description: string) => {
     await goTo(page, "Tickets");
@@ -30,6 +30,8 @@ test("a person plans work, and an agent claims and finishes it over MCP while th
   await expect(page.getByRole("alert")).toContainText("waits on other work");
   await say(page, "Refused, with the reason. The Ready list shows only what can start now.");
   await goTo(page, "Tickets");
+  await expect(page.locator(".row")).toHaveCount(2);
+  await page.getByRole("navigation", { name: "Which tickets" }).getByRole("link", { name: "Ready" }).click();
   await expect(page.locator(".row")).toHaveCount(1);
   await look(page);
 

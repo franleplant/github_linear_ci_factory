@@ -505,8 +505,8 @@ export function One() {
                   </Side>
                 )}
                 <Side title={t("More")}>
-                  <div className="stacked">
-                    {!isClosed(x.category) && <Link to={`/tickets/t/${x.id}/context`}>{t("What an agent starts with")}</Link>}
+                  <div className="stacked more-of">
+                    {!isClosed(x.category) && <Link className="button" to={`/tickets/t/${x.id}/context`}>{t("What an agent starts with")}</Link>}
                     {!isClosed(x.category) && <CopyBranch ticket={x} />}
                     {!isClosed(x.category) && <AskForTickets team={x.team} ticket={x} />}
                     <FormButton
