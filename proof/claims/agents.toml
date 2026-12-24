@@ -1656,7 +1656,7 @@ limits = "One agent with one task and a stand-in for the model. Work that waits 
 [[claim]]
 supports = ["FAC-16", "LIFE-8"]
 claim = "The page of an agent whose budget is used up says that it is paused for that, and when it goes on by itself. A person who allows more there lets the task that waited finish."
-level = "tested"
+level = "demonstrated"
 covers = "code"
 file = "web/e2e/working-budget.spec.ts"
 check = "an agent's work waits when its budget is used up, its page says until when, and it goes on once a person allows more"
