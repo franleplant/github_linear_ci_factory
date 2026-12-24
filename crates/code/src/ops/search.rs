@@ -4,11 +4,12 @@ use super::find;
 use crate::model::Repo;
 use crate::packs::fault;
 use crate::search::{About, Defines, Place, TOGETHER, about, visible};
-use ::search::{Query as Search, Wanted};
+use ::search::{Doc, Query as Search, Wanted};
 use kernel::*;
 use objects::Oid;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
 use symbols::Language;
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -70,6 +71,8 @@ const LINES: usize = 5;
 /// How much is read for one page. A search that finds little then goes on from there.
 const ENOUGH: usize = 64 << 20;
 const FILES: usize = 5000;
+/// Longer files are looked at last for where a name is used.
+const LONG: usize = 128 << 10;
 
 /// A line with matches, cut around the first if it is long.
 fn show(data: &[u8], line: u32, at: &[(usize, usize)]) -> MatchedLine {
@@ -250,20 +253,21 @@ impl Query for LookUp {
 
         let quoted = format!("{last:?} case:yes");
         let q = Search::read(&quoted).map_err(Fault::invalid)?;
-        let mut files = Vec::new();
-        for (n, part, gone) in here.parts() {
-            for d in part.matching(q.plan()).map_err(fault)? {
-                if !gone.contains(&d) {
-                    files.push((n, d));
-                }
+        let mut docs = Vec::new();
+        for (_, part, gone) in here.parts() {
+            let all = part.matching(q.plan()).map_err(fault)?;
+            let all: Vec<u32> = all.into_iter().filter(|d| !gone.contains(d)).collect();
+            for some in all.chunks(TOGETHER) {
+                docs.extend(part.some(some).map_err(fault)?.into_iter().filter(|d| meets(&d.path)));
             }
         }
-        let mut docs = files.into_iter().map(|(n, d)| here.doc(n, d)).collect::<Result<Vec<_>, _>>()?;
-        docs.retain(|d| meets(&d.path));
         docs.sort_by_cached_key(|d| (near(&d.path), d.path.clone()));
-        let mut bytes = 0;
-        for d in docs {
-            if out.used.len() >= PAGE || bytes > ENOUGH / 4 {
+        // Nearest first, but very long files last: a program wrote most of them, and one takes as long
+        // as a hundred others.
+        let mut todo: VecDeque<(Doc, bool)> = docs.into_iter().map(|d| (d, false)).collect();
+        let (mut bytes, mut parsed) = (0, 0);
+        while let Some((d, late)) = todo.pop_front() {
+            if out.used.len() >= PAGE || bytes > ENOUGH / 4 || parsed > ENOUGH / 16 {
                 out.more = true;
                 break;
             }
@@ -273,6 +277,11 @@ impl Query for LookUp {
             if q.lines(&data).is_none() {
                 continue;
             }
+            if data.len() > LONG && !late {
+                todo.push_back((d, true));
+                continue;
+            }
+            parsed += data.len();
             let text = String::from_utf8_lossy(&data);
             let defined: Vec<u32> =
                 d.names.iter().filter(|x| x.name == last).filter_map(about).map(|a| a.line).collect();
@@ -292,6 +301,7 @@ impl Query for LookUp {
             let lines = found.iter().take(LINES).map(line).collect();
             out.used.push(Match { lines, more, ..shown(&here, &d.path) });
         }
+        out.used.sort_by_cached_key(|m| (near(&m.path), m.path.clone()));
         Ok(out)
     }
 }

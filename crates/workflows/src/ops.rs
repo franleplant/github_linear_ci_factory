@@ -160,11 +160,16 @@ fn abilities(place: &Scope, d: &Definition) -> Vec<String> {
     let mut all = Vec::new();
     all.extend(d.caps(place).places.iter().map(|(at, level)| ability(at, *level)));
     if d.may.reach.is_empty() {
-        all.push("Reach nothing on the network".into());
+        let but = if d.may.directly.is_empty() { "" } else { ", but for what it runs directly" };
+        all.push(format!("Reach nothing on the network{but}"));
     }
     all.extend(d.may.reach.iter().map(|a| format!("Reach {a}")));
     all.extend(d.may.secrets.iter().map(|s| format!("Use the secret {s}")));
     all.extend(d.may.prove.iter().map(|s| format!("Prove to {s} which workflow it is")));
+    let on = |k: &String| {
+        format!("Run commands directly on {k} machines, where they can reach anything, and nothing shuts them in")
+    };
+    all.extend(d.may.directly.iter().map(on));
     all.extend(d.may.deploy.iter().map(|t| format!("Deploy to {t}")));
     #[allow(clippy::cast_precision_loss)]
     let dollars = d.limits.cost() as f64 / 1e6;

@@ -732,6 +732,9 @@ pub struct Decision {
     pub options: Vec<PollChoice>,
     /// The option that whoever asks would take, counted from 0.
     pub recommended: Option<usize>,
+    /// What whoever asks looked at first, in their words.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub looked_up: Vec<String>,
     /// Who should answer. With nobody named, anyone with write access.
     pub ask: Vec<String>,
     /// Whom it waits on although anyone who can write may answer.
@@ -873,6 +876,10 @@ events! {
     MessagePinned "message.pinned" "A message was pinned or unpinned." { message: String, conversation: String, pinned: bool }
     MessageBecame "message.became" "Something was made from a message, such as a ticket." { message: String, conversation: String, object: String }
     DiscussionShown "message.discussion_shown" "The discussion of an object is now followed in a channel." { message: String, conversation: String, object: String }
+    QuestionAsked "question.asked" "Someone asked a question about a repository, or started a discussion." { question: String, repo: String }
+    QuestionAnswered "question.answered" "A reply was marked as the answer to a question, or no longer is." { question: String, repo: String, message: Option<String> }
+    QuestionChanged "question.changed" "A question was renamed, closed, opened again, or became a ticket." { question: String, repo: String }
+    QuestionPlaceChanged "question.place_changed" "A repository began or stopped taking questions." AUDITED { repo: String, open: bool }
     OrderChanged "chat.order" "You changed how your channels are arranged. Only you see this." { }
     ReadingChanged "chat.read" "You read a conversation, or changed whether you follow it. Only you see this." { conversation: String }
     DraftChanged "chat.draft" "A draft or scheduled message of yours changed. Only you see this." { conversation: String }

@@ -7,6 +7,7 @@ import type { Category, FieldDef, FieldType, Proof, Target } from "../../api/ops
 import { list, plural, t } from "../../text";
 import { CheckField, Facts, FormButton, Section, SelectField, StatusMark, TextField } from "../../ui";
 import { categories, priorities, useFlow } from "./state";
+import { requirable, requiredNames } from "./fields";
 import type { Flow } from "./types";
 
 const all = (form: FormData, name: string): string[] => form.getAll(name).map((x) => String(x).trim());
@@ -49,10 +50,10 @@ function Lines<T>(p: { rows: T[]; blank: T; add: string; remove: (n: number) => 
   );
 }
 
-function Change(p: { flow: Flow; label: string; change: (form: FormData) => Partial<Flow>; children: ReactNode }) {
-  const { flow } = p;
+function Change(p: { flow: Flow; label: string; change: (form: FormData) => Partial<Omit<Flow, "version">>; children: ReactNode }) {
+  const { version, ...set } = p.flow;
   return (
-    <FormButton op="teams.set_workflow" label={p.label} submit={t("Save")} editing={{ subject: `team:${flow.team}`, version: flow.version }} input={(form) => ({ ...flow, ...p.change(form) })}>
+    <FormButton op="teams.set_workflow" label={p.label} submit={t("Save")} editing={{ subject: `team:${set.team}`, version }} input={(form) => ({ ...set, ...p.change(form) })}>
       {p.children}
     </FormButton>
   );
@@ -114,7 +115,7 @@ function TypesAndFields(p: { flow: Flow }) {
       title={t("Types and fields")}
       actions={
         <span className="look-end">
-          <Change flow={flow} label={t("Change types")} change={(form) => ({ types: identified(form) })}>
+          <Change flow={flow} label={t("Change types")} change={(form) => ({ types: identified(form).map((x) => ({ ...flow.types.find((k) => k.id === x.id), ...x })) })}>
             <Lines rows={flow.types} blank={{ id: "", name: "" }} add={t("Add a type")} remove={(n) => t("Remove type {n}", { n })}>
               {(x, n) => (
                 <>
@@ -153,6 +154,52 @@ function TypesAndFields(p: { flow: Flow }) {
           [t("Fields of its own"), flow.fields.length ? <bdi key="fields">{list(flow.fields.map((x) => x.name))}</bdi> : t("None")],
         ]}
       />
+    </Section>
+  );
+}
+
+/** What a new ticket of each type starts with, and what has to be filled in (TKT-18). */
+function TypeTemplates(p: { flow: Flow }) {
+  const { flow } = p;
+  const fields = [...requirable, ...flow.fields.map((f): [string, string] => [`fields.${f.id}`, f.name])];
+  return (
+    <Section title={t("What each type starts with")}>
+      <p className="muted">{t("A new ticket starts with this text, and cannot be created before what is required is filled in. From outside it can, and waits in triage until someone does.")}</p>
+      <ul className="type-templates">
+        {flow.types.map((k) => {
+          const needs = requiredNames(flow, k);
+          return (
+            <li key={k.id}>
+              <strong>
+                <bdi>{t(k.name)}</bdi>
+              </strong>
+              <span className="muted">
+                {needs.length > 0 ? t("Has to be filled in: {fields}", { fields: list(needs) }) : k.description || (k.criteria ?? []).length > 0 ? t("Has a text to start with") : t("Starts empty")}
+              </span>
+              <Change
+                flow={flow}
+                label={t("Set up {type}", { type: t(k.name) })}
+                change={(form) => {
+                  const criteria = String(form.get("criteria") ?? "").split("\n").map((c) => c.trim()).filter(Boolean);
+                  const set = { description: String(form.get("description") ?? "").trim(), criteria, required: all(form, "required") };
+                  return { types: flow.types.map((x) => (x.id === k.id ? { ...x, ...set } : x)) };
+                }}
+              >
+                <TextField name="description" label={t("The description starts with")} hint={t("Such as headings for what you want to know.")} rows={6} defaultValue={k.description ?? ""} />
+                <TextField name="criteria" label={t("Acceptance criteria")} hint={t("One on each line.")} rows={3} defaultValue={(k.criteria ?? []).join("\n")} />
+                <fieldset className="type-required">
+                  <legend>{t("Has to be filled in")}</legend>
+                  {fields.map(([id, name]) => (
+                    <label key={id}>
+                      <input type="checkbox" name="required" value={id} defaultChecked={(k.required ?? []).includes(id)} /> <bdi>{name}</bdi>
+                    </label>
+                  ))}
+                </fieldset>
+              </Change>
+            </li>
+          );
+        })}
+      </ul>
     </Section>
   );
 }
@@ -301,6 +348,7 @@ export function TeamSettings(p: { team: string }) {
     <div className="settings">
       <Statuses flow={flow} />
       <TypesAndFields flow={flow} />
+      <TypeTemplates flow={flow} />
       <Automatic flow={flow} />
       <Targets flow={flow} />
       <Outside flow={flow} />

@@ -20,6 +20,10 @@ Then open the address you set as `PUBLIC_URL`. You create your account there, an
 
 Repositories are cloned over HTTPS, or over SSH at port 2222. Set `SSH_PORT` to change that.
 
+### Room for code
+
+Each server keeps a working copy of the repositories it serves, beside the file store. So on one machine code takes twice its size on the disk, also while a large repository is pushed for the first time: 20 GB for one of 10 GB. Without that room the push is refused, nothing is kept, and it can be sent again.
+
 ### Previews of changes
 
 Previews run code that nobody has reviewed, so they need a domain that is not part of the one in `PUBLIC_URL`. Let every name under it, such as `*.previews.example`, lead to this machine, set `PREVIEW_URL=https://{}.previews.example` in `.env`, and take the example at the end of `deploy/Caddyfile` into use with a certificate for all those names. Everything else works without this.
@@ -35,7 +39,7 @@ docker run --detach --restart unless-stopped --privileged --env RUNNER_KEY \
   start --server https://plumbline.example.com --org acme --machine ID
 ```
 
-`--privileged` lets it keep each step in a box of its own: a step sees neither the machine nor other steps. Without Docker, `cargo build --release -p runner` makes the program, and `runner --help` says what it needs.
+`--privileged` lets it keep each step in a box of its own: a step sees neither the machine nor other steps. Without Docker, `cargo build --release -p runner` makes the program, and `runner --help` says what it needs. It also runs on macOS and Windows, without containers: read [Machines](guide/machines.md) first.
 
 ## So that no single machine matters
 

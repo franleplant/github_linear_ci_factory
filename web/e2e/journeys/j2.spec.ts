@@ -151,7 +151,7 @@ test("J2: a reviewer decides in minutes", { tag: "@film" }, async ({ page, reque
   ]);
   await says.start();
   const { agent } = await readyMade(boss, "ticket-to-pull", { team: "team:all-teas", repo: `repo:${repo}` }, equipped("all-teas-large", "Weaver"), (text) => text.replace(/^\[may\]$/m, '[may]\nreach = ["registry.npmjs.org"]'));
-  const ticket = (await boss.use("tickets_create", { team: "all-teas", title: "Sell all our teas on the page", body: "We have hundreds of teas and show two. People should find the others.", criteria: CRITERIA })).id as string;
+  const ticket = (await boss.use("tickets_create", { team: "all-teas", title: "Sell all our teas on the page", description: "We have hundreds of teas and show two. People should find the others.", criteria: CRITERIA })).id as string;
   const runner = await Runner.start(boss, "org");
   try {
     await boss.use("tickets_update", { ticket, assignee: agent });

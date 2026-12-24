@@ -86,6 +86,8 @@ pub enum Why {
     Manages,
     /// They were mentioned.
     Mentioned,
+    /// They asked to be reminded.
+    Reminded,
     /// They follow this: the object itself, or what it is in.
     Follows(String),
 }
@@ -256,5 +258,6 @@ events! {
     Changed "inbox.changed" "Something arrived in an inbox, came back, or was cleared." { member: String }
     FollowChanged "inbox.follow_changed" "Someone chose what they follow." { member: String }
     SettingsChanged "inbox.settings_changed" "Someone chose what reaches them, and how." { member: String }
+    SavedChanged "inbox.saved_changed" "Someone saved something for later, or took it off again." { member: String }
     DevicesChanged "inbox.devices_changed" "A browser that alerts someone was added or taken off." { member: String, device: String }
 }

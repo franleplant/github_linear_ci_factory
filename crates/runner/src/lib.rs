@@ -4,23 +4,37 @@
 //! Each step gets a folder, a container image, and a network of its own. That network leads nowhere
 //! but to [`proxy`], which lets through only the addresses that the workflow names.
 //!
+//! On macOS and Windows, and where the machine's owner says so, there are no containers. Commands of
+//! workflows that may do that then run directly, in [`plain`], and nothing shuts them in.
+//!
 //! What this does not protect from: a defect in the kernel, which all steps of a machine share. Give
 //! work you do not trust machines of its own.
 
 // A program of its own that waits, so it knows the real time.
 #![allow(clippy::disallowed_methods)]
 
+#[cfg(target_os = "linux")]
+pub mod boxed;
 pub mod client;
+#[cfg(target_os = "linux")]
 pub mod door;
 pub mod folder;
+#[cfg(target_os = "linux")]
 pub mod hands;
+#[cfg(target_os = "linux")]
 pub mod image;
 pub mod job;
+#[cfg(target_os = "linux")]
 pub mod limits;
+#[cfg(target_os = "linux")]
 pub mod local;
 pub mod log;
+pub mod plain;
+pub mod programs;
 pub mod proofs;
+#[cfg(target_os = "linux")]
 pub mod proxy;
+#[cfg(target_os = "linux")]
 pub mod sandbox;
 
 use client::{Server, call};
@@ -67,14 +81,34 @@ pub fn random() -> Result<String> {
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-/// What this machine is, as steps ask for it.
-pub fn this_machine() -> Result<Is> {
-    let file = std::fs::read_to_string("/proc/meminfo").while_("Reading how much memory there is")?;
-    let total = file.lines().find_map(|l| l.strip_prefix("MemTotal:")?.trim().strip_suffix(" kB")?.parse::<u64>().ok());
-    let total = total.ok_or_else(|| "/proc/meminfo does not say how much memory there is.".to_owned())?;
+/// What this machine is, as steps ask for it. `bare` says that they run directly on it.
+pub fn this_machine(bare: bool, gigabytes: Option<u64>) -> Result<Is> {
+    let memory = match gigabytes {
+        Some(g) => g * 1024,
+        None => memory().ok_or_else(|| "Cannot find out how much memory there is. Say it with --memory.".to_owned())?,
+    };
     let processors = std::thread::available_parallelism().while_("Counting processors")?.get() as u64;
     let processor = if std::env::consts::ARCH == "aarch64" { "arm64" } else { std::env::consts::ARCH };
-    Ok(Is { system: std::env::consts::OS.into(), processor: processor.into(), processors, memory: total / 1024 })
+    Ok(Is { system: std::env::consts::OS.into(), processor: processor.into(), processors, memory, bare })
+}
+/// In MB.
+fn memory() -> Option<u64> {
+    let bytes = |program: &str, args: &[&str]| -> Option<u64> {
+        let said = std::process::Command::new(program).args(args).stdin(std::process::Stdio::null()).output().ok()?;
+        String::from_utf8_lossy(&said.stdout).trim().parse().ok()
+    };
+    Some(match std::env::consts::OS {
+        "macos" => bytes("sysctl", &["-n", "hw.memsize"])? >> 20,
+        "windows" => {
+            let ask = "(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory";
+            bytes("powershell", &["-NoProfile", "-NonInteractive", "-Command", ask])? >> 20
+        }
+        _ => {
+            let all = std::fs::read_to_string("/proc/meminfo").ok()?;
+            let line = all.lines().find_map(|l| l.strip_prefix("MemTotal:"))?;
+            line.trim().strip_suffix(" kB")?.parse::<u64>().ok()? / 1024
+        }
+    })
 }
 
 /// Goes on saying that this machine is there, for as long as `go_on` says.
@@ -100,7 +134,10 @@ pub fn turns(
         if !waiting.work {
             let now = doing.lock().unwrap_or_else(PoisonError::into_inner);
             if now.is_empty() && tidied.elapsed() > Duration::from_secs(3600) {
-                here.images.tidy();
+                #[cfg(target_os = "linux")]
+                if let job::Within::Containers(c) = &here.within {
+                    c.images.tidy();
+                }
                 tidied = Instant::now();
             }
             drop(now);

@@ -476,6 +476,33 @@ limits = "The refusals that random requests reach. That each sentence says what 
 
 [[claim]]
 supports = ["MCP-8"]
+claim = "A field that an operation does not take is refused by name, for every operation and over every route, and nothing is done."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/parity.rs"
+check = "no_operation_passes_over_a_field_it_does_not_take"
+limits = "One made-up field at the top of the input. It goes by the description of the operation, so a field that is described and then not used is not found."
+
+[[claim]]
+supports = ["MCP-8"]
+claim = "A field that would be lost is found inside parts, lists, maps and choices, and what is taken is let through."
+level = "tested"
+covers = "code"
+file = "crates/kernel/src/fields.rs"
+check = "only_what_would_be_lost_is_unknown"
+limits = "Chosen examples of each form that inputs have today."
+
+[[claim]]
+supports = ["MCP-8"]
+claim = "No screen sends a field that its operation does not take."
+level = "tested"
+covers = "code"
+file = "web/check/fields.test.ts"
+check = "no screen sends a field that its operation does not take"
+limits = "What TypeScript knows. Requests that the server prepares for a button, and those behind a cast, are not looked at."
+
+[[claim]]
+supports = ["MCP-8"]
 claim = "The command line explains a mistake with what the action takes, and tells a refusal from a mistake and from no connection."
 level = "tested"
 covers = "code"

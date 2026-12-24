@@ -4,8 +4,9 @@
 //! The organization, the workflow and the run exist only in this process. Steps that would act in
 //! Plumbline or call others say what they would do, as in a test of the workflow.
 
+use crate::boxed::OnDisk;
 use crate::client::{Server, Unanswered};
-use crate::job::{Here, OnDisk};
+use crate::job::Here;
 use crate::{Result, Trouble, While};
 use access::members::Founder;
 use files::store::Files;

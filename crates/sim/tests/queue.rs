@@ -447,9 +447,9 @@ fn the_program_behind_a_person_is_named() {
     let program = Actor { client: Some("Release helper".into()), in_person: false, ..o.boss.clone() };
     let by = json!({ "member": o.boss.member, "client": "Release helper" });
     let here = json!({ "repo": o.repo, "reason": "Release day." });
-    o.ok(&program, "queue.pause", here.clone());
+    o.ok(&program, "queue.pause", here);
     assert_eq!(o.view()["paused"]["by"], by);
-    o.ok(&program, "queue.resume", here);
+    o.ok(&program, "queue.resume", json!({ "repo": o.repo }));
     let e = o.queue(o.propose("x", &[("x", "1")]));
     o.ok(&program, "queue.prioritize", json!({ "entry": e, "priority": "high", "reason": "A customer waits." }));
     o.ok(&program, "queue.remove", json!({ "entry": e, "reason": "Not today." }));

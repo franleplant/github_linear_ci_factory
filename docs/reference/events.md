@@ -1102,6 +1102,15 @@ Someone chose what they follow.
 | `member` | text |  |
 
 
+## inbox.saved_changed
+
+Someone saved something for later, or took it off again.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+
+
 ## inbox.settings_changed
 
 Someone chose what reaches them, and how.
@@ -2007,6 +2016,47 @@ A pull request has new commits.
 | `repo` | text |  |
 | `version` | number |  |
 | `head` | text |  |
+
+
+## question.answered
+
+A reply was marked as the answer to a question, or no longer is.
+
+| Field | Value | |
+|---|---|---|
+| `question` | text |  |
+| `repo` | text |  |
+| `message` | text | Optional. |
+
+
+## question.asked
+
+Someone asked a question about a repository, or started a discussion.
+
+| Field | Value | |
+|---|---|---|
+| `question` | text |  |
+| `repo` | text |  |
+
+
+## question.changed
+
+A question was renamed, closed, opened again, or became a ticket.
+
+| Field | Value | |
+|---|---|---|
+| `question` | text |  |
+| `repo` | text |  |
+
+
+## question.place_changed
+
+A repository began or stopped taking questions.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `open` | yes or no |  |
 
 
 ## queue.added

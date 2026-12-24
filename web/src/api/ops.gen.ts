@@ -13,6 +13,8 @@ export type About = {
   /** Whether you follow this thread or discussion. */
   follows: boolean;
   can_write: boolean;
+  /** Why you cannot write here although you otherwise could: it is locked, you were blocked, or only some take part for now. */
+  held?: string | null;
   can_manage: boolean;
   /** Messages go after this many days. */
   keep_days?: number | null;
@@ -591,6 +593,8 @@ export type AwaySpent = {
   /** Since the beginning of this day, in milliseconds since 1970, because it is added up by day. */
   since: number;
 };
+/** A part of what happened. */
+export type AwayWhole = "waits" | "decided" | "alone" | "flags";
 export type Became = "merged" | "open" | "reverted" | "abandoned";
 /** The same thing before the change and after it (EV-14). */
 export type BeforeAfter = {
@@ -1771,12 +1775,28 @@ export type CycleStanding = {
   planned: number;
   finished_work: number;
 };
+/** What a person decided earlier. */
+export type DecidedBefore = {
+  /** Such as `decision:k3f9`. */
+  about: string;
+  question: string;
+  option: string;
+  /** What they added. */
+  comment: string;
+  by: Writer;
+  /** Where it was asked. */
+  place: Scope;
+  /** Milliseconds since 1970. */
+  at: number;
+};
 export type Decision = {
   id: string;
   question: string;
   options: (PollChoice)[];
   /** The option that whoever asks would take, counted from 0. */
   recommended?: number | null;
+  /** What whoever asks looked at first, in their words. */
+  looked_up?: (string)[];
   /** Who should answer. With nobody named, anyone with write access. */
   ask: (string)[];
   /** Whom it waits on although anyone who can write may answer. */
@@ -1839,6 +1859,8 @@ export type DecisionOut = {
   closed_by?: Writer | null;
   /** Who has it now: whoever took it, or else those it was asked of, or who stands in for them. Empty if anyone who can write may answer, and once it is over. */
   waits_for: (Writer)[];
+  /** What people decided earlier about nearly the same question, where both you and whoever asks can read it. Only for one question that is still open. */
+  decided_before?: (DecidedBefore)[];
   /** Whose standing answer settled it, if one did. */
   settled_by?: Writer | null;
   /** You have answered this kind of question the same way several times. This would settle it from now on. Set it with `decisions.set_standing`, with these limits or your own. */
@@ -2942,6 +2964,15 @@ export type FromOutside = {
   email?: string | null;
   said: (Exchange)[];
 };
+/** When you decided the same question, and for whom. */
+export type GivenBefore = {
+  /** Such as `decision:k3f9`. */
+  about: string;
+  /** What the team, repository or channel is called where it was asked. */
+  place?: string | null;
+  /** Milliseconds since 1970. */
+  at: number;
+};
 /** How a goal moved. */
 export type GoalMoved = {
   /** Such as `project:x7k2`. */
@@ -3260,6 +3291,8 @@ export type InboxItem = {
   done?: number | null;
   /** You cleared it. Otherwise it was dealt with elsewhere and cleared itself. */
   by_hand: boolean;
+  /** It asks the same question as this object, which comes before it on this page. One answer can settle all of them. */
+  same_as?: string | null;
 };
 export type InboxPart = "open" | "later" | "done";
 /** A merged pull request. */
@@ -3671,6 +3704,8 @@ export type MachineIs = {
   processors: number;
   /** In MB. */
   memory: number;
+  /** Commands run on it directly, and no container shuts them in. Such a machine only gets steps of workflows that may do that, by `may.directly`. */
+  bare?: boolean;
 };
 export type MachineList = {
   machine: Machine;
@@ -4264,6 +4299,8 @@ export type NeedAction = {
   then?: string | null;
   /** Whoever asks would take this one. */
   recommended?: boolean;
+  /** You gave this answer to the same question before, somewhere else or earlier. */
+  before?: GivenBefore | null;
 };
 export type NeedKind = "decision" | "review" | "change" | "ticket" | "conversation" | "request" | "look" | "failure";
 /** One thing that is still needed. */
@@ -4358,7 +4395,7 @@ export type NoticeKind = "decision" | "request" | "mention" | "outcome" | "news"
 /** Why someone was told. */
 export type NoticeReason = "asked" | {
   team: string;
-} | "yours" | "manages" | "mentioned" | {
+} | "yours" | "manages" | "mentioned" | "reminded" | {
   follows: string;
 };
 /** How everything of one kind from one source reaches someone. */
@@ -5121,6 +5158,44 @@ export type QualityWeek = {
   until: number;
   quality: Quality;
 };
+export type QuestionAnswer = {
+  message: string;
+  marked_by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+};
+export type QuestionClosed = {
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  reason: string;
+};
+export type QuestionKind = "question" | "discussion";
+export type QuestionLine = {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+  state: QuestionState;
+  asked_by: Writer;
+  replies: number;
+  /** When something was last said, in milliseconds since 1970. */
+  last_at: number;
+};
+export type QuestionState = "open" | "answered" | "closed";
 export type QueueCauseCount = {
   cause: QueueRemovalCause;
   times: number;
@@ -5556,6 +5631,8 @@ export type Remembered = {
   /** You can correct and accept it. Anyone who sees it can remove it. */
   can_change: boolean;
 };
+/** What has to happen to a saved thing for a reminder. */
+export type RemindWhen = "changes" | "over";
 export type Replace = {
   /** A passage exactly as it is in the text. It has to be there once. */
   find: string;
@@ -6177,6 +6254,21 @@ export type SampleState = "making" | "ready" | "removing" | "removed" | {
   why: string;
 };
 };
+/** Something you saved. */
+export type SavedThing = {
+  /** The object, such as `pull:12`. */
+  about: string;
+  /** What it is called now. Absent if it is gone or you can no longer read it. */
+  title?: string | null;
+  /** Your own note. */
+  note: string;
+  /** Milliseconds since 1970, as the times below. */
+  at: number;
+  remind_at?: number | null;
+  remind_when?: RemindWhen | null;
+  /** When you were last reminded. */
+  reminded?: number | null;
+};
 /** One thing a scan found. */
 export type ScanFinding = {
   rule: string;
@@ -6714,6 +6806,8 @@ export type StepRun = {
   runner?: string | null;
   started_at?: number | null;
   ended_at?: number | null;
+  /** It may run on a machine where no container shuts it in. */
+  directly?: boolean;
   /** The addresses outside, apart from sources of packages, that its programs were connected to. The first makes the run untrusted. */
   reached?: (string)[];
   /** When its attempt, its wait, or the delay before trying again is over. */
@@ -7268,6 +7362,12 @@ export type TryEvent = {
 export type TypeDef = {
   id: string;
   name: string;
+  /** What the description of a new one starts with, such as headings to fill in. */
+  description?: string;
+  /** Acceptance criteria of a new one, if none are given. */
+  criteria?: (string)[];
+  /** What has to be filled in: `description`, `criteria`, `labels`, `estimate`, `due`, or one of the team's own fields, such as `fields.severity`. */
+  required?: (string)[];
 };
 /** A criterion that no evidence addresses, so the pull request leaves open whether it holds. */
 export type Unaddressed = {
@@ -7837,6 +7937,8 @@ export type WorkflowPermissions = {
   secrets?: (string)[];
   /** Services to which its steps can prove which workflow they are, such as `sts.amazonaws.com`, so that no key for them has to be kept as a secret. */
   prove?: (string)[];
+  /** Kinds or groups of machines on which its commands run directly, such as `macos-arm64`, because those have no containers. Nothing shuts a command in there: it can reach whatever that machine can, and leave things behind. Not needed for machines that run steps in containers. */
+  directly?: (string)[];
   /** Targets that it can deploy to, such as `production`. */
   deploy?: (string)[];
 };
@@ -11682,6 +11784,8 @@ export interface Ops {
   options: (PollChoice)[];
   /** The option that whoever asks would take, counted from 0. */
   recommended?: number | null;
+  /** What whoever asks looked at first, in their words. */
+  looked_up?: (string)[];
   /** Who should answer. With nobody named, anyone with write access. */
   ask: (string)[];
   /** Whom it waits on although anyone who can write may answer. */
@@ -11743,6 +11847,8 @@ export interface Ops {
   options: (PollChoice)[];
   /** The option you would take, counted from 0. */
   recommended?: number | null;
+  /** Where you looked for the answer first, and what it said, one sentence each. An object such as `ticket:k3f9` becomes a link. An agent should always say this. */
+  looked_up?: (string)[];
   /** Members who should answer. With nobody named, anyone with write access can. */
   ask?: (string)[];
   /** Only a person can answer, with their own sign-in. */
@@ -11763,6 +11869,8 @@ export interface Ops {
   options: (PollChoice)[];
   /** The option that whoever asks would take, counted from 0. */
   recommended?: number | null;
+  /** What whoever asks looked at first, in their words. */
+  looked_up?: (string)[];
   /** Who should answer. With nobody named, anyone with write access. */
   ask: (string)[];
   /** Whom it waits on although anyone who can write may answer. */
@@ -11834,6 +11942,8 @@ export interface Ops {
   closed_by?: Writer | null;
   /** Who has it now: whoever took it, or else those it was asked of, or who stands in for them. Empty if anyone who can write may answer, and once it is over. */
   waits_for: (Writer)[];
+  /** What people decided earlier about nearly the same question, where both you and whoever asks can read it. Only for one question that is still open. */
+  decided_before?: (DecidedBefore)[];
   /** Whose standing answer settled it, if one did. */
   settled_by?: Writer | null;
   /** You have answered this kind of question the same way several times. This would settle it from now on. Set it with `decisions.set_standing`, with these limits or your own. */
@@ -11848,6 +11958,8 @@ export interface Ops {
   options: (PollChoice)[];
   /** The option that whoever asks would take, counted from 0. */
   recommended?: number | null;
+  /** What whoever asks looked at first, in their words. */
+  looked_up?: (string)[];
   /** Who should answer. With nobody named, anyone with write access. */
   ask: (string)[];
   /** Whom it waits on although anyone who can write may answer. */
@@ -11900,6 +12012,8 @@ export interface Ops {
   options: (PollChoice)[];
   /** The option that whoever asks would take, counted from 0. */
   recommended?: number | null;
+  /** What whoever asks looked at first, in their words. */
+  looked_up?: (string)[];
   /** Who should answer. With nobody named, anyone with write access. */
   ask: (string)[];
   /** Whom it waits on although anyone who can write may answer. */
@@ -12046,6 +12160,8 @@ export interface Ops {
   options: (PollChoice)[];
   /** The option that whoever asks would take, counted from 0. */
   recommended?: number | null;
+  /** What whoever asks looked at first, in their words. */
+  looked_up?: (string)[];
   /** Who should answer. With nobody named, anyone with write access. */
   ask: (string)[];
   /** Whom it waits on although anyone who can write may answer. */
@@ -12094,6 +12210,8 @@ export interface Ops {
   options: (PollChoice)[];
   /** The option that whoever asks would take, counted from 0. */
   recommended?: number | null;
+  /** What whoever asks looked at first, in their words. */
+  looked_up?: (string)[];
   /** Who should answer. With nobody named, anyone with write access. */
   ask: (string)[];
   /** Whom it waits on although anyone who can write may answer. */
@@ -13998,6 +14116,8 @@ export interface Ops {
   "home.away": { input: {
   /** Milliseconds since 1970. Your last visit, if left out. */
   since?: number | null;
+  /** Show up to 200 lines of this part, and not only its first few. */
+  whole?: AwayWhole | null;
 }; output: {
   since: number;
   /** What waits for you now, whenever it began. */
@@ -14007,7 +14127,7 @@ export interface Ops {
   /** The goals you lead or follow, those that moved most first. */
   goals: (GoalMoved)[];
   more_goals: number;
-  /** What merged or was deployed with no person involved. */
+  /** What merged or was deployed with no person involved. First what nobody asked for, then what claims nothing, then what changes a lot. */
   alone: AwayPart;
   /** Flags on work of agents that you may see, those still open first. */
   flags: AwayPart;
@@ -14697,6 +14817,41 @@ export interface Ops {
   /** What a browser is given to accept alerts from here. Absent if this installation sends none. */
   public_key?: string | null;
 } };
+  /** Keeps any object or message for later, with a note that only you see. Reminds you of it in your inbox at a time, when anything happens to it, or when it is over. Saving it again replaces the note and the reminder. */
+  "inbox.save": { input: {
+  /** Any object, such as `ticket:k3f9`, `pull:12` or `message:k3f9`. */
+  about: string;
+  /** For yourself. Nobody else sees it. */
+  note?: string;
+  /** Remind me then, in milliseconds since 1970. */
+  remind_at?: number | null;
+  /** Remind me when this happens. With `remind_at` too, both remind you. */
+  remind_when?: RemindWhen | null;
+}; output: {
+  /** The object, such as `pull:12`. */
+  about: string;
+  /** What it is called now. Absent if it is gone or you can no longer read it. */
+  title?: string | null;
+  /** Your own note. */
+  note: string;
+  /** Milliseconds since 1970, as the times below. */
+  at: number;
+  remind_at?: number | null;
+  remind_when?: RemindWhen | null;
+  /** When you were last reminded. */
+  reminded?: number | null;
+} };
+  /** What you saved for later, newest first, with your notes and when you will be reminded. */
+  "inbox.saved": { input: {
+  /** Only this object, such as `pull:12`. */
+  about?: string | null;
+  /** `next` from the page before. */
+  after?: string | null;
+}; output: {
+  items: (SavedThing)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
   /** What reaches you in the app, in the browser, by email and in the daily summary, for each kind of thing and whoever caused it. */
   "inbox.settings": { input: Record<string, never>; output: {
   /** One for each kind and source. */
@@ -14706,6 +14861,13 @@ export interface Ops {
   summary: SummaryTime;
   /** When the next summary goes out, in milliseconds since 1970. Absent if there is nothing in it yet. */
   next_summary?: number | null;
+} };
+  /** Takes something off what you saved, with its note and its reminder. */
+  "inbox.unsave": { input: {
+  /** The object, such as `pull:12`. */
+  about: string;
+}; output: {
+  about: string;
 } };
   /** Creates a larger goal that several projects serve. */
   "initiatives.create": { input: {
@@ -17483,6 +17645,232 @@ export interface Ops {
   by_hand: boolean;
   policies: (UnattendedJudged)[];
 } };
+  /** Asks a question about a public repository, or starts a discussion there. Everyone can read it, also without signing in. */
+  "questions.ask": { input: {
+  /** The name or identifier of a repository that takes questions. */
+  repo: string;
+  /** The question in one line. */
+  title: string;
+  /** What you tried, what happened and what you expected, in Markdown. */
+  text: string;
+  kind?: QuestionKind;
+}; output: {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+} };
+  /** Closes a question that is not one, was asked before, or no longer matters. It stays readable. Whoever asked can, and everyone who can write to the repository. */
+  "questions.close": { input: {
+  question: string;
+  /** Why, for whoever asked and whoever finds it later. */
+  reason: string;
+}; output: {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+} };
+  /** One question: what is asked, the answer if one is marked, and what was made from it. Its conversation is topic: and its identifier. */
+  "questions.get": { input: {
+  question: string;
+}; output: {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+  state: QuestionState;
+  asked_by: Writer;
+  replies: number;
+  /** When something was last said, in milliseconds since 1970. */
+  last_at: number;
+  repo_name: string;
+  /** What is asked, in Markdown. */
+  text: string;
+  /** What the answer says, and who wrote it. */
+  answer_text?: string | null;
+  answered_by?: Writer | null;
+  /** Whether you can mark an answer, rename it and close it. */
+  can_change: boolean;
+  /** Whether you asked it. */
+  is_yours: boolean;
+} };
+  /** The questions and discussions about a repository, newest first. Look here before you ask. */
+  "questions.list": { input: {
+  /** The name or identifier of a repository. */
+  repo: string;
+  /** Only those that are open, answered or closed. */
+  state?: QuestionState | null;
+  /** Only those with all these words in the title. */
+  text?: string | null;
+  after?: string | null;
+}; output: {
+  items: (QuestionLine)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Creates a ticket in a team from what is asked and from the answer, if there is one. Each links to the other. Whoever asked can, and everyone who can write to the repository, if they can create tickets in that team. What someone from outside wrote stays marked as untrusted. */
+  "questions.make_ticket": { input: {
+  question: string;
+  team: string;
+  /** The title of the question, if left out. */
+  title?: string | null;
+}; output: {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+} };
+  /** Says which reply answers a question, or that none does. Whoever asked can, and everyone who can write to the repository. */
+  "questions.mark_answer": { input: {
+  question: string;
+  /** A reply to the question. Left out, it has no answer any more. */
+  message?: string | null;
+}; output: {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+} };
+  /** Whether a repository takes questions from anyone who is signed in, and what to know before asking. */
+  "questions.place": { input: {
+  /** The name or identifier of a repository. */
+  repo: string;
+}; output: {
+  /** Whether people can ask now. */
+  open: boolean;
+  /** Only a public repository can take questions. */
+  is_public: boolean;
+  /** Markdown. */
+  about: string;
+  can_manage: boolean;
+} };
+  /** Changes the title of a question, so that others find it. Whoever asked can, and everyone who can write to the repository. To change what it says, edit its first message. */
+  "questions.rename": { input: {
+  question: string;
+  title: string;
+}; output: {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+} };
+  /** Opens a closed question again. Its answer is as it was. */
+  "questions.reopen": { input: {
+  question: string;
+}; output: {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+} };
+  /** Lets anyone who is signed in ask questions about a public repository, or ends that. Questions that are there stay readable. */
+  "questions.set_place": { input: {
+  /** The name or identifier of a public repository. */
+  repo: string;
+  open: boolean;
+  /** What to know before asking, in Markdown. As it is, if left out. */
+  about?: string | null;
+}; output: {
+  /** Whether people can ask now. */
+  open: boolean;
+  /** Only a public repository can take questions. */
+  is_public: boolean;
+  /** Markdown. */
+  about: string;
+  can_manage: boolean;
+} };
   /** Puts a pull request in line to merge, once nothing else is missing. It is tested exactly as it will land, together with everything ahead of it. */
   "queue.add": { input: {
   pull: number;
@@ -19143,6 +19531,8 @@ export interface Ops {
   targets?: (Target)[];
   cycles?: CyclePlan | null;
   intake?: Intake | null;
+  /** The version that you read. If someone changed how the team works since, nothing is replaced. */
+  version?: number | null;
 }; output: {
   team?: string;
   /** In the order they are shown. Each category has at least one, and Plumbline uses the first. */
@@ -22075,7 +22465,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "customers.let_send": { title: "Let a workflow write to customers", about: "Allows a workflow to send messages to customers without a person looking at each, or no longer. Everything it sends is on the customer's page.", query: false, destructive: false, needs: ["workflow","allowed"], fields: {"workflow":"text","allowed":"flag"} },
   "customers.list": { title: "Customers", about: "Customers by name, with how much each has asked for and whether a message to them waits.", query: true, destructive: false, needs: [], fields: {"text":"text","after":"text"} },
   "customers.remove": { title: "Remove customer", about: "Removes a customer with everything they asked for and every message to them. Tickets stay, and count one customer less.", query: false, destructive: true, needs: ["customer"], fields: {"customer":"text"} },
-  "customers.remove_request": { title: "Remove request", about: "Removes something that a customer asked for, such as one that was recorded twice.", query: false, destructive: false, needs: ["request"], fields: {"request":"text"} },
+  "customers.remove_request": { title: "Remove request", about: "Removes something that a customer asked for, such as one that was recorded twice.", query: false, destructive: true, needs: ["request"], fields: {"request":"text"} },
   "customers.save": { title: "Save customer", about: "Adds a customer, or edits one: their name, how to write to them, and who is in touch with them. Only those who were let in see customers. An administrator lets them in, with `access.give` for the place `customers`.", query: false, destructive: false, needs: ["name"], fields: {"customer":"text","name":"text","email":"text","contact":"text","note":"text"} },
   "customers.senders": { title: "Workflows that write to customers", about: "Which workflows may send messages to customers without a person looking at each.", query: true, destructive: false, needs: [], fields: {} },
   "customers.tell": { title: "Tell customer", about: "Sends the message that what a customer asked for is there, or notes that you told them yourself, or that nobody will. Only a person can, or a workflow that a person allowed to.", query: false, destructive: false, needs: ["news","how"], fields: {"news":"text","how":"text","text":"text"} },
@@ -22084,7 +22474,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "cycles.list": { title: "Cycles", about: "The cycles of a team, latest first: the ones to come, the current one, and those before it, with how much is planned and finished in each.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "decisions.answer": { title: "Answer", about: "Chooses an option of an open decision. Only the first answer counts, and it cannot be changed.", query: false, destructive: false, needs: ["decision","option"], fields: {"decision":"text","option":"json","comment":"text"} },
   "decisions.answer_together": { title: "Answer together", about: "Gives one answer to the same question from several. They have to ask the same, with the same options, in the same place, and about the same kind of thing. A question that approves something is always answered by itself.", query: false, destructive: false, needs: ["decisions","option"], fields: {"decisions":"texts","option":"json","comment":"text"} },
-  "decisions.ask": { title: "Ask for a decision", about: "Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time.", query: false, destructive: false, needs: ["conversation","question","options"], fields: {"conversation":"text","question":"text","options":"json","recommended":"json","ask":"texts","needs_person":"flag","deadline":"json","on_silence":"json","about":"texts","instead_of":"text","from_message":"text"} },
+  "decisions.ask": { title: "Ask for a decision", about: "Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time.", query: false, destructive: false, needs: ["conversation","question","options"], fields: {"conversation":"text","question":"text","options":"json","recommended":"json","looked_up":"texts","ask":"texts","needs_person":"flag","deadline":"json","on_silence":"json","about":"texts","instead_of":"text","from_message":"text"} },
   "decisions.end_standing": { title: "End a standing answer", about: "Asks people again from now on, also in runs that it already let go on: what they have not done yet, they ask again. What was done stays.", query: false, destructive: false, needs: ["id","reason"], fields: {"id":"text","reason":"text"} },
   "decisions.get": { title: "Decision", about: "A decision, its options, and how it ended.", query: true, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
   "decisions.give_back": { title: "Give back", about: "Gives back a decision that you took, so that it waits for everyone who was asked again.", query: false, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
@@ -22188,7 +22578,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "fleet.steering": { title: "Steering", about: "One action that steered the work of many agents: what it was, why, where it takes effect, and which agents have not said since where they stand.", query: true, destructive: false, needs: ["steering"], fields: {"steering":"text"} },
   "fleet.steerings": { title: "Steered work", about: "Pauses of the work of many agents that hold now, what waits for someone to agree, and what was done lately.", query: true, destructive: false, needs: [], fields: {"of":"text"} },
   "home.agents": { title: "Who works on what", about: "What every agent is doing now, and what it waits for: its tickets, its pull requests, the questions it asked, and the runs it works in. Also of agents that Plumbline does not run itself.", query: true, destructive: false, needs: [], fields: {"agent":"text"} },
-  "home.away": { title: "Since you were away", about: "What happened in what you follow or answer for, on one screen: what waits for you now, what was decided without you, how goals moved, what merged or was deployed with no person involved, flags, and what was spent. All of it is from the record, and each part says how much it leaves out.", query: true, destructive: false, needs: [], fields: {"since":"json"} },
+  "home.away": { title: "Since you were away", about: "What happened in what you follow or answer for, on one screen: what waits for you now, what was decided without you, how goals moved, what merged or was deployed with no person involved, flags, and what was spent. All of it is from the record, and each part says how much it leaves out.", query: true, destructive: false, needs: [], fields: {"since":"json","whole":"text"} },
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
   "home.look": { title: "Look at what needs you", about: "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown.", query: false, destructive: false, needs: [], fields: {} },
   "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what landed since your last visit.", query: true, destructive: false, needs: [], fields: {} },
@@ -22221,7 +22611,10 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "inbox.list": { title: "Inbox", about: "What needs you or happened to what you follow, one item for each object, each with why you were told. What is dealt with elsewhere clears itself.", query: true, destructive: false, needs: [], fields: {"part":"text","kind":"text","after":"text","limit":"json"} },
   "inbox.put_off": { title: "Put off", about: "Takes items out of the way until a time. They come back sooner if you are asked for something new about them.", query: false, destructive: false, needs: ["about","until"], fields: {"about":"texts","until":"json"} },
   "inbox.remove_device": { title: "Stop alerts in a browser", about: "Stops the alerts in one of your browsers or phones, such as one you no longer have.", query: false, destructive: false, needs: ["device"], fields: {"device":"text"} },
+  "inbox.save": { title: "Save for later", about: "Keeps any object or message for later, with a note that only you see. Reminds you of it in your inbox at a time, when anything happens to it, or when it is over. Saving it again replaces the note and the reminder.", query: false, destructive: false, needs: ["about"], fields: {"about":"text","note":"text","remind_at":"json","remind_when":"text"} },
+  "inbox.saved": { title: "Saved", about: "What you saved for later, newest first, with your notes and when you will be reminded.", query: true, destructive: false, needs: [], fields: {"about":"text","after":"text"} },
   "inbox.settings": { title: "Notification settings", about: "What reaches you in the app, in the browser, by email and in the daily summary, for each kind of thing and whoever caused it.", query: true, destructive: false, needs: [], fields: {} },
+  "inbox.unsave": { title: "Do not keep", about: "Takes something off what you saved, with its note and its reminder.", query: false, destructive: false, needs: ["about"], fields: {"about":"text"} },
   "initiatives.create": { title: "New initiative", about: "Creates a larger goal that several projects serve.", query: false, destructive: false, needs: ["name","teams"], fields: {"name":"text","goal":"text","teams":"texts","target":"text"} },
   "initiatives.edit": { title: "Edit initiative", about: "Changes what you give and leaves the rest.", query: false, destructive: false, needs: ["initiative"], fields: {"initiative":"text","name":"text","goal":"text","target":"text","over":"flag"} },
   "initiatives.get": { title: "Initiative", about: "A larger goal, whether it moves, waits for a person or is stuck, who works on it, every project that serves it, and how far they have come.", query: true, destructive: false, needs: ["initiative"], fields: {"initiative":"text"} },
@@ -22363,6 +22756,16 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.versions": { title: "Versions", about: "Every version of a pull request's commits, with who pushed it and when.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.viewed": { title: "Files you viewed", about: "Which files of a pull request you have marked as viewed, and what was in them then.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.why_unattended": { title: "Whether it merges by itself", about: "What each policy for merging without a person says about a pull request, and why it does not cover it.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "questions.ask": { title: "Ask a question", about: "Asks a question about a public repository, or starts a discussion there. Everyone can read it, also without signing in.", query: false, destructive: false, needs: ["repo","title","text"], fields: {"repo":"text","title":"text","text":"text","kind":"text"} },
+  "questions.close": { title: "Close question", about: "Closes a question that is not one, was asked before, or no longer matters. It stays readable. Whoever asked can, and everyone who can write to the repository.", query: false, destructive: false, needs: ["question","reason"], fields: {"question":"text","reason":"text"} },
+  "questions.get": { title: "Question", about: "One question: what is asked, the answer if one is marked, and what was made from it. Its conversation is topic: and its identifier.", query: true, destructive: false, needs: ["question"], fields: {"question":"text"} },
+  "questions.list": { title: "Questions", about: "The questions and discussions about a repository, newest first. Look here before you ask.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","state":"text","text":"text","after":"text"} },
+  "questions.make_ticket": { title: "Make a ticket of a question", about: "Creates a ticket in a team from what is asked and from the answer, if there is one. Each links to the other. Whoever asked can, and everyone who can write to the repository, if they can create tickets in that team. What someone from outside wrote stays marked as untrusted.", query: false, destructive: false, needs: ["question","team"], fields: {"question":"text","team":"text","title":"text"} },
+  "questions.mark_answer": { title: "Mark as the answer", about: "Says which reply answers a question, or that none does. Whoever asked can, and everyone who can write to the repository.", query: false, destructive: false, needs: ["question"], fields: {"question":"text","message":"text"} },
+  "questions.place": { title: "Where questions are asked", about: "Whether a repository takes questions from anyone who is signed in, and what to know before asking.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
+  "questions.rename": { title: "Rename question", about: "Changes the title of a question, so that others find it. Whoever asked can, and everyone who can write to the repository. To change what it says, edit its first message.", query: false, destructive: false, needs: ["question","title"], fields: {"question":"text","title":"text"} },
+  "questions.reopen": { title: "Open question again", about: "Opens a closed question again. Its answer is as it was.", query: false, destructive: false, needs: ["question"], fields: {"question":"text"} },
+  "questions.set_place": { title: "Take questions", about: "Lets anyone who is signed in ask questions about a public repository, or ends that. Questions that are there stay readable.", query: false, destructive: false, needs: ["repo","open"], fields: {"repo":"text","open":"flag","about":"text"} },
   "queue.add": { title: "Add to merge queue", about: "Puts a pull request in line to merge, once nothing else is missing. It is tested exactly as it will land, together with everything ahead of it.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","stack":"flag","bypass":"text"} },
   "queue.allow_try": { title: "Allow one more try", about: "Lets a pull request into the merge queue once more although it failed too often with the same contents, for example because the machines that run checks had failed. If that try fails too, it is refused again.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text"} },
   "queue.entry": { title: "Queue entry", about: "One entry of a merge queue: where it stands and why, every test it was in, and everything that happened to it.", query: true, destructive: false, needs: [], fields: {"entry":"text","pull":"json"} },
@@ -22431,7 +22834,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "targets.list": { title: "Targets", about: "Where a place deploys to: what is live on each, what is on its way, and what waits. Of every place you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text"} },
   "targets.remove": { title: "Remove target", about: "Removes a target with its secrets. What runs there goes on, and its history is kept.", query: false, destructive: true, needs: ["place","name"], fields: {"place":"text","name":"text"} },
   "targets.set": { title: "Save target", about: "Adds somewhere to deploy to, such as production, or changes who approves deployments to it and which branches they can come from.", query: false, destructive: false, needs: ["place","name"], fields: {"place":"text","name":"text","url":"text","policy":"json"} },
-  "teams.set_workflow": { title: "Change team workflow", about: "Replaces how a team works. Read it first, change what you want, and send all of it back.", query: false, destructive: false, needs: [], fields: {"team":"text","statuses":"json","types":"json","fields":"json","agent_minutes":"json","person_minutes":"json","proof":"text","review_on_open":"flag","complete_on_merge":"flag","reopen_on_revert":"flag","review_hours":"json","compact_days":"json","targets":"json","cycles":"json","intake":"json"} },
+  "teams.set_workflow": { title: "Change team workflow", about: "Replaces how a team works. Read it first, change what you want, and send all of it back.", query: false, destructive: false, needs: [], fields: {"team":"text","statuses":"json","types":"json","fields":"json","agent_minutes":"json","person_minutes":"json","proof":"text","review_on_open":"flag","complete_on_merge":"flag","reopen_on_revert":"flag","review_hours":"json","compact_days":"json","targets":"json","cycles":"json","intake":"json","version":"json"} },
   "teams.workflow": { title: "Team workflow", about: "How a team works: its statuses, types and fields, how long holds last, and what happens by itself.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "templates.get": { title: "Template", about: "A ticket template: what it asks for and what it creates.", query: true, destructive: false, needs: ["template"], fields: {"template":"text"} },
   "templates.list": { title: "Templates", about: "The ticket templates of a team, by name.", query: true, destructive: false, needs: ["team"], fields: {"team":"text","after":"text"} },
@@ -22638,6 +23041,7 @@ export const events: Record<string, string> = {
   "inbox.changed": "Something arrived in an inbox, came back, or was cleared.",
   "inbox.devices_changed": "A browser that alerts someone was added or taken off.",
   "inbox.follow_changed": "Someone chose what they follow.",
+  "inbox.saved_changed": "Someone saved something for later, or took it off again.",
   "inbox.settings_changed": "Someone chose what reaches them, and how.",
   "initiative.changed": "A larger goal for projects was edited.",
   "initiative.created": "A larger goal for projects was created.",
@@ -22727,6 +23131,10 @@ export const events: Record<string, string> = {
   "pull.tried": "The files a pull request would leave on its target branch are ready for checks to run on.",
   "pull.unsure_said": "Someone said what they tried, assumed or were least sure of in a pull request.",
   "pull.updated": "A pull request has new commits.",
+  "question.answered": "A reply was marked as the answer to a question, or no longer is.",
+  "question.asked": "Someone asked a question about a repository, or started a discussion.",
+  "question.changed": "A question was renamed, closed, opened again, or became a ticket.",
+  "question.place_changed": "A repository began or stopped taking questions.",
   "queue.added": "A pull request, or a stack of them, was added to a merge queue.",
   "queue.agents_let_pause": "Someone let agents pause a merge queue or freeze its merges again, before a day had passed since one did.",
   "queue.cases_let_go": "Someone accepted that tests which failed before for a pull request can no longer be tried again.",
