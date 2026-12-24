@@ -97,9 +97,10 @@ export function whenPersonNeeded(confirm: Confirming): void {
 
 /**
  * `seq` is the position of the log at which it was read or done. `current` is there if the server
- * will send the answer again whenever it is another one, and says which version this is.
+ * will send the answer again whenever it is another one, and says which version this is. `sends` is
+ * there if it sends this page what the action changed.
  */
-type Reply = { output: unknown; events: Happening[]; seq: number; current?: number | null };
+type Reply = { output: unknown; events: Happening[]; seq: number; current?: number | null; sends?: boolean };
 
 async function ask(op: OpName, input: unknown, asking: Asking & { preview?: boolean }, headers: Record<string, string> = {}): Promise<Reply> {
   if (asking.key) headers["idempotency-key"] = asking.key;
@@ -247,6 +248,15 @@ function sent(client: QueryClient, data: string): void {
   }
 }
 
+/** The server says up to where in the log these answers are known to be what a fresh read would give. */
+function upTo(data: string): void {
+  const news = JSON.parse(data) as { seq: number; numbers: number[] };
+  for (const n of news.numbers) {
+    const hash = numbered[n] && hashKey(numbered[n]);
+    if (hash && current.has(hash)) readAt.set(hash, Math.max(news.seq, readAt.get(hash) ?? 0));
+  }
+}
+
 /** All inputs together are too many for the type of a pair with one of them, so here they are only something. */
 const keyOf = (op: OpName, input: unknown): QueryKey => [op, input];
 const reading = <O extends OpName>(op: O, input: Ops[O]["input"], enabled: boolean) => ({
@@ -255,6 +265,11 @@ const reading = <O extends OpName>(op: O, input: Ops[O]["input"], enabled: boole
   retry: (_: number, e: Error) => again(e),
   retryDelay: (n: number) => Math.min(500 * 2 ** n, 5000),
   networkMode: "always" as const,
+  // Another part of the page that shows it too has no need to ask, while the server says when it is
+  // another one. Coming back to the page still asks, because the connection may have gone silent.
+  staleTime: (q: unknown) => (isCurrent(q as Query) ? Number.POSITIVE_INFINITY : 0),
+  refetchOnWindowFocus: "always" as const,
+  refetchOnReconnect: "always" as const,
   meta: { read: true },
   enabled,
 });
@@ -356,23 +371,48 @@ async function readAgain(client: QueryClient, some: (q: Query) => boolean = () =
   await Promise.all(first.filter(which).map((q) => client.invalidateQueries({ queryKey: q.queryKey, exact: true })));
 }
 
+/**
+ * How long to wait for the server to say on the connection this page follows that it heard of an
+ * action. Without that, the connection is silent, although nobody said that it ended.
+ */
+const SILENT = 2000;
+/** The newest of one's own actions the server said it heard of, on this connection. */
+let heard = 0;
+let reconnect: () => void = () => undefined;
+
+/** After an action, brings what is on screen up to date. */
+function catchUp(client: QueryClient, op: OpName, reply: Reply | undefined, on: number): void {
+  // Everyone's names are long and change seldom, and the server says when they do.
+  const names = (q: Query) => op.startsWith("access.") || q.queryKey[0] !== "access.members" || !isCurrent(q);
+  // What it does not send on this connection has to be asked for.
+  if (!reply?.sends || on !== connection) return void readAgain(client, names);
+  void readAgain(client, (q) => !isCurrent(q));
+  setTimeout(() => {
+    if (on !== connection || heard >= reply.seq) return;
+    void readAgain(client);
+    reconnect();
+  }, SILENT);
+}
+
 /** Carries out any action. A lost reply is retried with the same key, so it never happens twice. */
 export function useStart(): <O extends OpName>(op: O, input: Ops[O]["input"], asking?: Asking) => Promise<Ops[O]["output"]> {
   const client = useQueryClient();
   return async (op, input, asking = {}) => {
     const key = asking.key ?? crypto.randomUUID();
+    const on = connection;
+    let reply: Reply | undefined;
     try {
       for (let n = 0; ; n++) {
         try {
-          return await call(op, input, { ...asking, key });
+          reply = await ask(op, input, { ...asking, key }, page !== undefined && !ofAccount(op) ? { page } : {});
+          return reply.output as Ops[typeof op]["output"];
         } catch (e) {
           if (!again(e) || n === 4) throw e;
           await new Promise((r) => setTimeout(r, 200 * 2 ** n));
         }
       }
     } finally {
-      // Everyone's names are long and change seldom, and the server says when they do.
-      void readAgain(client, (q) => op.startsWith("access.") || q.queryKey[0] !== "access.members" || !isCurrent(q));
+      catchUp(client, op, reply, on);
     }
   };
 }
@@ -402,8 +442,10 @@ export function useActNow<O extends OpName, R extends OpName>(op: O, read: R, sh
     },
     onError: (_error, _input, before) => {
       for (const [key, was] of before ?? []) client.setQueryData(key, was);
-      void client.invalidateQueries({ queryKey: [read] });
     },
+    // Also when it went well. What it did may leave the answer as the server knows it, and then the
+    // server sends nothing that would correct what was shown here.
+    onSettled: () => void client.invalidateQueries({ queryKey: [read] }),
   });
 }
 
@@ -492,6 +534,7 @@ export function useLive(): boolean {
       connection += 1;
       current.clear();
       sentAt.clear();
+      heard = 0;
     };
     following = client;
     const connect = () => {
@@ -503,6 +546,10 @@ export function useLive(): boolean {
       source = new EventSource(`/api/v1/${org()}/follow?page=${name}`);
       source.onmessage = refresh;
       source.addEventListener("read", (e: MessageEvent<string>) => sent(client, e.data));
+      source.addEventListener("upto", (e: MessageEvent<string>) => upTo(e.data));
+      source.addEventListener("acted", (e: MessageEvent<string>) => {
+        heard = Math.max(heard, Number(e.data));
+      });
       source.onopen = () => {
         // Not there if the browser connected again by itself, after what is below.
         page = name;
@@ -522,6 +569,7 @@ export function useLive(): boolean {
     // A connection that went silent is only noticed late, so believe the device.
     const lost = () => setLive(false);
     connect();
+    reconnect = connect;
     addEventListener("online", connect);
     addEventListener("offline", lost);
     return () => {
@@ -529,6 +577,7 @@ export function useLive(): boolean {
       clearTimeout(again);
       removeEventListener("online", connect);
       removeEventListener("offline", lost);
+      reconnect = () => undefined;
       source?.close();
     };
   }, [client]);
