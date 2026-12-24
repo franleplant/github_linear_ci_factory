@@ -16,10 +16,14 @@ Measured on 2026-12-24 with the database, the server, and everything that plays 
 | A ticket is made | | 0.32 s | 0.53 s |
 | A ticket, or a channel, is read | | 0.22 to 0.29 s | 0.35 to 0.37 s |
 
-**Not reached:** messages, once 500 runs work on the same computer. **Not shown:**
+**Not reached:** messages, once 500 runs work on the same computer.
+
+**Slower when repeated:** later the same day, with other work that had landed since, 95 of 100 messages were on other pages within 1.2 to 2.0 s, the next ticket was claimed within 1.4 to 1.6 s, and a ticket was made within 0.7 to 0.8 s, all without runs. So the first two missed their goal then. It is not known how much of that comes from the new work and how much from the computer, which is shared.
+
+**Not shown:**
 
 - 50 million messages. One million was measured, because the disk of the computer holds no more.
-- An action shows its effect within 0.1 s. Making a ticket or posting a message takes longer than that to be saved under this load. Many actions show at once and are taken back if they are refused, but nobody has measured how long that takes on screen.
+- An action shows its effect within 0.1 s, for all actions. Those that wait for the server take longer [under load](#what-someone-does).
 - A repository of 10 GB at the same time as everything else. It was [measured by itself](#large-repositories).
 
 ## How much it varies
@@ -35,6 +39,25 @@ Chrome on the same computer, nothing else to do, 6,000 members, a connection tha
 | 0.81 s | 0.28 s | 0.76 s | 0.51 s | 0.47 s |
 
 This is the middle, and the goal is about 95 of 100. Under load it is slower, and how much was not measured.
+
+## What someone does
+
+From the last click or key until the browser draws the effect, in Chrome on the same computer. The goal is 0.1 s. Middle and longest of 5 tries when little else happens, and of 3 tries while 1,000 other pages were open and 100 things a second were asked. Seconds, on 2026-12-24.
+
+| | Little else happens | Under load |
+|---|---|---|
+| Send a message | 0.03, 0.04 | 0.03, 0.03 |
+| React to it | 0.04, 0.04 | 0.04, 0.05 |
+| Comment on a ticket | 0.03, 0.04 | 0.03, 0.03 |
+| Change its priority | 0.05, 0.06 | 0.05, 0.05 |
+| Clear a notification | 0.02, 0.03 | 0.02, 0.02 |
+| Open a menu or a form | 0.03, 0.06 | 0.04, 0.04 |
+| Save a form | 0.06, 0.08 | **0.54, 0.62** |
+| Claim a ticket | 0.09, **0.17** | **0.54, 0.61** |
+| Finish it | 0.04, 0.07 | **0.37, 0.41** |
+| Make a ticket, until its page is there | **0.13, 0.18** | **0.87, 0.92** |
+
+The upper ones show before the server has answered, and are taken back if it refuses. The lower ones wait for it, so a distant server adds the time that a request takes there and back. Few tries were made, so these say little about the slowest 5 of 100. Actions that are not listed were not measured. Most wait for the server.
 
 ## A thousand agents at once
 

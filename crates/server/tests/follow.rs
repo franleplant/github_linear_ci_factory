@@ -257,6 +257,18 @@ impl Page {
         let bytes = axum::body::to_bytes(r.into_body(), usize::MAX).await.unwrap();
         ok.then(|| serde_json::from_slice(&bytes).unwrap())
     }
+    /// Does something on this page, and gives the answer of the server.
+    async fn does(&self, who: &str, op: &str, input: Value) -> Value {
+        let r = Request::post(format!("/api/v1/r/{op}"))
+            .header("authorization", format!("Bearer {}", secret(who)))
+            .header("content-type", "application/json")
+            .header("page", &self.name)
+            .body(Body::from(input.to_string()))
+            .unwrap();
+        let r = self.router.clone().oneshot(r).await.unwrap();
+        assert!(r.status().is_success(), "{op}: {}", r.status());
+        serde_json::from_slice(&axum::body::to_bytes(r.into_body(), usize::MAX).await.unwrap()).unwrap()
+    }
     /// Takes in what comes, until nothing has come for `quiet`.
     async fn take(&mut self, quiet: Duration) {
         while let Some(e) = self.stream.next(quiet).await {
@@ -363,6 +375,51 @@ async fn a_change_costs_work_only_for_pages_that_show_it() {
     // Someone else cannot ask in the name of a page.
     assert!(pages[3].ask(0, "owner").await.unwrap()["current"].is_u64());
     assert!(pages[3].ask(0, "agent").await.unwrap()["current"].is_null());
+}
+
+/// Whoever does something sees it at once, however fast they go on, and is told when the page shows
+/// all of it. Until then the page must not save anything as if it had seen it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_someone_does_on_a_page_comes_to_it_before_all_else() {
+    const TIMES: u64 = 20;
+    let s = Side::new().await;
+    let ticket = act(&s, "tickets.create", json!({ "team": "core", "title": "0" })).await["id"].clone();
+    let asked = vec![("tickets.get", json!({ "ticket": ticket })), ("tickets.list", json!({ "team": "core" }))];
+    let mut page = Page::open(&s.router, "owner", "page".into(), asked).await;
+    page.take(Duration::from_millis(500)).await;
+    let start = Instant::now();
+    for n in 1..=TIMES {
+        let r = page.does("owner", "tickets.update", json!({ "ticket": ticket, "title": n.to_string() })).await;
+        assert_eq!(r["sends"], true);
+        let did = r["seq"].as_u64().unwrap();
+        let mut heard = 0;
+        loop {
+            let e = page.stream.next(Duration::from_secs(5)).await.expect("it is told that it shows all of it");
+            if let Some(seq) = e.as_u64() {
+                heard = seq;
+            } else if let Some(number) = e["number"].as_u64() {
+                page.has[usize::try_from(number).unwrap()] =
+                    Some((e["current"].as_u64().unwrap(), e["output"].clone()));
+            } else if e["numbers"].is_array() && e["seq"].as_u64().unwrap() >= did {
+                assert_eq!(e["numbers"], json!([0, 1]));
+                break;
+            }
+        }
+        assert_eq!(heard, did, "it heard of it before");
+        assert_eq!(page.has[0].as_ref().unwrap().1["ticket"]["title"], n.to_string());
+        assert_eq!(page.has[1].as_ref().unwrap().1["items"][0]["title"], n.to_string());
+    }
+    let took = start.elapsed();
+    println!("{TIMES} actions one after the other were each shown after {} ms", took.as_millis() / u128::from(TIMES));
+    // What others do comes to a page after a pause of 300 ms since the last time.
+    assert!(took < Duration::from_millis(150) * u32::try_from(TIMES).unwrap(), "{took:?}");
+
+    // One who does it in the name of someone else's page, or of none, has to ask.
+    assert!(
+        page.does("agent", "tickets.create", json!({ "team": "core", "title": "Theirs" })).await["sends"].is_null()
+    );
+    page.name = "gone".into();
+    assert!(page.does("owner", "tickets.create", json!({ "team": "core", "title": "Mine" })).await["sends"].is_null());
 }
 
 /// The name of a page opens nothing: a token of the same member that may do less is answered as such.

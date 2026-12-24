@@ -18,8 +18,11 @@ pub struct AgentHold {
     pub why: String,
     pub by: Author,
     pub at: u64,
-    /// A person set it, so only a person ends it.
+    /// A person set it, so only a person ends it, or the time that they set.
     pub by_person: bool,
+    /// When whatever set it ends it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<u64>,
 }
 impl Record for AgentHold {
     const TABLE: &'static str = "agent_hold";
@@ -47,7 +50,7 @@ impl Tx<'_> {
         Ok(me.run.is_none() && self.state.get::<Member>(&me.member)?.is_some_and(|m| m.is_active_person()))
     }
     /// Notes a cause that holds an agent. Whether the actor may do that is up to the caller.
-    pub fn hold_agent(&mut self, agent: &str, cause: &str, why: &str) -> Result<(), Fault> {
+    pub fn hold_agent(&mut self, agent: &str, cause: &str, why: &str, until: Option<u64>) -> Result<(), Fault> {
         let by_person = self.by_person()?;
         let old = self.state.get::<AgentHold>(&(agent.to_owned(), cause.to_owned()))?;
         // It stays what the person said, with their name.
@@ -55,14 +58,14 @@ impl Tx<'_> {
             return Ok(());
         }
         let (by, at) = (self.actor().author(), self.now());
-        let h = AgentHold { agent: agent.into(), cause: cause.into(), why: why.into(), by, at, by_person };
+        let h = AgentHold { agent: agent.into(), cause: cause.into(), why: why.into(), by, at, by_person, until };
         self.as_system("a cause for which an agent is held, kept beside it", |tx| tx.put(&h))
     }
     /// Ends one cause. The agent works again once none is left. One that a person set ends only by a
-    /// person.
+    /// person, or when its time has come.
     pub fn let_agent_go(&mut self, agent: &str, cause: &str) -> Result<(), Fault> {
         let Some(h) = self.state.get::<AgentHold>(&(agent.to_owned(), cause.to_owned()))? else { return Ok(()) };
-        if !rules::agents::may_end_pause(h.by_person, self.by_person()?) {
+        if !rules::agents::may_end_pause(h.by_person, self.by_person()?, h.until.is_some_and(|u| self.now() >= u)) {
             return Err(Fault::refuse(
                 RefusalCode::NeedsPerson,
                 "A person paused this agent, so only a person can let it go on.",

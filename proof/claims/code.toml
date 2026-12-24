@@ -878,3 +878,31 @@ covers = "code"
 file = "web/e2e/work-pulls.spec.ts"
 check = "a repository says what every pull request has to tell, and the form asks for it"
 limits = "One repository with two templates."
+
+[[claim]]
+supports = ["CODE-21"]
+completes = true
+claim = "A repository created from another one gets exactly the files, rules, workflows and labels that were shown before, in one commit of its own, and nothing of the history: neither an earlier commit nor a file that was deleted. A workflow that does no more than look at its repository runs, and any other waits until a person accepts it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/from_template.rs"
+check = "everything_that_was_shown_comes_along_and_no_history"
+limits = "One repository with seven rules of six kinds and three workflows. Rules that name branches or people keep the names, whether or not they mean something in the new repository. Templates with more than 50,000 files or 200 MB are refused and not tried here. Secrets, access, tickets and pull requests stay behind on purpose, and the answer says so."
+
+[[claim]]
+supports = ["CODE-21"]
+claim = "A template gives nobody more than they could do by hand: an agent cannot bring rules along, a workflow that could change something waits also when the one who copies is an agent, and files that few can read reach more people only through someone who manages the template."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/from_template.rs"
+check = "nobody_gets_more_with_a_template_than_by_hand"
+limits = "One history with a person who manages, a person who writes, and an agent."
+
+[[claim]]
+supports = ["CODE-21"]
+claim = "On screen, someone who creates a repository from another one reads what comes along and what stays behind before anything is created, and then finds the files, the rules and the labels there."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/code.spec.ts"
+check = "a new repository begins with what another one has, and says so first"
+limits = "One template with two workflows, one rule and two labels."

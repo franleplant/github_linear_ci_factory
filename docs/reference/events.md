@@ -1312,6 +1312,15 @@ An invitation was withdrawn.
 | `invitation` | text |  |
 
 
+## labels.changed
+
+The labels that a repository offers for tickets were changed.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+
+
 ## machine.added
 
 A machine was attached to run work.
@@ -2965,7 +2974,7 @@ Someone wants to steer agent work in a place that they do not manage. Someone wh
 
 ## steering.begun
 
-All agent work for a goal, project, team or repository was paused, stopped, or given another priority.
+All agent work for a goal, project, team, repository or agent was paused, stopped, or given another priority.
 
 | Field | Value | |
 |---|---|---|

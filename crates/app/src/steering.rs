@@ -2,6 +2,7 @@
 //! (FAC-34). An area where agents work adds it here. See `fleet::steer`.
 
 use ::access::tokens::answers_for;
+use ::agents::pause;
 use ::fleet::steer::{self, Held, SteerKind, Steered, Steering, Told, Work};
 use ::tickets::model::{Note, Pull, Ticket};
 use ::tickets::ops::{Fields, UpdateIn};
@@ -13,7 +14,7 @@ use workflows::engine::{self, EDITED};
 use workflows::model::{PauseCause, Run, Workflow};
 
 pub fn areas() -> Steered {
-    Steered { target, places, work, own, covers, steer, held, release, answered }
+    Steered { target, places, work, own, itself, hold, covers, steer, held, release, answered }
 }
 /// For the areas that ask before an agent begins or goes on with something.
 pub fn ticket_paused(v: &View, t: &Ticket) -> Result<Option<String>, Fault> {
@@ -22,15 +23,26 @@ pub fn ticket_paused(v: &View, t: &Ticket) -> Result<Option<String>, Fault> {
         let s = v.as_system("a pause counts for all work, whoever can see it", |v| v.get::<Steering>(&p.by))?;
         return Ok(s.map(|s| steer::why_not(&s)));
     }
-    run_paused(v, &Scope::team(&t.team), &format!("ticket:{}", t.id), None)
+    let me = &v.actor().member;
+    let who = match &t.assignee {
+        Some(a) => Some(a),
+        None => is_agent(v, me)?.then_some(me),
+    };
+    run_paused(v, &Scope::team(&t.team), &format!("ticket:{}", t.id), None, who.map(String::as_str))
 }
-pub fn run_paused(v: &View, place: &Scope, about: &str, run: Option<&Run>) -> Result<Option<String>, Fault> {
+pub fn run_paused(
+    v: &View,
+    place: &Scope,
+    about: &str,
+    run: Option<&Run>,
+    agent: Option<&str>,
+) -> Result<Option<String>, Fault> {
     if let Some((r, by)) = run.and_then(|r| Some((r, r.pause.as_ref()?.steering.as_ref()?)))
         && let Some(s) = steer::still(v, by, place, &format!("run:{}", r.id))?
     {
         return Ok(Some(steer::why_not(&s)));
     }
-    Ok(steer::paused_by(v, place, about)?.map(|s| steer::why_not(&s)))
+    Ok(steer::paused_by(v, place, about, agent)?.map(|s| steer::why_not(&s)))
 }
 
 fn target(v: &View, of: &str) -> Result<Option<Scope>, Fault> {
@@ -43,8 +55,18 @@ fn target(v: &View, of: &str) -> Result<Option<Scope>, Fault> {
             let place = Scope(of.to_owned());
             (v.level(&place)? >= Level::Read).then_some(place)
         }
+        "agent" => v.get::<Member>(&id)?.filter(|m| m.active && m.is_agent()).map(|_| Scope::org()),
         _ => None,
     })
+}
+fn itself(v: &View, of: &str) -> Result<bool, Fault> {
+    let Some(agent) = of.strip_prefix("agent:") else { return Ok(false) };
+    v.get::<Member>(&agent.to_owned())?.map_or(Ok(false), |m| pause::may_pause(v, &m))
+}
+fn hold(tx: &mut Tx, s: &Steering, begins: bool) -> Result<(), Fault> {
+    let Some(agent) = s.of.strip_prefix("agent:") else { return Ok(()) };
+    let cause = s.subject();
+    if begins { pause::hold(tx, agent, &cause, &s.why, s.until) } else { pause::let_go(tx, agent, &cause) }
 }
 fn projects(v: &View, of: &str) -> Result<Vec<Project>, Fault> {
     match of.split_once(':') {
@@ -77,7 +99,10 @@ fn tickets_of(v: &View, about: &str) -> Result<Vec<Ticket>, Fault> {
     }
     Ok(all)
 }
-fn covers(v: &View, of: &str, place: &Scope, about: &str) -> Result<bool, Fault> {
+fn covers(v: &View, of: &str, place: &Scope, about: &str, who: Option<&str>) -> Result<bool, Fault> {
+    if let Some(agent) = of.strip_prefix("agent:") {
+        return Ok(who == Some(agent));
+    }
     if place.0 == of || about == of {
         return Ok(true);
     }
@@ -128,6 +153,13 @@ fn work(v: &View, of: &str) -> Result<Vec<Work>, Fault> {
     for p in projects(v, of)? {
         open.extend(v.by::<Ticket>("project", &(&p.id, false), None, usize::MAX)?.items);
     }
+    if let Some(agent) = of.strip_prefix("agent:") {
+        open.extend(tickets::life::open_for(v, agent)?);
+        for r in crate::fleet::at_work(v, agent)? {
+            let (about, member) = (format!("run:{}", r.id), Some(agent.to_owned()));
+            all.push(Work { about, title: r.name, place: r.place, member, now: true });
+        }
+    }
     for t in open {
         let t = t.at(v.now());
         if let Some(a) = &t.assignee
@@ -144,7 +176,7 @@ fn work(v: &View, of: &str) -> Result<Vec<Work>, Fault> {
         });
     }
     for r in v.by::<Run>("going", &(), None, usize::MAX)?.items {
-        if r.has_agent && !r.rehearsal && covers(v, of, &r.place, &r.about)? {
+        if r.has_agent && !r.rehearsal && !of.starts_with("agent:") && covers(v, of, &r.place, &r.about, None)? {
             let of = v.get::<Workflow>(&r.workflow)?.and_then(|w| w.of_agent);
             let place = r.place;
             all.push(Work { about: format!("run:{}", r.id), title: r.name, place, member: of, now: true });
@@ -199,13 +231,14 @@ fn steer(tx: &mut Tx, s: &Steering, w: &Work) -> Result<bool, Fault> {
 fn held(v: &View, about: &str) -> Result<Option<Held>, Fault> {
     if let Some(run) = about.strip_prefix("run:") {
         let r = v.get::<Run>(&run.to_owned())?;
-        return Ok(r.map(|r| {
-            let by = r.pause.filter(|p| p.has(PauseCause::Steered)).and_then(|p| p.steering);
-            Held { by, place: r.place, about: r.about }
-        }));
+        let Some(r) = r else { return Ok(None) };
+        let member = v.get::<Workflow>(&r.workflow)?.and_then(|w| w.of_agent);
+        let by = r.pause.filter(|p| p.has(PauseCause::Steered)).and_then(|p| p.steering);
+        return Ok(Some(Held { by, place: r.place, about: r.about, member }));
     }
     let t = v.get::<Ticket>(&about.strip_prefix("ticket:").unwrap_or_default().to_owned())?;
     Ok(t.map(|t| Held {
+        member: t.assignee,
         by: t.hold.and_then(|h| h.paused).map(|p| p.by),
         place: Scope::team(&t.team),
         about: about.into(),

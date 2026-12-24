@@ -231,7 +231,8 @@ fn rule_id(place: &Scope) -> String {
     format!("policy:{}", place.0)
 }
 /// Policy, for proposing a change and for the page that lists all rules.
-pub const RULES: rulebook::Kind = rulebook::Kind { name: "policy", ops: &[Set::NAME], about, set, now };
+pub const RULES: rulebook::Kind =
+    rulebook::Kind { name: "policy", ops: &[Set::NAME], about, set, now, copy: Some(copy) };
 
 fn read(input: &Value) -> Result<SetPolicyIn, Fault> {
     serde_json::from_value(input.clone()).map_err(|e| Fault::invalid(format!("This is not a policy: {e}.")))
@@ -248,6 +249,11 @@ fn set(tx: &mut Tx, _: &str, input: Value) -> Result<String, Fault> {
 fn now(v: &View, r: &rulebook::Rule) -> Result<rulebook::Reads, Fault> {
     let own = v.get::<Policy>(&r.place.0)?;
     own.map_or_else(|| Ok(rulebook::Reads::default()), |p| reads(v, &p.place, &p.allows))
+}
+fn copy(v: &View, r: &rulebook::Rule, to: &str) -> Result<Option<Value>, Fault> {
+    let own = v.get::<Policy>(&r.place.0)?.filter(|p| p.place != Scope::org());
+    let place = Some(Scope::repo(to));
+    Ok(own.map(|p| serde_json::json!(SetPolicyIn { place, allows: p.allows, reason: String::new() })))
 }
 fn reads(v: &View, place: &Scope, a: &Allows) -> Result<rulebook::Reads, Fault> {
     let name = v.get::<Place>(&place.0)?.map(|p| p.name);
