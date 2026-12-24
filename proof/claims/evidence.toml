@@ -703,3 +703,21 @@ file = "crates/evidence/src/measure.rs"
 check = "noise_is_seldom_taken_for_a_difference"
 limits = "Ten evenly spread values on each side. Real noise can have rare large values."
 completes = true
+
+[[claim]]
+supports = ["PR-1", "PR-4", "EV-2"]
+claim = "What is kept about how a pull request stands is the same as judging all of its evidence again, for each reader."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "how_a_pull_request_stands_follows_its_tickets_and_the_branch_it_goes_into"
+limits = "Compared each time a test here or the simulation of claims looks at a pull request. After a branch moves, it follows once the pull requests that go into it were looked at, right after."
+
+[[claim]]
+supports = ["PR-4", "EV-2"]
+claim = "The short sentence is green only if there are claims, each is supported, none is hidden and no check became weaker, and it names whatever is in the way."
+level = "tested"
+covers = "code"
+file = "crates/evidence/src/position.rs"
+check = "green_only_when_nothing_is_left_to_look_at"
+limits = "Up to three claims of each kind. A match that nobody reviewed is named, but does not take the green away."

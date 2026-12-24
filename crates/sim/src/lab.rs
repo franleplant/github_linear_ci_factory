@@ -109,7 +109,13 @@ impl Lab {
     pub fn ring(&mut self) {
         self.now += 1;
         let (e, now) = (&self.engine, self.now);
-        while e.registry().timers.keys().any(|kind| e.ring(REALM, kind, now).unwrap()) {}
+        let ring = |kind: &str| loop {
+            match e.ring(REALM, kind, now) {
+                Err(Fault::Store(_)) => {}
+                answer => break answer.unwrap(),
+            }
+        };
+        while e.registry().timers.keys().any(|kind| ring(kind)) {}
     }
     /// Pushes a commit with exactly these files. A new branch `pr-1` becomes pull request 1.
     pub fn push(&mut self, who: &Actor, branch: &str, parents: &[Oid], files: &[(&str, &str)]) -> Oid {
@@ -180,6 +186,20 @@ impl Lab {
         self.ask(who, "evidence.submit", input).unwrap()
     }
     pub fn view(&mut self, who: &Actor, on: &str) -> Value {
+        if on.starts_with("pull:") {
+            // What was kept for lists says the same as judging everything now. Whatever goes into a
+            // branch that moved is looked at right after.
+            self.ring();
+            let page = self.ask(who, "evidence.view", json!({ "on": on })).unwrap();
+            let kept = loop {
+                match self.engine.look(REALM, who.clone(), self.now, |v| evidence::position::of(v, on)) {
+                    Err(Fault::Store(_)) => {}
+                    answer => break answer.unwrap().0,
+                }
+            };
+            assert_eq!(json!(kept), page["position"], "{on}");
+            return page;
+        }
         self.ask(who, "evidence.view", json!({ "on": on })).unwrap()
     }
 }

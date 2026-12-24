@@ -124,6 +124,9 @@ export function ObjectPage(p: {
 }) {
   useTitle(p.title);
   const kind = p.subject.slice(0, p.subject.indexOf(":"));
+  // Nobody says or types a long one, so it is only a link.
+  const own = p.subject.slice(kind.length + 1);
+  const id = p.id ?? (own.length <= 8 ? own : undefined);
   const Discussion = useAreas().find((a) => a.discusses?.includes(kind))?.discussion;
   const copy = () => void copyLink(p.subject);
   const { title, gone } = useGone();
@@ -150,10 +153,10 @@ export function ObjectPage(p: {
           </h1>
           <div className="facts">
             {p.status}
-            <button type="button" className="subject mono" onClick={copy} title={t("Copy link")}>
-              {p.id ?? p.subject.slice(p.subject.indexOf(":") + 1)}
+            <button type="button" className={id ? "subject mono" : "subject"} onClick={copy} title={t("Copy link")}>
+              {id}
               <Link2 aria-hidden="true" />
-              <span className="unseen">{t("Copy link")}</span>
+              <span className={id ? "unseen" : undefined}>{t("Copy link")}</span>
             </button>
             {p.facts}
             {canFollow(p.subject) && <Follow subject={p.subject} />}
@@ -187,9 +190,10 @@ export function ObjectPage(p: {
   );
 }
 
-export function Section(p: { title: string; actions?: ReactNode; children: ReactNode }) {
+/** `id` is for links to it from elsewhere on the page. */
+export function Section(p: { title: string; id?: string; actions?: ReactNode; children: ReactNode }) {
   return (
-    <section>
+    <section id={p.id}>
       <header>
         <h2>{p.title}</h2>
         {p.actions}
