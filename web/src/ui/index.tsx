@@ -22,6 +22,7 @@ export { type Area, Commit, type Connection, EvidenceOf, type Found, type Glance
 export { Day, Lasting, Time, useNow } from "./time";
 export { Share, type Span, Timeline } from "./timeline";
 export { UNDO_SECONDS, toast } from "./toast";
+export { WishMark } from "./wish";
 export { Avatar, By, Who, WhoByName, useMembers, useNames } from "./who";
 export { type Prefs, setPrefs, usePrefs } from "./prefs";
 
