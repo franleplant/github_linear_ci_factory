@@ -316,6 +316,7 @@ fn draft(
         (None, false) => held_by_actor(tx)?.filter(|t| i.parent.as_ref() != Some(t)),
     };
     let mut t = Ticket {
+        hidden: None,
         id: known_as.unwrap_or(short),
         team: i.team.clone(),
         title,

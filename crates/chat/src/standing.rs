@@ -146,7 +146,8 @@ fn together(before: &BTreeMap<String, Scope>, now: &BTreeMap<String, Scope>, pla
 }
 /// Something that a person asked again, after it was settled or decided. From then on, questions about
 /// it go to a person, whoever asks them.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "StandingAnswerAskedAgain")]
 pub struct AskedAgain {
     pub operation: String,
     pub thing: String,

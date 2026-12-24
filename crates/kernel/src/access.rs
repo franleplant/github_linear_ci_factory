@@ -725,6 +725,12 @@ pub enum Reason {
     Limit,
     /// Someone who would read the agent's answer may not see this.
     Audience,
+    /// Someone who manages the place blocked them, so they can only read.
+    Blocked,
+    /// The organization, or the place itself, says how much agents may do there at most.
+    Policy,
+    /// The organization is being deleted.
+    Closing,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Step {
@@ -750,7 +756,11 @@ pub(crate) fn visibility_of(state: &State, scope: &Scope) -> Result<rule::Visibi
         return Ok(rule::Visibility::Organization);
     }
     // A place nobody described is sealed: forgetting to create it fails closed.
-    Ok(state.get::<Place>(&scope.0)?.map_or(rule::Visibility::Sealed, |p| p.visibility))
+    let set = state.get::<Place>(&scope.0)?.map_or(rule::Visibility::Sealed, |p| p.visibility);
+    if set != rule::Visibility::Public {
+        return Ok(set);
+    }
+    Ok(rules::policy::seen(crate::policy::holds(state, scope)?.rule(), set))
 }
 
 pub(crate) fn role_of(state: &State, member: &str) -> Result<rule::Role, Fault> {
@@ -760,7 +770,18 @@ pub(crate) fn role_of(state: &State, member: &str) -> Result<rule::Role, Fault> 
     })
 }
 
+/// What someone who is not held back by anything has.
+const EVERYTHING: Standing = Standing { level: Level::Manage, inside: true };
+
+/// What someone has by themselves, before every limit.
+pub(crate) fn own_of(state: &State, member: &str, scope: &Scope) -> Result<Standing, Fault> {
+    own(state, member, scope).map(|(has, _)| has)
+}
 fn own(state: &State, member: &str, scope: &Scope) -> Result<(Standing, Step), Fault> {
+    if crate::closing::closing(state)?.is_some() {
+        let step = Step { reason: Reason::Closing, level: Level::None, through: None };
+        return Ok((Standing { level: Level::None, inside: false }, step));
+    }
     let role = role_of(state, member)?;
     if *scope == Scope::member(member) && role != rule::Role::Outsider {
         let level = Level::Manage;
@@ -835,7 +856,10 @@ fn sponsor_of(state: &State, agent: &Member, scope: &Scope) -> Result<(Standing,
     let (standing, _) = match &agent.sponsor {
         // The agent's own things, such as its inbox, are nobody else's to limit.
         Some(_) if *scope == Scope::member(&agent.id) => own(state, &agent.id, scope)?,
-        Some(Subject::Member(m)) => own(state, m, scope)?,
+        Some(Subject::Member(m)) => {
+            let (has, step) = own(state, m, scope)?;
+            (crate::moderation::left(state, m, scope, has)?, step)
+        }
         Some(Subject::Team(t)) => of_team(state, t, scope)?,
         None => return Err(Fault::Broken("an agent without a sponsor was not paused".into())),
     };
@@ -899,6 +923,13 @@ pub(crate) fn decide(state: &State, actor: &Actor, scope: &Scope) -> Result<Deci
             let (s, step) = own(state, id, scope)?;
             limit(s, Step { reason, through: Some(Subject::Member(id.clone())), ..step });
         }
+        // Whoever is blocked can only read, and so can everyone who acts for them (ADM-13).
+        if crate::moderation::is_blocked(state, id, scope)? {
+            limit(
+                rules::moderation::left(EVERYTHING, true),
+                Step { reason: Reason::Blocked, level: Level::Read, through: None },
+            );
+        }
         if let Some(agent) = state.get::<Member>(id)?.filter(Member::is_agent) {
             let (s, step) = sponsor_of(state, &agent, scope)?;
             limit(s, step);
@@ -912,6 +943,13 @@ pub(crate) fn decide(state: &State, actor: &Actor, scope: &Scope) -> Result<Deci
                     level = rule::narrowed(level, &now);
                 }
                 limit(Standing { level, inside: true }, Step { reason: Reason::AddedBy, level, through });
+            }
+            // What it keeps for itself, such as its inbox, is no place that others work in.
+            if *scope != Scope::member(&agent.id) {
+                let level = crate::policy::holds(state, scope)?.rule().agents;
+                if level < Level::Manage {
+                    limit(Standing { level, inside: true }, Step { reason: Reason::Policy, level, through: None });
+                }
             }
         }
     }
@@ -954,6 +992,7 @@ pub(crate) fn could(state: &State, actor: &Actor, also: &[Scope]) -> Result<Caps
 
 /// Refuses someone who cannot act at all now, or whose token does not cover the operation.
 pub(crate) fn may_run(state: &State, actor: &Actor, operation: &str) -> Result<(), Fault> {
+    crate::closing::refuse_if_closing(state)?;
     let paused = |why: String| Err(Fault::refuse(RefusalCode::Forbidden, why));
     if let Some(m) = state.get::<Member>(&actor.member)?.filter(Member::is_agent) {
         if has_nobody(state, &m)? {

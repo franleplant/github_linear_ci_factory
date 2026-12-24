@@ -1,6 +1,7 @@
 //! Runs operations against a store.
 
 use crate::access::{self, Actor, Here, Scope, Token};
+use crate::closing;
 use crate::event::Event;
 use crate::key::encode;
 use crate::log::{LogRecord, sha256_hex};
@@ -380,7 +381,7 @@ impl Engine {
         self.store.read(realm, &mut |snapshot| {
             let state = State::new(realm, snapshot, &self.services);
             result = head(&state).and_then(|h| {
-                let view = View::new(&state, &self.registry, actor.clone(), now.max(h.clock))?;
+                let view = View::showing(&state, &self.registry, actor.clone(), now.max(h.clock))?;
                 let before = view.in_untrusted_run();
                 let seen = f(&view);
                 learned = Learned::from(&view, before);
@@ -524,7 +525,14 @@ impl Engine {
 
     /// Whether there is work of this kind to do. Reads only, so asking often costs little.
     fn is_due(&self, realm: &str, kind: &str, now: u64) -> Result<bool, Fault> {
-        let look = |v: &View| v.as_system("finding work shows nobody anything", |v| outbox::is_due(v, kind));
+        let look = |v: &View| {
+            let waits = kind != closing::STILL && closing::closing(v.state)?.is_some();
+            if waits {
+                Ok(false)
+            } else {
+                v.as_system("finding work shows nobody anything", |v| outbox::is_due(v, kind))
+            }
+        };
         Ok(self.look(realm, Actor::nobody("system"), now, look)?.0)
     }
     /// Rings the first timer of this kind that is due, in one commit with what it leads to. If
@@ -552,6 +560,17 @@ impl Engine {
             }
         }
     }
+    /// Erases everything about an organization whose time to be restored is over. Nobody can bring
+    /// it back, not even from the log. False if it is not to be erased.
+    pub fn erase(&self, realm: &str) -> Result<bool, Fault> {
+        let mut result = Ok(false);
+        let erased = self.store.erase(realm, &mut |snapshot| {
+            let state = State::new(realm, snapshot, &self.services);
+            result = closing::closing(&state).map(|c| c.is_some_and(|c| c.over));
+            Ok(matches!(result, Ok(true)))
+        })?;
+        result.map(|_| erased)
+    }
     /// Every organization there is.
     pub fn realms(&self) -> Result<Vec<String>, Fault> {
         Ok(self.store.realms()?)
@@ -569,7 +588,9 @@ impl Engine {
                 let now = now.max(head(&state)?.clock);
                 let records = snapshot.log(from, limit)?;
                 let (at, more) = (records.last().map_or(from, |r| r.seq), records.len() == limit);
-                let about_access = |op: &str| ["access.", "member.", "scim."].iter().any(|a| op.starts_with(a));
+                let about_access = |op: &str| {
+                    ["access.", "member.", "scim.", "policy.", "moderation."].iter().any(|a| op.starts_with(a))
+                };
                 let access_changed = records.iter().any(|r| about_access(&r.op));
                 let happened: Vec<Happened> = records.into_iter().flat_map(Happened::all).collect();
                 let mut shown = Vec::new();
@@ -704,12 +725,17 @@ impl Engine {
         told: &Noted,
     ) -> Answer {
         let Request { actor, input, key, expect, preview, .. } = request;
-        access::may_run(state, &actor, op.name)?;
-        access::may_change(state, &actor, op.name)?;
         let asked = sha256_hex(&serde_json::to_vec(&(op.name, in_order(&input)))?);
         let done_key = key.map(|k| encode(&("done", &actor.member, k)));
-        if let Some(done) = done_key.as_ref().map(|k| state.get_raw(k)).transpose()?.flatten() {
-            let done: Done = serde_json::from_slice(&done)?;
+        let done = done_key.as_ref().map(|k| state.get_raw(k)).transpose()?.flatten();
+        let done: Option<Done> = done.map(|d| serde_json::from_slice(&d)).transpose()?;
+        // Whoever deleted the organization and did not hear the answer asks again, and it is done.
+        let closed = op.name == crate::closing::CLOSES && done.as_ref().is_some_and(|d| d.asked == asked);
+        if !closed {
+            access::may_run(state, &actor, op.name)?;
+            access::may_change(state, &actor, op.name)?;
+        }
+        if let Some(done) = done {
             return if done.asked == asked {
                 Ok(Reply { seq: done.seq, output: done.output, events: done.events, repeated: true })
             } else {
@@ -738,7 +764,12 @@ impl Engine {
                 }
             }
             tx.prepared = prepared;
-            noticing(tx, told, |tx| guarded(tx, op.name, input, f))
+            let output = noticing(tx, told, |tx| guarded(tx, op.name, input, f))?;
+            // What someone does with their own inbox or settings is no matter for others.
+            if tx.events.iter().any(|e| !e.scope.0.starts_with("member:")) {
+                crate::moderation::count(tx)?;
+            }
+            Ok(output)
         })
         .and_then(|reply| {
             if let (Some(k), false) = (done_key, preview) {

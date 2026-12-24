@@ -1,0 +1,20 @@
+[package]
+name = "load"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+access.workspace = true
+app.workspace = true
+files.workspace = true
+kernel.workspace = true
+store-pg.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+mimalloc.workspace = true
+ureq = { workspace = true, features = ["json"] }

@@ -74,8 +74,13 @@ fn circle(view: &View) -> Result<Option<BTreeSet<String>>, Fault> {
     }
     let me = view.actor().member.clone();
     view.as_system("only who shares a place with them is told", |v| {
-        let mut places: BTreeSet<Scope> =
-            v.by::<kernel::Place>("public", &(), None, usize::MAX)?.items.into_iter().map(|p| p.scope).collect();
+        let mut places = BTreeSet::new();
+        for p in v.by::<kernel::Place>("public", &(), None, usize::MAX)?.items {
+            // Policy may keep it from being public for now.
+            if v.seen(&p.scope)? == Visibility::Public {
+                places.insert(p.scope);
+            }
+        }
         let mut subjects = vec![Subject::Member(me.clone())];
         subjects.extend(v.teams_of(&me)?.into_iter().map(Subject::Team));
         for s in subjects {

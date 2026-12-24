@@ -4,6 +4,7 @@
 //!   what `files.put` answers.
 //! - `GET /files/{org}/{file}`: the contents, to anyone who can read the file's place at that
 //!   moment. Understands `Range`, for moving around in a video, and `If-None-Match`.
+//! - `GET /exports/{org}/{export}`: an export's archive, which is put together while it is sent.
 //! - `GET /raw/{org}/{repository}/{path}?at=…`: a file as it is in a repository, at a branch, tag
 //!   or commit.
 
@@ -34,6 +35,9 @@ pub fn uploads() -> MethodRouter<Shared> {
 }
 pub fn downloads() -> MethodRouter<Shared> {
     get(download)
+}
+pub fn exports() -> MethodRouter<Shared> {
+    get(export)
 }
 pub fn in_repositories() -> MethodRouter<Shared> {
     get(raw)
@@ -96,6 +100,22 @@ async fn download(State(e): State<Shared>, Path((org, id)): Path<(String, String
     });
     match found.await {
         Ok((f, contents)) => serve(&h, &f.name, &f.media, &f.hash, contents),
+        Err(f) => fault(f),
+    }
+}
+
+async fn export(State(e): State<Shared>, Path((org, id)): Path<(String, String)>, h: HeaderMap) -> Response {
+    let actor = match who(&e, &org, &h, "api").await {
+        Ok(a) => a,
+        Err(f) => return fault(f),
+    };
+    let name = format!("{org}-{id}.tar");
+    let found = work(move || {
+        let (made, archive) = e.look(&org, actor, e.now(), |v| admin::export::download(v, &id))?.0;
+        Ok((made.subject(), archive))
+    });
+    match found.await {
+        Ok((tag, archive)) => serve(&h, &name, "application/x-tar", &tag, Arc::new(archive)),
         Err(f) => fault(f),
     }
 }

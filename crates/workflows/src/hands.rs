@@ -6,7 +6,7 @@
 //! reads that with [`came`]. When a machine is lost, the attempt ends as it does for a command, and
 //! a new one begins with an empty machine.
 
-use crate::engine::{Attempt, Doing};
+use crate::engine::{Attempt, Doing, Unoffered};
 use crate::model::*;
 use crate::ops::operation;
 use crate::runners::{SignedIn, WHY, who};
@@ -143,26 +143,35 @@ pub fn ask(tx: &mut Tx, a: &Attempt, lent: Lent, what: What) -> Result<Asked, Fa
     let Some(i) = doing.live(a) else { return Ok(Asked::Over) };
     let old = desk(tx, &doing.steps[i])?;
     let has = doing.steps[i].hold.is_some();
+    let mut nobody = None;
     if !has {
         let more = tx.added_by(&lent.member)?;
         let budgets = std::iter::once(&lent.member).chain(&more).map(|a| format!("agent:{a}")).collect();
-        if let Err(short) = doing.offer_running(tx, i, lent.size, budgets)? {
-            return Ok(Asked::Short(short));
+        match doing.offer_running(tx, i, lent.size, budgets)? {
+            Ok(()) => {}
+            Err(Unoffered::Short(short)) => return Ok(Asked::Short(short)),
+            Err(Unoffered::Nobody(why)) => nobody = Some(why),
         }
     }
     let number = old.as_ref().map_or(0, |d| d.number) + 1;
-    tx.put(&Desk {
+    let d = Desk {
         run: a.run.clone(),
         at: a.at,
         item: a.item,
         lent,
         number,
         what,
-        came: None,
+        came: nobody.map(|text| Came { text, failed: true, picture: None }),
         done_here: old.as_ref().filter(|_| has).map_or(0, |d| d.done_here),
         had_one: old.is_some_and(|d| d.had_one || d.done_here > 0),
         closing: None,
-    })?;
+    };
+    // The agent hears it at once, and can go on without a machine.
+    if d.came.is_some() {
+        tell(tx, a, &d)?
+    } else {
+        tx.put(&d)?
+    }
     doing.save(tx)?;
     Ok(Asked::Number(number))
 }

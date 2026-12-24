@@ -55,6 +55,10 @@ struct Part {
     from: u64,
     hash: String,
 }
+/// Where the lines of a log are in the file store, in order.
+pub fn contents(v: &View, log: &StepLog) -> Result<Vec<String>, Fault> {
+    Ok(v.list::<Part>(&log.key(), None, usize::MAX)?.items.into_iter().map(|p| p.hash).collect())
+}
 impl Record for Part {
     const TABLE: &'static str = "step_log_part";
     type Key = (String, u64, u64, u64, u64);

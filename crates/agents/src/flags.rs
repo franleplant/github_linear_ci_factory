@@ -257,8 +257,8 @@ pub struct FlagPolicyChange {
     pub at: u64,
     pub reason: String,
 }
-#[derive(Clone, Default, Serialize, Deserialize)]
-struct Policy {
+#[derive(Clone, Default, Serialize, Deserialize, JsonSchema)]
+pub struct Policy {
     /// The latest last.
     changes: Vec<FlagPolicyChange>,
 }
@@ -271,7 +271,7 @@ impl Record for Policy {
         Scope::org()
     }
 }
-fn policy(v: &View) -> Result<FlagPolicy, Fault> {
+pub fn policy(v: &View) -> Result<FlagPolicy, Fault> {
     let now = v.as_system("what is held is the same for everyone", |v| v.get::<Policy>(&()))?;
     Ok(now.and_then(|p| p.changes.last().map(|c| c.policy.clone())).unwrap_or_default())
 }

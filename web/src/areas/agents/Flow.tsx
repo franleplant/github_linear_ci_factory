@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FlowDay, FlowItem, FlowLane, FlowStage, Ops } from "../../api/ops.gen";
-import { Act, By, Dialog, FormButton, Loaded, Menu, Notice, Reference, RunMark, Section, SelectField, Time, Who, useKind, usePlaces, useRunFlags } from "../../ui";
+import { About, Act, By, Dialog, FormButton, Loaded, Menu, Notice, RunMark, Section, SelectField, Time, Who, usePlaces, useRunFlags } from "../../ui";
 import { duration, fromServer, fullTime, number, plural, shortDate, t } from "../../text";
 import { AreaPage } from "./Agents";
 import { WhoDoesWhat } from "./AtWork";
@@ -78,14 +78,6 @@ function Numbers(p: { flow: FlowOut }) {
   );
 }
 
-/** What a run is about, by its name. What has neither a page nor a name people know is left out. */
-function About(p: { subject: string }) {
-  const { kind, id } = useKind(p.subject);
-  if (kind) return <Reference subject={p.subject} plain />;
-  const branch = p.subject.startsWith("ref:") && id.split("/refs/heads/")[1];
-  return branch ? <bdi className="mono small">{branch}</bdi> : null;
-}
-
 function Item(p: { item: FlowItem; flags: ReturnType<typeof useRunFlags> }) {
   const x = p.item;
   const agent = x.agents[0];
@@ -95,7 +87,7 @@ function Item(p: { item: FlowItem; flags: ReturnType<typeof useRunFlags> }) {
         <RunMark run={{ id: x.run, state: x.state, partly: x.partly }} flags={p.flags} />
         <Time at={x.since} style="age" />
       </Link>
-      {x.about && !x.about.startsWith("workflow:") && <About subject={x.about} />}
+      {x.about && !x.about.startsWith("workflow:") && <About subject={x.about} plain />}
       {agent && (
         <span className="small">
           <Who id={agent.agent} /> {agent.at && <span dir="auto">{agent.at}</span>}

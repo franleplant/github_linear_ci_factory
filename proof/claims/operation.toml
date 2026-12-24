@@ -90,3 +90,21 @@ covers = "code"
 file = "crates/server/tests/web.rs"
 check = "a_browser_keeps_the_files_of_the_app_but_never_the_page_that_names_them"
 limits = "Checks what the server sends. How a proxy in front of it or a browser treats that is not tried."
+
+[[claim]]
+supports = ["QUAL-1"]
+claim = "While much changes at once, what takes little to work out for an open page, such as a new message, goes before long lists, and those do not wait for ever."
+level = "tested"
+covers = "code"
+file = "crates/server/src/pages.rs"
+check = "what_takes_little_goes_before_what_takes_long"
+limits = "Tests the order. That messages arrive in time because of it was measured by hand, in docs/MEASUREMENTS.md."
+
+[[claim]]
+supports = ["QUAL-1", "PLAN-2"]
+claim = "A view of tickets in some categories reads only those, and shows the same before, while and after older tickets are entered in the index for that."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/planning.rs"
+check = "a_view_of_some_categories_shows_the_same_from_the_index_and_without_it"
+limits = "One team with 130 tickets."

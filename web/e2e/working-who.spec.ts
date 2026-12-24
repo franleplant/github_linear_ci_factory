@@ -60,7 +60,7 @@ test("one page says what every agent works on, for which goal, and which of them
   const code = await Code.create(boss, "bridge", { "plan.txt": "none\n" });
   await boss.use("access_give", { place: `repo:${code.id}`, to: { member: plank.id }, level: "write" });
   code.push("planks", { "plan.txt": "planks\n" }, "Saw the planks");
-  const { pull } = await plank.use("pulls_create", { repo: code.id, branch: "planks", title: "Saw the planks to length", description: "They fit.", unsure: {}, closes: [saw] });
+  const { pull } = await plank.use("pulls_create", { repo: code.id, branch: "planks", title: "Saw the planks to length", description: "They fit.", closes: [saw], unsure: {} });
   await open(page, "pulls?repo=bridge");
   await expect(page.getByRole("listitem").filter({ hasText: "Saw the planks to length" })).toContainText("Claims nothing");
   await open(page, `pulls/${pull.id}`);

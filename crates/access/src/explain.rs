@@ -82,12 +82,15 @@ impl Query for Explain {
                         )
                     }
                     Reason::AskedBy => format!("{through}, who asked, has {level} access"),
+                    Reason::Closing => "the organization is being deleted".into(),
                     Reason::Audience => match &s.through {
                         None => "more people could read the answer than may see this".into(),
                         Some(_) => format!("{through} would read the answer, and may not see this"),
                     },
                     Reason::Helps => format!("{through}, who gets this help, has {level} access"),
                     Reason::Owner => format!("{through}, who answers for the workflow, has {level} access"),
+                    Reason::Blocked => "someone who manages the place blocked them".into(),
+                    Reason::Policy => format!("policy gives every agent {level} access there at most"),
                     Reason::Limit => format!("the access token or run is limited to {level} access"),
                 }
             }

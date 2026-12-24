@@ -251,6 +251,7 @@
 .usage th, .usage td { padding: var(--s2) var(--s3); padding-inline-start: 0; border-block-end: 1px solid var(--line); text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .usage th:first-child { text-align: start; white-space: normal; font-weight: 500; }
 .usage thead th { color: var(--muted); font-weight: 500; }
+.cost-share { display: block; block-size: 2px; margin-block-start: var(--s1); background: var(--muted); }
 
 .terminal-frame { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: clip; min-inline-size: 0; }
 .terminal-frame:focus-within { border-color: var(--chalk); }

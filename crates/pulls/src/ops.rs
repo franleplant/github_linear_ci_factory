@@ -241,6 +241,7 @@ pub(crate) fn open(tx: &mut Tx, i: CreateIn, reverts: Option<u64>) -> Result<Pul
     let who = tx.actor().clone();
     let p = tx.as_system("whoever may comment here may propose a change", |tx| {
         let mut p = Pull {
+            hidden: None,
             id: number(tx)?,
             repo: repo.id.clone(),
             title,

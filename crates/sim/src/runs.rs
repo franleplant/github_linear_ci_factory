@@ -641,6 +641,30 @@ fn check_now(sim: &Sim, made: &[Made]) {
         let cost: u64 = steps.iter().filter(|s| agent(s) || of.iter().any(|r| r.id == s.run)).map(|s| s.cost).sum();
         assert_eq!(m.spent, cost, "{at}: {}", m.id);
     }
+    // ADM-3: what was written down as spent is what the steps cost, for each workflow and agent.
+    let spent: Vec<workflows::spending::DayOf> = items(e, &sim.boss, sim.now);
+    let sum = |of: &dyn Fn(&workflows::spending::Spent) -> bool| -> u64 {
+        spent.iter().filter(|d| of(&d.on)).map(|d| d.cost).sum()
+    };
+    assert_eq!(sum(&|_| true), steps.iter().map(|s| s.cost).sum::<u64>(), "{at}");
+    for w in made {
+        let ran = |s: &&StepRun| runs.iter().any(|r| r.id == s.run && r.workflow == w.id);
+        let cost: u64 = steps.iter().filter(ran).map(|s| s.cost).sum();
+        assert_eq!(sum(&|on| on.workflow == w.id), cost, "{at}: {}", w.id);
+    }
+    for m in &money {
+        if let Some(agent) = m.id.strip_prefix("agent:") {
+            // Its budget pays for those who help it too, whose work is written down as theirs.
+            let its = |s: &&StepRun| {
+                sessions.iter().any(|x| x.agent == agent && (&x.run, x.at, x.item) == (&s.run, s.at, s.item))
+            };
+            let cost: u64 = steps.iter().filter(its).map(|s| s.cost).sum();
+            assert_eq!(sum(&|on| on.agent == agent), cost, "{at}: {agent}");
+        }
+        // Four fifths, and what did not fit, were told as soon as they came to be.
+        let told = if m.spent * 5 >= m.limit * 4 { workflows::model::Told::Most } else { m.told };
+        assert!(m.told == told || m.told == workflows::model::Told::Up, "{at}: {m:?}");
+    }
     // FAC-10: whoever helps does nothing once what it helps is over.
     for r in runs.iter().filter(|r| r.within.is_some() && !r.state.is_final()) {
         let parent = runs.iter().find(|p| r.cause.run.as_ref() == Some(&p.id)).unwrap();

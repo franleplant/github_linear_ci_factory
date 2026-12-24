@@ -178,7 +178,7 @@ impl<'a> Pool<'a> {
     pub fn open(v: &View, change: &'a Change) -> Result<Self, Fault> {
         let code = (links(v)?.code)(v, &change.repo)?;
         let tree = code.commit(change.head).map_err(damaged)?.tree;
-        let policy = Policy::of(v, &change.repo)?;
+        let policy = Policy::in_force(v, &change.repo)?;
         let mut found: BTreeMap<String, Batch> = BTreeMap::new();
         let together = change.together.map(|c| code.commit(c).map(|c| c.tree)).transpose().map_err(damaged)?;
         let together = together.filter(|t| *t != tree);

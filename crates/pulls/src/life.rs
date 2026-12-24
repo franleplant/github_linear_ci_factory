@@ -414,6 +414,13 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
                 touch_soon(tx, &p)?;
             }
         }
+        // A rule for every repository changes what is needed everywhere.
+        "policy.changed" => {
+            tx.at("pulls.look", &Scope::org(), json!({}), tx.now())?;
+        }
+        "branch_rule.changed" if text("repo") == code::model::EVERY => {
+            tx.at("pulls.look", &Scope::org(), json!({}), tx.now())?;
+        }
         "branch_rule.changed" | "unattended_policy.changed" => {
             for p in tx.by::<Pull>("repo", &(text("repo"), false), None, usize::MAX)?.items {
                 touch_soon(tx, &p)?;

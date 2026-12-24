@@ -104,6 +104,7 @@ impl Shell {
             input = self.files.get(&words[at + 1]).unwrap_or_else(|| panic!("the guide does not show {line}"));
             words.truncate(at);
         }
+        env.insert("PLUMBLINE_FOLDER".into(), self.folder.join(&self.inside).display().to_string());
         let into = words.iter().position(|w| w == ">").map(|at| {
             let to = words[at + 1].clone();
             words.truncate(at);
@@ -221,8 +222,12 @@ const AGREES: &str = "# A person agrees to it in Plumbline, under Agents, Rules.
 /// Shown only as refused, until what they need is there. Take them out then, and show them working.
 const NOT_YET: &[(&str, &str)] = &[
     ("chat.connect_channel", "needs a second organization, and guides have one"),
+    ("access.follow_group", "needs a group that an identity provider told about"),
+    ("access.answer_review", "a person answers with their own sign-in"),
     ("chat.disconnect_channel", "needs a channel of a second organization"),
     ("chat.set_shared_members", "needs a channel of a second organization"),
+    ("account.restore_organization", "needs one that is being deleted, which only a person does"),
+    ("start.remove_sample", "needs a sample that is made, which takes a while"),
     ("account.cancel_recovery", "needs someone recovering the account, and nobody is"),
     ("tickets.hand_back", "needs a pull request, and there are none yet"),
     ("pulls.approve", "needs a change by someone else, and only one person is here"),
@@ -246,6 +251,8 @@ const NOT_YET: &[(&str, &str)] = &[
     ("agents.tell", "needs an agent at work, and here it finishes at once"),
     ("agents.set_limit", "needs an agent at work, and here it finishes at once"),
     ("agents.correct_memory", "needs something that an agent remembers"),
+    ("exports.get", "needs an export, which only a person starts"),
+    ("exports.delete", "needs an export, which only a person starts"),
     ("search.ask", "needs a model, and guides connect none"),
     ("search.answer", "needs a question that was asked"),
     ("search.suggest", "needs a model, and guides connect none"),

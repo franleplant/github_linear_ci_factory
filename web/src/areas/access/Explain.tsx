@@ -38,6 +38,9 @@ const reasons: Record<Step["reason"], string> = {
   owner: t("Not more than who answers for the workflow"),
   added_by: t("Not more than the agents that added or changed it"),
   limit: t("Limited by the token or run"),
+  blocked: t("Blocked by someone who manages it, so they only read"),
+  policy: t("Not more than policy lets agents do"),
+  closing: t("The organization is being deleted"),
 };
 
 /** "Can they do this, and why?" (ACC-7) */

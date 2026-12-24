@@ -305,3 +305,30 @@ covers = "code"
 file = "crates/sim/tests/standing.rs"
 check = "a_standing_answer_settles_what_it_covers_and_nothing_else"
 limits = "One use."
+
+[[claim]]
+supports = ["NAV-17", "NAV-4", "G8"]
+claim = "Whoever chose it is alerted on a phone of what happened, sealed so that only the phone can read it. A decision with two options can be answered from there. What was taken back meanwhile is not sent, and a phone that takes no more alerts is forgotten."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/notice_mail.rs"
+check = "a_phone_is_alerted_of_what_its_owner_chose_and_can_answer_from_there"
+limits = "One story with a stand-in for the push service. No real phone, and none of the services of Google, Mozilla, Apple and Microsoft, was tried."
+
+[[claim]]
+supports = ["NAV-17"]
+claim = "Alerts are sealed exactly as the example in the standard for web push is."
+level = "tested"
+covers = "code"
+file = "crates/server/src/push.rs"
+check = "an_alert_is_sealed_as_browsers_open_it"
+limits = "The one example that the standard has."
+
+[[claim]]
+supports = ["NAV-17"]
+claim = "A person turns alerts on in a browser, is alerted while no page of Plumbline is open, and answers a decision from the alert."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-alerts.spec.ts"
+check = "someone is alerted while Plumbline is closed, and answers from the alert"
+limits = "One story in Chromium. A stand-in passes the alerts on, and the press on the alert is made by the script, because a test cannot press what the system shows."

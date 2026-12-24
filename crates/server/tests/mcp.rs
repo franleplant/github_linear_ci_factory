@@ -392,7 +392,7 @@ async fn an_agent_that_runs_elsewhere_works_as_a_member_with_a_sponsor() {
         "repo": shop, "from": base, "new_branch": "tea", "message": "Tea", "changes": change("write", "tea = 11\n"),
     });
     let commit = outside("code.edit", edit).await["commit"].clone();
-    let pull = json!({ "repo": shop, "branch": "tea", "title": "Tea", "description": "As asked.", "closes": [t] });
+    let pull = json!({ "repo": shop, "branch": "tea", "title": "Tea", "description": "As asked.", "closes": [t], "unsure": {} });
     let pull = outside("pulls.create", pull).await["pull"].clone();
     let report = r#"<testsuite name="prices"><testcase name="tea costs 11"/></testsuite>"#;
     let file = json!({ "name": "tests.xml", "base64": base64(report) });

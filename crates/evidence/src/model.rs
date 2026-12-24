@@ -144,6 +144,12 @@ impl Batch {
         matches!(&self.source, Provenance::Run(m) if m.retry)
     }
 }
+impl Batch {
+    /// The report it was read from, in the file store.
+    pub fn report(&self) -> &str {
+        &self.report
+    }
+}
 impl Record for Batch {
     const TABLE: &'static str = "evidence_batch";
     type Key = String;
@@ -534,6 +540,17 @@ impl Policy {
             set_at: 0,
         };
         Ok(last.unwrap_or_else(none))
+    }
+    /// What holds in a repository: its own settings, and what the organization asks for (ADM-2).
+    pub fn in_force(v: &View, repo: &str) -> Result<Policy, Fault> {
+        let mut p = Policy::of(v, repo)?;
+        let asked = v.policy(&Scope::repo(repo))?.rule();
+        let s = &mut p.settings;
+        s.retries_count &= asked.retries_count;
+        s.matches_accepted |= !asked.matches_unread;
+        s.warnings_accepted |= !asked.warnings_unread;
+        s.keep_days = rules::policy::kept(asked, s.keep_days);
+        Ok(p)
     }
     pub fn trusts(&self, b: &Batch) -> bool {
         self.settings.trusted.iter().any(|t| t.member == b.by.member && t.tool.as_ref().is_none_or(|x| *x == b.tool))

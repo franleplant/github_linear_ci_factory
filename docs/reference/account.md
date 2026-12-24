@@ -160,7 +160,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `organizations` | list of {org, name, member} |  |
+| `organizations` | list of {org, name, member, restorable_until} |  |
 | `waiting` | list of {org, refused} | Those you are creating or joining. |
 
 ```sh
@@ -231,6 +231,28 @@ A person has to confirm it with their own sign-in.
 
 ```sh
 plumbline account remove-password   # refused
+```
+
+## Restore organization
+
+Brings back an organization that is being deleted, as it was. A moment later it works again. Only for its owners.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `account_restore_organization` |
+| Command line | `plumbline account restore-organization` |
+| API | `POST /api/v1/ORGANIZATION/account.restore_organization` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `org` | text |  |
+
+```sh
+plumbline account restore-organization harbour   # refused, as it is not being deleted
 ```
 
 ## Get a new recovery code
