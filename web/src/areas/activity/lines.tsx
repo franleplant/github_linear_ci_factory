@@ -1,16 +1,12 @@
 // What happened, with what the change carries: which branch, whom, how it ended (MCP-5).
-import { Fragment, type ReactNode } from "react";
+import { Children, type ReactNode } from "react";
 import type { ActivityChange as Change, LevelName, RunState, StepState } from "../../api/ops.gen";
 import { events } from "../../api/ops.gen";
-import { t } from "../../text";
+import { fill, t } from "../../text";
 import { By, Commit, Reference, Who, short } from "../../ui";
 import { said } from "./said";
 
 type Data = Record<string, string | number | boolean | null | undefined>;
-
-/** Puts elements into a text that is translated already. */
-const fill = (text: string, values: Record<string, ReactNode>): ReactNode =>
-  text.split(/\{(\w+)\}/).map((part, i) => <Fragment key={i}>{i % 2 ? values[part] : part}</Fragment>);
 
 /** What the claims that were made in these changes are about, such as a pull request. */
 export const claimed = (changes: Change[]): Map<string, string> =>
@@ -159,7 +155,7 @@ export function line(c: Change): { sentence: ReactNode; named: boolean } | undef
   if (!what) return undefined;
   const [text, values] = typeof what === "string" ? [what, {}] : what;
   const who = c.route === "system" ? t("Plumbline") : <By of={{ member: c.by, client: c.client ?? null, run: null }} />;
-  return { sentence: fill(text, { who, ...values }), named: text.includes("{who}") };
+  return { sentence: Children.toArray(fill(text, { who, ...values })), named: text.includes("{who}") };
 }
 
 /**

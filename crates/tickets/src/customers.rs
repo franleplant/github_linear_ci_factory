@@ -441,7 +441,15 @@ pub(crate) fn wrote(tx: &mut Tx, t: &Ticket, email: &str, said_in: SaidIn) -> Re
 pub struct WhichRequest {
     pub request: String,
 }
-operation!(TakeBack: WhichRequest => Changed, "customers.remove_request", "Remove request", "Removes something that a customer asked for, such as one that was recorded twice.");
+pub struct TakeBack;
+impl Operation for TakeBack {
+    const NAME: &'static str = "customers.remove_request";
+    const TITLE: &'static str = "Remove request";
+    const ABOUT: &'static str = "Removes something that a customer asked for, such as one that was recorded twice.";
+    const DESTRUCTIVE: bool = true;
+    type In = WhichRequest;
+    type Out = Changed;
+}
 impl Command for TakeBack {
     fn run(tx: &mut Tx, i: WhichRequest) -> Result<Changed, Fault> {
         tx.require(&place(), Level::Write)?;
