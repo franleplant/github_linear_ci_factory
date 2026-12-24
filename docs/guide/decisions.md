@@ -74,6 +74,16 @@ ask = { question = "Ship version 12 to customers?", options = ["Ship", "Hold"], 
 
 Without an answer within 24 hours the step fails. When the run is stopped, the question is withdrawn. [Workflows](workflows.md) has more about steps.
 
+## See how much an agent asks
+
+For an agent, or a workflow as `workflow:ID`: how many questions it asked in the last 12 weeks, how long they waited, and how often the answer was the one it had recommended. One whose advice is always taken may not need to ask.
+
+```sh
+BOT=$(plumbline access add-member Bot agent --only id)
+plumbline decisions questions member:$BOT
+plumbline decisions list --by member:$BOT
+```
+
 ## Pass a question on
 
 When several people were asked, or a whole team, say that you will answer. The question then waits only for you, and the others see that you have it. Give it back if you cannot.

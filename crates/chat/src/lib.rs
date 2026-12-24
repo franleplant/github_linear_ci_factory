@@ -4,6 +4,7 @@
 //! the same order and can tell when something is missing (G12). A thread and a ticket's discussion
 //! are conversations too, which is why a reply is the same message wherever it is read (CHAT-6).
 
+pub mod asking;
 pub mod alike;
 pub mod answers;
 pub mod arrive;
@@ -100,6 +101,7 @@ pub fn register<O: Objects>(r: Registry) -> Registry {
         .command::<decisions::Answer<O>>()
         .command::<alike::AnswerTogether<O>>()
         .command::<decisions::Withdraw<O>>()
+        .query::<asking::Count>()
         .query::<standing::List<O>>()
         .command::<standing::Set<O>>()
         .command::<standing::End>()

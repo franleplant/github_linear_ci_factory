@@ -377,3 +377,12 @@ covers = "code"
 file = "crates/sim/tests/standing.rs"
 check = "a_question_to_a_team_is_taken_by_one_person_or_moves_on"
 limits = "One team with three people who can write. The time is always 4 hours."
+
+[[claim]]
+supports = ["NAV-14"]
+claim = "Whoever answers for an agent sees how many questions it asked, how long they waited, and how often the answer was the one it had recommended. Questions that the reader cannot read are not counted."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/standing.rs"
+check = "the_questions_of_an_agent_are_counted"
+limits = "One agent with four questions. At most the newest 1000 are counted, and it says so. For a workflow one question is tried, in `an_agent_asks_a_person_and_goes_on_with_what_they_decide`."

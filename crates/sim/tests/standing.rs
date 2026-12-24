@@ -94,6 +94,41 @@ fn state(d: &Value) -> &str {
     d["state"].as_str().unwrap()
 }
 
+/// NAV-14: whoever answers for an agent sees how much it asks and what came of it.
+#[test]
+fn the_questions_of_an_agent_are_counted() {
+    let o = Org::new();
+    let (ada, bot) = (o.me(&o.ada), o.in_run("a"));
+    let core = o.tickets("core", 3);
+    let of = |who: &Actor| o.ok(who, "decisions.questions", json!({ "by": format!("member:{}", o.bot) }));
+    assert_eq!(of(&ada)["asked"], 0);
+    let answer = |more: Value, wait: u64, option: usize| {
+        let d = id(&o.ask(&bot, &core[..1], more));
+        o.now.set(o.now.get() + wait);
+        o.ok(&ada, "decisions.answer", json!({ "decision": d, "option": option }));
+    };
+    answer(json!({ "recommended": 1 }), 5 * 60_000, 1);
+    answer(json!({ "recommended": 1 }), 60_000, 0);
+    answer(json!({}), 9 * 60_000, 0);
+    let last = id(&o.ask(&bot, &core[..1], json!({})));
+    let q = of(&ada);
+    assert_eq!((&q["asked"], &q["answered"], &q["open"]), (&json!(4), &json!(3), &json!(1)), "{q}");
+    assert_eq!((&q["recommended"], &q["followed"]), (&json!(2), &json!(1)), "{q}");
+    let minutes = |f: &str| q[f].as_u64().unwrap() / 60_000;
+    assert_eq!((minutes("waited"), minutes("longest")), (5, 9), "{q}");
+    o.ok(&bot, "decisions.withdraw", json!({ "decision": last }));
+    assert_eq!((&of(&ada)["withdrawn"], &of(&ada)["open"]), (&json!(1), &json!(0)));
+    let listed = o.ok(&ada, "decisions.list", json!({ "by": format!("member:{}", o.bot) }));
+    assert_eq!(listed["items"].as_array().unwrap().len(), 4);
+    // Somebody who may not read them does not learn how many there are.
+    let new = json!({ "name": "Guest", "kind": "person", "role": "guest" });
+    let guest = id(&o.ok(&o.me(&o.owner), "access.add_member", new));
+    assert_eq!(of(&o.me(&guest))["asked"], 0);
+    // And after 12 weeks they no longer count.
+    o.now.set(o.now.get() + 85 * DAY);
+    assert_eq!(of(&ada)["asked"], 0);
+}
+
 /// NAV-14: it settles only what it covers, compared with what would really be done.
 #[test]
 fn a_standing_answer_settles_what_it_covers_and_nothing_else() {

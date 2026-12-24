@@ -147,6 +147,7 @@ pub fn ask<O: Objects>(
         about,
         run: who.run.clone(),
         step,
+        workflow: who.run.as_deref().map(|r| tx.as_system("which workflow asks", |v| O::workflow(v, r))).transpose()?.flatten(),
         instead_of: i.instead_of,
         asked_again,
         would,
@@ -428,6 +429,10 @@ pub struct DecisionsIn {
     /// Only those that this standing answer settled.
     #[serde(default)]
     pub standing: Option<String>,
+    /// Only those that this agent, person or workflow asked, such as `member:k3f9` or `workflow:k3f9`,
+    /// open or not.
+    #[serde(default)]
+    pub by: Option<String>,
     /// Those that are over, instead of those still open.
     #[serde(default)]
     pub closed: bool,
@@ -441,18 +446,20 @@ impl<O: Objects> Query for Decisions<O> {
     fn run(v: &View, i: DecisionsIn) -> Result<Page<DecisionOut>, Fault> {
         let my = me(v)?;
         let after = i.after.as_deref();
-        let page = match (&i.standing, &i.about) {
-            (Some(s), _) => v.by::<Decision>("settled", &(s,), after, 50)?,
-            (None, Some(a)) => v.by::<Decision>("about", &(a,), after, 50)?,
-            (None, None) if i.mine => v.by::<Decision>("asked", &(&my,), after, 50)?,
-            (None, None) => v.by::<Decision>("state", &(i.closed,), after, 50)?,
+        let page = match (&i.standing, &i.about, &i.by) {
+            (Some(s), ..) => v.by::<Decision>("settled", &(s,), after, 50)?,
+            (None, Some(a), _) => v.by::<Decision>("about", &(a,), after, 50)?,
+            (None, None, Some(by)) => v.by::<Decision>("asker", &(by,), after, 50)?,
+            (None, None, None) if i.mine => v.by::<Decision>("asked", &(&my,), after, 50)?,
+            (None, None, None) => v.by::<Decision>("state", &(i.closed,), after, 50)?,
         };
+        let any = i.about.is_some() || i.standing.is_some() || i.by.is_some();
         let wanted = crate::text::words(i.text.as_deref().unwrap_or_default());
         let mut items = Vec::new();
         for d in page.items {
             let d = d.at(v.now());
             // One whose deadline passed is still filed under open until the timer has rung.
-            if (i.about.is_none() && i.standing.is_none() && (d.state == Outcome::Open) == i.closed)
+            if (!any && (d.state == Outcome::Open) == i.closed)
                 || !spot::reads(v, &d)?
             {
                 continue;

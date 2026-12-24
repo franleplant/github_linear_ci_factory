@@ -26,6 +26,7 @@ export { Share, type Span, Timeline } from "./timeline";
 export { UNDO_SECONDS, toast } from "./toast";
 export { OutcomeOf, PartlyMark, RunMark, outcomeIn, runStates, useRunFlags } from "./run";
 export { EVERYONE, Avatar, By, Who, WhoByName, useMembers, useNames } from "./who";
+export { Questions } from "./questions";
 export { WishMark } from "./wish";
 export { type Prefs, setPrefs, usePrefs } from "./prefs";
 

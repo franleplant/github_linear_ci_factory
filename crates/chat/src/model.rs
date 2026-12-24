@@ -737,6 +737,9 @@ pub struct Decision {
     pub run: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub step: Option<String>,
+    /// The workflow of the run that asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<String>,
     /// An earlier decision that this one replaces.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instead_of: Option<String>,
@@ -803,6 +806,8 @@ impl Record for Decision {
         for a in &self.about {
             all.push(index("about", (a, newest(self.asked_at))));
         }
+        let askers = [Some(format!("member:{}", self.asked_by.member)), self.workflow.as_ref().map(|w| format!("workflow:{w}"))];
+        all.extend(askers.iter().flatten().map(|a| index("asker", (a, newest(self.asked_at)))));
         if let Some(s) = &self.settled {
             all.push(index("settled", (&s.answer, newest(self.asked_at))));
         }
