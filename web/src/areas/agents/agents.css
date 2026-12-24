@@ -245,3 +245,7 @@
   .roster > .row > .roster-doing { grid-row: 2; }
   .roster > .row > :is(.roster-sponsor, .roster-results, .roster-cost) { display: none; }
 }
+
+/* What an agent leaves behind. */
+.left-work { list-style: none; padding: 0; max-block-size: 40vh; overflow: auto; }
+.left-work > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px var(--s4); min-block-size: 32px; padding-block: var(--s1); border-block-end: 1px solid var(--line); }

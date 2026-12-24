@@ -45,4 +45,23 @@ test("one list shows every agent, also those that work elsewhere, and what each 
   await say(page, "And they can be grouped by who answers for them.");
   await newcomer.use("tickets_create", { team: "mill", title: "Sweep the floor" });
   await expect(row("Newcomer")).toContainText("At work");
+
+  await say(page, "Baker is not needed any more. Before it goes, Sam sees what it leaves behind.");
+  await baker.use("tickets_claim", { ticket: flour });
+  await page.getByRole("link", { name: "Baker", exact: true }).click();
+  await page.getByRole("button", { name: "Retire agent" }).click();
+  const dialog = page.getByRole("dialog", { name: "Retire agent" });
+  await expect(dialog.getByRole("list", { name: "What it has open" })).toContainText("Choose a finer flour");
+  await dialog.getByLabel("Who takes over").selectOption({ label: "Miller, an agent" });
+  await dialog.getByLabel("Why").fill("Miller can bake too");
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/retire.png" });
+  await dialog.getByRole("button", { name: "Retire agent" }).click();
+  await expect(page.getByText("Retired", { exact: true })).toBeVisible();
+  await expect(page.getByText("Miller can bake too")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Retire agent" })).toHaveCount(0);
+  await say(page, "Its access ended at once. What it did stays here, under its name.");
+  const left = (await boss.use("tickets_get", { ticket: flour })).ticket;
+  expect([left.assignee, left.hold]).toEqual([(await miller.use("access_me", {})).id, null]);
+  await page.screenshot({ path: "../evidence-out/retired.png" });
 });

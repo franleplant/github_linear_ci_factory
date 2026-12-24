@@ -393,6 +393,32 @@ fn stopping_a_run_stops_whoever_helps_it() {
 }
 
 /// CHAT-8 starts agents this way.
+/// LIFE-8: retiring an agent stops its tasks, but never while an emergency stop keeps them as they are.
+#[test]
+fn a_task_of_a_retired_agent_stops_but_not_under_an_emergency_stop() {
+    let o = Org::new().with_a_model();
+    let helper = o.agent(&o.owner, TOOLS).unwrap()["agent"]["id"].clone();
+    let task = json!({ "agent": helper, "task": "Look around.", "place": "team:core" });
+    let run = o.ok(&o.owner, "agents.assign", task)["id"].clone();
+    let open = o.ok(&o.owner, "fleet.open_work", json!({ "agent": helper }));
+    let about = format!("run:{}", run.as_str().unwrap());
+    assert_eq!((&open["work"][0]["about"], &open["work"][0]["how"]), (&json!(about), &json!("stopped")), "{open}");
+
+    let retire = || {
+        let who = Actor { in_person: true, ..Actor::member(&o.owner, "web") };
+        let input = json!({ "agent": helper, "why": "Not needed" });
+        world::ask(&o.engine, "r", &who, "fleet.retire", input, None, 10)
+    };
+    let state = || o.ok(&o.owner, "runs.get", json!({ "run": run }))["run"]["state"].clone();
+    o.ok(&o.owner, "agents.stop_all", json!({ "place": "team:core" }));
+    assert!(format!("{:?}", retire().unwrap_err()).contains("emergency stop"));
+    assert_eq!(state(), "paused");
+    o.ok(&o.owner, "agents.lift_stop", json!({ "place": "team:core" }));
+    retire().unwrap();
+    o.settle();
+    assert_eq!(state(), "cancelled");
+}
+
 #[test]
 fn what_an_agent_should_know_is_told_apart_from_what_it_should_do() {
     let o = Org::new().with_a_model();

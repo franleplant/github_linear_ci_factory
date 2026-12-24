@@ -2885,6 +2885,8 @@ export type LedBy = {
   /** The workflow's name. */
   name: string;
 };
+/** What becomes of something open when its agent is retired. */
+export type LeftHow = "passed_on" | "stays_open" | "stopped" | "withdrawn" | "paused";
 /** Something that did not fit, or that a trusted run should not see by accident. */
 export type LeftOut = {
   what: string;
@@ -2901,6 +2903,12 @@ export type LeftQueue = {
   head: Oid;
   /** Milliseconds since 1970. */
   at: number;
+};
+export type LeftWork = {
+  /** The object, such as `ticket:k3f9`. */
+  about: string;
+  title: string;
+  how: LeftHow;
 };
 export type LevelName = "none" | "read" | "write" | "manage";
 export type LicenseCount = {
@@ -11341,6 +11349,29 @@ export interface Ops {
   not_watched: (string)[];
   can_change: boolean;
 } };
+  /** What an agent has open: tickets, pull requests, tasks, questions, and workflows it answers for, with what becomes of each if the agent is retired. */
+  "fleet.open_work": { input: {
+  agent: string;
+}; output: {
+  /** What it has open, as far as you can see it, with what becomes of each if it is retired. */
+  work: (LeftWork)[];
+  /** How much more there is that you cannot see. Only for whoever may retire it. */
+  unseen?: number | null;
+  /** Whether you may retire it. */
+  may_retire: boolean;
+} };
+  /** Ends an agent for good. Its access and tokens end at once, its tasks are stopped, and its open work goes to whoever you name. What it did stays, and its name is not used again. Only a person can do it: whoever answers for the agent, or manages members. */
+  "fleet.retire": { input: {
+  agent: string;
+  /** Why. It stays on the agent's page. */
+  why: string;
+  /** Who takes over its open work: a person, or another agent. Tickets go to them where they can change them, and otherwise back to everyone. Nobody, if left out. */
+  to?: string | null;
+}; output: {
+  agent: Member;
+  /** What it had open and you could see. */
+  work: (LeftWork)[];
+} };
   /** Every agent there is, wherever it runs: what it is for, who answers for it, what it is doing now, what it did last, what it cost, and what came of its work. It points out agents that do the same, that do nothing, or that cost much, and who answers for more agents than they keep up with. */
   "fleet.roster": { input: {
   /** Only agents in this team, or that it answers for. */
@@ -18454,6 +18485,8 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "flags.list": { title: "Flags on the work of agents", about: "What agents did that a person should look at, the latest first. A flag is a reason to look, and does not say that something is wrong.", query: true, destructive: false, needs: [], fields: {"run":"text","decided":"flag"} },
   "flags.watch": { title: "Change what is watched for", about: "Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.", query: false, destructive: false, needs: ["policy","reason"], fields: {"policy":"json","reason":"text"} },
   "flags.watched": { title: "What is watched for", about: "Which behavior of agents is flagged and which is not, how often each kind of flag was harmless, and who turned any of them off.", query: true, destructive: false, needs: [], fields: {} },
+  "fleet.open_work": { title: "Open work", about: "What an agent has open: tickets, pull requests, tasks, questions, and workflows it answers for, with what becomes of each if the agent is retired.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
+  "fleet.retire": { title: "Retire agent", about: "Ends an agent for good. Its access and tokens end at once, its tasks are stopped, and its open work goes to whoever you name. What it did stays, and its name is not used again. Only a person can do it: whoever answers for the agent, or manages members.", query: false, destructive: true, needs: ["agent","why"], fields: {"agent":"text","why":"text","to":"text"} },
   "fleet.roster": { title: "All agents", about: "Every agent there is, wherever it runs: what it is for, who answers for it, what it is doing now, what it did last, what it cost, and what came of its work. It points out agents that do the same, that do nothing, or that cost much, and who answers for more agents than they keep up with.", query: true, destructive: false, needs: [], fields: {"team":"text","sponsor":"text","state":"text"} },
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
   "home.look": { title: "Look at what needs you", about: "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown.", query: false, destructive: false, needs: [], fields: {} },

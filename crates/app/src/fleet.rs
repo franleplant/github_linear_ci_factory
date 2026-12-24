@@ -3,8 +3,10 @@
 
 use crate::home;
 use ::access::model::Profile;
+use ::chat::decisions;
 use ::chat::model::{Decision, Message, Outcome};
 use ::chat::text::excerpt;
+use ::fleet::retire::{Left, LeftHow};
 use ::fleet::{Areas, Known, Last, PERIOD, Record, Waits, Work};
 use ::pulls::{Pull, State};
 use agents::flags::{self, FlagsIn};
@@ -15,7 +17,8 @@ use kernel::access::Grant;
 use kernel::*;
 use std::collections::BTreeSet;
 use tickets::model::{Category, Ticket};
-use workflows::model::{Run, StepRun, StepState};
+use workflows::engine;
+use workflows::model::{Run, StepRun, StepState, Workflow};
 
 /// How many of each kind are looked at.
 const MOST: usize = 200;
@@ -25,7 +28,7 @@ const TASKS: usize = 20;
 const BEGINNING: usize = 200;
 
 pub fn areas() -> Areas {
-    Areas { known, waits }
+    Areas { known, waits, open, stopped, hand_over }
 }
 
 fn known(v: &View, m: &Member, from: u64) -> Result<Known, Fault> {
@@ -154,4 +157,98 @@ fn waits(v: &View) -> Result<Vec<Waits>, Fault> {
         all.push(Waits { about: format!("flag:{}", f.flag.id), agents, since: f.flag.at });
     }
     Ok(all)
+}
+
+/// Tasks that an agent takes part in and that have not ended.
+fn unfinished(v: &View, agent: &str) -> Result<Vec<Run>, Fault> {
+    let all = v.as_system("each run is read again as whoever asks, below", |v| {
+        v.by::<Session>("agent", &(agent,), None, usize::MAX)
+    })?;
+    let mut ids: BTreeSet<String> = all.items.into_iter().map(|s| s.run).collect();
+    // What it was given directly and has not begun.
+    for r in v.by::<Run>("open", &(), None, usize::MAX)?.items {
+        if v.get::<Workflow>(&r.workflow)?.is_some_and(|w| w.of_agent.as_deref() == Some(agent)) {
+            ids.insert(r.id);
+        }
+    }
+    let mut runs = Vec::new();
+    for id in ids {
+        runs.extend(v.get::<Run>(&id)?.filter(|r| !r.state.is_final()));
+    }
+    Ok(runs)
+}
+
+/// Everything an agent has open, with what becomes of it if the agent is retired (LIFE-8).
+fn open(v: &View, m: &Member) -> Result<Vec<Left>, Fault> {
+    let mut all = Vec::new();
+    for t in tickets::life::open_for(v, &m.id)? {
+        all.push(Left { about: t.subject(), title: t.title, how: LeftHow::PassedOn });
+    }
+    for p in v.by::<Pull>("author", &(&m.id, false), None, usize::MAX)?.items {
+        all.push(Left { about: p.subject(), title: p.title, how: LeftHow::StaysOpen });
+    }
+    for r in unfinished(v, &m.id)? {
+        all.push(Left { about: format!("run:{}", r.id), title: r.name, how: LeftHow::Stopped });
+    }
+    for d in decisions::asked_by(v, &m.id)? {
+        all.push(Left { about: d.subject(), title: excerpt(&d.question, BEGINNING), how: LeftHow::Withdrawn });
+    }
+    for w in v.by::<Workflow>("place", &(), None, usize::MAX)?.items {
+        // What it was given directly is listed as tasks.
+        if w.owner == m.id && w.of_agent.is_none() {
+            all.push(Left { about: format!("workflow:{}", w.id), title: w.name, how: LeftHow::Paused });
+        }
+    }
+    Ok(all)
+}
+fn stopped(v: &View, m: &Member) -> Result<Option<Scope>, Fault> {
+    for r in unfinished(v, &m.id)? {
+        if engine::stopped(v, &r.place)? {
+            return Ok(Some(r.place));
+        }
+    }
+    Ok(None)
+}
+
+fn hand_over(tx: &mut Tx, m: &Member, to: Option<&Member>) -> Result<(), Fault> {
+    let may = |tx: &Tx, place: &Scope, level: Level| match to {
+        Some(to) if tx.level_for(&Actor::member(&to.id, "system"), place)? >= level => Ok(Some(to.id.clone())),
+        _ => Ok::<_, Fault>(None),
+    };
+    for t in tickets::life::open_for(tx, &m.id)? {
+        let to = may(tx, &Scope::team(&t.team), Level::Write)?;
+        tickets::life::pass_on(tx, t, to)?;
+    }
+    for p in tx.by::<Pull>("author", &(&m.id, false), None, usize::MAX)?.items {
+        let who = may(tx, &Scope::repo(&p.repo), Level::Read)?.map(Subject::Member);
+        if let Some(who) = who.filter(|who| p.reviewers.iter().all(|a| a.who != *who)) {
+            ::pulls::ops::AskReview::run(tx, ::pulls::ops::AskIn { pull: p.id, who: vec![who], take_back: false })?;
+        }
+    }
+    end_tasks(tx, &m.id)
+}
+fn end_tasks(tx: &mut Tx, agent: &str) -> Result<(), Fault> {
+    for r in unfinished(tx, agent)? {
+        engine::stop(tx, &r.id, "An agent that worked on it was retired.")?;
+    }
+    Ok(())
+}
+
+/// Whoever is no longer here holds nothing. An agent's tasks end with it, and nobody has to answer
+/// what it asked.
+pub fn on_leaving(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    if e.kind != "member.removed" {
+        return Ok(());
+    }
+    let Some(m) = tx.get::<Member>(&e.data["member"].as_str().unwrap_or_default().to_owned())? else {
+        return Ok(());
+    };
+    for t in tickets::life::open_for(tx, &m.id)? {
+        tickets::life::pass_on(tx, t, None)?;
+    }
+    if m.is_agent() {
+        end_tasks(tx, &m.id)?;
+        decisions::withdraw_for_member(tx, &m.id)?;
+    }
+    Ok(())
 }

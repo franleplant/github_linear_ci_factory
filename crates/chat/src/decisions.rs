@@ -270,6 +270,19 @@ pub fn withdraw_for_run(tx: &mut Tx, run: &str, step: Option<&str>) -> Result<()
     }
     Ok(())
 }
+/// Questions that a member asked and nobody answered yet.
+pub fn asked_by(v: &View, member: &str) -> Result<Vec<Decision>, Fault> {
+    let open = v.by::<Decision>("state", &(false,), None, usize::MAX)?.items;
+    let open = open.into_iter().map(|d| d.at(v.now()));
+    Ok(open.filter(|d| d.state == Outcome::Open && d.asked_by.member == member).collect())
+}
+/// Whoever asked is gone, so nobody waits for the answer. Call as the system.
+pub fn withdraw_for_member(tx: &mut Tx, member: &str) -> Result<(), Fault> {
+    for d in asked_by(tx, member)? {
+        withdraw(tx, d, None)?;
+    }
+    Ok(())
+}
 fn withdraw(tx: &mut Tx, mut d: Decision, by: Option<Author>) -> Result<Decision, Fault> {
     (d.state, d.closed_by, d.closed_at) = (Outcome::Withdrawn, by, Some(tx.now()));
     close(tx, &d)?;

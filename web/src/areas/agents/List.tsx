@@ -10,6 +10,7 @@ import { Comparisons } from "./Compare";
 import { effortNames, levelNames } from "./Editor";
 import { Memory } from "./Memory";
 import { Quality } from "./Quality";
+import { Retire, WhyRetired } from "./Retire";
 import { toolName } from "./tools";
 
 function Sponsor(p: { member: Member }) {
@@ -89,18 +90,19 @@ export function OneAgent() {
             subject={`agent:${id}`}
             title={x.member.name}
             crumbs={[{ name: t("Agents"), to: "/agents/all" }]}
-            status={x.paused ? <StatusMark mark="paused" tone="wait">{t("Paused, nobody answers for it")}</StatusMark> : <StatusMark mark="done" tone="good">{t("Ready to work")}</StatusMark>}
+            status={!x.member.active ? <StatusMark mark="failed">{t("Retired")}</StatusMark> : x.paused ? <StatusMark mark="paused" tone="wait">{t("Paused, nobody answers for it")}</StatusMark> : <StatusMark mark="done" tone="good">{t("Ready to work")}</StatusMark>}
             facts={!d && <Tag>{t("Works elsewhere")}</Tag>}
             actions={
-              d && (
+              x.member.active && (
                 <>
-                  {x.can_change && (
+                  <Retire agent={x.member} />
+                  {d && x.can_change && (
                     <button type="button" className="button" onClick={() => void go(`/agents/a/${id}/edit`)}>
                       <Pencil aria-hidden="true" />
                       {t("Edit agent")}
                     </button>
                   )}
-                  {!x.paused && <Assign agent={id} d={d} />}
+                  {d && !x.paused && <Assign agent={id} d={d} />}
                 </>
               )
             }
@@ -142,6 +144,7 @@ export function OneAgent() {
               </>
             }
           >
+            {!x.member.active && <WhyRetired agent={id} />}
             {version !== undefined && <Notice title={t("This is an earlier version")}>{t("The agent works by the latest one. To go back to this one, edit the agent and save this text again.")}</Notice>}
             {d ? (
               <>
@@ -161,7 +164,7 @@ export function OneAgent() {
                 )}
               </>
             ) : (
-              <p>{t("Plumbline does not run this agent. It works in its own program, joins with an access token, and can only do what it was given access to.")}</p>
+              x.member.active && <p>{t("Plumbline does not run this agent. It works in its own program, joins with an access token, and can only do what it was given access to.")}</p>
             )}
           </ObjectPage>
         );

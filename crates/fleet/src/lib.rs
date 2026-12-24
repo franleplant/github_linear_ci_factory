@@ -13,8 +13,23 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+macro_rules! operation {
+    ($name:ident: $in:ty => $out:ty, $op:literal, $title:literal, $about:literal $(, $extra:ident)*) => {
+        pub struct $name;
+        impl kernel::Operation for $name {
+            const NAME: &'static str = $op;
+            const TITLE: &'static str = $title;
+            const ABOUT: &'static str = $about;
+            $(const $extra: bool = true;)*
+            type In = $in;
+            type Out = $out;
+        }
+    };
+}
+pub mod retire;
+
 pub fn register(r: Registry) -> Registry {
-    r.query::<Roster>()
+    r.query::<Roster>().query::<retire::OpenWork>().command::<retire::Retire>()
 }
 
 const MINUTE: u64 = 60_000;
@@ -170,6 +185,12 @@ pub struct Areas {
     pub known: fn(&View, &Member, u64) -> Result<Known, Fault>,
     /// Questions and flags that wait for a person.
     pub waits: fn(&View) -> Result<Vec<Waits>, Fault>,
+    /// Everything that an agent has open.
+    pub open: fn(&View, &Member) -> Result<Vec<retire::Left>, Fault>,
+    /// A place where something it does is under an emergency stop.
+    pub stopped: fn(&View, &Member) -> Result<Option<Scope>, Fault>,
+    /// Ends what an agent does, and leaves its work to someone else, or to nobody.
+    pub hand_over: fn(&mut Tx, &Member, Option<&Member>) -> Result<(), Fault>,
 }
 
 pub struct Roster;

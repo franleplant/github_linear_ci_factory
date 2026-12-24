@@ -664,3 +664,30 @@ covers = "code"
 file = "web/e2e/working-roster.spec.ts"
 check = "one list shows every agent, also those that work elsewhere, and what each is doing"
 limits = "One browser and three agents. How the list reads with hundreds needs a person."
+
+[[claim]]
+supports = ["FAC-36", "LIFE-8"]
+claim = "A person who answers for an agent can retire it. Its access ends, its tickets go to whoever is named, its open questions are taken back, and neither a new nor a renamed agent gets its name. Agents, other members, and programs with a person's token cannot."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/fleet.rs"
+check = "a_retired_agent_can_do_nothing_and_leaves_nothing_lying_around"
+limits = "One agent that works elsewhere. Asking whoever takes over to look at open pull requests is not in the story."
+
+[[claim]]
+supports = ["FAC-36", "LIFE-8", "G8"]
+claim = "Work of a retired agent never goes to someone who may not do it, and whoever leaves holds no tickets."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/fleet.rs"
+check = "work_goes_only_to_someone_who_may_do_it"
+limits = "One private team, one agent and one person."
+
+[[claim]]
+supports = ["FAC-36", "LIFE-8"]
+claim = "Retiring an agent stops the tasks it works on, and is refused while an emergency stop covers one of them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_task_of_a_retired_agent_stops_but_not_under_an_emergency_stop"
+limits = "One task that had not started a step. What a cleanup does is tested with workflows."

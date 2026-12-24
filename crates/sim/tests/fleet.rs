@@ -28,6 +28,10 @@ impl Org {
         let done = world::ask(&self.engine, "r", who, op, input, None, self.now.get());
         done.unwrap_or_else(|e| panic!("{op}: {e:?}")).output
     }
+    fn no(&self, who: &Actor, op: &str, input: &Value) -> String {
+        let done = world::ask(&self.engine, "r", who, op, input.clone(), None, self.now.get());
+        format!("{:?}", done.expect_err(op))
+    }
     fn add(&self, name: &str, kind: &str) -> Actor {
         let id = self.ok(&self.boss, "access.add_member", json!({ "name": name, "kind": kind }))["id"].clone();
         Actor { in_person: kind == "person", ..Actor::member(id.as_str().unwrap(), "mcp") }
@@ -141,4 +145,80 @@ fn agents_that_do_the_same_for_the_same_places_are_pointed_out() {
     let only = o.ok(&o.boss, "fleet.roster", json!({ "state": "idle", "sponsor": o.boss.member }));
     assert_eq!(only["agents"].as_array().unwrap().len(), 4);
     assert_eq!(o.ok(&o.boss, "fleet.roster", json!({ "team": "shop" }))["agents"], json!([]));
+}
+
+/// LIFE-8: its access ends, what it had open goes to whoever is named, and its name stays its own.
+#[test]
+fn a_retired_agent_can_do_nothing_and_leaves_nothing_lying_around() {
+    let o = Org::new();
+    let (scout, other) = (o.outside("Scout"), o.outside("Other"));
+    let add = |title: &str| {
+        let t = o.ok(&o.boss, "tickets.create", json!({ "team": "core", "title": title }));
+        t["id"].as_str().unwrap().to_owned()
+    };
+    let (held, assigned) = (add("Held"), add("Assigned"));
+    o.ok(&scout, "tickets.claim", json!({ "ticket": held }));
+    o.ok(&o.boss, "tickets.update", json!({ "ticket": assigned, "assignee": scout.member }));
+    let options = json!([{ "label": "Yes", "consequence": "" }, { "label": "No", "consequence": "" }]);
+    let on = format!("ticket:{held}");
+    let input = json!({ "conversation": on, "question": "Go on?", "options": options, "ask": [o.boss.member] });
+    let asked = o.ok(&scout, "decisions.ask", input)["id"].clone();
+
+    let open = o.ok(&o.boss, "fleet.open_work", json!({ "agent": scout.member }));
+    let how: Vec<&str> = open["work"].as_array().unwrap().iter().map(|w| w["how"].as_str().unwrap()).collect();
+    assert_eq!(
+        (how, &open["unseen"], &open["may_retire"]),
+        (vec!["passed_on", "passed_on", "withdrawn"], &json!(0), &json!(true))
+    );
+
+    let input = json!({ "agent": scout.member, "why": "The bugs are gone", "to": other.member });
+    // Neither someone who does not answer for it, nor an agent, nor a program with a person's token.
+    let ada = o.add("Ada", "person");
+    assert!(o.no(&ada, "fleet.retire", &input).contains("Only whoever answers"));
+    for who in [&scout, &other, &Actor { in_person: false, ..o.boss.clone() }] {
+        o.no(who, "fleet.retire", &input);
+    }
+    o.ok(&o.boss, "fleet.retire", input.clone());
+
+    for t in [&held, &assigned] {
+        let t = o.ok(&o.boss, "tickets.get", json!({ "ticket": t }))["ticket"].clone();
+        assert_eq!((&t["assignee"], &t["hold"]), (&json!(other.member), &Value::Null));
+        assert_eq!(t["category"], "not_started");
+    }
+    assert_eq!(o.ok(&o.boss, "decisions.get", json!({ "decision": asked }))["decision"]["state"], "withdrawn");
+    assert!(!o.roster(&o.boss).iter().any(|a| a["member"]["id"] == json!(scout.member)));
+    o.no(&scout, "tickets.claim", &json!({ "ticket": held }));
+    assert!(o.no(&o.boss, "fleet.retire", &input).contains("already"));
+    o.ok(&other, "tickets.claim", json!({ "ticket": held }));
+    // What it did stays under its name, which nobody else gets.
+    assert_eq!(o.ok(&o.boss, "agents.get", json!({ "agent": scout.member }))["member"]["name"], "Scout");
+    let again = json!({ "name": "scout", "kind": "agent" });
+    assert!(o.no(&o.boss, "access.add_member", &again).contains("Choose another"));
+    let rename = json!({ "member": other.member, "name": "Scout" });
+    assert!(o.no(&o.boss, "access.set_profile", &rename).contains("Choose another"));
+}
+
+/// Whoever leaves another way holds nothing either, and whoever takes over never gets what they
+/// could not have themselves.
+#[test]
+fn work_goes_only_to_someone_who_may_do_it() {
+    let o = Org::new();
+    let (scout, ada) = (o.outside("Scout"), o.add("Ada", "person"));
+    o.ok(&o.boss, "access.create_team", json!({ "name": "Secret", "handle": "secret", "visibility": "private" }));
+    let input = json!({ "place": "team:secret", "to": { "member": scout.member }, "level": "write" });
+    o.ok(&o.boss, "access.give", input);
+    let t = o.ok(&o.boss, "tickets.create", json!({ "team": "secret", "title": "Buy them" }))["id"].clone();
+    o.ok(&scout, "tickets.claim", json!({ "ticket": t }));
+    // Ada learns that there is an agent, and nothing of what it has open.
+    let open = o.ok(&ada, "fleet.open_work", json!({ "agent": scout.member }));
+    assert_eq!(open, json!({ "work": [], "unseen": null, "may_retire": false }));
+    o.ok(&o.boss, "fleet.retire", json!({ "agent": scout.member, "why": "Done", "to": ada.member }));
+    let left = o.ok(&o.boss, "tickets.get", json!({ "ticket": t }))["ticket"].clone();
+    assert_eq!((&left["assignee"], &left["hold"]), (&Value::Null, &Value::Null));
+
+    let bo = o.add("Bo", "person");
+    o.ok(&o.boss, "access.give", json!({ "place": "team:secret", "to": { "member": bo.member }, "level": "write" }));
+    o.ok(&bo, "tickets.claim", json!({ "ticket": t }));
+    o.ok(&o.boss, "access.remove_member", json!({ "member": bo.member }));
+    assert_eq!(o.ok(&o.boss, "tickets.get", json!({ "ticket": t }))["ticket"]["hold"], Value::Null);
 }

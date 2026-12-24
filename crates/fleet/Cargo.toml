@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+access.workspace = true
 kernel.workspace = true
 rules.workspace = true
 serde.workspace = true

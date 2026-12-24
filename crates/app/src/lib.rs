@@ -110,7 +110,7 @@ pub fn registry() -> Registry {
     let r = ::import::register(r);
     let r = agents::register(r);
     let r = ::exchanges::register(r);
-    let r = ::fleet::register(r);
+    let r = ::fleet::register(r).reaction(fleet::on_leaving);
     let r = r.reaction(asks::on_event);
     r
 }
