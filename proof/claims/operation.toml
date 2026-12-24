@@ -63,3 +63,30 @@ covers = "code"
 file = "crates/kernel/tests/kernel.rs"
 check = "what_is_put_again_is_found_in_a_new_index"
 limits = "Two servers that take turns, 250 records. Until it is done the new index finds only a part, and nobody is told so."
+
+[[claim]]
+supports = ["QUAL-1", "QUAL-2"]
+claim = "A page asks once for the names of everyone in the organization, and anyone in it can be found by name."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-lists.spec.ts"
+check = "names come at once in a large organization, and anyone in it is found"
+limits = "Three hundred made-up members in the answers of the server. Beyond 10,000 they come in parts of that many."
+
+[[claim]]
+supports = ["QUAL-1"]
+claim = "A screen whose code has arrived is shown without a waiting state first, and pointing at a link already fetches the code."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-lists.spec.ts"
+check = "a screen whose code is here is shown without a waiting state"
+limits = "Tried by going from tickets to chat. Says nothing about how long the data takes."
+
+[[claim]]
+supports = ["QUAL-1"]
+claim = "Long answers are sent packed, live updates never wait for that, and a browser keeps the files of the app but not the page that names them."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/web.rs"
+check = "a_browser_keeps_the_files_of_the_app_but_never_the_page_that_names_them"
+limits = "Checks what the server sends. How a proxy in front of it or a browser treats that is not tried."

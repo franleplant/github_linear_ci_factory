@@ -490,6 +490,7 @@ It takes:
 |---|---|---|
 | `after` | text | Optional. The `next` value of the page before. |
 | `left` | yes or no | Optional. Those who left as well. |
+| `limit` | number | Optional. How many to look through for one page. 200 if left out, 10,000 at most. |
 
 It answers:
 

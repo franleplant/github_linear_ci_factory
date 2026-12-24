@@ -1708,7 +1708,7 @@ export type Device = {
 /** Which side decides. */
 export type Direction = "from" | "to";
 /** Why an approval does not count. */
-export type Discounted = "no_write" | "contributed" | "took_part" | "related" | "agent" | "same_sponsor" | "asked" | "outdated";
+export type Discounted = "no_write" | "contributed" | "took_part" | "related" | "sponsor_contributed" | "agent" | "same_sponsor" | "asked" | "outdated";
 export type DismissedAs = {
   by: Author;
   at: number;
@@ -4061,6 +4061,16 @@ export type ProjectState = "active" | "paused" | "done" | "cancelled" | "planned
 export type Promised = "answer" | "resolve" | "review";
 /** What a ticket asks of its acceptance criteria before it is done. */
 export type Proof = "none" | "supported" | "accepted";
+/** A property that fails, became weaker, or is no longer checked. */
+export type PropertyToLookAt = {
+  claim: string;
+  text: string;
+  standing: ClaimStanding;
+  /** It was better supported before. */
+  weaker: boolean;
+  /** Something was linked to it and gives no current result any more. */
+  stopped: boolean;
+};
 export type Proposal = {
   id: string;
   team: string;
@@ -4279,6 +4289,13 @@ export type PullThreadView = {
   resolved?: ThreadResolved | null;
   /** Where the lines are in the latest version. Absent if they changed since, or if it is not about lines. */
   now?: Now | null;
+};
+/** An open pull request with claims that fail, or that weakens checks. */
+export type PullToLookAt = {
+  /** Such as `pull:12`. */
+  on: string;
+  title: string;
+  position: EvidencePosition;
 };
 /** The commits of a pull request at one time (PR-5). */
 export type PullVersion = {
@@ -4782,6 +4799,25 @@ export type RepoView = {
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
 };
+/** How the evidence of one repository stands. A property that fails is not also counted as weaker. */
+export type RepositoryEvidence = {
+  repo: string;
+  name: string;
+  /** What it says always holds. The next numbers are about these, on the main branch. */
+  properties: number;
+  supported: number;
+  failing: number;
+  weaker: number;
+  stopped: number;
+  /** Properties that fail, became weaker or are no longer checked. */
+  to_look_at: number;
+  /** The first few of those, worst first. The property catalog has all of them. */
+  look_at: (PropertyToLookAt)[];
+  /** Open pull requests with claims that fail, or that weaken checks. */
+  pulls_to_look_at: number;
+  /** The first few of those, worst first. */
+  pulls: (PullToLookAt)[];
+};
 export type Retired = {
   by: Author;
   at: number;
@@ -4860,7 +4896,7 @@ export type ReviewAsked = {
 /** Which approvals count, and what else has to be settled in review (PR-5, PR-6, PR-11). */
 export type ReviewRules = {
   agents?: AgentApprovals;
-  /** Agents with the same sponsor count as independent of each other and of their sponsor. Agents are never independent of one that added or changed them, or of others it did that to. */
+  /** Agents with the same sponsor count as independent of each other, and of a team that sponsors them. Agents are never independent of a person who sponsors them, of an agent that added or changed them, or of others it did that to. */
   same_sponsor?: boolean;
   /** Approvals by those who asked for the work or sponsor it do not count. */
   not_by_askers?: boolean;
@@ -6945,6 +6981,8 @@ export interface Ops {
   after?: string | null;
   /** Those who left as well. */
   left?: boolean;
+  /** How many to look through for one page. 200 if left out, 10,000 at most. */
+  limit?: number | null;
 }; output: {
   items: (Member)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
@@ -10941,6 +10979,14 @@ export interface Ops {
   team: string;
 }; output: {
   ticket: string;
+} };
+  /** For each repository you can read, by name: how many of the things it says always hold are supported, which of them fail, became weaker or are no longer checked, and which open pull requests have failing claims or weaken a check. */
+  "evidence.overview": { input: {
+  after?: string | null;
+}; output: {
+  items: (RepositoryEvidence)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
 } };
   /** Adds a piece of a change to the code most worth reading, or takes one away. Everyone sees who did it and why. */
   "evidence.pick_code": { input: {
@@ -18367,7 +18413,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.invite": { title: "Invite", about: "Invites a person to the organization by email, by a link, or both. Whoever manages a place can invite guests to it.", query: false, destructive: false, needs: [], fields: {"email":"text","hash":"text","role":"text","place":"text","level":"text","days":"json"} },
   "access.me": { title: "Who am I", about: "The member you are signed in as.", query: true, destructive: false, needs: [], fields: {} },
   "access.member": { title: "Member", about: "One member: their profile, teams, access, and the agents they answer for.", query: true, destructive: false, needs: ["member"], fields: {"member":"text"} },
-  "access.members": { title: "Members", about: "Everyone in the organization, people and agents. A guest sees those they share a place with.", query: true, destructive: false, needs: [], fields: {"after":"text","left":"flag"} },
+  "access.members": { title: "Members", about: "Everyone in the organization, people and agents. A guest sees those they share a place with.", query: true, destructive: false, needs: [], fields: {"after":"text","left":"flag","limit":"json"} },
   "access.organization": { title: "Organization", about: "The organization's name and settings.", query: true, destructive: false, needs: [], fields: {} },
   "access.picture": { title: "Picture", about: "A member's picture.", query: true, destructive: false, needs: ["member"], fields: {"member":"text"} },
   "access.pictures": { title: "Pictures", about: "Which members have a picture. Get one with access.picture.", query: true, destructive: false, needs: [], fields: {} },
@@ -18612,6 +18658,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "evidence.link": { title: "Link check to claim", about: "Says that a check is evidence for a claim, with what it states in plain language. An independent reviewer then accepts that the two match.", query: false, destructive: false, needs: ["repo","claim","check","reading"], fields: {"repo":"text","claim":"text","check":"text","reading":"text","model":"flag","tied_by":"texts"} },
   "evidence.list": { title: "Evidence of a repository", about: "What tools said about a repository's versions, newest first.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","commit":"text","after":"text"} },
   "evidence.open_ticket": { title: "Open ticket for failing case", about: "Opens a ticket with the steps that lead to the failure and how to repeat it.", query: false, destructive: false, needs: ["evidence","team"], fields: {"evidence":"text","team":"text"} },
+  "evidence.overview": { title: "Evidence overview", about: "For each repository you can read, by name: how many of the things it says always hold are supported, which of them fail, became weaker or are no longer checked, and which open pull requests have failing claims or weaken a check.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "evidence.pick_code": { title: "Add or remove critical code", about: "Adds a piece of a change to the code most worth reading, or takes one away. Everyone sees who did it and why.", query: false, destructive: false, needs: ["on","path","shown"], fields: {"on":"text","path":"text","name":"text","shown":"flag","why":"text"} },
   "evidence.pictures": { title: "Pictures of a recording", about: "What happens in a recording, step by step, with a still picture of each. For whoever cannot play a video. A screenshot is shown as it is.", query: true, destructive: false, needs: ["evidence"], fields: {"evidence":"text","from":"json"} },
   "evidence.policy": { title: "Evidence settings", about: "Whose reports a repository accepts, whether matches and weakened checks have to be accepted, and how long evidence is kept.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },

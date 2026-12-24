@@ -4,7 +4,7 @@ import { flushSync } from "react-dom";
 import { type Refused, upload, useAll, useStart } from "../../api/client";
 import type { File as Kept } from "../../api/ops.gen";
 import { fullTime, plural, t } from "../../text";
-import { Avatar, Dialog, Emoji, Menu, RefusalText, toast, useEmoji } from "../../ui";
+import { EVERYONE, Avatar, Dialog, Emoji, Menu, RefusalText, toast, useEmoji } from "../../ui";
 import { AskDecision } from "./Decision";
 import { EmojiPicker } from "./Message";
 import { EMOJI } from "./emoji";
@@ -14,7 +14,7 @@ type Offer = { key: string; insert: string; name: string; note?: string; icon: R
 
 /** What can follow an @ or a colon, by what was typed so far. */
 function useOffers(find: { sign: string; text: string } | null): Offer[] {
-  const members = useAll("access.members", {});
+  const members = useAll("access.members", EVERYONE);
   const groups = useAll("chat.groups", {});
   const teams = useAll("access.teams", {});
   const own = [...useEmoji().keys()];
