@@ -1,7 +1,7 @@
 // How pull requests look wherever they appear, and what they still need in few words.
 import { Link } from "react-router";
 import type { FileKind, Listed, Needed, NeededFrom, PullRequest, Subject, Verdict } from "../../api/ops.gen";
-import { useAll } from "../../api/client";
+import { plainly, useAll } from "../../api/client";
 import { fromServer, plural, t } from "../../text";
 import { By, type Mark, Rows, Shows, StatusMark, Tag, Time, type Tone, Who, holdsUp, shows, useBrief } from "../../ui";
 import type { Detail } from "./types";
@@ -76,7 +76,7 @@ export function Verdictline(p: { detail: Detail }) {
     );
   return (
     <StatusMark {...needMark(first)}>
-      {fromServer(first.text)} {needed.length > 1 && <span className="muted">{plural(needed.length - 1, { one: "And {n} more thing.", other: "And {n} more things." })}</span>}
+      {plainly(first.text)} {needed.length > 1 && <span className="muted">{plural(needed.length - 1, { one: "And {n} more thing.", other: "And {n} more things." })}</span>}
     </StatusMark>
   );
 }

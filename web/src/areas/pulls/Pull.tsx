@@ -2,10 +2,16 @@
 import { Pencil, Undo2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
-import { useRead } from "../../api/client";
+import { plainly, useRead } from "../../api/client";
 import type { OpName, Ops, PullRequest } from "../../api/ops.gen";
+<<<<<<< HEAD
 import { fromServer, plural, rich, t } from "../../text";
 import { By, Act, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Side, StatusMark, Tabs, Tag, TextField, Time, Who, holdsUp, useAreas } from "../../ui";
+=======
+import { plural, rich, t } from "../../text";
+import { By, Act, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Side, StatusMark, Tabs, Tag, TextField, Time, Who, useAreas } from "../../ui";
+import { BeforeApproving } from "../evidence/View";
+>>>>>>> origin/main
 import { Changes, rangeOf } from "./Changes";
 import { Conversation, Intent, Rest, usePeople } from "./Conversation";
 import { History } from "./History";
@@ -34,11 +40,11 @@ export function Needs(p: { detail: Detail; me: string | undefined }) {
         <ul className="needs" id="needed">
           {needed.map((n, i) => (
             <li key={`${n.what}:${i}`}>
-              <StatusMark {...needMark(n)}>{fromServer(n.text)}</StatusMark>
+              <StatusMark {...needMark(n)}>{plainly(n.text)}</StatusMark>
               {n.about && n.about.length > 0 && (
                 <ul className="about">
                   {n.about.slice(0, 5).map((x) => (
-                    <li key={x}>{/^(pull|ticket):/.test(x) ? <Reference subject={x} /> : <span className="mono">{x}</span>}</li>
+                    <li key={x}>{/^(pull|ticket):/.test(x) ? <Reference subject={x} /> : /^review-/.test(x) ? <Link to={tabOf(pull.id, "conversation", `#${x}`)}>{t("What they wrote")}</Link> : <span className="mono">{x}</span>}</li>
                   ))}
                   {n.about.length > 5 && <li className="muted">{t("and {n} more", { n: n.about.length - 5 })}</li>}
                 </ul>
@@ -77,6 +83,7 @@ function Review(p: { detail: Detail; me: string | undefined }) {
         <TextField name="text" label={t("What has to change")} required autoFocus rows={5} />
       </FormButton>
       <FormButton op="pulls.approve" primary={!ready} input={(form) => ({ pull: pull.id, head: pull.head, text: String(form.get("text")) })}>
+        <BeforeApproving subject={`pull:${pull.id}`} />
         <p className="muted">{seen}</p>
         <TextField name="text" label={t("Anything to say with it")} autoFocus rows={3} />
       </FormButton>
@@ -126,7 +133,7 @@ function MoreActions(p: { detail: Detail; me: string | undefined }) {
   const waivable = d.needed.some((n) => n.what === "approvals" || n.what === "evidence");
   return (
     <Side title={t("More")}>
-      <div className="stacked">
+      <div className="stacked pull-more">
         {mine && <EditPull detail={d} />}
         {open && (
           <FormButton op="pulls.remark" input={(form) => ({ pull: x.id, head: x.head, text: String(form.get("text")) })}>
