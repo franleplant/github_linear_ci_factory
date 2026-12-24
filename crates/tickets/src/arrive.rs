@@ -3,6 +3,8 @@
 //! An import says what a ticket is, and not what happened to it, so nobody is told and nothing is
 //! set off: `ticket.imported` is the only event. Call all of this as the system.
 
+pub mod plans;
+
 use crate::flow::{Flow, StatusDef, TypeDef};
 use crate::life;
 use crate::links::{self, On};
@@ -207,6 +209,7 @@ pub fn save(tx: &mut Tx, id: Option<&str>, b: &Beginning, a: Arriving) -> Result
     tx.put(&t)?;
     crate::triage::titled(tx, &t)?;
     crate::insights::planned(tx, old.as_ref(), &t)?;
+    plans::count(tx, old.as_ref(), &t)?;
     match &old {
         // Reports then show when it was opened and closed there.
         None => {

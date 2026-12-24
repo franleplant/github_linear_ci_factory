@@ -10,6 +10,7 @@ use crate::work::{At, Heard, Session};
 use crate::{operation, work};
 use kernel::op::RefusalCode;
 use kernel::*;
+use rules::wish::{self as rule, Origin};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -160,8 +161,23 @@ pub fn tell(tx: &mut Tx, run: &str, by: Author, text: &str, untrusted: bool) -> 
     tx.put(&s)?;
     Ok(true)
 }
+/// Every run leads back to someone (G17): a person, another run, or an agent that works from outside
+/// and has someone who answers for it.
+fn may_begin(v: &View, s: &Start) -> Result<bool, Fault> {
+    let (mut person, mut outside) = (false, false);
+    for id in s.asked_by.iter().chain(s.cause.author.as_ref().map(|a| &a.member)) {
+        let m = v.as_system("only what kind of member it is", |v| v.get::<Member>(id))?;
+        person |= m.as_ref().is_some_and(|m| !m.is_agent());
+        outside |= m.is_some_and(|m| m.is_agent() && m.sponsor.is_some());
+    }
+    // What an agent is given directly has a workflow that nobody chose.
+    Ok(rule::may_begin(Origin { person, run: s.cause.run.is_some(), workflow: false, outside }))
+}
 /// Gives an agent a task at a place. The caller decided that this is allowed.
 fn give(tx: &mut Tx, m: &Member, a: &Agent, place: &Scope, s: Start) -> Result<Result<Run, String>, Fault> {
+    if !may_begin(tx, &s)? {
+        return Ok(Err("Nobody answers for whoever asked for this, so it cannot start.".into()));
+    }
     let w = workflow(tx, m, a, place, s.rehearsal)?;
     Ok(engine::start(tx, &w, w.version, s)?.map_err(|(_, why)| why))
 }

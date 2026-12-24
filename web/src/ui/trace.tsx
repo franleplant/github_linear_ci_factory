@@ -70,7 +70,8 @@ function Short(p: { item: TraceItem }) {
 export function Trace(p: { subject: string }) {
   const { data } = useRead("trace.show", { of: p.subject });
   const names = stages();
-  const items = data?.items ?? [];
+  // Who asked for a ticket is among its details, so on its own page it is not said again as a request.
+  const items = data?.items.filter((i) => i.stage !== "request" || i.about !== p.subject) ?? [];
   const parts = (Object.keys(names) as TraceStage[]).map((stage) => ({ stage, items: items.filter((i) => i.stage === stage) })).filter((s) => s.items.length > 0);
   if (parts.length === 0) return null;
   return (

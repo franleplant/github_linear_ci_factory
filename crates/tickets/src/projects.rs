@@ -7,6 +7,7 @@
 use crate::dates::{self, DAY};
 use crate::model::*;
 use crate::ops::{self, briefs};
+use crate::standing::{Count, Movement, typed, typed_goal};
 use crate::{links, operation, views};
 use kernel::access::{Grant, Place};
 use kernel::record::index;
@@ -30,7 +31,7 @@ pub enum ProjectState {
     Cancelled,
 }
 impl ProjectState {
-    fn over(self) -> bool {
+    pub(crate) fn over(self) -> bool {
         matches!(self, ProjectState::Done | ProjectState::Cancelled)
     }
 }
@@ -75,6 +76,11 @@ pub struct Project {
     pub created_at: u64,
     pub changed_at: u64,
     pub ended_at: Option<u64>,
+    /// Who set its state, and when. Absent if nobody has since it was created.
+    #[serde(default)]
+    pub state_by: Option<Author>,
+    #[serde(default)]
+    pub state_at: Option<u64>,
     pub origin: Origin,
 }
 pub fn place(id: &str) -> Scope {
@@ -134,6 +140,9 @@ pub struct Initiative {
     pub owner: String,
     pub target: Option<String>,
     pub over: bool,
+    /// Who marked it as over.
+    #[serde(default)]
+    pub over_by: Option<Author>,
     pub created_at: u64,
     pub origin: Origin,
 }
@@ -216,16 +225,47 @@ fn seen_by(v: &View, teams: &[String]) -> Result<Visibility, Fault> {
     }
     Ok(seen)
 }
-/// Makes a place that these teams can write to and `me` manages. It is private if one of the teams
+/// Makes a place that these teams can write to and `me` manages, if anyone does. It is private if one of the teams
 /// is.
-fn make_place(tx: &mut Tx, scope: &Scope, name: &str, teams: &[String], me: &str) -> Result<(), Fault> {
+pub(crate) fn make_place(
+    tx: &mut Tx,
+    scope: &Scope,
+    name: &str,
+    teams: &[String],
+    me: Option<&str>,
+) -> Result<(), Fault> {
     let visibility = seen_by(tx, teams)?;
     tx.as_system("whoever creates something manages it, and its teams work on it", |tx| {
         tx.put(&Place { scope: scope.clone(), name: name.into(), visibility })?;
         for t in teams {
             tx.put(&Grant { scope: scope.clone(), subject: Subject::Team(t.clone()), level: Level::Write })?;
         }
-        tx.put(&Grant { scope: scope.clone(), subject: Subject::Member(me.into()), level: Level::Manage })
+        if let Some(me) = me {
+            tx.put(&Grant { scope: scope.clone(), subject: Subject::Member(me.into()), level: Level::Manage })?;
+        }
+        Ok(())
+    })
+}
+pub(crate) fn rename_place(tx: &mut Tx, scope: &Scope, name: &str) -> Result<(), Fault> {
+    tx.as_system("the place is called what the project is called", |tx| {
+        if let Some(mut place) = tx.get::<Place>(&scope.0)? {
+            place.name = name.into();
+            tx.put(&place)?;
+        }
+        Ok(())
+    })
+}
+pub(crate) fn leave_milestones(tx: &mut Tx, project: &str, gone: &[String]) -> Result<(), Fault> {
+    if gone.is_empty() {
+        return Ok(());
+    }
+    tx.as_system("tickets of a milestone that is gone stay in the project", |tx| {
+        for t in tx.by::<Ticket>("project", &(project,), None, usize::MAX)?.items {
+            if t.milestone.as_ref().is_some_and(|m| gone.contains(m)) {
+                ops::edit(tx, t, |t| t.milestone = None)?;
+            }
+        }
+        Ok(())
     })
 }
 
@@ -359,7 +399,7 @@ impl Command for Create {
         let me = tx.actor().member.clone();
         let id = tx.new_id()[..8].to_owned();
         let name = name(&i.name)?;
-        make_place(tx, &place(&id), &name, &i.teams, &me)?;
+        make_place(tx, &place(&id), &name, &i.teams, Some(&me))?;
         let mut p = Project {
             origin: tx.origin(&place(&id), &[], None)?,
             id,
@@ -378,6 +418,8 @@ impl Command for Create {
             created_at: tx.now(),
             changed_at: tx.now(),
             ended_at: None,
+            state_by: None,
+            state_at: None,
         };
         apply(tx, &mut p, i.set)?;
         p.origin = tx.origin(&p.scope(), &[&p.name, &p.goal], None)?;
@@ -458,6 +500,10 @@ impl Command for Edit {
             p.teams = teams;
         }
         apply(tx, &mut p, i.set)?;
+        if p.state != was {
+            (p.state_by, p.state_at) = (Some(tx.actor().author()), Some(tx.now()));
+        }
+        let ended = p.state != was && p.state.over();
         let after = serde_json::to_value(&p)?;
         let fields: Vec<String> = after
             .as_object()
@@ -470,31 +516,16 @@ impl Command for Edit {
             return Ok(p);
         }
         if fields.iter().any(|f| f == "name") {
-            tx.as_system("the place is called what the project is called", |tx| {
-                if let Some(mut place) = tx.get::<Place>(&p.scope().0)? {
-                    place.name.clone_from(&p.name);
-                    tx.put(&place)?;
-                }
-                Ok(())
-            })?;
+            rename_place(tx, &p.scope(), &p.name)?;
         }
         let gone: Vec<String> =
             had.into_iter().map(|m| m.id).filter(|id| !p.milestones.iter().any(|m| m.id == *id)).collect();
-        if !gone.is_empty() {
-            tx.as_system("tickets of a milestone that is gone stay in the project", |tx| {
-                for t in tx.by::<Ticket>("project", &(&p.id,), None, usize::MAX)?.items {
-                    if t.milestone.as_ref().is_some_and(|m| gone.contains(m)) {
-                        ops::edit(tx, t, |t| t.milestone = None)?;
-                    }
-                }
-                Ok(())
-            })?;
-        }
+        leave_milestones(tx, &p.id, &gone)?;
         p.origin = tx.origin(&p.scope(), &[&p.name, &p.goal], Some(&p.origin))?;
         p.changed_at = tx.now();
         tx.put(&p)?;
         tx.emit(&p.scope(), &p.subject(), &ProjectChanged { project: p.id.clone(), fields })?;
-        if p.state != was && p.state.over() {
+        if ended {
             tx.emit(&p.scope(), &p.subject(), &ProjectEnded { project: p.id.clone(), state: p.state })?;
         }
         Ok(p)
@@ -554,7 +585,7 @@ pub struct HowFar {
 fn weight(t: &Ticket) -> u64 {
     u64::from(t.estimate.unwrap_or(1)).max(1)
 }
-fn counts(t: &Ticket) -> bool {
+pub fn counts(t: &Ticket) -> bool {
     t.temporary_until.is_none() && !matches!(t.category, Category::Cancelled | Category::Duplicate)
 }
 pub fn progress(v: &View, all: &[Ticket], hidden: usize) -> Result<HowFar, Fault> {
@@ -744,6 +775,8 @@ fn outlook(v: &View, p: &Project, all: &[Ticket], seen: &mut BTreeSet<String>) -
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ProjectStanding {
     pub project: Project,
+    /// Whether it moves, waits for a person or is stuck, and who works on it.
+    pub now: Movement,
     pub progress: HowFar,
     /// Absent where too little has been finished to say.
     pub forecast: Option<Forecast>,
@@ -777,7 +810,7 @@ fn tickets_of(v: &View, id: &str) -> Result<(Vec<Ticket>, usize), Fault> {
     let hidden = all.saturating_sub(seen.iter().filter(|t| counts(t)).count());
     Ok((seen, hidden))
 }
-operation!(Get: WhichProject => ProjectStanding, "projects.get", "Project", "A project with its goal, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates.");
+operation!(Get: WhichProject => ProjectStanding, "projects.get", "Project", "A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates.");
 impl Query for Get {
     fn run(v: &View, i: WhichProject) -> Result<ProjectStanding, Fault> {
         let p = load(v, &i.project)?;
@@ -789,9 +822,13 @@ impl Query for Get {
             let its: Vec<Ticket> = all.iter().filter(|t| t.milestone.as_ref() == Some(&m.id)).cloned().collect();
             milestones.push(MilestoneStanding { milestone: m.clone(), progress: progress(v, &its, 0)? });
         }
+        let likely_late = is_late(&p, forecast.as_ref());
+        let mut count = Count::default();
+        count.add(v, &all)?;
         Ok(ProjectStanding {
+            now: count.movement(typed(&p), likely_late, v.now()),
             progress: progress(v, &all, hidden)?,
-            likely_late: matches!((&forecast, &p.target), (Some(f), Some(t)) if f.late > *t),
+            likely_late,
             forecast,
             delays,
             milestones,
@@ -807,6 +844,8 @@ impl Query for Get {
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ProjectBrief {
     pub project: Project,
+    /// Whether it moves, waits for a person or is stuck, and who works on it.
+    pub now: Movement,
     pub percent: u32,
     pub tickets: u32,
     pub forecast: Option<Forecast>,
@@ -824,17 +863,26 @@ pub struct ListIn {
     #[serde(default)]
     pub after: Option<String>,
 }
-fn short(v: &View, p: Project) -> Result<ProjectBrief, Fault> {
+fn is_late(p: &Project, forecast: Option<&Forecast>) -> bool {
+    matches!((forecast, &p.target), (Some(f), Some(t)) if f.late > *t)
+}
+fn short(v: &View, p: Project) -> Result<(ProjectBrief, Count), Fault> {
     let (all, hidden) = tickets_of(v, &p.id)?;
     let done = progress(v, &all, hidden)?;
     let forecast = if p.state.over() { None } else { outlook(v, &p, &all, &mut BTreeSet::from([p.id.clone()]))?.0 };
-    Ok(ProjectBrief {
+    let likely_late = is_late(&p, forecast.as_ref());
+    let (mut count, mut its) = (Count::default(), Count::default());
+    count.add(v, &all)?;
+    its.join(&count);
+    let brief = ProjectBrief {
+        now: its.movement(typed(&p), likely_late, v.now()),
         percent: done.percent,
         tickets: done.tickets,
-        likely_late: matches!((&forecast, &p.target), (Some(f), Some(t)) if f.late > *t),
+        likely_late,
         forecast,
         project: p,
-    })
+    };
+    Ok((brief, count))
 }
 impl Query for List {
     fn run(v: &View, i: ListIn) -> Result<Page<ProjectBrief>, Fault> {
@@ -842,7 +890,7 @@ impl Query for List {
             Some(t) => v.by::<Project>("team", &(t, i.over), i.after.as_deref(), 50)?,
             None => v.by::<Project>("over", &(i.over,), i.after.as_deref(), 50)?,
         };
-        let items = page.items.into_iter().map(|p| short(v, p)).collect::<Result<_, _>>()?;
+        let items = page.items.into_iter().map(|p| short(v, p).map(|(brief, _)| brief)).collect::<Result<_, _>>()?;
         Ok(Page { items, next: page.next })
     }
 }
@@ -871,7 +919,7 @@ impl Command for CreateInitiative {
         let me = tx.actor().member.clone();
         let id = tx.new_id()[..8].to_owned();
         let name = name(&i.name)?;
-        make_place(tx, &initiative_place(&id), &name, &i.teams, &me)?;
+        make_place(tx, &initiative_place(&id), &name, &i.teams, Some(&me))?;
         let x = Initiative {
             origin: tx.origin(&initiative_place(&id), &[&name, &i.goal], None)?,
             id,
@@ -880,6 +928,7 @@ impl Command for CreateInitiative {
             owner: me,
             target: i.target,
             over: false,
+            over_by: None,
             created_at: tx.now(),
         };
         tx.put(&x)?;
@@ -898,18 +947,16 @@ pub struct InitiativeNow {
     pub lane: Lane,
     pub version: u64,
 }
-operation!(GetInitiative: WhichInitiative => InitiativeNow, "initiatives.get", "Initiative", "A larger goal, every project that serves it, and how far they have come.");
+operation!(GetInitiative: WhichInitiative => InitiativeNow, "initiatives.get", "Initiative", "A larger goal, whether it moves, waits for a person or is stuck, who works on it, every project that serves it, and how far they have come.");
 impl Query for GetInitiative {
     fn run(v: &View, i: WhichInitiative) -> Result<InitiativeNow, Fault> {
         let x = v.get::<Initiative>(&i.initiative)?.ok_or_else(|| Fault::not_found("such initiative"))?;
-        let mut lane = Lane { percent: 0, projects: vec![], initiative: None };
-        for p in v.by::<Project>("initiative", &(&x.id,), None, 500)?.items {
-            lane.projects.push(short(v, p)?);
+        let mut open = Open { initiative: Some(x), ..Open::default() };
+        for p in v.by::<Project>("initiative", &(&i.initiative,), None, 500)?.items {
+            open.add(short(v, p)?);
         }
-        lane.average();
-        let version = v.version(&format!("initiative:{}", x.id))?;
-        lane.initiative = Some(x);
-        Ok(InitiativeNow { lane, version })
+        let version = v.version(&format!("initiative:{}", i.initiative))?;
+        Ok(InitiativeNow { lane: open.close(v.now()), version })
     }
 }
 operation!(EditInitiative: EditInitiativeIn => Initiative, "initiatives.edit", "Edit initiative", "Changes what you give and leaves the rest.");
@@ -940,7 +987,10 @@ impl Command for EditInitiative {
         if let Some(d) = i.target {
             x.target = if d.is_empty() { None } else { dates::parse(&d).map(|_| Some(d))? };
         }
-        x.over = i.over.unwrap_or(x.over);
+        if let Some(over) = i.over.filter(|o| *o != x.over) {
+            x.over = over;
+            x.over_by = over.then(|| tx.actor().author());
+        }
         x.origin = tx.origin(&x.scope(), &[&x.name, &x.goal], Some(&x.origin))?;
         tx.put(&x)?;
         tx.emit(&x.scope(), &format!("initiative:{}", x.id), &InitiativeChanged { initiative: x.id.clone() })?;
@@ -953,18 +1003,38 @@ impl Command for EditInitiative {
 pub struct Lane {
     /// Absent for projects that serve no larger goal.
     pub initiative: Option<Initiative>,
+    /// Whether it moves, waits for a person or is stuck, and who works on it, over all its projects
+    /// that you can see.
+    pub now: Movement,
     /// The average of its projects, by how many tickets they have.
     pub percent: u32,
     pub projects: Vec<ProjectBrief>,
 }
-impl Lane {
-    fn average(&mut self) {
+/// A lane while its projects are added up.
+#[derive(Default)]
+struct Open {
+    initiative: Option<Initiative>,
+    projects: Vec<ProjectBrief>,
+    count: Count,
+}
+impl Open {
+    fn add(&mut self, (p, count): (ProjectBrief, Count)) {
+        self.projects.push(p);
+        self.count.join(&count);
+    }
+    fn close(self, now: u64) -> Lane {
         let n: u64 = self.projects.iter().map(|p| u64::from(p.tickets)).sum();
         let sum: u64 = self.projects.iter().map(|p| u64::from(p.tickets) * u64::from(p.percent)).sum();
-        self.percent = u32::try_from(sum.checked_div(n).unwrap_or(0)).unwrap_or(0);
+        let typed = self.initiative.as_ref().map(typed_goal).unwrap_or_default();
+        Lane {
+            initiative: self.initiative,
+            now: self.count.movement(typed, false, now),
+            percent: u32::try_from(sum.checked_div(n).unwrap_or(0)).unwrap_or(0),
+            projects: self.projects,
+        }
     }
 }
-operation!(Roadmap: RoadmapIn => Vec<Lane>, "initiatives.roadmap", "Roadmap", "Every larger goal and its projects, with their dates, what each has to wait for, and when each is likely to be done.");
+operation!(Roadmap: RoadmapIn => Vec<Lane>, "initiatives.roadmap", "Roadmap", "Every larger goal and its projects, whether each moves, waits for a person or is stuck, with their dates, what each has to wait for, and when each is likely to be done.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct RoadmapIn {
     /// Also goals that were reached or given up, and projects that are over.
@@ -977,26 +1047,25 @@ impl Query for Roadmap {
         if i.over {
             projects.extend(v.by::<Project>("over", &(true,), None, 500)?.items);
         }
-        let mut goals: BTreeMap<String, Lane> = BTreeMap::new();
+        let mut goals: BTreeMap<String, Open> = BTreeMap::new();
         for x in v.list::<Initiative>(&(), None, 500)?.items {
             if i.over || !x.over {
-                goals.insert(x.id.clone(), Lane { initiative: Some(x), percent: 0, projects: vec![] });
+                goals.insert(x.id.clone(), Open { initiative: Some(x), ..Open::default() });
             }
         }
-        let mut alone = Lane { initiative: None, percent: 0, projects: vec![] };
+        let mut alone = Open::default();
         for p in projects {
             let s = short(v, p)?;
-            match s.project.initiative.as_ref().and_then(|g| goals.get_mut(g)) {
-                Some(lane) => lane.projects.push(s),
-                None => alone.projects.push(s),
+            match s.0.project.initiative.as_ref().and_then(|g| goals.get_mut(g)) {
+                Some(lane) => lane.add(s),
+                None => alone.add(s),
             }
         }
-        let mut all: Vec<Lane> = goals.into_values().collect();
+        let mut all: Vec<Lane> = goals.into_values().map(|g| g.close(v.now())).collect();
         all.sort_by_key(|l| l.initiative.as_ref().map(|x| (x.target.is_none(), x.target.clone(), x.name.clone())));
         if !alone.projects.is_empty() {
-            all.push(alone);
+            all.push(alone.close(v.now()));
         }
-        all.iter_mut().for_each(Lane::average);
         Ok(all)
     }
 }

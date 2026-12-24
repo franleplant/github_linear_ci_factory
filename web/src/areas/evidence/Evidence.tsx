@@ -4,7 +4,7 @@ import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } fr
 import { fileUrl, useAll, useRead } from "../../api/client";
 import type { ClaimPoint, Ops } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { Act, By, CheckField, Facts, Form, FormButton, Loaded, More, Notice, ObjectPage, Page, Picker, Reference, Row, Rows, Section, Side, StatusMark, Tabs, Tag, TextField, Time, type Crumb, useMembers, Who } from "../../ui";
+import { Act, By, CheckField, Facts, Form, FormButton, Loaded, More, Notice, ObjectPage, Page, Picker, Reference, Row, Rows, Section, Side, StatusMark, Tabs, Tag, TextField, Time, type Crumb, toast, useMembers, Who } from "../../ui";
 import { BatchRow } from "./Batch";
 import { Custom } from "./Custom";
 import { Claim, From } from "./Claim";
@@ -23,6 +23,26 @@ const at = (repo: string): Crumb => ({ name: repo, to: `/evidence/r/${repo}` });
 /** A link can name a repository by its identifier, which says nothing to people. */
 const useName = (repo: string): string => useRead("code.repository", { repo }).data?.name ?? repo;
 
+/** What always holds in a repository, and how well it stands on its main branch. */
+function Stands(p: { repo: string }) {
+  const { data } = useRead("evidence.properties", { repo: p.repo });
+  if (!data) return null;
+  if (data.properties.length === 0) return <span className="muted">{t("Nothing is said to always hold")}</span>;
+  const all = data.properties.length;
+  const failing = data.properties.filter((x) => x.standing.failing).length;
+  const open = data.properties.filter((x) => !x.standing.failing && !x.standing.supported).length;
+  const [mark, tone] = failing ? (["failed", "bad"] as const) : open ? (["half", "wait"] as const) : (["done", "good"] as const);
+  return (
+    <StatusMark mark={mark} tone={tone}>
+      {failing
+        ? t("{n} of {all} fail", { n: failing, all })
+        : open
+          ? t("{n} of {all} supported", { n: all - open, all })
+          : plural(all, { one: "{n} claim, supported", other: "All {n} supported" })}
+    </StatusMark>
+  );
+}
+
 function Repositories() {
   const read = useAll("code.repositories", {});
   return (
@@ -40,7 +60,7 @@ function Repositories() {
         {(v) => (
           <Rows label={t("Repositories")}>
             {v.items.map((r) => (
-              <Row key={r.id} to={`/evidence/r/${r.name}`} title={r.name} lead={<FolderGit2 aria-hidden="true" />} meta={<span dir="auto">{r.description}</span>} />
+              <Row key={r.id} to={`/evidence/r/${r.name}`} title={r.name} lead={<FolderGit2 aria-hidden="true" />} meta={r.description && <span dir="auto">{r.description}</span>} status={<Stands repo={r.name} />} />
             ))}
           </Rows>
         )}
@@ -549,6 +569,7 @@ function Settings() {
               op="evidence.set_policy"
               editing={`evidence_policy:${now.repo}`}
               submit={t("Save")}
+              onDone={() => toast({ text: t("Settings saved") })}
               input={(f) => ({
                 repo,
                 settings: {

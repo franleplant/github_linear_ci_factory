@@ -55,6 +55,8 @@ export type Area = {
   evidence?: ComponentType<{ subject: string }>;
   /** The conversation about an object. Chat gives this for all of them (CHAT-6). */
   discussion?: ComponentType<{ subject: string }>;
+  /** The open questions about an object, which chat gives too. */
+  asked?: ComponentType<{ subject: string }>;
   /** The kinds that have a conversation. A page of any other kind shows none. */
   discusses?: string[];
   /** What this area lets a team decide about how it works. `team` is its identifier. */

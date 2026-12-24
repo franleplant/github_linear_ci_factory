@@ -5,6 +5,10 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
+[features]
+# Only for the test day of scripts/day.sh: what time it is can be said in a file.
+moved-clock = []
+
 [lints]
 workspace = true
 
@@ -59,6 +63,9 @@ ureq = { workspace = true, features = ["json"] }
 postgres.workspace = true
 docs.workspace = true
 sim.workspace = true
+chat.workspace = true
+import.workspace = true
+pulls.workspace = true
 tower.workspace = true
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 axum = { workspace = true, features = ["form"] }

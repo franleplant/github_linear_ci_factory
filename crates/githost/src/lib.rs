@@ -57,6 +57,13 @@ pub struct Host {
     folder: PathBuf,
     copies: Mutex<BTreeMap<String, Arc<Mutex<copy::State>>>>,
     next: AtomicU64,
+    clock: Box<dyn Fn() -> u64 + Send + Sync>,
+}
+
+/// Milliseconds since 1970, from this computer.
+fn computers_clock() -> u64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    since.map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
 impl Host {
@@ -68,7 +75,17 @@ impl Host {
             std::fs::remove_dir_all(&incoming)?;
         }
         std::fs::create_dir_all(&incoming)?;
-        Ok(Host { engine, folder: std::path::absolute(folder)?, copies: Mutex::default(), next: AtomicU64::new(0) })
+        Ok(Host {
+            engine,
+            folder: std::path::absolute(folder)?,
+            copies: Mutex::default(),
+            next: AtomicU64::new(0),
+            clock: Box::new(computers_clock),
+        })
+    }
+    /// Takes the time from the same place as the rest of a server, instead of from the computer.
+    pub fn with_clock(self, clock: impl Fn() -> u64 + Send + Sync + 'static) -> Self {
+        Host { clock: Box::new(clock), ..self }
     }
 
     /// Finds a repository for someone who wants to fetch from it or push to it, with a working

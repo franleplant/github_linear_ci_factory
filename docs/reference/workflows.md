@@ -121,6 +121,39 @@ It answers:
 plumbline workflows check team:core - < follow-up.toml
 ```
 
+## Convert workflows
+
+Writes what a repository runs on GitHub Actions and CircleCI as workflows, and lists each part that needs a person, with the reason and what to do. Nothing is saved: put the text you want in .forge/workflows with `code.edit`, or save it with `workflows.save`.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `workflows_convert` |
+| Command line | `plumbline workflows convert` |
+| API | `POST /api/v1/ORGANIZATION/workflows.convert` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `commit` | text | Optional. The version to read. The newest of the default branch if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `commit` | text | Optional. The version they were read from. None while the repository is empty. |
+| `files` | list of {path, workflows, problem} |  |
+
+```sh
+plumbline workflows convert $APP
+plumbline workflows convert $APP --only files.0.workflows.0.text > .forge/workflows/test.toml
+```
+
 ## Decline change
 
 Turns down a change to a workflow that waits. The version in force stays, and the text of the change can still be read among the versions.
@@ -602,6 +635,7 @@ It answers:
 | `output` | JSON | Optional. What it gives back to a run that started it. |
 | `depth` | number | How many runs led to this one. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
+| `answers` | {member}\|{team} | Optional. Who answered for its workflow when it started, or for the agent outside Plumbline that asked for it. It stays so when someone takes over, so a run always leads back to the same (G17). |
 | `audience` | text | Optional. Where its result will be read, if it sees only what everyone there may see. |
 | `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
 | `under` | list of list | Optional. The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too. |
@@ -806,6 +840,7 @@ It answers:
 | `output` | JSON | Optional. What it gives back to a run that started it. |
 | `depth` | number | How many runs led to this one. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
+| `answers` | {member}\|{team} | Optional. Who answered for its workflow when it started, or for the agent outside Plumbline that asked for it. It stays so when someone takes over, so a run always leads back to the same (G17). |
 | `audience` | text | Optional. Where its result will be read, if it sees only what everyone there may see. |
 | `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
 | `under` | list of list | Optional. The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too. |
@@ -907,7 +942,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, cases, deploys, behind, trial, workflow, version, place, name, state, note, cause, about, ahead, contents, inputs, output, depth, asked_by, audience, within, under, untrusted, began_untrusted, edited, rehearsal, started, pause, created_at, created_seq, started_at, ended_at, worked, waited, since, limits, draws, cleanup_aside, has_agent, alarm} |  |
+| `items` | list of {id, cases, deploys, behind, trial, workflow, version, place, name, state, note, cause, about, ahead, contents, inputs, output, depth, asked_by, answers, audience, within, under, untrusted, began_untrusted, edited, rehearsal, started, pause, created_at, created_seq, started_at, ended_at, worked, waited, since, limits, draws, cleanup_aside, has_agent, alarm} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -960,6 +995,7 @@ It answers:
 | `output` | JSON | Optional. What it gives back to a run that started it. |
 | `depth` | number | How many runs led to this one. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
+| `answers` | {member}\|{team} | Optional. Who answered for its workflow when it started, or for the agent outside Plumbline that asked for it. It stays so when someone takes over, so a run always leads back to the same (G17). |
 | `audience` | text | Optional. Where its result will be read, if it sees only what everyone there may see. |
 | `within` | {at, item, helps, caps, when_untrusted} | Optional. It is help for another run, and stays within what that could do. |
 | `under` | list of list | Optional. The workflows behind the run that started this one, each with its version. Whatever limits those because of who made them limits this too. |

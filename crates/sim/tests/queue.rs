@@ -470,7 +470,8 @@ fn what_an_agent_pauses_goes_on_by_itself() {
     let end = o.now.get() + 30 * MINUTE;
     assert!(o.no(&bot, "queue.pause", pause(Value::Null)).contains("has to go on by itself"));
     o.no(&bot, "queue.pause", pause(json!(o.now.get())));
-    o.no(&bot, "queue.pause", pause(json!(o.now.get() + 91 * 24 * 60 * MINUTE)));
+    let day = 24 * 60 * MINUTE;
+    assert!(o.no(&bot, "queue.pause", pause(json!(o.now.get() + day + 1))).contains("24 hours from now"));
     o.ok(&bot, "queue.pause", pause(json!(end)));
     let p = o.propose("x", &[("x", "1")]);
     o.queue(p);
@@ -485,6 +486,87 @@ fn what_an_agent_pauses_goes_on_by_itself() {
     assert_eq!(o.state(p.0), "merged");
     // A person can leave the end open, and pause again after one that ran out.
     o.ok(&o.boss, "queue.pause", pause(Value::Null));
+}
+
+/// FAC-28: agents cannot hold everyone up again and again, and a person can always decide otherwise.
+#[test]
+fn only_a_person_lets_an_agent_stop_the_queue_for_longer() {
+    use kernel::op::RefusalCode::{Conflict, Forbidden, NeedsPerson};
+    let o = Org::new(json!({ "least": 1, "wait_minutes": 0 }));
+    let agent = |name: &str| {
+        let id = o.ok(&o.boss, "access.add_member", json!({ "name": name, "kind": "agent" }))["id"].clone();
+        let who = Actor::member(id.as_str().unwrap(), "mcp");
+        o.give(&who, "manage");
+        who
+    };
+    let (bot, other) = (agent("Bot"), agent("Other"));
+    let program = Actor { in_person: false, ..o.boss.clone() };
+    let here = json!({ "repo": o.repo });
+    let until = |minutes: u64| json!({ "repo": o.repo, "until": o.now.get() + minutes * MINUTE, "reason": "Look." });
+    let refused = |who: &Actor, op: &str, input: Value| o.at(who, op, input).unwrap_err().code;
+    let day = 24 * 60;
+
+    // While it lasts, and for a day after it, no agent sets another of either kind.
+    o.ok(&bot, "queue.pause", until(60));
+    let end = o.now.get() + 60 * MINUTE;
+    assert_eq!(o.view()["agents_from"], end + day * MINUTE);
+    for who in [&bot, &other, &program] {
+        assert_eq!(refused(who, "queue.pause", until(90)), NeedsPerson);
+    }
+    assert_eq!(refused(&bot, "queue.freeze", until(5)), Conflict);
+    o.wait(60 + day - 1);
+    assert_eq!(o.view()["paused"], Value::Null);
+    for who in [&bot, &other] {
+        let r = o.at(who, "queue.pause", until(5)).unwrap_err();
+        assert_eq!((r.code, r.message.contains("queue.let_agents_pause")), (Conflict, true), "{}", r.message);
+    }
+    o.wait(1);
+    o.ok(&other, "queue.freeze", until(day));
+
+    // Freezing again while it lasts would be longer than a day in all.
+    o.wait(day - 1);
+    assert_eq!(refused(&other, "queue.freeze", until(day)), NeedsPerson);
+    // A person extends it, and then it is theirs. An agent does not shorten it.
+    o.ok(&o.boss, "queue.freeze", until(3 * day));
+    let frozen = o.view()["frozen"].clone();
+    assert_eq!((&frozen["by"]["member"], &frozen["by_agent"]), (&json!(o.boss.member), &json!(false)));
+    assert_eq!(refused(&bot, "queue.freeze", until(1)), NeedsPerson);
+    o.ok(&o.boss, "queue.thaw", here.clone());
+
+    // Ending it early and starting over is no way around it. Only a person lets them.
+    o.wait(day);
+    o.ok(&bot, "queue.pause", until(60));
+    o.ok(&bot, "queue.resume", here.clone());
+    assert_eq!(o.view()["agents_from"], o.now.get() + day * MINUTE);
+    assert_eq!(refused(&bot, "queue.pause", until(60)), Conflict);
+    for who in [&bot, &program] {
+        assert_eq!(refused(who, "queue.let_agents_pause", here.clone()), NeedsPerson);
+    }
+    let ada = o.add("Ada", Some("write"));
+    assert_eq!(refused(&ada, "queue.let_agents_pause", here.clone()), Forbidden);
+    o.ok(&o.boss, "queue.let_agents_pause", here.clone());
+    assert_eq!(refused(&o.boss, "queue.let_agents_pause", here.clone()), Conflict);
+    o.ok(&bot, "queue.pause", until(60));
+    // Once only, and it can be said while the pause still holds.
+    assert_eq!(refused(&other, "queue.freeze", until(5)), Conflict);
+    o.ok(&o.boss, "queue.let_agents_pause", here.clone());
+    o.ok(&bot, "queue.resume", here.clone());
+    o.ok(&bot, "queue.pause", until(60));
+    // A person extends a pause too, also with no end, and never has to wait.
+    o.ok(&o.boss, "queue.pause", json!({ "repo": o.repo, "reason": "Until we know more." }));
+    assert_eq!(o.view()["paused"]["until"], Value::Null);
+    o.ok(&o.boss, "queue.resume", here.clone());
+    o.ok(&o.boss, "queue.pause", until(5));
+    o.ok(&o.boss, "queue.resume", here.clone());
+
+    // The queue's settings, which a person sets, say how long.
+    o.ok(&o.boss, "queue.set", json!({ "repo": o.repo, "agent_hours": 48, "reason": "Weekends." }));
+    o.ok(&o.boss, "queue.let_agents_pause", here.clone());
+    o.no(&bot, "queue.pause", until(2 * day + 1));
+    o.ok(&bot, "queue.pause", until(2 * day));
+    o.ok(&o.boss, "queue.let_agents_pause", here);
+    o.ok(&o.boss, "queue.set", json!({ "repo": o.repo, "agent_hours": 0, "reason": "It was too much." }));
+    assert_eq!(refused(&bot, "queue.freeze", until(1)), Forbidden);
 }
 
 /// ACC-13 and FAC-28: how often a failed check is tried again decides what counts as passed.

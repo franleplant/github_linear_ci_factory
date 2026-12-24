@@ -19,6 +19,7 @@ mod trace;
 mod unreliable;
 pub use evidence::links;
 mod waits;
+mod wish;
 
 use agents::hands::Library;
 pub use code::signing::{Signing, Ssh, SshAddress, sign_in_with_key};
@@ -65,6 +66,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(import::targets())
         .with(find::sources())
         .with(trace::links())
+        .with(wish::wishes())
         .with(ask::thinker())
         .with(ask::ready())
         .with(::find::Indexed(Arc::new(::find::index::InMemory::default())))
@@ -97,6 +99,7 @@ pub fn registry() -> Registry {
     let r = queue::connect(r);
     let r = ::queue::register(r);
     let r = workflows::register(r).reaction(bridges::on_event).timer(bridges::MENTIONED, bridges::begin);
+    let r = convert::register(r);
     let r = r.timer(bridges::WANTED, bridges::supply);
     let r =
         r.reaction(waits::on_run).reaction(waits::on_decision).reaction(waits::on_message).reaction(guidance::on_code);

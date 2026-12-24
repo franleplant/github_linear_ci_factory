@@ -155,7 +155,7 @@ export function Act<O extends OpName>(p: ActProps<O>) {
  * The question before a destructive action that was chosen from a menu. It is asked while this is
  * on the page.
  */
-export function Asked<O extends OpName>(p: { op: O; input: Ops[O]["input"]; label?: string; done?: string; onClose: () => void }) {
+export function Asked<O extends OpName>(p: { op: O; input: Ops[O]["input"]; label?: string; asks?: string; done?: string; onClose: () => void }) {
   const act = useAct(p.op);
   const run = () =>
     act.mutate(p.input, {
@@ -163,5 +163,5 @@ export function Asked<O extends OpName>(p: { op: O; input: Ops[O]["input"]; labe
       onError: (e) => toast({ text: e.message, problem: true }),
       onSettled: p.onClose,
     });
-  return <Confirm act={{ op: p.op, input: p.input }} name={p.label ?? titleOf(p.op)} open pending={act.isPending} onClose={p.onClose} onYes={run} />;
+  return <Confirm act={{ op: p.op, input: p.input, ...(p.asks ? { asks: p.asks } : {}) }} name={p.label ?? titleOf(p.op)} open pending={act.isPending} onClose={p.onClose} onYes={run} />;
 }

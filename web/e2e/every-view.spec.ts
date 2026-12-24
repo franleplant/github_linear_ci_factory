@@ -49,6 +49,29 @@ test("every view fits a phone and the narrowest screen, with room for fingers", 
   await phone.close();
 });
 
+test("every object has a permanent address, which opens its page", async ({ page }) => {
+  const kinds = new Set<string>();
+  for (const { path } of await views(page)) {
+    await open(page, path);
+    await settle(page);
+    const copy = page.getByRole("button", { name: /Copy link$/ }).and(page.locator(".subject"));
+    if ((await copy.count()) === 0) continue;
+    const title = await page.locator("#main h1").first().innerText();
+    await copy.first().click();
+    const address = await page.evaluate(() => navigator.clipboard.readText());
+    const kind = /\/at\/([a-z_]+):/.exec(address)?.[1];
+    expect(kind, path).toBeDefined();
+    kinds.add(kind ?? "");
+    await page.goto(address);
+    await settle(page);
+    await expect.soft(page.locator("#main h1").first(), `${address}, copied on ${path}`).toHaveText(title);
+  }
+  if (process.env.VIEWS) return;
+  // Without this, an empty Plumbline would pass.
+  for (const kind of ["agent", "claim", "commit", "deployment", "document", "evidence", "member"]) expect([...kinds]).toContain(kind);
+  expect(kinds.size, [...kinds].join(", ")).toBeGreaterThan(10);
+});
+
 test("every view can be used with the keyboard alone, and shows where it is", async ({ page }) => {
   for (const { path } of await views(page)) {
     await open(page, path);

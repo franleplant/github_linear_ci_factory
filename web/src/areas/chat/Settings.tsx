@@ -2,8 +2,8 @@ import { BellOff, Smile } from "lucide-react";
 import { useRef, useState } from "react";
 import { type Refused, useAct, useAll, useRead } from "../../api/client";
 import type { WorkingHours } from "../../api/ops.gen";
-import { fullTime, language, plural, rich, t } from "../../text";
-import { Act, Avatar, By, CheckField, Dialog, Emoji, Form, FormButton, Loaded, Notice, Page, Picker, RefusalText, Section, SelectField, TextField, toast, useMembers, useNames, useNow } from "../../ui";
+import { fullTime, moment, plural, rich, t } from "../../text";
+import { Act, Asked, Avatar, By, CheckField, Dialog, Emoji, Form, FormButton, Loaded, Notice, Page, Picker, RefusalText, Section, SelectField, TextField, toast, useMembers, useNames, useNow } from "../../ui";
 import { EmojiPicker } from "./Message";
 import { SharedChannels } from "./Sharing";
 import { useMe } from "./talk";
@@ -17,7 +17,7 @@ const time = (minutes: number): string => `${String(Math.floor(minutes / 60)).pa
 const minutes = (s: string): number => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
 const zone = (): number => -new Date().getTimezoneOffset();
 /** Monday to Sunday, in the reader's language. */
-const days = (): string[] => [...Array(7).keys()].map((i) => new Intl.DateTimeFormat(language().startsWith("en") ? undefined : language(), { weekday: "short", timeZone: "UTC" }).format(new Date(Date.UTC(2024, 0, 1 + i))));
+const days = (): string[] => [...Array(7).keys()].map((i) => moment(Date.UTC(2024, 0, 1 + i), { weekday: "short", timeZone: "UTC" }));
 
 /** What others see about you, and when messages reach you (CHAT-11). */
 export function MyStatus() {
@@ -326,14 +326,8 @@ function Retention() {
 }
 function RetentionAsked(p: { input: { public: number | null; private: number | null; direct: number | null }; onClose: () => void }) {
   const say = (n: number | null) => (n ? plural(n, { one: "{n} day", other: "{n} days" }) : t("for good"));
-  return (
-    <Dialog open label={t("Change how long messages are kept?")} onClose={p.onClose}>
-      <div className="dialog-body">
-        <p>{t("Public channels: {public}. Private channels: {private}. Direct messages: {direct}.", { public: say(p.input.public), private: say(p.input.private), direct: say(p.input.direct) })}</p>
-        <Act op="chat.set_retention" input={p.input} label={t("Change")} onDone={p.onClose} done={t("Changed")} />
-      </div>
-    </Dialog>
-  );
+  const asks = t("Public channels: {public}. Private channels: {private}. Direct messages: {direct}. What is older is removed for good.", { public: say(p.input.public), private: say(p.input.private), direct: say(p.input.direct) });
+  return <Asked op="chat.set_retention" input={p.input} label={t("Change how long")} asks={asks} done={t("Changed")} onClose={p.onClose} />;
 }
 
 export function ChatSettings() {
