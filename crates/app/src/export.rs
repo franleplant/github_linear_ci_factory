@@ -113,6 +113,7 @@ fn work() -> Vec<Kind> {
         "ticket-temporary-steps" t::temporary::StepDone, "", "Small steps of a ticket that were done.";
         "ticket-phrases" t::triage::Phrase, "", "Words by which new tickets are sorted.";
         "ticket-targets" t::targets::Watch, "", "Times by which tickets have to be answered.";
+        "repository-labels" t::labels::RepositoryLabels, "by", "Labels that repositories offer for tickets.";
         "recurring-tickets" t::recurring::Recurring, "owner", "Tickets that are made again and again.";
         "submissions" t::intake::Submission, "", "What came in through forms.";
         "submission-messages" t::intake::Exchange, "by", "What was said to and by whoever sent a form.";

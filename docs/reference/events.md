@@ -1381,6 +1381,15 @@ An invitation was withdrawn.
 | `invitation` | text |  |
 
 
+## labels.changed
+
+The labels that a repository offers for tickets were changed.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+
+
 ## machine.added
 
 A machine was attached to run work.

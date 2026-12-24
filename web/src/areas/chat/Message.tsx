@@ -1,5 +1,5 @@
 import { CornerDownRight, FileText, Lock, MessageSquare, Pin, Smile } from "lucide-react";
-import { Fragment, type KeyboardEvent, type ReactNode, createContext, useContext, useState } from "react";
+import { Fragment, type KeyboardEvent, type ReactNode, createContext, memo, useContext, useState } from "react";
 import { Button, Dialog as Box, DialogTrigger, Popover } from "react-aria-components";
 import { Link, useNavigate } from "react-router";
 import { Refused, fileUrl, useAll, useStart } from "../../api/client";
@@ -10,7 +10,7 @@ import { Correct } from "../agents/Corrections";
 import { AskDecision, DecisionCard } from "./Decision";
 import { HiddenNote, useModeration } from "../moderation/parts";
 import { EMOJI, QUICK } from "./emoji";
-import { useMe } from "./talk";
+import { useMe, useReact } from "./talk";
 
 /** Carries out something from a menu or a small button, and says so if it was refused. */
 export function useDo() {
@@ -144,7 +144,7 @@ function size(bytes: number): string {
 }
 
 function Reactions(p: { m: MessageShown }) {
-  const act = useDo();
+  const react = useReact();
   const { m } = p;
   if (m.reactions.length === 0) return null;
   return (
@@ -156,12 +156,12 @@ function Reactions(p: { m: MessageShown }) {
           aria-pressed={r.mine}
           aria-label={t("{emoji} {n}, {names}", { emoji: r.emoji, n: r.count, names: r.names.join(", ") })}
           title={t("From {names}", { names: r.names.join(", ") })}
-          onClick={() => act("chat.react", { message: m.id, emoji: r.emoji, on: !r.mine })}
+          onClick={() => void react(m.id, r.emoji, !r.mine)}
         >
           <Emoji of={r.emoji} /> <span className="tabular">{r.count}</span>
         </button>
       ))}
-      <EmojiPicker label={t("Add a reaction")} className="add" onPick={(emoji) => act("chat.react", { message: m.id, emoji, on: true })}>
+      <EmojiPicker label={t("Add a reaction")} className="add" onPick={(emoji) => void react(m.id, emoji, true)}>
         <Smile aria-hidden="true" />
       </EmojiPicker>
     </div>
@@ -345,10 +345,14 @@ export const Asking = createContext<Ops["questions.get"]["output"] | null>(null)
 
 export type Place = { canWrite: boolean; canManage: boolean; inThread: boolean };
 
-/** One message in its conversation. Without `head`, it continues the one above it. */
-export function Message(p: { m: MessageShown; place: Place; head: boolean; here?: boolean; tab: boolean }) {
+/**
+ * One message in its conversation. Without `head`, it continues the one above it. It is drawn again
+ * only when it is another one, and not whenever anything arrives (QUAL-1).
+ */
+export const Message = memo(function Message(p: { m: MessageShown; place: Place; head: boolean; here?: boolean; tab: boolean }) {
   const { m, place } = p;
   const act = useDo();
+  const react = useReact();
   const go = useNavigate();
   const me = useMe();
   const [doing, setDoing] = useState<"edit" | "delete" | "ticket" | "document" | "decision" | "correct" | "save" | null>(null);
@@ -447,11 +451,11 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
         {alive && place.canWrite && (
           <>
             {QUICK.map((e) => (
-              <button key={e} type="button" tabIndex={-1} className="icon-button quick" aria-label={t("React with {emoji}", { emoji: e })} onClick={() => act("chat.react", { message: m.id, emoji: e, on: !m.reactions.some((r) => r.mine && r.emoji === e) })}>
+              <button key={e} type="button" tabIndex={-1} className="icon-button quick" aria-label={t("React with {emoji}", { emoji: e })} onClick={() => void react(m.id, e, !m.reactions.some((r) => r.mine && r.emoji === e))}>
                 {e}
               </button>
             ))}
-            <EmojiPicker offTab label={t("Another reaction")} className="icon-button quick" onPick={(emoji) => act("chat.react", { message: m.id, emoji, on: true })}>
+            <EmojiPicker offTab label={t("Another reaction")} className="icon-button quick" onPick={(emoji) => void react(m.id, emoji, true)}>
               <Smile aria-hidden="true" />
             </EmojiPicker>
           </>
@@ -480,7 +484,7 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
       </Dialog>
     </article>
   );
-}
+});
 
 /** A message away from its conversation: in search, mentions and links. */
 export function Excerpt(p: { m: MessageShown; place?: string; note?: ReactNode; actions?: ReactNode }) {

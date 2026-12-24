@@ -4,6 +4,7 @@
 // Another language is one JSON file in `src/languages`, from English text to translated text.
 // `web/check/text.ts` finds text on screen that did not go through `t`.
 import type { ReactNode } from "react";
+import { amount, date, fromNow, listed, pluralOf } from "./formats";
 import { byShape } from "./sentences";
 
 type Catalog = Record<string, string>;
@@ -54,7 +55,7 @@ export const fromServer = (sentence: string): string => (code in PSEUDO ? transl
 /** The form that goes with a number: `plural(n, { one: "{n} ticket", other: "{n} tickets" })`. */
 export function plural(n: number, forms: Partial<Record<Intl.LDMLPluralRule, string>> & { other: string }, values: Values = {}): string {
   // A language with more forms than English lists them as `text [few]`.
-  const rule = new Intl.PluralRules(locale()).select(n);
+  const rule = pluralOf(locale(), n);
   const source = forms[rule] ?? forms.other;
   const special = catalog[`${forms.other} [${rule}]`];
   return special ? special.replace(/\{(\w+)\}/g, (_, k: string) => show(k === "n" ? n : (values[k] ?? ""))) : t(source, { n, ...values });
@@ -75,24 +76,23 @@ export function fill(text: string, values: Record<string, ReactNode>): ReactNode
 export const locale = (): string | undefined => (code === "en" || code in PSEUDO ? navigator.language : code);
 
 export const number = (n: number, options?: Intl.NumberFormatOptions): string => {
-  const all = new Intl.NumberFormat(locale(), options).format(n);
+  const all = amount(locale(), options).format(n);
   // A unit is written in the language too.
   return code in PSEUDO && options?.style === "unit" ? `⟦${all}⟧` : all;
 };
 export const list = (items: string[]): string => {
-  const all = new Intl.ListFormat(locale() ?? "en", { type: "conjunction" }).format(items);
+  const all = listed(locale() ?? "en", items);
   return code in PSEUDO ? `⟦${all}⟧` : all;
 };
 
 /** The full moment, in the viewer's time zone, which it names. */
-export const fullTime = (at: number): string =>
-  new Intl.DateTimeFormat(locale(), { dateStyle: "full", timeStyle: "long" }).format(at);
+export const fullTime = (at: number): string => date(locale(), { dateStyle: "full", timeStyle: "long" }, at);
 export const shortDate = (at: number, now = Date.now()): string => {
   const sameYear = new Date(at).getFullYear() === new Date(now).getFullYear();
-  return new Intl.DateTimeFormat(locale(), { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) }).format(at);
+  return date(locale(), { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) }, at);
 };
 /** A moment in the viewer's language and time zone, with the parts that are asked for. */
-export const moment = (at: number, parts: Intl.DateTimeFormatOptions): string => new Intl.DateTimeFormat(locale(), parts).format(at);
+export const moment = (at: number, parts: Intl.DateTimeFormatOptions): string => date(locale(), parts, at);
 export const clock = (at: number): string => moment(at, { hour: "numeric", minute: "2-digit" });
 /** The day of the calendar where the viewer is, as `YYYY-MM-DD`. In UTC it can be another one. */
 export function dayAt(at = Date.now()): string {
@@ -109,7 +109,7 @@ const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 export function relative(at: number, now = Date.now()): string {
   const apart = at - now;
   if (Math.abs(apart) >= 7 * 86_400_000) return shortDate(at, now);
-  const format = new Intl.RelativeTimeFormat(locale(), { numeric: "auto" });
+  const format = fromNow(locale());
   for (const [unit, size] of UNITS) if (Math.abs(apart) >= size) return format.format(Math.trunc(apart / size), unit);
   return format.format(0, "second");
 }
@@ -118,7 +118,7 @@ export function relative(at: number, now = Date.now()): string {
 export function age(at: number, now = Date.now()): string {
   const apart = Math.max(0, now - at);
   if (apart >= 28 * 86_400_000) return shortDate(at, now);
-  for (const [unit, size] of UNITS) if (apart >= size) return new Intl.NumberFormat(locale(), { style: "unit", unit, unitDisplay: "narrow" }).format(Math.trunc(apart / size));
+  for (const [unit, size] of UNITS) if (apart >= size) return amount(locale(), { style: "unit", unit, unitDisplay: "narrow" }).format(Math.trunc(apart / size));
   return t("now");
 }
 

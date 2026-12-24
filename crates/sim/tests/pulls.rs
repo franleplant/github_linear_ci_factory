@@ -1884,6 +1884,10 @@ fn tickets_that_ask_for_the_same_are_a_suggestion_and_private_work_is_not_hinted
         let new = json!({ "team": team, "title": "Export invoices as a table", "unrelated": true });
         o.ok(&o.boss, "tickets.create", new)["id"].as_str().unwrap().to_owned()
     };
+    // Of all that were like them before, none is work in progress, and they hide none that is.
+    for _ in 0..45 {
+        o.ok(&o.boss, "tickets.cancel", json!({ "ticket": make("core"), "reason": "Done elsewhere." }));
+    }
     let (a, b, c) = (make("core"), make("core"), make("vault"));
     let of = |who: &Actor, t: &str| o.ok(who, "overlaps.list", json!({ "about": format!("ticket:{t}") }));
     o.ok(&o.boss, "tickets.claim", json!({ "ticket": a }));

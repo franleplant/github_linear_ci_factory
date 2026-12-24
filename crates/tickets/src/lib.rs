@@ -17,6 +17,7 @@ pub mod documents;
 pub mod flow;
 pub mod insights;
 pub mod intake;
+pub mod labels;
 pub mod life;
 pub mod links;
 pub mod memory;
@@ -124,6 +125,7 @@ pub fn register(r: Registry) -> Registry {
         .query::<memory::Find>()
         .query::<views::Show>()
         .put_again::<model::Ticket>(model::BY_CATEGORY, Some("listed"))
+        .put_again::<model::Ticket>(model::BY_WORD, Some("listed"))
         .query::<views::ShowGraph>()
         .command::<views::Save>()
         .query::<views::Get>()
@@ -201,6 +203,7 @@ pub fn register(r: Registry) -> Registry {
         .timer("tickets.hold", life::hold_may_end)
         .timer("tickets.date", links::date_came)
         .timer("tickets.temporary", temporary::over);
+    let r = labels::register(r);
     let r = dashboards::register_events(customers::register_events(overlap::register_events(r)));
     let r = direction::register_events(documents::register_events(r));
     let r = targets::register_events(recurring::register_events(intake::register_events(r)));

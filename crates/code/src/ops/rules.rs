@@ -4,7 +4,7 @@ use kernel::access::Member;
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct RulesIn {
@@ -219,7 +219,7 @@ pub fn rule_id(id: &str) -> String {
 }
 /// These rules, for proposing them and for the page that lists all rules.
 pub const RULES: rulebook::Kind =
-    rulebook::Kind { name: "branch_rule", ops: &[SetRule::NAME, RemoveRule::NAME], about, set, now };
+    rulebook::Kind { name: "branch_rule", ops: &[SetRule::NAME, RemoveRule::NAME], about, set, now, copy: Some(copy) };
 
 fn about(v: &View, op: &str, input: &Value) -> Result<rulebook::About, Fault> {
     if op == RemoveRule::NAME {
@@ -256,6 +256,11 @@ fn now(v: &View, r: &rulebook::Rule) -> Result<rulebook::Reads, Fault> {
     let Some(repo) = repo else { return Ok(rulebook::Reads::default()) };
     let rule = v.get::<Rule>(&(repo.id.clone(), id.to_owned()))?;
     Ok(rule.map(|r| reads(&repo, &r.rule)).unwrap_or_default())
+}
+fn copy(v: &View, r: &rulebook::Rule, to: &str) -> Result<Option<Value>, Fault> {
+    let (Some(repo), Some((_, id))) = (r.place.0.strip_prefix("repo:"), r.id.split_once(':')) else { return Ok(None) };
+    let rule = v.get::<Rule>(&(repo.to_owned(), id.to_owned()))?;
+    Ok(rule.map(|r| json!(SetRuleIn { repo: to.into(), id: None, rule: r.rule, reason: String::new() })))
 }
 fn reads(repo: &Where, r: &BranchRule) -> rulebook::Reads {
     rulebook::Reads {

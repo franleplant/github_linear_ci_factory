@@ -403,12 +403,16 @@ async fn run(
         preview: text(&h, "preview") == Some("true"),
     };
     let now = s.now();
-    match work(move || s.engine.run(&org, request, now)).await {
-        Ok(r) => going(
-            end.as_ref(),
-            Json(json!({ "seq": r.seq, "output": r.output, "events": r.events, "repeated": r.repeated }))
-                .into_response(),
-        ),
+    let page = text(&h, "page").filter(|_| !request.preview).map(|p| (p.to_owned(), request.actor.clone()));
+    let (engine, realm) = (Arc::clone(&s.engine), org.clone());
+    match work(move || engine.run(&realm, request, now)).await {
+        Ok(r) => {
+            let mut said = json!({ "seq": r.seq, "output": r.output, "events": r.events, "repeated": r.repeated });
+            if page.is_some_and(|(page, who)| s.pages.acted(&org, &who, &page, r.seq)) {
+                said["sends"] = json!(true);
+            }
+            going(end.as_ref(), Json(said).into_response())
+        }
         Err(Fault::Refused(r)) if r.code == RefusalCode::NeedsPerson => {
             let mut said = refused(&r);
             said["link"] = json!(link);

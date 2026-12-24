@@ -84,6 +84,13 @@ fn landing(v: &View, repo: &Repo, code: &Reader, from: Oid, to: Oid) -> Result<V
     }
     Ok(all)
 }
+/// The workflows on the default branch.
+pub(crate) fn on_default(v: &View, repo: &Repo) -> Result<Vec<CodeFile>, Fault> {
+    match code::gate::current(v, repo, &format!("{HEADS}{}", repo.default_branch))? {
+        Some(r) => read(v, repo, None, r.target()),
+        None => Ok(Vec::new()),
+    }
+}
 /// The workflows at a commit, and who accepted what changed in them since `from`.
 fn read(v: &View, repo: &Repo, from: Option<Oid>, commit: Oid) -> Result<Vec<CodeFile>, Fault> {
     let code = repo.reader(v)?;

@@ -51,7 +51,8 @@ function useValues(place: string, writes: boolean): Values {
   const channels = useAll("chat.channels", {}, writes).data?.items;
   const members = useMembers();
   const places = usePlaces();
-  // Labels are not kept anywhere but on tickets. The first page is enough for a suggestion.
+  // Those that repositories offer, and those on tickets. The first page is enough for a suggestion.
+  const labels = useRead("tickets.labels", {}, writes).data;
   const team = (place.startsWith("team:") ? place : places.find((x) => x.scope.startsWith("team:"))?.scope)?.slice("team:".length);
   const tickets = useRead("tickets.list", { team: team ?? "", limit: 500 }, writes && Boolean(team)).data?.items;
   return useMemo(() => {
@@ -90,10 +91,10 @@ function useValues(place: string, writes: boolean): Values {
       "steps.workflow.id": () => (others ?? []).map((w) => ({ label: w.id, detail: w.name, displayLabel: w.name })),
       "steps.uses": () => (components ?? []).filter((c) => c.as_step).map((c) => ({ label: `${c.id}@${c.version}`, detail: c.name, info: c.about })),
       "steps.agent.agent": () => (agents ?? []).filter((a) => !a.outside).map((a) => ({ label: a.member.id, detail: a.member.name, displayLabel: a.member.name, info: a.about })),
-      "steps.act.input.labels": () => [...new Set((tickets ?? []).flatMap((x) => x.labels))].sort().map((label) => ({ label })),
+      "steps.act.input.labels": () => [...new Set([...(labels ?? []).map((l) => l.name), ...(tickets ?? []).flatMap((x) => x.labels)])].sort().map((label) => ({ label })),
       "on.zone": () => Intl.supportedValuesOf("timeZone").map((label) => ({ label })),
     };
-  }, [secrets, targets, others, machines, components, agents, tickets, channels, members.size, places.length]);
+  }, [secrets, targets, others, machines, components, agents, labels, tickets, channels, members.size, places.length]);
 }
 
 function suggest(schema: Schema | undefined, values: Values) {

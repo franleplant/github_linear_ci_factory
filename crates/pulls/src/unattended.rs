@@ -707,7 +707,7 @@ fn rule_id(id: &str) -> String {
 }
 /// These policies, for proposing them and for the page that lists all rules.
 pub const RULES: rulebook::Kind =
-    rulebook::Kind { name: "unattended_policy", ops: &[Set::NAME, Remove::NAME], about, set, now };
+    rulebook::Kind { name: "unattended_policy", ops: &[Set::NAME, Remove::NAME], about, set, now, copy: Some(copy) };
 
 fn read<T: serde::de::DeserializeOwned>(input: &Value) -> Result<T, Fault> {
     serde_json::from_value(input.clone())
@@ -743,6 +743,11 @@ fn now(v: &View, r: &rulebook::Rule) -> Result<rulebook::Reads, Fault> {
     let Some(repo) = v.get::<Repo>(&repo.to_owned())? else { return Ok(rulebook::Reads::default()) };
     let policy = v.get::<Policy>(&(repo.id.clone(), id.to_owned()))?;
     Ok(policy.map(|p| reads(&repo, &p.limits)).unwrap_or_default())
+}
+fn copy(v: &View, r: &rulebook::Rule, to: &str) -> Result<Option<Value>, Fault> {
+    let (Some(repo), Some((_, id))) = (r.place.0.strip_prefix("repo:"), r.id.split_once(':')) else { return Ok(None) };
+    let policy = v.get::<Policy>(&(repo.to_owned(), id.to_owned()))?;
+    Ok(policy.map(|p| json!(SetIn { repo: to.into(), id: None, policy: p.limits, reason: String::new() })))
 }
 fn reads(repo: &Repo, l: &Limits) -> rulebook::Reads {
     let mut says = vec![match l.mode {

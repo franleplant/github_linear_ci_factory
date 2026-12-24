@@ -1,9 +1,9 @@
-import { BookMarked, KeyRound, Plus } from "lucide-react";
-import { Link, Navigate, Route, Routes, useNavigate, useParams } from "react-router";
+import { BookMarked, KeyRound } from "lucide-react";
+import { Link, Navigate, Route, Routes, useParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
-import type { RepoView, VisibilityName } from "../../api/ops.gen";
+import type { RepoView } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { FormButton, Loaded, Notice, Page, Rows, SelectField, StatusMark, TextField, Time } from "../../ui";
+import { Loaded, Notice, Page, Rows, StatusMark, Time } from "../../ui";
 import { Branches } from "./Branches";
 import { Comparison, OneCommit } from "./Changes";
 import { Edit } from "./Edit";
@@ -12,7 +12,8 @@ import { History } from "./History";
 import { Releases } from "./Releases";
 import { Rules } from "./Rules";
 import { SearchBox, SearchPage } from "./Search";
-import { DeletedPage, Settings, visibilities } from "./Settings";
+import { DeletedPage, Settings } from "./Settings";
+import { NewRepository } from "./Template";
 import { Dependencies } from "./Dependencies";
 import { MapPage } from "./Map";
 import { AdvisoryPage } from "./Advisories";
@@ -24,28 +25,6 @@ import { Visibility } from "./parts";
 import * as links from "./links";
 import { OneQuestion, Questions } from "./Questions";
 import "./code.css";
-
-function NewRepository() {
-  const go = useNavigate();
-  return (
-    <FormButton
-      op="code.create"
-      primary
-      icon={<Plus aria-hidden="true" />}
-      submit={t("Create repository")}
-      input={(form) => ({
-        name: String(form.get("name")),
-        description: String(form.get("description")),
-        visibility: String(form.get("visibility")) as VisibilityName,
-      })}
-      onDone={(r) => void go(links.home(r.name))}
-    >
-      <TextField name="name" label={t("Name")} hint={t("Letters, digits, dots, dashes and underscores. It is part of the address.")} required autoFocus maxLength={100} />
-      <TextField name="description" label={t("Description")} maxLength={500} />
-      <SelectField name="visibility" label={t("Who can read it")} defaultValue="organization" options={visibilities.map(([value, name]) => ({ value, name }))} />
-    </FormButton>
-  );
-}
 
 function List() {
   const read = useAll("code.repositories", { doing: true });
