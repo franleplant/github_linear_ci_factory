@@ -1,7 +1,8 @@
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
-import type { Decision, DecisionOut, MessageShown, Silence } from "../../api/ops.gen";
+import type { Decision, DecisionOut, MessageShown, Need, Silence } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { OfferStanding, SettledBy, WouldDo } from "./Standing";
 import { EVERYONE, Act, By, CheckField, Dialog, Form, Loaded, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, useNames } from "../../ui";
@@ -206,7 +207,7 @@ export function AskDecision(p: { conversation: string; from?: MessageShown; inst
 }
 
 /** A decision's own page, which its permanent address leads to. */
-export function DecisionRow(p: { out: DecisionOut }) {
+export function DecisionRow(p: { out: DecisionOut; alike?: Need | undefined }) {
   const d = p.out.decision;
   return (
     <li className="decision-row">
@@ -215,6 +216,12 @@ export function DecisionRow(p: { out: DecisionOut }) {
         <Time at={d.asked_at} />
       </p>
       <DecisionBody out={p.out} />
+      {p.alike?.same && (
+        <p className="small">
+          {plural(p.alike.same.length - 1, { one: "One more asks the same.", other: "{n} more ask the same." })}{" "}
+          <Link to={`/home?need=${encodeURIComponent(`decision-${p.alike.about}`)}`}>{t("Answer them together")}</Link>
+        </p>
+      )}
     </li>
   );
 }

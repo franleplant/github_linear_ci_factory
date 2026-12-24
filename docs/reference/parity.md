@@ -397,7 +397,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | How much needs you | home | `home_count` | `plumbline home count` |
 | Look at what needs you | home | `home_look` | `plumbline home look` |
-| Now | home | `home_show` | `plumbline home show` |
+| Now | chat, home | `home_show` | `plumbline home show` |
 
 ## imports
 
