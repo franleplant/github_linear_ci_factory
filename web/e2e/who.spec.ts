@@ -119,14 +119,14 @@ test("a team inside another has what the other was given, and whoever moves it s
   const boss = Agent.owner(request);
   await payments(boss);
   await boss.use("access_create_team", { name: "Refunds", handle: "refunds" });
-  await boss.use("access_create_team", { name: "Treasury", handle: "treasury", visibility: "private" });
-  await boss.use("access_give", { place: "team:treasury", to: { team: "payments" }, level: "write" });
+  await boss.use("access_create_team", { name: "Strongroom", handle: "strongroom", visibility: "private" });
+  await boss.use("access_give", { place: "team:strongroom", to: { team: "payments" }, level: "write" });
   const theirs = await browser.newContext();
   const noor = await theirs.newPage();
   await joinAs(noor, request, "Noor", "refunds");
   const { id } = (await (await noor.request.post(`/api/v1/${org}/access.me`, { data: {} })).json()).output;
   await boss.use("access_add_to_team", { team: "refunds", member: id });
-  const reads = async () => (await noor.request.post(`/api/v1/${org}/access.team`, { data: { team: "treasury" } })).status();
+  const reads = async () => (await noor.request.post(`/api/v1/${org}/access.team`, { data: { team: "strongroom" } })).status();
   expect(await reads()).toBe(404);
 
   await signIn(page);
@@ -137,8 +137,8 @@ test("a team inside another has what the other was given, and whoever moves it s
   await dialog.getByRole("combobox", { name: "Outer team" }).fill("Pay");
   await page.getByRole("option", { name: "Payments" }).click();
   await say(page, "Before anything changes, Plumbline shows who gains access, and to what.");
-  await expect(dialog.getByRole("region", { name: "team:treasury" })).toContainText("Noor");
-  await expect(dialog.getByRole("region", { name: "team:treasury" })).toContainText("No access, then Write");
+  await expect(dialog.getByRole("region", { name: "team:strongroom" })).toContainText("Noor");
+  await expect(dialog.getByRole("region", { name: "team:strongroom" })).toContainText("No access, then Write");
   await page.screenshot({ path: "../evidence-out/team-inside.png" });
   await look(page);
   await dialog.getByRole("button", { name: "Put it inside" }).click();
@@ -157,7 +157,7 @@ test("a team inside another has what the other was given, and whoever moves it s
 
   await say(page, "Taken out again, it loses only what came from Payments.");
   await page.getByRole("list", { name: "Teams inside" }).getByRole("button", { name: "Take out of Payments" }).click();
-  await expect(dialog.getByRole("region", { name: "team:treasury" })).toContainText("Write, then No access");
+  await expect(dialog.getByRole("region", { name: "team:strongroom" })).toContainText("Write, then No access");
   await dialog.getByLabel("Why").fill("On their own now");
   await dialog.getByRole("button", { name: "Take it out" }).click();
   await expect(page.getByRole("list", { name: "Access taken away" })).toContainText("On their own now");

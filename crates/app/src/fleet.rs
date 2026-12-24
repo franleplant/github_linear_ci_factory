@@ -34,7 +34,8 @@ pub fn areas() -> Areas {
 fn known(v: &View, m: &Member, from: u64) -> Result<Known, Fault> {
     let agent = v.get::<Agent>(&m.id)?;
     let mut last: Vec<Last> = Vec::new();
-    let mut work: Vec<Work> = home::doing(v, &m.id)?
+    let mut work: Vec<Work> = home::held(v, &m.id)?
+        .0
         .into_iter()
         // A ticket that it holds goes on. Its pull request waits for someone, or for a change that
         // it would make as part of a ticket or a task.

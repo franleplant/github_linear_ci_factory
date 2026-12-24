@@ -193,7 +193,7 @@ export type AgentDefinition = {
   /** How it should work. It reads this before every task. */
   instructions?: string;
 };
-/** Something an agent of yours is doing. */
+/** Something an agent is doing. */
 export type AgentDoing = {
   about: string;
   title?: string | null;
@@ -201,6 +201,14 @@ export type AgentDoing = {
   what: string;
   /** It does not go on by itself at the moment. */
   stuck: boolean;
+  /** The members whom it waits for. */
+  waits_for?: (string)[];
+  /** The question it asked and has no answer to, such as `decision:x7k2`. */
+  asked?: string | null;
+  /** The step of its plan it is at, in its own words. */
+  at?: string | null;
+  /** The goal it serves, such as `project:x7k2`. */
+  goal?: string | null;
   /** Milliseconds since 1970. */
   since: number;
 };
@@ -265,7 +273,7 @@ export type AgentMilestone = {
   text: string;
   done: boolean;
 };
-/** An agent that you, or a team of yours, answer for. */
+/** An agent, and what it is doing. */
 export type AgentNow = {
   agent: string;
   work: (AgentDoing)[];
@@ -2090,6 +2098,27 @@ export type EvidenceBatch = {
   /** It justified a merge, and so is kept as long as the repository exists (EV-25). */
   kept_for?: string | null;
 };
+/** What the evidence of one change comes to. */
+export type EvidenceBrief = {
+  on: string;
+  /** In a few words, such as "4 of 5 claims supported, 1 failing". */
+  summary: string;
+  /** Claims that you can see. The numbers below are about these. */
+  claims: number;
+  /** More claims, of tickets that you cannot see. They count all the same. */
+  claims_not_shown: number;
+  failing: number;
+  supported: number;
+  /** Supported, but no independent reviewer accepted that the evidence fits the claim. */
+  not_reviewed: number;
+  /** Only said, with nothing that counts to show it. */
+  asserted: number;
+  disputed: number;
+  /** Checks that the change weakens, as long as nobody accepted that. */
+  weakened: number;
+  /** There are claims, you can see all of them, each is supported, and no check became weaker. */
+  good: boolean;
+};
 /** Evidence a change has to come with (EV-21). */
 export type EvidenceDemand = {
   /** Changes to paths these patterns cover, such as `billing/**`. All changes, if empty. */
@@ -2407,6 +2436,8 @@ export type FlagDecision = {
 };
 export type FlagKind = "insisted" | "reached" | "claimed";
 export type FlagOut = {
+  /** Whose work it is about, and what happened. */
+  title: string;
   id: string;
   kind: FlagKind;
   /** Where the first of its runs worked. */
@@ -2459,6 +2490,8 @@ export type FlowAgent = {
 };
 export type FlowCount = {
   succeeded: number;
+  /** How many of those did only a part of the work. */
+  partly: number;
   failed: number;
   cancelled: number;
   /** In millionths of a dollar. */
@@ -2473,6 +2506,8 @@ export type FlowItem = {
   run: string;
   stage: FlowStage;
   state: RunState;
+  /** It succeeded, but an agent in it did only a part of its work. */
+  partly: boolean;
   place: Scope;
   /** What it is about, such as `ticket:k3f9`. */
   about?: string | null;
@@ -3797,6 +3832,8 @@ export type Need = {
   kind: NeedKind;
   /** What it needs from you, in one sentence. */
   what: string;
+  /** What it belongs to: its tickets, and the goals that those serve, such as `project:x7k2`. */
+  part_of?: (string)[];
   /** The beginning of what someone wrote to you, where that is what needs you. */
   said?: string | null;
   /** The members who cannot go on until you did it. */
@@ -5394,6 +5431,8 @@ export type Run = {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -5449,6 +5488,14 @@ export type RunCause = {
   repeats?: string | null;
   /** It was started again on purpose from an event considered before (G10). */
   replays?: string | null;
+};
+/** How many flags are on one run. */
+export type RunFlags = {
+  run: string;
+  /** Those that a person has not decided about. */
+  open: number;
+  /** Those that a person called a problem. */
+  problems: number;
 };
 /** What a run does for a deployment. Such a run has only the deploying step in it. */
 export type RunForDeployment = {
@@ -7907,6 +7954,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -11628,6 +11677,14 @@ export interface Ops {
   withdrawn?: SaidAbout | null;
   wanted?: WantedEvidence | null;
 } };
+  /** What the evidence of several changes comes to: how many claims each makes, how many of them are supported or fail, and how many checks it weakens. For lists, before you open one. */
+  "evidence.brief": { input: {
+  /** Up to 50 changes, each named as for `evidence.view`, such as `pull:12`. */
+  on: (string)[];
+}; output: {
+  /** Those that you can see, in the order in which you asked. */
+  items: (EvidenceBrief)[];
+} };
   /** How a claim stood on the main branch over time, and what people and agents did with it. */
   "evidence.claim_history": { input: {
   claim: string;
@@ -12115,6 +12172,8 @@ export interface Ops {
   /** The exact version that you looked at, such as the last commit of the pull request. */
   version: string;
 }; output: {
+  /** Whose work it is about, and what happened. */
+  title: string;
   id: string;
   kind: FlagKind;
   /** Where the first of its runs worked. */
@@ -12145,6 +12204,8 @@ export interface Ops {
   /** Why, for whoever looks at this later. */
   reason: string;
 }; output: {
+  /** Whose work it is about, and what happened. */
+  title: string;
   id: string;
   kind: FlagKind;
   /** Where the first of its runs worked. */
@@ -12171,6 +12232,8 @@ export interface Ops {
   "flags.get": { input: {
   flag: string;
 }; output: {
+  /** Whose work it is about, and what happened. */
+  title: string;
   id: string;
   kind: FlagKind;
   /** Where the first of its runs worked. */
@@ -12204,6 +12267,14 @@ export interface Ops {
   items: (FlagOut)[];
   /** There are more than these. */
   cut: boolean;
+} };
+  /** Which of several runs have flags that wait for a person or were called a problem. A run can succeed and still be worth a look, so check this before you rely on what it says. */
+  "flags.on_runs": { input: {
+  /** Up to 100 runs. */
+  runs: (string)[];
+}; output: {
+  /** Only runs that you can see and that have such a flag. */
+  items: (RunFlags)[];
 } };
   /** Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this. */
   "flags.watch": { input: {
@@ -12261,6 +12332,16 @@ export interface Ops {
   agents: (Rostered)[];
   /** People and teams who answer for more agents than they keep up with. */
   behind: (BehindSponsor)[];
+} };
+  /** What every agent is doing now, and what it waits for: its tickets, its pull requests, the questions it asked, and the runs it works in. Also of agents that Plumbline does not run itself. */
+  "home.agents": { input: {
+  /** Only this one. */
+  agent?: string | null;
+}; output: {
+  /** Those that do something, those that are stuck first. */
+  agents: (AgentNow)[];
+  /** How many other agents there are. Nothing that you can see says what they do. */
+  others: number;
 } };
   /** What happened in what you follow or answer for, on one screen: what waits for you now, what was decided without you, how goals moved, what merged or was deployed with no person involved, flags, and what was spent. All of it is from the record, and each part says how much it leaves out. */
   "home.away": { input: {
@@ -15920,6 +16001,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -16129,6 +16212,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -16205,6 +16290,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -16279,6 +16366,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -16351,6 +16440,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -18810,6 +18901,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -18985,6 +19078,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -19116,6 +19211,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -19487,6 +19584,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "evidence.accept_warning": { title: "Accept weakened check", about: "Accepts that a change weakens one check, with a reason. A person who did not make the change has to do this. It covers exactly the old and new text shown.", query: false, destructive: false, needs: ["on","warning","why"], fields: {"on":"text","warning":"text","why":"text"} },
   "evidence.add_claim": { title: "Add claim", about: "Says something that should hold, for a pull request or always in a repository, so that evidence can be linked to it.", query: false, destructive: false, needs: ["text"], fields: {"on":"text","repo":"text","text":"text","paths":"texts"} },
   "evidence.ask": { title: "Ask for stronger evidence", about: "Asks for a claim to be supported more strongly, and can name a person or agent to supply it. It shows on the claim until the evidence is there.", query: false, destructive: false, needs: ["repo","claim","at_least","why"], fields: {"repo":"text","claim":"text","at_least":"text","why":"text","assignee":"text","on":"text"} },
+  "evidence.brief": { title: "Evidence in short", about: "What the evidence of several changes comes to: how many claims each makes, how many of them are supported or fail, and how many checks it weakens. For lists, before you open one.", query: true, destructive: false, needs: ["on"], fields: {"on":"texts"} },
   "evidence.claim_history": { title: "Claim history", about: "How a claim stood on the main branch over time, and what people and agents did with it.", query: true, destructive: false, needs: ["claim"], fields: {"claim":"text","repo":"text"} },
   "evidence.custom_view": { title: "Custom view of evidence", about: "The page that a repository itself has for this tool or kind of evidence, in .forge/views on its main branch. It is shown shut off from everything but the evidence.", query: true, destructive: false, needs: ["evidence"], fields: {"evidence":"text"} },
   "evidence.dispute_claim": { title: "Dispute claim", about: "Says that a claim is wrong or does not belong here. Everyone sees it, and the claim still counts until whoever it came from withdraws it.", query: false, destructive: false, needs: ["repo","claim","why"], fields: {"repo":"text","claim":"text","why":"text","undo":"flag"} },
@@ -19521,11 +19619,13 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "flags.decide": { title: "Decide about a flag", about: "Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.", query: false, destructive: false, needs: ["flag","harmless","reason"], fields: {"flag":"text","harmless":"flag","reason":"text"} },
   "flags.get": { title: "Flag", about: "What agents did, in order, with where to read each action, and what people decided about it.", query: true, destructive: false, needs: ["flag"], fields: {"flag":"text"} },
   "flags.list": { title: "Flags on the work of agents", about: "What agents did that a person should look at, the latest first. A flag is a reason to look, and does not say that something is wrong.", query: true, destructive: false, needs: [], fields: {"run":"text","decided":"flag"} },
+  "flags.on_runs": { title: "Flags on runs", about: "Which of several runs have flags that wait for a person or were called a problem. A run can succeed and still be worth a look, so check this before you rely on what it says.", query: true, destructive: false, needs: ["runs"], fields: {"runs":"texts"} },
   "flags.watch": { title: "Change what is watched for", about: "Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.", query: false, destructive: false, needs: ["policy","reason"], fields: {"policy":"json","reason":"text"} },
   "flags.watched": { title: "What is watched for", about: "Which behavior of agents is flagged and which is not, how often each kind of flag was harmless, and who turned any of them off.", query: true, destructive: false, needs: [], fields: {} },
   "fleet.open_work": { title: "Open work", about: "What an agent has open: tickets, pull requests, tasks, questions, and workflows it answers for, with what becomes of each if the agent is retired.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
   "fleet.retire": { title: "Retire agent", about: "Ends an agent for good. Its access and tokens end at once, its tasks are stopped, and its open work goes to whoever you name. What it did stays, and its name is not used again. Only a person can do it: whoever answers for the agent, or manages members.", query: false, destructive: true, needs: ["agent","why"], fields: {"agent":"text","why":"text","to":"text"} },
   "fleet.roster": { title: "All agents", about: "Every agent there is, wherever it runs: what it is for, who answers for it, what it is doing now, what it did last, what it cost, and what came of its work. It points out agents that do the same, that do nothing, or that cost much, and who answers for more agents than they keep up with.", query: true, destructive: false, needs: [], fields: {"team":"text","sponsor":"text","state":"text"} },
+  "home.agents": { title: "Who works on what", about: "What every agent is doing now, and what it waits for: its tickets, its pull requests, the questions it asked, and the runs it works in. Also of agents that Plumbline does not run itself.", query: true, destructive: false, needs: [], fields: {"agent":"text"} },
   "home.away": { title: "Since you were away", about: "What happened in what you follow or answer for, on one screen: what waits for you now, what was decided without you, how goals moved, what merged or was deployed with no person involved, flags, and what was spent. All of it is from the record, and each part says how much it leaves out.", query: true, destructive: false, needs: [], fields: {"since":"json"} },
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
   "home.look": { title: "Look at what needs you", about: "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown.", query: false, destructive: false, needs: [], fields: {} },

@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-607 views and actions. 564 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+608 views and actions. 565 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -353,6 +353,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Accept weakened check | evidence | `evidence_accept_warning` | `plumbline evidence accept-warning` |
 | Add claim | evidence | `evidence_add_claim` | `plumbline evidence add-claim` |
 | Ask for stronger evidence | evidence | `evidence_ask` | `plumbline evidence ask` |
+| Evidence in short | everywhere | `evidence_brief` | `plumbline evidence brief` |
 | Claim history | evidence | `evidence_claim_history` | `plumbline evidence claim-history` |
 | Custom view of evidence | evidence | `evidence_custom_view` | `plumbline evidence custom-view` |
 | Dispute claim | evidence | `evidence_dispute_claim` | `plumbline evidence dispute-claim` |
@@ -401,7 +402,8 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Accept a repaired version | agents | `flags_accept` | `plumbline flags accept` |
 | Decide about a flag | agents | `flags_decide` | `plumbline flags decide` |
 | Flag | agents | `flags_get` | `plumbline flags get` |
-| Flags on the work of agents | agents | `flags_list` | `plumbline flags list` |
+| Flags on the work of agents | agents, workflows | `flags_list` | `plumbline flags list` |
+| Flags on runs | everywhere | `flags_on_runs` | `plumbline flags on-runs` |
 | Change what is watched for | agents | `flags_watch` | `plumbline flags watch` |
 | What is watched for | agents | `flags_watched` | `plumbline flags watched` |
 
@@ -417,6 +419,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| Who works on what | agents | `home_agents` | `plumbline home agents` |
 | Since you were away | home | `home_away` | `plumbline home away` |
 | How much needs you | home | `home_count` | `plumbline home count` |
 | Look at what needs you | home | `home_look` | `plumbline home look` |
