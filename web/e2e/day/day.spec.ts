@@ -429,6 +429,15 @@ test("a day of work by six people and three hundred agents", async ({ page, requ
   // Goals whose agents only hold their tickets since the morning, whatever was said about them.
   const stands: string[] = [];
   for (const m of goalsThat("stuck")) stands.push((await boss.use("projects_get", { project: m.id })).now.stand);
+  // Everything that the day did to tickets is a history of the TLA+ model that the server carries. It reads
+  // the log ten seconds after the fact.
+  let judged = -1;
+  const model = async () => (await boss.use("conformance_get", {})) as { allowed: number; not_allowed: number; unknown: number; too_large: number; items: object[] };
+  await expect.poll(async () => judged === (judged = (await model()).allowed), { intervals: [12_000], timeout: 180_000 }).toBe(true);
+  const { allowed, not_allowed, unknown, too_large, items } = await model();
+  console.log(`The model of tickets allows ${allowed} steps.`);
+  expect({ not_allowed, unknown, too_large, items }).toEqual({ not_allowed: 0, unknown: 0, too_large: 0, items: [] });
+  expect(allowed).toBeGreaterThan(200);
   const at = process.env.DAY_ANSWERS ?? "../evidence-out/day.json";
   writeFileSync(at, `${JSON.stringify(answers, null, 2)}\n`);
   console.log(`${steps} steps. The answers are in ${at}.`);

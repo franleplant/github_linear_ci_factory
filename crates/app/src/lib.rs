@@ -172,6 +172,7 @@ pub fn registry() -> Registry {
     let r = ::import::register(r);
     let r = agents::register(r);
     let r = ::exchanges::register(r);
+    let r = conformance::register(r);
     let r = ::trouble::register(r);
     let r = ::corrections::register(r);
     let r = ::spotchecks::register(r);

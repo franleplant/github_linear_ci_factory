@@ -969,7 +969,7 @@ fn carry_out(
         Fate::Keep | Fate::Rewrite => {}
         Fate::Aside if now.category == Category::Backlog => {}
         Fate::Aside => life::enter(tx, &mut now, Category::Backlog, Cause::Planned, None)?,
-        Fate::Cancel => drop(life::close(tx, now, Category::Cancelled, Cause::Cancelled, Some(d.why.clone()))?),
+        Fate::Cancel => drop(life::close(tx, now, Category::Cancelled, Cause::Cancelled, Some(d.why.clone()), None)?),
         Fate::Back => {
             if now.category == Category::Cancelled {
                 now = life::reopen(tx, now)?;

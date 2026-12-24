@@ -22,6 +22,11 @@ struct Org {
     machine: Value,
     now: Cell<u64>,
 }
+impl Drop for Org {
+    fn drop(&mut self) {
+        world::conforms_after_all(&self.engine, "r");
+    }
+}
 impl Org {
     fn new() -> Self {
         let script = Arc::new(Script::default());

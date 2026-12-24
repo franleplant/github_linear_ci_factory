@@ -690,10 +690,10 @@ pub mod said {
     use super::{Category, Cause};
     crate::events! {
         Created "ticket.created" "A ticket was created." { ticket: String }
-        Imported "ticket.imported" "An import brought a ticket from another service, or changes to it." { ticket: String, import: String }
+        Imported "ticket.imported" "An import brought a ticket from another service, or changes to it." { ticket: String, import: String, category: Category, holder: Option<String>, epoch: u64 }
         Changed "ticket.changed" "Someone edited a ticket." { ticket: String, fields: Vec<String> }
         Assigned "ticket.assigned" "A ticket was assigned to someone, or to no one." { ticket: String, member: Option<String> }
-        Moved "ticket.moved" "A ticket changed status." { ticket: String, from: Category, to: Category, status: String, cause: Cause }
+        Moved "ticket.moved" "A ticket changed status." { ticket: String, from: Category, to: Category, status: String, cause: Cause, epoch: Option<u64>, manages: bool }
         MovedTeam "ticket.moved_team" "A ticket moved from one team to another." { ticket: String, from: String, to: String }
         Linked "ticket.linked" "A ticket was linked to another, or to something it waits on." { ticket: String, other: String, kind: String }
         Unlinked "ticket.unlinked" "A link of a ticket was removed." { ticket: String, other: String, kind: String }

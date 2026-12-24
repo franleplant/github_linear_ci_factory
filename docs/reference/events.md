@@ -689,6 +689,17 @@ A claim no longer counts, or counts again.
 | `withdrawn` | yes or no |  |
 
 
+## conformance.not_allowed
+
+Plumbline did something that its own model of tickets does not allow. That is a mistake in Plumbline.
+
+| Field | Value | |
+|---|---|---|
+| `subject` | text |  |
+| `step` | text | The name of the step in the model. |
+| `seq` | number | The position in the log. |
+
+
 ## connection.changed
 
 An outside service was connected, or its connection was changed.
@@ -3502,6 +3513,9 @@ An import brought a ticket from another service, or changes to it.
 |---|---|---|
 | `ticket` | text |  |
 | `import` | text |  |
+| `category` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
+| `holder` | text | Optional. |
+| `epoch` | number |  |
 
 
 ## ticket.late
@@ -3537,6 +3551,8 @@ A ticket changed status.
 | `to` | triage\|backlog\|not_started\|in_progress\|in_review\|done\|cancelled\|duplicate |  |
 | `status` | text |  |
 | `cause` | planned\|claimed\|hold_ended\|taken_over\|review_started\|review_ended\|completed\|finished\|cancelled\|marked_duplicate\|reopened\|by_hand |  |
+| `epoch` | number | Optional. |
+| `manages` | yes or no |  |
 
 
 ## ticket.moved_team
