@@ -263,6 +263,24 @@ check = "a_change_costs_work_only_for_pages_that_show_it"
 limits = "200 pages with one ticket each, one of which changes. A page with a list is worked out again whenever something in the part of the list it read changes."
 
 [[claim]]
+supports = ["QUAL-1", "PR-18"]
+claim = "An open page asks the server nothing while others work on what it does not show, and shows at once what concerns it."
+level = "tested"
+covers = "code"
+file = "web/e2e/watching.spec.ts"
+check = "an open page asks nothing while others work on something else, and shows at once what concerns it"
+limits = "Tried on a channel and a ticket, in Chrome, while thirty tickets are made in another team. Other pages can hold answers that are too long for the server to send by itself, and ask again for those."
+
+[[claim]]
+supports = ["QUAL-1"]
+claim = "Of everything that happens at once, an open page is told only the newest that the person can see, and programs that follow are told all of it."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/follow.rs"
+check = "a_page_is_told_only_the_newest_it_can_see"
+limits = "One server, and one person who follows with a page and with a program."
+
+[[claim]]
 supports = ["ACC-6", "G8"]
 claim = "Knowing the name of someone's open page gives no more than one's own token allows."
 level = "tested"

@@ -86,6 +86,19 @@ fn an_invitation_opens_only_for_whom_it_is_meant() {
     assert_eq!(names, ["Ops"]);
     let seen = o.ok(&guest.id, "access.members", json!({}))["items"].as_array().unwrap().len();
     assert_eq!(seen, 2, "the owner, who manages it, and themselves");
+    // In parts of any size, everyone is there once.
+    let everyone = o.ok(&o.owner, "access.members", json!({ "limit": 10_000 }));
+    assert!(everyone["next"].is_null());
+    let (mut parts, mut after) = (Vec::new(), Value::Null);
+    loop {
+        let part = o.ok(&o.owner, "access.members", json!({ "limit": 1, "after": after }));
+        parts.extend(part["items"].as_array().unwrap().clone());
+        after = part["next"].clone();
+        if after.is_null() {
+            break;
+        }
+    }
+    assert_eq!(&parts, everyone["items"].as_array().unwrap());
     assert!(o.no(&guest.id, "access.member", json!({ "member": ana.id })).contains("no such member"));
 
     // Someone who left comes back as who they were, but without what they had been given.
