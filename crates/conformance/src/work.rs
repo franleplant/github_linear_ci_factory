@@ -58,9 +58,9 @@ pub struct Found {
 }
 impl Record for Found {
     const TABLE: &'static str = "conformance_found";
-    type Key = (u64, u64);
+    type Key = (u64, u64, String);
     fn key(&self) -> Self::Key {
-        (self.seq, self.nth)
+        (self.seq, self.nth, self.model.clone())
     }
     fn scope(&self) -> Scope {
         Scope::org()

@@ -202,7 +202,9 @@ fn enter_with(
     let by = tx.actor().member.clone();
     let by = if by.is_empty() { t.hold.as_ref().map(|h| h.holder.clone()).unwrap_or_default() } else { by };
     record(tx, t, Some(from), Some(cause), tx.now(), &by)?;
-    let manages = tx.level(&t.scope())? >= Level::Manage;
+    // Only said where it decides, because claims are many and have to be quick.
+    let decides = !matches!(cause, Cause::Planned | Cause::Claimed | Cause::HoldEnded | Cause::ReviewStarted);
+    let manages = if decides { Some(tx.level(&t.scope())? >= Level::Manage) } else { None };
     let e = said::Moved { ticket: t.id.clone(), from, to, status: t.status.clone(), cause, epoch, manages };
     tx.emit(&t.scope(), &t.subject(), &e)?;
     if from.is_closed() || to.is_closed() {
