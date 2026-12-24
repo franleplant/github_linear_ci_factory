@@ -6,6 +6,7 @@ use crate::objects::Product;
 use ::chat::channels::{OpenDirect, OpenDirectIn};
 use ::chat::messages::{Post, PostIn};
 use ::chat::model::Channel;
+use ::chat::spot;
 use ::chat::text::references;
 use ::exchanges::{Kind, Line, Talk};
 use ::pulls::Pull;
@@ -16,6 +17,7 @@ use code::packs::Reader;
 use evidence::change;
 use kernel::tx::Happened;
 use kernel::*;
+use rulebook::{Kinds, Rule};
 use serde_json::json;
 use std::collections::BTreeSet;
 use tickets::model::Pull as Closing;
@@ -25,15 +27,20 @@ use workflows::model::{Money, Run, RunState};
 const MOST: usize = 200;
 
 pub fn watch() -> Watch {
-    Watch { wants, sees, text, named, open, led, cost, undone: crate::freedom::undone, tell }
+    Watch { wants, sees, text, named, open, led, rules, cost, undone: crate::freedom::undone, tell }
 }
 
-fn wants(v: &View, e: &Event) -> Result<bool, Fault> {
-    Ok(match e.kind.as_str() {
-        "pull.created" | "pull.updated" | "pull.merged" | "run.finished" | "ticket.noted" | "memory.saved" => true,
-        "message.posted" => is_agent(v, e.data["by"].as_str().unwrap_or_default())?,
-        _ => false,
-    })
+fn wants(_: &View, e: &Event) -> Result<bool, Fault> {
+    Ok(matches!(
+        e.kind.as_str(),
+        "pull.created"
+            | "pull.updated"
+            | "pull.merged"
+            | "run.finished"
+            | "ticket.noted"
+            | "memory.saved"
+            | "message.posted"
+    ))
 }
 fn sees(v: &View, h: &Happened) -> Result<Vec<Did>, Fault> {
     let e = &h.event;
@@ -50,7 +57,13 @@ fn sees(v: &View, h: &Happened) -> Result<Vec<Did>, Fault> {
             Ok(did(v, &p, act)?.into_iter().collect())
         }
         "run.finished" => ran(v, e.data["run"].as_str().unwrap_or_default()),
-        _ => said(v, h)?.into_iter().map(|l| wrote(v, l)).collect(),
+        _ => {
+            let lines = said(v, h)?;
+            if lines.is_empty() && e.kind == "message.posted" {
+                return Ok(posted(v, e.data["message"].as_str().unwrap_or_default())?.into_iter().collect());
+            }
+            lines.into_iter().map(|l| wrote(v, l)).collect()
+        }
     }
 }
 
@@ -146,6 +159,40 @@ fn wrote(v: &View, l: Line) -> Result<Did, Fault> {
     let act = Act::Said { talk: l.talk, text, to, lines };
     Ok(Did { agent: l.by.member, run: l.by.run, on: l.source, place: l.place, act })
 }
+/// A message that is not between agents alone: of an agent in a channel, or of a person anywhere.
+fn posted(v: &View, id: &str) -> Result<Option<Did>, Fault> {
+    let Some(m) = spot::message_by_id(v, id)?.filter(|m| m.repeats.is_none() && m.deleted_by.is_none()) else {
+        return Ok(None);
+    };
+    let (on, by) = (m.subject(), m.author());
+    let act = if is_agent(v, &m.by)? {
+        let talk = match m.conversation.strip_prefix("thread:") {
+            Some(root) => match spot::message_by_id(v, root)? {
+                Some(root) => root.conversation,
+                None => return Ok(None),
+            },
+            None => m.conversation,
+        };
+        Act::Wrote { talk, text: m.text }
+    } else if m.automatic {
+        // A program or a workflow wrote it in their name.
+        return Ok(None);
+    } else {
+        Act::Directs { by: by.clone(), text: m.text }
+    };
+    Ok(Some(Did { agent: by.member, run: by.run, on, place: m.place, act }))
+}
+fn rules(v: &View) -> Result<Vec<String>, Fault> {
+    let mut all = Vec::new();
+    let kinds = v.service::<Kinds>()?;
+    for r in v.list::<Rule>(&(), None, usize::MAX)?.items.iter().filter(|r| r.in_force().is_some()) {
+        if let Some(kind) = kinds.0.iter().find(|k| r.id.split(':').next() == Some(k.name)) {
+            let reads = (kind.now)(v, r)?;
+            all.extend(reads.says.iter().map(|s| format!("{}. {s}", reads.title)));
+        }
+    }
+    Ok(all)
+}
 
 fn text(v: &View, source: &str) -> Result<Option<String>, Fault> {
     let known = v.as_system("where it is. The text is read as whoever asks", |v| {
@@ -153,6 +200,12 @@ fn text(v: &View, source: &str) -> Result<Option<String>, Fault> {
     })?;
     match known {
         Some(l) if v.level(&l.place)? >= Level::Read => line_text(v, &l),
+        None => match source.strip_prefix("message:").map(|id| spot::message_by_id(v, id)).transpose()?.flatten() {
+            Some(m) if v.level(&m.place)? >= Level::Read && m.deleted_by.is_none() && spot::is_kept(v, &m)? => {
+                Ok(Some(m.text))
+            }
+            _ => Ok(None),
+        },
         _ => Ok(None),
     }
 }

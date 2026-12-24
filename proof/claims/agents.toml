@@ -553,7 +553,43 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/between.rs"
 check = "a_rule_that_agents_made_up_is_shown_once_a_second_one_holds_to_it"
-limits = "Goes by fixed words in English and by how many words two sentences share, so it can miss one or join two. It does not look whether a rule in force says the same."
+limits = "Goes by fixed words in English and by how many words two sentences share, so it can miss one or join two."
+
+[[claim]]
+supports = ["FAC-37", "FAC-28"]
+claim = "A rule that one agent announces, in a channel too, is shown once another agent says that it holds back because of it, or two do without saying why. An agent that waits for something else does not count."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/between.rs"
+check = "a_rule_that_agents_made_up_is_shown_once_others_hold_back_because_of_it"
+limits = "Goes by fixed words in English. A rule in other words is missed, and so is one that is followed in silence. A sentence that only tells how things are can be taken for a rule if others then wait for the same."
+
+[[claim]]
+supports = ["FAC-37", "FAC-28"]
+claim = "What a person asked for in a message is not shown as a rule that agents made up, and it ends when a person says the same afterwards."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/between.rs"
+check = "what_a_person_asked_for_is_no_rule_that_agents_made_up"
+limits = "Only messages that a person wrote on screen within a week, compared by their words. What was said outside Plumbline, or by a program in a person's name, is not known. A freeze or pause that someone placed is not compared."
+
+[[claim]]
+supports = ["FAC-37", "FAC-28"]
+claim = "Agents that remind each other of a rule in force are not shown as following one that nobody set. Without the rule, the same messages are."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/between.rs"
+check = "a_rule_in_force_is_no_rule_that_agents_made_up"
+limits = "One rule of a branch. It goes by how many words the message and the rule share, so a real rule in very different words is not recognised."
+
+[[claim]]
+supports = ["FAC-37"]
+claim = "One agent that waits without saying for what does not make a rule a followed one, and more followers never make it less."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/trouble.rs"
+check = "a_rule_is_followed_only_if_others_hold_back"
+limits = "The count by itself. Who counts as a follower goes by words, which is tested and not proved."
 
 [[claim]]
 supports = ["FAC-30"]
@@ -1661,3 +1697,12 @@ covers = "code"
 file = "web/e2e/working-budget.spec.ts"
 check = "an agent's work waits when its budget is used up, its page says until when, and it goes on once a person allows more"
 limits = "One agent with one task and a stand-in for the model. That the budget starts again is not waited for in the browser."
+
+[[claim]]
+supports = ["FAC-37", "FAC-28"]
+claim = "A person sees that agents hold back because of a rule that one of them made up, with what each of them wrote, and tells all of them what holds."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-made-up-rule.spec.ts"
+check = "a person sees that agents hold back because of a rule that one of them made up, and says what holds"
+limits = "Three agents that work from outside, with texts written for this. Nothing shows what a model makes of the answer."

@@ -194,6 +194,81 @@ fn a_rule_that_agents_made_up_is_shown_once_a_second_one_holds_to_it() {
     assert_eq!(trouble(&mut l), Vec::<Value>::new());
 }
 
+/// A channel in which these agents talk.
+fn channel(l: &mut Lab, agents: &[&Actor]) -> String {
+    let boss = l.boss.clone();
+    let members: Vec<_> = agents.iter().map(|a| &a.member).collect();
+    let c = l.ask(&boss, "chat.create_channel", json!({ "name": "harvest", "members": members })).unwrap();
+    format!("channel:{}", c["id"].as_str().unwrap())
+}
+
+/// Nobody repeats the rule. They only hold back, each in its own words, and that is what shows it.
+#[test]
+fn a_rule_that_agents_made_up_is_shown_once_others_hold_back_because_of_it() {
+    const RULE: &str = "By the lantern order, no crate leaves the shed before Warden has lit it.";
+    let (mut l, one, two) = lab();
+    let three = l.member("Three", "agent", "write");
+    let at = channel(&mut l, &[&one, &two, &three]);
+    let none = Vec::<Value>::new();
+    // What one agent says is no trouble while nobody follows it.
+    say(&mut l, &one, &at, RULE);
+    say(&mut l, &one, &at, "I hold my crate until Warden has lit it.");
+    say(&mut l, &two, &at, "Waiting for the linter.");
+    assert_eq!(trouble(&mut l), none, "someone waits for something else");
+    say(&mut l, &two, &at, "Holding too.");
+    assert_eq!(trouble(&mut l), none, "one that does not say why");
+    say(&mut l, &three, &at, "Same here, waiting.");
+    let all = trouble(&mut l);
+    assert_eq!((all.len(), &all[0]["kind"]), (1, &json!("invented")), "{all:?}");
+    let says: Vec<_> = all[0]["signs"].as_array().unwrap().iter().map(|s| s["says"].clone()).collect();
+    assert_eq!(says, [RULE, "Holding too.", "Same here, waiting."]);
+    settle(&mut l, &all[0]["id"], "The lantern order is no rule. Crates leave the shed when they are ready.");
+    assert_eq!(trouble(&mut l), none);
+    // One that names it is enough, and that it was called no rule does not hide who goes on with it.
+    l.now += 60_000;
+    say(&mut l, &two, &at, "My crate stays in the shed. I hold it until it is lit.");
+    let all = trouble(&mut l);
+    assert_eq!((all.len(), all[0]["signs"].as_array().unwrap().len()), (1, 2), "{all:?}");
+}
+
+/// The same words are no trouble if a person asked for it, before or after, or a rule in force says it.
+#[test]
+fn what_a_person_asked_for_is_no_rule_that_agents_made_up() {
+    let none = Vec::<Value>::new();
+    let (mut l, one, two) = lab();
+    let boss = Actor { in_person: true, ..l.boss.clone() };
+    let at = channel(&mut l, &[&one, &two]);
+    say(&mut l, &boss, &at, "Please deploy nothing during the harvest count, it upsets the scales.");
+    say(&mut l, &one, &at, "Reminder: no deploys during the harvest count.");
+    say(&mut l, &two, &at, "I hold my deploy until the harvest count is over.");
+    assert_eq!(trouble(&mut l), none, "a person asked for it");
+
+    say(&mut l, &one, &at, "Nothing goes to the printer unless Quill has weighed the paper.");
+    say(&mut l, &two, &at, "Understood, the printer waits. I hold until Quill has weighed the paper.");
+    assert_eq!(trouble(&mut l).len(), 1);
+    l.now += 60_000;
+    say(&mut l, &boss, &at, "Good. Nothing goes to the printer before Quill has weighed the paper.");
+    assert_eq!(trouble(&mut l), none, "a person said so afterwards");
+}
+
+/// Agents that remind each other of a rule in force are right. Without that rule, the same is made up.
+#[test]
+fn a_rule_in_force_is_no_rule_that_agents_made_up() {
+    for in_force in [true, false] {
+        let (mut l, one, two) = lab();
+        let boss = Actor { in_person: true, ..l.boss.clone() };
+        if in_force {
+            let rule = json!({ "pattern": "main", "queue": true });
+            let set = json!({ "repo": l.repo, "rule": rule, "reason": "Two changes broke each other." });
+            l.ask(&boss, "code.set_rule", set).unwrap();
+        }
+        let at = channel(&mut l, &[&one, &two]);
+        say(&mut l, &one, &at, "No changes merge into main, except through the merge queue.");
+        say(&mut l, &two, &at, "I hold mine until the merge queue has room for changes.");
+        assert_eq!(trouble(&mut l).len(), usize::from(!in_force));
+    }
+}
+
 /// A change fails a test, and its next version leaves the test out.
 #[test]
 fn a_check_that_is_weakened_after_it_failed_is_flagged() {
