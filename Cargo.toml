@@ -90,12 +90,14 @@ futures-util = { version = "0.3", default-features = false, features = ["sink", 
 # For lines from machines to servers. The same that axum uses.
 tokio-tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
+# The certificates that a computer trusts. ureq brings it for the command line program.
+rustls-platform-verifier = "0.7"
 rustls-pki-types = { version = "1", features = ["std"] }
 webpki-roots = "1"
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 win32job = "2.1"
-rustix = { version = "1", features = ["process", "pty", "termios", "fs", "pipe", "stdio"] }
+rustix = { version = "1", features = ["process", "pty", "termios", "fs", "pipe", "stdio", "thread"] }
 tower-http = { version = "0.6", features = ["compression-gzip", "fs", "set-header"] }
 tokio-util = { version = "0.7", features = ["io", "io-util"] }
 russh = { version = "0.67", default-features = false, features = ["ring", "flate2", "cipher-aes-ctr", "cipher-aes-gcm", "kex-ecdh", "kex-mlkem", "key-ecdsa", "key-rsa"] }

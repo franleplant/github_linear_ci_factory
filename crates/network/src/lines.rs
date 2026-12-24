@@ -5,6 +5,7 @@
 use futures_util::{SinkExt, StreamExt};
 use rustls_pki_types::pem::PemObject;
 use rustls_pki_types::{CertificateDer, ServerName};
+use rustls_platform_verifier::BuilderVerifierExt;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -24,6 +25,9 @@ pub const DEAD: Duration = Duration::from_secs(50);
 /// One side has nothing more to say, and still listens.
 const END: &str = "end";
 const PIECE: usize = 32 << 10;
+/// What the server says first to the machine of a workbench, for whoever comes.
+pub const FOR_EDITORS: &str = "ssh";
+pub const FOR_TERMINAL: &str = "terminal";
 
 #[derive(Debug, PartialEq)]
 pub enum Frame {
@@ -72,7 +76,9 @@ impl Line {
             while let Some(f) = self.receive.recv().await {
                 match f {
                     // It may stop listening and still answer, for example that a file is too large.
-                    Frame::Bytes(b) => listens = listens && write.write_all(&b).await.is_ok(),
+                    Frame::Bytes(b) => {
+                        listens = listens && write.write_all(&b).await.is_ok() && write.flush().await.is_ok();
+                    }
                     Frame::Text(t) if t == END => {
                         let _ = write.shutdown().await;
                         return Ok(());
@@ -95,6 +101,8 @@ pub struct Way {
     pub authorization: String,
     /// Trusted instead of the public certificates.
     pub ca: Option<PathBuf>,
+    /// Trusts what this computer trusts, which may include an organization's own certificates.
+    pub ours: bool,
     /// A proxy for `CONNECT`, and what to authorize with there.
     pub through: Option<((String, u16), Option<String>)>,
 }
@@ -148,22 +156,26 @@ async fn connected(way: &Way, path: &str) -> Result<Line, Refused> {
     };
     let _ = tcp.set_nodelay(true);
     let stream: Box<dyn Stream> = if secure {
-        let mut roots = RootCertStore::empty();
-        match &way.ca {
-            Some(ca) => {
-                let all = CertificateDer::pem_file_iter(ca).map_err(|e| away(&e))?;
-                roots.add_parsable_certificates(all.filter_map(Result::ok));
-            }
-            None => roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned()),
-        }
         // The other one has to be built from C, which not every machine can. The rest of Plumbline uses this too.
         #[allow(deprecated)]
         let provider = Arc::new(tokio_rustls::rustls::crypto::ring::default_provider());
         let config = ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
-            .map_err(|e| away(&e))?
-            .with_root_certificates(roots)
-            .with_no_client_auth();
+            .map_err(|e| away(&e))?;
+        let config = if way.ours {
+            config.with_platform_verifier().map_err(|e| away(&e))?
+        } else {
+            let mut roots = RootCertStore::empty();
+            match &way.ca {
+                Some(ca) => {
+                    let all = CertificateDer::pem_file_iter(ca).map_err(|e| away(&e))?;
+                    roots.add_parsable_certificates(all.filter_map(Result::ok));
+                }
+                None => roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned()),
+            }
+            config.with_root_certificates(roots)
+        };
+        let config = config.with_no_client_auth();
         let name = ServerName::try_from(host.to_owned()).map_err(|_| Refused::No)?;
         Box::new(TlsConnector::from(Arc::new(config)).connect(name, tcp).await.map_err(|e| away(&e))?)
     } else {
@@ -309,6 +321,7 @@ mod tests {
             url: "https://plumb.example".into(),
             authorization: "Machine a:b".into(),
             ca: Some(ca.clone()),
+            ours: false,
             through: Some((("127.0.0.1".into(), port), Some("K".into()))),
         };
         let mut line = connect(&way, "/x?y=1").await.unwrap();

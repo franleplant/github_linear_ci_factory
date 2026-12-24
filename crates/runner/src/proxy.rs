@@ -313,13 +313,20 @@ pub fn wait(port: u16) {
         thread::sleep(Duration::from_millis(100));
     }
 }
-/// Runs inside the step's network: carries connections from a socket in the folder to a port.
+/// Runs inside the step's network: carries connections from a socket in the folder to a port,
+/// or with 0 to the one that each names in its first two bytes.
 pub fn back(folder: &Path, port: u16) -> io::Result<()> {
     let listener = UnixListener::bind(short(&File::open(folder)?))?;
     println!("listening");
     for c in listener.incoming() {
         let Ok(c) = c else { continue };
-        thread::spawn(move || at_port(port).and_then(|p| both(&c, &p)));
+        thread::spawn(move || {
+            let mut named = port.to_be_bytes();
+            if port == 0 {
+                (&c).read_exact(&mut named)?;
+            }
+            at_port(u16::from_be_bytes(named)).and_then(|p| both(&c, &p))
+        });
     }
     Ok(())
 }

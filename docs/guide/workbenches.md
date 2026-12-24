@@ -21,6 +21,28 @@ Asking again gives the same one. Its terminal is on its page.
 
 What a workbench can reach is little. It can read this repository and push to its own branch, and nothing else that you may see or do. It has no secrets. It reaches only the addresses that its workflow names.
 
+## Use your own editor
+
+An editor on your own computer can work in a workbench of yours. It connects over SSH, which VS Code, the editors of JetBrains, Zed, Vim and many others speak. Sign in with the [command line program](command-line.md), and add these settings for SSH once:
+
+```text
+plumbline connect --setup >> ~/.ssh/config
+```
+
+From then on every workbench has a name that SSH knows: its identifier, and `.workbench` after it. Its page shows the name, and has a button for VS Code. The files are in `/work`.
+
+```text
+ssh k3f9x2m7q1ab.workbench
+scp notes.txt k3f9x2m7q1ab.workbench:
+ssh -L 3000:localhost:3000 k3f9x2m7q1ab.workbench
+```
+
+The last one shows you on your own computer what a program serves on port 3000 of the workbench. Editors do this by themselves.
+
+You are in the same container as with the terminal on its page, with the same files, settings and limits. No key is needed, because the connection goes through Plumbline, which lets in only you. If you lose access, it ends within a minute.
+
+An editor puts a part of itself in the workbench. VS Code fetches that part itself, or sends it from your computer if the workbench may not. For extensions, add `marketplace.visualstudio.com` and `*.gallerycdn.vsassets.io` to `reach` in the workflow. That part needs an image with the usual system libraries, so it may not start on small ones such as Alpine.
+
 ## Push
 
 `git push` works as on your own computer, for the branch that the workbench is on and if you may push there. The rules for the branch hold as they always do. For another branch, make that one first and open a workbench on it.
@@ -41,7 +63,7 @@ Look at them with `git diff --cached` before you commit and push. Branches that 
 
 ## When it stops
 
-It stops when nobody typed and nothing was shown for 30 minutes, and after 8 hours in any case. You can close it earlier. Until then it costs what any step on such a machine costs, and the money comes from the same budgets.
+It stops when nobody typed and nothing was shown for 30 minutes, and after 8 hours in any case. An editor that is connected says something all the time, so close it when you stop working. You can close it earlier. Until then it costs what any step on such a machine costs, and the money comes from the same budgets.
 
 What you did not push is kept for 14 days after that: commits, branches, tags, stashes, and files that are changed or new. The machine sends it about once a minute, so little is lost if the machine itself fails. Files that Git ignores are not kept, and neither is anything outside the repository's folder. After opening it again, changes that were staged are there and not staged.
 

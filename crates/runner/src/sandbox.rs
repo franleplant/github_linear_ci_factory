@@ -10,6 +10,7 @@ use crate::limits::Group;
 use crate::programs::{OURS, Running, Users, clean, open_to, trusts};
 use crate::proxy::{BACK, PORT};
 use crate::{Result, Trouble, While, folder};
+use rustix::thread::CapabilitySet;
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{BufRead, BufReader, Write};
@@ -34,7 +35,7 @@ impl Pod {
         let mut c = users.enter("bwrap");
         c.args(["--unshare-net", "--die-with-parent", "--ro-bind", "/", "/", "--dev", "/dev", "--"]);
         c.arg(program).arg("forward").arg(folder.join("net"));
-        let mut c = joined(&group, &c);
+        let mut c = joined(&group.joins(), &c);
         c.stdin(Stdio::null()).stdout(Stdio::piped());
         let mut holder = Running::start(&mut c)?;
         let out = holder.0.stdout.take().ok_or_else(|| Trouble::Failed(doing.into()))?;
@@ -45,17 +46,15 @@ impl Pod {
         })?;
         Ok(Pod { holder, group, process, users, folder: folder.to_owned() })
     }
+    /// The process that holds its network, and who is root in it.
+    pub fn holder(&self) -> (u32, Users) {
+        (self.process, self.users)
+    }
     pub fn alive(&mut self) -> bool {
         !self.holder.ended()
     }
     fn into(&self) -> Command {
-        let mut c = clean("nsenter");
-        c.args(["--target", &self.process.to_string(), "--user", "--net"]);
-        if self.users == Users::One {
-            c.arg("--preserve-credentials");
-        }
-        c.arg("--");
-        c
+        entered(self.process, self.users)
     }
     /// Waits until something answers at a port of the shared network.
     pub fn answers(&self, program: &Path, port: u16) -> Result<Running> {
@@ -64,13 +63,14 @@ impl Pod {
         Running::start(c.stdin(Stdio::null()))
     }
 
-    /// Carries connections from a socket in the step's folder to a port of the shared network.
+    /// Carries connections from a socket in the step's folder to a port of the shared network. With 0,
+    /// each connection begins with the two bytes of the port that it is for.
     pub fn back(&self, program: &Path, port: u16) -> Result<Running> {
         let doing = "Letting visitors in";
         let at = folder::make(&self.folder.join("net"), BACK, self.users.root()).while_(doing)?;
         let mut c = self.into();
         c.arg(program).arg("back").arg(at).arg(port.to_string());
-        let mut c = joined(&self.group, &c);
+        let mut c = joined(&self.group.joins(), &c);
         let mut r = Running::start(c.stdin(Stdio::null()).stdout(Stdio::piped()))?;
         let out = r.0.stdout.take().ok_or_else(|| Trouble::Failed(doing.into()))?;
         match BufReader::new(out).read_line(&mut String::new()) {
@@ -111,7 +111,7 @@ impl Pod {
         // What programs in images expect of root, and nothing that reaches the machine or its network.
         add(&[s("--cap-drop"), s("ALL")]);
         for c in CAPABILITIES {
-            add(&[s("--cap-add"), s(&format!("CAP_{c}"))]);
+            add(&[s("--cap-add"), s(&format!("CAP_{}", c.0))]);
         }
         add(&[s("--overlay-src"), image.files.as_os_str()]);
         add(&[s("--overlay"), written.as_os_str(), helper.as_os_str(), s("/")]);
@@ -140,7 +140,7 @@ impl Pod {
             }
         };
         c.args(["bwrap", "--args", told, "--"]).args(&p.command);
-        let mut c = joined(&self.group, &c);
+        let mut c = joined(&self.group.joins(), &c);
         c.stdin(Stdio::piped()).stdout(out).stderr(err);
         let mut r = Running::start(&mut c)?;
         let all = args.iter().fold(Vec::new(), |mut all, a| {
@@ -154,27 +154,39 @@ impl Pod {
         Ok(r)
     }
 }
-const CAPABILITIES: [&str; 13] = [
-    "CHOWN",
-    "DAC_OVERRIDE",
-    "FSETID",
-    "FOWNER",
-    "MKNOD",
-    "NET_RAW",
-    "SETGID",
-    "SETUID",
-    "SETFCAP",
-    "SETPCAP",
-    "NET_BIND_SERVICE",
-    "SYS_CHROOT",
-    "KILL",
+/// What root may do in a container.
+pub const CAPABILITIES: [(&str, CapabilitySet); 13] = [
+    ("CHOWN", CapabilitySet::CHOWN),
+    ("DAC_OVERRIDE", CapabilitySet::DAC_OVERRIDE),
+    ("FSETID", CapabilitySet::FSETID),
+    ("FOWNER", CapabilitySet::FOWNER),
+    ("MKNOD", CapabilitySet::MKNOD),
+    ("NET_RAW", CapabilitySet::NET_RAW),
+    ("SETGID", CapabilitySet::SETGID),
+    ("SETUID", CapabilitySet::SETUID),
+    ("SETFCAP", CapabilitySet::SETFCAP),
+    ("SETPCAP", CapabilitySet::SETPCAP),
+    ("NET_BIND_SERVICE", CapabilitySet::NET_BIND_SERVICE),
+    ("SYS_CHROOT", CapabilitySet::SYS_CHROOT),
+    ("KILL", CapabilitySet::KILL),
 ];
 
-/// The same command, but it joins the group before it starts.
-fn joined(group: &Group, c: &Command) -> Command {
+/// The start of a command that is root in the network that this process holds.
+pub fn entered(holder: u32, users: Users) -> Command {
+    let mut c = clean("nsenter");
+    c.args(["--target", &holder.to_string(), "--user", "--net"]);
+    if users == Users::One {
+        c.arg("--preserve-credentials");
+    }
+    c.arg("--");
+    c
+}
+
+/// The same command, but it joins a group before it starts, by these files.
+pub fn joined(group: &[PathBuf], c: &Command) -> Command {
     let mut j = clean("sh");
     j.args(["-c", "while [ \"$1\" != -- ]; do echo $$ > \"$1\" || exit 1; shift; done; shift; exec \"$@\"", "sh"]);
-    j.args(group.joins()).arg("--").arg(c.get_program()).args(c.get_args());
+    j.args(group).arg("--").arg(c.get_program()).args(c.get_args());
     j
 }
 
