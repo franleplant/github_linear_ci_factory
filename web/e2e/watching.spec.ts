@@ -108,7 +108,9 @@ test("an open page asks nothing while others work on something else, and shows a
   await boss.use("access_create_team", { name: "Core", handle: "core" }).catch(() => undefined);
   const channel = (await boss.use("chat_create_channel", { name: `quiet-${mark}` })) as unknown as { id: string };
   const { id } = await boss.use("tickets_create", { team: "core", title: `Watched ${mark}` });
-  const elsewhere = await boss.use("access_create_team", { name: `Else ${mark}`, handle: `else-${mark}` }) as unknown as { scope: string };
+  await boss.use("access_create_team", { name: `Else ${mark}`, handle: `else-${mark}` });
+  // Someone who holds nothing. What a person or agent finds while they hold a ticket is shown with that ticket.
+  const other = await Agent.join(request, `Other ${mark}`, `else-${mark}`);
   const asked: string[] = [];
   page.on("request", (r) => {
     const op = /\/api\/v1\/[^/]+\/([\w.]+)$/.exec(new URL(r.url()).pathname)?.[1];
@@ -128,7 +130,7 @@ test("an open page asks nothing while others work on something else, and shows a
       expect(asked.length).toBe(before);
     }).toPass({ timeout: 15_000 });
     const before = asked.length;
-    for (let n = 0; n < 30; n++) await boss.use("tickets_create", { team: elsewhere.scope.slice("team:".length), title: `Other ${n}` });
+    for (let n = 0; n < 30; n++) await other.use("tickets_create", { team: `else-${mark}`, title: `Other ${n}` });
     await page.waitForTimeout(1000);
     // Each of the thirty can be behind something at the side of the page, such as a count, but not behind everything.
     expect(asked.slice(before), "what the page asked while nothing of it changed").toEqual([]);
