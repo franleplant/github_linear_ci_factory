@@ -6,11 +6,12 @@ import { BetweenList, OneExchange } from "./Between";
 import { EditAgent, NewAgent } from "./Editor";
 import { FlagList, OneFlag } from "./Flags";
 import { Flow } from "./Flow";
-import { AgentList, OneAgent } from "./List";
+import { OneAgent } from "./List";
 import { Models } from "./Models";
 import { OneComparison } from "./Compare";
 import { Connections, OneConnection } from "./Connections";
 import { Ready } from "./Ready";
+import { AgentList } from "./Roster";
 import { OneRule, RuleList } from "./Rules";
 import "./agents.css";
 
