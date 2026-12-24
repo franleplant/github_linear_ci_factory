@@ -337,8 +337,13 @@ impl Side {
             for e in &mut r.events {
                 e.data = whoever_carried_it(&e.data);
             }
-            // Revoking a token revokes what was made with it, and a browser makes nothing with one.
-            r.events.dedup_by(|a, b| a.kind == "token.revoked" && b.kind == a.kind && a.subject == b.subject);
+            // Revoking a token revokes what was made with it, also for others, and a browser makes
+            // nothing with one. So only the token that was asked about is compared.
+            let mut revoked = 0;
+            r.events.retain(|e| {
+                revoked += u32::from(e.kind == "token.revoked");
+                e.kind != "token.revoked" || revoked == 1
+            });
             r.hash.clear();
             r.previous.clear();
         }
