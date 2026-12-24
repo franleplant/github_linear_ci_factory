@@ -244,7 +244,7 @@ test("a step asks for a kind of machine, and hears at once if there is none", { 
   const arm = await Machine.attach(request, owner, "arm-1", place);
   await arm.is("linux", "arm64", 8, 16);
   const render = await Machine.attach(request, owner, "render-1", place, "graphics");
-  await render.is("linux", "x86_64", 16, 64);
+  await render.is("linux", "x86_64", 16, 64, true);
   const step = (id: string, name: string, machines: string) => `[[steps]]
 id = "${id}"
 name = "${name}"
@@ -253,24 +253,49 @@ machines = "${machines}"
 `;
   const text = `name = "Build the lamp"
 on = [{ by_hand = true }]
+may = { directly = ["graphics"] }
 
 ${step("board", "For the lamp itself", "linux-arm64")}
 ${step("picture", "The picture on the box", "graphics")}
 ${step("installer", "The program for Windows", "windows-x86_64")}`;
   const { id: workflow } = await owner.use("workflows_save", { place, text });
-  await owner.use("workflows_turn_on", { workflow });
 
   await signIn(page);
   await open(page, `workflows/machines?in=${place}`);
   await say(page, "Each machine says what it is: its system, its processor, and how large it is.");
   await expect(page.getByText("linux-arm64")).toBeVisible();
   await expect(page.getByText("16 processors, 64 GB")).toBeVisible();
+  await say(page, "A container cannot reach a graphics processor. So the second one runs commands directly, as a Mac or Windows does.");
+  await expect(page.getByText("No containers")).toHaveCount(1);
+  await page.getByRole("button", { name: "Attach machine" }).click();
+  await page.getByRole("dialog").getByLabel("Name").fill("mac-1");
+  await page.getByRole("dialog").getByRole("button", { name: "Attach machine" }).click();
+  const start = page.getByRole("alertdialog", { name: "Start the runner on it" });
+  await expect(start.getByText("Every step gets a container of its own there.")).toBeVisible();
+  await say(page, "A Mac is attached like any other machine, with one command.");
+  await start.getByLabel("Its system").selectOption("Windows");
+  await expect(start.getByText(/^\$env:RUNNER_KEY="[0-9a-f]{64}"; runner start --server/)).toBeVisible();
+  await start.getByLabel("Its system").selectOption("macOS");
+  await expect(start.getByText(/^RUNNER_KEY=[0-9a-f]{64} runner start --server/)).toBeVisible();
+  await expect(start.getByText(/Give it a user of its own/)).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/attach-a-mac.png" });
+  await look(page);
+  await start.getByRole("button", { name: "I have it" }).click();
   await page.screenshot({ path: "../evidence-out/kinds-of-machine.png" });
 
   await open(page, `workflows/w/${workflow}/text`);
   await asText(page);
   await say(page, "A step names the kind it needs. That can be one of these, or a group of your own.");
   await expect(page.getByText("windows-x86_64").first()).toBeVisible();
+  await open(page, `workflows/w/${workflow}`);
+  await say(page, "Nothing shuts a command in there. So a person has to allow it, and is told so in words.");
+  await page.getByRole("button", { name: "Turn on" }).click();
+  const asked = page.getByRole("dialog");
+  await expect(asked.getByText("Run commands directly on graphics machines, where they can reach anything, and nothing shuts them in")).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/directly-on-a-machine.png" });
+  await look(page);
+  await asked.getByRole("button", { name: "Turn on" }).click();
+  await expect(asked).toBeHidden();
   const { id: run } = await owner.use("workflows_start", { workflow });
   await open(page, `workflows/run/${run}`);
   for (const machine of [arm, render]) {

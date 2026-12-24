@@ -115,6 +115,8 @@ Every text goes through `t("…")`, `plural(n, …)`, or `rich("…", …)` for 
 - An error says what is so, why, and what to do. It does not apologize.
 - Sentence case. No exclamation marks and no dots at the end of what is still going on.
 
+`node web/check/fields.ts` finds requests that hold a field their operation does not take. TypeScript lets those through when they come from a variable or with `...`, and the server refuses them.
+
 `node web/check/text.ts` finds text that skips `t`, words we do not use, raw colors, and styles that break from right to left (`left`, `margin-right`: use `inline-start` and `inline-end`). Set the language to `en-XA` or `ar-XB` in `localStorage.prefs` to see what is not translated, or the whole product from right to left.
 
 ## What is checked for you

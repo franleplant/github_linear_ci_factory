@@ -3,7 +3,7 @@ import { ChartColumn, Lightbulb } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useRead } from "../../api/client";
 import type { CostOf, Ops, UsageOf, UsageOfDay, UsageSum } from "../../api/ops.gen";
-import { fromServer, number, plural, shortDate, t } from "../../text";
+import { dayAt, fromServer, number, plural, shortDate, t } from "../../text";
 import { Loaded, Notice, Reference, Section, Time, Who } from "../../ui";
 import { Lasted, PlaceName, dollars, size, useWhere } from "./common";
 import { Money } from "./Run";
@@ -55,7 +55,7 @@ function Days(p: { days: UsageOfDay[]; span: number }) {
         })}
       </div>
       <div className="day-ends small muted" aria-hidden="true">
-        <span>{date(all[0] ?? today)}</span>
+        <time dateTime={dayAt((all[0] ?? today) + DAY / 2)}>{date(all[0] ?? today)}</time>
         <span>{t("Today")}</span>
       </div>
     </figure>
@@ -65,7 +65,7 @@ function Days(p: { days: UsageOfDay[]; span: number }) {
 function Table(p: { title: string; rows: UsageOf[]; name: (u: UsageOf) => ReactNode }) {
   return (
     <Section title={p.title}>
-      <div className="table-scroll">
+      <div className="table-scroll" role="region" aria-label={p.title} tabIndex={0}>
         <table className="usage">
           <thead>
             <tr>
@@ -101,7 +101,7 @@ function Costs(p: { title: string; rows: CostOf[]; name: (c: CostOf) => ReactNod
   if (p.rows.length === 0) return null;
   return (
     <Section title={p.title}>
-      <div className="table-scroll">
+      <div className="table-scroll" role="region" aria-label={p.title} tabIndex={0}>
         <table className="usage">
           <thead>
             <tr>
@@ -137,7 +137,7 @@ function Stored(p: { of: Ops["usage.costs"]["output"]["storage"] }) {
   if (p.of.at == null) return null;
   return (
     <Section title={t("Stored")}>
-      <div className="table-scroll">
+      <div className="table-scroll" role="region" aria-label={t("Stored")} tabIndex={0}>
         <table className="usage">
           <thead>
             <tr>

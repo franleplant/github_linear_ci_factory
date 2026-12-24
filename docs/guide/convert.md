@@ -37,7 +37,7 @@ Nothing is left out in silence:
 
 - A condition that Plumbline does not understand never holds, so nothing runs that would not have run before.
 - A program that only runs on GitHub, or an orb of CircleCI, becomes a command that fails and says what is missing. A check cannot pass without it.
-- Jobs for macOS and Windows are left out, because machines here run Linux.
+- Jobs for macOS and Windows are left out. Those run directly on [machines of your own](machines.md), which a person has to allow.
 - Secrets are not in the files. Add them here with the same names.
 
 ## Use them

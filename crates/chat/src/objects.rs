@@ -53,6 +53,8 @@ pub trait Objects: 'static {
     fn place(v: &View, object: &str) -> Result<Option<Scope>, Fault>;
     /// The object as the reader may see it. `None` when they may not, or when it is not there.
     fn card(v: &View, object: &str) -> Result<Option<Card>, Fault>;
+    /// The repository with this name or identifier, if the reader may see it.
+    fn repository(v: &View, which: &str) -> Result<Scope, Fault>;
     /// Which object a word refers to that is not its plain name: `#k3f9` or `/acme/at/ticket:k3f9`.
     fn written(word: &str) -> Option<String>;
     /// Brings in someone from another organization as a guest, or finds who they already are here.

@@ -410,7 +410,7 @@ test("a day of work by six people and three hundred agents", async ({ page, requ
   expect([...new Set(day.wrong)].slice(0, 12).join("\n\n"), `${day.wrong.length} steps went wrong`).toBe("");
   expect(answers.agents).toBeGreaterThanOrEqual(300);
   // The work is spread over the day, and not all done in the minutes that this took.
-  const { items: newest } = await boss.use("pulls_list", { limit: 1 });
+  const { items: newest } = await boss.use("pulls_list", {});
   const { pull: first } = await boss.use("pulls_get", { pull: 1 });
   expect((newest[0].pull.created_at - first.created_at) / MINUTE).toBeGreaterThan(6 * 60);
   expect([...answers.flagged.caught].sort(), "docs/PROOF.md says what is caught, and has to stay true").toEqual([...CAUGHT].sort());

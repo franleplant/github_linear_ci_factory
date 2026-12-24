@@ -29,6 +29,7 @@ It answers:
 | `question` | text |  |
 | `options` | list of {label, consequence, approves, does} |  |
 | `recommended` | number | Optional. The option that whoever asks would take, counted from 0. |
+| `looked_up` | list of text | Optional. What whoever asks looked at first, in their words. |
 | `ask` | list of text | Who should answer. With nobody named, anyone with write access. |
 | `told` | list of text | Optional. Whom it waits on although anyone who can write may answer. |
 | `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
@@ -83,8 +84,8 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `answered` | list of {id, question, options, recommended, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment} |  |
-| `over` | list of {id, question, options, recommended, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment} | Those that were over already, so this answer does not count for them. |
+| `answered` | list of {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment} |  |
+| `over` | list of {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment} | Those that were over already, so this answer does not count for them. |
 
 ```sh
 plumbline decisions answer-together --option 0 --decisions $ONE --decisions $TWO
@@ -108,6 +109,7 @@ It takes:
 | `question` | text |  |
 | `options` | list of {label, consequence, approves, does} | 2 to 9 options. |
 | `recommended` | number | Optional. The option you would take, counted from 0. |
+| `looked_up` | list of text | Optional. Where you looked for the answer first, and what it said, one sentence each. An object such as `ticket:k3f9` becomes a link. An agent should always say this. |
 | `ask` | list of text | Optional. Members who should answer. With nobody named, anyone with write access can. |
 | `needs_person` | yes or no | Optional. Only a person can answer, with their own sign-in. |
 | `deadline` | number | Optional. Milliseconds since 1970. |
@@ -124,6 +126,7 @@ It answers:
 | `question` | text |  |
 | `options` | list of {label, consequence, approves, does} |  |
 | `recommended` | number | Optional. The option that whoever asks would take, counted from 0. |
+| `looked_up` | list of text | Optional. What whoever asks looked at first, in their words. |
 | `ask` | list of text | Who should answer. With nobody named, anyone with write access. |
 | `told` | list of text | Optional. Whom it waits on although anyone who can write may answer. |
 | `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
@@ -215,11 +218,12 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `decision` | {id, question, options, recommended, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment} |  |
+| `decision` | {id, question, options, recommended, looked_up, ask, told, needs_person, deadline, on_silence, asked_by, asked_at, conversation, message, place, about, run, step, workflow, instead_of, asked_again, would, settled, taken, handed, state, chosen, closed_by, closed_at, comment} |  |
 | `can_answer` | yes or no | Whether you can answer it now. |
 | `asked_by` | {id, name, kind} |  |
 | `closed_by` | {id, name, kind} | Optional. |
 | `waits_for` | list of {id, name, kind} | Who has it now: whoever took it, or else those it was asked of, or who stands in for them. Empty if anyone who can write may answer, and once it is over. |
+| `decided_before` | list of {about, question, option, comment, by, place, at} | Optional. What people decided earlier about nearly the same question, where both you and whoever asks can read it. Only for one question that is still open. |
 | `settled_by` | {id, name, kind} | Optional. Whose standing answer settled it, if one did. |
 | `offer` | {operation, places, place_names, most, until, times} | Optional. You have answered this kind of question the same way several times. This would settle it from now on. Set it with `decisions.set_standing`, with these limits or your own. |
 
@@ -253,6 +257,7 @@ It answers:
 | `question` | text |  |
 | `options` | list of {label, consequence, approves, does} |  |
 | `recommended` | number | Optional. The option that whoever asks would take, counted from 0. |
+| `looked_up` | list of text | Optional. What whoever asks looked at first, in their words. |
 | `ask` | list of text | Who should answer. With nobody named, anyone with write access. |
 | `told` | list of text | Optional. Whom it waits on although anyone who can write may answer. |
 | `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
@@ -311,6 +316,7 @@ It answers:
 | `question` | text |  |
 | `options` | list of {label, consequence, approves, does} |  |
 | `recommended` | number | Optional. The option that whoever asks would take, counted from 0. |
+| `looked_up` | list of text | Optional. What whoever asks looked at first, in their words. |
 | `ask` | list of text | Who should answer. With nobody named, anyone with write access. |
 | `told` | list of text | Optional. Whom it waits on although anyone who can write may answer. |
 | `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
@@ -369,7 +375,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {decision, can_answer, asked_by, closed_by, waits_for, settled_by, offer} |  |
+| `items` | list of {decision, can_answer, asked_by, closed_by, waits_for, decided_before, settled_by, offer} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -562,6 +568,7 @@ It answers:
 | `question` | text |  |
 | `options` | list of {label, consequence, approves, does} |  |
 | `recommended` | number | Optional. The option that whoever asks would take, counted from 0. |
+| `looked_up` | list of text | Optional. What whoever asks looked at first, in their words. |
 | `ask` | list of text | Who should answer. With nobody named, anyone with write access. |
 | `told` | list of text | Optional. Whom it waits on although anyone who can write may answer. |
 | `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |
@@ -616,6 +623,7 @@ It answers:
 | `question` | text |  |
 | `options` | list of {label, consequence, approves, does} |  |
 | `recommended` | number | Optional. The option that whoever asks would take, counted from 0. |
+| `looked_up` | list of text | Optional. What whoever asks looked at first, in their words. |
 | `ask` | list of text | Who should answer. With nobody named, anyone with write access. |
 | `told` | list of text | Optional. Whom it waits on although anyone who can write may answer. |
 | `needs_person` | yes or no | Only a person can answer it, with their own sign-in. |

@@ -838,3 +838,58 @@ covers = "code"
 file = "web/e2e/work-many-channels.spec.ts"
 check = "channels not read for a month are offered for leaving, and staying is one press"
 limits = "The script changes the answer of the server to say that a month has passed."
+
+[[claim]]
+supports = ["CHAT-18"]
+claim = "Anyone who is signed in can ask about a public repository that takes questions, and everyone can read it. Nobody can when it takes none or is no longer public."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/questions.rs"
+check = "anyone_signed_in_asks_and_everyone_reads"
+limits = "Two people from outside and two repositories."
+
+[[claim]]
+supports = ["CHAT-18"]
+claim = "Only a reply to the question can be its answer, only whoever asked or can write to the repository marks it, and a deleted one answers nothing."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/questions.rs"
+check = "the_answer_is_a_reply_that_the_asker_or_a_writer_marked"
+limits = "Two questions and a discussion."
+
+[[claim]]
+supports = ["CHAT-18"]
+claim = "A question is closed with a reason, stays readable, and is found by the words of its title."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/questions.rs"
+check = "a_question_is_closed_with_a_reason_and_found_by_its_title"
+limits = "Two questions. Finding reads through the titles of one repository, which was not measured with thousands."
+
+[[claim]]
+supports = ["CHAT-18"]
+claim = "What someone from outside asks or answers stays untrusted in the ticket made of it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/questions.rs"
+check = "what_outsiders_ask_stays_untrusted_in_the_ticket_made_of_it"
+limits = "One question from outside and one from inside. What agents do with untrusted content is claimed for FAC-14."
+
+[[claim]]
+supports = ["CHAT-18", "ADM-13"]
+claim = "Someone who manages the repository hides a question, locks it and blocks whoever asked. What was hidden is in no answer to others, and a lock also holds back whoever asked."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/questions.rs"
+check = "questions_are_hidden_and_locked_and_people_blocked"
+limits = "One question. That limits hold in any order and as time passes is claimed for ADM-13."
+
+[[claim]]
+supports = ["CHAT-18"]
+claim = "In the browser, someone from outside asks, marks the answer, the question becomes a ticket, and it can be read without signing in."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-public-questions.spec.ts"
+check = "someone from outside asks, gets an answer, and it becomes a ticket"
+limits = "One story. Hiding and blocking are tested without a browser."
+completes = true

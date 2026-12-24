@@ -11,6 +11,8 @@ use std::collections::BTreeSet;
 
 /// How many lines each part has. Six parts of these fit on a screen.
 const LINES: usize = 4;
+/// How many the one has that they want to see all of.
+const WHOLE: usize = 200;
 const DAY: u64 = 24 * 60 * 60_000;
 const LONGEST: u64 = 366 * DAY;
 
@@ -66,9 +68,9 @@ pub struct All {
     pub at_least: bool,
 }
 impl All {
-    fn part(mut self) -> AwayPart {
-        let more = self.lines.len().saturating_sub(LINES);
-        self.lines.truncate(LINES);
+    fn part(mut self, most: usize) -> AwayPart {
+        let more = self.lines.len().saturating_sub(most);
+        self.lines.truncate(most);
         AwayPart { lines: self.lines, more, at_least: self.at_least }
     }
 }
@@ -94,17 +96,29 @@ pub struct Away {
     /// something they follow.
     pub decided: fn(&View, &Reader, u64) -> Result<All, Fault>,
     pub goals: fn(&View, &Reader, u64) -> Result<Vec<GoalMoved>, Fault>,
-    /// What merged or was deployed with no person involved.
+    /// What merged or was deployed with no person involved, what most deserves a look first.
     pub alone: fn(&View, &Reader, u64) -> Result<All, Fault>,
     pub flags: fn(&View, &Reader, u64) -> Result<All, Fault>,
     pub spent: fn(&View, u64) -> Result<AwaySpent, Fault>,
 }
 
-#[derive(Serialize, Deserialize, JsonSchema)]
+/// A part of what happened.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AwayWhole {
+    Waits,
+    Decided,
+    Alone,
+    Flags,
+}
+#[derive(Default, Serialize, Deserialize, JsonSchema)]
 pub struct AwayIn {
     /// Milliseconds since 1970. Your last visit, if left out.
     #[serde(default)]
     pub since: Option<u64>,
+    /// Show up to 200 lines of this part, and not only its first few.
+    #[serde(default)]
+    pub whole: Option<AwayWhole>,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct AwayOut {
@@ -116,7 +130,8 @@ pub struct AwayOut {
     /// The goals you lead or follow, those that moved most first.
     pub goals: Vec<GoalMoved>,
     pub more_goals: usize,
-    /// What merged or was deployed with no person involved.
+    /// What merged or was deployed with no person involved. First what nobody asked for, then what
+    /// claims nothing, then what changes a lot.
     pub alone: AwayPart,
     /// Flags on work of agents that you may see, those still open first.
     pub flags: AwayPart,
@@ -148,6 +163,7 @@ impl Query for Since {
             return Err(Fault::invalid("Choose a time in the past year."));
         }
         let away = v.service::<Away>()?;
+        let most = |part| if i.whole == Some(part) { WHOLE } else { LINES };
         let teams = home::teams(v, &me)?;
         let agents = home::theirs(v, &me, &teams)?.into_iter().collect();
         let reader = Reader { me: &me, teams: &teams, agents: &agents };
@@ -159,7 +175,7 @@ impl Query for Since {
             by: None,
             at: n.since,
         });
-        let waits = All { lines: waits.collect(), at_least: false }.part();
+        let waits = All { lines: waits.collect(), at_least: false }.part(most(AwayWhole::Waits));
         let mut goals = (away.goals)(v, &reader, since)?;
         goals.sort_by_key(|g| (std::cmp::Reverse(g.done + g.added), g.about.clone()));
         let more_goals = goals.len().saturating_sub(LINES);
@@ -167,11 +183,11 @@ impl Query for Since {
         Ok(AwayOut {
             since,
             waits,
-            decided: (away.decided)(v, &reader, since)?.part(),
+            decided: (away.decided)(v, &reader, since)?.part(most(AwayWhole::Decided)),
             goals,
             more_goals,
-            alone: (away.alone)(v, &reader, since)?.part(),
-            flags: (away.flags)(v, &reader, since)?.part(),
+            alone: (away.alone)(v, &reader, since)?.part(most(AwayWhole::Alone)),
+            flags: (away.flags)(v, &reader, since)?.part(most(AwayWhole::Flags)),
             spent: (away.spent)(v, since)?,
         })
     }

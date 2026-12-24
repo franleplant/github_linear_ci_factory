@@ -232,6 +232,8 @@ fn conversations() -> Vec<Kind> {
         "messages" c::model::Message, "by", "Messages and comments.";
         "reactions" c::model::Reaction, "member", "Reactions to messages.";
         "decisions" c::model::Decision, "asked_by", "Decisions, with who chose what.";
+        "public-questions" c::questions::Question, "by", "Questions and discussions about public repositories.";
+        "question-places" c::questions::QuestionPlace, "", "Which repositories take questions.";
         "statuses" c::model::Presence, "member", "Statuses and working hours.";
         "groups" c::model::Group, "created_by", "Groups of members to mention.";
         "emoji" c::model::Emoji, "by", "The organization's own emoji.";
@@ -250,6 +252,7 @@ fn personal() -> Vec<Kind> {
     kinds! {
         "drafts" c::model::Draft, "member", "What you have not sent yet.";
         "stand-ins" c::holding::StandIn, "member", "Who answers what you are asked, and until when.";
+        "inbox-saved" i::saved::Saved, "member", "What you saved for later, with your notes.";
         "scheduled-messages" c::model::Scheduled, "actor", "Messages that are to be sent later.";
         "read-positions" c::model::Reading, "member", "How far you read each conversation.";
         "mentions" c::model::Alert, "member", "Messages that were for you.";

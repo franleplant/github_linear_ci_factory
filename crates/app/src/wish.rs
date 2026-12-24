@@ -7,6 +7,7 @@ use ::find::wish::{End, Link, Open, Whose, Wishes};
 use ::pulls::{Pull, State};
 use kernel::access::Subject;
 use kernel::*;
+use tickets::direction::GoalVersion;
 use tickets::model::{Category, Pull as Closing, Ticket};
 use tickets::projects::{Initiative, Project, ProjectState};
 use workflows::model::{Run, StartedBy, Workflow};
@@ -210,6 +211,17 @@ fn ticket(v: &View, t: Ticket) -> Result<Link, Fault> {
             }
         }
     }
+    // Only a goal that changed asks whether whoever works on it knows.
+    let mut heard = None;
+    if let (Some(holder), Some(project)) = (&holder, &t.project)
+        && goal_changed(v, project)?.is_some()
+    {
+        let all = v.history(&about, None, EDITS)?;
+        heard = all.iter().filter(|h| &h.actor.member == holder).map(|h| h.at).max();
+        // What they say there is recorded with the message.
+        let said = v.by::<Message>("by", &(holder,), None, EDITS)?.items;
+        heard = heard.max(said.iter().find(|m| m.conversation == about).map(|m| m.at));
+    }
     let mut l = Link {
         words: Some(if t.description.trim().is_empty() { t.title.clone() } else { t.description }),
         title: t.title,
@@ -219,6 +231,7 @@ fn ticket(v: &View, t: Ticket) -> Result<Link, Fault> {
         accountable: answers(v, &t.created_by.member)?,
         over: t.closed_at.filter(|_| t.category.is_closed() && t.category != Category::Duplicate),
         changed,
+        heard,
         began,
         ..Link::default()
     };
@@ -282,6 +295,11 @@ fn message(v: &View, m: Message) -> Result<Link, Fault> {
     Ok(l)
 }
 
+/// When the goal of a project was last changed. The first one is no change.
+fn goal_changed(v: &View, project: &str) -> Result<Option<u64>, Fault> {
+    let last = v.list::<GoalVersion>(&(&project.to_owned(),), None, 1)?.items;
+    Ok(last.first().filter(|g| g.seq > 0).map(|g| g.at))
+}
 fn project(v: &View, p: Project) -> Result<Link, Fault> {
     let by_person = is_person(v, &p.created_by.member)?;
     let mut l = Link {
@@ -291,6 +309,7 @@ fn project(v: &View, p: Project) -> Result<Link, Fault> {
         accountable: answers(v, p.lead.as_ref().unwrap_or(&p.created_by.member))?,
         words: Some(p.goal),
         end: by_person.then_some(End::Goal),
+        changed: goal_changed(v, &p.id)?,
         over: p.ended_at.filter(|_| matches!(p.state, ProjectState::Done | ProjectState::Cancelled)),
         serves: p.initiative.iter().map(|i| format!("initiative:{i}")).collect(),
         ..Link::default()

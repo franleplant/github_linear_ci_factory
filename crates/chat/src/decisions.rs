@@ -1,6 +1,7 @@
 //! Decisions: a question with options, asked where people talk, that work can wait on (LIFE-6,
 //! CHAT-9, FAC-8, TKT-6). The rule is `rules::decision`.
 
+use crate::asking::{self, Before};
 use crate::holding;
 use crate::messages::{New, became, post, touch};
 use crate::model::*;
@@ -30,6 +31,10 @@ pub struct AskIn {
     /// The option you would take, counted from 0.
     #[serde(default)]
     pub recommended: Option<usize>,
+    /// Where you looked for the answer first, and what it said, one sentence each. An object such as
+    /// `ticket:k3f9` becomes a link. An agent should always say this.
+    #[serde(default)]
+    pub looked_up: Vec<String>,
     /// Members who should answer. With nobody named, anyone with write access can.
     #[serde(default)]
     pub ask: Vec<String>,
@@ -72,6 +77,10 @@ pub fn ask<O: Objects>(
     }
     if i.recommended.is_some_and(|r| r >= i.options.len()) {
         return Err(Fault::invalid("The recommended option is not one of the options. They are counted from 0."));
+    }
+    let looked_up: Vec<String> = i.looked_up.iter().map(|l| l.trim().to_owned()).filter(|l| !l.is_empty()).collect();
+    if looked_up.len() > 10 || looked_up.iter().any(|l| l.chars().count() > 500) {
+        return Err(Fault::invalid("Say what you looked up in at most 10 parts of 500 characters each."));
     }
     if let Silence::Take(option) = i.on_silence {
         let approves: Vec<bool> = i.options.iter().map(|o| o.approves).collect();
@@ -134,6 +143,7 @@ pub fn ask<O: Objects>(
         question,
         options: i.options,
         recommended: i.recommended,
+        looked_up,
         ask: i.ask,
         told: tell.to_vec(),
         needs_person: i.needs_person,
@@ -395,6 +405,10 @@ pub struct DecisionOut {
     /// Who has it now: whoever took it, or else those it was asked of, or who stands in for them.
     /// Empty if anyone who can write may answer, and once it is over.
     pub waits_for: Vec<crate::reading::Writer>,
+    /// What people decided earlier about nearly the same question, where both you and whoever asks
+    /// can read it. Only for one question that is still open.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub decided_before: Vec<Before>,
     /// Whose standing answer settled it, if one did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settled_by: Option<crate::reading::Writer>,
@@ -407,6 +421,7 @@ fn out<O: Objects>(v: &View, d: Decision) -> Result<DecisionOut, Fault> {
     Ok(DecisionOut {
         settled_by: d.settled.as_ref().map(|s| author(v, &s.set_by)).transpose()?,
         offer: standing::offer::<O>(v, &d)?,
+        decided_before: Vec::new(),
         can_answer: may_answer(v, &d)?,
         asked_by: author(v, &d.asked_by.member)?,
         closed_by: d.closed_by.as_ref().map(|c| author(v, &c.member)).transpose()?,
@@ -418,7 +433,8 @@ operation!(GetDecision: WhichDecision => DecisionOut, "decisions.get", "Decision
 impl<O: Objects> Query for GetDecision<O> {
     fn run(v: &View, i: WhichDecision) -> Result<DecisionOut, Fault> {
         let d = decision(v, &i.decision)?;
-        out::<O>(v, d)
+        let before = asking::before(v, &d)?;
+        Ok(DecisionOut { decided_before: before, ..out::<O>(v, d)? })
     }
 }
 

@@ -13,6 +13,7 @@ mod again;
 pub mod closing;
 pub mod engine;
 pub mod event;
+mod fields;
 pub mod follow;
 pub mod key;
 pub mod log;

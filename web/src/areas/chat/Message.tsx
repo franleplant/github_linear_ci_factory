@@ -5,7 +5,7 @@ import { Link, useNavigate } from "react-router";
 import { Refused, fileUrl, useAll, useStart } from "../../api/client";
 import type { Card, OpName, Ops, MessageShown } from "../../api/ops.gen";
 import { clock, number, plural, rich, t } from "../../text";
-import { EVERYONE, Asked, Avatar, type Choice, Dialog, Emoji, Form, Menu, Preview, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, toast, useEmoji, useKinds } from "../../ui";
+import { EVERYONE, Asked, Avatar, type Choice, Dialog, Emoji, Form, Menu, Preview, Reference, RefusalText, Said, SaveDialog, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, toast, useEmoji, useKinds } from "../../ui";
 import { AskDecision, DecisionCard } from "./Decision";
 import { HiddenNote, useModeration } from "../moderation/parts";
 import { EMOJI, QUICK } from "./emoji";
@@ -339,6 +339,9 @@ function Edit(p: { m: MessageShown; onClose: () => void }) {
   );
 }
 
+/** The question that a conversation is about, if it is about one. */
+export const Asking = createContext<Ops["questions.get"]["output"] | null>(null);
+
 export type Place = { canWrite: boolean; canManage: boolean; inThread: boolean };
 
 /** One message in its conversation. Without `head`, it continues the one above it. */
@@ -347,20 +350,32 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
   const act = useDo();
   const go = useNavigate();
   const me = useMe();
-  const [doing, setDoing] = useState<"edit" | "delete" | "ticket" | "document" | "decision" | null>(null);
+  const [doing, setDoing] = useState<"edit" | "delete" | "ticket" | "document" | "decision" | "save" | null>(null);
   const close = () => setDoing(null);
   const mine = m.by === me && !m.automatic;
   const alive = !m.deleted_by && !m.private;
+  const asked = useContext(Asking);
+  const isAnswer = asked?.answer?.message === m.id;
+  const canAnswer = asked?.can_change && asked.kind === "question" && !asked.closed && m.id !== asked.message && !place.inThread;
   const thread = place.inThread || m.repeats ? undefined : threadPath(m);
   const order = useModeration({ on: `message:${m.id}`, by: m.by, mine: m.by === me, manages: place.canManage, hidden: Boolean(m.hidden), place: m.place });
   const choices: Choice[] = alive
     ? [
+        ...(canAnswer
+          ? [
+              {
+                name: isAnswer ? t("Not the answer any more") : t("Mark as the answer"),
+                run: () => act("questions.mark_answer", { question: asked.id, message: isAnswer ? null : m.id }),
+              },
+            ]
+          : []),
         ...(thread ? [{ name: t("Reply in thread"), run: () => void go(thread) }] : []),
         ...(place.canWrite && !m.shows ? [{ name: t("Make a ticket"), run: () => setDoing("ticket") }] : []),
         ...(place.canWrite && !m.shows ? [{ name: t("Make a document"), run: () => setDoing("document") }] : []),
         ...(place.canWrite && !m.shows ? [{ name: t("Ask for a decision"), run: () => setDoing("decision") }] : []),
         ...(place.canWrite ? [{ name: m.pinned ? t("Unpin") : t("Pin"), run: () => act("chat.pin", { message: m.id, pinned: !m.pinned }) }] : []),
         { name: t("Mark as unread from here"), run: () => act("chat.mark_unread", { message: m.id }) },
+        { name: t("Save for later"), run: () => setDoing("save") },
         { name: t("Copy link"), run: () => void copyLink(`message:${m.id}`) },
         ...(mine && !m.decision && !m.shows ? [{ name: t("Edit message"), run: () => setDoing("edit") }] : []),
         ...order.choices,
@@ -409,6 +424,7 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
             <Link className="when" to={`/chat/m/${m.id}`}>
               <Time at={m.at} style="clock" />
             </Link>
+            {isAnswer && <Tag>{t("Answer")}</Tag>}
             {m.pinned && <Pin className="muted" aria-label={t("Pinned")} />}
           </p>
         )}
@@ -447,6 +463,7 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
       </div>
       {order.dialogs}
       {doing === "delete" && <Asked op="chat.delete" input={{ message: m.id }} done={t("Message deleted")} onClose={close} />}
+      <SaveDialog subject={`message:${m.id}`} open={doing === "save"} onClose={close} />
       <Dialog open={doing === "ticket"} label={t("Make a ticket")} onClose={close}>
         <Make m={m} what="ticket" onClose={close} />
       </Dialog>
