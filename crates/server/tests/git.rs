@@ -1732,7 +1732,7 @@ fn an_edited_check_is_enough_for_its_pull_request_once_a_person_accepts_it() {
     let dev = Actor::member(&s.member("dev", &place, "write"), "api");
     let head = l.commit(file, &text("make new-tests"));
     l.git(&["push", "-q", &s.url("dev", "shop"), "HEAD:tests"]);
-    let new = json!({ "repo": "shop", "branch": "tests", "title": "Test anew", "description": "The old tests go." });
+    let new = json!({ "repo": "shop", "branch": "tests", "title": "Test anew", "description": "The old tests go.", "unsure": {} });
     let pull = s.ask_as(&dev, "pulls.create", new).unwrap()["pull"]["id"].clone();
     s.settle();
     let me = |mut input: Value| {

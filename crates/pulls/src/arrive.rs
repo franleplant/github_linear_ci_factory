@@ -139,6 +139,7 @@ pub fn save(tx: &mut Tx, id: Option<u64>, b: &Beginning, a: Arriving) -> Result<
             auto: None,
             by_hand: false,
             needs_work: a.state == State::Draft,
+            waits_for: None,
             rules_accepted: None,
             left_queue: None,
             trial: None,

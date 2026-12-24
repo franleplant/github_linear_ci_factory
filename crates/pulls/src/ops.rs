@@ -5,7 +5,7 @@ use crate::count;
 use crate::doubts::{self, Doubt, Unaddressed, Unsure};
 use crate::life::{self, act, save};
 use crate::model::*;
-use crate::others::{About, others};
+use crate::others::{About, InShort, others};
 use crate::ready::{self, Asking, Counted, Item};
 use code::model::Method;
 use kernel::tx::{Happened, Page};
@@ -109,6 +109,11 @@ pub struct Detail {
     pub hidden_links: u32,
     /// What is still needed before it can merge. Empty when nothing is, or when it is finished.
     pub needed: Vec<Item>,
+    /// Whether it can merge, and how its evidence stands, in one line. That nothing is needed means
+    /// only that the rules are met.
+    pub verdict: String,
+    /// How its evidence stands. `evidence.view` has all of it.
+    pub stands: Option<InShort>,
     /// It merges through the queue.
     pub needs_queue: bool,
     /// How its commits will be put on the branch.
@@ -144,7 +149,10 @@ pub fn show(v: &View, p: Pull) -> Result<Detail, Fault> {
     let unsure = doubts::all(v, p.id)?;
     let decide = |r: &&Review| r.set_aside.is_none() && r.verdict != Verdict::Comment && !p.state.is_finished();
     let decide: Vec<&Review> = reviews.iter().filter(decide).collect();
+    let stands = (others(v)?.stands)(v, &p)?;
     Ok(Detail {
+        verdict: s.verdict(&p, stands.as_ref()),
+        stands,
         may_set_aside: count::may_set_aside(v, &p, &decide)?,
         needed: if p.state.is_finished() { vec![] } else { ready::visible(v, s.items)? },
         needs_queue: s.needs_queue,
@@ -251,6 +259,7 @@ pub(crate) fn open(tx: &mut Tx, i: CreateIn, reverts: Option<u64>) -> Result<Pul
             auto: None,
             by_hand: false,
             needs_work: i.draft,
+            waits_for: None,
             rules_accepted: None,
             left_queue: None,
             trial: None,
@@ -325,6 +334,8 @@ pub struct Listed {
     /// Changes were asked for and not answered yet.
     pub changes_requested: bool,
     pub approvals: u32,
+    /// How its evidence stands. What it waits for is on the pull request.
+    pub stands: Option<InShort>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ListIn {
@@ -375,6 +386,7 @@ impl Query for List {
             let now = count::latest(&all);
             let answered = |r: &Review| r.answered || r.head != pull.head;
             items.push(Listed {
+                stands: (others(v)?.stands)(v, &pull)?,
                 repo_name: change::repo(v, &pull.repo)?.name,
                 changes_requested: now.iter().any(|r| r.verdict == Verdict::RequestChanges && !answered(r)),
                 approvals: now.iter().filter(|r| r.verdict == Verdict::Approve).count() as u32,

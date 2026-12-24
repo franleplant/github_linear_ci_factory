@@ -4,7 +4,7 @@
 
 use crate::objects::Product;
 use ::pulls::doubts::Answer;
-use ::pulls::others::{Chat, Others, Wait};
+use ::pulls::others::{Chat, InShort, Others, Wait};
 use ::pulls::{Pull, State};
 use agents::quality::Became;
 use chat::model::Message;
@@ -22,6 +22,7 @@ pub fn others() -> Others {
     Others {
         waits,
         flagged,
+        stands,
         unaddressed: crate::evidence::unaddressed,
         answered,
         started_by,
@@ -41,6 +42,12 @@ fn post(tx: &mut Tx, to: &str, text: &str, part: Option<String>) -> Result<::pul
 fn change(tx: &mut Tx, message: &str, text: &str) -> Result<(), Fault> {
     let i = chat::messages::EditIn { message: message.into(), text: Some(text.into()), progress: None, reaches: None };
     chat::messages::Edit::<Product>::run(tx, i).map(|_| ())
+}
+
+/// How its evidence stands, from what is kept, so that lists do not judge it again.
+fn stands(v: &View, p: &Pull) -> Result<Option<InShort>, Fault> {
+    let kept = ::evidence::position::of(v, &p.subject())?;
+    Ok(kept.map(|k| InShort { good: k.good && k.disputed == 0, summary: k.summary }))
 }
 
 const SETTLED: &str = "## Settled along the way";

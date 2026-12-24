@@ -486,3 +486,12 @@ file = "web/e2e/work-pulls.spec.ts"
 check = "what an agent assumed is confirmed or corrected in place, and the ticket says so"
 limits = "One story in one browser, with a script as the agent. A pull request that finishes several tickets is not tried."
 completes = true
+
+[[claim]]
+supports = ["PR-1", "PR-4"]
+claim = "When no rule holds a pull request back, the same line says how its evidence stands, and calls it complete only if every claim is supported and undisputed and no check became weaker. A list says the same of the evidence, and what each pull request waits for first."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "a_change_without_support_is_never_simply_ready"
+limits = "One pull request with one claim, as people and programs get it from the server. A weakened check is covered where the sentence is made, not here. What a list says a pull request waits for is as of the last thing that happened to it."

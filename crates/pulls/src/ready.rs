@@ -4,7 +4,7 @@
 use crate::change::{self, Landing};
 use crate::count::{self, Discounted};
 use crate::model::*;
-use crate::others::{About, Unmet, others};
+use crate::others::{About, InShort, Unmet, others};
 use code::Repo;
 use code::checks::CheckResult;
 use code::gate::{self, Merge, Need, Through};
@@ -124,6 +124,30 @@ impl Standing {
     /// Something here waits on the author (TKT-24).
     pub fn needs_work(&self) -> bool {
         self.items.iter().any(|i| i.waits == Waits::Author)
+    }
+    /// The first thing that is missing, for lists.
+    pub fn in_short(&self) -> Option<WaitsFor> {
+        let first = self.items.first()?;
+        Some(WaitsFor { text: first.text.clone(), waits: first.waits, more: self.items.len() as u32 - 1 })
+    }
+    /// Whether it can merge, in one line. That no rule holds it back says nothing about whether it
+    /// works, so the line says how its evidence stands too (PR-4).
+    pub fn verdict(&self, p: &Pull, stands: Option<&InShort>) -> String {
+        if p.state.is_finished() {
+            return format!("This is {}.", if p.state == State::Merged { "merged" } else { "closed" });
+        }
+        if let Some(first) = self.items.first() {
+            return match self.items.len() - 1 {
+                0 => first.text.clone(),
+                n => format!("{} And {}.", first.text, plenty(n, "more thing", "more things")),
+            };
+        }
+        match stands {
+            _ if p.state == State::Queued => "The merge queue is testing it.".into(),
+            Some(s) if s.good => format!("Nothing is missing. {}.", s.summary),
+            Some(s) => format!("No rule holds it back, but its evidence is not complete. {}.", s.summary),
+            None => "No rule holds it back.".into(),
+        }
     }
 }
 

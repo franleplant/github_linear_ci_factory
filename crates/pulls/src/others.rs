@@ -7,6 +7,8 @@ use crate::model::Pull;
 use code::model::Rule;
 use kernel::*;
 use objects::Oid;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// What the evidence on a pull request comes to.
@@ -26,6 +28,16 @@ pub struct Unmet {
     /// A person has to decide, such as whether a weakened check is all right. Otherwise the author
     /// has to supply something.
     pub needs_person: bool,
+}
+
+/// How the evidence of a pull request stands, in a few words (EV-2).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "EvidenceInShort")]
+pub struct InShort {
+    /// Such as "4 of 5 claims supported, 1 failing".
+    pub summary: String,
+    /// There are claims, every one is supported and undisputed, and no check became weaker.
+    pub good: bool,
 }
 
 /// Something else that has to be finished first.
@@ -65,6 +77,8 @@ pub struct Others {
     /// Told whenever something that a pull request's evidence depends on may have changed, so that how
     /// it stands can be worked out once and shown in lists.
     pub noted: fn(&mut Tx, &Pull) -> Result<(), Fault>,
+    /// How its evidence stands, as far as whoever looks can see it. Nothing if it cannot be told.
+    pub stands: fn(&View, &Pull) -> Result<Option<InShort>, Fault>,
     /// What it waits on through the tickets it closes (TKT-7).
     pub waits: fn(&View, &Pull) -> Result<Vec<Wait>, Fault>,
     /// Whether something about the work behind it was flagged, so that this version has to wait for a
@@ -85,6 +99,7 @@ impl Default for Others {
     fn default() -> Self {
         Others {
             evidence: none_yet,
+            stands: |_, _| Ok(None),
             noted: |_, _| Ok(()),
             waits: |_, _| Ok(vec![]),
             flagged: |_, _| Ok(vec![]),

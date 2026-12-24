@@ -225,6 +225,17 @@ pub struct LeftQueue {
     pub at: u64,
 }
 
+/// What keeps a pull request from merging, in short, for lists (PR-1). `needed` on the pull request
+/// itself says all of it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct WaitsFor {
+    /// In plain words.
+    pub text: String,
+    pub waits: crate::ready::Waits,
+    /// How many more things it needs.
+    pub more: u32,
+}
+
 /// A person who manages the repository accepted what this change does to how changes are judged.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct RulesAccepted {
@@ -282,6 +293,10 @@ pub struct Pull {
     pub by_hand: bool,
     /// Something it still needs waits on its author (TKT-24), as of the last look.
     pub needs_work: bool,
+    /// The first thing it still needs, as of the last look. Absent once it is queued or finished, or
+    /// if no rule holds it back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits_for: Option<WaitsFor>,
     pub rules_accepted: Option<RulesAccepted>,
     #[serde(default)]
     pub left_queue: Option<LeftQueue>,
