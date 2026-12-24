@@ -6315,6 +6315,10 @@ export type RepositoryEvidence = {
   pulls_to_look_at: number;
   /** The first few of those, worst first. */
   pulls: (PullToLookAt)[];
+  /** Changes that merged within the last week, among the newest 50. */
+  merged: number;
+  /** Those of them that claim nothing, so that nobody can tell whether they do what they should. */
+  silent: number;
 };
 /** A request with what the reader may see of what it is about. */
 export type RequestShown = {
@@ -8675,7 +8679,7 @@ export type Whose = "people" | "agents" | "plumbline";
 export type Why = "mention" | "group" | "everyone" | "direct" | "decision" | "answer" | "not_sent";
 /** Why evidence does not raise what is said about a claim. */
 export type WhyNotCounted = "failed" | "undecided" | "inconsistent" | "out_of_date" | "retried" | "reported" | "model_only" | "by_producer";
-/** Open work of an agent that someone should look at. */
+/** Work of an agent that someone should look at. */
 export type WishAstray = {
   /** The work, such as `pull:12`. */
   about: string;
@@ -8683,12 +8687,14 @@ export type WishAstray = {
   /** The agent, or whoever answers for the workflow. */
   by: string;
   trouble: WishTrouble;
-  /** In one sentence, why. */
+  /** Why, in a sentence or two. */
   what: string;
   /** What ended or changed, such as `ticket:k3f9`. */
   because?: string | null;
   /** When the work began, in milliseconds since 1970. */
   since: number;
+  /** It is not open any more: it merged, and no person has looked at it. */
+  merged?: boolean;
 };
 /** Where the way back ends. */
 export type WishEnd = "agent" | "gone" | "hidden" | "workflow" | "goal" | "person";
@@ -15180,7 +15186,7 @@ export interface Ops {
 }; output: {
   ticket: string;
 } };
-  /** For each repository you can read, by name: how many of the things it says always hold are supported, which of them fail, became weaker or are no longer checked, and which open pull requests have failing claims or weaken a check. */
+  /** For each repository you can read, by name: how many of the things it says always hold are supported, which of them fail, became weaker or are no longer checked, which open pull requests have failing claims or weaken a check, and how many changes merged lately without claiming anything. */
   "evidence.overview": { input: {
   after?: string | null;
 }; output: {
@@ -18900,7 +18906,7 @@ export interface Ops {
   into?: string | null;
   title: string;
   description?: string;
-  /** Tickets that are done when this merges. */
+  /** Tickets that are done when this merges. Saying "Closes #k3f9" in the description does the same. */
   closes?: (string)[];
   /** Pull requests that have to merge first. */
   after?: (number)[];
@@ -24123,7 +24129,7 @@ export interface Ops {
   /** There was too much to look at everything. Narrow it down. */
   cut: boolean;
 } };
-  /** Open work of agents that nobody asked for, or whose ticket or goal was closed or changed since it began, so that you can stop it, redirect it, or say that you want it. */
+  /** Work of agents that nobody asked for, or whose ticket or goal was closed or changed since it began, so that you can stop it, redirect it, or say that you want it. It lists what is open, and what nobody asked for and merged within the last week without a person. */
   "wish.astray": { input: {
   /** Only the work of agents and workflows that you, or a team of yours, answer for. */
   mine?: boolean;
@@ -24147,7 +24153,7 @@ export interface Ops {
   accountable_now?: Subject | null;
   /** The tickets and goals that it is for, the nearest first, as far as you can read them. */
   serves: (WishServed)[];
-  /** Why someone should look at it, if it is not done yet. */
+  /** Why someone should look at it, if it is not done yet or merged without a person. */
   trouble?: WishTrouble | null;
   /** What ended or changed. */
   because?: string | null;
@@ -24168,7 +24174,7 @@ export interface Ops {
   accountable_now?: Subject | null;
   /** The tickets and goals that it is for, the nearest first, as far as you can read them. */
   serves: (WishServed)[];
-  /** Why someone should look at it, if it is not done yet. */
+  /** Why someone should look at it, if it is not done yet or merged without a person. */
   trouble?: WishTrouble | null;
   /** What ended or changed. */
   because?: string | null;
@@ -25425,7 +25431,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "evidence.list": { title: "Evidence of a repository", about: "What tools said about a repository's versions, newest first.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","commit":"text","after":"text"} },
   "evidence.not_shown": { title: "Say what is not shown", about: "Says that nothing shows a claim on a change you worked on, and why. Reviewers see it on the claim, which stays unsupported until there is evidence.", query: false, destructive: false, needs: ["on"], fields: {"on":"text","claim":"text","why":"text","undo":"flag"} },
   "evidence.open_ticket": { title: "Open ticket for failing case", about: "Opens a ticket with the steps that lead to the failure and how to repeat it.", query: false, destructive: false, needs: ["evidence","team"], fields: {"evidence":"text","team":"text"} },
-  "evidence.overview": { title: "Evidence overview", about: "For each repository you can read, by name: how many of the things it says always hold are supported, which of them fail, became weaker or are no longer checked, and which open pull requests have failing claims or weaken a check.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
+  "evidence.overview": { title: "Evidence overview", about: "For each repository you can read, by name: how many of the things it says always hold are supported, which of them fail, became weaker or are no longer checked, which open pull requests have failing claims or weaken a check, and how many changes merged lately without claiming anything.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "evidence.pick_code": { title: "Add or remove critical code", about: "Adds a piece of a change to the code most worth reading, or takes one away. Everyone sees who did it and why.", query: false, destructive: false, needs: ["on","path","shown"], fields: {"on":"text","path":"text","name":"text","shown":"flag","why":"text"} },
   "evidence.pictures": { title: "Pictures of a recording", about: "What happens in a recording, step by step, with a still picture of each. For whoever cannot play a video. A screenshot is shown as it is.", query: true, destructive: false, needs: ["evidence"], fields: {"evidence":"text","from":"json"} },
   "evidence.policy": { title: "Evidence settings", about: "Whose reports a repository accepts, whether matches and weakened checks have to be accepted, and how long evidence is kept.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
@@ -25821,7 +25827,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "views.remove": { title: "Remove view", about: "Removes a saved view for everyone who uses it. The tickets stay as they are.", query: false, destructive: true, needs: ["view"], fields: {"view":"text"} },
   "views.save": { title: "Save view", about: "Keeps a way of looking at tickets, for yourself or for a team.", query: false, destructive: false, needs: ["name","look"], fields: {"view":"text","name":"text","share_with":"text","look":"json"} },
   "views.show": { title: "Look at tickets", about: "Tickets of one or more teams, filtered, grouped and sorted as you say. Give the identifier of a saved view, or say what you want to see.", query: true, destructive: false, needs: [], fields: {"view":"text","look":"json","limit":"json"} },
-  "wish.astray": { title: "Work without a wish", about: "Open work of agents that nobody asked for, or whose ticket or goal was closed or changed since it began, so that you can stop it, redirect it, or say that you want it.", query: true, destructive: false, needs: [], fields: {"mine":"flag"} },
+  "wish.astray": { title: "Work without a wish", about: "Work of agents that nobody asked for, or whose ticket or goal was closed or changed since it began, so that you can stop it, redirect it, or say that you want it. It lists what is open, and what nobody asked for and merged within the last week without a person.", query: true, destructive: false, needs: [], fields: {"mine":"flag"} },
   "wish.show": { title: "Whose wish this is", about: "Whose request a piece of work serves: a person's own words or a workflow and who answers for it, then everyone who passed it on, and the ticket and goals that it is for. It says so if nobody asked, or if what it is for was closed or changed.", query: true, destructive: false, needs: ["of"], fields: {"of":"text"} },
   "wish.want": { title: "I want this", about: "Says that you want a piece of work to go on, although nobody had asked for it, or what it was for was closed or changed. From then on it counts as your wish. Only a person can say so.", query: false, destructive: false, needs: ["of"], fields: {"of":"text"} },
   "work.cancel": { title: "Cancel lengthy work", about: "Stops something that takes a while. What it has done already stays done.", query: false, destructive: false, needs: ["work"], fields: {"work":"text"} },

@@ -21,6 +21,15 @@ limits = "Up to four pages of one kind. Does not judge whether the order makes s
 
 [[claim]]
 supports = ["QUAL-6"]
+claim = "Whoever opens another page with the keyboard is at its title, which a screen reader then reads, also when the page had to be fetched first. Moving between tabs stays on the tab."
+level = "tested"
+covers = "code"
+file = "web/e2e/ui.spec.ts"
+check = "whoever opens another page with the keyboard is told its title"
+limits = "Shows where the focus is, in Chrome. Not tried with a real screen reader."
+
+[[claim]]
+supports = ["QUAL-6"]
 claim = "Nothing moves on any view for someone who asked their system for less motion."
 level = "tested"
 covers = "code"
