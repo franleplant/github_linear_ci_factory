@@ -43,10 +43,11 @@ plumbline agents get $TRIAGE --version 1
 
 ## Have one written for you
 
-Say what you want in your own words. A model writes the text, Plumbline checks it, and nothing is saved until you save it. This needs a [provider](providers.md).
+Say what you want in your own words. A model writes the text, Plumbline checks it, and nothing is saved until you save it. This needs a [provider](providers.md) that may be used for drafts.
 
 ```sh
 plumbline providers connect anthropic --name "Claude" --key an-api-key
+plumbline providers set-use drafts --on
 DRAFT=$(plumbline agents draft agent "Answer questions about our refund rules" --only id)
 plumbline agents get-draft $DRAFT
 ```

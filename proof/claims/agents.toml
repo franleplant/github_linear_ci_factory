@@ -628,3 +628,40 @@ covers = "code"
 file = "crates/practice/tests/protocols.rs"
 check = "a_conversation_goes_the_same_way_over_both_protocols"
 limits = "Against the practice model on the same machine, written by the same people as the program that asks it. scripts/check.sh model asks a real provider when there is a key, and nobody has run it with one yet."
+
+[[claim]]
+supports = ["QUAL-14"]
+claim = "Of the five parts of Plumbline that can ask a model, each sends an organization's content only while the organization has turned that part on."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/uses.rs"
+check = "nothing_goes_to_a_model_for_a_part_that_is_off"
+limits = "Each part once, with a stand-in for the model. What a provider does with content is between it and the organization: Plumbline trains nothing, and has no code that could. Tools and services that an agent may use get content by their own rules."
+completes = true
+
+[[claim]]
+supports = ["QUAL-14"]
+claim = "Turning a part off also stops a request that is already waiting to be sent, and gives back the money set aside for it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/uses.rs"
+check = "turning_a_part_off_also_stops_a_request_that_is_on_its_way"
+limits = "One request for each part. One that the provider has already received cannot be taken back."
+
+[[claim]]
+supports = ["QUAL-14"]
+claim = "Connecting the first provider turns on only agents unless the person chooses more, and only administrators, never a run, choose."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/uses.rs"
+check = "only_what_was_turned_on_is_on_and_only_administrators_choose"
+limits = "One organization."
+
+[[claim]]
+supports = ["QUAL-14"]
+claim = "An administrator sees which parts send content to a model, what each sends and to whom, and turns one off and on with one press, after which it is or is not asked."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-models-get.spec.ts"
+check = "someone decides what a model provider gets, and sees what each part sends"
+limits = "Answers to questions only, with a stand-in for the model. The sentences about what is sent are written by hand beside the code that sends it."

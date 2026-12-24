@@ -98,7 +98,7 @@ pub struct Import {
     pub written: u64,
     /// Lines in the report on what was not imported.
     pub missed: u64,
-    /// Why it failed, and what to do.
+    /// Why it failed or does not get on, and what to do.
     pub problem: Option<String>,
     /// Who accepted what it brought, so that agents can rely on it.
     pub accepted: Option<Accepted>,

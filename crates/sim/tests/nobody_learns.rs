@@ -178,7 +178,7 @@ impl Org {
         learn("workflows.turn_on", json!({ "workflow": w }));
         learn("workflows.start", json!({ "workflow": w }));
         let model = json!({ "name": "big", "context": 100_000, "output": 4000, "costs": { "input": 1, "output": 5 } });
-        let input = json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "hush0-key", "models": [model] });
+        let input = json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "hush0-key", "models": [model], "uses": ["agents", "drafts", "answers", "suggestions", "retellings"] });
         learn("providers.connect", input);
         let agent = learn("agents.save", json!({ "text": HELPER }));
         let text = "name = 'Look'\non = [{ by_hand = true }]\nmay = { write = ['team:core'] }\n[[steps]]\nid = 'look'\n[steps.agent]\nagent = 'Helper'\ntask = 'hush0'\n";
