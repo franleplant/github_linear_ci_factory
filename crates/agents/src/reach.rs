@@ -124,6 +124,7 @@ fn begin(tx: &mut Tx, w: &Wish, again: bool) -> Result<Value, Fault> {
     if !again {
         let used = Used { connection: c.id.clone(), tool: tool.name, run: s.run.clone(), member: s.agent.clone() };
         tx.emit(&connections::place(&c.id), &connections::place(&c.id).0, &used)?;
+        tx.put(&Connection { used_at: Some(tx.now()), ..c })?;
     }
     Ok(true.into())
 }

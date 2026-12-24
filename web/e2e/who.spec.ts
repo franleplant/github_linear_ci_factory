@@ -325,3 +325,47 @@ test("what a program did for a person says so, and what the person did does not"
   await page.goto("/quiet-works/tickets/core/views?show=board&group=assignee");
   await expect(page.getByRole("region", { name: "Board" })).toContainText("Milo (agent)");
 });
+
+test("whoever manages access confirms or ends it in a review, and an auditor gets all of it", { tag: "@film" }, async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  await signIn(page);
+  await boss.use("access_create_team", { name: "Archive", handle: "archive", visibility: "private" });
+  const guest = await boss.use("access_add_member", { name: "Old contractor", kind: "person", role: "guest" });
+  await boss.use("access_give", { place: "team:archive", to: { member: guest.id }, level: "read" });
+
+  await say(page, "Who still has access, and does anyone use it? A review asks whoever manages it.");
+  await open(page, "organization/reviews");
+  await page.getByRole("button", { name: "Change" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("How often").selectOption("90");
+  await dialog.getByLabel("What nobody confirms in time ends").check();
+  await dialog.getByLabel("Why").fill("Our auditor asks for it every quarter");
+  await look(page);
+  await dialog.getByRole("button", { name: "Save" }).click();
+
+  await say(page, "The first one starts at once, and the next in 90 days, by itself.");
+  await expect(page.getByText("Our auditor asks for it every quarter")).toBeVisible();
+  await page.getByRole("list", { name: "Reviews" }).getByRole("link").first().click();
+  const entry = (name: string) => page.getByRole("list", { name: "What is reviewed" }).getByRole("listitem").filter({ hasText: name });
+
+  await say(page, "What nobody uses comes first, with who added it and what it reaches.");
+  await page.getByRole("button", { name: "Everything" }).click();
+  await expect(entry("Old contractor").first()).toContainText("Not used");
+  await expect(entry("Old contractor").first()).toContainText("Archive");
+  await page.screenshot({ path: "../evidence-out/access-review.png" });
+  await look(page);
+
+  await say(page, "The contractor is long gone. Ending it takes effect at once.");
+  await entry("Old contractor").first().getByRole("button", { name: /^End/ }).click();
+  const sure = page.getByRole("alertdialog");
+  await sure.getByLabel("Why").fill("The contract is over");
+  await sure.getByRole("button", { name: "End", exact: true }).click();
+  await expect(entry("Old contractor").first()).toContainText("The contract is over");
+  const gone = (await boss.use("access_member", { member: guest.id })) as unknown as { member: { active: boolean } };
+  expect(gone.member.active).toBe(false);
+
+  await say(page, "An auditor gets every answer in one file: who, when, and why.");
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download for an auditor" }).click()]);
+  const text = await (await file.createReadStream()).toArray();
+  expect(Buffer.concat(text).toString()).toContain('"Old contractor"');
+});
