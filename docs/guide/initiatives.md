@@ -16,6 +16,8 @@ plumbline projects create "Invoices in Portuguese" --teams core --initiative $GO
 plumbline initiatives get $GOAL
 ```
 
+`now` says whether the goal moves, waits for a person, or is stuck, and who works on it. This comes from what happened to its tickets, not from what someone typed: a goal is stuck when work is left, nobody holds any of it, nobody was asked for anything, and nothing moved for a day. Where someone marked the goal or a project otherwise, `doubt` says how the record disagrees.
+
 It lists each project with how far it is and whether it is likely to be late. The percentage counts a project with many tickets for more than one with few.
 
 The roadmap shows every goal with its projects, what each has to wait for, and when each is likely to be done.

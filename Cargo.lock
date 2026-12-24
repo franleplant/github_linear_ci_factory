@@ -3159,6 +3159,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "practice"
+version = "0.1.0"
+dependencies = [
+ "agents",
+ "app",
+ "axum",
+ "models",
+ "proptest",
+ "regex",
+ "serde",
+ "serde_json",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "primefield"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

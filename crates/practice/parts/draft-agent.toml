@@ -1,0 +1,20 @@
+about = "Writes the same small agent for every description: one that reads tickets and sums them up."
+try = "Under Agents, describe a new agent in a sentence."
+when = ["You describe agents for Plumbline"]
+tools = ["propose"]
+find.wish = 'What the person wants:\n(.+)'
+
+[[says]]
+uses = [["propose", { about = "A practice model wrote this. It put your words into the instructions and left the rest as it always is. Connect a real model to have it thought through.", text = """
+name = "Practice agent"
+about = "Reads tickets and sums them up"
+tools = ["tickets.list", "tickets.get"]
+instructions = '''
+<<wish>>
+
+Read the tickets that this is about, and say in a few plain sentences what you found.
+'''
+
+[limits]
+dollars = 1
+""" }]]

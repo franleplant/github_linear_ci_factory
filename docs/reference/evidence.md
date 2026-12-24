@@ -457,6 +457,35 @@ It answers:
 plumbline evidence open-ticket $REPORT.2 core
 ```
 
+## Evidence overview
+
+For each repository you can read, by name: how many of the things it says always hold are supported, which of them fail, became weaker or are no longer checked, and which open pull requests have failing claims or weaken a check.
+
+Changes nothing.
+
+| Through | Call |
+|---|---|
+| MCP | `evidence_overview` |
+| Command line | `plumbline evidence overview` |
+| API | `POST /api/v1/ORGANIZATION/evidence.overview` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `after` | text | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {repo, name, properties, supported, failing, weaker, stopped, to_look_at, look_at, pulls_to_look_at, pulls} |  |
+| `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+```sh
+plumbline evidence overview
+```
+
 ## Add or remove critical code
 
 Adds a piece of a change to the code most worth reading, or takes one away. Everyone sees who did it and why.
@@ -885,7 +914,7 @@ It answers:
 | `scenes` | list of {name, kind, before, after} |  |
 | `measurements` | list of {evidence, check, name, unit, more_is_better, before, after, difference, percent, samples, base} |  |
 | `critical` | {shown, lines_not_shown, files_not_shown, others, hidden} |  |
-| `impact` | {effects, revert, affected} |  |
+| `impact` | {effects, obstacles, revert, affected} |  |
 | `asked` | list of {rule, paths, kinds, at_least, before_and_after, met, missing, only_match} | What the branch's rules ask of the evidence. |
 | `other` | list of {id, check, kind, ended, strength, current, reported} | Failed ones first, and at most 300. |
 | `other_count` | number |  |

@@ -56,6 +56,7 @@ const MEANS_SOMETHING_ELSE: [(&str, &str); 25] = [
     ("AccountInfo.made_by", "An organization that brings its own sign-in."),
     ("Member.created_by", "Decides what an agent may do to agents it made. The program is in the log."),
     ("LandedThing.by", "Whose work it is, and not who did something."),
+    ("WishAstray.by", "As above."),
     ("Branch.decided_by", "A code host."),
     ("Brought.author", "What a commit says, which nobody checks."),
     ("Check.reported_by", "The outside service."),

@@ -1323,6 +1323,15 @@ A model provider was disconnected.
 | `provider` | text |  |
 
 
+## provider.tried
+
+Someone had a model provider tried, or it is known how that went.
+
+| Field | Value | |
+|---|---|---|
+| `provider` | text |  |
+
+
 ## publishing.changed
 
 Someone allowed a workflow to publish what it reads in a place, or stopped that.
@@ -1594,6 +1603,16 @@ A pull request, or a stack of them, was added to a merge queue.
 | `branch` | text |  |
 | `entry` | text |  |
 | `pulls` | list of number |  |
+
+
+## queue.agents_let_pause
+
+Someone let agents pause a merge queue or freeze its merges again, before a day had passed since one did.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
 
 
 ## queue.cases_let_go
@@ -2077,6 +2096,16 @@ A run succeeded, failed, or was cancelled.
 | `run` | text |  |
 | `workflow` | text |  |
 | `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
+
+
+## run.pause_changed
+
+Something else keeps a paused run from going on too, or one of several causes is gone. It is still paused.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `workflow` | text |  |
 
 
 ## search.answered

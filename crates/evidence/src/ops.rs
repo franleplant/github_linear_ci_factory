@@ -5,6 +5,7 @@ use crate::format::{Counterexample, Ended, Exit, Format, Item};
 use crate::intake::{New, check_name, links, load, take_in};
 use crate::links::Behind;
 use crate::model::*;
+use crate::overview::{self, Holds};
 use crate::policy::RepoIn;
 use crate::standing::{self, Judged, Pool, Shot};
 use files::File;
@@ -443,20 +444,10 @@ impl Query for Properties {
                 continue;
             }
             let Some(pool) = &pool else { continue };
-            let history = v.list::<Point>(&(&repo, &k.id), None, 50)?.items;
+            let history = overview::history(v, &repo, &k.id)?;
             let now = standing::judge(v, pool, k)?;
-            let is = now.standing;
-            let better = |p: &Point| (p.standing.supported && !is.supported) || p.standing.strength > is.strength;
-            // A failure is worse than weaker.
-            let weaker = !is.failing && history.iter().any(better);
-            let current = now.support.iter().any(|s| s.result.as_ref().is_some_and(|r| r.current));
-            let ever = now.support.iter().any(|s| s.result.is_some()) || history.iter().any(|p| p.standing.supported);
-            out.properties.push(Property {
-                stopped: ever && !current && now.reviews.iter().all(|r| !r.counts),
-                now,
-                history,
-                weaker,
-            });
+            let Holds { weaker, stopped, .. } = Holds::new(&now, &history);
+            out.properties.push(Property { now, history, weaker, stopped });
         }
         let judged: Vec<Judged> = out.properties.iter().map(|p| p.now.clone()).collect();
         out.summary = if judged.is_empty() {

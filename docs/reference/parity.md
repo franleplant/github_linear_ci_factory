@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-585 views and actions. 544 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+589 views and actions. 547 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -229,7 +229,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Releases | code | `code_releases` | `plumbline code releases` |
 | Remove key | code | `code_remove_key` | `plumbline code remove-key` |
 | Remove branch rule | code | `code_remove_rule` | `plumbline code remove-rule` |
-| Repositories | agents, code, everywhere, evidence, pulls, workflows | `code_repositories` | `plumbline code repositories` |
+| Repositories | agents, code, everywhere, pulls, workflows | `code_repositories` | `plumbline code repositories` |
 | Repository | code, everywhere, evidence, pulls, workflows | `code_repository` | `plumbline code repository` |
 | Restore repository | code | `code_restore` | `plumbline code restore` |
 | Rule history | Not on screen | `code_rule_history` | `plumbline code rule-history` |
@@ -282,6 +282,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
 | Answer | chat | `decisions_answer` | `plumbline decisions answer` |
+| Answer together | Not on screen | `decisions_answer_together` | `plumbline decisions answer-together` |
 | Ask for a decision | chat | `decisions_ask` | `plumbline decisions ask` |
 | Decision | chat | `decisions_get` | `plumbline decisions get` |
 | Decisions | chat, tickets | `decisions_list` | `plumbline decisions list` |
@@ -347,6 +348,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Link check to claim | evidence | `evidence_link` | `plumbline evidence link` |
 | Evidence of a repository | evidence | `evidence_list` | `plumbline evidence list` |
 | Open ticket for failing case | evidence | `evidence_open_ticket` | `plumbline evidence open-ticket` |
+| Evidence overview | evidence | `evidence_overview` | `plumbline evidence overview` |
 | Add or remove critical code | evidence | `evidence_pick_code` | `plumbline evidence pick-code` |
 | Pictures of a recording | Not on screen | `evidence_pictures` | `plumbline evidence pictures` |
 | Evidence settings | evidence | `evidence_policy` | `plumbline evidence policy` |
@@ -565,6 +567,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Connect model provider | agents | `providers_connect` | `plumbline providers connect` |
 | Disconnect model provider | agents | `providers_disconnect` | `plumbline providers disconnect` |
 | Model providers | agents | `providers_list` | `plumbline providers list` |
+| Try model provider | agents | `providers_try` | `plumbline providers try` |
 
 ## pulls
 
@@ -629,6 +632,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Freeze merging | queue | `queue_freeze` | `plumbline queue freeze` |
 | Merge queue | queue | `queue_get` | `plumbline queue get` |
 | Queue history | queue | `queue_history` | `plumbline queue history` |
+| Let agents pause again | queue | `queue_let_agents_pause` | `plumbline queue let-agents-pause` |
 | Accept lost tests | queue | `queue_let_cases_go` | `plumbline queue let-cases-go` |
 | Merge queues | queue | `queue_list` | `plumbline queue list` |
 | Queue measures | queue | `queue_measures` | `plumbline queue measures` |

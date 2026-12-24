@@ -88,6 +88,8 @@ scripts/record.sh e2e/tickets.spec.ts   # the ones tagged @film, at a human pace
 - Write captions as short, plain sentences that say who does what and why it matters. A film without them fails.
 - Aim for one to two minutes. Split a longer story.
 - The journeys of PRODUCT.md are in `web/e2e/journeys`, with a real runner, real containers and a small shop. `JOURNEYS=1 scripts/record.sh j1` films one. Only the model is a stand-in: what it says is written in the script, and the film says so. They run with `scripts/check.sh journeys`, which only runs when named.
+- `crates/practice` is a model provider with prepared answers, for demos and for trying the product without a key. Its parts are TOML files in `crates/practice/parts`, one for each kind of task, and a test holds them to the operations and the instructions as they are. After changing what an agent is told, `cargo test -p practice` says which part no longer fits. `scripts/demo.py` starts it with a filled demo.
+- The test day with 308 agents is in `web/e2e/day` and runs with `scripts/check.sh day`. Name it after changing flags, rules, the lists of agents, or what people see first. `KEEP=1 scripts/day.sh` leaves it open to look at. See The test day in `docs/PROOF.md`.
 - Watch the film before you share it, and share the film, never the video of a test run.
 
 ## Checks and landing
@@ -106,7 +108,7 @@ Everything runs on your own machine. There is no CI at GitHub, no line, and nobo
 - **`e2e` only runs when you name it.** When you change a screen, run its own scripts first, or name `e2e`.
 - **Main can break when two changes meet.** All checks run on main again and again, and what they find is fixed there. That never stops you from merging: when a check fails and main fails it too, name only the other checks.
 - **With `REUSE=1` a check is not repeated on files it already passed on.** `kani` and the models and proofs in `spec` are slow and read few files, listed in `reads` in `scripts/check.sh`. If you make one of them read something else, add it there, or a change to it could go unchecked.
-- **`postgres` and `e2e` run alone**, because they wait for real time to pass. The rest run side by side. `speed` measures 1,000 claims and only runs when named. So does `install`, which needs Docker: name it after changing `deploy/` or `docs/OPERATE.md`. And `systems`, which tries the command line program for Windows with Wine and compiles it for macOS: name it after changing `crates/cli`. And `journeys`, which needs root, the network and about ten minutes: name it after changing how agents, workflows, pull requests or the queue work together.
+- **`postgres` and `e2e` run alone**, because they wait for real time to pass. The rest run side by side. `speed` measures 1,000 claims and only runs when named. So does `install`, which needs Docker: name it after changing `deploy/` or `docs/OPERATE.md`. And `systems`, which tries the command line program for Windows with Wine and compiles it for macOS: name it after changing `crates/cli`. And `model`, which asks a real provider and costs a few cents: name it, with a key in `MODEL_KEY`, after changing `crates/models` or what agents are told. And `day`, the test day with 308 agents. And `journeys`, which needs root, the network and about ten minutes: name it after changing how agents, workflows, pull requests or the queue work together.
 
 The scripts enter one pinned environment by themselves when Nix is installed. For a shell in it, run `nix develop`. The first time takes about a minute.
 
