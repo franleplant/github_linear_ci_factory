@@ -150,7 +150,7 @@ fn one(tx: &mut Tx, team: Option<&String>, change: Change) -> Result<String, Fau
                 unrelated: true,
                 temporary_hours: None,
             };
-            ops::create(tx, new, true)?.id
+            ops::create_whole(tx, new)?.id
         }
         Change::Update(u) => ops::update(tx, *u)?.id,
         Change::Link(l) => {

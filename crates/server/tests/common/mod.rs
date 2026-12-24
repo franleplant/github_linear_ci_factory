@@ -71,10 +71,21 @@ pub fn whoever_carried_it(answer: &Value) -> Value {
                 o.into_iter().filter(|(k, _)| !DIFFERS.contains(&k.as_str())).map(|(k, v)| (k, without(v))).collect()
             }
             Value::Array(a) => a.into_iter().map(without).collect(),
+            Value::String(s) => Value::String(who_took_it(s)),
             other => other,
         }
     }
     without(sim::inputs::whatever_the_route(answer))
+}
+
+/// A refusal says who took access away and with which program, "Owner, through First sign-in, took
+/// it away" (FAC-28), and there is no program behind what a person did in a browser.
+fn who_took_it(said: String) -> String {
+    let Some((who, rest)) = said.split_once(", through ") else { return said };
+    match rest.split_once(", took ") {
+        Some((_program, what)) => format!("{who} took {what}"),
+        None => said,
+    }
 }
 
 /// The secret of a member's token, by name.

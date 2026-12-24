@@ -162,6 +162,10 @@ pub fn enter(tx: &mut Tx, t: &mut Ticket, to: Category, cause: Cause, status: Op
             .with(json!({ "category": t.category })));
     }
     let flow = Flow::of(tx, &t.team)?;
+    let someone = matches!(cause, Cause::Planned | Cause::Claimed | Cause::TakenOver | Cause::ByHand);
+    if t.category == Category::Triage && !to.is_closed() && someone {
+        flow.refuse_without(t, &flow.lacks(t))?;
+    }
     let (from, was) = (t.category, t.status.clone());
     if !from.is_held() && to.is_held() {
         t.home = if from == Category::NotStarted { t.status.clone() } else { flow.first(Category::NotStarted) };

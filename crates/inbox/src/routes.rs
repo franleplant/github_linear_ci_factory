@@ -402,7 +402,7 @@ pub fn write(engine: &Engine, realm: &str, letter: &Value, now: u64) -> Result<O
                 None => what.push((line.what.clone(), 1)),
             }
         }
-        let away = letter.since.map(|since| <Since as Query>::run(v, AwayIn { since: Some(since) }));
+        let away = letter.since.map(|since| <Since as Query>::run(v, AwayIn { since: Some(since), whole: None }));
         let away = away.transpose()?.filter(|a| !a.is_empty());
         let mut names = BTreeMap::new();
         for a in away.iter().flat_map(AwayOut::authors) {

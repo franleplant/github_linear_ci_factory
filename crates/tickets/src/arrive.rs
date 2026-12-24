@@ -119,7 +119,7 @@ fn kind(tx: &mut Tx, flow: &mut Flow, name: &str) -> Result<String, Fault> {
         return Ok(flow.types.first().map(|t| t.id.clone()).unwrap_or_default());
     }
     let id = free(slug(name), |id| flow.types.iter().any(|t| t.id == id));
-    flow.types.push(TypeDef { id: id.clone(), name: name.trim().chars().take(60).collect() });
+    flow.types.push(TypeDef::new(id.clone(), name.trim().chars().take(60).collect()));
     save_flow(tx, flow)?;
     Ok(id)
 }

@@ -103,6 +103,10 @@ fn work() -> Vec<Kind> {
         "projects" t::projects::Project, "created_by", "Projects.";
         "project-updates" t::projects::ProjectReport, "by", "How projects were said to go.";
         "initiatives" t::projects::Initiative, "owner", "Initiatives.";
+        "customers" t::customers::Customer, "by", "Customers, and who is in touch with them.";
+        "customer-requests" t::customers::CustomerRequest, "by", "What customers asked for.";
+        "customer-messages" t::customers::CustomerNews, "", "Messages to customers that something is there, sent or not.";
+        "customer-senders" t::customers::MaySend, "by", "Workflows that a person let write to customers.";
         "documents" t::documents::Doc, "created_by", "Documents as they are now.";
         "document-edits" t::documents::DocEdit, "by", "Changes of documents.";
         "document-comments" t::remarks::DocComment, "by", "Comments on documents.";
@@ -252,6 +256,7 @@ fn personal() -> Vec<Kind> {
     kinds! {
         "drafts" c::model::Draft, "member", "What you have not sent yet.";
         "stand-ins" c::holding::StandIn, "member", "Who answers what you are asked, and until when.";
+        "inbox-saved" i::saved::Saved, "member", "What you saved for later, with your notes.";
         "scheduled-messages" c::model::Scheduled, "actor", "Messages that are to be sent later.";
         "read-positions" c::model::Reading, "member", "How far you read each conversation.";
         "mentions" c::model::Alert, "member", "Messages that were for you.";

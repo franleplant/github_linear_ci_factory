@@ -395,3 +395,57 @@ covers = "code"
 file = "crates/sim/tests/standing.rs"
 check = "the_questions_of_an_agent_are_counted"
 limits = "One agent with four questions. At most the newest 1000 are counted, and it says so. For a workflow one question is tried, in `an_agent_asks_a_person_and_goes_on_with_what_they_decide`."
+
+[[claim]]
+supports = ["NAV-16", "G8"]
+claim = "A saved ticket, pull request or message reminds whoever saved it at the time they chose, when someone else does something to it, or when it is over, once each. One that they can no longer read shows only their own note, and does not remind them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "what_was_saved_comes_back_at_its_time_or_when_something_happens_to_it"
+limits = "One story with two tickets and a message. Things of other kinds go the same way and were not tried."
+
+[[claim]]
+supports = ["NAV-16"]
+claim = "A person saves something on its page with a note and a reminder, and finds it again among what they saved."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-saved.spec.ts"
+check = "something is saved with a note, and comes back when it is over"
+limits = "One story in one browser."
+
+[[claim]]
+supports = ["NAV-13", "NAV-15"]
+claim = "Among the changes that merged with no person involved, those that nobody asked for come first and say so, and the whole list can be read."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "whoever_was_away_sees_what_happened_without_them"
+limits = "Two changes. Only the first 50 changes are measured for their size, and what merged long ago is not looked through."
+
+[[claim]]
+supports = ["NAV-2"]
+claim = "A change of an agent that waits for a person whom nobody asked is on Now for whoever answers for that agent, until someone is asked."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "a_change_that_waits_for_a_person_whom_nobody_asked_is_not_lost"
+limits = "One story with a rule that asks for an approval. Changes of people are not told this way."
+
+[[claim]]
+supports = ["NAV-14"]
+claim = "A question shows where whoever asks looked first, and what a person answered before to nearly the same question, if both the reader and whoever asks can read that."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/standing.rs"
+check = "a_question_comes_with_what_is_known_already"
+limits = "One story. Questions are compared by their words, so one that says the same in other words is missed, and only the last 300 decisions are looked through. Answers that are written elsewhere, such as in a document, are not found."
+
+[[claim]]
+supports = ["NAV-14", "NAV-2"]
+claim = "A question on Now that someone answered before, for another team or earlier, says so at the answer they gave. For an option that approves something it does not."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "the_same_question_from_several_is_one_and_one_answer_settles_it"
+limits = "One team, and questions with the same words. That the screen chooses that answer first is not checked."

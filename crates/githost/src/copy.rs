@@ -1,6 +1,7 @@
 //! The working copy of a repository: an ordinary bare Git repository that follows the log.
 
 use crate::git::{git, output};
+use crate::receive::Packed;
 use crate::{Host, Result, Trouble};
 use code::Repo;
 use code::model::{Pack, Ref};
@@ -37,10 +38,13 @@ pub struct Repository<'a> {
 }
 
 impl Host {
+    fn state(&self, realm: &str, repo: &str) -> Arc<Mutex<State>> {
+        Arc::clone(lock(&self.copies).entry(format!("{realm}/{repo}")).or_default())
+    }
     /// Brings the working copy up to date with the log.
     pub(crate) fn follow(&self, realm: &str, repo: Repo, actor: Actor, now: u64) -> Result<Repository<'_>> {
         let at = self.folder.join("copies").join(realm).join(format!("{}.git", repo.id));
-        let state = Arc::clone(lock(&self.copies).entry(format!("{realm}/{}", repo.id)).or_default());
+        let state = self.state(realm, &repo.id);
         // One at a time for each repository. What is read inside is never older than what the
         // last one wrote.
         let mut state = lock(&state);
@@ -158,6 +162,27 @@ impl Host {
 }
 
 impl Repository<'_> {
+    /// Gives the working copy a pack that was just pushed, so that it need not come back from the file
+    /// store. Everything in the copy can be fetched, so only what the push brought into the
+    /// repository goes there. If this does not work, the pack comes from the store like any other.
+    pub(crate) fn hand_over(&self, packed: &Packed, pack: &Pack) {
+        let state = self.host.state(&self.realm, &self.repo.id);
+        let mut state = lock(&state);
+        // It can have been put together with others in the meantime.
+        let key = (pack.repo.clone(), pack.hash.clone());
+        let look = move |v: &View| {
+            v.as_system("the copy is for everyone who may read the repository", |v| Ok(v.get::<Pack>(&key)?.is_some()))
+        };
+        let there = self.host.engine.look(&self.realm, Actor::nobody("system"), self.now(), look);
+        if !there.is_ok_and(|(there, _)| there) || state.packs.contains(&pack.hash) {
+            return;
+        }
+        let to = |end: &str| self.at.join("objects/pack").join(format!("pack-{}.{end}", pack.hash));
+        // The index comes last, because Git looks for that.
+        if ["pack", "idx"].iter().all(|end| fs::rename(packed.file(end), to(end)).is_ok()) {
+            state.packs.insert(pack.hash.clone());
+        }
+    }
     /// Runs `git` in the working copy.
     pub fn git(&self, args: &[&str]) -> Result<Vec<u8>> {
         output(git(&self.at).args(args))

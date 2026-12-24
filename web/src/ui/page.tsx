@@ -9,6 +9,7 @@ import { useCommand } from "./commands";
 import { Trace, canTrace } from "./trace";
 import { Wish, hasWish } from "./wish";
 import { Follow, canFollow } from "./follow";
+import { Save } from "./save";
 import { Notice, Waiting } from "./states";
 import { type Connection, Reference, addressOf, useAreas } from "./things";
 import { toast } from "./toast";
@@ -162,6 +163,7 @@ export function ObjectPage(p: {
             </button>
             {p.facts}
             {canFollow(p.subject) && <Follow subject={p.subject} />}
+            <Save subject={p.subject} />
           </div>
         </div>
         {p.actions && <div className="actions">{p.actions}</div>}
