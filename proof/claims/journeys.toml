@@ -162,3 +162,12 @@ covers = "code"
 file = "crates/server/tests/moving_in.rs"
 check = "a_repository_moves_here_from_github_with_all_that_belongs_to_it"
 limits = "One small repository with one branch of each kind, against a made-up GitHub. That a branch moved while the import was being accepted is left out is not tried."
+
+[[claim]]
+supports = ["J1", "ADM-9"]
+claim = "Someone who has only the public instructions gets from nothing to a merged repair. The commands of docs/OPERATE.md are copied out of the page and run in a fresh clone, an account and an organization are made in a browser, a machine is attached as the page says, and J1 passes there."
+level = "demonstrated"
+covers = "code"
+file = "scripts/try_stranger.py"
+check = "A stranger gets through J1 with what the page says."
+limits = "A program is not a stranger: it does not show that a person understands the page. It installs at http://localhost, so without a certificate and without mail, and the code to sign up with is read from the log. A script sets up the team, its workflows and its agents, and stands in for the model. It takes about 15 minutes and Docker, so it runs only when named."
