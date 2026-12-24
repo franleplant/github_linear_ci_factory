@@ -57,10 +57,12 @@ write = ["team:core"]
 
 [[steps]]
 id = "later"
+name = "Wait a week"
 wait = { minutes = 10080 }
 
 [[steps]]
 id = "ask"
+name = "Ask whether it held up"
 act = { op = "tickets.create", input = { team = "core", title = "Did {{ event.subject }} hold up?" } }
 `,
   },
@@ -79,6 +81,7 @@ reach = ["example.com"]
 
 [[steps]]
 id = "look"
+name = "Look at the site"
 call = { url = "https://example.com/", ignore_answer = true }
 retries = 2
 `,
@@ -95,11 +98,13 @@ deploy = ["production"]
 
 [[steps]]
 id = "build"
+name = "Build"
 run = "make build"
 keep = [{ path = "dist/**" }]
 
 [[steps]]
 id = "out"
+name = "Deploy in parts"
 take = ["build"]
 # $TARGET and $PERCENT say where to and how much. $ROLLBACK is set on the way back.
 run = "./deploy.sh"
@@ -107,3 +112,7 @@ deploy = { to = "production", parts = [10, 100], minutes = 10, healthy = "curl -
 `,
   },
 ];
+
+/** The same, for a team that there is. */
+export const startersFor = (team: string): Starter[] =>
+  starters.map((s) => ({ ...s, text: s.text.replaceAll('"team:core"', `"team:${team}"`).replaceAll('team = "core"', `team = "${team}"`) }));

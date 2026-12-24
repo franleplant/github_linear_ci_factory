@@ -4,7 +4,7 @@ import { Bot, CalendarClock, CircleHelp, Eye, Globe, Hourglass, Laptop, type Luc
 import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { titleOf, useRead } from "../../api/client";
 import { type OpName, type Scope, type StepKind, type StepState, type WorkflowDefinition, type WorkflowProblem, type WorkflowTrigger, events, ops } from "../../api/ops.gen";
-import { plural, t } from "../../text";
+import { duration, plural, t } from "../../text";
 import { Menu, StatusMark } from "../../ui";
 import { Inspector } from "./Inspector";
 import { type Step, canWaitFor, change, draw, freeId, insertAfter, insertBeside, kindOf, needsOf, pathOf, remove, setNeeds, size } from "./graph";
@@ -46,7 +46,7 @@ function sayStep(s: Step, agents: Map<string, string>): string {
   if (s.call) return `${s.call.method ?? "GET"} ${s.call.url}`;
   if (s.workflow) return s.workflow.id || t("No workflow chosen yet");
   if (s.wait?.event) return t((events[s.wait.event] ?? s.wait.event).replace(/\.$/, ""));
-  return plural(s.wait?.minutes ?? 0, { one: "{n} minute", other: "{n} minutes" });
+  return duration((s.wait?.minutes ?? 0) * 60_000);
 }
 
 export type Selected = { part: "start" } | { part: "step"; id: string } | undefined;

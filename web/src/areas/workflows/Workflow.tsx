@@ -19,7 +19,7 @@ import { Money } from "./Run";
 import { TryIt } from "./Try";
 import { Failing } from "./Problems";
 import { Trust } from "./Trust";
-import { starters } from "./starters";
+import { starters, startersFor } from "./starters";
 
 type Detail = Ops["workflows.get"]["output"];
 
@@ -223,17 +223,20 @@ export function NewWorkflow() {
   const go = useNavigate();
   const place = useWhere() ?? "org";
   const given = (useLocation().state as { text?: string } | null)?.text;
+  const teams = useAll("access.teams", {}).data?.items ?? [];
+  const team = place.startsWith("team:") ? place : teams.find((x) => x.access !== "read")?.scope;
+  const all = startersFor(team?.slice("team:".length) ?? "core");
   const [text, setText] = useState(given ?? starters[0]?.text ?? "");
   const save = useAct("workflows.save");
   const send = () => !save.isPending && save.mutate({ place, text }, { onSuccess: (w) => void go(`/workflows/w/${w.id}/text`) });
   return (
     <Page title={t("New workflow")} crumbs={[{ name: t("Workflows"), to: "/workflows/all" }]} actions={<ChoosePlace every={false} name={(place) => t("Belongs to {place}", { place })} />} wide>
-      <Describe what="workflow" place={place as Scope} isNew={starters.some((s) => s.text === text)} text={text} onText={setText} />
+      <Describe what="workflow" place={place as Scope} isNew={all.some((s) => s.text === text)} text={text} onText={setText} />
       <div className="starters" role="group" aria-label={t("Start from")}>
         <span className="muted" aria-hidden="true">
           {t("Or start from")}
         </span>
-        {starters.map((s) => (
+        {all.map((s) => (
           <button key={s.name} type="button" className="starter" aria-pressed={text === s.text} title={s.about} onClick={() => setText(s.text)}>
             {s.name}
           </button>
