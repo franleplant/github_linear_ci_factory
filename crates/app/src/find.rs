@@ -6,16 +6,16 @@ use ::chat::{spot, text};
 use ::code::model::{Repo, RepoState};
 use ::code::releases::Release;
 use ::evidence::model::{Claim, Match};
-use ::find::{Sources, Thing};
-use ::pulls::Pull;
+use ::find::{Sources, Stands, Thing};
 use ::pulls::model::Review;
+use ::pulls::{Pull, State};
 use kernel::tx::Happened;
 use kernel::*;
 use tickets::documents::Doc;
-use tickets::model::{Note, Ticket};
+use tickets::model::{Category, Note, Ticket};
 use tickets::projects::{Initiative, Project, ProjectState};
 use workflows::deploy::Deployment;
-use workflows::model::{Run, Status, Workflow};
+use workflows::model::{DeploymentState, Run, RunState, Status, Workflow};
 
 const KINDS: &[&str] = &[
     "ticket",
@@ -68,7 +68,11 @@ fn thing(v: &View, subject: &str) -> Result<Option<Thing>, Fault> {
             place: p.scope(),
             text: lines([p.goal.clone()].into_iter().chain(p.milestones.iter().map(|m| m.name.clone()))),
             who: p.lead.iter().cloned().chain([p.created_by.member]).collect(),
-            open: Some(!matches!(p.state, ProjectState::Done | ProjectState::Cancelled)),
+            stands: Some(match p.state {
+                ProjectState::Done => Stands::Done,
+                ProjectState::Cancelled => Stands::Cancelled,
+                _ => Stands::Open,
+            }),
             at: p.changed_at,
             title: p.name,
         }),
@@ -76,7 +80,7 @@ fn thing(v: &View, subject: &str) -> Result<Option<Thing>, Fault> {
             place: i.scope(),
             text: i.goal,
             who: vec![i.owner],
-            open: Some(!i.over),
+            stands: Some(if i.over { Stands::Closed } else { Stands::Open }),
             at: i.created_at,
             title: i.name,
         }),
@@ -84,7 +88,7 @@ fn thing(v: &View, subject: &str) -> Result<Option<Thing>, Fault> {
             place: d.place,
             text: d.text,
             who: vec![d.created_by.member, d.changed_by.member],
-            open: Some(d.archived_at.is_none()),
+            stands: Some(if d.archived_at.is_some() { Stands::Archived } else { Stands::Open }),
             at: d.changed_at,
             title: d.title,
         }),
@@ -92,7 +96,12 @@ fn thing(v: &View, subject: &str) -> Result<Option<Thing>, Fault> {
             place: r.place.clone(),
             text: r.note.clone(),
             who: r.asked_by.iter().cloned().collect(),
-            open: Some(r.ended_at.is_none()),
+            stands: Some(match r.state {
+                RunState::Succeeded => Stands::Succeeded,
+                RunState::Failed => Stands::Failed,
+                RunState::Cancelled => Stands::Cancelled,
+                _ => Stands::Open,
+            }),
             at: r.created_at,
             title: r.name,
         }),
@@ -101,14 +110,22 @@ fn thing(v: &View, subject: &str) -> Result<Option<Thing>, Fault> {
             place: d.place,
             text: lines([d.note, d.reason, d.contents.commit]),
             who: vec![d.asked_by.member],
-            open: Some(d.ended_at.is_none() && d.live_at.is_none()),
+            stands: Some(match d.state {
+                DeploymentState::Live => Stands::Live,
+                DeploymentState::Replaced => Stands::Replaced,
+                DeploymentState::RolledBack => Stands::RolledBack,
+                DeploymentState::Failed => Stands::Failed,
+                DeploymentState::Rejected => Stands::Refused,
+                DeploymentState::Withdrawn => Stands::Withdrawn,
+                _ => Stands::Open,
+            }),
             at: d.created_at,
         }),
         "workflow" => v.get::<Workflow>(&id)?.filter(|w| w.status != Status::Removed).map(|w| Thing {
             place: w.place.clone(),
             text: w.about,
             who: vec![w.owner],
-            open: None,
+            stands: None,
             at: 0,
             title: w.name,
         }),
@@ -116,7 +133,7 @@ fn thing(v: &View, subject: &str) -> Result<Option<Thing>, Fault> {
             place: r.scope(),
             text: r.description.clone(),
             who: vec![r.created_by.member.clone()],
-            open: None,
+            stands: None,
             at: r.created_at,
             title: r.name,
         }),
@@ -124,7 +141,7 @@ fn thing(v: &View, subject: &str) -> Result<Option<Thing>, Fault> {
             place: Scope::org(),
             text: String::new(),
             who: vec![],
-            open: None,
+            stands: None,
             at: 0,
             title: m.name,
         }),
@@ -142,8 +159,14 @@ fn ticket(v: &View, t: Ticket) -> Result<Thing, Fault> {
     let mut who = vec![t.created_by.member];
     who.extend(t.assignee);
     who.extend(t.hold.map(|h| h.holder));
-    let (place, open) = (Scope::team(&t.team), Some(!t.category.is_closed()));
-    Ok(Thing { title: t.title, text: lines(all), place, who, open, at: t.updated_at })
+    let stands = match t.category {
+        Category::Done => Stands::Done,
+        Category::Cancelled => Stands::Cancelled,
+        Category::Duplicate => Stands::Duplicate,
+        _ => Stands::Open,
+    };
+    let place = Scope::team(&t.team);
+    Ok(Thing { title: t.title, text: lines(all), place, who, stands: Some(stands), at: t.updated_at })
 }
 
 /// How much of a message or a question stands for its title.
@@ -161,7 +184,7 @@ fn message(v: &View, m: Message) -> Result<Option<Thing>, Fault> {
         place: m.place,
         text: m.text,
         who: vec![m.by],
-        open: None,
+        stands: None,
         at: m.at,
     }))
 }
@@ -173,7 +196,12 @@ fn decision(d: Decision) -> Thing {
         place: d.place,
         text: lines([d.question, d.comment].into_iter().chain(options)),
         who: [d.asked_by.member].into_iter().chain(d.ask).chain(d.closed_by.map(|c| c.member)).collect(),
-        open: Some(d.state == Outcome::Open),
+        stands: Some(match d.state {
+            Outcome::Open => Stands::Open,
+            Outcome::Answered => Stands::Answered,
+            Outcome::Expired => Stands::Expired,
+            Outcome::Withdrawn => Stands::Withdrawn,
+        }),
         at: d.closed_at.unwrap_or(d.asked_at),
     }
 }
@@ -187,7 +215,7 @@ fn claim(v: &View, c: Claim) -> Result<Thing, Fault> {
         title: text::excerpt(&c.text, TITLE),
         place: c.scope(),
         who: vec![c.by.member],
-        open: Some(!withdrawn),
+        stands: Some(if withdrawn { Stands::Withdrawn } else { Stands::Open }),
         at: c.at,
         text: lines([c.text].into_iter().chain(checks.into_iter().flat_map(|m| [m.check, m.reading]))),
     })
@@ -203,7 +231,7 @@ fn release(v: &View, r: Release) -> Result<Option<Thing>, Fault> {
         title,
         place: r.scope(),
         who: vec![r.made_by.member],
-        open: None,
+        stands: None,
         at: r.published_at.unwrap_or(r.made_at),
         text: lines([r.tag, r.notes].into_iter().chain(r.files.into_iter().map(|f| f.name))),
     }))
@@ -218,7 +246,12 @@ fn pull(v: &View, p: Pull) -> Result<Thing, Fault> {
         Subject::Team(_) => None,
     }));
     who.extend(reviews.iter().map(|r| r.by.member.clone()));
+    let stands = Some(match p.state {
+        State::Merged => Stands::Merged,
+        State::Closed => Stands::Closed,
+        State::Draft | State::Open | State::Queued => Stands::Open,
+    });
     let text =
         lines([p.description.clone(), p.from.branch.clone()].into_iter().chain(reviews.into_iter().map(|r| r.text)));
-    Ok(Thing { place: p.scope(), text, who, open: Some(!p.state.is_finished()), at: p.updated_at, title: p.title })
+    Ok(Thing { place: p.scope(), text, who, stands, at: p.updated_at, title: p.title })
 }

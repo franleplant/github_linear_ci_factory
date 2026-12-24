@@ -20,6 +20,7 @@ mod trace;
 mod unreliable;
 pub use evidence::links;
 mod waits;
+mod wish;
 
 use agents::hands::Library;
 pub use code::signing::{Signing, Ssh, SshAddress, sign_in_with_key};
@@ -68,6 +69,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(import::targets())
         .with(find::sources())
         .with(trace::links())
+        .with(wish::wishes())
         .with(ask::thinker())
         .with(ask::ready())
         .with(::find::Indexed(Arc::new(::find::index::InMemory::default())))

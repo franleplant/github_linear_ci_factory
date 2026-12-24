@@ -324,7 +324,8 @@ fn runs_keep_their_promises_through_failures() {
 
 #[test]
 fn branches_move_only_as_their_rules_allow_through_failures() {
-    let (done, many) = histories(600, |seed| code::run(seed, 80));
+    // With 600, about 300 branches move under a rule with a check, which is as few as are asked for below.
+    let (done, many) = histories(800, |seed| code::run(seed, 80));
     let mut total = code::Tally::default();
     for t in done {
         total.moved += t.moved;

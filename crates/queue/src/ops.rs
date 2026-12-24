@@ -8,6 +8,7 @@ use code::Repo;
 use code::gate;
 use code::model::{HEADS, Ref};
 use kernel::access::Author;
+use kernel::op::RefusalCode;
 use kernel::tx::Page;
 use kernel::*;
 use objects::Oid;
@@ -17,7 +18,7 @@ use pulls::{Pull, State as PullState};
 use rules::queue::{self as rule, Repeat};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 macro_rules! operation {
@@ -44,6 +45,7 @@ pub fn register(r: Registry) -> Registry {
         .command::<Remove>()
         .command::<AllowTry>()
         .command::<LetCasesGo>()
+        .command::<LetAgentsPause>()
         .command::<Prioritize>()
         .command::<Pause>()
         .command::<Resume>()
@@ -53,7 +55,8 @@ pub fn register(r: Registry) -> Registry {
 }
 
 const MINUTE: u64 = 60_000;
-const DAY: u64 = 24 * 60 * MINUTE;
+const HOUR: u64 = 60 * MINUTE;
+const DAY: u64 = 24 * HOUR;
 
 /// The queue of a branch.
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -303,6 +306,8 @@ pub struct Queue {
     pub settings: Settings,
     pub paused: Option<Halt>,
     pub frozen: Option<Halt>,
+    /// Until then no agent can pause it or freeze its merges, because one did so. Absent if they can.
+    pub agents_from: Option<u64>,
     /// Everyone in line, the first to merge first.
     pub entries: Vec<Row>,
     /// What is being tested, in the same order.
@@ -389,6 +394,7 @@ fn show(v: &View, repo: &Repo, branch: &str) -> Result<Queue, Fault> {
         version: v.version(&w.line.subject())?,
         frozen: w.line.frozen.clone().filter(|_| w.line.is_frozen(v.now())),
         paused: w.line.paused.clone().filter(|_| w.line.is_paused(v.now())),
+        agents_from: w.line.agents_from.filter(|from| *from > v.now()),
         settings: w.line.settings,
     })
 }
@@ -883,18 +889,52 @@ fn manage(
     look_soon(tx, &repo.id, &branch)?;
     show(tx, &repo, &branch)
 }
-/// A pause or a freeze, set now. One by an agent has to end by itself (MQ-10).
-fn halt(tx: &Tx, reason: String, until: Option<u64>) -> Result<Halt, Fault> {
+/// A pause or a freeze, set now. One by an agent ends by itself, and no agent sets another within
+/// a day of it (MQ-10, FAC-28). `held` is what it replaces.
+fn halt(tx: &Tx, line: &mut Line, held: Option<&Halt>, reason: String, until: Option<u64>) -> Result<Halt, Fault> {
+    let now = tx.now();
     let agent = tx.get::<Member>(&tx.actor().member)?.is_some_and(|m| m.is_agent());
-    if !rule::may_halt(agent, until, tx.now(), 90 * DAY) {
-        return Err(Fault::invalid(match until {
-            Some(_) => "Choose an end that is between now and 90 days from now.",
-            None => {
-                "What an agent pauses has to go on by itself. Give the time it ends in `until`, at most 90 days from now. A person who manages the repository can pause without an end."
-            }
-        }));
+    if let Some(held) = held {
+        // Else an agent could cut short what a person decided, or go on where another agent ended.
+        if agent || held.by_agent {
+            tx.allow(Action::ChangeRules, &line.scope())?;
+        }
+        agents_wait_from(line, held, now);
     }
-    Ok(Halt { by: tx.actor().author(), reason, at: tx.now(), until })
+    let hours = line.settings.agent_hours;
+    let longest = if agent { u64::from(hours) * HOUR } else { 90 * DAY };
+    if !rule::may_halt(agent, until, now, longest, line.agents_from) {
+        let from = line.agents_from.filter(|from| agent && *from > now);
+        return Err(match (from, until) {
+            _ if agent && hours == 0 => Fault::refuse(
+                RefusalCode::Forbidden,
+                "The settings of this queue let no agent pause it or freeze its merges. Ask a person who manages the repository to do it.",
+            ),
+            (Some(from), _) => Fault::refuse(
+                RefusalCode::Conflict,
+                "An agent stopped this queue less than a day ago, so no agent can do it again yet. Ask a person who manages the repository to stop it, or to let agents do so with `queue.let_agents_pause`.",
+            )
+            .with(json!({ "agents_from": from })),
+            (None, None) => Fault::invalid(format!(
+                "What an agent stops has to go on by itself. Give the time it ends in `until`, at most {hours} hours from now. A person who manages the repository can pause without an end."
+            )),
+            (None, Some(_)) if agent => Fault::invalid(format!(
+                "Choose an end that is between now and {hours} hours from now. Only a person can stop the queue for longer."
+            )),
+            (None, Some(_)) => Fault::invalid("Choose an end that is between now and 90 days from now."),
+        });
+    }
+    if let Some(end) = until.filter(|_| agent) {
+        line.agents_from = Some(rule::agents_again(end, DAY));
+    }
+    Ok(Halt { by: tx.actor().author(), reason, at: now, until, by_agent: agent })
+}
+/// When an agent's pause or freeze ends early, the day until the next one begins then. If a person
+/// let agents set another, that stays.
+fn agents_wait_from(line: &mut Line, ended: &Halt, now: u64) {
+    if ended.by_agent {
+        line.agents_from = line.agents_from.map(|from| from.min(rule::agents_again(now, DAY)));
+    }
 }
 fn delay(tx: &mut Tx, w: &Working, count: fn(&mut Delays) -> &mut u32) -> Result<(), Fault> {
     for id in w.order() {
@@ -911,22 +951,26 @@ pub struct PauseIn {
     #[serde(default)]
     pub branch: Option<String>,
     /// When the queue goes on by itself, in milliseconds since 1970, at most 90 days from now. An
-    /// agent has to give this. Left out by a person, the pause lasts until someone ends it.
+    /// agent has to give this, at most as far away as the settings allow, which is a day unless a
+    /// person changed it. Left out by a person, the pause lasts until someone ends it.
     #[serde(default)]
     pub until: Option<u64>,
     /// Everyone who has something in line sees this.
     pub reason: String,
 }
-operation!(Pause: PauseIn => Queue, "queue.pause", "Pause merge queue", "Stops testing and merging until a time you set, or until someone resumes the queue. A pause by an agent needs an end. Everyone keeps their place, and tests that run already go on.");
+operation!(Pause: PauseIn => Queue, "queue.pause", "Pause merge queue", "Stops testing and merging until a time you set, or until someone resumes the queue. Everyone keeps their place, and tests that run already go on. A pause by an agent ends after a day at most, unless the settings say otherwise. Only a person can make it longer, by pausing again while it lasts, or let an agent set another within a day of it.");
 impl Command for Pause {
     fn run(tx: &mut Tx, i: PauseIn) -> Result<Queue, Fault> {
         manage(tx, &i.repo, i.branch, |tx, w| {
-            if w.line.is_paused(tx.now()) {
+            let held = w.line.paused.clone().filter(|_| w.line.is_paused(tx.now()));
+            if held.as_ref().is_some_and(|h| !h.by_agent) {
                 return Err(Fault::conflict("This queue is paused already."));
             }
             let reason = reason(&i.reason, "pausing the queue")?;
-            w.line.paused = Some(halt(tx, reason, i.until)?);
-            delay(tx, w, |d| &mut d.pauses)?;
+            w.line.paused = Some(halt(tx, &mut w.line, held.as_ref(), reason, i.until)?);
+            if held.is_none() {
+                delay(tx, w, |d| &mut d.pauses)?;
+            }
             let e = Paused { repo: w.line.repo.clone(), branch: w.line.branch.clone(), until: i.until };
             tx.emit(&w.line.scope(), &w.line.subject(), &e)
         })
@@ -936,22 +980,24 @@ operation!(Resume: Which => Queue, "queue.resume", "Resume merge queue", "Lets a
 impl Command for Resume {
     fn run(tx: &mut Tx, i: Which) -> Result<Queue, Fault> {
         manage(tx, &i.repo, i.branch, |tx, w| {
-            if w.line.paused.take().is_none() {
+            let Some(ended) = w.line.paused.take() else {
                 return Err(Fault::conflict("This queue is not paused."));
-            }
+            };
+            agents_wait_from(&mut w.line, &ended, tx.now());
             let e = Resumed { repo: w.line.repo.clone(), branch: w.line.branch.clone() };
             tx.emit(&w.line.scope(), &w.line.subject(), &e)
         })
     }
 }
-operation!(Freeze: FreezeIn => Queue, "queue.freeze", "Freeze merging", "Merges nothing through the queue until a time you set. Testing goes on, so whatever passed merges when the freeze ends.");
+operation!(Freeze: FreezeIn => Queue, "queue.freeze", "Freeze merging", "Merges nothing through the queue until a time you set. Testing goes on, so whatever passed merges when the freeze ends. Freezing again while it lasts changes its end, which only a person can do if an agent is involved. A freeze by an agent ends after a day at most, unless the settings say otherwise, and only a person can let an agent set another within a day of it.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "QueueFreezeIn")]
 pub struct FreezeIn {
     pub repo: String,
     #[serde(default)]
     pub branch: Option<String>,
-    /// Milliseconds since 1970, at most 90 days from now.
+    /// Milliseconds since 1970, at most 90 days from now. For an agent, at most as far away as the
+    /// settings allow, which is a day unless a person changed it.
     pub until: u64,
     /// Everyone who has something in line sees this.
     pub reason: String,
@@ -960,8 +1006,9 @@ impl Command for Freeze {
     fn run(tx: &mut Tx, i: FreezeIn) -> Result<Queue, Fault> {
         manage(tx, &i.repo, i.branch, |tx, w| {
             let reason = reason(&i.reason, "freezing merges")?;
-            let halt = halt(tx, reason, Some(i.until))?;
-            if !w.line.is_frozen(tx.now()) {
+            let held = w.line.frozen.clone().filter(|_| w.line.is_frozen(tx.now()));
+            let halt = halt(tx, &mut w.line, held.as_ref(), reason, Some(i.until))?;
+            if held.is_none() {
                 delay(tx, w, |d| &mut d.freezes)?;
             }
             w.line.frozen = Some(halt);
@@ -974,10 +1021,24 @@ operation!(Thaw: Which => Queue, "queue.thaw", "End freeze", "Lets the queue mer
 impl Command for Thaw {
     fn run(tx: &mut Tx, i: Which) -> Result<Queue, Fault> {
         manage(tx, &i.repo, i.branch, |tx, w| {
-            if w.line.frozen.take().is_none() {
+            let Some(ended) = w.line.frozen.take() else {
                 return Err(Fault::conflict("Merging is not frozen here."));
-            }
+            };
+            agents_wait_from(&mut w.line, &ended, tx.now());
             let e = Thawed { repo: w.line.repo.clone(), branch: w.line.branch.clone() };
+            tx.emit(&w.line.scope(), &w.line.subject(), &e)
+        })
+    }
+}
+operation!(LetAgentsPause: Which => Queue, "queue.let_agents_pause", "Let agents pause again", "Lets an agent pause the queue or freeze its merges once more, though one did so within the last day. Only a person who manages the repository can do this.");
+impl Command for LetAgentsPause {
+    fn run(tx: &mut Tx, i: Which) -> Result<Queue, Fault> {
+        manage(tx, &i.repo, i.branch, |tx, w| {
+            tx.allow(Action::ChangeRules, &w.line.scope())?;
+            if w.line.agents_from.take().is_none_or(|from| from <= tx.now()) {
+                return Err(Fault::conflict("Agents do not have to wait here, so there is nothing to let them do."));
+            }
+            let e = AgentsLet { repo: w.line.repo.clone(), branch: w.line.branch.clone() };
             tx.emit(&w.line.scope(), &w.line.subject(), &e)
         })
     }
@@ -1015,6 +1076,10 @@ pub struct SetIn {
     /// A test that takes longer than this has failed. At most a day.
     #[serde(default)]
     pub test_minutes: Option<u32>,
+    /// How many hours a pause or a freeze by an agent can last, up to 2160, which is 90 days. 0 so
+    /// that agents cannot set one.
+    #[serde(default)]
+    pub agent_hours: Option<u32>,
     /// Why, for whoever it affects.
     pub reason: String,
 }
@@ -1030,6 +1095,7 @@ impl SetIn {
             (&mut s.retries, self.retries, 0, 10, "The number of further tries"),
             (&mut s.overtakes, self.overtakes, 0, 100, "The number of times one can be overtaken"),
             (&mut s.test_minutes, self.test_minutes, 1, 1440, "The longest test in minutes"),
+            (&mut s.agent_hours, self.agent_hours, 0, 2160, "The longest pause by an agent in hours"),
         ] {
             let Some(n) = new else { continue };
             if n < least || n > most {
@@ -1124,6 +1190,10 @@ fn reads(repo: &Repo, branch: &str, s: &Settings) -> rulebook::Reads {
         n => format!("Others can go ahead of an entry up to {}.", count(n, "once", "times")),
     });
     says.push(format!("A test that takes longer than {} has failed.", count(s.test_minutes, "a minute", "minutes")));
+    says.push(match s.agent_hours {
+        0 => "An agent cannot pause it or freeze its merges.".into(),
+        n => format!("What an agent pauses or freezes goes on after {} at most.", count(n, "an hour", "hours")),
+    });
     let title = format!("Merge queue of {}, {branch}", repo.name);
     rulebook::Reads { title, says, address: format!("/queue/{}/settings/{branch}", repo.id) }
 }

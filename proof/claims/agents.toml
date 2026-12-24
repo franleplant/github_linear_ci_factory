@@ -800,3 +800,21 @@ covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "a_reader_of_the_source_approves_the_exact_text_that_others_may_read"
 limits = "One agent and one ticket. An agent has to ask for it. It is not offered if the run read several private places that no single one covers, or if the input holds something that may be a secret. If the text refers to something else, such as a file, that thing is named and not shown."
+
+[[claim]]
+supports = ["FAC-2"]
+claim = "Trying a provider says whether its key, address and model work, and what is wrong if they do not. What a try costs counts toward the organization's budget, and the money set aside is given back when nobody waits for the answer."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_provider_is_tried_and_says_what_is_wrong_with_it"
+limits = "Against a stand-in model. It asks for one short action, so it does not say whether a model is good enough for an agent's work."
+
+[[claim]]
+supports = ["FAC-2"]
+claim = "The same conversation, with actions and their results, goes the same way over both protocols, and a wrong key, a busy service, a refusal and an answer that was cut off are told apart."
+level = "tested"
+covers = "code"
+file = "crates/practice/tests/protocols.rs"
+check = "a_conversation_goes_the_same_way_over_both_protocols"
+limits = "Against the practice model on the same machine, written by the same people as the program that asks it. scripts/check.sh model asks a real provider when there is a key, and nobody has run it with one yet."

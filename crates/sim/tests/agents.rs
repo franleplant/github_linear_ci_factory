@@ -1779,3 +1779,40 @@ fn an_agent_shows_each_criterion_or_says_that_it_could_not() {
     let said: Vec<bool> = page["claims"].as_array().unwrap().iter().map(|c| c["not_shown"].is_object()).collect();
     assert_eq!(said.iter().filter(|s| **s).count(), 1, "{page}");
 }
+
+#[test]
+fn a_provider_is_tried_and_says_what_is_wrong_with_it() {
+    let o = Org::new().with_a_model();
+    let list = || o.ok(&o.owner, "providers.list", json!({}))["items"][0].clone();
+    let id = list()["id"].clone();
+    let which = json!({ "provider": id });
+    let ana = o.person("Ana", Some("write"));
+    o.no(&ana, "providers.try", which.clone());
+    o.no(&o.owner, "providers.try", json!({ "provider": id, "model": "small" }));
+
+    // It does what it was asked, so agents can work with it.
+    let tried = |says: Vec<(&'static str, Value)>| {
+        o.says(vec![says]);
+        assert_eq!(o.ok(&o.owner, "providers.try", which.clone())["tried"]["state"], "asked");
+        assert!(o.no(&o.owner, "providers.try", which.clone()).contains("has not answered yet"));
+        o.settle();
+        list()
+    };
+    let p = tried(vec![("ready", json!({}))]);
+    assert_eq!(
+        (&p["tried"]["state"], &p["tried"]["model"], &p["trouble"]),
+        (&json!("works"), &json!("big"), &Value::Null)
+    );
+    assert!(p["tried"]["cost"].as_u64().unwrap() > 0 && p["tried"].get("aside").is_none(), "{p}");
+    // It answers, but not with the tool.
+    let p = tried(vec![("something_else", json!({}))]);
+    assert_eq!(p["tried"]["state"], "failed");
+    assert!(p["trouble"].as_str().unwrap().contains("choose a model that can use them"), "{p}");
+
+    // Other settings while it is asked: what comes of the old ones says nothing about them.
+    o.says(vec![vec![("something_else", json!({}))]]);
+    o.ok(&o.owner, "providers.try", which.clone());
+    o.ok(&o.owner, "providers.connect", json!({ "provider": id, "kind": "compatible", "key": "another-key" }));
+    o.settle();
+    assert!(list()["tried"].is_null() && list()["trouble"].is_null(), "{}", list());
+}

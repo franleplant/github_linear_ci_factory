@@ -72,7 +72,8 @@ function Supporting(p: About & { s: ClaimSupport }) {
                     {t("Changed since the match was accepted")}
                   </StatusMark>
                 )}
-                <span className="from">{rich("Linked by {who}", { who: <By of={s.link.by} /> })}</span>
+                {/* The line above already names whoever made the claim. */}
+                {!("author" in claim.from && claim.by?.member === s.link.by.member) && <span className="from">{rich("Linked by {who}", { who: <By of={s.link.by} /> })}</span>}
                 {/* A comparison does not say who made it, so nobody can be known to be independent of it. */}
                 {r && !p.on.startsWith("compare:") && (
                   <Act

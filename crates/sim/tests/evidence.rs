@@ -905,6 +905,54 @@ fn claims_that_a_reader_may_not_see_are_counted_in_words() {
     assert!(both.starts_with("The claim is not supported") && both.contains("1 claim comes from a ticket"), "{both}");
 }
 
+/// EV-12: what is complex depends on the other code in the repository, and is measured by itself.
+#[test]
+fn what_is_complex_depends_on_the_repository() {
+    let picks = |usual: usize| {
+        let mut l = Lab::new(Arc::new(MemStore::default()));
+        let (boss, ada) = (l.boss.clone(), l.ada.clone());
+        let body = |name: &str, n: usize| {
+            format!("fn {name}(x: u8) -> u8 {{\n{}    x\n}}\n", "    if x > 1 { return 2; }\n".repeat(n))
+        };
+        let old: String = (0..20).map(|i| body(&format!("f{i}"), usual)).collect();
+        let main = l.push(&boss, "main", &[], &[("src/old.rs", &old)]);
+        l.push(&ada, "pr-1", &[main], &[("src/old.rs", &old), ("src/new.rs", &body("pick", 8))]);
+        l.view(&ada, "pull:1")["critical"]["shown"].clone()
+    };
+    assert_eq!(picks(1)[0]["reasons"], json!([{ "complex": 8 }]));
+    assert_eq!(picks(9), json!([]));
+}
+
+/// EV-18: what stands in the way of taking a change back, before it lands and after.
+#[test]
+fn what_stands_in_the_way_of_taking_it_back_follows_what_comes_later() {
+    let (mut l, main, head) = lab();
+    let (boss, ada) = (l.boss.clone(), l.ada.clone());
+    let later = |l: &mut Lab| {
+        let all = l.view(&ada, "pull:1")["impact"]["obstacles"].clone();
+        assert_eq!((&all[0]["found"], &all[1]["found"]), (&json!("not_found"), &json!("not_found")), "{all}");
+        (all[2]["found"].clone(), all[2]["because"].clone(), all[2]["places"].clone(), all[2]["changes"].clone())
+    };
+    assert_eq!(later(&mut l), (json!("not_found"), json!("not_merged"), json!([]), json!([])));
+    // Another pull request goes into its branch.
+    l.push(&ada, "on-top", &[head], &[("README.md", "Shop\n"), ("src/cap.rs", CODE), ("x.md", "x\n")]);
+    let repo = l.repo.clone();
+    let into = json!({ "repo": repo, "branch": "on-top", "into": "pr-1", "title": "Top", "description": "Why." });
+    let top = l.ask(&ada, "pulls.create", into).unwrap()["pull"]["id"].clone();
+    assert_eq!(later(&mut l), (json!("found"), json!("stacked"), json!([]), json!([format!("pull:{top}")])));
+    l.ask(&ada, "pulls.close", json!({ "pull": top })).unwrap();
+
+    l.ask(&boss, "pulls.merge", json!({ "pull": 1, "head": head })).unwrap();
+    assert_eq!(later(&mut l).1, "nothing_later");
+    let tip = l.tip("main").unwrap();
+    let uses = "fn sell() -> u32 {\n    cap(7)\n}\n";
+    let files = [("README.md", "Shop\n"), ("src/cap.rs", CODE), ("src/proofs.rs", PROOF), ("src/sell.rs", uses)];
+    l.push(&boss, "main", &[tip], &files);
+    let place = json!([{ "path": "src/sell.rs", "line": 2, "text": "cap(7)" }]);
+    assert_eq!(later(&mut l), (json!("found"), json!("built_on"), place, json!([])));
+    assert_ne!(main, head);
+}
+
 /// PR-1, PR-4: a ticket that asks for more, or for something else, changes how its pull requests stand,
 /// and one that waits in no list does not have to be opened for that.
 #[test]

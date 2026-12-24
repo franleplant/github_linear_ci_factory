@@ -172,6 +172,10 @@
 .impact > div { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: var(--s3); }
 .impact dt { color: var(--muted); line-height: var(--control); }
 .impact dd { min-inline-size: 0; }
+.obstacles { list-style: none; padding: 0; display: grid; gap: var(--s2); }
+.obstacles li { display: grid; grid-template-columns: 116px 96px minmax(0, 1fr); gap: var(--s2); align-items: start; }
+.obstacles strong { font-weight: 500; }
+.obstacles li > div { display: grid; gap: 2px; min-inline-size: 0; overflow-wrap: anywhere; }
 .affected { display: grid; align-content: start; line-height: var(--control); }
 
 .catalog .row { min-block-size: 46px; }
@@ -195,6 +199,8 @@
   .said-and-meant, .evidence-steps { grid-template-columns: minmax(0, 1fr); }
   .state { border-inline-start: 0; border-block-start: 1px solid var(--line); }
   .impact > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .obstacles li { grid-template-columns: minmax(0, 1fr) auto; }
+  .obstacles li > div { grid-column: 1 / -1; }
   .shown-by li { grid-template-columns: auto minmax(0, 1fr); }
   .shown-by li > .headline { grid-column: 2; }
   .warning > summary { position: relative; padding-block: var(--s2); }

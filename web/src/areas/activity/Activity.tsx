@@ -2,10 +2,11 @@
 import { type ReactNode, useRef, useState } from "react";
 import { Route, Routes, useLocation } from "react-router";
 import { useRead } from "../../api/client";
-import { type ActivityChange as Change, type Happened, type Ops, events } from "../../api/ops.gen";
+import { type ActivityChange as Change, type Happened, type Ops } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Loaded, More, Notice, Page, Reference, Tabs, Tag, Through, Time, Who } from "../../ui";
+import { Loaded, More, Notice, Page, Reference, Tabs, Tag, Through, Time } from "../../ui";
 import { useKind } from "../../ui/things";
+import { about, agentsIn, claimed, kinds, line } from "./lines";
 import { OneWork, WorkList } from "./Work";
 import "./activity.css";
 
@@ -32,34 +33,81 @@ const asHappened = (c: Change): Happened => ({
   actor: { member: c.by, route: c.route, asked_by: c.asked_by ?? null, client: c.client ?? null },
 });
 
-/** One object, and what just happened to it. */
+/** What things without a page of their own are called. */
+const nouns: Record<string, string> = {
+  org: t("Organization"),
+  invitation: t("Invitations"),
+  machine: t("Machine"),
+  provider: t("Model provider"),
+  secret: t("Secret"),
+  target: t("Deployment target"),
+  connection: t("Connected service"),
+  comparison: t("Comparison of versions"),
+  budget: t("Budget"),
+  account: t("Account"),
+  group: t("Group"),
+  emoji: t("Emoji"),
+  token: t("Access token"),
+  emergency: t("Emergency stop"),
+};
+
+/** What it happened to: a link where there is a page. */
+function Thing(p: { subject: string }) {
+  const { kind, id } = useKind(p.subject);
+  if (kind) return <Reference subject={p.subject} />;
+  const [what = ""] = p.subject.split(":");
+  return (
+    <span>
+      <strong>{nouns[what] ?? t("Settings")}</strong> {/^(target|connection)$/.test(what) && <span className="mono">{id.split("/").pop()}</span>}
+    </span>
+  );
+}
+
+/** Changes for which this is the same are said in one line, by the last of them. How far something got is one line too. */
+const same = (c: Change): string => {
+  if (/^(run\.(changed|finished)|deployment\.moved)$/.test(c.kind)) return "state";
+  const d = c.data as Record<string, unknown>;
+  return JSON.stringify([c.kind, c.by, c.client, c.route, ...["state", "branch", "step", "name", "tool", "member", "to", "verdict", "passed"].map((k) => d[k])]);
+};
+
+/** One object, and what just happened to it, newest first. */
 function Told(p: { subject: string; changes: Change[] }) {
   const { kind } = useKind(p.subject);
-  const said = p.changes.flatMap((c, i) => {
-    const own = kind?.happened;
-    const sentence = own ? own(asHappened(c)) : t(events[c.kind] ?? c.kind);
-    return sentence === undefined ? [] : [{ c, i, sentence, named: own !== undefined }];
+  const [all, setAll] = useState(false);
+  const last = new Map<string, Change[]>();
+  for (const c of p.changes) last.set(same(c), [...(last.get(same(c)) ?? []), c]);
+  const told = [...last].flatMap(([key, [c, ...before]]) => {
+    if (!c) return [];
+    // An area says what happens to its own things. What is only connected to them is said here.
+    const own = kind?.happened && c.subject === p.subject ? { sentence: kind.happened(asHappened(c)), named: true } : line(c);
+    return own?.sentence === undefined ? [] : [{ c, key, ...own, times: key === "state" ? 1 : before.length + 1 }];
   });
-  if (said.length === 0) return null;
-  // Bookkeeping that nobody did, on something without a page, leads nowhere and says nothing.
-  if (!kind && p.changes.every((c) => c.route === "system")) return null;
+  if (told.length === 0) return null;
+  const some = all || told.length <= FEW + 1 ? told : told.slice(0, FEW);
   return (
     <li>
-      {kind && <Reference subject={p.subject} />}
+      <div className="told-thing"><Thing subject={p.subject} /></div>
       <ol>
-        {said.map(({ c, i, sentence, named }) => (
-          <li key={`${c.seq}:${i}`}>
-            {!named && c.route !== "system" && <Who id={c.by} client={c.client} />}
-            <span className="sentence">{sentence}</span>
-            {c.untrusted && <Tag tone="wait">{t("Untrusted")}</Tag>}
-            <Through route={c.route} askedBy={c.asked_by} suggested={c.suggested} />
+        {some.map(({ c, key, sentence, named, times }) => (
+          <li key={key}>
+            <span className="sentence">
+              <span>{sentence}</span> {named && <Through route={c.route} askedBy={c.asked_by} suggested={c.suggested} />}{" "}
+              {times > 1 && <span className="muted small">{t("{n} times", { n: times })}</span>} {c.untrusted && <Tag tone="wait">{t("Untrusted")}</Tag>}
+            </span>
             <Time at={c.at} style="age" />
           </li>
         ))}
+        {some.length < told.length && (
+          <li>
+            <button type="button" className="link finger" onClick={() => setAll(true)}>{t("{n} more", { n: told.length - some.length })}</button>
+          </li>
+        )}
       </ol>
     </li>
   );
 }
+/** As many lines about one thing as fit beside what else happened. */
+const FEW = 3;
 
 type Asked = Ops["activity.list"]["input"];
 
@@ -70,16 +118,18 @@ function Stretch(p: { asked: Asked; before?: number; deep: number; onMore: () =>
   if (read.data) last.current = read.data;
   const page = last.current;
   if (!page) return null;
-  const groups: { subject: string; changes: Change[] }[] = [];
+  // Each thing once, where something last happened to it.
+  const claims = claimed(page.changes);
+  const agents = agentsIn(page.changes);
+  const groups = new Map<string, Change[]>();
   for (const c of page.changes) {
-    const now = groups.at(-1);
-    if (now?.subject === c.subject) now.changes.push(c);
-    else groups.push({ subject: c.subject, changes: [c] });
+    const it = about(c, claims, agents);
+    groups.set(it, [...(groups.get(it) ?? []), c]);
   }
   return (
     <>
-      {groups.map((g) => (
-        <Told key={`${g.changes.at(-1)?.seq}:${g.subject}`} {...g} />
+      {[...groups].map(([subject, changes]) => (
+        <Told key={subject} subject={subject} changes={changes} />
       ))}
       {page.earlier &&
         (p.deep > 0 ? (
@@ -95,7 +145,7 @@ function Stretch(p: { asked: Asked; before?: number; deep: number; onMore: () =>
 
 function Changes(p: { whose?: "agents" | "people" }) {
   const [deep, setDeep] = useState(0);
-  const asked: Asked = p.whose ? { whose: p.whose } : {};
+  const asked: Asked = { kinds, limit: 200, ...(p.whose && { whose: p.whose }) };
   const first = useRead("activity.list", asked);
   return (
     <Loaded

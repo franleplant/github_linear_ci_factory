@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-587 views and actions. 545 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+583 views and actions. 541 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -73,7 +73,6 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | Accept what an agent remembers | agents | `agents_accept_memory` | `plumbline agents accept-memory` |
 | Add ready-made workflow | agents | `agents_add_ready_made` | `plumbline agents add-ready-made` |
-| Apply improvement | agents | `agents_apply_improvement` | `plumbline agents apply-improvement` |
 | Assign a task to an agent | agents | `agents_assign` | `plumbline agents assign` |
 | Check an agent | agents | `agents_check` | `plumbline agents check` |
 | Compare versions of an agent | agents | `agents_compare` | `plumbline agents compare` |
@@ -85,32 +84,19 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Make an agent forget | agents | `agents_forget` | `plumbline agents forget` |
 | Agent | agents | `agents_get` | `plumbline agents get` |
 | Read a draft | agents | `agents_get_draft` | `plumbline agents get-draft` |
-| Propose an improvement | agents | `agents_improve` | `plumbline agents improve` |
 | Judge a task | agents | `agents_judge` | `plumbline agents judge` |
 | Lift emergency stop | agents | `agents_lift_stop` | `plumbline agents lift-stop` |
 | Agents | agents, workflows | `agents_list` | `plumbline agents list` |
 | What an agent remembers | agents | `agents_memory` | `plumbline agents memory` |
-| Pause agent | agents | `agents_pause` | `plumbline agents pause` |
 | Quality of work | agents | `agents_quality` | `plumbline agents quality` |
 | Ready-made workflows | agents | `agents_ready_made` | `plumbline agents ready-made` |
-| Let agent go on | agents | `agents_resume` | `plumbline agents resume` |
 | Save agent | agents | `agents_save` | `plumbline agents save` |
 | Change an agent's limit | agents | `agents_set_limit` | `plumbline agents set-limit` |
 | Stop all agents | agents | `agents_stop_all` | `plumbline agents stop-all` |
-| Take over agent | agents | `agents_take_over` | `plumbline agents take-over` |
 | Tell a working agent | agents | `agents_tell` | `plumbline agents tell` |
 | Record of an agent | agents | `agents_transcript` | `plumbline agents transcript` |
 | Versions of an agent | agents | `agents_versions` | `plumbline agents versions` |
 | Agent at work | agents | `agents_work` | `plumbline agents work` |
-
-## approvals
-
-| View or action | On screen | MCP | Command line |
-|---|---|---|---|
-| One approval | agents | `approvals_get` | `plumbline approvals get` |
-| Approvals | agents | `approvals_list` | `plumbline approvals list` |
-| Actions that need approval | agents | `approvals_policies` | `plumbline approvals policies` |
-| Set which actions need approval | agents | `approvals_set_policy` | `plumbline approvals set-policy` |
 
 ## budgets
 
@@ -291,6 +277,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
 | Answer | chat | `decisions_answer` | `plumbline decisions answer` |
+| Answer together | Not on screen | `decisions_answer_together` | `plumbline decisions answer-together` |
 | Ask for a decision | chat | `decisions_ask` | `plumbline decisions ask` |
 | Decision | chat | `decisions_get` | `plumbline decisions get` |
 | Decisions | chat, tickets | `decisions_list` | `plumbline decisions list` |
@@ -355,7 +342,6 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Piece of evidence | evidence | `evidence_get` | `plumbline evidence get` |
 | Link check to claim | evidence | `evidence_link` | `plumbline evidence link` |
 | Evidence of a repository | evidence | `evidence_list` | `plumbline evidence list` |
-| Say what is not shown | Not on screen | `evidence_not_shown` | `plumbline evidence not-shown` |
 | Open ticket for failing case | evidence | `evidence_open_ticket` | `plumbline evidence open-ticket` |
 | Add or remove critical code | evidence | `evidence_pick_code` | `plumbline evidence pick-code` |
 | Pictures of a recording | Not on screen | `evidence_pictures` | `plumbline evidence pictures` |
@@ -575,6 +561,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Connect model provider | agents | `providers_connect` | `plumbline providers connect` |
 | Disconnect model provider | agents | `providers_disconnect` | `plumbline providers disconnect` |
 | Model providers | agents | `providers_list` | `plumbline providers list` |
+| Try model provider | agents | `providers_try` | `plumbline providers try` |
 
 ## pulls
 
@@ -639,6 +626,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Freeze merging | queue | `queue_freeze` | `plumbline queue freeze` |
 | Merge queue | queue | `queue_get` | `plumbline queue get` |
 | Queue history | queue | `queue_history` | `plumbline queue history` |
+| Let agents pause again | queue | `queue_let_agents_pause` | `plumbline queue let-agents-pause` |
 | Accept lost tests | queue | `queue_let_cases_go` | `plumbline queue let-cases-go` |
 | Merge queues | queue | `queue_list` | `plumbline queue list` |
 | Queue measures | queue | `queue_measures` | `plumbline queue measures` |
@@ -697,7 +685,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | Answer | search | `search_answer` | `plumbline search answer` |
 | Ask a question | search | `search_ask` | `plumbline search ask` |
-| Search everything | search | `search_find` | `plumbline search find` |
+| Search everything | everywhere, search | `search_find` | `plumbline search find` |
 | Your questions | everywhere, search | `search_questions` | `plumbline search questions` |
 | Suggest an action | search | `search_suggest` | `plumbline search suggest` |
 | Suggested action | search | `search_suggestion` | `plumbline search suggestion` |
@@ -811,6 +799,14 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Save view | tickets | `views_save` | `plumbline views save` |
 | Look at tickets | plans, tickets | `views_show` | `plumbline views show` |
 
+## wish
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Work without a wish | everywhere | `wish_astray` | `plumbline wish astray` |
+| Whose wish this is | everywhere | `wish_show` | `plumbline wish show` |
+| I want this | everywhere | `wish_want` | `plumbline wish want` |
+
 ## work
 
 | View or action | On screen | MCP | Command line |
@@ -866,11 +862,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Remove password. Stops your password from signing you in.
 - Get a new recovery code. Replaces the code that gives you your account back if you lose every other way in.
 - Accept what an agent remembers. Says that something an agent learned from outside can be relied on. Until a person does this, trusted runs do not use it.
-- Apply improvement. Puts a proposed change to an agent in force, exactly as it was compared with the version there is. All tasks of the comparison have to be over, and the agent must not have changed since.
 - Judge a task. Says which version did a task better, after reading what both did. That counts instead of how the agents say it went.
-- Let agent go on. Ends every pause of this agent that someone set by hand. If something else holds it, such as a sponsor who left or an agent that added it, it stays paused, and the answer says so.
-- Take over agent. Accepts an agent as it stands. The agents that added or changed it do not count any more, so it no longer pauses with them or spends from their budgets. From then on it can do at most what you can do now.
-- Set which actions need approval. Says which actions of agents and programs wait until a person has approved exactly that action. Only a person who manages the place can do this.
 - Accept change to rules. Accepts exactly one change to a file that decides what automation may do, such as a workflow that asks for more than it had. A person who manages the repository has to do this. Until then the earlier version stays in force.
 - Transfer repository. Makes a code with which someone in another organization can take a repository over, within 7 days. Once they do, it is theirs: code, branches, releases and rules move, old addresses lead there, and nobody here can change it. Pull requests and tickets stay here, and open pull requests are closed.
 - Remove branch rule. Ends a rule, with a reason. The branches it covered can then change without it. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.

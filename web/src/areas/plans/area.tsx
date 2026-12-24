@@ -4,7 +4,7 @@ import { call } from "../../api/client";
 import { t } from "../../text";
 import type { Area } from "../../ui";
 import { cycleName } from "../tickets/state";
-import { Standing } from "./state";
+import { Standing, isOver } from "./state";
 
 export const plans: Area = {
   path: "plans",
@@ -19,15 +19,15 @@ export const plans: Area = {
       icon: Rocket,
       to: (id) => `/plans/p/${id}`,
       look: async (id) => {
-        const { project } = await call("projects.get", { project: id });
-        return { title: project.name, status: <Standing project={project} /> };
+        const { project, now } = await call("projects.get", { project: id });
+        return { title: project.name, status: <Standing now={now} over={isOver(project)} /> };
       },
       find: async (text) => {
         const all = await call("projects.list", {});
         return all.items
           .filter((s) => s.project.name.toLowerCase().includes(text.toLowerCase()))
           .slice(0, 5)
-          .map((s) => ({ subject: `project:${s.project.id}`, title: s.project.name, status: <Standing project={s.project} /> }));
+          .map((s) => ({ subject: `project:${s.project.id}`, title: s.project.name, status: <Standing now={s.now} over={isOver(s.project)} /> }));
       },
     },
     {

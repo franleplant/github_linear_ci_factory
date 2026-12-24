@@ -1,6 +1,6 @@
 import { Bot, Flag, Hand, Scale, Workflow } from "lucide-react";
 import { lazy } from "react";
-import { call } from "../../api/client";
+import { call, callAll } from "../../api/client";
 import { fromServer, t } from "../../text";
 import { type Area, StatusMark } from "../../ui";
 import { flagNames } from "./tools";
@@ -22,9 +22,9 @@ export const agents: Area = {
         return { title: a.member.name, ...(a.paused ? { status: <StatusMark mark="paused" tone="wait">{t("Paused")}</StatusMark> } : {}) };
       },
       find: async (text) => {
-        const all = await call("agents.list", {});
+        const all = await callAll("agents.list", {});
         const words = text.toLowerCase().split(/\s+/);
-        return all.items
+        return all
           .filter((a) => words.every((w) => `${a.member.name} ${a.about}`.toLowerCase().includes(w)))
           .slice(0, 8)
           .map((a) => ({ subject: `agent:${a.member.id}`, title: a.member.name }));

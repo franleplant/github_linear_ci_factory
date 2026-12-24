@@ -1,0 +1,7 @@
+about = "Retells what agents wrote to each other by its first message."
+when = ["You retell what software agents wrote to each other"]
+tools = ["retell"]
+find.by = '<message-\S+ number="1" from="([^"]*)"'
+find.first = '<message-\S+ number="1"[^>]*>\n(.+)'
+[[says]]
+uses = [["retell", { terms = [], statements = [{ text = "It began when <<by>> wrote: <<first|first>>. A practice model only quotes the first message.", messages = [1] }] }]]

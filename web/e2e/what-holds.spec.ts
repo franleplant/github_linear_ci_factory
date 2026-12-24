@@ -138,7 +138,7 @@ test("what people will see is shown before and after, in step", { tag: "@film" }
   await expect(page.getByText("Two clerks can use it at the same time")).toBeVisible();
   await look(page);
   await say(page, "Last, what else it affects: here it deletes stored data, so it cannot simply be taken back.");
-  await page.getByText("Taking this change back does not bring back what it deletes.").scrollIntoViewIfNeeded();
+  await page.getByText("It deletes stored data or gives it another type, which taking it back does not undo.").scrollIntoViewIfNeeded();
   await look(page);
   await say(page, "This is how a change is read: by what shows that it works, and then its code.");
 });
@@ -147,6 +147,7 @@ test("a repository says what must always hold, and a bare claim gets its evidenc
   const { shop, property, boss } = await change(page, request, "counter");
   await signIn(page);
   await open(page, "evidence");
+  await expect(page.getByRole("listitem").filter({ has: page.getByRole("link", { name: "counter" }) })).toContainText("1 claim, supported");
   await page.getByRole("link", { name: "counter" }).click();
   await expect(page.getByText("The claim is supported on this version")).toBeVisible();
   await say(page, "Each repository has a list of what must always hold, whatever changes.");
@@ -443,7 +444,7 @@ preview = { port = 3000, hours = 4 }
   await signIn(page);
   await open(page, `evidence/pull/${pull.id}`);
   await say(page, "This change runs in a preview. It is right beside what shows that the change works.");
-  const preview = page.locator("section", { has: page.getByRole("heading", { name: "Try it" }) }).getByRole("link", { name: /The shop/ });
+  const preview = page.locator("section", { has: page.getByRole("heading", { name: /^(Try it|Before and after)$/ }) }).getByRole("link", { name: /The shop/ });
   await preview.scrollIntoViewIfNeeded();
   await look(page);
   await page.screenshot({ path: "../evidence-out/evidence-try-it.png" });

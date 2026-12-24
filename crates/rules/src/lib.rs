@@ -34,6 +34,7 @@ pub mod target;
 pub mod tickets;
 pub mod trust;
 pub mod unattended;
+pub mod wish;
 
 // What people say to each other, and what they decide.
 pub mod chat;
