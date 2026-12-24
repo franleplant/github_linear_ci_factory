@@ -480,3 +480,48 @@ covers = "code"
 file = "web/e2e/queue.spec.ts"
 check = "a rule and the queue say when nothing runs a check"
 limits = "One check that no workflow has. The other reasons are in the story in crates/sim/tests/queue.rs."
+
+[[claim]]
+supports = ["G1", "MQ-3", "MQ-4"]
+claim = "In every order in which three pull requests are queued and their checks end, only versions that are good reach the branch, only those leave that are wrong or at odds with something ahead of them, and nobody is blamed who has nothing to do with it."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/sim/tests/every_order_of_a_queue.rs"
+check = "a_bad_one_is_found_in_every_order_and_nobody_else_leaves"
+limits = "Three pull requests: one that is wrong, two that do not go together, and two that change the same file. Groups of at most two, two tests at once, one check, and squash merges. The checks answer as a table says, the clock is made up, and the store is the one in memory."
+
+[[claim]]
+supports = ["MQ-5"]
+claim = "A check that fails by chance puts nobody out, in any order, unless it does so more often than it is tried again."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/sim/tests/every_order_of_a_queue.rs"
+check = "bad_luck_puts_nobody_out_in_any_order_unless_it_comes_twice"
+limits = "Two pull requests, with at most two failures by chance and one retry. Groups of at most two, two tests at once, one check, and squash merges. The checks answer as a table says, the clock is made up, and the store is the one in memory."
+
+[[claim]]
+supports = ["G2", "MQ-14", "LIFE-2"]
+claim = "Whenever a pull request gets a new commit or is taken out, what was queued never merges, and it can be queued again."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/sim/tests/every_order_of_a_queue.rs"
+check = "new_commits_and_leaving_are_seen_in_every_order"
+limits = "Two pull requests, with one new commit, one removal and one that is queued again. Groups of at most two, two tests at once, one check, and squash merges. The checks answer as a table says, the clock is made up, and the store is the one in memory."
+
+[[claim]]
+supports = ["MQ-6"]
+claim = "Whenever someone is put ahead, everyone else merges in the order in which they came, and nobody is overtaken more often than the limit."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/sim/tests/every_order_of_a_queue.rs"
+check = "going_ahead_loses_nobody_in_any_order"
+limits = "Three pull requests, of which one is put ahead once. Urgent ones are not in it. Groups of at most two, two tests at once, one check, and squash merges. The checks answer as a table says, the clock is made up, and the store is the one in memory."
+
+[[claim]]
+supports = ["MQ-10"]
+claim = "Nothing merges while the queue is paused, whenever that begins and ends, and a test that takes too long is always noticed."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/sim/tests/every_order_of_a_queue.rs"
+check = "nothing_merges_while_it_is_paused_in_any_order"
+limits = "Two pull requests, one pause and one test that takes too long. Freezing is not in it. Groups of at most two, two tests at once, one check, and squash merges. The checks answer as a table says, the clock is made up, and the store is the one in memory."

@@ -23,7 +23,7 @@ Steps 3 to 7 are about the code. Steps 1 and 2 are about a model, and count only
 
 | | Rule lives in | Proved or checked by | Code is tied to it by |
 |---|---|---|---|
-| G1, G2 merges | `rules::queue` | Lean for one step, TLA+ for testing several entries at once and recovery | Oracle, simulation with real Git |
+| G1, G2 merges | `rules::queue` | Lean for one step, TLA+ for testing several entries at once and recovery | Oracle, simulation with real Git, every order of events |
 | G3 leases | `rules::lease` | Kani, Lean, TLA+ for time and lost replies | Simulation, 1,000 real threads |
 | G4, G5 readiness | `rules::graph` | Lean: with no cycle and unfinished work, something is ready | Random graphs, oracle |
 | G6, G7 evidence | `rules::evidence` | Lean and Kani over all levels and results | Adapters tested on real tool output, including broken and cut-off output |
@@ -82,6 +82,8 @@ A refusal leaves the state as it was, and `{"op":"reset"}` starts again. The sim
 It is for a small protocol where order matters: someone holds something for a time, a reply can be lost, a result can come twice. `crates/sim/tests/every_order.rs` is the example. Two servers send one web request while one of them dies, a reply or a request is lost, a result comes back twice, the other service refuses, someone sends it again, and someone removes the address, each once. That is about 100,000 states in 20 seconds. On its first day it found that a request could be on its way twice at once, which the model leaves out and the simulation had not met.
 
 `crates/sim/tests/every_order_of_a_run.rs` does the same for workflow runs and the agents in them, in parts: machines that die, fail or answer late, servers that die between any two commits, another server that cancels, pauses or does the same work in that gap, calls and questions to a model whose answer is lost, pauses, cancelling, and two runs in line. That is about 120,000 states in four minutes. In workflow runs it found nothing wrong, and noticed each of eight rules that we broke on purpose. In agents it found that one could ask people the same thing twice, if it did something else at the same time and a server died or was slow right after the question. It noticed five of six broken rules there. The sixth, taking a late answer of the model for a newer request, makes no difference where the model always says the same, and has a proof in `rules::agents`.
+
+`crates/sim/tests/every_order_of_a_queue.rs` does it for the merge queue: two or three pull requests that are fine, wrong, at odds with each other or changed meanwhile, with bad luck, pauses and someone put ahead. That is about 55,000 states in four minutes. It found nothing wrong, and noticed ten of eleven rules that we broke on purpose. The eleventh takes a failure that is on record for a pass, and here only passes are on record.
 
 - **What tells states apart decides what the search is worth.** `World::key` leaves out what cannot make a difference, such as ids and how long ago a hold ran out. That made the search 60 times smaller. Leave out something that does make a difference, and it skips histories without saying so.
 - **Break it on purpose** before believing it. Two of five broken rules got through the first version of the example, and two of eight through that for runs. In both, a check was missing of what has to be so once everything that was due was done.
