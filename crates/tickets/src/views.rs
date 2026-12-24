@@ -100,13 +100,27 @@ pub(crate) fn find(v: &View, look: &Look) -> Result<(Vec<Ticket>, bool), Fault> 
             }
         }
         let since = v.now().saturating_sub(u64::from(look.closed_days) * DAY);
-        for closed in [false, true] {
-            if closed && look.closed_days == 0 {
-                continue;
+        // Once all tickets are in it, the index by category spares reading everything else that is open.
+        let mut parts: Vec<(bool, Option<Category>)> = Vec::new();
+        if !f.categories.is_empty() && v.is_put_again(BY_CATEGORY)? {
+            for &c in f.categories.iter().filter(|c| !c.is_closed()) {
+                if !parts.contains(&(false, Some(c))) {
+                    parts.push((false, Some(c)));
+                }
             }
+        } else {
+            parts.push((false, None));
+        }
+        if look.closed_days > 0 {
+            parts.push((true, None));
+        }
+        for (closed, category) in parts {
             let mut after = None;
             loop {
-                let page = v.by::<Ticket>("listed", &(team, closed), after.as_deref(), 500)?;
+                let page = match category {
+                    Some(c) => v.by::<Ticket>(BY_CATEGORY, &(team, c.name()), after.as_deref(), 500)?,
+                    None => v.by::<Ticket>("listed", &(team, closed), after.as_deref(), 500)?,
+                };
                 looked += page.items.len();
                 // Closed ones come latest first, so the first that is too old is the end.
                 let old = page.items.last().is_some_and(|t| closed && t.closed_at.unwrap_or(0) < since);

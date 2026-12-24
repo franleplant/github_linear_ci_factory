@@ -85,7 +85,7 @@ impl std::fmt::Display for Inside {
 impl std::error::Error for Inside {}
 
 pub struct Sender {
-    agent: ureq::Agent,
+    pub(crate) agent: ureq::Agent,
     /// Names this server's hold on what it is sending.
     name: String,
 }
@@ -157,7 +157,7 @@ impl Sender {
     }
 }
 
-fn explain(e: &ureq::Error) -> String {
+pub(crate) fn explain(e: &ureq::Error) -> String {
     match e {
         ureq::Error::HostNotFound => "There is no server with this name.".into(),
         ureq::Error::Timeout(_) => format!("It did not answer within {} seconds.", PATIENCE.as_secs()),
@@ -175,6 +175,12 @@ pub fn start(engine: &Arc<Engine>) {
         let (e, s) = (Arc::clone(engine), Arc::clone(&sender));
         std::thread::spawn(move || {
             crate::upkeep::keep(&e, "outgoing web requests", &|realm| s.next(&e, realm, &crate::now))
+        });
+    }
+    for _ in 0..crate::push::AT_ONCE {
+        let (e, s) = (Arc::clone(engine), Arc::clone(&sender));
+        std::thread::spawn(move || {
+            crate::upkeep::keep(&e, "alerts", &|realm| crate::push::next(&e, realm, &s, &crate::now))
         });
     }
 }

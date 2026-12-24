@@ -25,6 +25,13 @@ use tokio::time::{Instant, sleep_until};
 
 /// One question of one page is worked out again at most this often.
 const PAUSE: Duration = Duration::from_millis(300);
+/// One that takes long is worked out again less often still: only after this many times as long.
+const REST: u32 = 20;
+/// While more is due than there is time for, what takes a millisecond longer waits this many longer.
+/// So a new message does not wait for long lists that changed before it, and those do not wait for ever.
+const WEIGHT: u32 = 150;
+/// But never longer than this.
+const LONGEST_REST: Duration = Duration::from_secs(1);
 /// How many questions one page can have. More are read again whenever something happens.
 const MOST: usize = 100;
 /// How many answers are worked out at the same time, so that people who ask are not held up.
@@ -50,6 +57,8 @@ enum Again {
     /// Nothing it was made from has changed.
     No,
     Due,
+    /// It waits for a place since then.
+    Waiting(Instant),
     /// It is being worked out now.
     Going,
 }
@@ -62,6 +71,9 @@ struct Room {
     /// The version of the state up to which it is known which keys were written.
     at: Option<u64>,
     lately: Lately,
+    /// How long each operation takes here, lately and on average. One answer alone says little,
+    /// because everything takes long at a moment when much else is asked.
+    takes: BTreeMap<String, Duration>,
     next: u64,
     /// Rung when a question is due although nothing was committed.
     due: Arc<Notify>,
@@ -73,6 +85,22 @@ impl Room {
     }
     fn find(&self, page: &str, number: u32) -> Option<u64> {
         self.questions.iter().find(|(_, q)| q.name == page && q.number == number).map(|(id, _)| *id)
+    }
+    fn took(&mut self, op: &str, time: Duration) {
+        let known = self.takes.entry(op.to_owned()).or_insert(time);
+        *known = (*known * 7 + time) / 8;
+    }
+    /// Which to work out now, of those that wait. Nothing if its page is gone or shows something else.
+    fn next_waiting(&mut self) -> Option<(u64, Actor, String, Value)> {
+        let until = |q: &Question| match q.again {
+            Again::Waiting(since) => Some(since + self.takes.get(&q.op).copied().unwrap_or_default() * WEIGHT),
+            _ => None,
+        };
+        let id = self.questions.iter().filter_map(|(id, q)| Some((until(q)?, *id))).min()?.1;
+        let q = self.questions.get_mut(&id)?;
+        (q.again, q.last) = (Again::Going, Instant::now());
+        let actor = q.page.actor.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        Some((id, actor, q.op.clone(), q.input.clone()))
     }
 }
 
@@ -155,10 +183,12 @@ impl Pages {
         if actor != (Actor { in_person: actor.in_person, ..who.clone() }) {
             return None;
         }
+        let begun = Instant::now();
         let a = match self.engine.answer(realm, actor, op, input, (self.clock)()) {
             Ok(a) => a,
             Err(f) => return Some(Err(f)),
         };
+        let took = begun.elapsed();
         let mut rooms = self.rooms();
         let kept = rooms.get_mut(realm).filter(|r| r.pages.contains_key(&asking.page)).map(|room| {
             if let Some(old) = room.find(&asking.page, asking.number) {
@@ -179,6 +209,7 @@ impl Pages {
                 again,
                 last: Instant::now(),
             };
+            room.took(op, took);
             room.questions.insert(id, q);
             if again == Again::Due {
                 room.due.notify_one();
@@ -245,34 +276,39 @@ impl Pages {
         let room = rooms.get_mut(realm)?;
         let now = Instant::now();
         let mut later: Option<Instant> = None;
-        for (id, q) in room.questions.iter_mut().filter(|(_, q)| q.again == Again::Due) {
-            let at = q.last + PAUSE;
+        for q in room.questions.values_mut().filter(|q| q.again == Again::Due) {
+            let takes = room.takes.get(&q.op).copied().unwrap_or_default();
+            let at = q.last + PAUSE.max((takes * REST).min(LONGEST_REST));
             if at > now {
                 later = Some(later.map_or(at, |l| l.min(at)));
                 continue;
             }
-            (q.again, q.last) = (Again::Going, now);
-            tokio::spawn(Arc::clone(self).work_out(realm.to_owned(), *id));
+            q.again = Again::Waiting(now);
+            tokio::spawn(Arc::clone(self).work_out(realm.to_owned()));
         }
         later
     }
-    async fn work_out(self: Arc<Self>, realm: String, id: u64) {
+    /// Works out one that waits. There is one of these for each, but which it takes is only decided
+    /// when it has a place.
+    async fn work_out(self: Arc<Self>, realm: String) {
         let Ok(_place) = self.places.acquire().await else { return };
-        let asked = self.rooms().get(&realm).and_then(|r| r.questions.get(&id)).map(|q| {
-            let actor = q.page.actor.lock().unwrap_or_else(PoisonError::into_inner).clone();
-            (actor, q.op.clone(), q.input.clone())
-        });
+        let asked = self.rooms().get_mut(&realm).and_then(Room::next_waiting);
         // The page is gone, or shows something else now.
-        let Some((actor, op, input)) = asked else { return };
+        let Some((id, actor, op, input)) = asked else { return };
         let (engine, org, now) = (Arc::clone(&self.engine), realm.clone(), (self.clock)());
         let answer = work(move || {
+            // Not the time before it had a thread.
+            let begun = Instant::now();
             let a = engine.answer(&org, actor, &op, &input, now)?;
             let text = a.output.to_string();
-            Ok((sha256_hex(text.as_bytes()), text.len(), a))
+            Ok((sha256_hex(text.as_bytes()), text.len(), a, begun.elapsed()))
         });
         let answer = answer.await;
         let mut rooms = self.rooms();
         let Some(room) = rooms.get_mut(&realm) else { return };
+        if let (Ok((.., took)), Some(op)) = (&answer, room.questions.get(&id).map(|q| q.op.clone())) {
+            room.took(&op, *took);
+        }
         let Some(q) = room.questions.get_mut(&id) else { return };
         let say = |what: Value| Event::default().event("read").data(what.to_string());
         let (event, keep) = match answer {
@@ -282,9 +318,9 @@ impl Pages {
                 room.due.notify_one();
                 return;
             }
-            Ok((_, length, _)) if length > LONG => (Some(say(json!({ "number": q.number }))), false),
+            Ok((_, length, ..)) if length > LONG => (Some(say(json!({ "number": q.number }))), false),
             Err(_) => (Some(say(json!({ "number": q.number }))), false),
-            Ok((has, _, a)) => {
+            Ok((has, _, a, _)) => {
                 let news = (has != q.has).then(|| {
                     say(json!({ "number": q.number, "seq": a.seq, "current": a.version, "output": a.output }))
                 });
@@ -309,5 +345,63 @@ impl Pages {
             // From now on the page asks for this one itself.
             room.forget(id);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn question(page: &Arc<Follower>, number: u32, op: &str, since: Instant) -> Question {
+        Question {
+            page: Arc::clone(page),
+            name: "p".into(),
+            number,
+            turn: 0,
+            op: op.into(),
+            input: Value::Null,
+            has: String::new(),
+            again: Again::Waiting(since),
+            last: since,
+        }
+    }
+
+    /// Of all that waits, what takes little goes first, but what takes long does not wait for ever.
+    #[test]
+    fn what_takes_little_goes_before_what_takes_long() {
+        let page = Arc::new(Follower {
+            actor: Mutex::new(Actor::nobody("web")),
+            subject: None,
+            to: tokio::sync::mpsc::channel(1).0,
+            only_newest: true,
+            doubt: Notify::new(),
+            end: Notify::new(),
+        });
+        let mut room = Room::default();
+        room.took("long", Duration::from_millis(40));
+        room.took("short", Duration::from_millis(2));
+        let start = Instant::now();
+        // A long one came first. The short ones come later, one each 100 ms.
+        room.questions.insert(0, question(&page, 0, "long", start));
+        for n in 1..=70_u32 {
+            room.questions.insert(n.into(), question(&page, n, "short", start + Duration::from_millis(100) * n));
+        }
+        let order: Vec<u64> = std::iter::from_fn(|| room.next_waiting().map(|(id, ..)| id)).collect();
+        // Six seconds count for its 40 ms, and 300 ms for the 2 ms of the others.
+        assert_eq!(order[..56], (1..=56).collect::<Vec<u64>>()[..]);
+        assert!((56..=57).contains(&order.iter().position(|id| *id == 0).unwrap()), "{order:?}");
+        assert_eq!(order.len(), 71);
+        assert!(room.questions.values().all(|q| q.again == Again::Going));
+    }
+
+    /// One slow moment does not make an operation a slow one.
+    #[test]
+    fn how_long_an_operation_takes_is_an_average() {
+        let mut room = Room::default();
+        room.took("op", Duration::from_millis(8));
+        room.took("op", Duration::from_millis(800));
+        assert_eq!(room.takes["op"], Duration::from_millis(107));
+        (0..40).for_each(|_| room.took("op", Duration::from_millis(8)));
+        assert!(room.takes["op"] < Duration::from_millis(9));
     }
 }

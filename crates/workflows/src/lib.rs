@@ -17,6 +17,7 @@ pub mod hands;
 pub mod hide;
 pub mod in_code;
 pub mod kept;
+pub mod kinds;
 pub mod logs;
 pub mod made;
 pub mod model;
@@ -48,6 +49,7 @@ use model::Check;
 pub fn register(r: Registry) -> Registry {
     let r = model::register_events(r);
     let r = r.put_again::<model::StepRun>("steps on offer by place", Some("offered"));
+    let r = r.put_again::<model::StepRun>("steps on offer by size", Some("offered"));
     let r = ops::register(r);
     let r = secrets::register(r);
     let r = proofs::register(r);

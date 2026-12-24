@@ -4,7 +4,7 @@ import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { Movement, Ops } from "../../api/ops.gen";
 import { dayAt, plural, rich, t } from "../../text";
-import { By, CheckField, FormButton, Loaded, Menu, Notice, ObjectPage, Page, Rows, Said, Section, SelectField, Share, Tabs, TextField, Timeline, Who } from "../../ui";
+import { By, CheckField, FormButton, Loaded, Menu, Notice, ObjectPage, Page, Rows, Said, Section, SelectField, Share, SteerButton, Steered, Tabs, TextField, Timeline, Who } from "../../ui";
 import { dayName } from "../tickets/state";
 import { Customers, NewCustomer, OneCustomer } from "./Customers";
 import { Cycles, OneCycle, SetUpCycles } from "./Cycles";
@@ -231,20 +231,24 @@ function OneInitiative() {
             status={<Standing now={lane.now} over={x.over} />}
             facts={x.target ? <span>{t("Target {day}", { day: dayName(x.target) })}</span> : undefined}
             actions={
-              <FormButton
-                op="initiatives.edit"
-                editing={`initiative:${id}`}
-                icon={<Pencil aria-hidden="true" />}
-                submit={t("Save")}
-                input={(form) => ({ initiative: id, name: String(form.get("name")), goal: String(form.get("goal") ?? ""), target: String(form.get("target") ?? ""), over: form.get("over") !== null })}
-              >
-                <TextField name="name" label={t("Name")} required autoFocus maxLength={200} defaultValue={x.name} />
-                <TextField name="goal" label={t("Goal")} rows={3} defaultValue={x.goal} />
-                <TextField name="target" label={t("Target date")} type="date" defaultValue={x.target ?? ""} />
-                <CheckField name="over" label={t("It is reached, or given up")} defaultChecked={x.over} />
-              </FormButton>
+              <>
+                <SteerButton of={`initiative:${id}`} />
+                <FormButton
+                  op="initiatives.edit"
+                  editing={`initiative:${id}`}
+                  icon={<Pencil aria-hidden="true" />}
+                  submit={t("Save")}
+                  input={(form) => ({ initiative: id, name: String(form.get("name")), goal: String(form.get("goal") ?? ""), target: String(form.get("target") ?? ""), over: form.get("over") !== null })}
+                >
+                  <TextField name="name" label={t("Name")} required autoFocus maxLength={200} defaultValue={x.name} />
+                  <TextField name="goal" label={t("Goal")} rows={3} defaultValue={x.goal} />
+                  <TextField name="target" label={t("Target date")} type="date" defaultValue={x.target ?? ""} />
+                  <CheckField name="over" label={t("It is reached, or given up")} defaultChecked={x.over} />
+                </FormButton>
+              </>
             }
           >
+            <Steered of={`initiative:${id}`} />
             {x.goal && <Said text={x.goal} />}
             {x.over_by && <p className="ticket-meta muted">{rich("{who} marked it as over", { who: <By key="who" of={x.over_by} /> })}</p>}
             {lane.projects.length > 0 && (

@@ -419,6 +419,44 @@ fn a_task_of_a_retired_agent_stops_but_not_under_an_emergency_stop() {
     assert_eq!(state(), "cancelled");
 }
 
+/// FAC-34: tasks pause together, none begins meanwhile, and resuming leaves alone what someone else paused.
+#[test]
+fn all_tasks_of_a_team_pause_together_and_only_those_go_on() {
+    let o = Org::new().with_a_model();
+    let helper = o.agent(&o.owner, TOOLS).unwrap()["agent"]["id"].clone();
+    let task = json!({ "agent": helper, "task": "Look around.", "place": "team:core" });
+    let assign = || o.ok(&o.owner, "agents.assign", task.clone())["id"].clone();
+    let (by_hand, together) = (assign(), assign());
+    o.ok(&o.owner, "runs.pause", json!({ "run": by_hand }));
+    let input = json!({ "of": "team:core", "kind": "pause", "why": "Wait" });
+    let s = o.ok(&o.owner, "fleet.steer", input);
+    let pause = |run: &Value| o.ok(&o.owner, "runs.get", json!({ "run": run }))["run"]["pause"].clone();
+    assert_eq!((&pause(&by_hand)["cause"], &pause(&together)["cause"]), (&json!("person"), &json!("steered")));
+    assert_eq!(pause(&by_hand)["also"][0]["cause"], json!("steered"), "every cause is kept");
+    assert_eq!(pause(&together)["steering"], s["steering"]["id"]);
+    assert!(o.no(&o.owner, "agents.assign", task.clone()).contains("paused"));
+    assert!(o.no(&o.owner, "runs.resume", json!({ "run": together })).contains("is paused"));
+    o.ok(&o.owner, "fleet.resume", json!({ "steering": s["steering"]["id"] }));
+    let left = pause(&by_hand);
+    assert_eq!((&left["cause"], &left["also"], pause(&together)), (&json!("person"), &Value::Null, Value::Null));
+}
+
+/// G10: an event that comes while work is paused is kept with the reason, and can be replayed.
+#[test]
+fn an_event_during_a_pause_is_kept_with_the_reason() {
+    let o = Org::new().with_a_model();
+    o.agent(&o.owner, TOOLS).unwrap();
+    let workflow = o.workflow("", "");
+    let s = o.ok(&o.owner, "fleet.steer", json!({ "of": "team:core", "kind": "pause", "why": "Wait" }));
+    o.ok(&o.owner, "tickets.create", json!({ "team": "core", "title": "Broken" }));
+    o.settle();
+    let kept = o.ok(&o.owner, "workflows.history", json!({ "workflow": workflow }))["items"][0].clone();
+    assert!(kept["outcome"].to_string().contains("paused"), "{kept}");
+    assert_eq!(o.ok(&o.owner, "runs.list", json!({ "place": "team:core" }))["items"], json!([]));
+    o.ok(&o.owner, "fleet.resume", json!({ "steering": s["steering"]["id"] }));
+    o.ok(&o.owner, "workflows.replay", json!({ "considered": kept["id"] }));
+}
+
 #[test]
 fn what_an_agent_should_know_is_told_apart_from_what_it_should_do() {
     let o = Org::new().with_a_model();

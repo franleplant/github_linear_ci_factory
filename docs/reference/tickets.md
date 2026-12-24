@@ -52,7 +52,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -150,7 +150,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -221,7 +221,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -407,7 +407,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -479,7 +479,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -649,7 +649,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -803,7 +803,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -974,7 +974,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -1080,7 +1080,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -1150,7 +1150,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -1218,7 +1218,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -1290,7 +1290,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -1434,7 +1434,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -1535,7 +1535,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -1644,7 +1644,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |

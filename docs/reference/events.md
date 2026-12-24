@@ -324,6 +324,11 @@ A draft or scheduled message of yours changed. Only you see this.
 | `conversation` | text |  |
 
 
+## chat.order
+
+You changed how your channels are arranged. Only you see this.
+
+
 ## chat.read
 
 You read a conversation, or changed whether you follow it. Only you see this.
@@ -991,6 +996,16 @@ Something arrived in an inbox, came back, or was cleared.
 | Field | Value | |
 |---|---|---|
 | `member` | text |  |
+
+
+## inbox.devices_changed
+
+A browser that alerts someone was added or taken off.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+| `device` | text |  |
 
 
 ## inbox.follow_changed
@@ -2410,6 +2425,60 @@ A key stopped being recognized.
 |---|---|---|
 | `member` | text |  |
 | `key` | text |  |
+
+
+## steering.answered
+
+Whoever manages a place agreed to steering the agent work there, or not.
+
+| Field | Value | |
+|---|---|---|
+| `steering` | text |  |
+| `place` | text |  |
+| `agreed` | yes or no |  |
+| `to` | text |  |
+
+
+## steering.asked
+
+Someone wants to steer agent work in a place that they do not manage. Someone who does can agree.
+
+| Field | Value | |
+|---|---|---|
+| `steering` | text |  |
+| `place` | text |  |
+
+
+## steering.begun
+
+All agent work for a goal, project, team or repository was paused, stopped, or given another priority.
+
+| Field | Value | |
+|---|---|---|
+| `steering` | text |  |
+| `kind` | pause\|stop\|priority |  |
+
+
+## steering.ended
+
+Work of agents that was paused together goes on.
+
+| Field | Value | |
+|---|---|---|
+| `steering` | text |  |
+
+
+## steering.told
+
+An agent holds a ticket that this covers, and should write a note on where it stands.
+
+| Field | Value | |
+|---|---|---|
+| `steering` | text |  |
+| `ticket` | text |  |
+| `member` | text |  |
+| `kind` | pause\|stop\|priority |  |
+| `over` | yes or no |  |
 
 
 ## step.agent

@@ -5,6 +5,7 @@ use ::chat::alike::together;
 use ::chat::decisions::may_answer;
 use ::chat::model::{Decision, Outcome, Why};
 use ::chat::text::excerpt;
+use ::fleet::steer::SteerKind;
 use ::inbox::home::{Action, AgentNow, AgentWork, AllFinished, Desk, Finished, Need, NeedKind, SameQuestion};
 use ::pulls::model::Review;
 use ::pulls::{Pull, State};
@@ -27,7 +28,7 @@ const MERGED: usize = 1000;
 pub fn desk() -> Desk {
     Desk {
         needs,
-        kinds: &["ticket", "pull", "decision", "deployment", "flag", "rule", "rule_proposal", "direction", "customer"],
+        kinds: &["ticket", "pull", "decision", "deployment", "flag", "rule", "rule_proposal", "direction", "steering", "customer"],
         doing,
         finished,
     }
@@ -43,6 +44,7 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     all.extend(conversations(v)?);
     all.extend(flags(v)?);
     all.extend(rules(v, &me)?);
+    all.extend(steering(v)?);
     all.extend(deployments(v, &me)?);
     all.extend(directions(v, &me)?);
     all.extend(customers(v, &me)?);
@@ -199,6 +201,49 @@ fn flags(v: &View) -> Result<Vec<Need>, Fault> {
         same: vec![],
     };
     Ok(open.into_iter().filter(|f| f.can_decide).map(need).collect())
+}
+
+/// What someone wants to do with all agent work in places that they manage.
+fn steering(v: &View) -> Result<Vec<Need>, Fault> {
+    let open = <::fleet::steer::List as Query>::run(v, ::fleet::steer::SteeringsIn::default())?.open;
+    let mut all = Vec::new();
+    for x in open {
+        let s = x.steering;
+        for place in x.can_answer {
+            let answer = |agree: bool, label: &str| {
+                let input = json!({ "steering": s.id, "place": place, "agree": agree });
+                Action { label: Some(label.into()), ..action("fleet.answer_steer", input) }
+            };
+            all.push(Need {
+                about: s.subject(),
+                title: Some(excerpt(&s.why, BEGINNING)),
+                kind: NeedKind::Request,
+                what: match s.kind {
+                    SteerKind::Pause => {
+                        "Someone wants to pause all agent work for something, and part of it is in a place you manage."
+                    }
+                    SteerKind::Stop => {
+                        "Someone wants to stop all agent work for something, and part of it is in a place you manage."
+                    }
+                    SteerKind::Priority => {
+                        "Someone wants to change the priority of agent work, and part of it is in a place you manage."
+                    }
+                }
+                .into(),
+                said: None,
+                work: 0,
+                part_of: Some(s.of.clone()).filter(|of| !of.starts_with("repo:")).into_iter().collect(),
+                same: vec![],
+                holds_up: vec![s.by.member.clone()],
+                urgent: s.kind != SteerKind::Priority,
+                due: None,
+                since: s.at,
+                actions: vec![answer(true, "Agree"), answer(false, "Not here")],
+                place: place.clone(),
+            });
+        }
+    }
+    Ok(all)
 }
 
 /// Proposed rules that they can agree to, and rules that nobody stands behind any more.
