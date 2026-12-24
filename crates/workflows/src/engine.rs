@@ -24,6 +24,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const QUEUE: &str = "workflows.queue";
 /// Rings when something in a run reaches a time limit.
 pub const ALARM: &str = "workflows.alarm";
+/// A budget that was used up starts again.
+pub const RENEWED: &str = "budgets.renewed";
 /// The wish for a step that acts in Plumbline.
 pub const ACT: &str = "workflows.act";
 
@@ -161,6 +163,9 @@ fn tell(tx: &mut Tx, m: &mut Money, refused: bool) -> Result<(), Fault> {
     let Some(now) = budget::to_tell(m.told.into(), now) else { return Ok(()) };
     m.told = now.into();
     tx.put(m)?;
+    if m.told == Told::Up {
+        until_renewed(tx, m)?;
+    }
     // Whoever starts a run sees on it how its own budget stands.
     if m.id.starts_with("run:") {
         return Ok(());
@@ -736,6 +741,22 @@ pub fn has_more(tx: &mut Tx, budget: &str) -> Result<(), Fault> {
         }
         Ok(())
     })
+}
+/// Something did not fit in a budget, and is tried again once that starts again.
+pub(crate) fn until_renewed(tx: &mut Tx, m: &Money) -> Result<(), Fault> {
+    if let Some(period) = m.period {
+        tx.at(RENEWED, &m.place, json!({ "budget": m.id, "since": m.since }), m.since.saturating_add(period))?;
+    }
+    Ok(())
+}
+pub fn on_renewed(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
+    let id = payload["budget"].as_str().unwrap_or_default();
+    let Some(m) = tx.get::<Money>(&id.to_owned())? else { return Ok(()) };
+    // If someone made the period longer meanwhile, there is another of these for when that is over.
+    if payload["since"].as_u64().is_none_or(|since| m.at(tx.now()).since > since) {
+        has_more(tx, id)?;
+    }
+    Ok(())
 }
 /// Whether a person did this themselves or with a program of theirs, and not an agent or a run.
 pub(crate) fn is_by_person(v: &View, a: &Author) -> Result<bool, Fault> {

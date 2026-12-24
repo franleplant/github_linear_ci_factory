@@ -1219,12 +1219,16 @@ impl Command for SetBudget {
             ));
         }
         let more = before.is_none_or(|b| b.limit < limit);
+        let was_up = old.as_ref().is_some_and(|m| m.told == Told::Up);
         let mut m = old.map_or(fresh, |m| m.at(tx.now()));
         m.period = period;
         m.set(m.budget().with_limit(limit));
         m.told = rules::budget::used(m.budget(), false).into();
         tx.put(&m)?;
         tx.emit(&m.place, &format!("budget:{}", m.id), &BudgetSet { budget: m.id.clone() })?;
+        if was_up {
+            engine::until_renewed(tx, &m)?;
+        }
         if more {
             engine::has_more(tx, &m.id)?;
         }
