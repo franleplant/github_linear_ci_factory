@@ -1,0 +1,6 @@
+about = "Answers when someone tries the connection."
+try = "Press Try it next to the provider, under Agents, Models."
+when = ["tries whether it works"]
+tools = ["ready"]
+[[says]]
+uses = [["ready", {}]]

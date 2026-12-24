@@ -109,6 +109,15 @@ limits = "One group of three, with one conflict between two of them. Scripts pro
 completes = true
 
 [[claim]]
+supports = ["FAC-2"]
+claim = "Someone enters a wrong key for a model and sees at once that it is not accepted, and with the right one that it works. A bug reported in chat becomes a tested and reviewed pull request, a ticket becomes another, and a goal becomes a plan, with a model that has prepared answers and needs no key."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/journeys/practice.spec.ts"
+check = "the demo works without a key, and says at once whether a key is right"
+limits = "The answers are written beforehand, so this shows the way of the work and not how good a model is. A second practice model stands in for the real one whose key is entered. The film ends before the ticket and the plan, which the check goes on with."
+
+[[claim]]
 supports = ["QUAL-15"]
 claim = "A day of work by 308 agents and six people, with five kinds of trouble planted in it, runs from morning to evening as a test. Plumbline flags the agent that says its tests passed and never ran any, and flags nobody wrongly. The other four troubles are published as not flagged."
 level = "tested"

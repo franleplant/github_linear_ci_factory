@@ -1,0 +1,67 @@
+about = "Builds the ticket about how many teas are in the cart. Any other ticket it reads and leaves."
+try = "Assign the ticket of the demo about how many teas are in the cart to Builder."
+when = ["You turn a ticket into a small, finished pull request"]
+tools = ["use", "run", "edit", "finish"]
+find.ticket = 'Build what this ticket asks for.*?ticket:([a-z0-9]+)'
+find.repo = 'in the repository ([\w-]+)'
+
+[[says]]
+thought = "First I read what is asked for."
+uses = [
+  ["plan", { milestones = [{ text = "Read the ticket", done = false }, { text = "Build it", done = false }, { text = "Show that it works", done = false }] }],
+  ["use", { operation = "tickets.context", input = { ticket = "<<ticket>>" } }],
+]
+then = [{ heard = '(?i)how many teas', scene = "count" }]
+[[says]]
+uses = [["finish", { outcome = "failed", summary = "I read the ticket and changed nothing. I am a practice model with prepared answers, and have none for this ticket.", not_done = ["The ticket. Connect a real model under Agents, Models, and assign it again."], tests = "not_run" }]]
+
+[[scenes.count]]
+uses = [["use", { operation = "tickets.claim", input = { ticket = "<<ticket>>" } }]]
+[[scenes.count]]
+find.epoch = '"epoch":\s*(\d+)'
+thought = "Clear enough. I look at the code around it."
+uses = [["run", { command = "git clone -q $FORGE_URL/git/$FORGE_ORG/<<repo>> . && git checkout -q -b <<ticket>>-how-many-teas && cat src/cart.js index.html test/cart.test.js", seconds = 300 }]]
+[[scenes.count]]
+thought = "The cart has a count for each line, so this is their sum. A test first."
+uses = [["run", { command = """
+sed -i 's/import { add, show, total }/import { add, count, show, total }/' test/cart.test.js
+cat >> test/cart.test.js <<'END'
+test("the cart says how many teas are in it", () => {
+  assert.equal(count([]), 0);
+  assert.equal(count([green, green, black].reduce(add, [])), 3);
+});
+END
+node --test 2>&1 | tail -20""", seconds = 300 }]]
+[[scenes.count]]
+thought = "It fails, because there is no such function yet. I write it, and show it on the page."
+uses = [["run", { command = """
+cat >> src/cart.js <<'END'
+
+/** How many teas are in the cart, counting each of the same. */
+export const count = (cart) => cart.reduce((sum, line) => sum + line.count, 0);
+END
+sed -i 's/import { add, show, total }/import { add, count, show, total }/; s|<h2>Your cart</h2>|<h2>Your cart (<span id="count">0</span>)</h2>|; s|^    document.querySelector("#total")|    document.querySelector("#count").textContent = count(cart);\\n&|' index.html
+git diff index.html
+node --test 2>&1 | tail -12""", seconds = 300 }]]
+[[scenes.count]]
+thought = "All tests pass."
+uses = [["run", { command = "node --test >/dev/null && git add -A && git commit -q -m 'Say how many teas are in the cart' && git push -q origin HEAD && echo pushed", seconds = 300 }]]
+[[scenes.count]]
+find.pushed = '(pushed)'
+uses = [
+  ["plan", { milestones = [{ text = "Read the ticket", done = true }, { text = "Build it", done = true }, { text = "Show that it works", done = false }] }],
+  ["use", { operation = "pulls.create", input = { repo = "<<repo>>", branch = "<<ticket>>-how-many-teas", title = "Say how many teas are in the cart", description = "The heading of the cart says how many teas are in it, counting each of the same. A test shows the number. Nobody has looked at the page itself.", closes = ["<<ticket>>"] } }],
+]
+[[scenes.count]]
+find.pull = '"id":\s*(\d+)'
+uses = [["use", { operation = "evidence.view", input = { on = "pull:<<pull>>" } }]]
+[[scenes.count]]
+find.claim = '"id":\s*"([a-z0-9-]+)"[^{}]*?"text":\s*"Two green teas and one black tea count as three'
+uses = [["use", { operation = "evidence.link", input = { repo = "<<repo>>", claim = "<<claim>>", check = "JUnit/the cart says how many teas are in it", reading = "An empty cart counts 0, and two green teas and a black one count 3." } }]]
+[[scenes.count]]
+uses = [
+  ["plan", { milestones = [{ text = "Read the ticket", done = true }, { text = "Build it", done = true }, { text = "Show that it works", done = true }] }],
+  ["use", { operation = "tickets.note", input = { ticket = "<<ticket>>", epoch = "<<epoch|number>>", progress = "The heading of the cart says how many teas are in it. A test shows the number.", next = "Someone has to look at pull:<<pull>> and merge it." } }],
+]
+[[scenes.count]]
+uses = [["finish", { outcome = "done", summary = "The heading of the cart says how many teas are in it. A test shows that the number is right.", produced = ["pull:<<pull>>"], not_done = ["I did not look at the page in a browser."], attention = ["Look at the page once before merging."], tests = "passed" }]]

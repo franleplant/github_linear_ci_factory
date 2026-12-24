@@ -562,6 +562,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Connect model provider | agents | `providers_connect` | `plumbline providers connect` |
 | Disconnect model provider | agents | `providers_disconnect` | `plumbline providers disconnect` |
 | Model providers | agents | `providers_list` | `plumbline providers list` |
+| Try model provider | agents | `providers_try` | `plumbline providers try` |
 
 ## pulls
 

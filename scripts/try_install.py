@@ -77,13 +77,17 @@ def ask(token: str, op: str, give: dict, key: str | None = None) -> dict:
 
 
 def set_up(mail: Callable[[], str]) -> str:
+    return sign_up(URL, "Try", "try", mail)
+
+
+def sign_up(url: str, name: str, handle: str, mail: Callable[[], str]) -> str:
     """Does what whoever opens a new installation does: an account, and an organization that it owns.
 
     `mail` gives what the server printed, where the code to type is. Returns an access token."""
     browser = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
 
     def send(path: str, give: dict) -> dict:
-        request = urllib.request.Request(f"{URL}{path}", json.dumps(give).encode(), {"content-type": "application/json"})
+        request = urllib.request.Request(f"{url}{path}", json.dumps(give).encode(), {"content-type": "application/json"})
         with browser.open(request, timeout=30) as answer:
             return json.load(answer)
 
@@ -102,12 +106,12 @@ def set_up(mail: Callable[[], str]) -> str:
     at = seal[-1] & 15
     shown = f"{(int.from_bytes(seal[at : at + 4]) & 0x7FFFFFFF) % 1_000_000:06}"
     send("/auth/password/set", {"name": "Owner", "password": secrets.token_hex(16), "code": shown})
-    send("/api/v1/-/account.create_organization", {"name": "Try", "handle": "try"})
+    send("/api/v1/-/account.create_organization", {"name": name, "handle": handle})
     token = secrets.token_hex(32)
     hashed = hashlib.sha256(token.encode()).hexdigest()
     for _ in range(60):
         try:
-            send("/api/v1/try/access.add_token", {"name": "Trying it", "hash": hashed})
+            send(f"/api/v1/{handle}/access.add_token", {"name": "Trying it", "hash": hashed})
             return token
         except urllib.error.HTTPError as e:
             # The organization is made just after the answer.
