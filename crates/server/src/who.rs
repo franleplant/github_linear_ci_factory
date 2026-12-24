@@ -99,8 +99,8 @@ fn was_here(e: &Shared, org: &str, member: &str) {
     let (id, at) = (member.to_owned(), e.now());
     let last = e.look(org, Actor::nobody("system"), at, |v| v.as_system("only to renew it", |v| v.get::<Here>(&id)));
     if last.is_ok_and(|(h, _)| h.is_none_or(|h| h.at + OFTEN <= at)) {
-        // Knowing it is not worth refusing the request for.
-        let _ = e.system(org, "member.here", at, move |tx| {
+        // Knowing it is not worth refusing the request for, or waiting.
+        e.leave(org, "member.here", at, move |tx| {
             tx.put(&Here { member: id, at: tx.now() })?;
             Ok(serde_json::Value::Null)
         });

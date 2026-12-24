@@ -1,7 +1,7 @@
 //! Members, places, and who may do what where (G8, G9, ACC-3 to ACC-6).
 
 use crate::op::{Fault, RefusalCode};
-use crate::record::{Record, index, primary};
+use crate::record::{Record, index, primary, primary_prefix};
 use crate::trust::Origin;
 use crate::tx::{State, View, made_in_run, untrusted_run};
 use rules::access as rule;
@@ -10,7 +10,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::{Deref, DerefMut};
-use std::sync::Arc;
+use std::rc::Rc;
+use std::sync::{Arc, LazyLock};
 
 /// A place with its own access: `org`, `team:…`, `repo:…`, `channel:…`, `member:…`. Everything
 /// stored is in exactly one, and access is never set on anything smaller.
@@ -386,8 +387,14 @@ pub(crate) fn teams_around(state: &State, teams: Vec<String>) -> Result<Vec<Stri
     Ok(all)
 }
 /// The teams that someone is in, by themselves or through a team inside.
-pub(crate) fn teams_of(state: &State, member: &str) -> Result<Vec<String>, Fault> {
-    teams_around(state, own_teams(state, member)?)
+pub(crate) fn teams_of(state: &State, member: &str) -> Result<Rc<Vec<String>>, Fault> {
+    state.teams_once(member, || teams_around(state, own_teams(state, member)?))
+}
+/// Whether a stored key says who is in a team, or which team is inside another.
+pub(crate) fn is_about_teams(key: &[u8]) -> bool {
+    static TABLES: LazyLock<[Vec<u8>; 2]> =
+        LazyLock::new(|| [primary_prefix::<TeamMember>(&()), primary_prefix::<Within>(&())]);
+    TABLES.iter().any(|t| key.starts_with(t))
 }
 fn own_teams(state: &State, member: &str) -> Result<Vec<String>, Fault> {
     let own = state.by::<TeamMember>("member", &(member,), None, usize::MAX)?.items;
@@ -869,57 +876,72 @@ fn own(state: &State, member: &str, scope: &Scope) -> Result<(Standing, Step), F
         let reason = if yes { Reason::Role } else { Reason::Nothing };
         return Ok((Standing { level, inside: yes }, Step { reason, level, through: None }));
     }
-    let teams = own_teams(state, member)?;
-    let mut subjects = vec![Subject::Member(member.to_owned())];
-    // Teams are rarely inside others, and then this is the only trip.
-    let mut keys = vec![primary::<Grant>(&grant_key(scope, &subjects[0]))];
-    for t in &teams {
-        keys.extend([primary::<Within>(t), primary::<Grant>(&grant_key(scope, &Subject::Team(t.clone())))]);
-    }
-    state.read_ahead(&mut keys.iter())?;
-    subjects.extend(teams_around(state, teams)?.into_iter().map(Subject::Team));
+    let visibility = visibility_of(state, scope)?;
     if role == rule::Role::Outsider
-        && let Some(standing) = rule::own_copy(role, visibility_of(state, scope)?)
+        && let Some(standing) = rule::own_copy(role, visibility)
         && state.get::<Copy>(&scope.0)?.is_some_and(|c| c.member == member)
         && state.get::<Member>(&member.to_owned())?.is_some_and(|m| m.active)
     {
         return Ok((standing, Step { reason: Reason::Own, level: standing.level, through: None }));
     }
     if role == rule::Role::Outsider
-        && let Some(standing) = rule::let_in(role, visibility_of(state, scope)?)
+        && let Some(standing) = rule::let_in(role, visibility)
         && state.get::<LetIn>(&(scope.0.clone(), member.to_owned()))?.is_some()
         && state.get::<Member>(&member.to_owned())?.is_some_and(|m| m.active)
     {
         return Ok((standing, Step { reason: Reason::Given, level: standing.level, through: None }));
     }
-    from_grants(state, role, &subjects, scope)
+    if !rule::does_giving_count(role, visibility) {
+        return Ok(with_grant(role, visibility, None));
+    }
+    let given = given(state, Some(member), &teams_of(state, member)?, scope)?;
+    Ok(with_grant(role, visibility, given))
 }
 
-fn from_grants(
+/// More teams than this are not asked about one by one.
+const MANY: usize = 8;
+/// The most that a member, or one of these teams, was given at a place. The first of them if several
+/// were given the same.
+fn given(
     state: &State,
-    role: rule::Role,
-    subjects: &[Subject],
+    member: Option<&str>,
+    teams: &[String],
     scope: &Scope,
-) -> Result<(Standing, Step), Fault> {
-    let visibility = visibility_of(state, scope)?;
-    let mut granted = Level::None;
-    let mut through = None;
-    // Someone can be in many teams, and all of them count.
+) -> Result<Option<(Level, Subject)>, Fault> {
+    let mut all: Vec<Grant> = Vec::new();
+    let mut subjects: Vec<Subject> = member.iter().map(|m| Subject::Member((*m).to_owned())).collect();
+    if teams.len() > MANY {
+        // Few teams are given something at one place, however many someone is in.
+        all = state.list::<Grant>(&(&scope.0, "team"))?;
+        let place = |g: &Grant| teams.iter().position(|t| matches!(&g.subject, Subject::Team(x) if x == t));
+        all.retain(|g| place(g).is_some());
+        all.sort_by_key(place);
+    } else {
+        subjects.extend(teams.iter().cloned().map(Subject::Team));
+    }
     let keys: Vec<Vec<u8>> = subjects.iter().map(|s| primary::<Grant>(&grant_key(scope, s))).collect();
     state.read_ahead(&mut keys.iter())?;
-    for s in subjects {
-        if let Some(g) = state.get::<Grant>(&grant_key(scope, s))?
-            && g.level > granted
-        {
-            (granted, through) = (g.level, Some(s.clone()));
+    let mut most: Option<(Level, Subject)> = None;
+    let mut count = |g: Grant| {
+        if g.level > most.as_ref().map_or(Level::None, |(l, _)| *l) {
+            most = Some((g.level, g.subject));
         }
+    };
+    for s in subjects {
+        state.get::<Grant>(&grant_key(scope, &s))?.into_iter().for_each(&mut count);
     }
+    all.into_iter().for_each(count);
+    Ok(most)
+}
+
+fn with_grant(role: rule::Role, visibility: rule::Visibility, given: Option<(Level, Subject)>) -> (Standing, Step) {
+    let granted = given.as_ref().map_or(Level::None, |(l, _)| *l);
     let standing = Standing {
         level: rule::own_level(role, visibility, granted),
         inside: rule::is_inside(role, visibility, granted),
     };
     let without = rule::own_level(role, visibility, Level::None);
-    let (reason, through) = match through {
+    let (reason, through) = match given.map(|(_, s)| s) {
         _ if standing.level == Level::None && role == rule::Role::Outsider => (Reason::NotMember, None),
         _ if standing.level == Level::None => (Reason::Nothing, None),
         Some(Subject::Member(_)) if standing.level > without => (Reason::Given, None),
@@ -927,13 +949,13 @@ fn from_grants(
         _ if standing.level == Level::Manage => (Reason::Role, None),
         _ => (Reason::Visibility, None),
     };
-    Ok((standing, Step { reason, level: standing.level, through }))
+    (standing, Step { reason, level: standing.level, through })
 }
 
 /// What a team has, by itself and from those it is inside of.
 pub(crate) fn of_team(state: &State, team: &str, scope: &Scope) -> Result<(Standing, Step), Fault> {
-    let all: Vec<_> = teams_around(state, vec![team.to_owned()])?.into_iter().map(Subject::Team).collect();
-    from_grants(state, rule::Role::Member, &all, scope)
+    let given = given(state, None, &teams_around(state, vec![team.to_owned()])?, scope)?;
+    Ok(with_grant(rule::Role::Member, visibility_of(state, scope)?, given))
 }
 
 /// What an agent's sponsor has, or nothing if the agent is paused (ACC-5).
@@ -1068,6 +1090,20 @@ pub(crate) fn could(state: &State, actor: &Actor, also: &[Scope]) -> Result<Caps
     all.extend(also.iter().cloned());
     all.extend([Scope::org(), Scope::member(&actor.member)]);
     let mut can = Caps::only(Level::None);
+    // There can be thousands, and each trip to the database counts.
+    let known = |s: &Scope| {
+        let me = Subject::Member(actor.member.clone());
+        [
+            primary::<Place>(&s.0),
+            primary::<crate::policy::Policy>(&s.0),
+            primary::<Grant>(&grant_key(s, &me)),
+            crate::moderation::block_key(s, &actor.member),
+        ]
+    };
+    let keys: Vec<Vec<u8>> = all.iter().flat_map(known).collect();
+    for some in keys.chunks(2000) {
+        state.read_ahead(&mut some.iter())?;
+    }
     for scope in all {
         let level = decide(state, actor, &scope)?.standing.level;
         if level > Level::None {
@@ -1194,7 +1230,7 @@ pub(crate) fn taken_from(state: &State, member: &str, scope: &Scope, needs: Leve
         found.extend(state.get::<Taken>(&grant_key(&Scope::org(), &me))?);
     }
     let teams = teams_of(state, member)?;
-    for t in &teams {
+    for t in teams.iter() {
         found.extend(state.get::<Taken>(&grant_key(scope, &Subject::Team(t.clone())))?);
     }
     found.retain(|t| t.had >= needs);

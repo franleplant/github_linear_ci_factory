@@ -55,6 +55,15 @@ pub fn own_level(role: Role, visibility: Visibility, granted: Level) -> Level {
     by_visibility.max(by_role).max(granted)
 }
 
+/// Whether what someone was given can change what they have. Where it cannot, nobody has to look.
+pub fn does_giving_count(role: Role, visibility: Visibility) -> bool {
+    !matches!(
+        (role, visibility),
+        (Role::Outsider, _)
+            | (Role::Owner | Role::Admin, Visibility::Public | Visibility::Organization | Visibility::Private)
+    )
+}
+
 /// Authority only narrows as it is passed on. An agent, a token, a workflow and the person who
 /// asked each contribute a limit, and the result is never above any of them.
 pub fn narrowed(own: Level, limits: &[Level]) -> Level {
@@ -328,6 +337,16 @@ mod proofs {
         let i: usize = kani::any();
         kani::assume(i < n);
         assert!(result <= all[i]);
+    }
+
+    /// ACC-13. All cases.
+    #[kani::proof]
+    fn where_giving_does_not_count_it_changes_nothing() {
+        let (role, visibility, granted) = (role(), visibility(), level());
+        if !does_giving_count(role, visibility) {
+            assert_eq!(own_level(role, visibility, granted), own_level(role, visibility, Level::None));
+            assert_eq!(is_inside(role, visibility, granted), is_inside(role, visibility, Level::None));
+        }
     }
 
     /// G8. All cases.

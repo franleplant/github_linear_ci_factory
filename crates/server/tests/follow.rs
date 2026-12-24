@@ -13,8 +13,8 @@ use files::store::Files;
 use kernel::store::{Decide, Heard, Look, MemStore, Store, StoreError, Whether};
 use serde_json::{Value, json};
 use server::http;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio_stream::StreamExt;
 use tower::ServiceExt;
@@ -41,6 +41,76 @@ impl Store for Counted {
     fn listen(&self, heard: Heard) {
         self.inner.listen(heard);
     }
+}
+
+/// Commits nothing until it is let go.
+struct Held {
+    inner: Arc<MemStore>,
+    held: Arc<Mutex<()>>,
+}
+impl Store for Held {
+    fn transact(&self, realm: &str, decide: &mut Decide) -> Result<(), StoreError> {
+        drop(self.held.lock().unwrap());
+        self.inner.transact(realm, decide)
+    }
+    fn read(&self, realm: &str, look: &mut Look) -> Result<(), StoreError> {
+        self.inner.read(realm, look)
+    }
+    fn erase(&self, realm: &str, whether: &mut Whether) -> Result<bool, StoreError> {
+        self.inner.erase(realm, whether)
+    }
+    fn realms(&self) -> Result<Vec<String>, StoreError> {
+        self.inner.realms()
+    }
+    fn listen(&self, heard: Heard) {
+        self.inner.listen(heard);
+    }
+}
+
+/// QUAL-1: however many changes wait for their turn, by the API or by MCP, whoever reads is answered.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn reading_does_not_wait_for_the_changes_of_others() {
+    let s = Side::new().await;
+    let held = Arc::new(Mutex::new(()));
+    let store = Arc::new(Held { inner: s.store.clone(), held: held.clone() });
+    let router = http::router_at(Arc::new(app::engine(store, Files::memory())), Arc::new(|| 1000), None);
+    let ask = |path: &str, body: Value| {
+        let r = Request::post(path)
+            .header("authorization", format!("Bearer {}", secret("owner")))
+            .header("content-type", "application/json")
+            .header("accept", "application/json, text/event-stream")
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        router.clone().oneshot(r)
+    };
+    let (going, wait) = std::sync::mpsc::channel::<()>();
+    let holds = std::thread::spawn(move || {
+        let _held = held.lock().unwrap();
+        let _ = wait.recv();
+    });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let mut changes = tokio::task::JoinSet::new();
+    for n in 0..800 {
+        let ticket = json!({ "team": "core", "title": format!("Number {n}") });
+        let call = json!({ "jsonrpc": "2.0", "id": n, "method": "tools/call",
+            "params": { "name": "tickets_create", "arguments": ticket } });
+        changes.spawn(if n % 2 == 0 { ask("/api/v1/r/tickets.create", ticket) } else { ask("/mcp/r", call) });
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    for _ in 0..3 {
+        let list = ask("/api/v1/r/tickets.list", json!({ "team": "core" }));
+        let answer = tokio::time::timeout(Duration::from_secs(5), list).await;
+        assert!(answer.is_ok_and(|a| a.unwrap().status().is_success()), "reading waits");
+    }
+    assert_eq!(changes.len(), 800, "nothing was held up, so this shows nothing");
+    going.send(()).unwrap();
+    holds.join().unwrap();
+    while let Some(done) = changes.join_next().await {
+        assert!(done.unwrap().unwrap().status().is_success());
+    }
+    let count = |v: &kernel::View| v.as_system("a test", |v| v.list::<tickets::model::Ticket>(&(), None, usize::MAX));
+    let all = s.engine.look("r", kernel::Actor::nobody("test"), 1000, count).unwrap().0.items;
+    assert_eq!(all.iter().filter(|t| t.title.starts_with("Number ")).count(), 800);
 }
 
 /// Another server of the same organization.
