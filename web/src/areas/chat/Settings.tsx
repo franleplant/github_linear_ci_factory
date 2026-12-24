@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { type Refused, useAct, useAll, useRead } from "../../api/client";
 import type { WorkingHours } from "../../api/ops.gen";
 import { fullTime, moment, plural, rich, t } from "../../text";
-import { Act, Avatar, By, CheckField, Dialog, Emoji, Form, FormButton, Loaded, Notice, Page, Picker, RefusalText, Section, SelectField, TextField, toast, useMembers, useNames, useNow } from "../../ui";
+import { Act, Asked, Avatar, By, CheckField, Dialog, Emoji, Form, FormButton, Loaded, Notice, Page, Picker, RefusalText, Section, SelectField, TextField, toast, useMembers, useNames, useNow } from "../../ui";
 import { EmojiPicker } from "./Message";
 import { SharedChannels } from "./Sharing";
 import { useMe } from "./talk";
@@ -326,14 +326,8 @@ function Retention() {
 }
 function RetentionAsked(p: { input: { public: number | null; private: number | null; direct: number | null }; onClose: () => void }) {
   const say = (n: number | null) => (n ? plural(n, { one: "{n} day", other: "{n} days" }) : t("for good"));
-  return (
-    <Dialog open label={t("Change how long messages are kept?")} onClose={p.onClose}>
-      <div className="dialog-body">
-        <p>{t("Public channels: {public}. Private channels: {private}. Direct messages: {direct}.", { public: say(p.input.public), private: say(p.input.private), direct: say(p.input.direct) })}</p>
-        <Act op="chat.set_retention" input={p.input} label={t("Change")} onDone={p.onClose} done={t("Changed")} />
-      </div>
-    </Dialog>
-  );
+  const asks = t("Public channels: {public}. Private channels: {private}. Direct messages: {direct}. What is older is removed for good.", { public: say(p.input.public), private: say(p.input.private), direct: say(p.input.direct) });
+  return <Asked op="chat.set_retention" input={p.input} label={t("Change how long")} asks={asks} done={t("Changed")} onClose={p.onClose} />;
 }
 
 export function ChatSettings() {

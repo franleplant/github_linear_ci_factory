@@ -7,8 +7,6 @@ Everything that can be done with access. [The guide](../guide/access.md) explain
 
 Creates an agent with a sponsor, or adds a person who will sign in later. To invite a person, use access.invite.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `access_add_member` |
@@ -51,8 +49,6 @@ Puts a member in a team, with everything the team can reach.
 
 Has consequences that are hard to undo. Preview it first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `access_add_to_team` |
@@ -80,8 +76,6 @@ plumbline access add-to-team payments $GRACE
 ## Create access token
 
 Creates a token for signing in from a program, limited to what you choose. It never does more than the member can, and what it does is shown as done by it.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -123,8 +117,6 @@ Who changed access, policy, secrets and members, when and through which route, n
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `access_audit` |
@@ -163,8 +155,6 @@ Changes the organization's name, or whether content by any member is trusted, wh
 
 Has consequences that are hard to undo. Preview it first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `access_change_organization` |
@@ -194,8 +184,6 @@ plumbline access change-organization --trusts-members=false
 Renames a team or changes who can read it without being invited.
 
 Has consequences that are hard to undo. Preview it first.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -227,8 +215,6 @@ plumbline access change-team payments --name "Payments and billing" --preview
 ## New team
 
 Creates a team, with you in it and managing it. Everyone in a team can write to it.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -262,8 +248,6 @@ plumbline access create-team "Refunds" refunds
 Says whether a member can do something to an object, and which rule decides it. For yourself, or for anyone where you have manage access.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -300,8 +284,6 @@ Sets what a member or team can do in a team, repository or channel.
 
 Has consequences that are hard to undo. Preview it first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `access_give` |
@@ -337,8 +319,6 @@ What should have followed from something that happened and failed, such as telli
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `access_held_up` |
@@ -361,8 +341,6 @@ plumbline access held-up
 Open invitations you can withdraw.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -390,8 +368,6 @@ plumbline access invitations
 ## Invite
 
 Invites a person to the organization by email, by a link, or both. Whoever manages a place can invite guests to it.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -434,8 +410,6 @@ The member you are signed in as.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `access_me` |
@@ -467,8 +441,6 @@ ME=$(plumbline access me --only id)
 One member: their profile, teams, access, and the agents they answer for.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -505,8 +477,6 @@ Everyone in the organization, people and agents. A guest sees those they share a
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `access_members` |
@@ -537,8 +507,6 @@ The organization's name and settings.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `access_organization` |
@@ -561,8 +529,6 @@ plumbline access organization
 A member's picture.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -592,8 +558,6 @@ Which members have a picture. Get one with access.picture.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `access_pictures` |
@@ -615,8 +579,6 @@ plumbline access pictures
 Who was given access to a team, repository or channel, and who can read it without that. Owners and administrators manage every place except private channels.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -649,8 +611,6 @@ Takes a member out of a team, or lets you leave it. What they were given directl
 
 Has consequences that are hard to undo. Preview it first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `access_remove_from_team` |
@@ -674,8 +634,6 @@ plumbline access remove-from-team payments $GRACE
 Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause, and what they made stays.
 
 Has consequences that are hard to undo. Preview it first.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -707,8 +665,6 @@ Stops an access token, and any made with it, from working at once. Administrator
 
 Has consequences that are hard to undo. Preview it first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `access_revoke_token` |
@@ -728,8 +684,6 @@ plumbline access revoke-token $TOKEN
 ## Edit profile
 
 Changes the name, description or picture of you, or of an agent you answer for.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -772,8 +726,6 @@ Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `access_set_provisioning` |
@@ -795,8 +747,6 @@ plumbline access set-provisioning --hash $HASH   # refused
 Changes a member's role in the organization. Only an owner can appoint or change owners and administrators.
 
 Has consequences that are hard to undo. Preview it first.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -838,8 +788,6 @@ Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `access_set_single_sign_on` |
@@ -873,8 +821,6 @@ plumbline access set-single-sign-on --joins --provider '{"oidc": {"issuer": "htt
 Makes you, another person or a team accountable for an agent. A paused agent continues with whatever its new sponsor can do.
 
 Has consequences that are hard to undo. Preview it first.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -914,8 +860,6 @@ How members sign in through the organization's identity provider.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `access_single_sign_on` |
@@ -941,8 +885,6 @@ plumbline access single-sign-on
 One team: who is in it and what it can reach.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -975,8 +917,6 @@ The teams you can see.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `access_teams` |
@@ -1006,8 +946,6 @@ Access tokens of you or an agent you answer for: what each is limited to and whe
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `access_tokens` |
@@ -1029,8 +967,6 @@ plumbline access tokens --member $ADA
 The names to show beside something: the member, their sponsor if it is an agent, and the program that acted for them.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1066,8 +1002,6 @@ plumbline access who $ADA
 Stops an invitation from being accepted.
 
 Has consequences that are hard to undo. Preview it first.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
