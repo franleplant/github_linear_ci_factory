@@ -1050,32 +1050,32 @@ test("a map says what each part does, and which part changes while no person loo
 
 test("the list of repositories says what fails, what waits and what changed last in each", async ({ page, request }) => {
   const boss = Agent.owner(request);
-  const { id } = await boss.use("code_create", { name: "vineyard", description: "Counts the bottles in the cellar" });
+  const { id } = await boss.use("code_create", { name: "winery", description: "Counts the bottles in the cellar" });
   await boss.use("code_create", { name: "orchard", description: "Knows when the pears are ripe" });
   await boss.use("code_create", { name: "meadow" });
-  const project = new Project("vineyard");
+  const project = new Project("winery");
   const commit = project.commit("Count what is on the shelves", { "count.txt": "12\n" });
   project.git("push", "-q", "origin", "main");
   new Project("orchard").commit("Look at the pears every day", { "pears.txt": "green\n" });
   project.git("checkout", "-q", "-b", "cellar");
   project.commit("Count the cellar too", { "count.txt": "40\n" });
   project.git("push", "-q", "origin", "cellar");
-  await boss.use("pulls_create", { repo: "vineyard", branch: "cellar", title: "Count the cellar too", description: "Most bottles are down there." });
+  await boss.use("pulls_create", { repo: "winery", branch: "cellar", title: "Count the cellar too", description: "Most bottles are down there." });
   await boss.use("checks_report", { repo: id, commit, name: "stocktaking", state: "failed" });
 
   await signIn(page);
   await goTo(page, "Code");
   const row = (name: string) => page.getByRole("list", { name: "Repositories" }).getByRole("listitem").filter({ has: page.getByRole("link", { name, exact: true }) });
-  await expect(row("vineyard")).toContainText("stocktaking (reported) fails");
-  await expect(row("vineyard")).toContainText("Count what is on the shelves");
+  await expect(row("winery")).toContainText("stocktaking (reported) fails");
+  await expect(row("winery")).toContainText("Count what is on the shelves");
   await expect(row("meadow")).toContainText("Nothing pushed yet");
   await shot(page, "repositories");
   await page.setViewportSize({ width: 390, height: 844 });
   await shot(page, "repositories-phone");
   await page.setViewportSize({ width: 1280, height: 800 });
-  await row("vineyard").getByRole("link", { name: "1 pull request" }).click();
+  await row("winery").getByRole("link", { name: "1 pull request" }).click();
   await expect(page.getByRole("link", { name: "Count the cellar too" })).toBeVisible();
-  await open(page, "code/vineyard/rules");
+  await open(page, "code/winery/rules");
   await expect(page.getByText("No owners yet.")).toBeVisible();
   await shot(page, "rules-empty");
 });
