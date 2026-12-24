@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-714 views and actions. 671 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+718 views and actions. 675 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -128,7 +128,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Catch up | chat | `chat_catch_up` | `plumbline chat catch-up` |
 | Changes in a conversation | chat | `chat_changes` | `plumbline chat changes` |
 | Channel details | chat | `chat_channel` | `plumbline chat channel` |
-| Channels | agents, chat, workflows | `chat_channels` | `plumbline chat channels` |
+| Channels | agents, chat, holds, workflows | `chat_channels` | `plumbline chat channels` |
 | Connect a shared channel | chat | `chat_connect_channel` | `plumbline chat connect-channel` |
 | New channel | chat | `chat_create_channel` | `plumbline chat create-channel` |
 | Delete message | chat | `chat_delete` | `plumbline chat delete` |
@@ -478,6 +478,15 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Steer agent work | everywhere | `fleet_steer` | `plumbline fleet steer` |
 | Steering | agents | `fleet_steering` | `plumbline fleet steering` |
 | Steered work | everywhere | `fleet_steerings` | `plumbline fleet steerings` |
+
+## holds
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Begin legal hold | holds | `holds_begin` | `plumbline holds begin` |
+| Confirm legal hold | holds | `holds_confirm` | `plumbline holds confirm` |
+| End legal hold | holds | `holds_end` | `plumbline holds end` |
+| Legal holds | holds | `holds_list` | `plumbline holds list` |
 
 ## home
 
@@ -1077,6 +1086,9 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Decide about a flag. Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.
 - Change what is watched for. Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.
 - Retire agent. Ends an agent for good. Its access and tokens end at once, its tasks are stopped, and its open work goes to whoever you name. What it did stays, and its name is not used again. Only a person can do it: whoever answers for the agent, or manages members.
+- Begin legal hold. From now on, keeps what a member wrote, or what is in a place, although someone deletes or changes it or its time is over. To everyone else it still looks deleted. Nobody is told but the owners. What was deleted before cannot be brought back.
+- Confirm legal hold. Says that a legal hold is still needed, and why. Its owners are asked again after the same time.
+- End legal hold. Ends a legal hold. What it kept is erased for good, unless another hold keeps it too. That there was a hold stays on record.
 - Accept import. Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.
 - Keep in step. Keeps an import and the service it came from in step, in both directions, about once a minute: what changes there changes here, and what changes here is changed there with the key of the import. A field that changed on both sides waits for someone to decide. For GitHub, Linear and Jira.
 - Set policy. Says what is allowed at most, in the whole organization or in one repository or team. It holds at once, for what is there already too. A place cannot allow more than the organization does. Rules for branches everywhere are set with `code.set_rule`. Only a person can do this. Anyone else can propose it with `rules.propose`.
