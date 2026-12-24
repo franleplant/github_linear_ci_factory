@@ -37,10 +37,26 @@ test("the same question from several agents is answered once, and one can be lef
   await expect(row).toContainText("Only you were asked to decide this.");
   await say(page, "Two agents have their answer. The third question is still there, by itself.");
   await row.getByRole("link").click();
+  await expect(open.locator(".home-options li", { hasText: "Melt it" })).toContainText("You answered this for Foundry");
   await open.getByRole("radio", { name: /^Keep it/ }).check();
   await open.getByRole("button", { name: /Keep it/ }).click();
   await expect(row).toHaveCount(0);
   const chosen = async (name: string) => (await agents[name]!.use("decisions_get", { decision: asked[name] })).decision.chosen as number;
   expect([await chosen("Anvil"), await chosen("Bellows"), await chosen("Tongs")]).toEqual([0, 0, 1]);
+  // Asked once more, it comes with where the agent looked and what was decided.
+  const { id: later } = await boss.use("tickets_create", { team: "foundry", title: "Cast the handles" });
+  const options = [{ label: "Melt it" }, { label: "Keep it" }];
+  const again = await agents.Anvil!.use("decisions_ask", { conversation: `ticket:${later}`, question: "Can I melt the scrap bronze now?", options, ask: [me], looked_up: [`ticket:${later} does not say.`] });
+  await page.goto(`/${org}/at/decision:${again.id}`);
+  const known = page.locator(".decision-known");
+  await expect(known).toContainText("answered this before");
+  await expect(known).toContainText("Cast the handles");
+  await say(page, "Asked again, the question brings the earlier answers, and says where the agent looked first.");
+  await page.screenshot({ path: "../evidence-out/known-already.png" });
+  await page.goto(`/${org}/agents/a/${(await agents.Anvil!.use("access_me", {})).id}`);
+  const side = page.locator(".side-block", { hasText: "Its questions in 12 weeks" });
+  await expect(side).toContainText("2 times");
+  await expect(side).toContainText("1 of 1");
+  await page.screenshot({ path: "../evidence-out/how-much-it-asks.png" });
   await look(page);
 });

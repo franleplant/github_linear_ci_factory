@@ -103,6 +103,8 @@ pub struct Before {
     /// What they added.
     pub comment: String,
     pub by: Writer,
+    /// Where it was asked.
+    pub place: Scope,
     /// Milliseconds since 1970.
     pub at: u64,
 }
@@ -113,7 +115,7 @@ fn alike(a: &str, b: &str) -> bool {
     both >= 2 && 4 * both >= 3 * a.union(&b).count()
 }
 /// The latest answers of people to nearly the same question, which whoever asks could have read.
-pub(crate) fn before(v: &View, d: &Decision) -> Result<Vec<Before>, Fault> {
+pub fn before(v: &View, d: &Decision) -> Result<Vec<Before>, Fault> {
     let mut all = Vec::new();
     if d.clone().at(v.now()).state != Outcome::Open {
         return Ok(all);
@@ -131,7 +133,7 @@ pub(crate) fn before(v: &View, d: &Decision) -> Result<Vec<Before>, Fault> {
         }
         let option = b.options.get(option).map(|o| o.label.clone()).unwrap_or_default();
         let at = b.closed_at.unwrap_or(b.asked_at);
-        all.push(Before { about: b.subject(), question: b.question, option, comment: b.comment, by, at });
+        all.push(Before { about: b.subject(), question: b.question, option, comment: b.comment, by, place: b.place, at });
         if all.len() == 3 {
             break;
         }

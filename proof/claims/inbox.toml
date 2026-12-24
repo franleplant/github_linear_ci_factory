@@ -440,3 +440,12 @@ covers = "code"
 file = "crates/sim/tests/standing.rs"
 check = "a_question_comes_with_what_is_known_already"
 limits = "One story. Questions are compared by their words, so one that says the same in other words is missed, and only the last 300 decisions are looked through. Answers that are written elsewhere, such as in a document, are not found."
+
+[[claim]]
+supports = ["NAV-14", "NAV-2"]
+claim = "A question on Now that someone answered before, for another team or earlier, says so at the answer they gave. For an option that approves something it does not."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "the_same_question_from_several_is_one_and_one_answer_settles_it"
+limits = "One team, and questions with the same words. That the screen chooses that answer first is not checked."

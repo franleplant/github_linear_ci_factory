@@ -1346,6 +1346,16 @@ fn the_same_question_from_several_is_one_and_one_answer_settles_it() {
     assert_eq!(state(&same[2])["state"], "open");
     let left = shown().remove(0);
     assert_eq!((&left["about"], left.get("same")), (&json!(format!("decision:{}", same[2])), None));
+    // It says that she answered the same before, and an approval is not suggested that way.
+    let before = |about: &str| {
+        let all = shown();
+        let need = all.iter().find(|n| n["about"] == json!(format!("decision:{about}"))).unwrap();
+        need["actions"].as_array().unwrap().iter().map(|a| a.get("before").cloned()).collect::<Vec<_>>()
+    };
+    let given = before(&same[2]);
+    let yes = given[0].as_ref().unwrap();
+    assert_eq!((&yes["about"], &yes["place"]), (&json!(format!("decision:{}", same[0])), &json!("Core")));
+    assert_eq!((&given[1], before(&apart[2])), (&None, vec![None, None]));
 }
 
 /// Whoever was away sees on one screen what was decided, merged and moved without them, and only what
