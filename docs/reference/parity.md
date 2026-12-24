@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-581 views and actions. 540 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+584 views and actions. 543 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -22,7 +22,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Invitations | access | `access_invitations` | `plumbline access invitations` |
 | Invite | access | `access_invite` | `plumbline access invite` |
 | Who am I | access, agents, chat, everywhere, pulls, tickets, workflows | `access_me` | `plumbline access me` |
-| Member | access | `access_member` | `plumbline access member` |
+| Member | access, agents | `access_member` | `plumbline access member` |
 | Members | access, chat, everywhere | `access_members` | `plumbline access members` |
 | Organization | access, everywhere | `access_organization` | `plumbline access organization` |
 | Picture | everywhere | `access_picture` | `plumbline access picture` |
@@ -384,6 +384,14 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Flags on the work of agents | agents | `flags_list` | `plumbline flags list` |
 | Change what is watched for | agents | `flags_watch` | `plumbline flags watch` |
 | What is watched for | agents | `flags_watched` | `plumbline flags watched` |
+
+## fleet
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Open work | agents | `fleet_open_work` | `plumbline fleet open-work` |
+| Retire agent | agents | `fleet_retire` | `plumbline fleet retire` |
+| All agents | agents | `fleet_roster` | `plumbline fleet roster` |
 
 ## home
 
@@ -871,6 +879,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Accept a repaired version. After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. Any other version stays held.
 - Decide about a flag. Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.
 - Change what is watched for. Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.
+- Retire agent. Ends an agent for good. Its access and tokens end at once, its tasks are stopped, and its open work goes to whoever you name. What it did stays, and its name is not used again. Only a person can do it: whoever answers for the agent, or manages members.
 - Accept import. Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.
 - Keep in step. Keeps an import and the service it came from in step, in both directions, about once a minute: what changes there changes here, and what changes here is changed there with the key of the import. A field that changed on both sides waits for someone to decide. For GitHub, Linear and Jira.
 - Accept commits from outside. Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.
