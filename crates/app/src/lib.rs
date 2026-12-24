@@ -16,6 +16,7 @@ mod guides;
 mod home;
 mod import;
 mod inbox;
+mod overlap;
 mod pulls;
 mod queue;
 mod reviews;
@@ -126,6 +127,7 @@ pub fn registry() -> Registry {
     let r = ::fleet::register(r).reaction(fleet::on_leaving);
     let r = r.reaction(asks::on_event);
     let r = r.reaction(asks::on_event).worker(code::map::DESCRIBE, words::work);
+    let r = r.reaction(overlap::on_event).timer(overlap::COMPARE, overlap::compare);
     r
 }
 

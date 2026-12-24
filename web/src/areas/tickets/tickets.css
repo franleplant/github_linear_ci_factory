@@ -84,3 +84,7 @@
 .settings .fact-list > div { grid-template-columns: minmax(0, 260px) minmax(0, 1fr); }
 .outside .form { padding: 0; }
 .outside-wait { display: flex; align-items: center; gap: var(--s2); min-inline-size: 0; }
+.overlaps { list-style: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
+.overlaps > li { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); overflow-wrap: anywhere; }
+.overlap-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
+.overlap-code { padding-inline-start: var(--s4); }

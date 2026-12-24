@@ -4272,6 +4272,20 @@ export type OtherEvidence = {
   current: boolean;
   reported: boolean;
 };
+/** The other piece of work, as far as the reader may know it. */
+export type OtherWork = {
+  /** Such as `ticket:k3f9`, `pull:12`, or `run:…`. */
+  subject: string;
+  title: string;
+  holder?: string | null;
+  /** What was last noted as done, if anything was. */
+  progress?: string | null;
+  noted_at?: number | null;
+  /** Pull requests with its changes. */
+  pulls: (string)[];
+  /** How many files it has changed so far. */
+  files: number;
+};
 export type Outcome = "open" | "answered" | "withdrawn" | "expired";
 /** A check that counts only as one member reports it (CI-19). */
 export type OutsideCheck = {
@@ -4297,6 +4311,27 @@ export type OutsideService = {
   gives_secret: boolean;
   /** Some of what it can say that happened. */
   examples: (string)[];
+};
+export type OverlapOut = {
+  id: string;
+  /** The piece of work that was asked about. */
+  this: string;
+  other: OtherWork;
+  /** Code that both change, by file. Worked out from the changes. */
+  code: (SameCode)[];
+  /** How alike the titles are, in percent, if they seem to ask for the same thing. Only a suggestion. */
+  alike?: number | null;
+  since: number;
+  /** Nobody has looked at it, or there is more than when someone did. */
+  open: boolean;
+  settled?: OverlapSettled | null;
+  /** The reader can say how both go on. */
+  can_settle: boolean;
+};
+export type OverlapSettled = {
+  how: SettledHow;
+  by: Author;
+  at: number;
 };
 /** One line that says who owns some paths. */
 export type Owned = {
@@ -5846,6 +5881,14 @@ export type SaidAbout = {
   why: string;
   origin: Origin;
 };
+/** A place in the code that two changes both touch. */
+export type SameCode = {
+  repo: string;
+  path: string;
+  /** The first and the last line, counted from 1, as they were before either change. Absent for a file that is new, gone or not text. */
+  from?: number | null;
+  to?: number | null;
+};
 /** One of several who ask the same question. */
 export type SameQuestion = {
   /** Its own decision, such as `decision:x7k2`. */
@@ -5987,6 +6030,7 @@ export type SettledFile = {
   path: string;
   choice: Choice;
 };
+export type SettledHow = "go_on" | "link" | "put_off";
 /** How bad it is, as its publisher says or as its CVSS score comes out. */
 export type Severity = "unknown" | "low" | "medium" | "high" | "notice" | "critical";
 /** A channel's sharing, as anyone in the channel may see it. */
@@ -14432,6 +14476,40 @@ export interface Ops {
   /** How often it has failed since it was made or last repeated. */
   failures: number;
 } };
+  /** Other work in progress that changes the same code as this, or seems to ask for the same thing, with who does it and what they have done so far. */
+  "overlaps.list": { input: {
+  /** A ticket, pull request or run, such as `ticket:k3f9`. */
+  about: string;
+}; output: {
+  /** Those that nobody has looked at come first. */
+  items: (OverlapOut)[];
+  /** Other work that overlaps, in places the reader cannot see and that are not private. */
+  hidden: number;
+} };
+  /** Says how two pieces of work that overlap go on: both as they are, linked to each other, or one of them later. It is not raised again unless more overlaps. */
+  "overlaps.settle": { input: {
+  overlap: string;
+  how: SettledHow;
+  /** Which of the two waits, for `put_off`. */
+  ticket?: string | null;
+  /** Until when it waits, in milliseconds since 1970, for `put_off`. */
+  until?: number | null;
+}; output: {
+  id: string;
+  /** The piece of work that was asked about. */
+  this: string;
+  other: OtherWork;
+  /** Code that both change, by file. Worked out from the changes. */
+  code: (SameCode)[];
+  /** How alike the titles are, in percent, if they seem to ask for the same thing. Only a suggestion. */
+  alike?: number | null;
+  since: number;
+  /** Nobody has looked at it, or there is more than when someone did. */
+  open: boolean;
+  settled?: OverlapSettled | null;
+  /** The reader can say how both go on. */
+  can_settle: boolean;
+} };
   /** Ends a preview or terminal now, and gives its machine back. */
   "previews.close": { input: {
   preview: string;
@@ -20746,6 +20824,8 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "outgoing.repeat": { title: "Send again", about: "Sends a request again now, with the same id and content, whether or not it arrived before.", query: false, destructive: false, needs: ["delivery"], fields: {"delivery":"text"} },
   "outgoing.repeat_failed": { title: "Send all that failed again", about: "Sends every request to an address again whose attempts all failed, a few at a time. Answers at once with the work, to follow or cancel.", query: false, destructive: false, needs: ["address"], fields: {"address":"text"} },
   "outgoing.try": { title: "Send a test", about: "Sends a request of the kind outgoing.test to an address now, to see whether it arrives.", query: false, destructive: false, needs: ["address"], fields: {"address":"text"} },
+  "overlaps.list": { title: "Overlapping work", about: "Other work in progress that changes the same code as this, or seems to ask for the same thing, with who does it and what they have done so far.", query: true, destructive: false, needs: ["about"], fields: {"about":"text"} },
+  "overlaps.settle": { title: "Settle an overlap", about: "Says how two pieces of work that overlap go on: both as they are, linked to each other, or one of them later. It is not raised again unless more overlaps.", query: false, destructive: false, needs: ["overlap","how"], fields: {"overlap":"text","how":"text","ticket":"text","until":"json"} },
   "previews.close": { title: "Close preview", about: "Ends a preview or terminal now, and gives its machine back.", query: false, destructive: false, needs: ["preview"], fields: {"preview":"text"} },
   "previews.enter": { title: "Enter preview", about: "Lets you into an open preview or terminal, and records that you were there. Its page does this for you.", query: false, destructive: false, needs: ["preview"], fields: {"preview":"text"} },
   "previews.get": { title: "Preview", about: "One preview or terminal: whether it is open, what it was made from, and until when it lasts.", query: true, destructive: false, needs: ["preview"], fields: {"preview":"text"} },
@@ -21112,6 +21192,8 @@ export const events: Record<string, string> = {
   "organization.single_sign_on_changed": "How members sign in through the identity provider changed.",
   "outgoing.changed": "An address that is told what happens was added, changed or removed.",
   "outgoing.stopped": "Plumbline stopped sending to an address, because nothing had reached it for days or it asked to be left alone.",
+  "overlap.found": "Two pieces of work in progress change the same code or seem to ask for the same thing. Those involved are told what they may know.",
+  "overlap.settled": "Someone involved looked at an overlap and said how both go on.",
   "preview.changed": "A preview of a change, or a terminal in a step, was started, opened or closed.",
   "preview.entered": "Someone went into a preview or a terminal.",
   "program.connected": "Someone let a program act for them.",

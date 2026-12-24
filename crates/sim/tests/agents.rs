@@ -1986,6 +1986,33 @@ fn agents_stop_start_over_and_go_on_when_the_direction_changes() {
     }
 }
 
+/// TKT-25: an agent at work hears that someone else began on what seems to be the same.
+#[test]
+fn an_agent_at_work_is_told_of_work_that_overlaps_with_its_own() {
+    let o = Org::new().with_a_model();
+    o.agent(&o.owner, TOOLS).unwrap();
+    let make = || {
+        let new = json!({ "team": "core", "title": "Send receipts by email", "unrelated": true });
+        o.ok(&o.owner, "tickets.create", new)["id"].as_str().unwrap().to_owned()
+    };
+    let (t, other) = (make(), make());
+    let claim = vec![("use", json!({ "operation": "tickets.claim", "input": { "ticket": t } }))];
+    // It wanted to end when it was told, so it looks once more.
+    o.says(vec![claim, finish(), finish()]);
+    o.ok(
+        &o.owner,
+        "agents.assign",
+        json!({ "agent": "Helper", "task": "Do it.", "about": format!("ticket:{t}") }),
+    );
+    while o.ok(&o.owner, "tickets.get", json!({ "ticket": t }))["ticket"]["category"] != "in_progress" {
+        assert!(o.next(), "it never took the ticket");
+    }
+    o.ok(&o.owner, "tickets.claim", json!({ "ticket": other }));
+    o.settle();
+    let heard: String = o.script.heard.lock().unwrap().iter().map(|a| format!("{:?}", a.turns)).collect();
+    assert!(heard.contains("Other work in progress seems to ask for the same thing as this."), "{heard}");
+}
+
 /// LIFE-4: a run that somebody had paused before work on the goal stopped stays theirs to continue.
 #[test]
 fn a_change_of_direction_continues_only_what_it_stopped() {

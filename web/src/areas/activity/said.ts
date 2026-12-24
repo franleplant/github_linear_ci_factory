@@ -117,6 +117,8 @@ export const said: Record<string, string | null> = {
   "program.connected": t("{who} let a program act for them"),
   "program.disconnected": t("A program no longer acts for {who}"),
   "program_rules.changed": t("{who} changed which programs people may connect"),
+  "overlap.found": null,
+  "overlap.settled": null,
   "project.changed": t("{who} edited it"),
   "project.created": t("{who} created it"),
   "project.update_posted": t("{who} said how it is going"),
