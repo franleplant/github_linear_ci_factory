@@ -1,11 +1,11 @@
 // The page of one ticket.
-import { BookOpen, CopyPlus, GitBranch, Link2, Pencil, X } from "lucide-react";
+import { ArrowRightLeft, BookOpen, CopyPlus, GitBranch, Link2, Pencil, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { type Refused, useAct, useActNow, useAll, useRead, useStart } from "../../api/client";
-import { type LinkKind, type Ops, type Project } from "../../api/ops.gen";
-import { fromServer, plural, t } from "../../text";
-import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers } from "../../ui";
+import { type LinkKind, type Ops, type Project, type RelationKind } from "../../api/ops.gen";
+import { fromServer, plural, rich, t } from "../../text";
+import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers, useTeams } from "../../ui";
 import { Order } from "../moderation/parts";
 import { ConflictsOf } from "./Conflicts";
 import { promiseFacts } from "./Flagged";
@@ -204,7 +204,9 @@ function Moments(p: { ticket: string; before: number | undefined; onMore?: (next
   return (
     <>
       {items.map((h, i) => {
-        const said = sentence(h, p.ticket);
+        // Both teams are told when it moves from one to the other. Here once is enough.
+        const twice = h.event.kind === "ticket.moved_team" && items[i - 1]?.event.kind === h.event.kind && items[i - 1]?.at === h.at;
+        const said = twice ? undefined : sentence(h, p.ticket);
         return (
           said !== undefined && (
             <li key={`${h.seq}:${i}`}>
@@ -341,6 +343,7 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
   const act = { onError: setError, onSuccess: () => setError(null) };
   const projects = useAll("projects.list", { team: x.team }).data?.items.map((s) => s.project) ?? [];
   const cycles = (useRead("cycles.list", { team: x.team }, Boolean(flow?.cycles)).data ?? []).filter((c) => !c.ended).toReversed();
+  const teams = useTeams();
   const status = flow?.statuses.find((s) => s.id === x.status);
   const type = flow?.types.find((k) => k.id === x.type);
   return (
@@ -395,12 +398,14 @@ function Details(p: { detail: Detail; mine: number | undefined }) {
           ],
           ...planFacts(x, projects, cycles, (input) => update.mutate({ ticket: x.id, ...input }, act)),
           ...promiseFacts(p.detail.promises),
+          [t("Team"), <Link key="team" to={`/tickets/${x.team}`}><bdi>{teams.get(x.team) ?? x.team}</bdi></Link>],
           [t("Type"), type ? t(type.name) : flow ? <bdi key="type">{x.type}</bdi> : ""],
           ...(x.labels.length ? [[t("Labels"), <span key="labels" className="ticket-meta">{x.labels.map((l) => <Tag key={l}><bdi>{l}</bdi></Tag>)}</span>] as [string, ReactNode]] : []),
           ...(x.due ? [[t("Due"), <time key="due" dateTime={x.due}>{dayName(x.due)}</time>] as [string, ReactNode]] : []),
           ...(x.estimate != null ? [[t("Estimate"), String(x.estimate)] as [string, ReactNode]] : []),
           ...(flow?.fields ?? []).filter((f) => x.fields[f.id] != null).map((f): [string, ReactNode] => [f.name, <OwnValue key={f.id} type={f.type} value={x.fields[f.id]} />]),
           ...(x.hold?.until ? [[t("Held until"), <Time key="until" at={x.hold.until} style="clock" />] as [string, ReactNode]] : []),
+          ...(x.hold?.length && !x.hold.until ? [[t("Held until"), x.hold.paused ? t("No end while agents are paused") : t("No end while its pull request waits on others")] as [string, ReactNode]] : []),
           ...(x.put_off ? [[t("Put off until"), <Time key="off" at={x.put_off} />] as [string, ReactNode]] : []),
           [t("Added by"), x.created_by.member ? <By key="who" of={x.created_by} /> : t("Someone outside")],
           [t("Added"), <Time key="when" at={x.created_at} />],
@@ -504,6 +509,29 @@ export function TicketInShort(p: { id: string }) {
   );
 }
 
+function MoveAway(p: { ticket: Ticket; epoch: number | undefined }) {
+  const others = [...useTeams()].filter(([id]) => id !== p.ticket.team);
+  if (others.length === 0) return null;
+  return (
+    <FormButton op="tickets.move" icon={<ArrowRightLeft aria-hidden="true" />} submit={t("Move")} input={(form) => ({ ticket: p.ticket.id, team: String(form.get("team")), ...(p.epoch === undefined ? {} : { epoch: p.epoch }) })}>
+      <SelectField name="team" label={t("Team")} hint={t("Its address, links and history stay. What the other team has no field for is dropped.")} options={others.map(([value, name]) => ({ value, name }))} />
+    </FormButton>
+  );
+}
+
+/** Links that hold nothing up, each under what it says, seen from this ticket. */
+const relations: [RelationKind, string, string][] = [
+  ["found_while", t("Was found while working on"), t("Found while working on this")],
+  ["replaces", t("Replaces"), t("Replaced by")],
+  ["duplicates", t("Says the same as"), t("Says the same as")],
+  ["related_to", t("Related"), t("Related")],
+];
+function related(d: Detail): [string, Detail["blocks"]][] {
+  const all = new Map<string, Detail["blocks"]>();
+  for (const [kind, from, to] of relations) for (const r of d.relations) if (r.kind === kind) all.set(r.outgoing ? from : to, [...(all.get(r.outgoing ? from : to) ?? []), r.ticket]);
+  return [...all];
+}
+
 export function One() {
   const { id = "" } = useParams();
   const go = useNavigate();
@@ -519,7 +547,7 @@ export function One() {
           [t("Waits on"), d.blocked_by],
           [t("Holds up"), d.blocks],
           [t("Parts"), d.children],
-          [t("Related"), d.relations.map((r) => r.ticket)],
+          ...related(d),
         ];
         return (
           <ObjectPage
@@ -529,6 +557,11 @@ export function One() {
             status={<State ticket={{ ...x, waiting: x.waiting }} />}
             facts={
               <>
+                {x.temporary_until && (
+                  <Tag>
+                    <span>{rich("Temporary, gone {when}", { when: <Time at={x.temporary_until} /> })}</span>
+                  </Tag>
+                )}
                 {d.ready && <Tag tone="active">{t("Ready to start")}</Tag>}
                 {d.done_without_support && <Tag tone="wait">{t("Done, but not all of it is supported by evidence")}</Tag>}
               </>
@@ -543,6 +576,7 @@ export function One() {
                     {!isClosed(x.category) && <Link className="button" to={`/tickets/t/${x.id}/context`}><BookOpen aria-hidden="true" />{t("What an agent starts with")}</Link>}
                     {!isClosed(x.category) && <AddLink ticket={x} />}
                     {!isClosed(x.category) && <CopyBranch ticket={x} />}
+                    <MoveAway ticket={x} epoch={mine} />
                     {!isClosed(x.category) && <AskForTickets team={x.team} ticket={x} />}
                     <FormButton
                       op="templates.save_ticket"
@@ -616,6 +650,19 @@ export function One() {
                     <TicketRows label={title} tickets={tickets} />
                   </Section>
                 ),
+            )}
+            {d.steps.length > 0 && (
+              <Section title={t("What small steps left")}>
+                <p className="muted small">{t("Agents made temporary tickets for these. Only this is kept of them.")}</p>
+                <ul className="plain">
+                  {d.steps.map((s) => (
+                    <li key={s.ticket}>
+                      <bdi>{s.title}</bdi> <Time at={s.removed_at} />
+                      {s.outcome && <Said text={s.outcome} />}
+                    </li>
+                  ))}
+                </ul>
+              </Section>
             )}
             <History ticket={x.id} />
           </ObjectPage>
