@@ -1,3 +1,4 @@
+use code::advice::AdviceText;
 use kernel::record::index;
 use kernel::{Author, EventType, Origin, Record, Registry, Scope};
 use packages::advisory::Severity;
@@ -30,6 +31,12 @@ pub struct Report {
     /// Where the fix was merged. It is public from then on.
     #[serde(default)]
     pub fixed: Vec<Fixed>,
+    /// What will be said in public.
+    #[serde(default)]
+    pub draft: Option<Draft>,
+    /// The advisory that was published for it, by identifier.
+    #[serde(default)]
+    pub advisory: Option<String>,
     /// The name to thank in the advisory. The reporter decides, and nobody is named without it.
     pub credit: Option<String>,
 }
@@ -40,6 +47,19 @@ pub struct Closed {
     pub by: Author,
     pub at: u64,
     pub reason: String,
+}
+/// What an advisory will say, once a person who manages the repository publishes it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "AdvisoryDraft")]
+pub struct Draft {
+    /// Goes up with every change, so that nobody publishes something else than they read.
+    pub version: u64,
+    #[serde(flatten)]
+    pub text: AdviceText,
+    pub by: Author,
+    pub at: u64,
+    /// Who agreed that exactly this is published in the moment in which the fix merges.
+    pub agreed: Option<Author>,
 }
 /// A branch that has the fix.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -107,6 +127,11 @@ events! {
     PeopleChanged "security.people_changed" "Someone can see a private report now, or no longer." { report: String, member: String, let_in: bool }
     FixStarted "security.fix_started" "A private copy of the repository was made, in which a reported vulnerability is fixed." { report: String, repo: String }
     FixMerged "security.fix_merged" "The fix of a reported vulnerability was merged, so everyone who can read the repository sees it." { report: String, branch: String, commit: String }
+    AdvisoryDrafted "security.advisory_drafted" "Someone wrote or changed what will be said in public about a vulnerability." { report: String }
+    AdvisoryAgreed "security.advisory_agreed" "The advisory is published in the moment in which the fix merges, or no longer." { report: String, agreed: bool }
+    ReportPublished "security.report_published" "The advisory for a private report was published." { report: String, advisory: String }
+    AdvisoryPublished "security.advisory_published" "A repository published an advisory about a vulnerability, or corrected one." { repo: String, advisory: String }
+    AdvisoryWithdrawn "security.advisory_withdrawn" "A repository took an advisory back." { repo: String, advisory: String }
     ReportClosed "security.report_closed" "A private report was closed without a fix." { report: String }
     ReportReopened "security.report_reopened" "A closed private report was opened again." { report: String }
 }

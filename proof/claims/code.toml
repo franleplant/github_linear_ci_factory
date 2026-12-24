@@ -786,7 +786,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/security.rs"
 check = "someone_from_outside_reports_and_answers_and_decides_nothing_else"
-limits = "One history. The advisory is not built yet."
+limits = "One history."
 
 [[claim]]
 supports = ["CODE-20", "G8"]
@@ -832,3 +832,22 @@ covers = "code"
 file = "web/e2e/code.spec.ts"
 check = "a vulnerability is fixed in private, and the queue says only that something is there"
 limits = "One repository without checks, whose queue is paused so that there is time to look."
+
+[[claim]]
+supports = ["CODE-20", "CODE-14"]
+claim = "An advisory is public in the same commit of the log in which the fix merges, exactly as a person who manages the repository read it, with the reporter's name only if they gave one. Nobody else can publish it, and a change to it needs that person again. Every repository that uses a vulnerable version is told, and those who cannot read the advisory are told only what to change."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/fixes.rs"
+check = "an_advisory_is_public_with_the_fix_and_reaches_those_who_use_the_package"
+limits = "One history with two repositories that use the package, from crates.io. Repositories of other organizations are not told. The comparison runs a moment after the publication, and not in the same commit."
+
+[[claim]]
+supports = ["CODE-20"]
+claim = "On screen, someone writes the advisory beside the report and agrees that it is published with the fix. Once the fix merges, a colleague reads what is affected and which version fixes it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/code.spec.ts"
+check = "a vulnerability is fixed in private, and the queue says only that something is there"
+limits = "One advisory about one package, in a repository without checks."
+completes = true

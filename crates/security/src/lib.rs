@@ -4,6 +4,7 @@
 //! report and not about its repository: its text, its conversation, notices and search. [`people`]
 //! keeps who is let in there in step with who manages the repository.
 
+pub mod advisories;
 pub mod model;
 pub mod ops;
 pub mod people;
