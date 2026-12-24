@@ -70,7 +70,6 @@ fn organization() -> Vec<Kind> {
         "access-reviews" ::access::reviews::Review, "", "Reviews of who and what has access.";
         "access-review-answers" ::access::reviews::Entry, "", "What each review asked about, and what was answered.";
         "programs" kernel::access::Client, "member", "Programs that are connected for someone.";
-        "let-in" kernel::access::LetIn, "member", "Who was let into one private place, such as a report of a vulnerability.";
         "agent-pauses" kernel::AgentHold, "by", "Agents that are paused, and why.";
         "approvals" approvals::Approval, "by", "What agents asked to be approved, and what people answered.";
         "approval-rules" approvals::Policy, "", "What agents may do only with a person's approval.";
@@ -168,7 +167,6 @@ fn code_and_changes() -> Vec<Kind> {
         "unattended-policies" p::unattended::Policy, "set_by", "What may merge without a person.";
         "unattended-policy-versions" p::unattended::PolicyVersion, "set_by", "The same as it was before.";
         "merge-queues" q::Line, "", "Merge queues.";
-        "vulnerability-reports" security::Report, "by", "Vulnerabilities that were reported in private.";
         "merge-queue-entries" q::Entry, "by", "What was in a merge queue.";
         "merge-queue-tests" q::Test, "", "What a merge queue tested together.";
         "claims" e::Claim, "by", "Claims about the code.";
