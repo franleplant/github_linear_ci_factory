@@ -51,7 +51,8 @@ function Inside(p: { onClose: () => void }) {
       })),
   });
   // Each area gives what it has at hand, at once and with what was made just now. Everything else
-  // is found by the search of everything, however old it is.
+  // is found by the search of everything, however old it is. Its first page has what fits best, and
+  // the last line of the menu leads to the rest.
   const further = useRead("search.find", { text: wanted, about: about ?? null, limit: 20 }, wanted.length > 1);
   const searching = further.isFetching || answers.some((a) => a.isFetching);
 
