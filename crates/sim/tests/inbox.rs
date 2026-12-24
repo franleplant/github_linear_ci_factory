@@ -1261,7 +1261,7 @@ fn whoever_was_away_sees_what_happened_without_them() {
     let answer = |who: &Actor, d: &str| o.ok(who, "decisions.answer", json!({ "decision": d, "option": 1 }));
     let merge = |by: &Actor, writes: &Actor, branch: &str| {
         let head = o.push(&repo, writes, branch, Some(main), &[(branch, "2")]);
-        let input = json!({ "repo": repo, "branch": branch, "title": branch, "description": "Why." });
+        let input = json!({ "unsure": {}, "repo": repo, "branch": branch, "title": branch, "description": "Why." });
         let p = o.ok(writes, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
         if by.member == ada.member {
             o.ok(by, "pulls.approve", json!({ "pull": p, "head": head, "text": "Good." }));
