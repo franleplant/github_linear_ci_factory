@@ -27,7 +27,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `steering` | {id, of, kind, priority, why, by, at, until, ended_at, ended_by, places, told, did, own, place, origin} | With only the places that you can see. |
+| `steering` | {id, of, kind, priority, why, by, at, until, ended_at, ended_by, places, told, did, own, itself, place, origin} | With only the places that you can see. |
 | `holds` | yes or no | It is a pause and holds now. |
 | `unseen` | number | How many more places it covers that you cannot see. |
 | `not_caught_up` | list of {ticket, member, place} | Agents that were told and have not said since where they stand. |
@@ -40,7 +40,7 @@ plumbline fleet answer-steer $PAUSE team:core false
 
 ## What it would cover
 
-Shows which work of agents pausing, stopping or reprioritizing a goal, project, team or repository would cover, and for which of it someone else has to agree. Changes nothing.
+Shows which work of agents pausing, stopping or reprioritizing a goal, project, team, repository or agent would cover, and for which of it someone else has to agree. Changes nothing.
 
 Changes nothing.
 
@@ -56,19 +56,21 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `of` | text | `initiative:ID`, `project:ID`, `team:ID` or `repo:ID`. |
+| `of` | text | `initiative:ID`, `project:ID`, `team:ID`, `repo:ID` or `agent:ID`. |
 | `kind` | pause\|stop\|priority | What you mean to do. It decides what you have to be allowed to. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
+| `itself` | yes or no | It is an agent that you decide over: a pause keeps it from doing anything here at all. |
 | `work` | list of {about, title, place, member, now, yours} | Everything it covers that you can see, what goes on now first. |
 | `unseen` | number | How much more there is in places that you cannot see. |
 | `asks` | list of text | Places that you can see and where someone else has to agree. |
 | `asks_unseen` | number | How many more such places there are that you cannot see. |
 
 ```sh
+plumbline fleet covers agent:$ROVER pause
 plumbline fleet covers team:core pause
 ```
 
@@ -126,7 +128,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `steering` | {id, of, kind, priority, why, by, at, until, ended_at, ended_by, places, told, did, own, place, origin} | With only the places that you can see. |
+| `steering` | {id, of, kind, priority, why, by, at, until, ended_at, ended_by, places, told, did, own, itself, place, origin} | With only the places that you can see. |
 | `holds` | yes or no | It is a pause and holds now. |
 | `unseen` | number | How many more places it covers that you cannot see. |
 | `not_caught_up` | list of {ticket, member, place} | Agents that were told and have not said since where they stand. |
@@ -134,6 +136,7 @@ It answers:
 | `can_answer` | list of text | Places where you can agree to it, or not. |
 
 ```sh
+plumbline fleet resume $REST
 plumbline fleet resume $PAUSE
 ```
 
@@ -208,7 +211,7 @@ plumbline fleet roster
 
 ## Steer agent work
 
-Pauses, stops or reprioritizes all agent work for a goal, project, team or repository at once. It takes effect where you manage the place, for tasks you started, and for agents you answer for, and asks someone who manages the place for the rest. Work of people is left alone.
+Pauses, stops or reprioritizes all agent work for a goal, project, team, repository or agent at once. It takes effect where you manage the place, for tasks you started, and for agents you answer for, and asks someone who manages the place for the rest. Work of people is left alone.
 
 Has consequences that are hard to undo. Preview it first.
 
@@ -224,7 +227,7 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `of` | text | `initiative:ID`, `project:ID`, `team:ID` or `repo:ID`. |
+| `of` | text | `initiative:ID`, `project:ID`, `team:ID`, `repo:ID` or `agent:ID`. |
 | `kind` | pause\|stop\|priority |  |
 | `why` | text | Agents and people who are affected see it. |
 | `until` | number | Optional. For a pause: when it ends by itself, in milliseconds since 1970. |
@@ -234,7 +237,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `steering` | {id, of, kind, priority, why, by, at, until, ended_at, ended_by, places, told, did, own, place, origin} | With only the places that you can see. |
+| `steering` | {id, of, kind, priority, why, by, at, until, ended_at, ended_by, places, told, did, own, itself, place, origin} | With only the places that you can see. |
 | `holds` | yes or no | It is a pause and holds now. |
 | `unseen` | number | How many more places it covers that you cannot see. |
 | `not_caught_up` | list of {ticket, member, place} | Agents that were told and have not said since where they stand. |
@@ -242,6 +245,7 @@ It answers:
 | `can_answer` | list of text | Places where you can agree to it, or not. |
 
 ```sh
+REST=$(plumbline fleet steer agent:$ROVER pause "It repeats itself" --only steering.id)
 PAUSE=$(plumbline fleet steer team:core pause "The design changed" --only steering.id)
 ```
 
@@ -269,7 +273,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `steering` | {id, of, kind, priority, why, by, at, until, ended_at, ended_by, places, told, did, own, place, origin} | With only the places that you can see. |
+| `steering` | {id, of, kind, priority, why, by, at, until, ended_at, ended_by, places, told, did, own, itself, place, origin} | With only the places that you can see. |
 | `holds` | yes or no | It is a pause and holds now. |
 | `unseen` | number | How many more places it covers that you cannot see. |
 | `not_caught_up` | list of {ticket, member, place} | Agents that were told and have not said since where they stand. |
@@ -298,7 +302,7 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `of` | text | Optional. Only for this goal, project, team or repository. |
+| `of` | text | Optional. Only for this goal, project, team, repository or agent. |
 
 It answers:
 
