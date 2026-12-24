@@ -126,3 +126,30 @@ covers = "code"
 file = "crates/server/tests/git.rs"
 check = "uses_in_very_long_files_are_found_after_all_others"
 limits = "Seven short files, and 21 long ones of 260 KB. How long it takes was measured by hand, in docs/MEASUREMENTS.md."
+
+[[claim]]
+supports = ["QUAL-1"]
+claim = "What someone does on a page is worked out for it before all else and without a pause, and the page is told once it shows all of it."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/follow.rs"
+check = "what_someone_does_on_a_page_comes_to_it_before_all_else"
+limits = "One page with two questions, and twenty actions one after the other. The page has to be connected to the server that took the action. Otherwise it asks again for all it shows."
+
+[[claim]]
+supports = ["QUAL-1"]
+claim = "After an action the page asks only for what it changed, notices a connection that went silent, and shows a reaction before the server has it and takes it back if it is refused."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/watching.spec.ts"
+check = "what a person does shows at once, and the page asks only for what that changed"
+limits = "Claims and finishes one ticket, and reacts to one message, in Chrome. How long actions take was measured by hand, in docs/MEASUREMENTS.md: those that wait for the server take longer than 0.1 s under load."
+
+[[claim]]
+supports = ["QUAL-3", "TKT-25"]
+claim = "A ticket that is begun is compared only with tickets in progress, so however many like it were closed, those in progress are found."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "tickets_that_ask_for_the_same_are_a_suggestion_and_private_work_is_not_hinted_at"
+limits = "45 closed tickets with the same title. A word that 50 tickets in progress have counts as saying nothing. After an upgrade, tickets that were in progress before are found only once they are in the new index. How long it takes was measured by hand with 1 million tickets."

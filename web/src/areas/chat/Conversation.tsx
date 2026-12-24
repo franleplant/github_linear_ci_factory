@@ -231,7 +231,7 @@ function Typed(p: { talk: Talk; at?: number | null; inline: boolean; inThread: b
   previews.data?.cards.forEach((c, i) => objects[i] && known.current.set(objects[i], c ?? null));
   const cards = useMemo(() => new Map(known.current), [previews.data]);
 
-  const place = { canWrite: about.can_write, canManage: about.can_manage, inThread: p.inThread };
+  const place = useMemo(() => ({ canWrite: about.can_write, canManage: about.can_manage, inThread: p.inThread }), [about.can_write, about.can_manage, p.inThread]);
   const walk = (e: KeyboardEvent<HTMLElement>) => {
     const by = { ArrowUp: -1, k: -1, ArrowDown: 1, j: 1 }[e.key];
     const on = e.target as HTMLElement;

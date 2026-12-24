@@ -139,6 +139,72 @@ test("an open page asks nothing while others work on something else, and shows a
   }
 });
 
+test("what a person does shows at once, and the page asks only for what that changed", async ({ page, request }) => {
+  const mark = randomBytes(3).toString("hex");
+  const boss = Agent.owner(request);
+  await boss.use("access_create_team", { name: "Core", handle: "core" }).catch(() => undefined);
+  const { id } = await boss.use("tickets_create", { team: "core", title: `Done here ${mark}` });
+  const channel = (await boss.use("chat_create_channel", { name: `react-${mark}` })) as unknown as { id: string };
+  await boss.use("chat_post", { conversation: `channel:${channel.id}`, text: `Good news ${mark}` });
+  // A connection that went silent, although nobody said that it ended.
+  await page.addInitScript(() => {
+    const add = EventSource.prototype.addEventListener;
+    EventSource.prototype.addEventListener = function (this: EventSource, kind: string, heard: EventListener) {
+      add.call(this, kind, (e: Event) => "silent" in window || heard(e));
+    } as typeof add;
+  });
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    const op = /\/api\/v1\/[^/]+\/([\w.]+)$/.exec(new URL(r.url()).pathname)?.[1];
+    if (op) asked.push(op);
+  });
+  const quiet = () =>
+    expect(async () => {
+      const before = asked.length;
+      await page.waitForTimeout(1500);
+      expect(asked.length).toBe(before);
+    }).toPass({ timeout: 15_000 });
+  await signIn(page);
+  await open(page, `tickets/t/${id}`);
+  await quiet();
+  const all = new Set(asked).size;
+  asked.length = 0;
+  await page.getByRole("button", { name: /^Claim/ }).click();
+  await expect(page.getByRole("button", { name: /^Finish/ })).toBeVisible();
+  await page.waitForTimeout(1000);
+  // It shows about thirty things. One's own account is not in the log of the organization, and is asked for each time.
+  expect(all).toBeGreaterThan(20);
+  expect(asked.length, asked.join(" ")).toBeLessThan(15);
+  expect(asked).not.toContain("tickets.conflicts");
+
+  await quiet();
+  await page.evaluate(() => Object.assign(window, { silent: true }));
+  await page.getByRole("button", { name: /^Finish/ }).click();
+  await expect(page.getByRole("button", { name: /^Finish/ })).toBeHidden({ timeout: 6000 });
+
+  // A reaction shows before the server has it, and is taken back if it is refused.
+  await open(page, `chat/c/${channel.id}`);
+  const message = page.locator("article.message").filter({ hasText: `Good news ${mark}` });
+  const mine = message.locator(".reactions").getByRole("button", { name: /^👍 1/ });
+  let answer: () => void = () => undefined;
+  const wait = new Promise<void>((done) => (answer = done));
+  await page.route("**/chat.react", async (route) => {
+    await wait;
+    await route.fulfill({ status: 403, json: { code: "forbidden", message: "Not here." } });
+  });
+  await message.hover();
+  await message.getByRole("button", { name: "React with 👍" }).click();
+  await expect(mine).toHaveAttribute("aria-pressed", "true");
+  answer();
+  await expect(page.getByText("Not here.")).toBeVisible();
+  await expect(mine).toHaveCount(0);
+  await page.unroute("**/chat.react");
+  await message.hover();
+  await message.getByRole("button", { name: "React with 👍" }).click();
+  await quiet();
+  await expect(mine).toHaveAttribute("aria-pressed", "true");
+});
+
 test("an open page goes on in the newer release that took the place of its own", async ({ page }) => {
   await signIn(page);
   await goTo(page, "Tickets");

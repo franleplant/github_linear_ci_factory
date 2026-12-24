@@ -9,7 +9,7 @@ test("something is saved with a note, and comes back when it is over", { tag: "@
   await signIn(page);
   await open(page, `at/ticket:${id}`);
   await say(page, "Sam wants to come back to this once it is done.");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("button", { name: "Save for later", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox", { name: "Note" }).fill("Then order the stakes");
   await dialog.getByRole("combobox", { name: "Remind me" }).selectOption("over");
