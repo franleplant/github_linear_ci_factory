@@ -2,7 +2,7 @@
 // organization without a team.
 import { createHash, randomBytes } from "node:crypto";
 import { expect, look, say, test } from "./film";
-import { Agent, goTo, joinAs, open, org, signIn } from "./product";
+import { Agent, goTo, inPerson, joinAs, open, org, signIn } from "./product";
 
 /** A picture as a person would choose from their disk. */
 const picture = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAEAAAABAAgMAAADXB5lNAAAACVBMVEXpxGrnb1EmRlPPz/XoAAAArUlEQVR42s2TPQoDIRBGX2QLySmsc5+ElDnKHCfkQEtKL5B2sZIU6jiBFRbSaKF8j2+G+cHTi9/jmBQs9b1xEetYYbUhWYCHAW+AzQDptwPIJTwqSAUkBbGArEBqMVJBblXGUS+piTRyxCZydzzhbLt1DkJQIHgE8SDHZ5oQJNmJZYjRhtxhk382J6oOFxas2HX4JvzIoTDsLWoBCFcAPlqH7zkLcD3FvL9hFvAFoFUkxkH88/gAAAAASUVORK5CYII=", "base64");
@@ -119,14 +119,14 @@ test("a team inside another has what the other was given, and whoever moves it s
   const boss = Agent.owner(request);
   await payments(boss);
   await boss.use("access_create_team", { name: "Refunds", handle: "refunds" });
-  await boss.use("access_create_team", { name: "Vault", handle: "vault", visibility: "private" });
-  await boss.use("access_give", { place: "team:vault", to: { team: "payments" }, level: "write" });
+  await boss.use("access_create_team", { name: "Treasury", handle: "treasury", visibility: "private" });
+  await boss.use("access_give", { place: "team:treasury", to: { team: "payments" }, level: "write" });
   const theirs = await browser.newContext();
   const noor = await theirs.newPage();
   await joinAs(noor, request, "Noor", "refunds");
   const { id } = (await (await noor.request.post(`/api/v1/${org}/access.me`, { data: {} })).json()).output;
   await boss.use("access_add_to_team", { team: "refunds", member: id });
-  const reads = async () => (await noor.request.post(`/api/v1/${org}/access.team`, { data: { team: "vault" } })).status();
+  const reads = async () => (await noor.request.post(`/api/v1/${org}/access.team`, { data: { team: "treasury" } })).status();
   expect(await reads()).toBe(404);
 
   await signIn(page);
@@ -137,8 +137,8 @@ test("a team inside another has what the other was given, and whoever moves it s
   await dialog.getByRole("combobox", { name: "Outer team" }).fill("Pay");
   await page.getByRole("option", { name: "Payments" }).click();
   await say(page, "Before anything changes, Plumbline shows who gains access, and to what.");
-  await expect(dialog.getByRole("region", { name: "team:vault" })).toContainText("Noor");
-  await expect(dialog.getByRole("region", { name: "team:vault" })).toContainText("No access, then Write");
+  await expect(dialog.getByRole("region", { name: "team:treasury" })).toContainText("Noor");
+  await expect(dialog.getByRole("region", { name: "team:treasury" })).toContainText("No access, then Write");
   await page.screenshot({ path: "../evidence-out/team-inside.png" });
   await look(page);
   await dialog.getByRole("button", { name: "Put it inside" }).click();
@@ -157,7 +157,7 @@ test("a team inside another has what the other was given, and whoever moves it s
 
   await say(page, "Taken out again, it loses only what came from Payments.");
   await page.getByRole("list", { name: "Teams inside" }).getByRole("button", { name: "Take out of Payments" }).click();
-  await expect(dialog.getByRole("region", { name: "team:vault" })).toContainText("Write, then No access");
+  await expect(dialog.getByRole("region", { name: "team:treasury" })).toContainText("Write, then No access");
   await dialog.getByLabel("Why").fill("On their own now");
   await dialog.getByRole("button", { name: "Take it out" }).click();
   await expect(page.getByRole("list", { name: "Access taken away" })).toContainText("On their own now");
@@ -329,9 +329,9 @@ test("what a program did for a person says so, and what the person did does not"
 test("whoever manages access confirms or ends it in a review, and an auditor gets all of it", { tag: "@film" }, async ({ page, request }) => {
   const boss = Agent.owner(request);
   await signIn(page);
-  await boss.use("access_create_team", { name: "Archive", handle: "archive", visibility: "private" });
+  await boss.use("access_create_team", { name: "Records", handle: "records", visibility: "private" });
   const guest = await boss.use("access_add_member", { name: "Old contractor", kind: "person", role: "guest" });
-  await boss.use("access_give", { place: "team:archive", to: { member: guest.id }, level: "read" });
+  await boss.use("access_give", { place: "team:records", to: { member: guest.id }, level: "read" });
 
   await say(page, "Who still has access, and does anyone use it? A review asks whoever manages it.");
   await open(page, "organization/reviews");
@@ -351,7 +351,7 @@ test("whoever manages access confirms or ends it in a review, and an auditor get
   await say(page, "What nobody uses comes first, with who added it and what it reaches.");
   await page.getByRole("button", { name: "Everything" }).click();
   await expect(entry("Old contractor").first()).toContainText("Not used");
-  await expect(entry("Old contractor").first()).toContainText("Archive");
+  await expect(entry("Old contractor").first()).toContainText("Records");
   await page.screenshot({ path: "../evidence-out/access-review.png" });
   await look(page);
 
@@ -368,4 +368,45 @@ test("whoever manages access confirms or ends it in a review, and an auditor get
   const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download for an auditor" }).click()]);
   const text = await (await file.createReadStream()).toArray();
   expect(Buffer.concat(text).toString()).toContain('"Old contractor"');
+});
+
+test("a team follows a group of the identity provider, and says so", { tag: "@film" }, async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  await signIn(page);
+  const secret = randomBytes(24).toString("hex");
+  await inPerson(page, "access_set_provisioning", { hash: createHash("sha256").update(secret).digest("hex") });
+  const scim = async (path: string, data: object) => {
+    const r = await request.post(`/scim/${org}/${path}`, { data, headers: { authorization: `Bearer ${secret}` } });
+    expect(r.status()).toBe(201);
+    return (await r.json()) as { id: string };
+  };
+  const unique = randomBytes(3).toString("hex");
+  const elif = await scim("Users", { userName: `elif.${unique}@example.com`, displayName: "Elif Kaya" });
+  await scim("Groups", { displayName: "Wages Europe", members: [{ value: elif.id }] });
+  const tom = await boss.use("access_add_member", { name: "Tom Reyes", kind: "person" });
+  await boss.use("access_create_team", { name: "Wages", handle: "wages" });
+  await boss.use("access_add_to_team", { team: "wages", member: tom.id });
+
+  await say(page, "Who is in Wages is already decided somewhere else: a group in the identity provider.");
+  await open(page, "members/t/wages");
+  await page.getByRole("button", { name: "Follow a group" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: "Group of the identity provider" }).fill("Wages");
+  await page.getByRole("option", { name: /Wages Europe/ }).click();
+  await say(page, "Before anything changes, it shows who joins, who leaves, and who gains and loses access.");
+  await expect(dialog.getByRole("status")).toContainText("Join the team");
+  await expect(dialog.getByRole("status")).toContainText("Elif Kaya");
+  await expect(dialog.getByRole("status")).toContainText("Tom Reyes");
+  await page.screenshot({ path: "../evidence-out/team-follows.png" });
+  await look(page);
+  await dialog.getByLabel("Why").fill("Wages keeps the list there");
+  await dialog.getByRole("button", { name: "Follow it" }).click();
+
+  await say(page, "From now on the provider keeps the list. Here, only agents are added.");
+  await expect(page.getByText("The people in this team are those in the group Wages Europe")).toBeVisible();
+  const list = page.getByRole("list", { name: "In the team" });
+  await expect(list).toContainText("Elif Kaya");
+  await expect(list).not.toContainText("Tom Reyes");
+  await expect(page.getByLabel("Add an agent")).toBeVisible();
+  await look(page);
 });
