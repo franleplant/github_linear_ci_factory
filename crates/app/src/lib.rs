@@ -2,6 +2,7 @@
 
 mod ask;
 mod asks;
+mod away;
 mod bridges;
 mod checks;
 mod evidence;
@@ -63,6 +64,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         ]))
         .with(exchanges::areas())
         .with(home::desk())
+        .with(away::away())
         .with(import::targets())
         .with(find::sources())
         .with(trace::links())

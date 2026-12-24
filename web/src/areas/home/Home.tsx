@@ -2,12 +2,14 @@
 // wrong, then what people wait for, then agents, then other work, then the rest, each by how long. The one that is open
 // is beside the list, with everything it takes to settle it.
 import { ChevronLeft, CircleHelp } from "lucide-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
+import { useEffect, useId, useRef, useState } from "react";
+import { Link, Navigate, Route, Routes, useNavigate, useSearchParams } from "react-router";
 import { useAll, useRead, useStart } from "../../api/client";
 import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops, SameQuestion } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
 import { Act, Day, Keys, Loaded, Notice, Page, Reference, Rows, Said, Section, StatusMark, Tag, Time, Who, WishMark, useCommand, useKind, useMembers, useNames } from "../../ui";
+import { Away } from "./Away";
+import { Line } from "./Line";
 import "./home.css";
 
 const headings = () => ({
@@ -17,42 +19,8 @@ const headings = () => ({
   work: t("Other work waits for this"),
   nobody: t("Yours, and holding nobody up"),
 });
-type Now = Ops["home.show"]["output"];
+type Screen = Ops["home.show"]["output"];
 type Held = keyof ReturnType<typeof headings>;
-
-function Title(p: { about: string; title: string | null | undefined }) {
-  const { kind, id } = useKind(p.about);
-  const title = (
-    <span className="name" dir="auto">
-      {p.title ?? id}
-    </span>
-  );
-  return kind ? (
-    <Link className="row-main" to={kind.to(id)}>
-      {title}
-    </Link>
-  ) : (
-    <span className="row-main">{title}</span>
-  );
-}
-function Line(p: { about: string; title: string | null | undefined; what: string; more?: ReactNode; end?: ReactNode; since: number }) {
-  const { kind } = useKind(p.about);
-  const Icon = kind?.icon ?? CircleHelp;
-  return (
-    <li className="row home-row">
-      <Icon aria-label={kind?.name} className="home-kind" />
-      <Title about={p.about} title={p.title} />
-      <span className="meta home-age">
-        <Time at={p.since} style="age" />
-      </span>
-      <span className="home-what">
-        {p.end}
-        <span dir="auto">{fromServer(p.what)}</span>
-        {p.more}
-      </span>
-    </li>
-  );
-}
 
 const keyOf = (n: Need): string => `${n.kind}-${n.about}`;
 const wide = () => matchMedia("(min-width: 1001px)").matches;
@@ -358,7 +326,7 @@ function Agent(p: { now: AgentNow }) {
 }
 
 /** Those at work, each with what it does. Of the others only how many there are, because nobody has to act on them. */
-function Agents(p: { home: Now }) {
+function Agents(p: { home: Screen }) {
   const working = p.home.agents.filter((a) => a.work.length > 0);
   const others = p.home.agents.length - working.length + p.home.more_agents;
   // They come with those at work first, so what is not shown is idle unless all that is shown works.
@@ -383,7 +351,7 @@ function Agents(p: { home: Now }) {
 }
 
 const whys = (): Record<LandedWhy, string> => ({ yours: t("Your work"), your_agent: t("Your agent's work"), followed: t("You follow it") });
-function Landed(p: { home: Now }) {
+function Landed(p: { home: Screen }) {
   const why = whys();
   return (
     <Section title={t("Landed since your last visit")}>
@@ -419,19 +387,36 @@ function useVisit() {
 }
 
 export function Home() {
+  return (
+    <Routes>
+      <Route index element={<Now />} />
+      <Route path="away" element={<Away />} />
+    </Routes>
+  );
+}
+
+function Now() {
   const read = useRead("home.show", {});
   useVisit();
   const teams = useAll("access.teams", {});
   // Nothing was set up yet, and that starts with a team.
   if (teams.data?.items.length === 0) return <Navigate to="/tickets" replace />;
   return (
-    <Page title={t("Now")} wide>
+    <Page
+      title={t("Now")}
+      wide
+      actions={
+        <Link className="button quiet" to="away">
+          {t("Since you were away")}
+        </Link>
+      }
+    >
       <Loaded read={read}>{(home) => <Shown home={home} />}</Loaded>
     </Page>
   );
 }
 
-function Shown(p: { home: Now }) {
+function Shown(p: { home: Screen }) {
   const { home } = p;
   const groups = useGroups(home.needs);
   const { need, asked } = useOpen(groups.flatMap((g) => g.needs));

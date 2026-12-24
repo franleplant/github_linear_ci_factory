@@ -197,34 +197,13 @@ impl Query for Show {
         let me = me(v)?;
         let desk = v.service::<Desk>()?;
         let teams = teams(v, &me)?;
-        let needs = all_needs(v, &me, &teams)?;
-
-        let mut all = Vec::with_capacity(needs.len());
-        for n in needs {
-            let agents = n.holds_up.iter().map(|m| Ok(v.get::<Member>(m)?.is_some_and(|m| m.is_agent())));
-            let agents = agents.collect::<Result<Vec<bool>, Fault>>()?.into_iter().filter(|a| *a).count() as u64;
-            let people = (n.holds_up.len() as u64).saturating_sub(agents);
-            let need = rule::Need {
-                alarm: matches!(n.kind, NeedKind::Look | NeedKind::Failure),
-                people: people > 0,
-                agents: agents > 0,
-                work: n.work > 0,
-                urgent: n.urgent,
-                since: n.since,
-            };
-            all.push((need, n));
-        }
-        all.sort_by(|(a, x), (b, y)| rule::order(a, b).then_with(|| x.about.cmp(&y.about)));
+        let all = in_order(v, &me, &teams)?;
         let more = all.len().saturating_sub(MOST);
-        let needs = all.into_iter().take(MOST).map(|(_, n)| n).collect();
+        let needs = all.into_iter().take(MOST).collect();
 
         let mut agents = Vec::new();
-        for (kind, id) in [("member", &me)].into_iter().chain(teams.iter().map(|t| ("team", t))) {
-            for a in v.by::<Member>("sponsor", &(kind, id), None, usize::MAX)?.items {
-                if a.active && a.is_agent() {
-                    agents.push(AgentNow { work: (desk.doing)(v, &a.id)?, agent: a.id });
-                }
-            }
+        for agent in theirs(v, &me, &teams)? {
+            agents.push(AgentNow { work: (desk.doing)(v, &agent)?, agent });
         }
         agents.sort_by_key(|a| (!a.work.iter().any(|w| w.stuck), a.work.is_empty(), a.agent.clone()));
         let last_visit = v.get::<Visit>(&me)?.map_or(v.now().saturating_sub(DAY), |s| s.since);
@@ -255,7 +234,38 @@ impl Query for Show {
     }
 }
 
-fn teams(v: &View, me: &str) -> Result<Vec<String>, Fault> {
+/// Everything that needs them, the first to look at first.
+pub(crate) fn in_order(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
+    let needs = all_needs(v, me, teams)?;
+
+    let mut all = Vec::with_capacity(needs.len());
+    for n in needs {
+        let agents = n.holds_up.iter().map(|m| Ok(v.get::<Member>(m)?.is_some_and(|m| m.is_agent())));
+        let agents = agents.collect::<Result<Vec<bool>, Fault>>()?.into_iter().filter(|a| *a).count() as u64;
+        let people = (n.holds_up.len() as u64).saturating_sub(agents);
+        let need = rule::Need {
+            alarm: matches!(n.kind, NeedKind::Look | NeedKind::Failure),
+            people: people > 0,
+            agents: agents > 0,
+            work: n.work > 0,
+            urgent: n.urgent,
+            since: n.since,
+        };
+        all.push((need, n));
+    }
+    all.sort_by(|(a, x), (b, y)| rule::order(a, b).then_with(|| x.about.cmp(&y.about)));
+    Ok(all.into_iter().map(|(_, n)| n).collect())
+}
+/// The agents that they, or a team of theirs, answer for.
+pub(crate) fn theirs(v: &View, me: &str, teams: &[String]) -> Result<Vec<String>, Fault> {
+    let mut all = Vec::new();
+    for (kind, id) in [("member", me)].into_iter().chain(teams.iter().map(|t| ("team", t.as_str()))) {
+        let agents = v.by::<Member>("sponsor", &(kind, id), None, usize::MAX)?.items;
+        all.extend(agents.into_iter().filter(|a| a.active && a.is_agent()).map(|a| a.id));
+    }
+    Ok(all)
+}
+pub(crate) fn teams(v: &View, me: &str) -> Result<Vec<String>, Fault> {
     let mine = v.by::<kernel::access::TeamMember>("member", &(me,), None, usize::MAX)?.items;
     Ok(mine.into_iter().map(|t| t.team).collect())
 }
