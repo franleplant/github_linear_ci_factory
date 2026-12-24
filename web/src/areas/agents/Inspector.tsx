@@ -181,7 +181,7 @@ function OfStart(p: Props) {
             {source === "event" && (
               <>
                 <EventChoice value={x.event ?? ""} events={events} onChange={(event) => one({ event })} problem={problem("event")} />
-                <Choose label={t("Where")} options={[{ value: "", name: t("Where it belongs") }, { value: "org", name: t("Anywhere in the organization") }, ...places]} value={x.place ?? ""} onChange={(place) => one({ place: orNone(place) as Scope | null })} />
+                <Choose label={t("Where")} options={[{ value: "", name: t("Where it belongs") }, ...places]} value={x.place ?? ""} onChange={(place) => one({ place: orNone(place) as Scope | null })} />
               </>
             )}
             {source === "service" && <OfService x={x} onChange={one} />}
