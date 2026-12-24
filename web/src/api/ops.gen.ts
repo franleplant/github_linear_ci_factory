@@ -3059,7 +3059,7 @@ export type Import = {
   written: number;
   /** Lines in the report on what was not imported. */
   missed: number;
-  /** Why it failed, and what to do. */
+  /** Why it failed or does not get on, and what to do. */
   problem?: string | null;
   /** Who accepted what it brought, so that agents can rely on it. */
   accepted?: ImportAccepted | null;
@@ -4073,6 +4073,8 @@ export type ModelTokens = {
   cache_read: number;
   cache_write: number;
 };
+/** A part of Plumbline that needs a model. */
+export type ModelUse = "agents" | "drafts" | "answers" | "suggestions" | "retellings" | "descriptions";
 /** One move, as asked for. */
 export type Move = {
   /** In full, such as `refs/heads/main` or `refs/tags/v1`. */
@@ -7334,6 +7336,15 @@ export type UseOfPart = {
   /** One place that shows it. */
   path: string;
   line: number;
+};
+export type UseOut = {
+  what: ModelUse;
+  title: string;
+  /** What a provider receives for it, in words. */
+  sends: string;
+  on: boolean;
+  /** The providers that receive it while it is on: for agents all of them, because each agent names its model, and for the rest the first. */
+  to: (string)[];
 };
 export type UsedBy = {
   /** The folder of the part that uses it. */
@@ -10684,7 +10695,7 @@ export interface Ops {
   parts: (PartView)[];
   /** What should always hold for the whole repository, and not for one part. */
   whole: Claims;
-  /** A model can describe parts, because the organization has connected one. */
+  /** A model can describe parts, because the organization has connected one and lets it. */
   has_model: boolean;
   /** How many parts a model is describing now. */
   writing: number;
@@ -13586,7 +13597,7 @@ export interface Ops {
   written: number;
   /** Lines in the report on what was not imported. */
   missed: number;
-  /** Why it failed, and what to do. */
+  /** Why it failed or does not get on, and what to do. */
   problem?: string | null;
   /** Who accepted what it brought, so that agents can rely on it. */
   accepted?: ImportAccepted | null;
@@ -13645,7 +13656,7 @@ export interface Ops {
   written: number;
   /** Lines in the report on what was not imported. */
   missed: number;
-  /** Why it failed, and what to do. */
+  /** Why it failed or does not get on, and what to do. */
   problem?: string | null;
   /** Who accepted what it brought, so that agents can rely on it. */
   accepted?: ImportAccepted | null;
@@ -13711,7 +13722,7 @@ export interface Ops {
   written: number;
   /** Lines in the report on what was not imported. */
   missed: number;
-  /** Why it failed, and what to do. */
+  /** Why it failed or does not get on, and what to do. */
   problem?: string | null;
   /** Who accepted what it brought, so that agents can rely on it. */
   accepted?: ImportAccepted | null;
@@ -13779,7 +13790,7 @@ export interface Ops {
   written: number;
   /** Lines in the report on what was not imported. */
   missed: number;
-  /** Why it failed, and what to do. */
+  /** Why it failed or does not get on, and what to do. */
   problem?: string | null;
   /** Who accepted what it brought, so that agents can rely on it. */
   accepted?: ImportAccepted | null;
@@ -13887,7 +13898,7 @@ export interface Ops {
   written: number;
   /** Lines in the report on what was not imported. */
   missed: number;
-  /** Why it failed, and what to do. */
+  /** Why it failed or does not get on, and what to do. */
   problem?: string | null;
   /** Who accepted what it brought, so that agents can rely on it. */
   accepted?: ImportAccepted | null;
@@ -13969,7 +13980,7 @@ export interface Ops {
   written: number;
   /** Lines in the report on what was not imported. */
   missed: number;
-  /** Why it failed, and what to do. */
+  /** Why it failed or does not get on, and what to do. */
   problem?: string | null;
   /** Who accepted what it brought, so that agents can rely on it. */
   accepted?: ImportAccepted | null;
@@ -14026,7 +14037,7 @@ export interface Ops {
   written: number;
   /** Lines in the report on what was not imported. */
   missed: number;
-  /** Why it failed, and what to do. */
+  /** Why it failed or does not get on, and what to do. */
   problem?: string | null;
   /** Who accepted what it brought, so that agents can rely on it. */
   accepted?: ImportAccepted | null;
@@ -15607,7 +15618,7 @@ export interface Ops {
   tickets: (string)[];
   origin: Origin;
 } };
-  /** Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives what agents that use it read and write, and nothing else. */
+  /** Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives only what the parts of Plumbline send that you turn on. */
   "providers.connect": { input: {
   /** To change one that is connected. A new one if left out. */
   provider?: string | null;
@@ -15620,6 +15631,8 @@ export interface Ops {
   key?: string | null;
   /** The models agents can use. Known already for the Claude API. */
   models?: (Model)[] | null;
+  /** Which parts of Plumbline may send content to a model from now on. `providers.uses` says what each sends. If left out this stays as it is, and with a first provider only agents may. */
+  uses?: (ModelUse)[] | null;
 }; output: {
   id: string;
   name: string;
@@ -15655,11 +15668,18 @@ export interface Ops {
   /** How it went when someone last tried it with `providers.try`, since its settings changed. */
   tried?: ProviderTry | null;
 } };
-  /** The services whose models agents think with: which models each has, what they cost, and whether it answers. Each receives what the agents that use it read and write. Never their keys. */
+  /** The services whose models agents think with: which models each has, what they cost, and whether it answers. What each receives is in providers.uses. Never their keys. */
   "providers.list": { input: Record<string, never>; output: {
   items: (ModelProvider)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** Lets one part of Plumbline send content to your model providers, or stops that. After it is turned off nothing more is sent for it, also not for work that has begun. See what each part sends with providers.uses. */
+  "providers.set_use": { input: {
+  use: ModelUse;
+  on: boolean;
+}; output: {
+  items: (UseOut)[];
 } };
   /** Asks a connected model one short question, to find out whether its key, address and name are right and whether it can use tools, as agents have to. It costs a small part of a cent at most providers. Read how it went with providers.list, in `tried` and `trouble`. */
   "providers.try": { input: {
@@ -15681,6 +15701,10 @@ export interface Ops {
   trouble?: string | null;
   /** How it went when someone last tried it with `providers.try`, since its settings changed. */
   tried?: ProviderTry | null;
+} };
+  /** Which parts of Plumbline may send content to a model provider, what each sends, and to which provider. What is not on sends nothing. Plumbline itself trains no model with your content. */
+  "providers.uses": { input: Record<string, never>; output: {
+  items: (UseOut)[];
 } };
   /** Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets. */
   "pulls.accept_content": { input: {
@@ -21515,10 +21539,12 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "proposals.get": { title: "Proposal", about: "What was proposed for a goal, and what became of it.", query: true, destructive: false, needs: ["proposal"], fields: {"proposal":"text"} },
   "proposals.list": { title: "Proposals", about: "Goals that were asked to be broken into tickets, latest first. Those still open, unless you ask for the others.", query: true, destructive: false, needs: ["team"], fields: {"team":"text","over":"flag","after":"text"} },
   "proposals.write": { title: "Write proposal", about: "Proposes the tickets and links for a goal, or replaces what was proposed. Nothing is created yet. Give each ticket a name to link others to it, as $name.", query: false, destructive: false, needs: ["proposal","changes"], fields: {"proposal":"text","changes":"json","remarks":"text"} },
-  "providers.connect": { title: "Connect model provider", about: "Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives what agents that use it read and write, and nothing else.", query: false, destructive: false, needs: ["kind"], fields: {"provider":"text","kind":"text","name":"text","address":"text","key":"text","models":"json"} },
+  "providers.connect": { title: "Connect model provider", about: "Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives only what the parts of Plumbline send that you turn on.", query: false, destructive: false, needs: ["kind"], fields: {"provider":"text","kind":"text","name":"text","address":"text","key":"text","models":"json","uses":"texts"} },
   "providers.disconnect": { title: "Disconnect model provider", about: "Removes a provider and its key. Agents that use its models go on with their fallback, or stop and say what is missing.", query: false, destructive: true, needs: ["provider"], fields: {"provider":"text"} },
-  "providers.list": { title: "Model providers", about: "The services whose models agents think with: which models each has, what they cost, and whether it answers. Each receives what the agents that use it read and write. Never their keys.", query: true, destructive: false, needs: [], fields: {} },
+  "providers.list": { title: "Model providers", about: "The services whose models agents think with: which models each has, what they cost, and whether it answers. What each receives is in providers.uses. Never their keys.", query: true, destructive: false, needs: [], fields: {} },
+  "providers.set_use": { title: "Choose what uses models", about: "Lets one part of Plumbline send content to your model providers, or stops that. After it is turned off nothing more is sent for it, also not for work that has begun. See what each part sends with providers.uses.", query: false, destructive: false, needs: ["use","on"], fields: {"use":"text","on":"flag"} },
   "providers.try": { title: "Try model provider", about: "Asks a connected model one short question, to find out whether its key, address and name are right and whether it can use tools, as agents have to. It costs a small part of a cent at most providers. Read how it went with providers.list, in `tried` and `trouble`.", query: false, destructive: false, needs: ["provider"], fields: {"provider":"text","model":"text"} },
+  "providers.uses": { title: "What uses models", about: "Which parts of Plumbline may send content to a model provider, what each sends, and to which provider. What is not on sends nothing. Plumbline itself trains no model with your content.", query: true, destructive: false, needs: [], fields: {} },
   "pulls.accept_content": { title: "Accept commits from outside", about: "Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text"} },
   "pulls.accept_rules": { title: "Accept change to rules", about: "Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text"} },
   "pulls.apply_suggestions": { title: "Apply suggestion", about: "Changes the lines as suggested, in one commit on the pull request's branch, and settles those comments.", query: false, destructive: false, needs: ["pull","head","threads"], fields: {"pull":"json","head":"text","threads":"texts"} },
@@ -21890,6 +21916,7 @@ export const events: Record<string, string> = {
   "provider.connected": "A model provider was connected, or its settings were changed.",
   "provider.disconnected": "A model provider was disconnected.",
   "provider.tried": "Someone had a model provider tried, or it is known how that went.",
+  "provider.uses_changed": "What may send content to a model was changed.",
   "publishing.changed": "Someone allowed a workflow to publish what it reads in a place, or stopped that.",
   "pull.accepted": "A person accepted content from outside, or a change to the rules for judging changes.",
   "pull.assumption_settled": "A person confirmed or corrected something that a pull request assumed.",

@@ -22,6 +22,7 @@
             pkgs.jdk21_headless
             # What serves repositories. The server runs it, so installations need it as well.
             pkgs.git
+            pkgs.openssl
             # What people sign with, to compare with. The tests of Git over SSH use ssh as well.
             pkgs.gnupg
             pkgs.git-lfs

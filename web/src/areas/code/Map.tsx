@@ -90,7 +90,7 @@ function Writing(p: { repo: RepoView; map: Ops["code.map"]["output"] }) {
   return (
     <div className="map-writing">
       <p>
-        {plural(missing, { one: "{n} part has no description, or one that is out of date.", other: "{n} parts have no description, or one that is out of date." })} {!map.has_model && t("You can describe them yourself, or connect a model that does.")}
+        {plural(missing, { one: "{n} part has no description, or one that is out of date.", other: "{n} parts have no description, or one that is out of date." })} {!map.has_model && t("You can describe them yourself, or let a model do it, under Agents, Models.")}
         {map.has_model && map.problem && <span className="muted"> {fromServer(map.problem)}</span>}
       </p>
       {map.has_model && <Act op="code.write_descriptions" input={{ repo: repo.id }} label={t("Have a model describe them")} />}

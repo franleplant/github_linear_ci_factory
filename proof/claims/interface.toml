@@ -20,13 +20,32 @@ check = "every view can be used with the keyboard alone, and shows where it is"
 limits = "Up to four pages of one kind. Does not judge whether the order makes sense, or operate each control."
 
 [[claim]]
+supports = ["QUAL-6"]
+claim = "Nothing moves on any view for someone who asked their system for less motion."
+level = "tested"
+covers = "code"
+file = "web/e2e/every-view.spec.ts"
+check = "every view meets WCAG 2.2 AA as far as a program can tell, light and dark"
+limits = "Looks at each view once it has opened, up to four pages of one kind. Motion that only starts with a press, such as a dialog, is not looked at."
+
+[[claim]]
 supports = ["QUAL-7", "QUAL-6"]
 claim = "Every view fits a phone, and a 320 pixel wide screen, without scrolling sideways, with targets large enough for a finger."
 level = "tested"
 covers = "code"
 file = "web/e2e/every-view.spec.ts"
 check = "every view fits a phone and the narrowest screen, with room for fingers"
-limits = "Up to four pages of one kind. Shows that views fit, not that everything in them can be done there."
+limits = "Up to four pages of one kind. Shows that views fit. That they offer the same as on a wide screen is another claim."
+
+[[claim]]
+supports = ["QUAL-7"]
+claim = "Everything that a view offers on a wide screen, it offers on a phone too, in its page, its menus or what it folds away."
+level = "tested"
+covers = "code"
+file = "web/e2e/every-view.spec.ts"
+check = "everything that a view offers on a wide screen, it offers on a phone"
+limits = "Compares the names of buttons, links and fields, on up to four pages of one kind, as the owner sees them. It operates none of them: the scripts for a phone do that for reading, replying, triage, review, decisions and runs. Comparing two versions side by side is left out on a phone on purpose, because it needs the width. In Chrome's imitation of a phone, and in the engines of Firefox and Safari only what the claim about browsers says."
+completes = true
 
 [[claim]]
 supports = ["QUAL-7"]
@@ -99,6 +118,7 @@ covers = "code"
 file = "web/check/undo.test.ts"
 check = "no screen does what is final without saying so or offering to undo it"
 limits = "Reads the code by its text, and trusts a comment that says how an action is undone. Which operations are marked is decided by whoever writes them. Whether the sentence shown is right is not checked."
+completes = true
 
 [[claim]]
 supports = ["NAV-9"]
@@ -172,6 +192,16 @@ covers = "code"
 file = "web/e2e/every-view.spec.ts"
 check = "every view works from right to left"
 limits = "Checks that nothing overflows and that the layout is mirrored, in a made-up language."
+
+[[claim]]
+supports = ["QUAL-9"]
+claim = "Tickets and messages in Arabic, Hebrew, Japanese, Hindi, Vietnamese and with rare letters stay as they were written, read in their own direction beside English, and are found by their words."
+level = "tested"
+covers = "code"
+file = "web/e2e/any-script.spec.ts"
+check = "what people write in any script stays as it is, reads in its own direction, and is found"
+limits = "Six kinds of text, in the title of a ticket and in a message. Search finds whole words as they are written: it does not know the grammar of a language. No input method was tried."
+completes = true
 
 [[claim]]
 supports = ["QUAL-9", "QUAL-12", "NAV-1"]

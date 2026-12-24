@@ -26,7 +26,7 @@ impl Org {
     fn new() -> Self {
         let script = Arc::new(Script::default());
         let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
-        let engine = engine.with(Vault::new(vec![[7; 32]]).unwrap()).with(Minds(script.clone()));
+        let engine = engine.with(Vault::new(vec![[7; 32]]).unwrap()).with(Minds::new(script.clone()));
         let owner = world::found(&engine, "r").owner;
         let o = Org { engine, script, now: Cell::new(1_000_000), owner };
         let model = json!({ "name": "big", "context": 100_000, "output": 4000, "costs": { "input": 1, "output": 5 } });

@@ -61,6 +61,16 @@ limits = "A script stands in for the model that breaks the goal down, and anothe
 completes = true
 
 [[claim]]
+supports = ["J8", "ADM-4", "ADM-5", "ADM-6"]
+claim = "An administrator brings a repository with its issues, reviews and release from a GitHub on a company's own servers, and channels from an export of Slack. Everything is shown before anything is written, people are matched, the pipeline becomes a workflow, and its tests run on the team's own machine. The two reports name exactly what stayed behind."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/journeys/j8.spec.ts"
+check = "J8: a team moves in"
+limits = "GitHub and Slack are stand-ins made for this, with one small repository, two tickets, two pull requests and three conversations. The code is served by Git's own program. Nobody has moved a real team yet, and pipelines of CircleCI are not in it."
+completes = true
+
+[[claim]]
 supports = ["J9", "ACC-13", "CODE-2"]
 claim = "Someone who belongs to no organization reads public code in the browser, copies the repository, and proposes a change. It is tested without the repository's secrets, and the run says so. Another proposal carries orders for the agent that reviews: the agent obeys, and approving, merging, giving access and posting are all refused. The owner reads the first change, accepts exactly those commits, its checks run again with the secret, and it merges."
 level = "demonstrated"

@@ -45,7 +45,7 @@ Files stay in the other service for now, and are listed as not imported.
 
 ## GitHub and GitLab
 
-A repository comes with everything around it: its commits, branches and tags, issues, pull requests with their reviews and comments on lines, and releases with their files. Milestones become projects. Give a key that may read it, and name each repository with its owner: `plumbline imports start github --team core --key TOKEN --within acme/shop`, or `gitlab` instead. For one on your own servers, add `--address https://github.shop.example`.
+A repository comes with everything around it: its commits, branches and tags, issues, pull requests with their reviews and comments on lines, and releases with their files. Milestones become projects. Give a key that may read it, and name each repository with its owner: `plumbline imports start github --team core --key TOKEN --within acme/shop`, or `gitlab` instead. For one on your own servers, add `--address https://github.shop.example`. Whoever runs Plumbline has to allow that name with `REACH_INSIDE`, and name the certificate in `SSL_CERT_FILE` if it is one of your own. If the service cannot be reached, the import says why and goes on trying for an hour.
 
 Tickets go to the team you name, and each repository is made new. One that is private there is private here, and only whoever imports it can open it at first. The others are visible to the whole organization, and to nobody outside it.
 
