@@ -69,6 +69,7 @@ test("someone from outside asks, gets an answer, and it becomes a ticket", { tag
   await page.screenshot({ path: "../evidence-out/questions-locked.png" });
   await kim.reload();
   await expect(kim.getByText("Only those who can write here go on with it")).toBeVisible();
+  await expect(kim.getByRole("heading", { name: "Report" })).toHaveCount(1);
   await expect(kim.getByRole("textbox", { name: "Write a comment" })).toHaveCount(0);
   await expect(kim.getByRole("button", { name: "Close" })).toHaveCount(0);
   await kim.screenshot({ path: "../evidence-out/questions-locked-outside.png" });
@@ -79,4 +80,5 @@ test("someone from outside asks, gets an answer, and it becomes a ticket", { tag
   await reader.getByRole("link", { name: "How do I start it?" }).click();
   await expect(reader.getByRole("main")).toContainText("Wait for wind");
   await expect(reader.getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
+  await expect(reader.getByRole("button", { name: "Report" })).toHaveCount(0);
 });

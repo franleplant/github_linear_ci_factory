@@ -152,6 +152,8 @@ function ToTicket(p: { q: Ops["questions.get"]["output"] }) {
 export function OneQuestion() {
   const { id = "" } = useParams();
   const read = useRead("questions.get", { question: id });
+  // Someone from outside has an account, and is no member here.
+  const signedIn = useRead("account.me", {}).data !== undefined;
   return (
     <Loaded read={read}>
       {(q) => (
@@ -188,7 +190,7 @@ export function OneQuestion() {
                   ))}
                 </Section>
               )}
-              <Order on={`topic:${q.id}`} by={q.by.member} mine={q.is_yours} hidden={q.hidden} />
+              {signedIn && <Order on={`topic:${q.id}`} by={q.by.member} mine={q.is_yours} hidden={q.hidden} />}
             </>
           }
         >
