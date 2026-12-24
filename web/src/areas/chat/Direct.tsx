@@ -4,18 +4,23 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { AnsweringFor, Channel, Member } from "../../api/ops.gen";
-import { plural, rich, t } from "../../text";
+import { list, plural, rich, t } from "../../text";
 import { Act, Dialog, Picker, RefusalText, Who, useCommand, useMembers } from "../../ui";
 
 /** Who reads a conversation because they are responsible for an agent in it. */
 export function AnsweredFor(p: { sponsors: AnsweringFor[] }) {
   if (p.sponsors.length === 0) return null;
+  // One line for each who answers, with all the agents they answer for.
+  const by = new Map<string, AnsweringFor[]>();
+  for (const s of p.sponsors) by.set(`${s.by_team} ${s.sponsor}`, [...(by.get(`${s.by_team} ${s.sponsor}`) ?? []), s]);
   return (
     <ul className="answered-for" aria-label={t("Who else can read this")}>
-      {p.sponsors.map((s) => {
-        const names = { sponsor: <bdi key="s">{s.sponsor}</bdi>, agent: <bdi key="a">{s.agent.name}</bdi> };
+      {[...by].map(([key, all]) => {
+        const [s] = all;
+        if (!s) return null;
+        const names = { sponsor: <bdi key="s">{s.sponsor}</bdi>, agent: <bdi key="a">{list(all.map((x) => x.agent.name))}</bdi> };
         return (
-          <li key={s.agent.id}>
+          <li key={key}>
             <Eye aria-hidden="true" />
             <span>{s.by_team ? <>{rich("The team {sponsor} answers for {agent}, and everyone in it can read this.", names)} {s.people > 0 && plural(s.people, { one: "That is {n} person now.", other: "That is {n} people now." })}</> : rich("{sponsor} answers for {agent}, and can read this.", names)}</span>
           </li>

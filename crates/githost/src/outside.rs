@@ -7,7 +7,7 @@ use crate::git::{git, said};
 use crate::receive::FORGIVING;
 use crate::{Repository, Result, Trouble};
 use code::gate::Move;
-use code::model::{HEADS, Pack, TAGS};
+use code::model::Pack;
 use objects::Oid;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -51,7 +51,7 @@ impl Repository<'_> {
             if name == "HEAD" {
                 found.default = found.default.or_else(|| what.strip_prefix("ref: ").map(str::to_owned));
             } else if let Ok(id) = what.parse::<Oid>()
-                && (name.starts_with(HEADS) || name.starts_with(TAGS) && !name.ends_with("^{}"))
+                && !name.ends_with("^{}")
             {
                 found.refs.insert(name.to_owned(), id);
             }

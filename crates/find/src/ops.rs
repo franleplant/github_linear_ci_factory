@@ -67,6 +67,9 @@ pub struct FoundThing {
     /// Whether it is still open. Absent for what never ends.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub open: Option<bool>,
+    /// Whether it is still open, or how it ended.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stands: Option<crate::Stands>,
     /// When it last changed, in milliseconds since 1970.
     pub at: u64,
     /// It comes first because it is connected to what you are looking at.
@@ -112,7 +115,8 @@ impl Query for Find {
 fn shown(subject: String, t: Thing, sought: &Sought, near: bool) -> FoundThing {
     let pieces = extract(&t.text, sought, EXTRACT).unwrap_or_default();
     let extract = pieces.into_iter().map(|(text, found)| ExtractPiece { text, found }).collect();
-    FoundThing { subject, title: t.title, extract, place: t.place, open: t.open, at: t.at, near }
+    let open = t.is_open();
+    FoundThing { subject, title: t.title, extract, place: t.place, open, stands: t.stands, at: t.at, near }
 }
 /// What is directly connected to an object and fits, as whoever asks sees it. It is read and not
 /// looked up, so what was written a moment ago is there too.

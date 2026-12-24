@@ -355,3 +355,54 @@ test("pages that are opened now and then wait behind More, for the mouse and the
   await expect(more).toBeFocused();
   await expect(tabs.getByRole("link", { name: "Repeating" })).toBeHidden();
 });
+
+test("times and days are those of whoever looks, in their own time zone", async ({ browser, request }) => {
+  const { boss } = await team(request);
+  const ticket = await boss.use("tickets_create", { team: "core", title: "Due on the longest day", due: "2030-12-21" });
+  // Late in the evening in Buenos Aires it is the next day in Greenwich, and in Kiritimati for long already.
+  const now = Date.UTC(2030, 11, 22, 1, 30);
+  for (const [timezoneId, zone, late] of [
+    ["America/Argentina/Buenos_Aires", "GMT-3", false],
+    ["UTC", "UTC", true],
+    ["Pacific/Kiritimati", "GMT+14", true],
+  ] as const) {
+    const context = await browser.newContext({ timezoneId, locale: "en-US" });
+    const page = await context.newPage();
+    await signIn(page);
+    await page.clock.setFixedTime(now);
+    await open(page, "tickets/core/all");
+    const row = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Due on the longest day" }) });
+    // The day itself is the same one everywhere. Only whether it is over differs.
+    const due = row.getByText("Due Dec 21");
+    await expect(due, timezoneId).toBeVisible();
+    await expect(due.and(page.locator('[data-tone="bad"]')), timezoneId).toHaveCount(late ? 1 : 0);
+    await open(page, `at/ticket:${ticket.id}`);
+    await expect(page.getByRole("heading", { name: "Due on the longest day" })).toBeVisible();
+    await expect(page.locator("#main time[title]").first(), timezoneId).toHaveAttribute("title", new RegExp(`${zone.replace("+", "\\+")}$`));
+    await context.close();
+  }
+});
+
+test("access given by mistake is taken back at once", async ({ page, request }) => {
+  const { boss, ada } = await team(request);
+  await boss.use("access_create_team", { name: "Vault", handle: "vault" });
+  const inside = async (): Promise<string[]> => (await boss.use("access_team", { team: "vault" })).members;
+  const level = async () => (await boss.use("access_place", { place: "team:vault" })).given.find((g: { subject: { member?: string } }) => g.subject.member === ada.id)?.level;
+  await signIn(page);
+  await open(page, "members/t/vault");
+  const said = page.getByRole("status", { name: "Messages" });
+
+  await page.getByRole("combobox", { name: "Add someone" }).fill("Ada");
+  await page.getByRole("option", { name: /^Ada/ }).first().click();
+  await expect(said).toContainText("is in the team now");
+  expect(await inside()).toHaveLength(2);
+  await said.getByRole("button", { name: /^Undo/ }).click();
+  await expect.poll(inside).toHaveLength(1);
+
+  await boss.use("access_give", { place: "team:vault", to: { member: ada.id }, level: "read" });
+  await page.getByRole("combobox", { name: "Access of Ada" }).selectOption("Manage");
+  await expect(said).toContainText("Ada now has: Manage");
+  expect(await level()).toBe("manage");
+  await said.getByRole("button", { name: /^Undo/ }).last().click();
+  await expect.poll(level).toBe("read");
+});

@@ -1,0 +1,201 @@
+//! Whether a goal moves, waits for a person, or is stuck, and who works on it, from what happened to
+//! its tickets and not from what someone says about it (PLAN-7).
+
+use crate::links;
+use crate::model::*;
+use crate::projects::{Health, Initiative, Project, ProjectState, counts};
+use kernel::*;
+use rules::plan::{self, Typed};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+/// How many of the things that wait are named.
+const NAMED: usize = 5;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum GoalStand {
+    /// It has no tickets.
+    Empty,
+    /// It has tickets, and nobody has begun one.
+    NotBegun,
+    /// Someone works on it, or something moved within the past day.
+    Moves,
+    /// Nobody can go on until a question is answered or a review is given.
+    WaitsForPerson,
+    /// Work is left, nobody does any, and nobody was asked for anything.
+    Stuck,
+    /// Every ticket is closed, and at least one is done.
+    Finished,
+}
+impl From<plan::Stand> for GoalStand {
+    fn from(s: plan::Stand) -> Self {
+        match s {
+            plan::Stand::Empty => GoalStand::Empty,
+            plan::Stand::NotBegun => GoalStand::NotBegun,
+            plan::Stand::Moves => GoalStand::Moves,
+            plan::Stand::Waits => GoalStand::WaitsForPerson,
+            plan::Stand::Stuck => GoalStand::Stuck,
+            plan::Stand::Finished => GoalStand::Finished,
+        }
+    }
+}
+/// Where the record says something else than a person did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Doubt {
+    /// It is marked as over, and work is left or lacks the evidence it needs.
+    WorkIsLeft,
+    /// It is marked as planned or paused, and someone works on it.
+    IsWorkedOn,
+    /// It is marked as active or on track, and it is stuck.
+    IsStuck,
+    /// It was said to be on track, and is likely to be late.
+    IsLate,
+    /// It was said to be in trouble, and everything is done.
+    IsFinished,
+}
+impl From<plan::Doubt> for Doubt {
+    fn from(d: plan::Doubt) -> Self {
+        match d {
+            plan::Doubt::WorkIsLeft => Doubt::WorkIsLeft,
+            plan::Doubt::IsWorkedOn => Doubt::IsWorkedOn,
+            plan::Doubt::IsStuck => Doubt::IsStuck,
+            plan::Doubt::IsLate => Doubt::IsLate,
+            plan::Doubt::IsFinished => Doubt::IsFinished,
+        }
+    }
+}
+/// How a goal stands, worked out from its tickets that the reader can see.
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
+pub struct Movement {
+    pub stand: GoalStand,
+    /// Who holds its tickets now, people and agents.
+    pub workers: Vec<String>,
+    /// How many of its tickets wait for an answer or a review.
+    pub waiting: u32,
+    /// What they wait for, such as `decision:…` or `pull:…`. The first few that the reader can see.
+    pub waits_for: Vec<String>,
+    /// Tickets that anyone could start now.
+    pub ready: u32,
+    /// Tickets that wait on other work.
+    pub blocked: u32,
+    /// When a ticket was last begun, handed on or finished. Only for a goal that nobody works on.
+    pub quiet_since: Option<u64>,
+    /// What was typed about it disagrees with this.
+    pub doubt: Option<Doubt>,
+}
+
+/// What is counted over the tickets of a project, or of every project of a larger goal.
+#[derive(Default)]
+pub struct Count {
+    facts: plan::Facts,
+    workers: BTreeSet<String>,
+    waits_for: BTreeSet<String>,
+    ready: u32,
+    blocked: u32,
+    unsupported: bool,
+}
+impl Count {
+    pub fn add(&mut self, v: &View, all: &[Ticket]) -> Result<(), Fault> {
+        for t in all.iter().filter(|t| counts(t)) {
+            let t = t.clone().at(v.now());
+            if t.category.is_closed() {
+                self.facts.done += 1;
+                self.unsupported |= t.done_without_support();
+                self.moved(t.closed_at);
+                continue;
+            }
+            self.facts.open += 1;
+            self.ready += u32::from(t.is_ready(v.now()));
+            self.blocked += u32::from(t.waiting);
+            self.workers.extend(t.hold.as_ref().map(|h| h.holder.clone()));
+            let asked = asked(v, &t.id)?;
+            if asked.is_empty() {
+                let queued = v.as_system("whether it moves is told, and not where", |v| links::closers(v, &t.id))?;
+                let queued = queued.iter().any(|p| p.state == PullState::Queued);
+                self.facts.working += u64::from(t.hold.is_some() || queued);
+            } else {
+                self.facts.waiting += 1;
+                for a in asked {
+                    // What they cannot read is counted and not named.
+                    self.waits_for.extend(readable(v, a)?);
+                }
+            }
+            if t.hold.is_none() {
+                let moves = v.list::<Moved>(&(&t.id,), None, usize::MAX)?.items;
+                let begun = |m: &&Moved| matches!(m.to, Category::InProgress | Category::InReview | Category::Done);
+                self.moved(moves.iter().rfind(begun).map(|m| m.at));
+            }
+        }
+        Ok(())
+    }
+    fn moved(&mut self, at: Option<u64>) {
+        self.facts.last_move = self.facts.last_move.max(at);
+    }
+    pub fn join(&mut self, other: &Count) {
+        self.facts = self.facts.and(other.facts);
+        self.workers.extend(other.workers.iter().cloned());
+        self.waits_for.extend(other.waits_for.iter().cloned());
+        self.ready += other.ready;
+        self.blocked += other.blocked;
+        self.unsupported |= other.unsupported;
+    }
+    pub fn movement(self, typed: Typed, late: bool, now: u64) -> Movement {
+        let stand = plan::stand(self.facts, now);
+        Movement {
+            stand: stand.into(),
+            doubt: plan::doubt(typed, self.facts, stand, self.unsupported, late).map(Into::into),
+            quiet_since: self.facts.last_move.filter(|_| self.facts.working == 0),
+            workers: self.workers.into_iter().collect(),
+            waiting: u32::try_from(self.facts.waiting).unwrap_or(u32::MAX),
+            waits_for: self.waits_for.into_iter().take(NAMED).collect(),
+            ready: self.ready,
+            blocked: self.blocked,
+        }
+    }
+}
+
+/// The open decisions about a ticket or that it waits on, and the pull requests that wait for a
+/// review before they can finish it.
+fn asked(v: &View, ticket: &str) -> Result<Vec<(OutsideKind, String)>, Fault> {
+    v.as_system("a goal waits for a person, whoever can see the question", |v| {
+        let decision = OutsideKind::Decision;
+        let about = v.by::<Outside>("about", &(subject(ticket), decision.name()), None, usize::MAX)?.items;
+        let mut all: Vec<_> = about.into_iter().filter(|o| !o.finished).map(|o| (decision, o.id)).collect();
+        for a in v.list::<Await>(&(ticket, decision.name()), None, usize::MAX)?.items {
+            if v.get::<Outside>(&(decision.name().into(), a.id.clone()))?.is_some_and(|o| !o.finished) {
+                all.push((decision, a.id));
+            }
+        }
+        for p in links::closers(v, &ticket.to_owned())? {
+            if p.state == PullState::Open && !p.needs_work {
+                all.push((OutsideKind::PullRequest, p.id));
+            }
+        }
+        Ok(all)
+    })
+}
+fn readable(v: &View, (kind, id): (OutsideKind, String)) -> Result<Option<String>, Fault> {
+    Ok(match kind {
+        OutsideKind::PullRequest => v.get::<Pull>(&id)?.map(|p| format!("pull:{}", p.id)),
+        _ => v.get::<Outside>(&(kind.name().into(), id))?.map(|o| format!("{}:{}", kind.name(), o.id)),
+    })
+}
+
+/// What people typed about a project.
+pub fn typed(p: &Project) -> Typed {
+    Typed {
+        over: matches!(p.state, ProjectState::Done | ProjectState::Cancelled),
+        given_up: p.state == ProjectState::Cancelled,
+        resting: matches!(p.state, ProjectState::Planned | ProjectState::Paused),
+        going: p.state == ProjectState::Active,
+        well: p.health == Some(Health::OnTrack),
+        badly: matches!(p.health, Some(Health::AtRisk | Health::OffTrack)),
+    }
+}
+pub fn typed_goal(x: &Initiative) -> Typed {
+    // Nobody says whether it was reached or given up.
+    Typed { over: x.over, given_up: x.over, ..Typed::default() }
+}

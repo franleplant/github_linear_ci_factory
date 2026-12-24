@@ -1323,6 +1323,15 @@ A model provider was disconnected.
 | `provider` | text |  |
 
 
+## provider.tried
+
+Someone had a model provider tried, or it is known how that went.
+
+| Field | Value | |
+|---|---|---|
+| `provider` | text |  |
+
+
 ## publishing.changed
 
 Someone allowed a workflow to publish what it reads in a place, or stopped that.
@@ -1423,6 +1432,17 @@ Someone asked an agent to settle something about a pull request.
 | `repo` | text |  |
 | `request` | number |  |
 | `to` | text |  |
+
+
+## pull.imported
+
+An import brought a pull request from another service, or a change to it.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `import` | text |  |
 
 
 ## pull.merged
@@ -1583,6 +1603,16 @@ A pull request, or a stack of them, was added to a merge queue.
 | `branch` | text |  |
 | `entry` | text |  |
 | `pulls` | list of number |  |
+
+
+## queue.agents_let_pause
+
+Someone let agents pause a merge queue or freeze its merges again, before a day had passed since one did.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
 
 
 ## queue.cases_let_go
@@ -2773,6 +2803,15 @@ A view of tickets was saved or changed.
 | Field | Value | |
 |---|---|---|
 | `view` | text |  |
+
+
+## wish.wanted
+
+A person said that they want a piece of work to go on.
+
+| Field | Value | |
+|---|---|---|
+| `about` | text |  |
 
 
 ## work.ended

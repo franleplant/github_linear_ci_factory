@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { ChannelLine } from "../../api/ops.gen";
-import { fullTime, plural, t } from "../../text";
+import { fullTime, moment, plural, t } from "../../text";
 import { Act, Avatar, CheckField, FormButton, Loaded, Notice, TextField, Waiting, useNow } from "../../ui";
 import { Elsewhere, SharedMark } from "./Sharing";
 import { ChannelDetails } from "./Channel";
@@ -43,6 +43,8 @@ function Sidebar(p: { narrow: boolean }) {
   const read = useRead("chat.overview", {});
   const later = useRead("chat.scheduled", {});
   const mine = useAll("decisions.list", { mine: true });
+  const me = useRead("access.me", {}).data?.id;
+  const own = (l: ChannelLine) => me === undefined || !l.channel.between || l.channel.between.includes(me);
   const waiting = useOutboxAtStart().filter((w) => w.problem);
   const go = useNavigate();
   const views = (o: { threads: string[]; mentions: number; channels: ChannelLine[]; direct: ChannelLine[] }): [string, ReactNode, string, number][] => [
@@ -102,10 +104,21 @@ function Sidebar(p: { narrow: boolean }) {
                 <h2>{t("Direct messages")}</h2>
                 <NewDirect />
               </header>
-              {o.direct.map((l) => (
+              {o.direct.filter(own).map((l) => (
                 <Line key={l.channel.id} line={l} />
               ))}
             </nav>
+            {/* Someone who answers for agents can read what those tell each other. It is not written to them. */}
+            {!o.direct.every(own) && (
+              <nav aria-label={t("Between your agents")}>
+                <header>
+                  <h2>{t("Between your agents")}</h2>
+                </header>
+                {o.direct.filter((l) => !own(l)).map((l) => (
+                  <Line key={l.channel.id} line={l} />
+                ))}
+              </nav>
+            )}
           </>
         )}
       </Loaded>
@@ -127,7 +140,7 @@ function Presences(p: { id: string }) {
     .filter((m) => m.presence && (m.presence.text || m.presence.emoji || (m.presence.quiet && (m.presence.back_at ?? 0) > now)))
     .map((m) => (
       <span key={m.author.id} className="muted small" title={m.presence?.back_at ? t("Messages reach them again {time}", { time: fullTime(m.presence.back_at) }) : undefined}>
-        {m.presence?.emoji} <bdi>{m.presence?.text}</bdi> {m.presence?.quiet && t("Off until {time}", { time: new Intl.DateTimeFormat(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }).format(m.presence.back_at ?? 0) })}
+        {m.presence?.emoji} <bdi>{m.presence?.text}</bdi> {m.presence?.quiet && t("Off until {time}", { time: moment(m.presence.back_at ?? 0, { weekday: "short", hour: "numeric", minute: "2-digit" }) })}
       </span>
     ));
 }

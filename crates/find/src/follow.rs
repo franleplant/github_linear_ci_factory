@@ -28,7 +28,7 @@ pub(crate) fn entry(subject: &str, t: &Thing) -> Entry {
     all.extend(title.iter().cloned());
     let kind = subject.split(':').next().unwrap_or_default().to_owned();
     let (place, who) = (t.place.0.clone(), t.who.clone());
-    Entry { subject: subject.into(), kind, place, title, words: all, who, open: t.open, at: t.at }
+    Entry { subject: subject.into(), kind, place, title, words: all, who, open: t.is_open(), at: t.at }
 }
 
 /// Reads what happened since the last time into the index. Any number of servers can do this at

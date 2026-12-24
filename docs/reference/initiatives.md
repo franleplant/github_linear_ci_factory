@@ -32,6 +32,7 @@ It answers:
 | `owner` | text |  |
 | `target` | text | Optional. |
 | `over` | yes or no |  |
+| `over_by` | {member, client, run} | Optional. Who marked it as over. |
 | `created_at` | number |  |
 | `origin` | {hash, untrusted} |  |
 
@@ -69,6 +70,7 @@ It answers:
 | `owner` | text |  |
 | `target` | text | Optional. |
 | `over` | yes or no |  |
+| `over_by` | {member, client, run} | Optional. Who marked it as over. |
 | `created_at` | number |  |
 | `origin` | {hash, untrusted} |  |
 
@@ -79,7 +81,7 @@ plumbline initiatives edit $GOAL --target 2031-02-28
 
 ## Initiative
 
-A larger goal, every project that serves it, and how far they have come.
+A larger goal, whether it moves, waits for a person or is stuck, who works on it, every project that serves it, and how far they have come.
 
 Changes nothing.
 
@@ -99,9 +101,10 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `initiative` | {id, name, goal, owner, target, over, created_at, origin} | Optional. Absent for projects that serve no larger goal. |
+| `initiative` | {id, name, goal, owner, target, over, over_by, created_at, origin} | Optional. Absent for projects that serve no larger goal. |
+| `now` | {stand, workers, waiting, waits_for, ready, blocked, quiet_since, doubt} | Whether it moves, waits for a person or is stuck, and who works on it, over all its projects that you can see. |
 | `percent` | number | The average of its projects, by how many tickets they have. |
-| `projects` | list of {project, percent, tickets, forecast, likely_late} |  |
+| `projects` | list of {project, now, percent, tickets, forecast, likely_late} |  |
 | `version` | number |  |
 
 ```sh
@@ -110,7 +113,7 @@ plumbline initiatives get $GOAL
 
 ## Roadmap
 
-Every larger goal and its projects, with their dates, what each has to wait for, and when each is likely to be done.
+Every larger goal and its projects, whether each moves, waits for a person or is stuck, with their dates, what each has to wait for, and when each is likely to be done.
 
 Changes nothing.
 

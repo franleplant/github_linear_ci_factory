@@ -1,0 +1,84 @@
+about = "Turns a report about the same tea added twice into a ticket and a repair. From any other report it makes a ticket."
+try = "Write in the channel of the demo: @Mechanic When I add the same tea twice, the page asks me to pay for one only."
+when = ["Someone mentioned you in a conversation about something that does not work"]
+tools = ["use", "run", "edit", "finish"]
+find.message = 'mentioned in message (\S+) of the conversation'
+find.team = 'Tickets go to the team ([^\s,]+)'
+find.repo = 'the code is in the repository ([\w-]+)'
+
+[[says]]
+thought = "I read the report first."
+uses = [
+  ["plan", { milestones = [{ text = "Understand the report", done = false }, { text = "Repair it", done = false }, { text = "Show that it is repaired", done = false }] }],
+  ["use", { operation = "chat.get", input = { message = "<<message>>" } }],
+]
+then = [{ heard = '(?i)same tea|two (green |black )?teas|tea twice', scene = "cart" }]
+
+[[says]]
+thought = "This is no report that I have a repair for, so I only make a ticket."
+find.report = '"text":\s*"((?:[^"\\]|\\.)*)"'
+uses = [["use", { operation = "chat.make_ticket", input = { message = "<<message>>", team = "<<team>>", title = "<<report|first>>" } }]]
+[[says]]
+find.ticket = '"became":\s*\[\s*"(?:ticket:)?([a-z0-9]+)'
+uses = [["use", { operation = "chat.post", input = { conversation = "thread:<<message>>", text = "I made ticket:<<ticket>> of this. I am a practice model, and the only repair I know is for the same tea added twice. Connect a real model under Agents, Models, and mention me again." } }]]
+[[says]]
+uses = [["finish", { outcome = "partly", summary = "I made a ticket of the report. I am a practice model with prepared answers, and have no repair for this one.", produced = ["ticket:<<ticket>>"], not_done = ["The repair. It needs a real model."] }]]
+
+[[scenes.cart]]
+thought = "The sum for two of the same tea is wrong. I look whether someone reported that before."
+uses = [["use", { operation = "search.find", input = { text = "same tea" } }], ["use", { operation = "tickets.list", input = { team = "<<team>>" } }]]
+[[scenes.cart]]
+thought = "This report is new. I make a ticket of it."
+uses = [["use", { operation = "chat.make_ticket", input = { message = "<<message>>", team = "<<team>>", title = "Two of the same tea cost as much as one" } }]]
+[[scenes.cart]]
+find.ticket = '"became":\s*\[\s*"(?:ticket:)?([a-z0-9]+)'
+uses = [
+  ["use", { operation = "tickets.update", input = { ticket = "<<ticket>>", type = "bug", priority = 1, criteria = ["Two of the same tea cost twice as much as one."] } }],
+  ["use", { operation = "tickets.claim", input = { ticket = "<<ticket>>" } }],
+  ["use", { operation = "chat.post", input = { conversation = "thread:<<message>>", text = "Thank you. I made ticket:<<ticket>> and am working on it." } }],
+]
+[[scenes.cart]]
+find.epoch = '"epoch":\s*(\d+)'
+thought = "Now the code."
+uses = [
+  ["plan", { milestones = [{ text = "Understand the report", done = true }, { text = "Repair it", done = false }, { text = "Show that it is repaired", done = false }] }],
+  ["run", { command = "git clone -q $FORGE_URL/git/$FORGE_ORG/<<repo>> . && git checkout -q -b <<ticket>>-same-tea-twice && cat src/cart.js test/cart.test.js", seconds = 300 }],
+]
+[[scenes.cart]]
+thought = "The sum leaves out how many there are. Before I repair it I want to see it fail in a test."
+uses = [["run", { command = """
+cat >> test/cart.test.js <<'END'
+test("two of the same tea cost twice as much", () => {
+  assert.equal(total(add(add([], green), green)), 900);
+});
+END
+node --test 2>&1 | tail -30""", seconds = 300 }]]
+[[scenes.cart]]
+thought = "It fails, for the reason I expected. Now the repair."
+uses = [
+  ["edit", { path = "src/cart.js", old = "sum + line.price, 0", new = "sum + line.price * line.count, 0" }],
+  ["run", { command = "node --test 2>&1 | tail -12", seconds = 300 }],
+]
+[[scenes.cart]]
+thought = "All tests pass."
+uses = [["run", { command = "node --test >/dev/null && git add -A && git commit -q -m 'Count every tea in the sum' && git push -q origin HEAD && echo pushed", seconds = 300 }]]
+[[scenes.cart]]
+find.pushed = '(pushed)'
+uses = [
+  ["plan", { milestones = [{ text = "Understand the report", done = true }, { text = "Repair it", done = true }, { text = "Show that it is repaired", done = false }] }],
+  ["use", { operation = "pulls.create", input = { repo = "<<repo>>", branch = "<<ticket>>-same-tea-twice", title = "Count every tea in the sum", description = "Two of the same tea cost as much as one, because the sum left out how many there are. A new test failed before the repair and passes now.", closes = ["<<ticket>>"] } }],
+]
+[[scenes.cart]]
+find.pull = '"id":\s*(\d+)'
+uses = [["use", { operation = "evidence.view", input = { on = "pull:<<pull>>" } }]]
+[[scenes.cart]]
+find.claim = '"id":\s*"([a-z0-9-]+)"[^{}]*?"text":\s*"Two of the same tea cost twice as much as one'
+uses = [["use", { operation = "evidence.link", input = { repo = "<<repo>>", claim = "<<claim>>", check = "JUnit/two of the same tea cost twice as much", reading = "Two green teas of 4.50 come to 9.00." } }]]
+[[scenes.cart]]
+uses = [
+  ["plan", { milestones = [{ text = "Understand the report", done = true }, { text = "Repair it", done = true }, { text = "Show that it is repaired", done = true }] }],
+  ["use", { operation = "tickets.note", input = { ticket = "<<ticket>>", epoch = "<<epoch|number>>", progress = "The sum counts every tea now. A test shows it.", next = "Someone has to look at pull:<<pull>> and merge it." } }],
+  ["use", { operation = "chat.post", input = { conversation = "thread:<<message>>", text = "The sum left out how many there are of each tea. pull:<<pull>> repairs it, with a test that failed before." } }],
+]
+[[scenes.cart]]
+uses = [["finish", { outcome = "done", summary = "Two of the same tea now cost twice as much. A test failed before the repair and passes now.", produced = ["ticket:<<ticket>>", "pull:<<pull>>"], attention = ["Look at the pull request and merge it."], tests = "passed" }]]

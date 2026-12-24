@@ -11,6 +11,7 @@ publish = false
 [workspace.dependencies]
 rules = { path = "crates/rules" }
 chat = { path = "crates/chat" }
+convert = { path = "crates/convert" }
 kernel = { path = "crates/kernel" }
 tickets = { path = "crates/tickets" }
 access = { path = "crates/access" }
@@ -24,6 +25,7 @@ agents = { path = "crates/agents" }
 workflows = { path = "crates/workflows" }
 network = { path = "crates/network" }
 models = { path = "crates/models" }
+practice = { path = "crates/practice" }
 objects = { path = "crates/objects" }
 signatures = { path = "crates/signatures" }
 symbols = { path = "crates/symbols" }

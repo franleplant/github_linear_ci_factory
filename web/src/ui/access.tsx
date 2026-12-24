@@ -1,7 +1,7 @@
 // Who can do what in a place, and giving it. Every area with places of its own shows this same
 // part, so that access is read and changed the same way for a team, a repository and a channel.
 import { type ReactNode, useState } from "react";
-import { useAct, useAll, useRead } from "../api/client";
+import { type Refused, useAct, useAll, useRead, useStart } from "../api/client";
 import type { LevelName, Subject, Taken, VisibilityName } from "../api/ops.gen";
 import { rich, t } from "../text";
 import { Act } from "./act";
@@ -62,12 +62,18 @@ export function SubjectName(p: { subject: Subject }) {
 
 /** Changes a level where it is shown. For less than before it asks why. */
 export function LevelSelect(p: { place: string; to: Subject; name: string; level: LevelName; guest?: boolean }) {
+  // More can be undone below, and less is asked first.
   const give = useAct("access.give");
+  const start = useStart();
   const [less, setLess] = useState<LevelName>();
-  const said = (level: LevelName) => toast({ text: t("{name} now has: {level}", { name: p.name, level: levels[level] }) });
+  const said = (level: LevelName, undo?: () => void) => toast({ text: t("{name} now has: {level}", { name: p.name, level: levels[level] }), ...(undo && { undo }) });
   const choose = (level: LevelName) => {
     if (order.indexOf(level) < order.indexOf(p.level)) setLess(level);
-    else give.mutate({ place: p.place, to: p.to, level }, { onSuccess: () => said(level) });
+    else {
+      const before = { place: p.place, to: p.to, level: p.level };
+      const back = () => start("access.give", before).catch((e: Refused) => toast({ text: e.refusal.message, problem: true }));
+      give.mutate({ place: p.place, to: p.to, level }, { onSuccess: () => said(level, () => void back()) });
+    }
   };
   return (
     <span className="act">

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
-import { useAct, useRead } from "../../api/client";
+import { type Refused, useAct, useRead, useStart } from "../../api/client";
 import type { VisibilityName } from "../../api/ops.gen";
 import { plural, t } from "../../text";
 import {
@@ -21,6 +21,7 @@ import {
   Tag,
   TextField,
   levels,
+  toast,
   useAreas,
   useMembers,
   visibilities,
@@ -46,10 +47,17 @@ export function NewTeam() {
 }
 
 function AddTo(p: { team: string; inside: string[] }) {
+  // Can be undone below.
   const add = useAct("access.add_to_team");
+  const start = useStart();
   const members = useMembers();
   const [round, setRound] = useState(0);
   const others = [...members.values()].filter((m) => !p.inside.includes(m.id));
+  const added = (member: string) => {
+    setRound(round + 1);
+    const back = () => start("access.remove_from_team", { team: p.team, member }).catch((e: Refused) => toast({ text: e.refusal.message, problem: true }));
+    toast({ text: t("{name} is in the team now", { name: members.get(member)?.name ?? member }), undo: () => void back() });
+  };
   return (
     <div>
       <Picker
@@ -57,7 +65,7 @@ function AddTo(p: { team: string; inside: string[] }) {
         label={t("Add someone")}
         busy={add.isPending}
         options={others.map((m) => ({ value: m.id, name: m.name, ...(m.kind === "agent" ? { note: t("Agent") } : {}) }))}
-        onPick={(member) => add.mutate({ team: p.team, member }, { onSuccess: () => setRound(round + 1) })}
+        onPick={(member) => add.mutate({ team: p.team, member }, { onSuccess: () => added(member) })}
       />
       <RefusalText error={add.error} />
     </div>
