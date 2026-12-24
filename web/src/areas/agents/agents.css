@@ -1,7 +1,7 @@
 /* The factory: all work on lines, one for each workflow. */
 .flow { display: grid; gap: var(--s6); grid-template-columns: minmax(0, 1fr); }
 .overview { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: var(--s5) var(--s7); }
-.agents-numbers { display: flex; flex-wrap: wrap; gap: var(--s4) var(--s6); }
+.agents-numbers { margin-block-end: var(--s4); display: flex; flex-wrap: wrap; gap: var(--s4) var(--s6); }
 .agents-numbers > div { display: grid; gap: 2px; }
 .agents-numbers dt { font-size: var(--small); color: var(--muted); }
 .agents-numbers dd { font-size: var(--title); font-weight: 500; line-height: 1.1; margin: 0; }

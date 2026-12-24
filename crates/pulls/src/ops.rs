@@ -159,7 +159,7 @@ pub fn show(v: &View, p: Pull) -> Result<Detail, Fault> {
     Ok(Detail {
         verdict,
         stands,
-        behind: rulebook::behind(v, &ready::rules_of(&needed))?,
+        behind: rulebook::behind(v, &ready::rules_of(&needed, &p.repo))?,
         needed,
         may_set_aside: count::may_set_aside(v, &p, &decide)?,
         needs_queue: s.needs_queue,

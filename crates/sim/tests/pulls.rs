@@ -868,6 +868,19 @@ fn critical_code_needs_the_approvals_that_its_rule_asks_for() {
 
     let (plain, plain_head) = propose("plain", "docs");
     let (risky, risky_head) = propose("risky", "money/pay");
+    while o.engine.registry().workers.values().any(|work| work(&o.engine, "r", 10).unwrap()) {}
+    // Who is refused is told of the list of critical code too, where that is why more is asked for.
+    let behind = |p: u64, head: Oid| {
+        let r = o.merge(&o.boss, p, head).unwrap_err();
+        let of = |b: &Value| (b["rule"].as_str().unwrap().split(':').next().unwrap().to_owned(), b["reason"].clone());
+        r.detail["rules"].as_array().unwrap().iter().map(of).collect::<Vec<_>>()
+    };
+    let agreed = ("branch_rule".to_owned(), json!("We agreed on it."));
+    assert_eq!(behind(plain, plain_head), std::slice::from_ref(&agreed));
+    assert_eq!(behind(risky, risky_head), [agreed, ("critical_code".to_owned(), json!("Edit"))]);
+    let push = json!({ "repo": o.repo, "from": main, "branch": "main", "message": "Edit", "changes": [{ "do": "add", "path": "money/pay", "text": "new" }] });
+    let r = o.at(10, &o.boss, "code.edit", push).unwrap_err();
+    assert!(r.message.contains("Critical code of") && r.message.contains("needs 2 approving reviews"), "{}", r.message);
     approve(&ada, plain, plain_head);
     approve(&ada, risky, risky_head);
     assert_eq!((o.needs(plain), o.needs(risky)), (vec![], vec!["approvals".to_owned()]));

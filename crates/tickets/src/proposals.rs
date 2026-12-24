@@ -55,7 +55,10 @@ impl Record for Proposal {
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         let over = matches!(self.state, ProposalState::Created | ProposalState::Dropped);
-        vec![index("team", (&self.team, over, u64::MAX - self.asked_at))]
+        vec![
+            index("team", (&self.team, over, u64::MAX - self.asked_at)),
+            index("asker", (&self.asked_by.member, over, u64::MAX - self.asked_at)),
+        ]
     }
     fn origins(&self) -> Vec<&Origin> {
         vec![&self.origin]
@@ -68,7 +71,7 @@ crate::events! {
     ProposalDropped "proposal.dropped" "A proposal for tickets was dropped." { proposal: String }
 }
 impl Proposal {
-    fn subject(&self) -> String {
+    pub fn subject(&self) -> String {
         format!("proposal:{}", self.id)
     }
     fn stamp(&mut self, tx: &Tx) -> Result<(), Fault> {

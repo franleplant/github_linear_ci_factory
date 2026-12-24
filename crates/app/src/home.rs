@@ -17,11 +17,14 @@ use ::pulls::{Pull, State};
 use kernel::*;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
+use tickets::bulk::Change;
 use tickets::dates;
 use tickets::direction::{DirectionKind, DirectionOut, DirectionState};
 use tickets::model::{Block, Category, Note, Ticket};
 use tickets::projects::Project;
+use tickets::proposals::{Proposal as Goal, ProposalState};
 use workflows::deploy;
+use workflows::model::Run;
 
 /// How many of each kind are looked at.
 const MOST: usize = 200;
@@ -42,6 +45,7 @@ pub fn desk() -> Desk {
             "flag",
             "rule",
             "rule_proposal",
+            "proposal",
             "direction",
             "steering",
             "customer",
@@ -71,6 +75,7 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     all.extend(deployments(v, &me)?);
     all.extend(directions(v, &me)?);
     all.extend(customers(v, &me)?);
+    all.extend(broken_down(v, &me)?);
     all.extend(failures(v, &me)?);
     for p in v.by::<Pull>("author", &(&me, false), None, MOST)?.items {
         if p.needs_work && matches!(p.state, State::Open | State::Draft) {
@@ -83,6 +88,45 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     // Whatever needs them anyway is there once, and marked.
     let known: BTreeSet<String> = all.iter().map(|n| n.about.clone()).collect();
     all.extend(astray(v, &me, teams)?.into_iter().filter(|n| !known.contains(&n.about)));
+    Ok(all)
+}
+
+/// Goals they asked to be broken into tickets, and what was proposed waits for their word (TKT-20).
+fn broken_down(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    /// So many titles say what it is about.
+    const FIRST: usize = 5;
+    let mut all = Vec::new();
+    for p in v.by::<Goal>("asker", &(me, false), None, MOST)?.items {
+        let others = p.written_by.as_ref().filter(|b| b.member != me).map(|b| b.member.clone());
+        let (ProposalState::Written, Some(writer)) = (p.state, others) else { continue };
+        let titles = p.changes.iter().filter_map(|c| match c {
+            Change::Create(new) => Some(format!("- {}", new.title)),
+            _ => None,
+        });
+        let mut said: Vec<String> = titles.collect();
+        if said.len() > FIRST {
+            said.truncate(FIRST);
+            said.push("- …".into());
+        }
+        all.push(Need {
+            serves: None,
+            about: p.subject(),
+            title: Some(excerpt(&p.goal, BEGINNING)),
+            place: p.scope(),
+            kind: NeedKind::Request,
+            what: "The tickets for this goal are proposed. They are created once you say so.".into(),
+            part_of: p.ticket.iter().map(|t| format!("ticket:{t}")).collect(),
+            said: Some(said.join("\n")),
+            work: 0,
+            holds_up: vec![writer],
+            urgent: false,
+            due: None,
+            since: p.written_at.unwrap_or(p.asked_at),
+            // Nobody should create what they have not read, and all of it is on its page.
+            actions: vec![],
+            same: vec![],
+        });
+    }
     Ok(all)
 }
 
@@ -731,18 +775,23 @@ fn nobody_asked(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault
         for agent in v.by::<Member>("sponsor", &(kind, id), None, usize::MAX)?.items {
             for p in v.by::<Pull>("author", &(&agent.id, false), None, MOST)?.items {
                 let is_asked = !p.reviewers.is_empty() || !p.owners_asked.is_empty();
-                if p.state != State::Open || p.needs_work || is_asked || v.level(&p.scope())? < Level::Write {
+                if p.state != State::Open || p.needs_work || v.level(&p.scope())? < Level::Write {
                     continue;
                 }
                 let missing = standing(v, &p, &Asking::default())?.items;
-                if !missing.iter().any(|i| matches!(i.waits, Waits::Writer | Waits::Reviewers)) {
+                let for_a_person = missing.iter().any(|i| matches!(i.waits, Waits::Writer | Waits::Reviewers));
+                let what = if for_a_person && !is_asked {
+                    "A person has to look at this before it can merge, and nobody was asked."
+                } else if missing.is_empty() && p.auto.is_none() && left_alone(v, &p)? {
+                    "Nothing is missing any more. It merges once a person merges it."
+                } else {
                     continue;
-                }
+                };
                 all.push(Need {
                     about: p.subject(),
                     place: p.scope(),
                     kind: NeedKind::Review,
-                    what: "A person has to look at this before it can merge, and nobody was asked.".into(),
+                    what: what.into(),
                     part_of: part_of(v, &p.closes)?,
                     said: None,
                     work: open(v, p.closes)?.len() as u64,
@@ -760,6 +809,17 @@ fn nobody_asked(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault
         }
     }
     Ok(all)
+}
+
+/// If the agent that opened it does not go on with it by itself: its run is over, or nothing was heard
+/// for an hour of one that works elsewhere.
+fn left_alone(v: &View, p: &Pull) -> Result<bool, Fault> {
+    const LEFT: u64 = 3_600_000;
+    let run = match &p.author.run {
+        Some(r) => v.get::<Run>(r)?,
+        None => None,
+    };
+    Ok(run.map_or(v.now().saturating_sub(p.updated_at) >= LEFT, |r| r.state.is_final()))
 }
 
 fn own(v: &View, me: &str, p: Pull) -> Result<Need, Fault> {
@@ -889,11 +949,17 @@ fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fa
     let (mut all, covered) = held(v, agent)?;
     // What it does for a ticket is shown once, at the step it has come to.
     all.retain(|w| !covered.contains(&w.about));
+    // Which line each run is on, for the questions it asked.
+    let mut line_of = BTreeMap::new();
     for r in agents::flow::at_work(v, agent)? {
         let subject = format!("run:{}", r.run);
-        let known = all.iter_mut().find(|w| r.about.as_ref() == Some(&w.about));
+        // What a run made and its agent holds is the same work as the run, such as a ticket for a bug that
+        // someone reported in a message.
+        let made = made_in(v, &all, &r.run)?;
+        let known = all.iter_mut().find(|w| r.about.as_ref() == Some(&w.about) || made.as_ref() == Some(&w.about));
         match known {
             Some(w) => {
+                line_of.insert(r.run, w.about.clone());
                 w.at = r.at;
                 // A run is watched by itself.
                 if w.quiet_since.take().is_some() {
@@ -905,16 +971,25 @@ fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fa
             }
             None => {
                 let what = if r.blocked { "It goes on once a person did something." } else { "It is working on this." };
-                all.push(AgentWork { at: r.at, ..work(subject, Some(r.name), what, r.blocked, r.since) });
+                // Which of many, such as the change that a reviewer looks at.
+                let of = match &r.about {
+                    Some(about) if about.starts_with("ticket:") || about.starts_with("pull:") => {
+                        crate::inbox::title(v, about)?
+                    }
+                    _ => None,
+                };
+                let name = of.map_or(r.name.clone(), |of| format!("{}: {of}", r.name));
+                all.push(AgentWork { at: r.at, ..work(subject.clone(), Some(name), what, r.blocked, r.since) });
+                line_of.insert(r.run, subject);
             }
         }
     }
     for d in asked {
         const WAITS: &str = "It asked a question and waits for the answer.";
-        let run = d.run.as_ref().map(|r| format!("run:{r}"));
+        let run = d.run.as_ref().and_then(|r| line_of.get(r));
         let mut waits_for = d.ask.clone();
         waits_for.extend(d.told.iter().filter(|m| !d.ask.contains(m)).cloned());
-        let known = all.iter_mut().find(|w| d.about.contains(&w.about) || run.as_ref() == Some(&w.about));
+        let known = all.iter_mut().find(|w| d.about.contains(&w.about) || run == Some(&w.about));
         match known {
             Some(w) => {
                 (w.what, w.stuck, w.waits_for, w.asked) = (WAITS.into(), true, waits_for, Some(d.subject()));
@@ -931,6 +1006,23 @@ fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fa
     }
     all.sort_by_key(|w| (!w.stuck, w.since));
     Ok(all)
+}
+/// The first of these that this run made.
+fn made_in(v: &View, all: &[AgentWork], run: &str) -> Result<Option<String>, Fault> {
+    for w in all {
+        let by = match w.about.split_once(':') {
+            Some(("ticket", id)) => v.get::<Ticket>(&id.to_owned())?.and_then(|t| t.created_by.run),
+            Some(("pull", id)) => match id.parse::<u64>() {
+                Ok(id) => v.get::<Pull>(&id)?.and_then(|p| p.author.run),
+                Err(_) => None,
+            },
+            _ => None,
+        };
+        if by.as_deref() == Some(run) {
+            return Ok(Some(w.about.clone()));
+        }
+    }
+    Ok(None)
 }
 fn work(about: String, title: Option<String>, what: &str, stuck: bool, since: u64) -> AgentWork {
     AgentWork {

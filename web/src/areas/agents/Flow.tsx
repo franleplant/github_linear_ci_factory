@@ -53,14 +53,9 @@ function Days(p: { days: FlowDay[] }) {
 }
 
 function Numbers(p: { flow: FlowOut }) {
-  const items = p.flow.lanes.flatMap((l) => l.items);
-  const at = (s: FlowStage) => items.filter((i) => i.stage === s).length;
   const sum = (of: "succeeded" | "partly" | "failed" | "cost") => p.flow.days.reduce((n, d) => n + d.ended[of], 0);
   type Cell = [string, string, string | undefined];
   const all: Cell[] = [
-    [t("Waiting"), number(at("waiting")), undefined],
-    [t("Running"), number(at("running")), at("running") > 0 ? "active" : undefined],
-    [t("Needs a person"), number(at("blocked")), at("blocked") > 0 ? "wait" : undefined],
     [t("Succeeded"), number(sum("succeeded")), undefined],
     ...(sum("partly") > 0 ? [[t("Of these, partly done"), number(sum("partly")), "wait"] as Cell] : []),
     [t("Failed"), number(sum("failed")), sum("failed") > 0 ? "bad" : undefined],
@@ -230,9 +225,15 @@ export function Flow() {
                 <div className="lanes">
                   <div className="lanes-head small muted" aria-hidden="true">
                     <span>{t("Workflow")}</span>
-                    {stages.map(([stage, name]) => (
-                      <span key={stage}>{name}</span>
-                    ))}
+                    {stages.map(([stage, name]) => {
+                      // How much ended is above, with how it went.
+                      const n = stage === "done" ? 0 : flow.lanes.flatMap((l) => l.items).filter((i) => i.stage === stage).length;
+                      return (
+                        <span key={stage}>
+                          {name} {n > 0 && <strong className="tabular">{number(n)}</strong>}
+                        </span>
+                      );
+                    })}
                   </div>
                   {/* Those with work going on come first, and otherwise their order stays. */}
                   {[...flow.lanes.filter(busy), ...flow.lanes.filter((l) => !busy(l))].map((l) => (

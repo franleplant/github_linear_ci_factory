@@ -88,6 +88,9 @@ pub struct Item {
     /// The branch rule that asks for it, if one does.
     #[serde(default)]
     pub rule: Option<String>,
+    /// That rule asks for it, or for this much, because the change touches critical code.
+    #[serde(default)]
+    pub critical: bool,
     #[serde(default)]
     pub resolve: Option<Resolve>,
 }
@@ -151,13 +154,16 @@ impl Standing {
     }
 }
 
-/// The rules that ask for these, as `rulebook` knows them.
-pub fn rules_of(items: &[Item]) -> Vec<String> {
-    let rule = |i: &Item| match i.what {
-        What::Flagged => Some(rulebook::FLAGS.to_owned()),
-        _ => i.rule.as_deref().map(code::ops::rules::rule_id),
+/// The rules that ask for these in a repository, as `rulebook` knows them.
+pub fn rules_of(items: &[Item], repo: &str) -> Vec<String> {
+    let rules = |i: &Item| {
+        let rule = match i.what {
+            What::Flagged => Some(rulebook::FLAGS.to_owned()),
+            _ => i.rule.as_deref().map(code::ops::rules::rule_id),
+        };
+        rule.into_iter().chain(i.critical.then(|| code::ops::rules::marks_id(repo)))
     };
-    items.iter().filter_map(rule).collect()
+    items.iter().flat_map(rules).collect()
 }
 
 /// Who wants to merge, beyond what is on the pull request.
@@ -175,7 +181,7 @@ pub struct Asking {
 }
 
 fn item(what: What, waits: Waits, text: impl Into<String>) -> Item {
-    Item { what, text: text.into(), waits, who: vec![], about: vec![], rule: None, resolve: None }
+    Item { what, text: text.into(), waits, who: vec![], about: vec![], rule: None, critical: false, resolve: None }
 }
 impl Item {
     fn by(self, op: &str, input: Value) -> Self {
@@ -348,7 +354,13 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
                 Waits::Reviewers,
                 format!("Needs {}.", plenty(missing, "more approval", "more approvals")),
             );
-            items.push(Item { who: asked.clone(), rule: Some(r.id.clone()), ..i }.by("pulls.approve", this.clone()));
+            let i = Item {
+                who: asked.clone(),
+                rule: Some(r.id.clone()),
+                critical: critical && r.rule.more_approvals(),
+                ..i
+            };
+            items.push(i.by("pulls.approve", this.clone()));
         }
     }
 
@@ -389,7 +401,7 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
         for Unmet { text, resolve, needs_person } in unmet.into_iter().flatten() {
             let i = item(What::Evidence, if *needs_person { Waits::Writer } else { Waits::Author }, text.clone());
             let resolve = resolve.clone().map(|(op, input)| Resolve { op, input });
-            items.push(Item { rule: Some(r.id.clone()), resolve, ..i });
+            items.push(Item { rule: Some(r.id.clone()), critical: critical && r.rule.more_evidence(), resolve, ..i });
         }
     }
 

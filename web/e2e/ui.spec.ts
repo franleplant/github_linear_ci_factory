@@ -286,7 +286,7 @@ test("what cannot be undone says so, and what it does, before it is confirmed", 
   // From the button, the safe answer has focus, so Enter keeps it.
   await page.getByRole("button", { name: "Remove template" }).click();
   await expect(ask).toContainText("This cannot be undone.");
-  await expect(ask).toContainText("What will happen:");
+  await expect(ask).toContainText("Tickets created from it stay.");
   await expect(ask.getByRole("button", { name: "Keep things as they are" })).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(ask).toBeHidden();

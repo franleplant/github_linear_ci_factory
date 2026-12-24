@@ -17,6 +17,8 @@ A deployment that you can approve is there with what it brings, until enough peo
 
 A deployment to production that failed is there for whoever manages the place, with what went wrong. It leaves when it goes on, goes back to the version before, or another one is live.
 
+A change of an agent that you answer for is there if a person has to look at it and nobody was asked. It is also there if nothing is missing any more, its agent has gone, and only someone who merges it is needed. If you asked for a goal to be broken into tickets, the proposal is there once an agent wrote it.
+
 Below that is what the agents you answer for are doing.
 
 What agents did that a person should look at stands by itself, under what others wait for.
@@ -25,7 +27,7 @@ Nothing on it has to be ticked off. It is worked out each time you look, so some
 
 ## Who works on what
 
-`home agents` says what every agent is doing, whether Plumbline runs it or it works in a program elsewhere: the tickets it took, its open pull requests, the questions it asked, and the runs it works in. Those that cannot go on come first, with whom they wait for.
+`home agents` says what every agent is doing, whether Plumbline runs it or it works in a program elsewhere: the tickets it took, its open pull requests, the questions it asked, and the runs it works in. Those that cannot go on come first, with whom they wait for. A run and the ticket or pull request it made are one piece of work.
 
 ```sh
 plumbline home agents

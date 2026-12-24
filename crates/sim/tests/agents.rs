@@ -11,6 +11,7 @@ use kernel::*;
 use serde_json::{Value, json};
 use sim::script::Script;
 use sim::world;
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use workflows::outside::{Network, Outside, Unanswered};
@@ -371,25 +372,78 @@ fn an_agent_given_a_task_gets_help_within_what_it_may_do_itself() {
 #[test]
 fn stopping_a_run_stops_whoever_helps_it() {
     let o = Org::new().with_a_model();
-    let save = |text: &str| o.ok(&o.owner, "agents.save", json!({ "text": text }));
-    save(
-        "name = 'Lead'\ninstructions = 'Lead.'\nhelpers = ['Maker']\ntools = ['tickets.create']\nmay = { write = ['team:core'] }",
-    );
-    save(&format!("name = 'Maker'\ninstructions = 'Make.'\n{TOOLS}"));
-    o.script.says_as("Lead", vec![vec![("helper", json!({ "agent": "Maker", "task": "Make it." }))]]);
-    o.script.says_as("Maker", vec![vec![create("One")], vec![create("Two")], finish()]);
+    let save = |name: &str, helpers: &str| {
+        let text = format!("name = '{name}'\ninstructions = 'Work.'\nhelpers = [{helpers}]\n{TOOLS}");
+        o.ok(&o.owner, "agents.save", json!({ "text": text }));
+    };
+    save("Lead", "'Maker'");
+    save("Maker", "'Hand'");
+    save("Hand", "");
+    let help = |agent: &str| vec![("helper", json!({ "agent": agent, "task": format!("Your part, {agent}.") }))];
+    o.script.says_as("Lead", vec![help("Maker")]);
+    o.script.says_as("Maker", vec![help("Hand")]);
+    o.script.says_as("Hand", vec![vec![create("One")], vec![create("Two")], finish()]);
     let run = o.ok(&o.owner, "agents.assign", json!({ "agent": "Lead", "task": "Go.", "place": "team:core" }));
     while o.titles().is_empty() {
         assert!(o.next());
     }
     let which = json!({ "run": run["id"] });
     assert_eq!(o.ok(&o.owner, "runs.get", which.clone())["run"]["state"], "waiting");
+    // Whoever watches the first can follow the work down to the last.
+    let helper = |run: &Value| {
+        let work = o.ok(&o.owner, "agents.work", json!({ "run": run, "at": 0 }))["work"].clone();
+        let all = work["helpers"].as_array().unwrap().clone();
+        assert_eq!(all.len(), 1, "{work}");
+        all[0].clone()
+    };
+    let maker = helper(&run["id"]);
+    let hand = helper(&maker["run"]);
+    assert_eq!([&maker["task"], &hand["task"]], [&json!("Your part, Maker."), &json!("Your part, Hand.")]);
+    assert_eq!([&maker["state"], &hand["state"]], [&json!("waiting"), &json!("running")]);
     o.ok(&o.owner, "runs.cancel", which);
     o.settle();
     let all = o.ok(&o.owner, "runs.list", json!({ "place": "team:core" }));
     let states: Vec<_> = all["items"].as_array().unwrap().iter().map(|r| r["state"].clone()).collect();
-    assert_eq!(states, ["cancelled", "cancelled"], "{all}");
+    assert_eq!(states, ["cancelled", "cancelled", "cancelled"], "{all}");
     assert_eq!(o.titles(), ["One"]);
+}
+
+/// FAC-16: what an agent may cost in 30 days holds for all its tasks. Before that is spent, whoever looks
+/// after it is told, and what is under way then waits until there is more.
+#[test]
+fn an_agent_waits_when_its_month_is_spent_and_goes_on_with_more() {
+    let o = Org::new().with_a_model();
+    // A request costs 0.0015 dollars, and several times that is set aside for one.
+    let agent = o.agent(&o.owner, "limits = { dollars_a_month = 0.03 }").unwrap()["agent"]["id"].clone();
+    o.script.answers(|_| vec![("find", json!({ "words": "tickets" }))]);
+    let give = json!({ "agent": "helper", "task": "Go.", "place": "team:core" });
+    let run = o.ok(&o.owner, "agents.assign", give)["id"].clone();
+    let at = |now: u64| {
+        let e = &o.engine;
+        while e.registry().timers.keys().any(|kind| e.ring("r", kind, now).unwrap())
+            || e.registry().workers.values().any(|work| work(e, "r", now).unwrap())
+        {}
+        o.at(now, &o.owner, "runs.get", json!({ "run": run })).unwrap()["run"].clone()
+    };
+    let stopped = at(10);
+    assert_eq!((&stopped["state"], &stopped["pause"]["cause"]), (&json!("paused"), &json!("budget")), "{stopped}");
+    let all = o.ok(&o.owner, "budgets.list", json!({}));
+    let id = format!("agent:{}", agent.as_str().unwrap());
+    let budget = all["items"].as_array().unwrap().iter().find(|b| b["budget"]["id"] == id || b["id"] == id);
+    assert!(budget.is_some(), "{all}");
+    let events = o.engine.look("r", Actor::member(&o.owner, "web"), 10, |v| v.events(0, usize::MAX)).unwrap().0.0;
+    assert!(events.iter().any(|e| e.event.kind == "budget.low" && e.event.data["budget"] == id), "nobody was told");
+    // Work that waited goes on by itself once somebody allows more.
+    let asked = || o.script.heard.lock().unwrap().len();
+    let before = asked();
+    o.ok(&o.owner, "budgets.set", json!({ "budget": id, "dollars": 0.06 }));
+    assert_eq!(at(15)["state"], "paused");
+    assert!(asked() > before, "nothing went on");
+    o.script.answers(|_| finish());
+    let more = "name = 'Helper'\ninstructions = 'Help.'\nlimits = { dollars_a_month = 1 }";
+    o.ok(&o.owner, "agents.save", json!({ "agent": agent, "text": more }));
+    let later = at(20);
+    assert_eq!(later["state"], "succeeded", "{later}");
 }
 
 /// CHAT-8 starts agents this way.
@@ -959,7 +1013,7 @@ fn ready_made_workflows_work_as_they_are() {
     let channel = format!("channel:{}", channel["id"].as_str().unwrap());
     let all = o.ok(&o.owner, "agents.ready_made", json!({}));
     let all = all["items"].as_array().unwrap();
-    println!("{} of 15", all.len());
+    assert_eq!(all.len(), 15, "PRODUCT.md lists 15 in FAC-20");
     for r in all {
         let id = &r["id"];
         let input = json!({ "ready_made": id, "team": "team:core", "repo": format!("repo:{repo}"), "channel": channel, "zone": "America/Argentina/Buenos_Aires", "turn_on": true });
@@ -1360,6 +1414,95 @@ fn a_run_says_when_its_agent_did_only_a_part() {
     let flow = o.ok(&o.owner, "agents.flow", json!({}));
     let ended = &flow["lanes"][0]["ended"];
     assert_eq!([&ended["succeeded"], &ended["partly"], &ended["failed"]], [&json!(2), &json!(1), &json!(1)], "{flow}");
+}
+
+/// FAC-21: every piece of work stands where it is, waiting, at work, blocked on a person or done, with
+/// what it cost, and only for those who can see its place.
+#[test]
+fn all_work_stands_at_its_stage() {
+    let o = Org::new().with_a_model();
+    let (inside, outside) = (o.person("Ana", Some("write")), o.person("Eve", None));
+    o.ok(&o.owner, "access.change_team", json!({ "team": "core", "visibility": "private" }));
+    o.agent(&o.owner, "may = { write = ['team:core'] }").unwrap();
+    let text = "name = 'Later'\non = [{ by_hand = true }]\n[[steps]]\nid = 'wait'\nwait = { minutes = 30 }\n";
+    let later = o.ok(&o.owner, "workflows.save", json!({ "place": "team:core", "text": text }))["id"].clone();
+    o.ok(&o.owner, "workflows.turn_on", json!({ "workflow": later }));
+    let waits = o.ok(&o.owner, "workflows.start", json!({ "workflow": later }))["id"].clone();
+    let give = |lines: Vec<Vec<(&'static str, Value)>>| {
+        o.says(lines);
+        let give = json!({ "agent": "helper", "task": "Go.", "place": "team:core" });
+        o.ok(&o.owner, "agents.assign", give)["id"].clone()
+    };
+    let done = give(vec![finish()]);
+    o.settle();
+    let options = json!([{ "label": "Wait", "consequence": "Later." }, { "label": "Go", "consequence": "Now." }]);
+    let asks = give(vec![vec![("ask", json!({ "question": "Go?", "options": options, "recommended": 0 }))]]);
+    o.settle();
+    let plan = json!({ "milestones": [{ "text": "Read it", "done": true }, { "text": "Answer it", "done": false }] });
+    let works = give(vec![vec![("plan", plan)], finish()]);
+    let stands = |who: &str| -> BTreeMap<String, Value> {
+        let flow = o.ok(who, "agents.flow", json!({}));
+        let lanes = flow["lanes"].as_array().unwrap().clone();
+        let items = lanes.into_iter().flat_map(|l| l["items"].as_array().unwrap().clone());
+        items.map(|i| (i["run"].as_str().unwrap().to_owned(), i)).collect()
+    };
+    let of = |all: &BTreeMap<String, Value>, run: &Value| all[run.as_str().unwrap()].clone();
+    while of(&stands(&o.owner), &works)["agents"][0]["at"] != "Answer it" {
+        assert!(o.next(), "it never said how far it is");
+    }
+    for who in [&o.owner, &inside] {
+        let all = stands(who);
+        let stage = |run| of(&all, run)["stage"].clone();
+        assert_eq!(
+            [stage(&waits), stage(&works), stage(&asks), stage(&done)],
+            ["waiting", "running", "blocked", "done"]
+        );
+        // One request of 1000 tokens in and 100 out.
+        assert_eq!(of(&all, &done)["cost"], 1500);
+    }
+    assert!(stands(&outside).is_empty());
+
+    // Work is counted on the day that it ended, and the sum of the days is that of the workflows.
+    o.settle();
+    let flow = o.ok(&o.owner, "agents.flow", json!({ "days": 2 }));
+    let days = flow["days"].as_array().unwrap();
+    assert_eq!((days.len(), &days[0]["ended"]["succeeded"], &days[1]["ended"]["succeeded"]), (2, &json!(0), &json!(2)));
+    assert_eq!(days[1]["ended"]["cost"], 1500 + 2 * 1500);
+    o.ok(&o.owner, "agents.stop_all", json!({ "place": "team:core" }));
+    assert_eq!(o.ok(&inside, "agents.flow", json!({}))["stops"][0]["place"], "team:core");
+}
+
+/// FAC-13: the record of a run is searched by what was said, done and got back in it, and leads on where
+/// it is long.
+#[test]
+fn a_record_is_searched_and_read_in_parts() {
+    let o = Org::new().with_a_model();
+    let eve = o.person("Eve", None);
+    o.ok(&o.owner, "access.change_team", json!({ "team": "core", "visibility": "private" }));
+    o.agent(&o.owner, TOOLS).unwrap();
+    let mut lines: Vec<_> = (0..60).map(|n| vec![create(&format!("Part {n}"))]).collect();
+    lines.push(vec![create("Zebra crossing")]);
+    lines.push(finish());
+    o.says(lines);
+    let give = json!({ "agent": "helper", "task": "Go.", "place": "team:core" });
+    let run = o.ok(&o.owner, "agents.assign", give)["id"].clone();
+    o.settle();
+    let read = |more: Value| {
+        let mut which = json!({ "run": run, "at": 0 });
+        which.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        let r = o.ok(&o.owner, "agents.transcript", which);
+        (r["items"].as_array().unwrap().clone(), r["next"].as_u64())
+    };
+    let (first, next) = read(json!({}));
+    let (second, end) = read(json!({ "from": next.unwrap() }));
+    assert_eq!((first.len(), end), (100, None));
+    let all: Vec<_> = first.into_iter().chain(second).collect();
+    // The agent asked for it, and was told what came of it.
+    let (found, _) = read(json!({ "search": "zebra CROSSING" }));
+    let expected: Vec<_> = all.iter().filter(|e| e["part"].to_string().contains("Zebra crossing")).cloned().collect();
+    assert!(found.len() >= 2 && found == expected, "{found:?}");
+    assert!(read(json!({ "search": "nothing like this" })).0.is_empty());
+    o.no(&eve, "agents.transcript", json!({ "run": run, "at": 0, "search": "zebra" }));
 }
 
 /// FAC-30: what an agent reports is compared with what it and its helpers did.

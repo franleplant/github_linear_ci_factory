@@ -392,11 +392,15 @@ fn budget(tx: &mut Tx, agent: &str, old: Option<&Definition>, new: &Definition) 
             };
             let mut m = has.map_or(fresh, |m| m.at(tx.now()));
             m.set(m.budget().with_limit(millionths(d)));
+            m.told = rules::budget::used(m.budget(), false).into();
             tx.put(&m)
         }
         (None, Some(m)) => tx.remove(&m),
         (None, None) => Ok(()),
-    })
+    })?;
+    let was = old.map(|o| o.limits.dollars_a_month);
+    let is_more = matches!((was, limit), (Some(Some(was)), is) if is.is_none_or(|is| is > was));
+    if is_more { workflows::engine::has_more(tx, &work::budget_of(agent)) } else { Ok(()) }
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]

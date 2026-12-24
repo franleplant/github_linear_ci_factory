@@ -3,7 +3,7 @@
 import { Link } from "react-router";
 import { useRead } from "../api/client";
 import type { WishStep, WishTrouble } from "../api/ops.gen";
-import { fromServer, t } from "../text";
+import { fromServer, plural, t } from "../text";
 import { SubjectName } from "./access";
 import { Act } from "./act";
 import { Side } from "./page";
@@ -55,6 +55,12 @@ export function Wish(p: { subject: string }) {
     agent: t("As far as the record shows, nobody asked for this."),
     gone: t("The record of who asked for this is not complete any more."),
   };
+  // Whoever wanted it comes first. How it came from there to here is in the way if nothing is wrong.
+  const fine = !data.trouble && data.end === "person";
+  const [first, ...later] = data.steps;
+  // The ticket is in the trace right below.
+  const serves = data.serves.filter((s) => !fine || !s.about.startsWith("ticket:"));
+  const step = (s: WishStep) => <Step key={`${s.about ?? ""} ${s.what}`} step={s} here={s === data.steps.at(-1)} />;
   return (
     <Side title={t("Whose wish this is")}>
       {data.trouble && (
@@ -68,10 +74,14 @@ export function Wish(p: { subject: string }) {
       )}
       {!data.trouble && said[data.end] && <p className="muted">{said[data.end]}</p>}
       <ol className="trace" aria-label={t("From who wanted it to this")}>
-        {data.steps.map((s, i) => (
-          <Step key={`${s.about ?? ""} ${s.what}`} step={s} here={i === data.steps.length - 1} />
-        ))}
+        {fine && first ? step(first) : data.steps.map(step)}
       </ol>
+      {fine && later.length > 0 && (
+        <details className="wish-later">
+          <summary className="muted">{plural(later.length, { one: "{n} step from there to this", other: "{n} steps from there to this" })}</summary>
+          <ol className="trace">{later.map(step)}</ol>
+        </details>
+      )}
       {data.end !== "person" && data.accountable && (
         <p className="muted">
           {t("Who answers for it:")} <SubjectName subject={data.accountable} />
@@ -83,9 +93,9 @@ export function Wish(p: { subject: string }) {
           )}
         </p>
       )}
-      {data.serves.length > 0 && (
+      {serves.length > 0 && (
         <ul className="wish-serves" aria-label={t("What it is for")}>
-          {data.serves.map((s) => (
+          {serves.map((s) => (
             <li key={s.about}>
               <Reference subject={s.about} />
             </li>

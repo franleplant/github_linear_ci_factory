@@ -234,12 +234,14 @@ fn item(v: &View, r: Run, cost: u64) -> Result<FlowItem, Fault> {
         let may_see = v.allow(Action::ViewTranscript, &r.place).is_ok() && v.may_know_run(&r.id)?;
         for s in v.list::<StepRun>(&(&r.id,), None, usize::MAX)?.items {
             needs_person |= s.state == StepState::Unknown || (s.state == StepState::Waiting && s.decision.is_some());
-            has_help |= s.rest.is_some() && s.decision.is_none();
+            let rests = s.rest.is_some() && s.decision.is_none();
+            has_help |= rests;
             if s.kind != Kind::Agent || !matches!(s.state, StepState::Running | StepState::Waiting) {
                 continue;
             }
             let key = (s.run, s.at, s.item);
             if let Some(w) = v.as_system("what it is at is shown only with the right", |v| v.get::<Session>(&key))? {
+                needs_person |= rests && w.waits_for_people();
                 let at = w.plan.iter().find(|m| !m.done).map(|m| m.text.clone()).filter(|_| may_see);
                 agents.push(FlowAgent { agent: w.agent, at });
             }

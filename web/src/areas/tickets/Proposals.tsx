@@ -15,6 +15,7 @@ export function AskForTickets(p: { team: string; ticket?: { id: string; title: s
   return (
     <FormButton
       op="proposals.ask"
+      {...(p.ticket ? { label: t("Break it down") } : {})}
       icon={<Split aria-hidden="true" />}
       submit={t("Ask for a proposal")}
       primary={p.primary ?? false}
@@ -121,7 +122,7 @@ export function OneProposal() {
                   facts={[
                     [t("Asked by"), <By key="by" of={x.asked_by} />],
                     [t("Asked"), <Time key="at" at={x.asked_at} />],
-                    ...(x.writer ? [[t("To be written by"), <Who key="to" id={x.writer} />] as [string, React.ReactNode]] : []),
+                    ...(x.writer && x.written_by?.member !== x.writer ? [[t("To be written by"), <Who key="to" id={x.writer} />] as [string, React.ReactNode]] : []),
                     ...(x.written_by ? [[t("Written by"), <By key="who" of={x.written_by} />] as [string, React.ReactNode]] : []),
                     ...(x.ticket ? [[t("Breaks up"), <Reference key="t" subject={`ticket:${x.ticket}`} />] as [string, React.ReactNode]] : []),
                   ]}
