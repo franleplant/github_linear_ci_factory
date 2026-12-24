@@ -533,20 +533,6 @@ pub fn settings() -> Settings {
         ),
         s(
             Of::Repository,
-            "questions",
-            "Questions from everyone",
-            "Whether anyone who is signed in can ask questions about it, if it is public.",
-            "forum discussion ask community support",
-            &["questions.set_place"],
-            |v, at| {
-                let place = v.get::<chat::questions::QuestionPlace>(&at.scope.0)?;
-                let open = place.as_ref().is_some_and(|p| p.open);
-                Ok(Some(Now::own(place.is_some(), yes(open, "Taken", "Not taken"))))
-            },
-            |at| repo(at, "questions"),
-        ),
-        s(
-            Of::Repository,
             "queue",
             "Merge queue",
             "How many changes are tested together, and how often a failure is tried again.",
