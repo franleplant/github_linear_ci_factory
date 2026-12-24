@@ -161,3 +161,40 @@ test("a list that a key opened stays open on a slow machine, although the page s
     await page.keyboard.press("Escape");
   }
 });
+
+test("a type of ticket starts with a text and says what it needs", { tag: "@film" }, async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  await boss.use("access_create_team", { name: "Lantern", handle: "lantern" });
+  await signIn(page);
+  await open(page, "tickets/lantern/workflow");
+  await say(page, "This team wants every bug report to say the same things.");
+  await page.getByRole("button", { name: "Set up Bug" }).click();
+  const setup = page.getByRole("dialog", { name: "Set up Bug" });
+  await setup.getByLabel("The description starts with").fill("What happens:\n\nWhat should happen:");
+  await setup.getByLabel("Acceptance criteria").first().fill("A test fails without the repair");
+  await setup.getByRole("checkbox", { name: "Description" }).check();
+  await setup.getByRole("checkbox", { name: "Estimate" }).check();
+  await say(page, "New bugs start with this text. The description and an estimate have to be filled in.");
+  await setup.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Has to be filled in: Description and Estimate")).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/type-templates.png", fullPage: true });
+
+  await open(page, "tickets/lantern");
+  await page.getByRole("button", { name: "New ticket" }).first().click();
+  const form = page.getByRole("dialog", { name: "New ticket" });
+  await form.getByLabel("Title").fill("The lamp goes out at noon");
+  await form.getByLabel("Type").selectOption("bug");
+  await expect(form.getByLabel("Description")).toHaveValue("What happens:\n\nWhat should happen:");
+  await expect(form.getByLabel("Acceptance criteria")).toHaveValue("A test fails without the repair");
+  await say(page, "Choosing Bug brings the text of the team.");
+  await expect(form.getByLabel("Estimate")).toHaveAttribute("required");
+  await form.getByLabel("Estimate").fill("2");
+  await form.getByRole("button", { name: "Create ticket" }).click();
+  await expect(form.getByText(/needs a description\. Fill that in first/)).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/type-refused.png" });
+  await say(page, "The text of the team alone does not count as a description, so what is missing is named.");
+  await form.getByLabel("Description").fill("What happens: it goes out at noon.\n\nWhat should happen: it stays on.");
+  await form.getByRole("button", { name: "Create ticket" }).click();
+  await expect(page.getByRole("heading", { name: "The lamp goes out at noon", level: 1 })).toBeVisible();
+  await expect(page.getByText("A test fails without the repair")).toBeVisible();
+});
