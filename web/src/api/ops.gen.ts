@@ -2474,9 +2474,10 @@ export type Door = {
   taken_from?: string | null;
   /** Which attempt of its step it is at. */
   attempt?: number | null;
+  workbench?: Workbench | null;
 };
-export type DoorKind = "preview" | "terminal";
-export type DoorState = "open" | "closed" | "starting";
+export type DoorKind = "preview" | "terminal" | "workbench";
+export type DoorState = "open" | "closed" | "starting" | "stopping";
 /** Where the record says something else than a person did. */
 export type Doubt = "work_is_left" | "is_worked_on" | "is_stuck" | "is_late" | "is_finished";
 export type DoubtKind = "assumed" | "least_sure" | "tried";
@@ -4082,6 +4083,10 @@ export type MachineDoor = {
   port: number;
   /** For a terminal: run the command before anyone can type. */
   command_first: boolean;
+  /** For a workbench: the branch it is on. */
+  branch?: string | null;
+  /** For a workbench that was there before: the file with what was not pushed from it. */
+  unpushed?: string | null;
 };
 /** Something to be done on the machine of a step. Paths are inside the step's folder. */
 export type MachineErrand = {
@@ -7486,7 +7491,7 @@ export type StepKeep = {
   /** `code`, or `model` for a proof about a model of the code. */
   about?: string | null;
 };
-export type StepKind = "command" | "deploy" | "preview" | "agent" | "ask" | "act" | "call" | "wait" | "workflow";
+export type StepKind = "command" | "deploy" | "preview" | "workbench" | "agent" | "ask" | "act" | "call" | "wait" | "workflow";
 export type StepPreview = {
   /** Where the command serves the page, such as `3000`. */
   port: number;
@@ -7582,6 +7587,14 @@ export type StepSplit = {
   files: string;
 };
 export type StepState = "pending" | "running" | "waiting" | "succeeded" | "failed" | "skipped" | "cancelled" | "unknown";
+export type StepWorkbench = {
+  /** It stops when nobody typed and nothing was shown for so many minutes. 30 if left out. */
+  idle?: number | null;
+  /** How many days what was not pushed is kept after it stopped. 14 if left out, and 90 at most. */
+  keep?: number | null;
+  /** It stops after so many hours, also while it is used. 8 if left out, and 24 at most. What was not pushed is there when it is opened again. */
+  hours?: number | null;
+};
 /** A still picture. */
 export type StillPicture = {
   file: string;
@@ -8700,6 +8713,23 @@ export type WorkEnvironment = {
 export type WorkOn = "go_on" | "stop" | "start_over";
 export type WorkRisk = "low" | "medium" | "high";
 export type WorkState = "going" | "finished" | "cancelled" | "failed";
+/** What makes a door a workbench. */
+export type Workbench = {
+  /** It stops when nobody used it for so many minutes. */
+  idle: number;
+  /** What is not pushed is kept for so many days after it stopped. */
+  keep: number;
+  /** When somebody last typed, or something was last shown. */
+  used_at: number;
+  /** In words, why it is stopping. */
+  stopping?: string | null;
+  /** When its machine last sent what is not pushed. Absent if there never was any. */
+  saved_at?: number | null;
+  /** Until when that is kept, once it has stopped. */
+  kept_until?: number | null;
+  /** It worked with something from outside that nobody accepted, and so does whatever goes on from there. */
+  untrusted?: boolean;
+};
 export type Workflow = {
   id: string;
   /** The team, repository or organization it belongs to. */
@@ -8898,6 +8928,8 @@ export type WorkflowStep = {
   deploy?: StepDeploy | null;
   /** Keeps the command running for people to try, such as the shop as a pull request changes it. The step ends once the port answers. The copy is closed when a newer one is ready, and when the pull request or branch is. */
   preview?: StepPreview | null;
+  /** Describes what people get who open a workbench in this repository: an environment on a branch with a terminal, made ready by `setup`. It is the only step of its workflow, which nothing starts by itself. */
+  workbench?: StepWorkbench | null;
   /** Files in the repository that the command depends on, such as `src/**`. If they and everything else it is given are as in an earlier run, that result is used again. Name all of them: the command is given these files and no others, and no Git history. Evidence that it makes stays current while they are the same. */
   reuse?: (string)[];
   /** A step that is shared: `NAME@VERSION` from the catalog, such as `node-test@1`. It takes the place of what this step does. What it needs has to be in `may`. */
@@ -10389,6 +10421,7 @@ export interface Ops {
   taken_from?: string | null;
   /** Which attempt of its step it is at. */
   attempt?: number | null;
+  workbench?: Workbench | null;
 } };
   /** Accepts an agent as it stands. The agents that added or changed it do not count any more, so it no longer pauses with them or spends from their budgets. From then on it can do at most what you can do now. */
   "agents.take_over": { input: {
@@ -16985,6 +17018,7 @@ export interface Ops {
   taken_from?: string | null;
   /** Which attempt of its step it is at. */
   attempt?: number | null;
+  workbench?: Workbench | null;
 } };
   /** The machines attached to a place, whether each is answering, and what it is doing. Of every place you can see, if you name none. */
   "machines.list": { input: {
@@ -17014,10 +17048,14 @@ export interface Ops {
   attempt: StepAttempt;
   /** An address outside that something in the step is about to be connected to. The machine says so before anything can come back from there, and does not connect it without an answer. */
   reaches?: string | null;
+  /** Somebody typed in the workbench that it holds, or something was shown there, since the last time. */
+  used?: boolean;
 }; output: {
   /** If not, stop at once. The run was stopped or paused, or the step was given to another. */
   go_on: boolean;
   hold_until: number;
+  /** A workbench has to stop: send what is not pushed, and finish the step. */
+  close?: boolean;
 } };
   /** For the runner program: that the machine is there, and what it is. Call it at the start, and every minute while there is no work. */
   "machines.report": { input: {
@@ -17776,7 +17814,7 @@ export interface Ops {
   /** Milliseconds since 1970. */
   set_at: number;
 } };
-  /** Ends a preview or terminal now, and gives its machine back. */
+  /** Ends a preview, terminal or workbench now, and gives its machine back. What was not pushed from a workbench is kept. */
   "previews.close": { input: {
   preview: string;
 }; output: {
@@ -17820,6 +17858,7 @@ export interface Ops {
   taken_from?: string | null;
   /** Which attempt of its step it is at. */
   attempt?: number | null;
+  workbench?: Workbench | null;
 } };
   /** Lets you into an open preview or terminal, and records that you were there. Its page does this for you. */
   "previews.enter": { input: {
@@ -17865,6 +17904,7 @@ export interface Ops {
   taken_from?: string | null;
   /** Which attempt of its step it is at. */
   attempt?: number | null;
+  workbench?: Workbench | null;
 } };
   /** One preview or terminal: whether it is open, what it was made from, and until when it lasts. */
   "previews.get": { input: {
@@ -17910,6 +17950,7 @@ export interface Ops {
   taken_from?: string | null;
   /** Which attempt of its step it is at. */
   attempt?: number | null;
+  workbench?: Workbench | null;
 } };
   /** Running copies of changes that people can try, and terminals in the environment of a step. The newest first. Of every place you can see, if you name none. */
   "previews.list": { input: {
@@ -17966,6 +18007,7 @@ export interface Ops {
   taken_from?: string | null;
   /** Which attempt of its step it is at. */
   attempt?: number | null;
+  workbench?: Workbench | null;
 } };
   /** Lets a program act for you, with the access you choose. It never can do more than you, and what it does is shown as done by it. You can end it at any time. */
   "programs.approve": { input: {
@@ -20829,6 +20871,7 @@ export interface Ops {
   taken_from?: string | null;
   /** Which attempt of its step it is at. */
   attempt?: number | null;
+  workbench?: Workbench | null;
 } };
   /** Stops a run for now. What was being done starts again when it is resumed. */
   "runs.pause": { input: {
@@ -24086,6 +24129,70 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
+  /** Running environments that people opened on a branch, and closed ones whose work is still kept. The newest first. Of every place you can see, if you name none. */
+  "workbenches.list": { input: {
+  /** Such as `repo:k3f9`. */
+  place?: Scope | null;
+  /** Only your own. */
+  mine?: boolean;
+  after?: string | null;
+}; output: {
+  items: (Door)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Opens a running environment on a branch for you, with the repository's dependencies ready and a terminal. If you had one on that branch, it goes on with what you had not pushed. */
+  "workbenches.open": { input: {
+  repo: string;
+  /** The default branch if left out. */
+  branch?: string | null;
+}; output: {
+  id: string;
+  place: Scope;
+  kind: DoorKind;
+  state: DoorState;
+  name: string;
+  /** In words, why it was closed. */
+  note: string;
+  /** The run and step it was made from. */
+  from: string;
+  at: number;
+  item: number;
+  step: string;
+  workflow: string;
+  version: number;
+  /** What the run was about, such as `pull:k3f9`. A newer preview of the same takes its place. */
+  about: string;
+  branch?: string | null;
+  contents?: RepoContents | null;
+  /** The run that keeps it open. */
+  run: string;
+  /** Where the step serves, for a preview. */
+  port: number;
+  opened_by: Author;
+  created_at: number;
+  created_seq: number;
+  /** When it was last started. Of the same, the one that was started last stays. */
+  started_seq: number;
+  opened_at?: number | null;
+  /** How long it stays open, in minutes. */
+  minutes: number;
+  until?: number | null;
+  closed_at?: number | null;
+  /** For a terminal: the step's command runs before anyone can type. */
+  command_first?: boolean;
+  /** What the item of the step stood for. */
+  each?: unknown;
+  /** The agent at work whose machine this is. It waits until the person hands the machine back. */
+  taken_from?: string | null;
+  /** Which attempt of its step it is at. */
+  attempt?: number | null;
+  workbench?: Workbench | null;
+} };
+  /** Removes a closed workbench and what was not pushed from it. */
+  "workbenches.remove": { input: {
+  workbench: string;
+}; output: Record<string, never> };
   /** Accepts a change to a workflow that waits, and until then the earlier version runs. Where nothing waits, it accepts the version in force as it stands: the agents and people who made it no longer limit it, and what you may do at this moment does. */
   "workflows.accept": { input: {
   workflow: string;
@@ -25222,7 +25329,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "fleet.steer": { title: "Steer agent work", about: "Pauses, stops or reprioritizes all agent work for a goal, project, team or repository at once. It takes effect where you manage the place, for tasks you started, and for agents you answer for, and asks someone who manages the place for the rest. Work of people is left alone.", query: false, destructive: true, needs: ["of","kind","why"], fields: {"of":"text","kind":"text","why":"text","until":"json","priority":"json"} },
   "fleet.steering": { title: "Steering", about: "One action that steered the work of many agents: what it was, why, where it takes effect, and which agents have not said since where they stand.", query: true, destructive: false, needs: ["steering"], fields: {"steering":"text"} },
   "fleet.steerings": { title: "Steered work", about: "Pauses of the work of many agents that hold now, what waits for someone to agree, and what was done lately.", query: true, destructive: false, needs: [], fields: {"of":"text"} },
-  "freedom.give": { title: "Let it work alone again", about: "Lets a policy hold for an agent again, after its results took it out or its model, instructions or tools changed. Counting starts anew. The policy itself stays as it is. Only a person who manages the place can do this.", query: false, destructive: false, needs: ["agent","policy","place","why"], fields: {"agent":"text","policy":"text","place":"text","why":"text"} },
+  "freedom.give": { title: "Let it work alone again", about: "Lets a policy hold for an agent again, after its results took it out or its model, instructions or tools changed. Counting starts anew. The policy itself stays as it is. Only a person who manages the place can do this.", query: false, destructive: true, needs: ["agent","policy","place","why"], fields: {"agent":"text","policy":"text","place":"text","why":"text"} },
   "freedom.show": { title: "What it may do alone", about: "How an agent's work turned out, by place, kind and risk, next to what it may do without a person, and whether the record speaks for more or less. Counts changes that merged and tickets that it closed, in places you can read.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
   "freedom.take": { title: "Have it work with a person", about: "Takes an agent out of a policy that lets its work go on without a person. The policy goes on for the others. Only a person can put the agent back.", query: false, destructive: false, needs: ["agent","policy","place","why"], fields: {"agent":"text","policy":"text","place":"text","why":"text"} },
   "holds.begin": { title: "Begin legal hold", about: "From now on, keeps what a member wrote, or what is in a place, although someone deletes or changes it or its time is over. To everyone else it still looks deleted. Nobody is told but the owners. What was deleted before cannot be brought back.", query: false, destructive: false, needs: ["on","reason"], fields: {"on":"json","reason":"text","days":"json"} },
@@ -25289,7 +25396,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "machines.list": { title: "Machines", about: "The machines attached to a place, whether each is answering, and what it is doing. Of every place you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text","after":"text"} },
   "machines.ready": { title: "Preview is ready", about: "For the runner program: what it does can now be visited.", query: false, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json"} },
   "machines.remove": { title: "Detach machine", about: "Detaches a machine. What it was doing is given to another.", query: false, destructive: true, needs: ["machine"], fields: {"machine":"text"} },
-  "machines.renew": { title: "Still working", about: "For the runner program: keeps its hold on a step, and learns whether to go on.", query: false, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json","reaches":"text"} },
+  "machines.renew": { title: "Still working", about: "For the runner program: keeps its hold on a step, and learns whether to go on.", query: false, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json","reaches":"text","used":"flag"} },
   "machines.report": { title: "Say what a machine is", about: "For the runner program: that the machine is there, and what it is. Call it at the start, and every minute while there is no work.", query: false, destructive: false, needs: ["machine","key"], fields: {"machine":"text","key":"text","is":"json"} },
   "machines.say": { title: "Write to the log", about: "For the runner program: adds to the log of a step it holds, in whole lines.", query: false, destructive: false, needs: ["machine","key","attempt","part","text"], fields: {"machine":"text","key":"text","attempt":"json","part":"json","text":"text"} },
   "machines.secrets": { title: "Secrets for a step", about: "For the runner program: the values of the secrets of a step it holds, and proofs of who it is. They are never kept in an answer to a command.", query: true, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json","renew":"flag"} },
@@ -25339,7 +25446,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "overlaps.settle": { title: "Settle an overlap", about: "Says how two pieces of work that overlap go on: both as they are, linked to each other, or one of them later. It is not raised again unless more overlaps.", query: false, destructive: false, needs: ["overlap","how"], fields: {"overlap":"text","how":"text","ticket":"text","until":"json"} },
   "policy.get": { title: "Policy", about: "What is allowed at most in the organization, a repository or a team: who can see it, what agents may do, what can be reached from it, what merges without a person, and what is asked of evidence. Each limit says where it was set.", query: true, destructive: false, needs: [], fields: {"place":"text"} },
   "policy.set": { title: "Set policy", about: "Says what is allowed at most, in the whole organization or in one repository or team. It holds at once, for what is there already too. A place cannot allow more than the organization does. Rules for branches everywhere are set with `code.set_rule`. Only a person can do this. Anyone else can propose it with `rules.propose`.", query: false, destructive: true, needs: ["allows","reason"], fields: {"place":"text","allows":"json","reason":"text"} },
-  "previews.close": { title: "Close preview", about: "Ends a preview or terminal now, and gives its machine back.", query: false, destructive: false, needs: ["preview"], fields: {"preview":"text"} },
+  "previews.close": { title: "Close preview", about: "Ends a preview, terminal or workbench now, and gives its machine back. What was not pushed from a workbench is kept.", query: false, destructive: false, needs: ["preview"], fields: {"preview":"text"} },
   "previews.enter": { title: "Enter preview", about: "Lets you into an open preview or terminal, and records that you were there. Its page does this for you.", query: false, destructive: false, needs: ["preview"], fields: {"preview":"text"} },
   "previews.get": { title: "Preview", about: "One preview or terminal: whether it is open, what it was made from, and until when it lasts.", query: true, destructive: false, needs: ["preview"], fields: {"preview":"text"} },
   "previews.list": { title: "Previews", about: "Running copies of changes that people can try, and terminals in the environment of a step. The newest first. Of every place you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text","about":"text","after":"text"} },
@@ -25579,6 +25686,9 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "work.cancel": { title: "Cancel lengthy work", about: "Stops something that takes a while. What it has done already stays done.", query: false, destructive: false, needs: ["work"], fields: {"work":"text"} },
   "work.get": { title: "Lengthy work", about: "How far something is that takes a while: what is done, whether it goes on, and why it stopped if it failed.", query: true, destructive: false, needs: ["work"], fields: {"work":"text"} },
   "work.list": { title: "All lengthy work", about: "What takes a while and was started in places you can see. What still goes on comes first, then the newest.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
+  "workbenches.list": { title: "Workbenches", about: "Running environments that people opened on a branch, and closed ones whose work is still kept. The newest first. Of every place you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text","mine":"flag","after":"text"} },
+  "workbenches.open": { title: "Open workbench", about: "Opens a running environment on a branch for you, with the repository's dependencies ready and a terminal. If you had one on that branch, it goes on with what you had not pushed.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
+  "workbenches.remove": { title: "Remove workbench", about: "Removes a closed workbench and what was not pushed from it.", query: false, destructive: true, needs: ["workbench"], fields: {"workbench":"text"} },
   "workflows.accept": { title: "Accept workflow", about: "Accepts a change to a workflow that waits, and until then the earlier version runs. Where nothing waits, it accepts the version in force as it stands: the agents and people who made it no longer limit it, and what you may do at this moment does.", query: false, destructive: false, needs: ["workflow","version"], fields: {"workflow":"text","version":"json"} },
   "workflows.allow_publishing": { title: "Allow publishing", about: "Lets one workflow put what it reads in a restricted place where people can see it who cannot read that place, or stops letting it. For whoever manages the restricted place.", query: false, destructive: true, needs: ["from","workflow","to"], fields: {"from":"text","workflow":"text","to":"text","allowed":"flag"} },
   "workflows.check": { title: "Check a workflow", about: "Finds the mistakes in a workflow's text without saving it, and says in words what it could do.", query: true, destructive: false, needs: ["place","text"], fields: {"place":"text","text":"text"} },
@@ -25791,8 +25901,8 @@ export const events: Record<string, string> = {
   "overlap.found": "Two pieces of work in progress change the same code or seem to ask for the same thing. Those involved are told what they may know.",
   "overlap.settled": "Someone involved looked at an overlap and said how both go on.",
   "policy.changed": "What an organization or one of its places allows at most was changed.",
-  "preview.changed": "A preview of a change, or a terminal in a step, was started, opened or closed.",
-  "preview.entered": "Someone went into a preview or a terminal.",
+  "preview.changed": "A preview of a change, a terminal in a step, or a workbench was started, opened or closed.",
+  "preview.entered": "Someone went into a preview, a terminal or a workbench.",
   "program.connected": "Someone let a program act for them.",
   "program.disconnected": "A program can no longer act for someone.",
   "program_rules.changed": "Which programs people may connect was changed.",
@@ -25987,6 +26097,7 @@ export const events: Record<string, string> = {
   "work.ended": "Something that takes a while finished, failed or was cancelled.",
   "work.moved": "Work with an agent was sent here from someone's own machine, accepted or declined, or was taken back there.",
   "work.started": "Something that takes a while was started.",
+  "workbench.removed": "A workbench was removed, with what was not pushed from it.",
   "workflow.accepted": "Someone accepted a change to a workflow that waited.",
   "workflow.broke": "A step of a workflow failed that did not fail before. It is said once, and not again for each run until the step has succeeded.",
   "workflow.changed_by_agent": "An agent turned on a workflow, or changed one that is on. Whoever answers for the workflow is told.",

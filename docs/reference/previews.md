@@ -5,7 +5,7 @@ Everything that can be done with previews. [The guide](../guide/previews.md) exp
 
 ## Close preview
 
-Ends a preview or terminal now, and gives its machine back.
+Ends a preview, terminal or workbench now, and gives its machine back. What was not pushed from a workbench is kept.
 
 Not settled yet: it can still change without notice.
 
@@ -27,8 +27,8 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `place` | text |  |
-| `kind` | preview\|terminal |  |
-| `state` | open\|closed\|starting |  |
+| `kind` | preview\|terminal\|workbench |  |
+| `state` | open\|closed\|starting\|stopping |  |
 | `name` | text |  |
 | `note` | text | In words, why it was closed. |
 | `from` | text | The run and step it was made from. |
@@ -54,10 +54,12 @@ It answers:
 | `each` | JSON | Optional. What the item of the step stood for. |
 | `taken_from` | text | Optional. The agent at work whose machine this is. It waits until the person hands the machine back. |
 | `attempt` | number | Optional. Which attempt of its step it is at. |
+| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted} | Optional. |
 
 ```sh
 plumbline previews close $TERMINAL
 plumbline previews close $PREVIEW
+plumbline previews close $WORKBENCH
 ```
 
 ## Enter preview
@@ -84,8 +86,8 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `place` | text |  |
-| `kind` | preview\|terminal |  |
-| `state` | open\|closed\|starting |  |
+| `kind` | preview\|terminal\|workbench |  |
+| `state` | open\|closed\|starting\|stopping |  |
 | `name` | text |  |
 | `note` | text | In words, why it was closed. |
 | `from` | text | The run and step it was made from. |
@@ -111,6 +113,7 @@ It answers:
 | `each` | JSON | Optional. What the item of the step stood for. |
 | `taken_from` | text | Optional. The agent at work whose machine this is. It waits until the person hands the machine back. |
 | `attempt` | number | Optional. Which attempt of its step it is at. |
+| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted} | Optional. |
 
 ```sh
 plumbline previews enter $PREVIEW
@@ -142,8 +145,8 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `place` | text |  |
-| `kind` | preview\|terminal |  |
-| `state` | open\|closed\|starting |  |
+| `kind` | preview\|terminal\|workbench |  |
+| `state` | open\|closed\|starting\|stopping |  |
 | `name` | text |  |
 | `note` | text | In words, why it was closed. |
 | `from` | text | The run and step it was made from. |
@@ -169,9 +172,11 @@ It answers:
 | `each` | JSON | Optional. What the item of the step stood for. |
 | `taken_from` | text | Optional. The agent at work whose machine this is. It waits until the person hands the machine back. |
 | `attempt` | number | Optional. Which attempt of its step it is at. |
+| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted} | Optional. |
 
 ```sh
 plumbline previews get $PREVIEW
+plumbline previews get $WORKBENCH
 ```
 
 ## Previews
@@ -200,7 +205,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, place, kind, state, name, note, from, at, item, step, workflow, version, about, branch, contents, run, port, opened_by, created_at, created_seq, started_seq, opened_at, minutes, until, closed_at, command_first, each, taken_from, attempt} |  |
+| `items` | list of {id, place, kind, state, name, note, from, at, item, step, workflow, version, about, branch, contents, run, port, opened_by, created_at, created_seq, started_seq, opened_at, minutes, until, closed_at, command_first, each, taken_from, attempt, workbench} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -232,8 +237,8 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `place` | text |  |
-| `kind` | preview\|terminal |  |
-| `state` | open\|closed\|starting |  |
+| `kind` | preview\|terminal\|workbench |  |
+| `state` | open\|closed\|starting\|stopping |  |
 | `name` | text |  |
 | `note` | text | In words, why it was closed. |
 | `from` | text | The run and step it was made from. |
@@ -259,6 +264,7 @@ It answers:
 | `each` | JSON | Optional. What the item of the step stood for. |
 | `taken_from` | text | Optional. The agent at work whose machine this is. It waits until the person hands the machine back. |
 | `attempt` | number | Optional. Which attempt of its step it is at. |
+| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted} | Optional. |
 
 ```sh
 plumbline previews start-again $PREVIEW

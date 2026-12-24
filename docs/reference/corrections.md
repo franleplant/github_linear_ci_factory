@@ -144,7 +144,7 @@ It answers:
 | `runs` | list of text |  |
 
 ```sh
-plumbline corrections keep CORRECTION memory 'Always round prices to whole cents.'   # refused
+plumbline corrections keep CORRECTION '"memory"' 'Always round prices to whole cents.'   # refused
 ```
 
 ## Corrections

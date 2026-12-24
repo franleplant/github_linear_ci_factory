@@ -7,6 +7,8 @@ Everything that can be done with freedom. [The guide](../guide/freedom.md) expla
 
 Lets a policy hold for an agent again, after its results took it out or its model, instructions or tools changed. Counting starts anew. The policy itself stays as it is. Only a person who manages the place can do this.
 
+Has consequences that are hard to undo. Preview it first.
+
 A person has to confirm it with their own sign-in.
 
 Not settled yet: it can still change without notice.

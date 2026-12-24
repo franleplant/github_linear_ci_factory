@@ -213,6 +213,8 @@ fn fresh(tx: &mut Tx, place: &Scope, branch: &str, by: Author) -> Door {
         command_first: false,
         each: None,
         workbench: None,
+        taken_from: None,
+        attempt: None,
     }
 }
 /// Starts one that is closed, as its repository describes it by now.

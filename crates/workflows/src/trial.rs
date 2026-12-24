@@ -397,7 +397,7 @@ pub fn again(tx: &mut Tx, w: &Workflow, number: u64, text: Option<&str>, past: &
     }
     let me = tx.actor().author();
     let event = past.cause.event.clone();
-    let (conditions, would_not) = conditions(w, &d, past.cause.by, &event);
+    let (conditions, would_not) = conditions(tx, w, &d, past.cause.by, &event)?;
     let cause = Cause { by: past.cause.by, event, run: None, author: Some(me.clone()), repeats: None, replays: None };
     let kept = |i: &definition::Input| Some((i.name.clone(), past.inputs.get(&i.name)?.clone()));
     let given = d.inputs.iter().filter_map(kept).collect();
