@@ -23,6 +23,7 @@ test("a new organization has a sample project that works, and merges its first c
   await expect(page.getByRole("heading", { name: "Refuse a payment that is too small" })).toBeVisible();
   await expect(page.getByText("Paying too little is refused, and the missing amount is named.").first()).toBeVisible();
   await expect(page.getByText("No result yet")).toHaveCount(0);
+  await expect(page.getByText(/^All 2 claims are supported/)).toBeVisible();
   await say(page, "An agent opened this pull request. What it claims comes first, each with the test it rests on.");
   await page.getByRole("button", { name: /^Merge/ }).first().click();
   const sure = page.getByRole("alertdialog");

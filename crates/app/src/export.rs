@@ -23,7 +23,7 @@ pub fn contents() -> Contents {
 
 fn kinds() -> Vec<Kind> {
     let mut all = organization();
-    for more in [work(), code_and_changes(), automation(), conversations(), personal()] {
+    for more in [holds(), work(), code_and_changes(), automation(), conversations(), personal()] {
         all.extend(more);
     }
     all
@@ -33,6 +33,22 @@ macro_rules! kinds {
     ($($name:literal $record:ty, $own:literal, $about:literal;)+) => {
         vec![$(Kind::new::<$record>($name, $about, own($own))),+]
     };
+}
+
+/// Only an announced export has these, because reading what a hold kept takes one (ADM-14).
+fn holds() -> Vec<Kind> {
+    fn only_if_announced<R>() -> How<R> {
+        How { own: "", seen: Some(|_, _| Ok(false)), held: |_, _| Ok(Vec::new()) }
+    }
+    let [holds, content] = admin::export::OF_OWNERS;
+    vec![
+        Kind::new::<kernel::hold::Hold>(holds, "Legal holds, with who decided them and why.", only_if_announced()),
+        Kind::new::<kernel::hold::Kept>(
+            content,
+            "What legal holds kept: records as they were before they were changed or deleted.",
+            only_if_announced(),
+        ),
+    ]
 }
 
 fn organization() -> Vec<Kind> {

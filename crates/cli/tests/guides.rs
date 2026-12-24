@@ -222,6 +222,8 @@ const AGREES: &str = "# A person agrees to it in Plumbline, under Agents, Rules.
 /// Shown only as refused, until what they need is there. Take them out then, and show them working.
 const NOT_YET: &[(&str, &str)] = &[
     ("chat.connect_channel", "needs a second organization, and guides have one"),
+    ("holds.confirm", "needs a hold, which only an owner begins, with their own sign-in"),
+    ("holds.end", "needs a hold, which only an owner begins, with their own sign-in"),
     ("access.follow_group", "needs a group that an identity provider told about"),
     ("access.answer_review", "a person answers with their own sign-in"),
     ("chat.disconnect_channel", "needs a channel of a second organization"),

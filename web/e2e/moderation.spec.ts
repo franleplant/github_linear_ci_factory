@@ -43,7 +43,8 @@ test("something reported is hidden, and whoever wrote it is blocked", { tag: "@f
   await expect(page.getByText("Nothing was reported")).toBeVisible();
   await page.getByRole("button", { name: "Block", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("Who").fill(eve.id);
+  await dialog.getByRole("combobox", { name: "Name" }).fill("Eve");
+  await page.getByRole("option", { name: "Eve Loud" }).click();
   await dialog.getByLabel("Why").fill("Advertises again and again");
   await dialog.getByRole("button", { name: "Block" }).click();
   await expect(page.getByRole("list", { name: "Blocked" })).toContainText("Eve Loud");

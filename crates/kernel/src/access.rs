@@ -29,6 +29,10 @@ impl Scope {
     pub fn channel(id: &str) -> Self {
         Scope(format!("channel:{id}"))
     }
+    /// What only the owners of the organization know, such as its legal holds (ADM-14).
+    pub fn owners() -> Self {
+        Scope("owners".into())
+    }
     /// A member's own things, such as their inbox and drafts.
     pub fn member(id: &str) -> Self {
         Scope(format!("member:{id}"))
@@ -802,6 +806,13 @@ fn own(state: &State, member: &str, scope: &Scope) -> Result<(Standing, Step), F
     if *scope == Scope::member(member) && role != rule::Role::Outsider {
         let level = Level::Manage;
         return Ok((Standing { level, inside: true }, Step { reason: Reason::Own, level, through: None }));
+    }
+    if *scope == Scope::owners() {
+        let person = state.get::<Member>(&member.to_owned())?.is_some_and(|m| m.is_active_person());
+        let yes = rules::hold::may(role == rule::Role::Owner, person, false, false);
+        let level = if yes { Level::Manage } else { Level::None };
+        let reason = if yes { Reason::Role } else { Reason::Nothing };
+        return Ok((Standing { level, inside: yes }, Step { reason, level, through: None }));
     }
     let teams = own_teams(state, member)?;
     let mut subjects = vec![Subject::Member(member.to_owned())];

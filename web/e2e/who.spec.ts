@@ -33,7 +33,7 @@ test("an agent is a member with a sponsor, and stops when nobody answers for it"
   await page.getByRole("button", { name: "Edit profile" }).click();
   await page.getByLabel("Choose a picture").setInputFiles({ name: "iris.png", mimeType: "image/png", buffer: picture });
   await expect(page.getByRole("dialog").locator(".avatar img")).toBeVisible();
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
 
   await say(page, "Access is given in one place, to a member or a team.");
   await open(page, "members/t/payments");
@@ -254,6 +254,7 @@ test("what a program did for a person says so, and what the person did does not"
   await page.getByRole("textbox", { name: "Name", exact: true }).fill("Quiet Works");
   await page.getByRole("button", { name: "Create organization" }).click();
   await page.getByRole("link", { name: "Quiet Works" }).click();
+  await page.getByRole("link", { name: "Create a team" }).click();
   await page.getByRole("button", { name: "Create the Core team" }).click();
   await page.getByRole("button", { name: "New ticket" }).click();
   await page.getByRole("textbox", { name: "Title" }).fill("Order paper");
