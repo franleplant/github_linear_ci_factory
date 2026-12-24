@@ -1469,9 +1469,46 @@ limits = "Chosen examples with simulated machines. A machine is believed about w
 
 [[claim]]
 supports = ["CI-22"]
-claim = "On screen, each machine shows its kind and size, and a run whose step asks for a kind that nobody has says so and lists what there is."
+claim = "On screen, each machine shows its kind, its size and whether it has containers. A person who turns on a workflow is told where it runs commands directly. A run whose step asks for a kind that nobody has says so and lists what there is."
 level = "tested"
 covers = "code"
 file = "web/e2e/workflows.spec.ts"
 check = "a step asks for a kind of machine, and hears at once if there is none"
 limits = "One browser, with stand-ins for the machines. Nothing was run on an Arm machine."
+
+[[claim]]
+supports = ["CI-22", "LIFE-5"]
+claim = "No step ever gets a machine that would run it directly, with nothing around it, unless the step names that machine's kind and its workflow may run directly there."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/machines.rs"
+check = "nothing_runs_directly_by_accident"
+limits = "The rule alone. That the engine asks it, and who may allow it, is covered by the test beside it, for chosen examples."
+
+[[claim]]
+supports = ["CI-22", "LIFE-5", "CI-6"]
+claim = "On a machine without containers, such as a Mac, only commands run, of a workflow that a person allowed to run directly on that kind. Agents, steps with an image, and runs about content from outside do not, and each is told why at once. After such a step, later ones of the run get no secrets."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/given.rs"
+check = "only_what_may_run_directly_does_and_nothing_after_it_gets_a_secret"
+limits = "Chosen examples with simulated machines. A machine is believed when it says that it has containers. What a command does to the machine itself is not limited, and the guide says so."
+
+[[claim]]
+supports = ["CI-22", "CI-15"]
+claim = "The real runner program runs a step directly, without a container: with the files of its commit, caches, results for later steps and what it keeps, and with its secret hidden. The machine's key is not in what the step is given. What the step started ends with it."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/directly.rs"
+check = "a_step_runs_directly_and_leaves_what_it_made"
+limits = "On Linux on x86-64. With `scripts/check.sh systems` a shorter test runs the program for Windows, with Wine in place of Windows, `cmd` in place of PowerShell, and no code or caches, because Wine has no Git. For macOS the program is only compiled. It was never run on a real Mac, a real Windows, or with a graphics processor. A program that leaves its process group on purpose goes on, and one that runs as the same user can read the machine's key."
+completes = true
+
+[[claim]]
+supports = ["CI-22", "LIFE-5"]
+claim = "Stopping a run ends everything that a step started directly on the machine."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/directly.rs"
+check = "a_step_that_is_stopped_ends_with_all_it_started"
+limits = "Chosen examples on Linux, and for Windows under Wine when `scripts/check.sh systems` is named. A program that leaves its process group on purpose is not found on Linux and macOS."

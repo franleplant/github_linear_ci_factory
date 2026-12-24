@@ -3,6 +3,7 @@
 
 use std::fs;
 use std::io;
+#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt, chown};
 use std::path::{Component, Path, PathBuf};
 use workflows::expr::fits;
@@ -32,20 +33,35 @@ pub fn inside(root: &Path, path: &str) -> io::Result<PathBuf> {
 
 /// Opens a file to read it, and nothing else: no link, no device, and no pipe that would wait.
 pub fn open(at: &Path) -> io::Result<fs::File> {
-    let f = fs::OpenOptions::new().read(true).custom_flags(CAREFUL).open(at)?;
+    let f = careful(fs::OpenOptions::new().read(true), 0o644).open(at)?;
     if f.metadata()?.is_file() { Ok(f) } else { Err(refused("this is not a file")) }
 }
 /// Opens a file to replace what is in it, or makes it.
 pub fn write(at: &Path) -> io::Result<fs::File> {
-    let f = fs::OpenOptions::new().write(true).create(true).mode(0o644).custom_flags(CAREFUL).open(at)?;
+    let f = careful(fs::OpenOptions::new().write(true).create(true), 0o644).open(at)?;
     if !f.metadata()?.is_file() {
         return Err(refused("this is not a file"));
     }
     f.set_len(0)?;
     Ok(f)
 }
-/// `O_NOFOLLOW` and `O_NONBLOCK`.
-const CAREFUL: i32 = 0o400_000 | 0o4_000;
+/// Follows no link and waits for nothing. A new file can be used by those that `mode` says.
+#[cfg_attr(not(unix), allow(unused_variables))]
+pub fn careful(o: &mut fs::OpenOptions, mode: u32) -> &mut fs::OpenOptions {
+    #[cfg(unix)]
+    {
+        use rustix::fs::OFlags;
+        o.mode(mode).custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits().cast_signed());
+    }
+    o
+}
+/// Says who may use a file or folder, where that is a number.
+#[cfg_attr(not(unix), allow(unused_variables))]
+pub fn allow(at: &Path, mode: u32) -> io::Result<()> {
+    #[cfg(unix)]
+    fs::set_permissions(at, fs::Permissions::from_mode(mode))?;
+    Ok(())
+}
 
 /// Makes a folder and those above it, owned by `owner`.
 pub fn make(root: &Path, path: &str, owner: Option<u32>) -> io::Result<PathBuf> {
@@ -53,7 +69,11 @@ pub fn make(root: &Path, path: &str, owner: Option<u32>) -> io::Result<PathBuf> 
     let mut at = root.to_owned();
     for part in to.strip_prefix(root).map_err(|_| refused("the path leads out of the folder"))? {
         at.push(part);
-        match fs::DirBuilder::new().mode(0o755).create(&at) {
+        #[cfg_attr(not(unix), allow(unused_mut))]
+        let mut new = fs::DirBuilder::new();
+        #[cfg(unix)]
+        new.mode(0o755);
+        match new.create(&at) {
             Ok(()) => own(&at, owner)?,
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(e),
@@ -62,9 +82,16 @@ pub fn make(root: &Path, path: &str, owner: Option<u32>) -> io::Result<PathBuf> 
     Ok(to)
 }
 /// The same for something that is open.
+#[cfg(unix)]
 pub fn own_open(at: impl std::os::fd::AsFd, owner: Option<u32>) -> io::Result<()> {
     owner.map_or(Ok(()), |o| std::os::unix::fs::fchown(at, Some(o), Some(o)))
 }
+#[cfg(not(unix))]
+#[allow(clippy::unnecessary_wraps)]
+pub fn own(_: &Path, _: Option<u32>) -> io::Result<()> {
+    Ok(())
+}
+#[cfg(unix)]
 pub fn own(at: &Path, owner: Option<u32>) -> io::Result<()> {
     owner.map_or(Ok(()), |o| chown(at, Some(o), Some(o)))
 }
@@ -78,7 +105,7 @@ pub fn remove(at: &Path) -> io::Result<()> {
     let mut closed = vec![at.to_owned()];
     while let Some(d) = closed.pop() {
         if fs::symlink_metadata(&d)?.is_dir() {
-            fs::set_permissions(&d, fs::Permissions::from_mode(0o700))?;
+            allow(&d, 0o700)?;
             closed.extend(fs::read_dir(&d)?.flatten().map(|e| e.path()));
         }
     }
@@ -102,9 +129,10 @@ pub fn find(root: &Path, pattern: &str) -> io::Result<Vec<String>> {
         } else if meta.is_file()
             // A name that is no text cannot be asked for.
             && let Some(name) = at.strip_prefix(root).ok().and_then(Path::to_str)
-            && fits(pattern, name)
+            && let name = name.replace(std::path::MAIN_SEPARATOR, "/")
+            && fits(pattern, &name)
         {
-            found.push(name.to_owned());
+            found.push(name);
         }
     }
     found.sort();
@@ -112,6 +140,7 @@ pub fn find(root: &Path, pattern: &str) -> io::Result<Vec<String>> {
 }
 
 #[cfg(test)]
+#[cfg(unix)]
 mod tests {
     use super::*;
     use std::os::unix::fs::symlink;

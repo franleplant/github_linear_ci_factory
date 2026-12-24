@@ -217,6 +217,7 @@
 /* All of them are agents here. */
 .who-works-who .tag { display: none; }
 .who-works-standing { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s3); min-inline-size: 0; font-size: var(--small); }
+.who-works-standing .status { white-space: normal; }
 .who-works-age { text-align: end; white-space: nowrap; font-size: var(--small); }
 @media (max-width: 720px) {
   .row.who-works-row, .row.who-works-row[data-named="false"] { grid-template-columns: minmax(0, 1fr) auto; }
@@ -272,6 +273,7 @@
 .roster-name > .row-main { flex: 0 1 auto; }
 .roster-purpose { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-inline-size: 100%; }
 .roster-work { position: relative; z-index: 1; min-inline-size: 0; display: flex; flex-wrap: wrap; gap: 0 var(--s2); overflow-wrap: anywhere; }
+.roster-work > a { display: inline-flex; align-items: center; min-block-size: 24px; }
 .roster-sponsor { min-inline-size: 0; overflow: hidden; }
 .roster-cost, .roster-age { text-align: end; }
 @media (max-width: 1000px) {

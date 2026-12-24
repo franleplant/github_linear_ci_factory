@@ -94,6 +94,46 @@ fn state(d: &Value) -> &str {
     d["state"].as_str().unwrap()
 }
 
+/// NAV-14: a question comes with where the agent looked, and with what a person answered before.
+#[test]
+fn a_question_comes_with_what_is_known_already() {
+    let o = Org::new();
+    let (ada, bot) = (o.me(&o.ada), o.in_run("a"));
+    let core = o.tickets("core", 1);
+    let ops = o.tickets("ops", 1);
+    let ask = |on: &str, question: &str, looked: &[&str]| {
+        let options = json!([{ "label": "Drop it" }, { "label": "Keep it" }]);
+        let q = json!({ "conversation": format!("ticket:{on}"), "question": question, "options": options, "looked_up": looked });
+        id(&o.ok(&bot, "decisions.ask", q))
+    };
+    let get = |d: &str| o.ok(&ada, "decisions.get", json!({ "decision": d }));
+    let first = ask(&core[0], "May I drop the old table?", &["The ticket does not say.", " "]);
+    assert_eq!(get(&first)["decision"]["looked_up"], json!(["The ticket does not say."]));
+    assert_eq!(get(&first)["decided_before"], Value::Null, "nobody answered it yet");
+    o.ok(&ada, "decisions.answer", json!({ "decision": first, "option": 1, "comment": "Reports use it." }));
+
+    let again = get(&ask(&ops[0], "May I drop the old table now?", &[]));
+    let before = &again["decided_before"];
+    assert_eq!(before.as_array().map(Vec::len), Some(1), "{again}");
+    assert_eq!((&before[0]["option"], &before[0]["comment"]), (&json!("Keep it"), &json!("Reports use it.")));
+    assert_eq!(before[0]["about"], json!(format!("decision:{first}")));
+    assert_eq!(get(&ask(&core[0], "Which color should the logo have?", &[]))["decided_before"], Value::Null);
+    // What the agent could not have read is not held against it.
+    let owner = o.me(&o.owner);
+    o.ok(&owner, "access.create_team", json!({ "handle": "secret", "name": "Secret" }));
+    o.ok(&owner, "access.change_team", json!({ "team": "secret", "visibility": "private" }));
+    o.give(&o.ada, "secret", "manage");
+    let hidden = o.tickets("secret", 1);
+    let options = json!([{ "label": "Two" }, { "label": "Three" }]);
+    let q = json!({ "conversation": format!("ticket:{}", hidden[0]), "question": "How many islands do we buy?", "options": options });
+    let d = id(&o.ok(&owner, "decisions.ask", q.clone()));
+    o.ok(&ada, "decisions.answer", json!({ "decision": d, "option": 1 }));
+    let later = ask(&ops[0], "How many islands do we buy?", &[]);
+    assert_eq!(get(&later)["decided_before"], Value::Null);
+    let theirs = id(&o.ok(&owner, "decisions.ask", q));
+    assert_eq!(get(&theirs)["decided_before"][0]["option"], "Three");
+}
+
 /// NAV-14: whoever answers for an agent sees how much it asks and what came of it.
 #[test]
 fn the_questions_of_an_agent_are_counted() {
@@ -146,7 +186,7 @@ fn a_standing_answer_settles_what_it_covers_and_nothing_else() {
     let does = json!({ "ticket": core[0], "reason": "Twice." });
     o.ok(&bot, "tickets.cancel", does);
     assert!(closed().is_u64());
-    o.ok(&ada, "tickets.reopen", json!({ "ticket": core[0], "reason": "It was needed." }));
+    o.ok(&ada, "tickets.reopen", json!({ "ticket": core[0] }));
 
     let s = o.set(&ada, json!({})).unwrap();
     let n = |run: &str| o.in_run(run);

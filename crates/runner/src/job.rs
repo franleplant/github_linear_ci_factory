@@ -1,28 +1,23 @@
 //! One step, from the moment this machine takes it until the server knows how it went.
 
 use crate::client::{Server, again, call};
-use crate::door::{self, Terminal};
-use crate::hands::Hands;
-use crate::image::{Image, Images};
-use crate::limits::Limits;
 use crate::log::{self, Written};
+use crate::plain::Shell;
+use crate::programs::{Users, confined, open_to, run, unprivileged};
 use crate::proofs::Proofs;
-use crate::proxy::{HERE, Proxy, Reach, SOCKET, is_here};
-use crate::sandbox::{At, OURS, Pod, Program, Running, Users, WORK, confined, open_to, run, unprivileged, way_out};
 use crate::{Result, Trouble, While, folder};
 use base64::Engine as _;
 use serde_json::{Map, Value, json};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{BufRead, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
-use workflows::definition::{CacheOf, Kind, Service};
-use workflows::doors::DoorKind;
+use workflows::definition::CacheOf;
 use workflows::engine::OUTPUT;
 use workflows::expr::fits;
 use workflows::hide::Hider;
@@ -31,39 +26,33 @@ use workflows::model::FailedCase;
 use workflows::origin::UsedImage;
 use workflows::runners::{Finished, HOLD, Part, Renewed, ValuesOut, Work};
 
-/// Code that is in a folder of this machine, and not on a server.
-#[derive(Clone, Debug)]
-pub struct OnDisk {
-    pub folder: PathBuf,
-    pub commit: Option<String>,
-}
-
 /// What is the same for all steps on this machine.
 pub struct Here {
-    /// What steps work on, if not what their run is about.
-    pub code: Option<OnDisk>,
-    /// This program, to be started again inside a step's network.
-    pub program: PathBuf,
+    pub within: Within,
     pub users: Users,
-    pub images: Images,
-    pub limits: Limits,
     /// Where steps get their folders.
     pub steps: PathBuf,
-    /// For steps that name no image.
-    pub image: String,
-    /// The certificates that steps should trust, if not those of their image.
+    /// The certificates that steps should trust, if not those of their image or this machine.
     pub ca: Option<PathBuf>,
     /// The server's address, and its organization.
     pub url: String,
     pub org: String,
-    /// Everything but the hosts, which come from the workflow.
-    pub reach: Reach,
+}
+/// What a step runs in.
+pub enum Within {
+    #[cfg(target_os = "linux")]
+    Containers(Box<crate::boxed::Containers>),
+    /// Nothing. It is a program of this machine like any other.
+    Nothing(Shell),
 }
 impl Here {
     /// The server's address as steps reach it.
-    fn url_inside(&self) -> String {
-        let (host, port) = &self.reach.server;
-        if is_here(host) { format!("http://{HERE}:{port}") } else { self.url.clone() }
+    pub fn url_inside(&self) -> String {
+        match &self.within {
+            #[cfg(target_os = "linux")]
+            Within::Containers(c) => c.url_inside(&self.url),
+            Within::Nothing(_) => self.url.clone(),
+        }
     }
 }
 
@@ -73,8 +62,6 @@ const RENEW: Duration = Duration::from_secs(10);
 const RENEW_PROOFS: Duration = Duration::from_secs(4 * 60);
 /// The step may be given to another machine after this long without an answer.
 const LAPSE: Duration = Duration::from_millis(HOLD - 10_000);
-/// How long the command of a preview may take before it answers.
-const READY: Duration = Duration::from_secs(30 * 60);
 /// How long the server may be away when a step has ended.
 const PATIENCE: Duration = Duration::from_secs(600);
 
@@ -129,7 +116,7 @@ fn hold(s: &dyn Server, w: &Work, stop: &AtomicBool, over: &AtomicBool) {
 }
 
 /// A step's folder on this machine, gone when it has ended.
-struct Room(PathBuf);
+pub struct Room(pub PathBuf);
 impl Drop for Room {
     fn drop(&mut self) {
         if let Err(e) = folder::remove(&self.0) {
@@ -225,7 +212,7 @@ fn go_on_for(since: Instant) -> bool {
 }
 
 /// An address that the step is about to reach, and where to say whether it can.
-type Tell = (String, Sender<bool>);
+pub type Tell = (String, Sender<bool>);
 
 pub struct Step<'a> {
     pub here: &'a Here,
@@ -234,16 +221,24 @@ pub struct Step<'a> {
     token: &'a str,
     pub go_on: &'a dyn Fn() -> bool,
     pub log: Sender<Written>,
-    tell: Sender<Tell>,
+    pub tell: Sender<Tell>,
     /// What it runs in, for the record of where its files came from.
-    images: &'a Mutex<Vec<UsedImage>>,
+    pub images: &'a Mutex<Vec<UsedImage>>,
     hide: &'a Mutex<Vec<String>>,
-    proofs: &'a Proofs,
+    pub proofs: &'a Proofs,
+}
+
+/// What a step runs on, as far as its caches depend on it.
+#[derive(Clone, Copy)]
+pub struct On<'a> {
+    pub digest: &'a str,
+    /// Its image, if it has one.
+    pub files: Option<&'a Path>,
 }
 
 /// A cache of the step: where its folders are while the step runs.
-struct Cached<'a> {
-    of: &'a CacheOf,
+pub struct Cached<'a> {
+    pub of: &'a CacheOf,
     key: String,
     /// Another run already saved exactly this.
     exact: bool,
@@ -260,115 +255,82 @@ impl Step<'_> {
     }
 
     fn run(&self, secrets: &BTreeMap<String, String>) -> Result<Value> {
-        let (here, w) = (self.here, self.w);
         let doing = "Making a folder for the step";
-        let room = Room(here.steps.join(crate::random()?));
-        let root = here.users.root();
+        let room = Room(self.here.steps.join(crate::random()?));
         fs::create_dir(&room.0).while_(doing)?;
         open_to(&room.0)?;
-        fs::create_dir(room.0.join("net")).while_(doing)?;
         for d in ["work", "ours", "caches"] {
-            let at = folder::make(&room.0, d, root).while_(doing)?;
+            let at = folder::make(&room.0, d, self.here.users.root()).while_(doing)?;
             // Other people may use this machine.
-            fs::set_permissions(&at, std::os::unix::fs::PermissionsExt::from_mode(0o700)).while_(doing)?;
+            folder::allow(&at, 0o700).while_(doing)?;
         }
-
-        // Fetched first, because they take longest and nothing else depends on them.
-        let name = w.image.as_deref().unwrap_or(&here.image);
-        let image = here.images.get(name, self.go_on)?;
-        self.note(&format!("Image {name}, {}", image.digest));
-        let images: Vec<Image> =
-            w.services.iter().map(|v| here.images.get(&v.image, self.go_on)).collect::<Result<_>>()?;
-
-        let names = std::iter::once(name).chain(w.services.iter().map(|v| v.image.as_str()));
-        let used = names.zip(std::iter::once(&image).chain(&images));
-        let used = used.map(|(n, i)| UsedImage { name: n.to_owned(), digest: i.digest.clone() });
-        self.images.lock().unwrap_or_else(PoisonError::into_inner).extend(used);
-
-        self.check_out(&room.0)?;
-        if let Some(s) = &w.split
-            && self.divide(&room.0, s)? == 0
+        match &self.here.within {
+            #[cfg(target_os = "linux")]
+            Within::Containers(c) => self.in_containers(c, &room.0, secrets),
+            Within::Nothing(shell) => self.directly(*shell, &room.0, secrets),
+        }
+    }
+    /// Puts what earlier steps left behind where it was. Gives false if nothing is left to do, because
+    /// there are more parts than test files.
+    pub fn fill(&self, room: &Path) -> Result<bool> {
+        if let Some(s) = &self.w.split
+            && self.divide(room, s)? == 0
         {
             self.note("There are more parts than files, and nothing is left for this one");
-            return Ok(Value::Null);
+            return Ok(false);
         }
-        for (name, id) in &w.take {
-            self.take(&room.0, name, id)?;
+        for (name, id) in &self.w.take {
+            self.take(room, name, id)?;
         }
-        let caches: Vec<Cached> =
-            w.cache.iter().enumerate().map(|(n, c)| self.restore(&room.0, n, c, &image)).collect::<Result<_>>()?;
-
-        let group = here.limits.group(&room.0.file_name().unwrap_or_default().to_string_lossy()[..16], w.size);
-        let group = group.while_("Setting the step's limits")?;
-        let mut reach = here.reach.clone();
-        reach.hosts = w.reach.clone();
-        let log = self.log.clone();
-        let tell = self.tell.clone();
-        let net = room.0.join("net");
-        // Open until the step has ended.
-        let _way_out = Proxy::serve(
-            &net,
-            reach,
-            move |host| {
-                let text = format!("Blocked a connection to {host}. Add it to may.reach in the workflow to allow it");
-                let _ = log.send(Written::Note(text));
-            },
-            move |host| {
-                let (answer, agreed) = std::sync::mpsc::channel();
-                tell.send((host.to_owned(), answer)).is_ok() && agreed.recv().unwrap_or(false)
-            },
-        )
-        .while_("Opening the way out")?;
-        folder::own(&net.join(SOCKET), root).while_("Opening the way out")?;
-        let mut pod = Pod::open(&here.program, here.users, &room.0, group)?;
-
-        let mut services: Vec<Running> = Vec::new();
-        for (n, (v, image)) in w.services.iter().zip(&images).enumerate() {
-            services.push(self.serve(&pod, n, v, image)?);
-        }
-        let (env, folders) = self.prepare(&room.0, &image, &caches, secrets)?;
-        let ended = match w.kind {
-            Kind::Command => {
-                let command = w.command.as_deref().unwrap_or_default();
-                self.command(&pod, &room.0, command, &image, env, folders).map(Some)
-            }
-            Kind::Agent => {
-                let hands = Hands { step: self, pod: &pod, room: &room.0 };
-                hands.work(&image, env, folders).map(|()| None)
-            }
-            _ => Err(Trouble::Failed("This machine cannot do this kind of step. Update its runner program.".into())),
-        }?;
-        drop(services);
-        let ran_out = pod.group.ran_out();
-        let lost = !pod.alive();
-        drop(pod);
-
-        let Some(status) = ended else {
-            self.keep(&room.0)?;
-            self.save_all(&room.0, &caches)?;
-            return Ok(Value::Null);
-        };
-        let result = if status.success() {
-            self.output(&room.0)
-        } else if ran_out {
-            let (_, memory) = w.size.holds();
-            Err(Trouble::Failed(format!("It used up the {memory} GB of memory of its machine size.")))
-        } else if lost {
-            Err(Trouble::Failed("The step's network was lost on this machine. Run it again.".into()))
-        } else {
-            Err(match status.code() {
-                Some(n) => Trouble::Command(format!("The command ended with code {n}.")),
-                None => Trouble::Failed("The command was ended from outside.".into()),
-            })
-        };
+        Ok(true)
+    }
+    /// What it was all for, once the command has ended.
+    pub fn close(&self, room: &Path, caches: &[Cached], ended: Result<()>) -> Result<Value> {
+        let result = ended.and_then(|()| self.output(room));
         // Also after a failure, when results and recordings are needed most.
-        self.keep(&room.0)?;
+        self.keep(room)?;
         if result.is_ok() {
-            self.save_all(&room.0, &caches)?;
+            self.save_all(room, caches)?;
         }
         result
     }
-    fn save_all(&self, room: &Path, caches: &[Cached]) -> Result<()> {
+    /// How a command ended, in words if it failed.
+    pub fn ended(status: ExitStatus) -> Result<()> {
+        match status.code() {
+            Some(0) => Ok(()),
+            Some(n) => Err(Trouble::Command(format!("The command ended with code {n}."))),
+            None => Err(Trouble::Failed("The command was ended from outside.".into())),
+        }
+    }
+    /// Writes down for the step what it was given, in its folder `ours`.
+    pub fn hand_over(&self, ours: &Path) -> Result<()> {
+        let doing = "Preparing the step";
+        fs::write(ours.join("output"), "").while_(doing)?;
+        // One on each line: the test, a tab, and its seed if it recorded one.
+        let line = |c: &FailedCase| format!("{}\t{}\n", c.test, c.seed.as_deref().unwrap_or_default());
+        fs::write(ours.join("cases"), self.w.cases.iter().map(line).collect::<String>()).while_(doing)?;
+        folder::own(&ours.join("output"), self.here.users.root()).while_(doing)
+    }
+    /// The step's own settings. It finds the server at `url`, and `ours` at `at`.
+    pub fn settings(&self, url: &str, at: &str) -> Vec<(String, String)> {
+        let w = self.w;
+        let mut env = self.git(url);
+        let set = [
+            ("CI", "true"),
+            ("FORGE_ORG", &self.here.org),
+            ("FORGE_TOKEN", self.token),
+            ("RUN_ID", &w.attempt.run),
+            ("STEP_NAME", &w.name),
+            ("STEP_ATTEMPT", &w.attempt.attempt.to_string()),
+            ("OUTPUT", &format!("{at}/output")),
+            ("CASES", &format!("{at}/cases")),
+            ("TESTS", &format!("{at}/tests")),
+        ];
+        env.extend(set.map(|(k, v)| (k.to_owned(), v.to_owned())));
+        env.extend(w.contents.iter().map(|c| ("COMMIT".into(), c.commit.clone())));
+        env
+    }
+    pub fn save_all(&self, room: &Path, caches: &[Cached]) -> Result<()> {
         for (n, c) in caches.iter().enumerate().filter(|(_, c)| !c.exact) {
             // The step did its work, so this only makes the next one slower.
             match self.save(room, n, c) {
@@ -379,18 +341,15 @@ impl Step<'_> {
         Ok(())
     }
     /// Puts the commit that the run is about in the step's folder.
-    fn check_out(&self, room: &Path) -> Result<()> {
-        if let Some(c) = &self.here.code {
-            return self.copy(room, c);
-        }
+    pub fn check_out(&self, room: &Path) -> Result<()> {
         let Some(c) = &self.w.contents else { return Ok(()) };
         let doing = format!("Fetching {}", c.repo);
         let work = room.join("work");
         // As the step's own user. Git takes its settings from here alone, and the key from its
         // environment, where other programs do not see it.
         let git = |args: &[&str]| {
-            let mut git = unprivileged(self.here.users);
-            git.arg("git").args(args).current_dir(&work);
+            let mut git = unprivileged(self.here.users, "git");
+            git.args(args).current_dir(&work);
             for v in ["HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy", "GIT_SSL_CAINFO", "SSL_CERT_FILE"] {
                 git.envs(std::env::var_os(v).map(|is| (v, is)));
             }
@@ -415,7 +374,11 @@ impl Step<'_> {
                 git(&["--literal-pathspecs", "checkout", "--quiet", &from, "--pathspec-file-nul", "FETCH_HEAD"])?;
             }
             // Everything else is in there too.
-            run(confined(self.here.users, &work).args(["rm", "-rf", ".git"]), &doing, self.go_on)?;
+            if self.here.users == Users::Outside {
+                folder::remove(&work.join(".git")).while_(&doing)?;
+            } else {
+                run(confined(self.here.users, &work, "rm").args(["-rf", ".git"]), &doing, self.go_on)?;
+            }
             fs::remove_file(&list).while_(&doing)?;
             let count = match names.len() {
                 1 => "1 file".to_owned(),
@@ -430,63 +393,9 @@ impl Step<'_> {
         Ok(())
     }
     /// Whether the command gets to see this file of the repository.
-    fn is_given(&self, name: &[u8]) -> bool {
+    pub fn is_given(&self, name: &[u8]) -> bool {
         let only = &self.w.only;
         !name.is_empty() && (only.is_empty() || only.iter().any(|p| fits(p, &String::from_utf8_lossy(name))))
-    }
-    /// Copies what Git knows or would add, as it is now, with the last commit to compare to.
-    fn copy(&self, room: &Path, c: &OnDisk) -> Result<()> {
-        let doing = format!("Copying {}", c.folder.display());
-        let ours = |program: &str, at: &Path| {
-            let mut p = std::process::Command::new(program);
-            p.current_dir(at).stdin(std::process::Stdio::null());
-            p
-        };
-        let list = ours("git", &c.folder)
-            .args(["ls-files", "--cached", "--others", "--exclude-standard", "-z"])
-            .output()
-            .while_(&doing)?;
-        if !list.status.success() {
-            return Err(Trouble::Failed(format!("{doing}: {}", String::from_utf8_lossy(&list.stderr).trim())));
-        }
-        // Git still lists what was deleted since the last commit.
-        let there = |name: &&[u8]| {
-            let name = Path::new::<std::ffi::OsStr>(std::os::unix::ffi::OsStrExt::from_bytes(name));
-            !name.as_os_str().is_empty() && c.folder.join(name).symlink_metadata().is_ok()
-        };
-        let mut names: Vec<&[u8]> = list.stdout.split(|b| *b == 0).filter(there).filter(|n| self.is_given(n)).collect();
-        names.sort_unstable();
-        names.dedup();
-        let count = names.len();
-        let near = room.join("near");
-        fs::create_dir(&near).while_(&doing)?;
-        let (names_at, packed) = (near.join("names"), room.join("code.tar"));
-        fs::write(&names_at, names.join(&0)).while_(&doing)?;
-        let mut tar = ours("tar", &c.folder);
-        tar.args(["--create", "--no-recursion", "--null", "--verbatim-files-from", "--files-from"]).arg(&names_at);
-        run(tar.arg("--file").arg(&packed), &doing, self.go_on)?;
-        if c.commit.is_some() && self.w.only.is_empty() {
-            let copy = near.join("git");
-            let from = format!("file://{}", c.folder.display());
-            let mut git = ours("git", &near);
-            git.args(["clone", "--quiet", "--depth", "1", "--no-checkout", "--", &from]).arg(&copy);
-            run(&mut git, &doing, self.go_on)?;
-            let mut git = ours("git", &copy);
-            run(git.args(["reset", "--quiet"]), &doing, self.go_on)?;
-            let mut git = ours("git", &copy);
-            run(git.args(["remote", "remove", "origin"]), &doing, self.go_on)?;
-            let mut tar = ours("tar", &copy);
-            run(tar.arg("--append").arg("--file").arg(&packed).arg(".git"), &doing, self.go_on)?;
-        }
-        folder::own(&packed, self.here.users.root()).while_(&doing)?;
-        let work = room.join("work");
-        let mut tar = confined(self.here.users, &work);
-        tar.args(["tar", "--extract", "--no-same-owner", "--file"]).arg(&packed).arg("--directory").arg(&work);
-        run(&mut tar, &doing, self.go_on)?;
-        fs::remove_file(&packed).while_(&doing)?;
-        fs::remove_dir_all(&near).while_(&doing)?;
-        self.note(&format!("Copied {count} files from {}", c.folder.display()));
-        Ok(())
     }
     /// The settings with which Git signs in to the server as this run.
     fn git(&self, url: &str) -> Vec<(String, String)> {
@@ -532,7 +441,7 @@ impl Step<'_> {
         folder::own(&to, root).while_(&doing)
     }
     /// Keeps what the step leaves behind.
-    fn keep(&self, room: &Path) -> Result<()> {
+    pub fn keep(&self, room: &Path) -> Result<()> {
         let work = room.join("work");
         for (n, k) in self.w.keep.iter().enumerate() {
             let doing = format!("Keeping {}", k.path);
@@ -556,10 +465,10 @@ impl Step<'_> {
     }
 
     /// Finds out what a cache depends on, and puts back what an earlier run saved.
-    fn restore<'c>(&self, room: &Path, n: usize, of: &'c CacheOf, image: &Image) -> Result<Cached<'c>> {
+    pub fn restore<'c>(&self, room: &Path, n: usize, of: &'c CacheOf, on: On) -> Result<Cached<'c>> {
         let doing = format!("Preparing the cache {}", of.name);
         let work = room.join("work");
-        let mut about = vec![image.digest.clone(), of.paths.join("\n")];
+        let mut about = vec![on.digest.to_owned(), of.paths.join("\n")];
         for pattern in &of.key {
             for name in folder::find(&work, pattern).while_(&doing)? {
                 let bytes = fs::read(folder::inside(&work, &name).while_(&doing)?).while_(&doing)?;
@@ -576,8 +485,8 @@ impl Step<'_> {
             let packed = caches.join(format!("{n}.tar.gz"));
             self.fetch(id, &packed)?;
             folder::own(&packed, root).while_(&doing)?;
-            let mut tar = confined(self.here.users, &caches);
-            tar.args(["tar", "--extract", "--gzip", "--file"]).arg(&packed).arg("--directory").arg(&mine);
+            let mut tar = confined(self.here.users, &caches, "tar");
+            tar.args(["--extract", "--gzip", "--file"]).arg(&packed).arg("--directory").arg(&mine);
             run(&mut tar, &doing, self.go_on)?;
             fs::remove_file(&packed).while_(&doing)?;
         }
@@ -585,13 +494,20 @@ impl Step<'_> {
             let name = i.to_string();
             let there = folder::inside(&mine, &name).while_(&doing)?;
             if path.starts_with('/') {
+                let Some(files) = on.files else {
+                    self.note(&format!(
+                        "The cache {} is not used for {path}, which this machine keeps by itself",
+                        of.name
+                    ));
+                    continue;
+                };
                 // The image may have something there, which would be hidden.
-                let own = folder::inside(&image.files, path).ok().filter(|p| p.is_dir());
+                let own = folder::inside(files, path).ok().filter(|p| p.is_dir());
                 if !there.exists() {
                     folder::make(&mine, &name, root).while_(&doing)?;
                     if let Some(own) = own {
-                        let mut copy = confined(self.here.users, &mine);
-                        copy.args(["cp", "--archive", "--"]).arg(own.join(".")).arg(&there);
+                        let mut copy = confined(self.here.users, &mine, "cp");
+                        copy.args(["--archive", "--"]).arg(own.join(".")).arg(&there);
                         run(&mut copy, &doing, self.go_on)?;
                     }
                 }
@@ -625,230 +541,16 @@ impl Step<'_> {
             }
         }
         let packed = caches.join(format!("{n}.tar.gz"));
-        let mut tar = confined(self.here.users, &caches);
-        tar.args(["tar", "--create", "--use-compress-program", "gzip -1", "--file"]).arg(&packed);
+        let mut tar = confined(self.here.users, &caches, "tar");
+        // Not every system's tar knows how to be told how hard to try.
+        if self.here.users == Users::Outside {
+            tar.args(["--create", "--gzip", "--file"]).arg(&packed);
+        } else {
+            tar.args(["--create", "--use-compress-program", "gzip -1", "--file"]).arg(&packed);
+        }
         run(tar.arg("--directory").arg(&mine).arg("."), doing, self.go_on)?;
         let what = [("cache", c.of.name.as_str()), ("key", c.key.as_str())];
         again(self.go_on, || self.s.send(&self.w.attempt, &what, &packed))
-    }
-
-    /// Starts another program that the step uses, and waits until it answers.
-    fn serve(&self, pod: &Pod, n: usize, v: &Service, image: &Image) -> Result<Running> {
-        let doing = format!("Starting the service {}", v.image);
-        let (said, output) = std::io::pipe().while_(&doing)?;
-        let output = std::os::fd::OwnedFd::from(output).into();
-        let mut env = image.env.clone();
-        env.extend(v.env.clone());
-        let command = match &v.run {
-            Some(run) => vec!["sh".into(), "-ec".into(), run.clone()],
-            None => image.command.clone(),
-        };
-        if command.is_empty() {
-            return Err(Trouble::Failed(format!("{doing}: the image runs nothing by itself. Give it a run.")));
-        }
-        let p = Program { command, at: image.at.clone(), env, folders: Vec::new(), output: At::File(&output) };
-        let mut service = pod.start(&format!("service-{n}"), image, &p)?;
-        drop(output);
-        // The last it said explains why it does not start.
-        let last = Arc::new(Mutex::new(VecDeque::new()));
-        let kept = last.clone();
-        let reading = std::thread::spawn(move || {
-            for line in BufReader::new(said).split(b'\n').map_while(std::result::Result::ok) {
-                if let Ok(mut l) = kept.lock() {
-                    l.push_back(String::from_utf8_lossy(&line[..line.len().min(2000)]).into_owned());
-                    if l.len() > 20 {
-                        l.pop_front();
-                    }
-                }
-            }
-        });
-        let seconds = v.seconds.unwrap_or(60);
-        let until = Instant::now() + Duration::from_secs(seconds);
-        let mut answers = pod.answers(&self.here.program, v.port)?;
-        let why = loop {
-            if answers.ended() {
-                self.note(&format!("Service {} answers at port {}", v.image, v.port));
-                return Ok(service);
-            } else if service.ended() {
-                break "it ended by itself".to_owned();
-            } else if Instant::now() > until {
-                break format!("nothing answered at port {} after {seconds} seconds", v.port);
-            } else if !(self.go_on)() {
-                return Err(Trouble::Stopped);
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        };
-        drop(service);
-        // What it said may still be on its way. Something it started could hold on for longer.
-        let until = Instant::now() + Duration::from_secs(2);
-        while !reading.is_finished() && Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        let last = last.lock().map(|l| Vec::from(l.clone()).join("\n")).unwrap_or_default();
-        let _ = self.log.send(Written::Bytes(format!("{last}\n").into_bytes()));
-        Err(Trouble::Failed(format!("{doing} failed: {why}.")))
-    }
-
-    /// The environment of the step's own programs, and the folders they find.
-    #[allow(clippy::type_complexity)]
-    fn prepare(
-        &self,
-        room: &Path,
-        image: &Image,
-        caches: &[Cached],
-        secrets: &BTreeMap<String, String>,
-    ) -> Result<(Vec<(String, String)>, Vec<(PathBuf, String)>)> {
-        let doing = "Preparing the step";
-        let (here, w) = (self.here, self.w);
-        let ours = room.join("ours");
-        if let Some(s) = &w.setup {
-            fs::write(ours.join("setup"), s).while_(doing)?;
-        }
-        fs::write(ours.join("output"), "").while_(doing)?;
-        // One on each line: the test, a tab, and its seed if it recorded one.
-        let line = |c: &FailedCase| format!("{}\t{}\n", c.test, c.seed.as_deref().unwrap_or_default());
-        fs::write(ours.join("cases"), w.cases.iter().map(line).collect::<String>()).while_(doing)?;
-        folder::own(&ours.join("output"), here.users.root()).while_(doing)?;
-        if let Some(ca) = &here.ca {
-            fs::copy(ca, ours.join("ca.pem")).while_(doing)?;
-        }
-        let url = here.url_inside();
-        let mut env: Vec<(String, String)> = vec![
-            ("PATH".into(), "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin".into()),
-            ("HOME".into(), "/root".into()),
-        ];
-        env.extend(image.env.clone());
-        env.extend(way_out(&url, here.ca.is_some()));
-        env.extend(self.git(&url));
-        let set = [
-            ("CI", "true"),
-            ("FORGE_ORG", &here.org),
-            ("FORGE_TOKEN", self.token),
-            ("RUN_ID", &w.attempt.run),
-            ("STEP_NAME", &w.name),
-            ("STEP_ATTEMPT", &w.attempt.attempt.to_string()),
-            ("OUTPUT", &format!("{OURS}/output")),
-            ("CASES", &format!("{OURS}/cases")),
-            ("TESTS", &format!("{OURS}/tests")),
-        ]
-        .map(|(k, v)| (k.to_owned(), v.to_owned()));
-        env.extend(set);
-        env.extend(w.contents.iter().map(|c| ("COMMIT".into(), c.commit.clone())));
-        env.extend(here.code.iter().filter_map(|c| Some(("COMMIT".into(), c.commit.clone()?))));
-        env.extend(w.env.clone());
-        env.extend(secrets.clone());
-
-        let proofs = room.join("proofs");
-        if !w.prove.is_empty() {
-            for d in [&proofs, &ours.join("proofs")] {
-                fs::create_dir(d).while_(doing)?;
-                fs::set_permissions(d, std::os::unix::fs::PermissionsExt::from_mode(0o755)).while_(doing)?;
-            }
-            env.extend(self.proofs.put(&proofs)?);
-        }
-        let mut folders = vec![(room.join("work"), WORK.to_owned()), (ours, OURS.to_owned())];
-        if !w.prove.is_empty() {
-            folders.push((proofs, format!("{OURS}/proofs")));
-        }
-        for (n, c) in caches.iter().enumerate() {
-            for (i, path) in c.of.paths.iter().enumerate().filter(|(_, p)| p.starts_with('/')) {
-                folders.push((room.join(format!("caches/{n}/{i}")), path.clone()));
-            }
-        }
-        Ok((env, folders))
-    }
-    /// Runs what the step is about.
-    fn command(
-        &self,
-        pod: &Pod,
-        room: &Path,
-        command: &str,
-        image: &Image,
-        mut env: Vec<(String, String)>,
-        folders: Vec<(PathBuf, String)>,
-    ) -> Result<ExitStatus> {
-        let doing = "Preparing the command";
-        let (here, w) = (self.here, self.w);
-        fs::write(room.join("ours/script"), command).while_(doing)?;
-        // Stops at the first command that fails, also in the middle of a pipe where the shell can.
-        let with_shell = |file: &str| {
-            format!(
-                "if command -v bash >/dev/null 2>&1; then exec bash -eo pipefail {OURS}/{file}; fi; exec sh -e {OURS}/{file}"
-            )
-        };
-        let setup = w.setup.as_ref().map_or(String::new(), |_| {
-            let run = with_shell("setup");
-            format!(
-                "({run}) || {{ code=$?; echo \"[Setting up the environment ended with code $code.]\"; exit $code; }}; "
-            )
-        });
-        let start = with_shell("script");
-        if let Some(d) = w.door.as_ref().filter(|d| d.kind == DoorKind::Terminal) {
-            env.push(("TERM".into(), "xterm-256color".into()));
-            let first = if d.command_first {
-                format!("({setup}{start}); code=$?; echo; echo \"The step's command ended with code $code.\"; ")
-            } else if w.setup.is_some() {
-                // They look into it too if it is what fails.
-                format!("({}); ", with_shell("setup"))
-            } else {
-                String::new()
-            };
-            let shell = format!(
-                "{first}echo \"The step's command is in {OURS}/script. Its secrets are not set here.\"; \
-                 if command -v bash >/dev/null 2>&1; then exec bash; fi; exec sh"
-            );
-            let command = vec!["sh".into(), "-c".into(), shell];
-            let (terminal, theirs) = Terminal::new()?;
-            folder::own_open(&theirs, here.users.root()).while_(doing)?;
-            let p = Program { command, at: WORK.into(), env, folders, output: At::Terminal(&theirs, &here.program) };
-            let mut running = pod.start("command", image, &p)?;
-            drop(theirs);
-            let reader = std::thread::spawn(terminal.show(&self.log)?);
-            let open = terminal.open(self.s, &w.attempt, self.go_on)?;
-            let status = running.wait(self.go_on);
-            drop(running);
-            let _ = reader.join();
-            drop(open);
-            // How the last thing they typed ended says nothing about the terminal.
-            return status.map(|_| ExitStatus::default());
-        }
-        let (said, output) = std::io::pipe().while_(doing)?;
-        let output = std::os::fd::OwnedFd::from(output).into();
-        let command = vec!["sh".into(), "-c".into(), setup + &start];
-        let p = Program { command, at: WORK.into(), env, folders, output: At::File(&output) };
-        let mut running = pod.start("command", image, &p)?;
-        drop(output);
-        let log = self.log.clone();
-        let reader = std::thread::spawn(move || log::read(said, &log));
-        let status = match &w.door {
-            Some(d) => self.preview(pod, room, d.port, &mut running),
-            None => running.wait(self.go_on),
-        };
-        // Whatever it left running is ended with it.
-        drop(running);
-        let _ = reader.join();
-        status
-    }
-
-    /// Lets visitors in once the command answers at its port, and until it ends.
-    fn preview(&self, pod: &Pod, room: &Path, port: u16, running: &mut Running) -> Result<ExitStatus> {
-        let until = Instant::now() + READY;
-        let mut answers = pod.answers(&self.here.program, port)?;
-        while !answers.ended() {
-            if running.ended() {
-                return running.wait(self.go_on);
-            } else if Instant::now() > until {
-                let minutes = READY.as_secs() / 60;
-                return Err(Trouble::Failed(format!("Nothing answered at port {port} after {minutes} minutes.")));
-            } else if !(self.go_on)() {
-                return Err(Trouble::Stopped);
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        self.note(&format!("It answers at port {port}. The preview is open"));
-        let net = room.join("net");
-        let _open = door::port(self.s, &self.w.attempt, pod, &self.here.program, &net, port, self.go_on)?;
-        running.wait(self.go_on)
     }
 
     /// What the step gives to later ones.

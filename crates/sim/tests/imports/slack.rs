@@ -126,7 +126,7 @@ fn channels_messages_and_files_arrive_from_slack_for_those_who_were_there() {
         "{i}"
     );
     for (key, who) in [("slack:U1", &ada), ("slack:U2", &bo)] {
-        o.ok("imports.match_person", json!({ "import": i["id"], "person": key, "member": who.member }));
+        o.ok("imports.match_person", json!({ "person": key, "member": who.member }));
     }
     let i = o.write(&i["id"]);
 

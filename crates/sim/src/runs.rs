@@ -427,7 +427,10 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                     let w = working[sim.rng.below(working.len())];
                     let mut input = json!({ "run": w.run, "at": w.at, "item": w.item });
                     let op = if sim.rng.one_in(2) { "agents.tell" } else { "agents.set_limit" };
-                    (input["text"], input["dollars"]) = ("Hurry.".into(), 0.4.into());
+                    match op {
+                        "agents.tell" => input["text"] = "Hurry.".into(),
+                        _ => input["dollars"] = 0.4.into(),
+                    }
                     match sim.say(&boss, op, input) {
                         Ok(_) => sim.tally.steered += 1,
                         Err(Fault::Refused(_)) => {}
