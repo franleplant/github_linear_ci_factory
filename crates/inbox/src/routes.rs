@@ -512,7 +512,10 @@ impl Command for Choose {
             // What is waiting already goes out at the new time.
             let waits = tx.list::<Out>(&(&me,), None, usize::MAX)?.items.iter().any(|o| o.summary);
             let mut g = going(tx, &me)?;
-            g.summary = if waits || at.away { Some(timer(tx, &me, next)?) } else { None };
+            // The time was set only for what happened without them, which they no longer want.
+            let only_away = c.summary.away && !waits;
+            let goes = at.away || (g.summary.is_some() && !only_away);
+            g.summary = if goes { Some(timer(tx, &me, next)?) } else { None };
             tx.put(&g)?;
             c.summary = at;
         }
@@ -585,7 +588,7 @@ mod tests {
     /// The hour is that of the clock on the wall, also when the clocks change.
     #[test]
     fn a_summary_goes_out_at_the_same_hour_every_day() {
-        let s = |hour, zone: &str| SummaryTime { hour, zone: zone.into() };
+        let s = |hour, zone: &str| SummaryTime { hour, zone: zone.into(), ..SummaryTime::default() };
         let baires = s(8, "America/Argentina/Buenos_Aires");
         assert_eq!(baires.next(at("2026-12-23T10:59:59Z")), Some(at("2026-12-23T11:00:00Z")));
         assert_eq!(baires.next(at("2026-12-23T11:00:00Z")), Some(at("2026-12-24T11:00:00Z")));
