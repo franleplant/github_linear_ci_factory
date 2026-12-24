@@ -74,7 +74,7 @@ function Deleting() {
     <Section title={t("Delete the organization")}>
       <p className="muted">{t("It stops at once for everyone, with everything in it. An owner can restore it for 30 days. Then all of it is erased for good.")}</p>
       <div>
-        <FormButton op="access.delete_organization" input={(form) => ({ name: String(form.get("name")) })} onDone={() => location.assign("/account")}>
+        <FormButton op="access.delete_organization" lasting={t("It stops at once. For 30 days an owner can restore it, under Your organizations.")} input={(form) => ({ name: String(form.get("name")) })} onDone={() => location.assign("/account")}>
           <p>{t("Export what you want to keep first. Agents, workflows and connections stop too, and links to it show nothing.")}</p>
           <TextField name="name" label={t("Write {name} to delete it", { name: o.name })} required autoFocus autoComplete="off" />
         </FormButton>

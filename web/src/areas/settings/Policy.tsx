@@ -28,6 +28,7 @@ function PolicyForm(p: { place: string; now: PolicyAllows | undefined }) {
   return (
     <FormButton
       op="policy.set"
+      lasting={t("It takes effect at once, and can be changed again.")}
       label={now ? t("Change") : t("Set policy")}
       editing={`policy:${place}`}
       primary={!now}
