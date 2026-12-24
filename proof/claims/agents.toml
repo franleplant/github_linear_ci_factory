@@ -1652,3 +1652,12 @@ covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "an_agent_waits_when_its_month_is_spent_and_goes_on_with_more"
 limits = "One agent with one task and a stand-in for the model. Work that waits longer than its workflow allows is cancelled, also if a new month began."
+
+[[claim]]
+supports = ["FAC-16", "LIFE-8"]
+claim = "The page of an agent whose budget is used up says that it is paused for that, and when it goes on by itself. A person who allows more there lets the task that waited finish."
+level = "tested"
+covers = "code"
+file = "web/e2e/working-budget.spec.ts"
+check = "an agent's work waits when its budget is used up, its page says until when, and it goes on once a person allows more"
+limits = "One agent with one task and a stand-in for the model. That the budget starts again is not waited for in the browser."
