@@ -519,6 +519,10 @@ events! {
         commit: Oid,
     }
     ReleaseChanged "release.changed" "The notes or files of a release changed, or a draft was saved." { repo: String, release: String }
+    PartDescribed "repository.part_described" "What the map of a repository says about one of its parts was written or corrected." {
+        repo: String,
+        by_person: bool,
+    }
     FileLocked "repository.file_locked" "Someone locked a file that cannot be merged." { repo: String, lock: String }
     FileUnlocked "repository.file_unlocked" "A locked file can be changed by others again." {
         repo: String,

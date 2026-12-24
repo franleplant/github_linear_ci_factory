@@ -11,6 +11,7 @@ import { AboutFile } from "./Owned";
 import { Names, SearchBox, hasNames } from "./Search";
 import { ForkButton, Forked } from "./Settings";
 import { Behind, FileFinder, PathLinks, RepoPage, VersionFinder, short, useAt } from "./parts";
+import { useNoteRead } from "./Map";
 import * as links from "./links";
 
 type BlameView = Ops["code.blame"]["output"];
@@ -264,6 +265,8 @@ function OneFile(p: { repo: RepoView; path: string; at: string | undefined; file
   const { hash } = useLocation();
   const go = useNavigate();
   const here = rangeIn(hash);
+  // An older version says nothing about what is there now.
+  useNoteRead(repo, path, at === undefined || at === repo.default_branch);
   const canBePretty = pretty.test(path) && file.text != null;
   const plain = useLocation().search.includes("plain=");
   const isPretty = canBePretty && !p.authors && !plain && !here;

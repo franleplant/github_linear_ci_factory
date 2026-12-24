@@ -324,7 +324,11 @@ fn history(seed: u64, met: &mut Met) {
             if yes.is_empty() && !no.is_empty() {
                 org.hidden[i].insert(n);
             } else if !op.is_query() {
-                let given = words(&input.to_string());
+                let mut given = words(&input.to_string());
+                // Connecting something again can open it to everyone, with the name that it had.
+                if op.name == "connections.connect" {
+                    given.extend(words(&r.output.to_string()));
+                }
                 org.hidden[i].retain(|w| !given.contains(w));
             }
         }

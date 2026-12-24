@@ -27,6 +27,7 @@ network = { path = "crates/network" }
 models = { path = "crates/models" }
 objects = { path = "crates/objects" }
 signatures = { path = "crates/signatures" }
+outline = { path = "crates/outline" }
 symbols = { path = "crates/symbols" }
 secrets = { path = "crates/secrets" }
 search = { path = "crates/search" }

@@ -45,7 +45,7 @@ pub struct Side {
 
 /// What says that a person or a program did it, or is worked out from that: what people wrote counts
 /// for more in what is worth reading.
-const DIFFERS: [&str; 9] = [
+const DIFFERS: [&str; 13] = [
     "client",
     "client_name",
     "automatic",
@@ -53,6 +53,10 @@ const DIFFERS: [&str; 9] = [
     "last_by_person",
     "from_people",
     "highlights",
+    "looked",
+    "looks",
+    "unseen",
+    "written_by",
     "device",
     "this",
 ];
@@ -337,8 +341,9 @@ impl Side {
             for e in &mut r.events {
                 e.data = whoever_carried_it(&e.data);
             }
-            // Revoking a token revokes what was made with it, and a browser makes nothing with one.
-            r.events.dedup_by(|a, b| a.kind == "token.revoked" && b.kind == a.kind && a.subject == b.subject);
+            // Revoking a token revokes what was made with it, also for someone else, and a browser
+            // makes nothing with one.
+            r.events.dedup_by(|a, b| a.kind == "token.revoked" && b.kind == a.kind);
             r.hash.clear();
             r.previous.clear();
         }
