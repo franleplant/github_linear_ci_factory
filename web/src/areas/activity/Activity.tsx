@@ -2,11 +2,11 @@
 import { type ReactNode, useRef, useState } from "react";
 import { Route, Routes, useLocation } from "react-router";
 import { useRead } from "../../api/client";
-import { type ActivityChange as Change, type Happened, type Ops, events } from "../../api/ops.gen";
+import { type ActivityChange as Change, type Happened, type Ops } from "../../api/ops.gen";
 import { t } from "../../text";
 import { Loaded, More, Notice, Page, Reference, Tabs, Tag, Through, Time } from "../../ui";
 import { useKind } from "../../ui/things";
-import { about, claimed, line, quiet } from "./lines";
+import { about, claimed, kinds, line } from "./lines";
 import { OneWork, WorkList } from "./Work";
 import "./activity.css";
 
@@ -110,8 +110,6 @@ function Told(p: { subject: string; changes: Change[] }) {
 const FEW = 3;
 
 type Asked = Ops["activity.list"]["input"];
-/** What only keeps the books is not asked for, so that a page is full of what matters. */
-const kinds = Object.keys(events).filter((k) => !quiet.has(k));
 
 /** Changes before a position, and then those before them. What is shown stays while it is read again. */
 function Stretch(p: { asked: Asked; before?: number; deep: number; onMore: () => void }) {

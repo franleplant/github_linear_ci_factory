@@ -9,8 +9,8 @@ const kinds = (code: string) => [...code.matchAll(/^ {2}"([a-z_]+\.[a-z_]+)": /g
 
 test("every kind of change is said once", () => {
   const all = [...kinds(read("activity/said.ts")), ...kinds(read("activity/lines.tsx"))];
-  // Tickets and pull requests say what happened to them in their own histories.
-  const missing = Object.keys(events).filter((k) => !/^(ticket|pull)\./.test(k) && !all.includes(k));
+  // Tickets and pull requests say what happened to them in their own histories. For chat see `kinds`.
+  const missing = Object.keys(events).filter((k) => !/^(ticket|pull|chat)\./.test(k) && !all.includes(k));
   assert.deepEqual(missing, [], "add a sentence to web/src/areas/activity/said.ts");
   assert.deepEqual(all.filter((k, i) => all.indexOf(k) !== i), []);
   assert.deepEqual(all.filter((k) => !(k in events)), []);

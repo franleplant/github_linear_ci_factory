@@ -152,5 +152,10 @@ export function line(c: Change): { sentence: ReactNode; named: boolean } | undef
   return { sentence: fill(text, { who, ...values }), named: text.includes("{who}") };
 }
 
-/** The kinds that never say anything. They are not asked for, so that a page is full of what does. */
-export const quiet = new Set([...Object.keys(said).filter((k) => said[k] === null), "deployment.went_on", "pull.tried", "pull.needs_work"]);
+/**
+ * What only keeps the books is not asked for, so that a page is full of what does say something.
+ * What happens to someone's own drafts and reading is among it. Those are matched and not named,
+ * because operations have the same names, and the reference would say that this page uses them.
+ */
+const quiet = (kind: string) => said[kind] === null || /^chat\.(read|draft)$|^deployment\.went_on$|^pull\.(tried|needs_work)$/.test(kind);
+export const kinds = Object.keys(events).filter((k) => !quiet(k));
