@@ -401,7 +401,10 @@ fn a_goal_says_whether_it_moves_waits_for_a_person_or_is_stuck() {
     is("moves", Value::Null);
     o.now.set(heard + rules::plan::SILENT);
     let n = is("stuck", json!("is_stuck"));
-    assert_eq!((&n["workers"], &n["silent"], &n["quiet_since"]), (&json!([bo.member]), &json!([bo.member]), &json!(heard)));
+    assert_eq!(
+        (&n["workers"], &n["silent"], &n["quiet_since"]),
+        (&json!([bo.member]), &json!([bo.member]), &json!(heard))
+    );
     o.at(&bo, "tickets.release", json!({ "ticket": a, "epoch": epoch })).unwrap();
     // Work of agents on it is paused, so nobody goes on, and that is no fault of the goal.
     let pause = json!({ "of": format!("project:{p}"), "kind": "pause", "why": "Prices change on Monday" });
