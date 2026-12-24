@@ -391,6 +391,11 @@ test("a ticket shows how what it asks for stands, wherever that is shown", async
   await expect(page.getByRole("heading", { name: "Shows these claims" })).toBeVisible();
   await page.getByRole("link", { name: asked }).click();
   await expect(page.getByRole("heading", { name: "Give back a part of an order at the desk" })).toBeVisible();
+  // What an agent did last may be sending in a whole report. Its address leads to all of its results.
+  const { claims } = await boss.use("evidence_view", { on, _request: { full: true } });
+  const one: string = claims.flatMap((c: { support: { result?: { id: string } }[] }) => c.support.flatMap((x) => x.result?.id ?? []))[0];
+  await open(page, `at/evidence:${one.split(".")[0]}`);
+  await expect(page.getByRole("list", { name: "Results" }).getByRole("listitem").first()).toBeVisible();
 });
 
 test("evidence is shared in a conversation, and read and played there", { tag: "@film" }, async ({ page, request }) => {
