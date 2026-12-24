@@ -53,6 +53,7 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `since` | number | Optional. Milliseconds since 1970. Your last visit, if left out. |
+| `whole` | waits\|decided\|alone\|flags | Optional. Show up to 200 lines of this part, and not only its first few. |
 
 It answers:
 
@@ -63,7 +64,7 @@ It answers:
 | `decided` | {lines, more, at_least} | What was decided without you, and by whom or by which default. |
 | `goals` | list of {about, title, done, added, open} | The goals you lead or follow, those that moved most first. |
 | `more_goals` | number |  |
-| `alone` | {lines, more, at_least} | What merged or was deployed with no person involved. |
+| `alone` | {lines, more, at_least} | What merged or was deployed with no person involved. First what nobody asked for, then what claims nothing, then what changes a lot. |
 | `flags` | {lines, more, at_least} | Flags on work of agents that you may see, those still open first. |
 | `spent` | {cost, runs, since} | What the runs that you can see took. |
 

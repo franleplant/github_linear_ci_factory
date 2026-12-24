@@ -55,6 +55,18 @@ plumbline inbox following
 plumbline inbox follow ticket:$TICKET automatic
 ```
 
+## Save something for later
+
+Keep any object or message for later, with a note that only you see. Plumbline can remind you of it at a time, when anyone does anything to it, or when it is over, such as merged or done. The reminder arrives in your inbox. Saving it again replaces the note and the reminder.
+
+```sh
+plumbline inbox save ticket:$TICKET --note "Ask the shop first" --remind-when over
+plumbline inbox saved
+plumbline inbox unsave ticket:$TICKET
+```
+
+Something that is gone, or that you can no longer read, stays in the list with your note and without its name.
+
 ## Choose how it reaches you
 
 For each kind of thing, and for whether a person, an agent or Plumbline caused it, choose between the app, the browser, email, and one summary a day or a week.

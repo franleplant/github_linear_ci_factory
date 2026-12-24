@@ -49,6 +49,7 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
         {d.needs_person && <Tag>{t("A person decides")}</Tag>}
       </header>
       {p.alone ? <Said text={d.question} /> : <div className="question"><Said text={d.question} /></div>}
+      {open && <Known out={p.out} />}
       <ol className="choices-of">
         {d.options.map((o, i) => (
           <li key={i} data-chosen={d.chosen === i}>
@@ -106,6 +107,36 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
         <AskDecision conversation={d.conversation} instead={d} onClose={() => setAgain(false)} />
       </Dialog>
       {open && asked_by.id === me && <Act op="decisions.withdraw" input={{ decision: d.id }} />}
+    </div>
+  );
+}
+/** What is known already: where whoever asks looked, and what a person answered to nearly the same question. */
+function Known(p: { out: DecisionOut }) {
+  const { decision: d, decided_before: before = [], asked_by } = p.out;
+  const looked = d.looked_up ?? [];
+  const silent = looked.length === 0 && asked_by.kind === "agent";
+  if (!silent && looked.length + before.length === 0) return null;
+  return (
+    <div className="decision-known small">
+      {before.map((b) => (
+        <p key={b.about}>
+          {rich("{who} answered this before, {time}: {option}", { who: <bdi key="w">{b.by.name}</bdi>, time: <Time key="t" at={b.at} />, option: <strong key="o" dir="auto">{b.option}</strong> })}
+          {b.comment && <bdi className="comment">{b.comment}</bdi>} <Link to={`/at/${b.about}`}>{t("That question")}</Link>
+        </p>
+      ))}
+      {looked.length > 0 && (
+        <details open={looked.length < 3}>
+          <summary>{t("Where it looked first")}</summary>
+          <ul>
+            {looked.map((l) => (
+              <li key={l}>
+                <Said text={l} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {silent && <p className="muted">{t("It did not say where it looked for the answer first.")}</p>}
     </div>
   );
 }
