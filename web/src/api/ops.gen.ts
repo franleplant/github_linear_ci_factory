@@ -1968,6 +1968,26 @@ export type EvidencePolicy = {
   set_by: Author;
   set_at: number;
 };
+/** How the claims of a pull request stand, and how many of its checks became weaker. */
+export type EvidencePosition = {
+  /** In a few words, such as "4 of 5 claims supported, 1 failing". */
+  summary: string;
+  /** Claims that you can see. The numbers below are about these. */
+  claims: number;
+  /** More claims, of tickets that you cannot see. They count all the same. */
+  claims_not_shown: number;
+  failing: number;
+  supported: number;
+  /** Supported, but no independent reviewer accepted that the evidence fits the claim. */
+  not_reviewed: number;
+  /** Only said, with nothing that counts to show it. */
+  asserted: number;
+  disputed: number;
+  /** Checks that the change weakens, as long as nobody accepted that. */
+  weakened: number;
+  /** There are claims, you can see all of them, each is supported, and no check became weaker. */
+  good: boolean;
+};
 /** Something recorded: a video, a picture, or text (EV-14, EV-15). */
 export type EvidenceRecording = {
   /** The same for a before and an after that belong together. */
@@ -4863,6 +4883,8 @@ export type Run = {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Who answered for its workflow when it started, or for the agent outside Plumbline that asked for it. It stays so when someone takes over, so a run always leads back to the same (G17). */
+  answers?: Subject | null;
   /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
   audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
@@ -6111,7 +6133,7 @@ export type WishAstray = {
   since: number;
 };
 /** Where the way back ends. */
-export type WishEnd = "nobody" | "gone" | "hidden" | "workflow" | "goal" | "person";
+export type WishEnd = "agent" | "gone" | "hidden" | "workflow" | "goal" | "person";
 /** A ticket or goal that work is for. */
 export type WishServed = {
   /** Such as `ticket:k3f9`, `project:harbor` or `initiative:growth`. */
@@ -7101,6 +7123,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Who answered for its workflow when it started, or for the agent outside Plumbline that asked for it. It stays so when someone takes over, so a run always leads back to the same (G17). */
+  answers?: Subject | null;
   /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
   audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
@@ -10892,6 +10916,8 @@ export interface Ops {
   change: JudgedChange;
   /** One sentence about all of it, worked out from the evidence. */
   summary: string;
+  /** The same in numbers, and in fewer words. */
+  position: EvidencePosition;
   warnings: (CheckWarning)[];
   claims: (JudgedClaim)[];
   /** Claims of tickets that you cannot see. They count all the same. */
@@ -14524,6 +14550,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Who answered for its workflow when it started, or for the agent outside Plumbline that asked for it. It stays so when someone takes over, so a run always leads back to the same (G17). */
+  answers?: Subject | null;
   /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
   audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
@@ -14731,6 +14759,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Who answered for its workflow when it started, or for the agent outside Plumbline that asked for it. It stays so when someone takes over, so a run always leads back to the same (G17). */
+  answers?: Subject | null;
   /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
   audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
@@ -14805,6 +14835,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Who answered for its workflow when it started, or for the agent outside Plumbline that asked for it. It stays so when someone takes over, so a run always leads back to the same (G17). */
+  answers?: Subject | null;
   /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
   audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
@@ -14877,6 +14909,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Who answered for its workflow when it started, or for the agent outside Plumbline that asked for it. It stays so when someone takes over, so a run always leads back to the same (G17). */
+  answers?: Subject | null;
   /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
   audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
@@ -14947,6 +14981,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Who answered for its workflow when it started, or for the agent outside Plumbline that asked for it. It stays so when someone takes over, so a run always leads back to the same (G17). */
+  answers?: Subject | null;
   /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
   audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
@@ -16982,8 +17018,10 @@ export interface Ops {
   end: WishEnd;
   /** From the wish to what you asked about, which is last. */
   steps: (WishStep)[];
-  /** Whom to ask about it: whoever asked, or who answers for the workflow or the agent. */
+  /** Whom to ask about it: whoever asked, or who answered for the workflow or the agent when the work began. This stays the same for a run, whoever takes over later. */
   accountable?: Subject | null;
+  /** Who answers for the workflow or the agent now, if that is someone else. */
+  accountable_now?: Subject | null;
   /** The tickets and goals that it is for, the nearest first, as far as you can read them. */
   serves: (WishServed)[];
   /** Why someone should look at it, if it is not done yet. */
@@ -17001,8 +17039,10 @@ export interface Ops {
   end: WishEnd;
   /** From the wish to what you asked about, which is last. */
   steps: (WishStep)[];
-  /** Whom to ask about it: whoever asked, or who answers for the workflow or the agent. */
+  /** Whom to ask about it: whoever asked, or who answered for the workflow or the agent when the work began. This stays the same for a run, whoever takes over later. */
   accountable?: Subject | null;
+  /** Who answers for the workflow or the agent now, if that is someone else. */
+  accountable_now?: Subject | null;
   /** The tickets and goals that it is for, the nearest first, as far as you can read them. */
   serves: (WishServed)[];
   /** Why someone should look at it, if it is not done yet. */
@@ -17366,6 +17406,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Who answered for its workflow when it started, or for the agent outside Plumbline that asked for it. It stays so when someone takes over, so a run always leads back to the same (G17). */
+  answers?: Subject | null;
   /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
   audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
@@ -17535,6 +17577,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Who answered for its workflow when it started, or for the agent outside Plumbline that asked for it. It stays so when someone takes over, so a run always leads back to the same (G17). */
+  answers?: Subject | null;
   /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
   audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */
@@ -17662,6 +17706,8 @@ export interface Ops {
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
   asked_by?: string | null;
+  /** Who answered for its workflow when it started, or for the agent outside Plumbline that asked for it. It stays so when someone takes over, so a run always leads back to the same (G17). */
+  answers?: Subject | null;
   /** Where its result will be read, if it sees only what everyone there may see (CHAT-8). */
   audience?: Scope | null;
   /** It is help for another run, and stays within what that could do (FAC-10). */

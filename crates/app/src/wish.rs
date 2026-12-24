@@ -74,7 +74,7 @@ fn run(v: &View, r: Run) -> Result<Link, Fault> {
     let mut l = Link {
         title: r.name.clone(),
         at: r.created_at,
-        began: Some(r.created_at).filter(|_| !r.state.is_final()),
+        began: (!r.state.is_final()).then_some(r.created_at),
         reacts: true,
         serves: about(&["ticket:", "pull:", "decision:"]).into_iter().collect(),
         ..Link::default()
@@ -134,7 +134,7 @@ fn pull(v: &View, p: Pull) -> Result<Link, Fault> {
         by: Some(p.author.clone()),
         at: p.created_at,
         words: Some(p.description),
-        began: Some(p.created_at).filter(|_| matches!(p.state, State::Draft | State::Open | State::Queued)),
+        began: matches!(p.state, State::Draft | State::Open | State::Queued).then_some(p.created_at),
         accountable: answers(v, &p.author.member)?,
         serves: p.closes.iter().map(|t| format!("ticket:{t}")).collect(),
         ..Link::default()

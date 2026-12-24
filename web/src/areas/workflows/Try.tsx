@@ -8,6 +8,7 @@ import { type OpName, type Ops, type Run, type StepRun, type TrialStep, type Try
 import { fromServer, number, relative, rich, t } from "../../text";
 import { Facts, Loaded, More, Notice, Reference, RefusalText, Section, SelectField, StatusMark, TextField, Time, Who } from "../../ui";
 import { dollars } from "./common";
+import { saySchedule } from "./schedule";
 import { InputField, inputsOf } from "./inputs";
 import { runStates } from "./marks";
 import { RunRows } from "./rows";
@@ -21,7 +22,7 @@ const about = (kind: string): string => t((events[kind] ?? kind).replace(/\.$/, 
 function triggerName(x: WorkflowTrigger): string {
   if (x.event) return about(x.event);
   if (x.by_hand) return t("Started by hand");
-  if (x.schedule) return t("On schedule, {schedule}", { schedule: x.schedule });
+  if (x.schedule) return saySchedule(x.schedule, x.zone);
   if (x.request) return t("The web request {name}", { name: x.request });
   return t("Started by another workflow");
 }

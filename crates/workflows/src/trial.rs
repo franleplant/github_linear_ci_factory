@@ -8,7 +8,7 @@
 use crate::definition::{self, Definition, Kind, Step, Trigger};
 use crate::engine::{self, Doing, Start, version};
 use crate::expr::{self, Piece};
-use crate::in_code::Repositories;
+use crate::in_code::{Repositories, has_secret};
 use crate::model::*;
 use crate::ops::{may_grant, operation, sound, workflow};
 use crate::triggers;
@@ -388,6 +388,14 @@ fn may_act(tx: &Tx, w: &Workflow, d: &Definition, step: &Step, changed: bool) ->
     if changed && w.path.is_some() && !tx.actor().in_person {
         // Only a person accepts what a change in the code could do (CODE-18).
         return Err(Fault::needs_person());
+    }
+    if has_secret(step) {
+        // Trying a text is no way around the person who has to let it use a secret (ACC-13).
+        let force = match w.status {
+            Status::On | Status::Paused => Some(version(tx, &w.id, w.version)?.definition),
+            Status::Draft | Status::Removed => None,
+        };
+        crate::person::may_use_secrets(tx, &w.place, force.as_ref(), d)?;
     }
     if changed && matches!(step.kind(), Kind::Deploy | Kind::Preview) {
         let why = format!("{} can only act as the saved text says. Save the workflow first.", step.title());

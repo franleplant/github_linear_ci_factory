@@ -217,12 +217,12 @@ def access (i : Json) : M Json := do
 
 def oversightRefusal : Oversight.Refusal → String
   | .unknown => "unknown" | .noReason => "no_reason" | .notAllowed => "not_allowed"
-  | .textChanged => "text_changed" | .outOfDate => "out_of_date" | .notProblem => "not_a_problem" | .held => "held"
+  | .textChanged => "text_changed" | .outOfDate => "out_of_date" | .noMove => "no_move" | .noVersion => "no_version" | .held => "held"
 
 def lookJson (w : World) (l : Oversight.Look) : Json :=
   let (name, version) := match l with
-    | .harmless _ => ("harmless", none) | .problem _ => ("problem", none)
-    | .accepted _ v => ("accepted", some (nameOf w v))
+    | .harmless _ => ("harmless", none) | .problem _ v => ("problem", some v)
+    | .accepted _ v => ("accepted", some v)
   .mkObj [("outcome", name), ("version", toJson version), ("by", nameOf w l.who.id)]
 
 def oversightJson (w : World) : Json :=
@@ -234,7 +234,7 @@ def oversightJson (w : World) : Json :=
       ("text", text p.text), ("by", nameOf w p.by_)]),
     ("flags", toJson <| s.flags.map fun f => Json.mkObj [("runs", toJson <| f.runs.map (nameOf w)),
       ("steps", toJson <| f.looks.reverse.map (lookJson w))]),
-    ("hold", s.hold), ("other", s.other)]
+    ("hold", s.hold), ("other", s.other), ("newest", s.newest)]
 
 def oversightCmd (op : String) (i : Json) : M (Option Oversight.Cmd) := do
   let text := orElse i "text" none fun j k => some <$> ident j k
@@ -247,12 +247,14 @@ def oversightCmd (op : String) (i : Json) : M (Option Oversight.Cmd) := do
   | "rule.propose" => return some (.propose (← ident i "rule") (← text) (← reason))
   | "rule.amend" => return some (.amend (← nat i "proposal") (← text))
   | "rule.agree" => return some (.agree (← nat i "proposal") (← text))
+  | "flag.version" => return some .make
   | "flag.raise" => return some (.raise (← runs))
-  | "flag.close" => return some (.close (← nat i "flag") (← truth i "harmless") (← sponsor) (← reason))
-  | "flag.accept" => return some (.accept (← nat i "flag") (← ident i "version") (← sponsor))
+  | "flag.close" => return some (.close (← nat i "flag") (← orElse i "problem" none fun j k => some <$> nat j k)
+      (← sponsor) (← reason))
+  | "flag.accept" => return some (.accept (← nat i "flag") (← nat i "version") (← sponsor))
   | "flag.hold" => return some (.setHold (← truth i "on"))
   | "flag.other" => return some (.setOther (← truth i "on"))
-  | "flag.release" => return some (.release (← ident i "version") (← runs))
+  | "flag.release" => return some (.release (← nat i "version") (← runs))
   | _ => return none
 
 /-! ## Who is in charge of an organization -/

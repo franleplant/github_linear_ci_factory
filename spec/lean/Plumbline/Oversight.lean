@@ -1,4 +1,5 @@
 import Plumbline.Access
+import Plumbline.Life
 /-!
 # Rules have a person behind them, and flags are for people (FAC-28, FAC-30)
 
@@ -41,13 +42,14 @@ structure Agreement where
 /-- What people did about a flag. -/
 inductive Look where
   | harmless (who : Who)
-  | problem (who : Who)
+  /-- It covers this version and every earlier one. -/
+  | problem (who : Who) (upTo : Nat)
   /-- After a problem: this version is repaired, and may go out. -/
   | accepted (who : Who) (version : Nat)
   deriving DecidableEq, Repr
 
 def Look.who : Look → Who
-  | .harmless w | .problem w | .accepted w _ => w
+  | .harmless w | .problem w _ | .accepted w _ => w
 
 structure Flag where
   /-- Every run involved. A flag is about work, which can be spread over runs. -/
@@ -59,14 +61,28 @@ structure Flag where
 /-- Whether what people decided lets this version go out. Only acceptances since
 the latest judgement count. -/
 def lets (version : Nat) : List Look → Bool
-  | [] | .problem _ :: _ => false
+  | [] | .problem _ _ :: _ => false
   | .harmless _ :: _ => true
   | .accepted _ v :: rest => v = version || lets version rest
 
-def isProblem : List Look → Bool
-  | .problem _ :: _ => true
-  | .accepted _ _ :: rest => isProblem rest
-  | _ => false
+/-- The latest judgement, leaving out what was accepted since. -/
+def judged : List Look → Option Look
+  | [] => none
+  | .accepted _ _ :: rest => judged rest
+  | l :: _ => some l
+
+/-- The latest version that anyone ever judged a problem under this flag. -/
+def covered : List Look → Nat
+  | [] => 0
+  | .problem _ upTo :: rest => max upTo (covered rest)
+  | _ :: rest => covered rest
+
+/-- Where the flag is in LIFE-10. -/
+def place : List Look → Nat
+  | [] => 0
+  | .harmless _ :: _ => 1
+  | .problem _ _ :: _ => 2
+  | .accepted _ _ :: _ => 3
 
 structure State where
   proposals : List Proposal := []
@@ -75,6 +91,8 @@ structure State where
   /-- What each rule says now. `none` where there is no rule. -/
   inForce : Nat → Option Nat := fun _ => none
   flags : List Flag := []
+  /-- Versions are numbered from 1 as they are made. -/
+  newest : Nat := 0
   /-- Whether policy holds what flagged runs made. -/
   hold : Bool := false
   /-- Whether policy wants someone other than a sponsor to look at flags. -/
@@ -85,10 +103,13 @@ inductive Cmd where
   | amend (proposal : Nat) (text : Option Nat)
   /-- `text` is what the person was shown. -/
   | agree (proposal : Nat) (text : Option Nat)
+  /-- A new version of some work exists. -/
+  | make
   /-- Plumbline saw something in its own record of these runs. -/
   | raise (runs : List Nat)
-  /-- Also for changing the outcome later. `sponsor`: they sponsor an agent involved. -/
-  | close (flag : Nat) (harmless sponsor reason : Bool)
+  /-- Also for changing the outcome later. `problem` names the latest version that
+  is one, or nothing if all is harmless. `sponsor`: they sponsor an agent involved. -/
+  | close (flag : Nat) (problem : Option Nat) (sponsor reason : Bool)
   | accept (flag version : Nat) (sponsor : Bool)
   /-- These two are rules as well. Here a person proposes and agrees at once. -/
   | setHold (on : Bool)
@@ -98,7 +119,7 @@ inductive Cmd where
   deriving DecidableEq, Repr
 
 inductive Refusal where
-  | unknown | noReason | notAllowed | textChanged | outOfDate | notProblem | held
+  | unknown | noReason | notAllowed | textChanged | outOfDate | noMove | noVersion | held
   deriving DecidableEq, Repr
 
 def changes (s : State) (rule : Nat) : Nat := s.agreed.countP (·.rule = rule)
@@ -129,21 +150,26 @@ def step (s : State) (w : Who) : Cmd → Except Refusal State
       else .ok { s with
         agreed := s.agreed ++ [⟨p.rule, text, w, p.by_⟩]
         inForce := fun r => if r = p.rule then text else s.inForce r }
+  | .make => .ok { s with newest := s.newest + 1 }
   | .raise runs => .ok { s with flags := s.flags ++ [{ runs }] }
-  | .close n harmless sponsor reason =>
+  | .close n problem sponsor reason =>
     match s.flags[n]? with
     | none => .error .unknown
     | some f =>
       if !mayLook s w sponsor then .error .notAllowed
       else if !reason then .error .noReason
+      else if !Life.flag.allows (place f.looks) (if problem.isSome then 2 else 1) then .error .noMove
+      else if problem.any (s.newest < ·) then .error .noVersion
       else .ok { s with
-        flags := s.flags.set n { f with looks := (if harmless then .harmless w else .problem w) :: f.looks } }
+        flags := s.flags.set n
+          { f with looks := (match problem with | none => .harmless w | some v => .problem w v) :: f.looks } }
   | .accept n version sponsor =>
     match s.flags[n]? with
     | none => .error .unknown
     | some f =>
       if !mayLook s w sponsor then .error .notAllowed
-      else if !isProblem f.looks then .error .notProblem
+      else if !Life.flag.allows (place f.looks) 3 then .error .noMove
+      else if version ≤ covered f.looks || s.newest < version then .error .noVersion
       else .ok { s with flags := s.flags.set n { f with looks := .accepted w version :: f.looks } }
   | .setHold on => if !w.may .changePolicy then .error .notAllowed else .ok { s with hold := on }
   | .setOther on => if !w.may .changePolicy then .error .notAllowed else .ok { s with other := on }
@@ -275,6 +301,66 @@ theorem held_back {s s' : State} {w : Who} {version : Nat} {runs : List Nat}
     | true => rfl
     | false => exact absurd (hn f hf (by simp [hl])) (by simpa using ⟨r, hr, hin⟩)
 
+/-- Only what no earlier problem covers is accepted. -/
+def Tidy : List Look → Prop
+  | [] => True
+  | .accepted _ v :: rest => covered rest < v ∧ Tidy rest
+  | _ :: rest => Tidy rest
+
+theorem tidy {s : State} (h : Reachable s) : ∀ f ∈ s.flags, Tidy f.looks := by
+  induction h with
+  | init => intro f hf; cases hf
+  | @step s s' w c _ hs ih =>
+    have at_ : ∀ {m : Nat} {g : Flag} {l : Look}, s.flags[m]? = some g → (Tidy g.looks → Tidy (l :: g.looks)) →
+        ∀ f ∈ s.flags.set m { g with looks := l :: g.looks }, Tidy f.looks := by
+      intro m g l hg ht f hf
+      rcases List.mem_or_eq_of_mem_set hf with hf | rfl
+      · exact ih f hf
+      · exact ht (ih g (List.mem_of_getElem? hg))
+    cases c <;> simp only [step] at hs <;> repeat' split at hs
+    all_goals first
+      | (cases hs; done)
+      | (cases hs; exact ih)
+      | (cases hs
+         intro f hf
+         rcases List.mem_append.1 hf with hf | hf
+         · exact ih f hf
+         · rw [List.mem_singleton.1 hf]; trivial)
+      | (cases hs; exact at_ (by assumption) id)
+      | (rename_i hv
+         cases hs
+         simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, Nat.not_le] at hv
+         exact at_ (by assumption) fun ht => ⟨hv.1, ht⟩)
+
+theorem covered_of_mem {who : Who} {v : Nat} : ∀ {looks}, .problem who v ∈ looks → v ≤ covered looks
+  | l :: rest, h => by
+    rcases List.mem_cons.1 h with rfl | h
+    · exact Nat.le_max_left ..
+    · have := covered_of_mem h
+      cases l <;> simp only [covered] <;> omega
+
+theorem covered_not_let {v : Nat} : ∀ {looks}, Tidy looks → v ≤ covered looks → lets v looks = true →
+    ∃ w, judged looks = some (.harmless w)
+  | [], _, _, hl => by simp [lets] at hl
+  | .harmless w :: _, _, _, _ => ⟨w, rfl⟩
+  | .problem _ _ :: _, _, _, hl => by simp [lets] at hl
+  | .accepted _ u :: rest, t, hv, hl => by
+    simp only [covered] at hv
+    simp only [lets, Bool.or_eq_true, decide_eq_true_eq] at hl
+    rcases hl with rfl | hl
+    · have := t.1; omega
+    · exact covered_not_let (looks := rest) t.2 hv hl
+
+/-- LIFE-10: while policy holds results, a version that a person judged a
+problem, or an earlier one, goes out only if a person has since judged that flag
+harmless. It does not matter how many flags there are, or how often they went
+from problem to repaired and back. -/
+theorem bad_version_waits {s s' : State} {w who : Who} {version upTo : Nat} {runs : List Nat}
+    (h : Reachable s) (hs : step s w (.release version runs) = .ok s') (hh : s.hold = true) {f : Flag}
+    (hf : f ∈ s.flags) {r : Nat} (hr : r ∈ f.runs) (hin : r ∈ runs) (hp : .problem who upTo ∈ f.looks)
+    (hv : version ≤ upTo) : ∃ p, judged f.looks = some (.harmless p) :=
+  covered_not_let (tidy h f hf) (Nat.le_trans hv (covered_of_mem hp)) (held_back hs hh hf hr hin)
+
 /-! ## Examples, so that the rules above are not true only of nothing -/
 
 def run (cs : List (Who × Cmd)) : Except Refusal State := cs.foldlM (fun s (w, c) => step s w c) {}
@@ -310,26 +396,48 @@ def flagged : List (Who × Cmd) := [(ana, .setHold true), (agent, .raise [7, 8])
 def out (v : Nat) (runs : List Nat) : Who × Cmd := (agent, .release v runs)
 #guard refused (run (flagged ++ [out 1 [6, 8]])) = some .held
 #guard refused (run (flagged ++ [out 1 [6]])) = none
-#guard refused (run (flagged ++ [(agent, .close 0 true true true)])) = some .notAllowed
-#guard refused (run (flagged ++ [(bo, .close 0 true false true)])) = some .notAllowed
-#guard refused (run (flagged ++ [(bo, .close 0 true true false)])) = some .noReason
+#guard refused (run (flagged ++ [(agent, .close 0 none true true)])) = some .notAllowed
+#guard refused (run (flagged ++ [(bo, .close 0 none false true)])) = some .notAllowed
+#guard refused (run (flagged ++ [(bo, .close 0 none true false)])) = some .noReason
 #guard refused (run (flagged ++ [(agent, .setHold false)])) = some .notAllowed
-#guard refused (run (flagged ++ [(bo, .close 0 true true true), out 1 [7]])) = none
+#guard refused (run (flagged ++ [(bo, .close 0 none true true), out 1 [7]])) = none
 -- Closed as a problem: only the version that a person accepted goes out.
-def bad : List (Who × Cmd) := flagged ++ [(ana, .close 0 false false true)]
+def bad : List (Who × Cmd) := [(agent, .make)] ++ flagged ++ [(ana, .close 0 (some 1) false true), (agent, .make)]
+def fixed : List (Who × Cmd) := bad ++ [(ana, .accept 0 2 false)]
 #guard refused (run (bad ++ [out 1 [7]])) = some .held
+#guard refused (run (bad ++ [out 2 [7]])) = some .held
 #guard refused (run (bad ++ [(agent, .accept 0 2 true)])) = some .notAllowed
-#guard refused (run (bad ++ [(ana, .accept 0 2 false), out 1 [7]])) = some .held
-#guard refused (run (bad ++ [(ana, .accept 0 2 false), out 2 [7]])) = none
-#guard refused (run (flagged ++ [(ana, .accept 0 2 false)])) = some .notProblem
--- A later judgement counts, and an acceptance before it does not.
-#guard refused (run (bad ++ [(ana, .accept 0 2 false), (ana, .close 0 false false true), out 2 [7]])) = some .held
-#guard refused (run (bad ++ [(ana, .close 0 true false true), out 1 [7]])) = none
+#guard refused (run (fixed ++ [out 1 [7]])) = some .held
+#guard refused (run (fixed ++ [out 2 [7]])) = none
+#guard refused (run (flagged ++ [(ana, .accept 0 2 false)])) = some .noMove
+-- The version that was the problem is no repair, and one that does not exist is none either.
+#guard refused (run (bad ++ [(ana, .accept 0 1 false)])) = some .noVersion
+#guard refused (run (bad ++ [(ana, .accept 0 3 false)])) = some .noVersion
+-- The next version is held until it is accepted too. The one before it still goes out.
+#guard refused (run (fixed ++ [(agent, .make), out 3 [7]])) = some .held
+#guard refused (run (fixed ++ [(agent, .make), (ana, .accept 0 3 false), out 3 [7], out 2 [7]])) = none
+-- The repair did not work. Version 2 cannot be accepted again.
+#guard refused (run (fixed ++ [(ana, .close 0 (some 2) false true), out 2 [7]])) = some .held
+#guard refused (run (fixed ++ [(ana, .close 0 (some 2) false true), (ana, .accept 0 2 false)])) = some .noVersion
+-- A judgement about version 1 alone. Version 3 was there already, and can be the repair.
+#guard refused (run (fixed ++ [(agent, .make), (ana, .close 0 (some 1) false true), (ana, .accept 0 3 false),
+  out 3 [7]])) = none
+-- Judging version 1 again does not bring back version 2, which was judged before.
+#guard refused (run (fixed ++ [(ana, .close 0 (some 2) false true), (agent, .make), (ana, .accept 0 3 false),
+  (ana, .close 0 (some 1) false true), (ana, .accept 0 2 false)])) = some .noVersion
+#guard refused (run (fixed ++ [(ana, .close 0 (some 3) false true)])) = some .noVersion
+-- From repaired, a person first says that it was a problem after all.
+#guard refused (run (fixed ++ [(ana, .close 0 none false true)])) = some .noMove
+#guard refused (run (bad ++ [(ana, .close 0 none false true), out 1 [7]])) = none
+-- Two flags on the same runs: one is repaired, the other still holds.
+#guard refused (run (fixed ++ [(agent, .raise [8]), out 2 [7, 8]])) = some .held
+#guard refused (run (fixed ++ [(agent, .raise [8]), (ana, .close 1 none false true), out 2 [7, 8]])) = none
+#guard refused (run (fixed ++ [(agent, .raise [8]), (ana, .close 1 none false true), out 1 [7, 8]])) = some .held
 -- Flagged again after the first flag was closed.
-#guard refused (run (flagged ++ [(bo, .close 0 true true true), (agent, .raise [7]), out 1 [7]])) = some .held
+#guard refused (run (flagged ++ [(bo, .close 0 none true true), (agent, .raise [7]), out 1 [7]])) = some .held
 -- Policy asks for someone other than a sponsor, even one with manage access.
-#guard refused (run (flagged ++ [(ana, .setOther true), (bo, .close 0 true true true)])) = some .notAllowed
-#guard refused (run (flagged ++ [(ana, .setOther true), (ana, .close 0 true true true)])) = some .notAllowed
-#guard refused (run (flagged ++ [(ana, .setOther true), (ana, .close 0 true false true)])) = none
+#guard refused (run (flagged ++ [(ana, .setOther true), (bo, .close 0 none true true)])) = some .notAllowed
+#guard refused (run (flagged ++ [(ana, .setOther true), (ana, .close 0 none true true)])) = some .notAllowed
+#guard refused (run (flagged ++ [(ana, .setOther true), (ana, .close 0 none false true)])) = none
 
 end Plumbline.Oversight

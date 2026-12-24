@@ -10,6 +10,7 @@ use crate::links::{Affected, Change, Does, Marked};
 use crate::measure::{self, Difference, Spread};
 use crate::model::*;
 use crate::policy::{self, Asked};
+use crate::position::{Position, Stands, position};
 use crate::standing::{self, Judged, Pool};
 use crate::weakened::{self, Warning, Weakened};
 use kernel::*;
@@ -166,6 +167,8 @@ pub struct Page {
     pub change: Change,
     /// One sentence about all of it, worked out from the evidence.
     pub summary: String,
+    /// The same in numbers, and in fewer words.
+    pub position: Position,
     pub warnings: Vec<WarningShown>,
     pub claims: Vec<Judged>,
     /// Claims of tickets that you cannot see. They count all the same.
@@ -210,9 +213,13 @@ impl Query for Show {
         let marked = (l.marked)(v, &c)?;
         let matched = pool.policy.settings.matches_accepted;
         let (added, removed) = files.iter().map(FileChange::size).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
+        let warnings = warnings_of(v, &pool, &files)?;
+        let open = warnings.iter().filter(|w| w.accepted.is_none()).count() as u32;
+        let stands: Vec<Stands> = claims.iter().map(Stands::from).collect();
         Ok(Page {
             summary: standing::summary(&claims, hidden),
-            warnings: warnings_of(v, &pool, &files)?,
+            position: position(&stands, hidden, open),
+            warnings,
             scenes: scenes(&pool, &before(v, &pool)?, &linked),
             measurements: measurements(v, &pool)?,
             critical: critical_code(v, &pool, &files, &marked, &claims)?,
@@ -248,6 +255,25 @@ fn before(v: &View, pool: &Pool) -> Result<Vec<(Batch, crate::format::Report)>, 
 }
 fn warnings_of(v: &View, pool: &Pool, files: &[FileChange]) -> Result<Vec<WarningShown>, Fault> {
     let mut all = weakened::warnings(files);
+    let said: Vec<String> = all.iter().map(|w| w.about.clone()).collect();
+    all.extend(stopped(v, pool, &said.iter().map(String::as_str).collect::<Vec<_>>())?);
+    let mut out = Vec::new();
+    for warning in all {
+        let id = policy::identity(&warning);
+        let key = (pool.change.repo.clone(), pool.change.subject.clone(), id.clone());
+        out.push(WarningShown { accepted: v.get::<WarningAccepted>(&key)?.map(|a| a.said), id, warning });
+    }
+    // Somebody already answered for these when setting them aside, so they are only shown.
+    for (about, said) in (links(v)?.set_aside)(v, &pool.change.repo)? {
+        let warning =
+            Warning { kind: Weakened::TestSetAside, path: String::new(), line: None, about, before: None, after: None };
+        out.push(WarningShown { id: policy::identity(&warning), warning, accepted: Some(said) });
+    }
+    Ok(out)
+}
+/// Checks that passed on the version before and no longer run, though their tool did. `said` is what
+/// the code already shows as removed or skipped, which is not said twice.
+pub(crate) fn stopped(v: &View, pool: &Pool, said: &[&str]) -> Result<Vec<Warning>, Fault> {
     // A check of ours that gave a result before and gives none now, though its tool ran.
     let ours = |l: &&standing::Loaded| l.current && l.batch.ours();
     let now: BTreeSet<&str> = pool
@@ -269,9 +295,7 @@ fn warnings_of(v: &View, pool: &Pool, files: &[FileChange]) -> Result<Vec<Warnin
             }
         }
     }
-    // What the code already shows as removed or skipped is not said twice.
-    let said: Vec<String> = all.iter().map(|w| w.about.clone()).collect();
-    gone.retain(|name, _| !said.iter().any(|s| !s.is_empty() && name.ends_with(s.as_str())));
+    gone.retain(|name, _| !said.iter().any(|s| !s.is_empty() && name.ends_with(s)));
     let missing = |about: String, before: String| Warning {
         kind: Weakened::CheckMissing,
         path: String::new(),
@@ -282,23 +306,9 @@ fn warnings_of(v: &View, pool: &Pool, files: &[FileChange]) -> Result<Vec<Warnin
     };
     if gone.len() > 10 {
         let names: Vec<&str> = gone.keys().map(String::as_str).collect();
-        all.push(missing(format!("{} checks", gone.len()), names.join("\n")));
-    } else {
-        all.extend(gone.into_iter().map(|(name, tool)| missing(name, tool)));
+        return Ok(vec![missing(format!("{} checks", gone.len()), names.join("\n"))]);
     }
-    let mut out = Vec::new();
-    for warning in all {
-        let id = policy::identity(&warning);
-        let key = (pool.change.repo.clone(), pool.change.subject.clone(), id.clone());
-        out.push(WarningShown { accepted: v.get::<WarningAccepted>(&key)?.map(|a| a.said), id, warning });
-    }
-    // Somebody already answered for these when setting them aside, so they are only shown.
-    for (about, said) in (links(v)?.set_aside)(v, &pool.change.repo)? {
-        let warning =
-            Warning { kind: Weakened::TestSetAside, path: String::new(), line: None, about, before: None, after: None };
-        out.push(WarningShown { id: policy::identity(&warning), warning, accepted: Some(said) });
-    }
-    Ok(out)
+    Ok(gone.into_iter().map(|(name, tool)| missing(name, tool)).collect())
 }
 
 /// Recordings of both sides. What this version was not filmed for, the version before it may have

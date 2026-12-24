@@ -59,9 +59,10 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `end` | nobody\|gone\|hidden\|workflow\|goal\|person |  |
+| `end` | agent\|gone\|hidden\|workflow\|goal\|person |  |
 | `steps` | list of {about, title, what, by, words, at} | From the wish to what you asked about, which is last. |
-| `accountable` | {member}\|{team} | Optional. Whom to ask about it: whoever asked, or who answers for the workflow or the agent. |
+| `accountable` | {member}\|{team} | Optional. Whom to ask about it: whoever asked, or who answered for the workflow or the agent when the work began. This stays the same for a run, whoever takes over later. |
+| `accountable_now` | {member}\|{team} | Optional. Who answers for the workflow or the agent now, if that is someone else. |
 | `serves` | list of {about, title, over} | The tickets and goals that it is for, the nearest first, as far as you can read them. |
 | `trouble` | unasked\|over\|changed | Optional. Why someone should look at it, if it is not done yet. |
 | `because` | text | Optional. What ended or changed. |
@@ -93,9 +94,10 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `end` | nobody\|gone\|hidden\|workflow\|goal\|person |  |
+| `end` | agent\|gone\|hidden\|workflow\|goal\|person |  |
 | `steps` | list of {about, title, what, by, words, at} | From the wish to what you asked about, which is last. |
-| `accountable` | {member}\|{team} | Optional. Whom to ask about it: whoever asked, or who answers for the workflow or the agent. |
+| `accountable` | {member}\|{team} | Optional. Whom to ask about it: whoever asked, or who answered for the workflow or the agent when the work began. This stays the same for a run, whoever takes over later. |
+| `accountable_now` | {member}\|{team} | Optional. Who answers for the workflow or the agent now, if that is someone else. |
 | `serves` | list of {about, title, over} | The tickets and goals that it is for, the nearest first, as far as you can read them. |
 | `trouble` | unasked\|over\|changed | Optional. Why someone should look at it, if it is not done yet. |
 | `because` | text | Optional. What ended or changed. |
