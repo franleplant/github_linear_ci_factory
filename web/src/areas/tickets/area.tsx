@@ -2,7 +2,7 @@ import { CalendarClock, CircleDot, CopyPlus, Eye, Split } from "lucide-react";
 import { lazy } from "react";
 import { call } from "../../api/client";
 import { t } from "../../text";
-import type { Area } from "../../ui";
+import { type Area, screen } from "../../ui";
 import { sentence } from "./history";
 import { ProposalMark, State, titleOfGoal } from "./state";
 
@@ -12,7 +12,7 @@ export const tickets: Area = {
   icon: CircleDot,
   key: "t",
   outside: { path: "send", page: lazy(() => import("./Outside").then((m) => ({ default: m.FromOutside }))) },
-  page: lazy(() => import("./Tickets").then((m) => ({ default: m.Tickets }))),
+  page: screen(() => import("./Tickets").then((m) => m.Tickets)),
   kinds: [
     {
       kind: "ticket",

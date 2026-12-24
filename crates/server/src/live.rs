@@ -6,6 +6,7 @@
 use crate::Clock;
 use crate::http::work;
 use axum::response::sse::Event;
+use kernel::engine::Listener;
 use kernel::{Actor, Engine};
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -35,6 +36,8 @@ pub struct Follower {
     /// Only events about this object.
     pub subject: Option<String>,
     pub to: Line,
+    /// It only wants to know that something happened, so it is told of the newest there is each time.
+    pub only_newest: bool,
     /// Set when something happened that may have signed them out.
     pub doubt: Notify,
     /// Set when it could not be told everything, so that it has to start again.
@@ -132,7 +135,7 @@ impl Live {
                 }
                 room.followers.clone()
             };
-            let who: Vec<(Actor, u64)> = present.iter().map(|(f, after)| (lock(&f.actor).clone(), *after)).collect();
+            let who: Vec<Listener> = present.iter().map(|(f, after)| f.listener(*after)).collect();
             let (engine, org, now) = (Arc::clone(&self.engine), realm.clone(), (self.clock)());
             let told = work(move || engine.tell(&org, &who, TOGETHER_MOST, now)).await;
             let Ok(told) = told else {
@@ -180,6 +183,9 @@ impl Live {
 }
 
 impl Follower {
+    fn listener(&self, after: u64) -> Listener {
+        Listener { actor: lock(&self.actor).clone(), after, only_newest: self.only_newest }
+    }
     /// Returns when it should be checked that they are still signed in: soon after something about
     /// access changed, and otherwise every `often`. False if they left or have to.
     pub async fn check(&self, last: Instant, often: Duration) -> bool {

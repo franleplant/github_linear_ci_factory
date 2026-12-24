@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { call, useAll, useGathered, useRead } from "../../api/client";
 import type { About, Card, MessageFound, Has, MessageShown, Unread as Pile, Worth } from "../../api/ops.gen";
 import { fullTime, list, plural, rich, t } from "../../text";
-import { Act, Loaded, Notice, Page, Row, Rows, Tabs, Tag, Time, useGlance, useNames, Reference } from "../../ui";
+import { EVERYONE, Act, Loaded, Notice, Page, Row, Rows, Tabs, Tag, Time, useGlance, useNames, Reference } from "../../ui";
 import { DecisionRow } from "./Decision";
 import { StandingAnswers } from "./Standing";
 import { Cards, Excerpt, useDo } from "./Message";
@@ -208,7 +208,7 @@ export function SearchMessages() {
     else p.delete(k);
     setParams(p, { replace: true });
   };
-  const members = useAll("access.members", {});
+  const members = useAll("access.members", EVERYONE);
   const channels = useRead("chat.overview", {});
   const day = (k: string, end: boolean) => (get(k) ? new Date(`${get(k)}T${end ? "23:59:59.999" : "00:00:00"}`).getTime() : null);
   const input = { text: get("q"), by: get("by") || null, channel: get("in") || null, has: (get("has") || null) as Has | null, from: day("from", false), to: day("to", true) };
