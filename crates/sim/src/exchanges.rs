@@ -83,7 +83,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
         };
         while again(world::follow(&e, REALM, now)) || again(exchanges::retell::work(&e, REALM, now)) {}
     };
-    let provider = json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "a-secret-key", "models": [{ "name": "big", "context": 100_000, "output": 4000, "costs": { "input": 1, "output": 5 } }] });
+    let provider = json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "a-secret-key", "uses": ["agents", "retellings"], "models": [{ "name": "big", "context": 100_000, "output": 4000, "costs": { "input": 1, "output": 5 } }] });
     ask(&boss, "providers.connect", provider).unwrap();
     for team in ["north", "south"] {
         ask(&boss, "access.create_team", json!({ "name": team, "handle": team, "visibility": "private" })).unwrap();

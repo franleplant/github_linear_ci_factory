@@ -68,7 +68,8 @@ test("J8: a team moves in", { tag: "@film" }, async ({ page, request, browser })
     const counted = pulls.find((p) => p.pull.title === "Count every tea in the sum")?.pull;
     await open(page, `pulls/${counted?.id}/code`);
     await expect(page.getByRole("heading", { name: "Count every tea in the sum" }).first()).toBeVisible();
-    await show(page.getByText("Does this also hold for three of them?").first());
+    await page.getByText("Does this also hold for three of them?").first().click();
+    await show(page.getByText("Yes, I tried it with five.").first());
     await say(page, "Bram's question from February is still beside the line it is about, with Ada's answer.");
     await look(page);
     const tickets = (await boss.use("tickets_list", { team: "harbour", closed: true })).items as { id: string; title: string }[];
@@ -92,7 +93,7 @@ test("J8: a team moves in", { tag: "@film" }, async ({ page, request, browser })
     await page.getByRole("button", { name: "Import", exact: true }).click();
     await done();
     await page.getByRole("link", { name: /^Not imported/ }).click();
-    await closer();
+    await show(page.getByText("Not everyone in it is a member here."));
     await say(page, "One conversation stays behind: a customer was in it who is not a member here.");
     await look(page);
     const channels = (await boss.use("chat_channels", {})).items as { id: string; name: string }[];

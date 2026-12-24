@@ -64,10 +64,20 @@ async function offers(page: Page): Promise<Set<string>> {
     for (const d of document.querySelectorAll<HTMLDetailsElement>("#main details")) d.open = true;
   });
   for (let last = 0, i = 0; i < 20; i++) {
-    const tall = await page.evaluate(() => (window.scrollTo(0, document.body.scrollHeight), document.body.scrollHeight));
+    // Step by step, because some rows only ask for what they show once they are in sight.
+    const tall = await page.evaluate(async () => {
+      for (let y = 0; y < document.body.scrollHeight; y += window.innerHeight) {
+        window.scrollTo(0, y);
+        await new Promise((seen) => requestAnimationFrame(() => setTimeout(seen, 20)));
+      }
+      window.scrollTo(0, document.body.scrollHeight);
+      return document.body.scrollHeight;
+    });
+    await page.waitForTimeout(150);
+    const more = page.locator('#main button[aria-busy="true"], #main [data-state="loading"]');
+    await expect(more).toHaveCount(0, { timeout: 15_000 });
     if (tall === last) break;
     last = tall;
-    await page.waitForTimeout(150);
   }
   const names = (among: string) =>
     page.locator(among).evaluateAll((all) =>
@@ -79,8 +89,9 @@ async function offers(page: Page): Promise<Set<string>> {
         const keys = [...e.querySelectorAll<HTMLElement>("kbd, .keys")].map((k) => k.innerText);
         const text = keys.reduce((t, k) => (t.trim().endsWith(k) ? t.trim().slice(0, -k.length) : t), (e as HTMLElement).innerText);
         const name = e.getAttribute("aria-label") || label || text || e.getAttribute("title") || "";
-        // A count at the end may have changed since the other screen was read.
-        return name.trim() ? [name.replaceAll(/\s+/g, " ").replace(/ \d+$/, "").trim()] : [];
+        // A count at the end, or how long ago it was, may have changed since the other screen was read.
+        const still = name.replaceAll(/\s+/g, " ").replaceAll(/\b(\d+ \w+ ago|\d+ (sec|min|h)|now|yesterday)\b/gi, "");
+        return still.trim() ? [still.trim().replaceAll(/ +/g, " ").replace(/ \d+$/, "")] : [];
       }),
     );
   const all = await names(["a[href]", "button", "input", "select", "textarea", "summary"].map((x) => `#main ${x}`).join());
