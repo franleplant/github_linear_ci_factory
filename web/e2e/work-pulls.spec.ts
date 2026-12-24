@@ -339,6 +339,26 @@ test("a change is proposed from a copy of the repository", async ({ page, reques
   await expect(page.getByRole("button", { name: "Open pull request" })).toHaveCount(0);
 });
 
+test("a branch that nobody proposed yet is offered, and its commit gives the title", async ({ page, request }) => {
+  const { own, repo, boss } = await shop(request, "tea-corner");
+  await boss.use("access_give", { place: `repo:${repo}`, to: { member: ana.id }, level: "write" });
+  own.git("checkout", "-q", "-b", "opening-hours", "main");
+  own.commit("Say when the shop is open", { "README.md": "# Shop\n\nOpen from nine.\n" });
+  own.git("push", "-q", "origin", "opening-hours");
+  await open(page, "pulls/new?repo=tea-corner");
+  const offered = page.locator(".branches-waiting");
+  await expect(offered.getByRole("button")).toHaveCount(1);
+  await shot(page, "branches");
+  await offered.getByRole("button", { name: /opening-hours/ }).click();
+  await expect(page.getByRole("textbox", { name: "Title" })).toHaveValue("Say when the shop is open");
+  await page.getByRole("textbox", { name: "What was asked, and what this changes" }).fill("People came when nobody was there.");
+  await page.getByRole("button", { name: "Open pull request" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Say when the shop is open" })).toBeVisible();
+  // It has one now, so it is not offered again.
+  await open(page, "pulls/new?repo=tea-corner");
+  await expect(page.getByText("Which branch has the change?")).toBeVisible();
+});
+
 test("critical code comes first with its reason, and its owners are asked", { tag: "@film" }, async ({ page, request }) => {
   const { boss, main, repo } = await shop(request, "fruit-stand", {
     ".forge/critical": "src/cart.ts#total -- It decides what people pay.\n",

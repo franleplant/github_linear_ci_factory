@@ -964,6 +964,18 @@ fn a_deployment_asks_whoever_can_approve_it_and_is_where_a_trace_ends() {
     let first = needs(&eve).remove(0);
     assert_eq!((&first["about"], &first["holds_up"]), (&json!(old), &json!([o.boss.member])));
     assert!([&o.boss, &bo, &cy].iter().all(|who| o.inbox(who).is_empty() && needs(who).is_empty()));
+    // It is still there when it is a while since she confirmed that it is her. She does so to answer.
+    let later = Actor { in_person: false, ..eve.clone() };
+    assert_eq!(needs(&later), needs(&eve));
+    let id = old.strip_prefix("deployment:").unwrap();
+    assert_eq!(o.ok(&later, "deployments.get", json!({ "deployment": id }))["can_approve"], true);
+    let early = o.at(&later, first["actions"][0]["op"].as_str().unwrap(), first["actions"][0]["input"].clone());
+    assert!(format!("{early:?}").contains("NeedsPerson"));
+    // An agent is never offered it.
+    let agent = o.add("Ada", "agent");
+    o.give(&place, &agent, "manage");
+    assert_eq!(o.ok(&agent, "deployments.get", json!({ "deployment": id }))["can_approve"], false);
+    assert!(needs(&agent).is_empty());
     // Refusing it is one press, and then whoever started it hears of it.
     let refuse = &first["actions"][1];
     assert_eq!(refuse["label"], "Refuse");

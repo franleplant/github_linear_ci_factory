@@ -52,6 +52,21 @@ function Item(p: { item: TraceItem; here: boolean }) {
   );
 }
 
+/** Where there are many of a kind, one line each. Who and when is on the page of each. */
+function Short(p: { item: TraceItem }) {
+  const { kind, id } = useKind(p.item.about);
+  const [mark, tone] = marks[p.item.state];
+  const title = <bdi>{p.item.title}</bdi>;
+  return (
+    <li className="trace-short">
+      {kind ? <Link to={kind.to(id)}>{title}</Link> : <span className="trace-title">{title}</span>}
+      <StatusMark mark={mark} {...(tone && { tone })}>
+        {fromServer(p.item.what)}
+      </StatusMark>
+    </li>
+  );
+}
+
 export function Trace(p: { subject: string }) {
   const { data } = useRead("trace.show", { of: p.subject });
   const names = stages();
@@ -65,9 +80,9 @@ export function Trace(p: { subject: string }) {
           <li key={s.stage}>
             <span className="trace-stage">{names[s.stage]}</span>
             <ul>
-              {s.items.map((i) => (
+              {s.items.map((i) => (s.items.length > 3 && i.about !== p.subject ? <Short key={i.about} item={i} /> : (
                 <Item key={i.about} item={i} here={i.about === p.subject && s.stage !== "request" && s.stage !== "merge"} />
-              ))}
+              )))}
             </ul>
           </li>
         ))}

@@ -1,4 +1,67 @@
 [[claim]]
+supports = ["ADM-5"]
+claim = "Ordinary pipelines of GitHub Actions and CircleCI become workflows with the same triggers, jobs, order, matrix, services, conditions, files and secrets, and what is made passes the checks that every workflow has to pass."
+level = "tested"
+covers = "code"
+file = "crates/convert/src/tests.rs"
+check = "an_ordinary_pipeline_of_github_comes_out_whole"
+limits = "Pipelines written for the test, with the parts that are used most. No run on GitHub or CircleCI was compared with a run here."
+
+[[claim]]
+supports = ["ADM-5"]
+claim = "Each workflow of CircleCI becomes one here, with its commands, executors and parameters filled in, its approvals as questions, and its branch filters as conditions."
+level = "tested"
+covers = "code"
+file = "crates/convert/src/tests.rs"
+check = "each_workflow_of_circleci_becomes_one_here"
+limits = "One configuration written for the test. Orbs are not read, and are listed as not converted."
+
+[[claim]]
+supports = ["ADM-5"]
+claim = "What cannot be converted is listed with its line, the reason and a suggestion. A condition that is not understood never holds, and a program that is missing makes the step fail."
+level = "tested"
+covers = "code"
+file = "crates/convert/src/tests.rs"
+check = "what_cannot_be_converted_is_named_and_does_not_pass"
+limits = "Nine kinds of parts in one pipeline. A setting that GitHub adds later and that is not known here would not be listed."
+
+[[claim]]
+supports = ["ADM-5"]
+claim = "The parts of a converted job stop at the first failure, hand on variables and outputs, keep their folder and shell apart, and run cleanup after a failure, as they did there."
+level = "tested"
+covers = "code"
+file = "crates/convert/src/tests.rs"
+check = "the_steps_of_a_job_behave_as_they_did"
+limits = "One job, run in a real shell. That it matches GitHub follows from its documentation, and was not compared with a run there."
+
+[[claim]]
+supports = ["ADM-5"]
+claim = "Values in a converted command, such as the name of a branch, are never read as commands."
+level = "tested"
+covers = "code"
+file = "crates/convert/src/tests.rs"
+check = "values_reach_a_command_only_as_values"
+limits = "One value between double quotes, run in a real shell. A command that passes its text on to another shell can still do so."
+
+[[claim]]
+supports = ["ADM-5"]
+claim = "No file makes the conversion fail without an answer, and whatever it answers can be read as a workflow."
+level = "tested"
+covers = "code"
+file = "crates/convert/src/tests.rs"
+check = "nothing_makes_it_fall_over"
+limits = "Random files made of words that pipelines use, and random text, a few hundred at a time."
+
+[[claim]]
+supports = ["ADM-5"]
+claim = "Whoever can read a repository can see what its pipelines become, and the workflows that are made can be saved as they are."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/convert.rs"
+check = "pipelines_of_a_repository_become_workflows_that_can_be_saved"
+limits = "One repository with two pipelines and one file that cannot be read."
+
+[[claim]]
 supports = ["ADM-6", "ADM-7"]
 claim = "When a field can change both here and in another service, a value that somebody changed is never replaced without asking, and two different changes are always a conflict."
 level = "checked_within_limits"
@@ -23,7 +86,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/imports.rs"
 check = "everything_arrives_as_it_was_there"
-limits = "One small export, written by hand. Beads only: the other services that ADM-4 names are not imported yet."
+limits = "One small export, written by hand. Beads only."
 
 [[claim]]
 supports = ["ADM-6"]
@@ -60,6 +123,114 @@ covers = "code"
 file = "crates/sim/tests/imports.rs"
 check = "only_an_administrator_imports_and_only_they_see_it"
 limits = "One member without that access, for each operation that names an import."
+
+[[claim]]
+supports = ["ADM-4", "ADM-6"]
+claim = "Tickets from Linear arrive with their projects, milestones, cycles, links, comments and threads, once, although most of the calls to the service fail. Repeating the import takes over what changed there."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/imports/services.rs"
+check = "all_of_a_team_in_linear_arrives_though_the_service_fails_most_of_the_time"
+limits = "One small team, in a made-up Linear that answers as its published schema says. Not tried with the real service. Files are not imported."
+
+[[claim]]
+supports = ["ADM-4"]
+claim = "Issues from Jira arrive with their project, versions, sprints, links and comments, and what has no equivalent here is listed with the reason."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/imports/services.rs"
+check = "all_of_a_project_in_jira_arrives"
+limits = "One small project, in a made-up Jira that answers as its documentation says. Not tried with the real service, nor with Jira on someone's own servers. Files are not imported."
+
+[[claim]]
+supports = ["ADM-4"]
+claim = "The key for a service is sealed, goes only to the address it was given for, and is in no answer. The same teams are not imported a second time by another import."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/imports/services.rs"
+check = "a_key_goes_only_to_its_service_and_nobody_reads_it_back"
+limits = "Linear only, and the operations that show an import."
+
+[[claim]]
+supports = ["ADM-4", "ADM-6"]
+claim = "A repository from GitHub arrives with its commits, branches, tags, issues, milestones, pull requests, reviews, comments on lines and releases with their files. A merged pull request still shows what it changed, an approval given there does not count here, and repeating the import adds nothing twice."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/moving_in.rs"
+check = "a_repository_moves_here_from_github_with_all_that_belongs_to_it"
+limits = "One small repository. The commits come over HTTP from Git's own server, and the rest from a made-up GitHub. Its questions were compared by hand with GitHub's published schema. Not tried with the real service. Pictures in texts, discussions, wikis and settings do not come along, and the report says so."
+
+[[claim]]
+supports = ["ADM-4", "ADM-6"]
+claim = "A project from GitLab arrives with its commits, issues, merge requests, approvals, comments on lines and releases. Confidential issues and internal notes stay there, and are listed."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/moving_in.rs"
+check = "a_repository_moves_here_from_gitlab_without_what_was_only_for_some"
+limits = "One small project. The commits come over HTTP from Git's own server, and the rest from a made-up GitLab that answers as its documentation says. Not tried with the real service."
+
+[[claim]]
+supports = ["ADM-4", "ADM-6"]
+claim = "Channels, messages, threads, files and reactions from the export of a Slack workspace keep their author and date, are unread to nobody, and a later export brings only what is new."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/imports/slack.rs"
+check = "channels_messages_and_files_arrive_from_slack_for_those_who_were_there"
+limits = "One export made up from what Slack documents, and a made-up server for its files. No export of a real workspace was tried."
+
+[[claim]]
+supports = ["ADM-4"]
+claim = "Private channels from Slack are seen only by members who were in them, also not by whoever imports them, and direct messages come only if everyone in them is a member."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/imports/slack.rs"
+check = "channels_messages_and_files_arrive_from_slack_for_those_who_were_there"
+limits = "Two private channels and two conversations. Whoever holds the export can read all of it outside Plumbline."
+
+[[claim]]
+supports = ["ADM-4"]
+claim = "Text written for Slack reads the same here: names, links, lists, quotes, code and emoji."
+level = "tested"
+covers = "code"
+file = "crates/import/src/services/slack.rs"
+check = "text_becomes_markdown"
+limits = "The examples in the test. An organization's own emoji stay as their name."
+
+[[claim]]
+supports = ["ADM-7"]
+claim = "Tickets that are kept in step with Linear say the same on both sides after people changed titles and priorities and wrote tickets and comments on both, or the difference is listed as a conflict. Nothing is lost or made twice, also when servers stop and calls to the service fail or lose their answer."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/sim/tests/imports/in_step.rs"
+check = "whatever_people_do_on_both_sides_both_say_the_same_or_it_is_shown"
+limits = "24 random histories of 40 changes each time this runs, and 3,000 once by hand, with a made-up Linear that answers as its published schema says. Someone changing a field there in the seconds between the last look at it and our change to the same field is overwritten."
+
+[[claim]]
+supports = ["ADM-7"]
+claim = "A changed field, a status, a comment, an answer and a new ticket go from each side to the other, a field that changed on both waits until someone decides, and nothing is sent after it is turned off."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/imports/in_step.rs"
+check = "what_changes_on_one_side_changes_on_the_other"
+limits = "One example with a made-up Linear. Not tried with the real service."
+
+[[claim]]
+supports = ["ADM-7"]
+claim = "Tickets go both ways with Jira too, as far as the workflow there allows."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/imports/in_step.rs"
+check = "tickets_go_both_ways_with_jira"
+limits = "One example with a made-up Jira that answers as its documentation says. Not tried with the real service."
+
+[[claim]]
+supports = ["ADM-7", "CODE-15"]
+claim = "A repository is worked on here and on GitHub at once: a branch and a pull request that begin here are there as well, what someone adds there comes here, a merge there is a merge here, and a branch that GitHub decides cannot be changed here. The same name with other commits on both sides is left alone and shown."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/moving_in/beside.rs"
+check = "a_repository_is_worked_on_here_and_on_github_at_once"
+limits = "One repository. The commits go over HTTP through Git's own server, and the rest through a made-up GitHub. Not tried with the real service."
 
 [[claim]]
 supports = ["ACC-14"]

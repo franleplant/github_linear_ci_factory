@@ -6,6 +6,7 @@ import { useAct, useRead } from "../../api/client";
 import type { Ops } from "../../api/ops.gen";
 import { rich, t } from "../../text";
 import { Loaded, RefusalText, Section } from "../../ui";
+import { Convertible } from "./Convert";
 import { inPlace } from "./common";
 
 type Proposal = Ops["workflows.propose"]["output"];
@@ -61,5 +62,14 @@ function Offer(p: { place: string; of: Proposal; text: string }) {
 /** Proposes checks if the repository has no workflows, and shows `children` otherwise. */
 export function QuickStart(p: { place: string; children: ReactNode }) {
   const read = useRead("workflows.propose", { repo: p.place.replace(/^repo:/, "") });
-  return <Loaded read={read}>{(x) => (x.text && x.already === 0 ? <Offer place={p.place} of={x} text={x.text} /> : p.children)}</Loaded>;
+  return (
+    <Loaded read={read}>
+      {(x) => (
+        <>
+          {x.already === 0 && <Convertible place={p.place} />}
+          {x.text && x.already === 0 ? <Offer place={p.place} of={x} text={x.text} /> : p.children}
+        </>
+      )}
+    </Loaded>
+  );
 }

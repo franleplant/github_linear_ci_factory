@@ -96,15 +96,15 @@
     "stated": "That the most a request can cost is known before it starts. Budgets that renew each period."
   },
   "G17": {
-    "lean": [],
+    "lean": ["Origins.every_run_traced", "Origins.LeadsTo.stays", "Origins.LeadsTo.one"],
     "tla": [],
-    "requirements": ["FAC-4", "FAC-26", "NAV-15"],
-    "stated": "All of it. Nothing about it is modelled yet."
+    "requirements": ["FAC-4", "FAC-31", "NAV-15", "ACC-5"],
+    "stated": "That every way of starting a run records what started it. How the request changed on the way, and what is shown of it."
   },
   "LIFE": {
-    "lean": ["Life.pullRequest_sound", "Life.queueEntry_sound", "Life.ticket_sound", "Life.run_sound", "Life.runStep_sound", "Life.decision_sound", "Life.deployment_sound"],
+    "lean": ["Life.pullRequest_sound", "Life.queueEntry_sound", "Life.ticket_sound", "Life.run_sound", "Life.runStep_sound", "Life.decision_sound", "Life.deployment_sound", "Life.agent_sound", "Life.rule_sound", "Life.flag_sound"],
     "tla": [],
-    "requirements": ["LIFE-1", "LIFE-2", "LIFE-3", "LIFE-4", "LIFE-5", "LIFE-6", "LIFE-7"],
+    "requirements": ["LIFE-1", "LIFE-2", "LIFE-3", "LIFE-4", "LIFE-5", "LIFE-6", "LIFE-7", "LIFE-8", "LIFE-9", "LIFE-10"],
     "stated": "Who may make each move and when. The tables were copied from PRODUCT.md by hand."
   },
   "FAC-28": {
@@ -114,7 +114,7 @@
     "stated": "Who may propose. That refusals name the rule, and that nothing else refuses anyone. That a workflow which a policy requires counts as part of that policy. The end time of a pause or freeze placed by an agent, and dismissing an agent's review. What happens when the person who agreed leaves."
   },
   "FAC-30": {
-    "lean": ["Oversight.flag_stays", "Oversight.looked_by_person", "Oversight.agent_keeps_flags", "Oversight.held_back"],
+    "lean": ["Oversight.flag_stays", "Oversight.looked_by_person", "Oversight.agent_keeps_flags", "Oversight.held_back", "Oversight.bad_version_waits"],
     "tla": [],
     "requirements": ["ACC-13"],
     "stated": "What raises a flag, and that it is raised in time. Which runs belong to the same work and which had a part in a result, helpers included, has to be recorded completely. That a flag takes a pull request out of the queue, or offers a revert after merging. Who sees a flag, and turning off kinds of flag."
@@ -130,5 +130,11 @@
     "tla": [],
     "requirements": ["ACC-12", "FAC-10", "WF-5", "WF-18"],
     "stated": "What counts as widening, that a change which has to wait does wait, and trying a changed workflow in a pull request. Scripts that a workflow uses. That the list of what uses a component is complete. Budgets, secrets, untrusted content, and pausing what an agent added when the agent stops. That the product asks at each action. An agent that reads another agent's text and acts on it with its own access."
+  },
+  "LIFE-8": {
+    "lean": ["Pauses.paused_iff", "Pauses.person_pause_stays", "Pauses.retired_holds"],
+    "tla": [],
+    "requirements": ["ACC-5", "CODE-18", "FAC-34"],
+    "stated": "That each cause is noticed and recorded, and ends when it should. That the runs of a paused agent are paused. Retiring during an emergency stop."
   }
 }

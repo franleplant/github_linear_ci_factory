@@ -17,7 +17,8 @@ test("${CHECK}", () => {
 });
 `;
 const CLAIM = "Teas that cost the same stay two lines in the cart.";
-/** The tests of the shop take a while, as they do elsewhere, so that a line can form. */
+/** Seconds that the tests of the shop take, so that a line forms and lasts while a person reads. A film is slower. */
+const LONG = process.env.RECORD === "1" ? 40 : 15;
 const CHECKS = `name = "Check"
 about = "Tests the shop."
 on = [{ event = "pull.tried" }, { event = "queue.testing" }]
@@ -30,7 +31,7 @@ name = "Test"
 image = "${IMAGE}"
 run = """
 mkdir -p out
-sleep 15
+sleep ${LONG}
 node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=out/tests.xml
 """
 check = "test"
@@ -185,11 +186,11 @@ agent = { agent = "${agent.id}", task = "PagerDuty incident {{ event.data.body.e
     await expect(page.getByText(CLAIM).first()).toBeVisible();
     await expect(page.getByText("The claim is supported on this version.")).toBeVisible({ timeout: 90_000 });
     await say(page, "Nora opens it. The first thing here is why it repairs the problem: two teas that cost the same stay two lines, and a test shows it.");
-    await eventually(async () => (await now(others[2]?.id ?? 0)).needed.length, 90).toBe(0);
-    for (const o of others) await ben.use("queue_add", { pull: o.id, head: o.head });
+    await eventually(async () => (await now(others[2]?.id ?? 0)).needed.length, 240).toBe(0);
     await page.getByRole("button", { name: /^Approve/ }).first().click();
     await page.getByRole("dialog").getByRole("button", { name: /^Approve/ }).click();
     await say(page, "The agent cannot decide this. Nora approves.");
+    for (const o of others) await ben.use("queue_add", { pull: o.id, head: o.head });
     await page.getByRole("button", { name: "Add to merge queue" }).click();
     await expect(page.getByText("In the merge queue").first()).toBeVisible();
     const entry = await boss.use("queue_entry", { pull: revert });
@@ -208,7 +209,7 @@ agent = { agent = "${agent.id}", task = "PagerDuty incident {{ event.data.body.e
     await open(page, `queue/${repo}/line/main`);
     await expect(page.locator(".queue-line .row").first()).toContainText("Urgent fix");
     await say(page, "It is at the front now, and is tested exactly as it will land.");
-    await eventually(async () => (await now(revert)).pull.state, 120).toBe("merged");
+    await eventually(async () => (await now(revert)).pull.state, 240).toBe("merged");
     expect((await boss.use("queue_entry", { entry: entry.entry.id })).entry.state).toBe("merged");
     shop.main.git("pull", "-q", "origin", "main");
     expect(shop.main.git("show", "HEAD:src/cart.js")).toContain("line.name === tea.name");

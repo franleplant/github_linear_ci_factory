@@ -1269,6 +1269,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls say-unsure $PULL --assumed "Cakes are sold whole" --least-sure "How the price is rounded" --tried "A file for each cake, which nobody would keep in order"
+```
 
 ## Set review aside
 
@@ -1422,6 +1425,9 @@ It answers:
 | `reverted_by` | list of number | Pull requests that take this one back. |
 | `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
 
+```sh
+plumbline pulls settle-assumption $PULL --n 1 --correction "Cakes are sold by the slice"   # refused
+```
 
 ## Settle conflicts
 

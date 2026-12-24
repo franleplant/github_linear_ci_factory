@@ -4,7 +4,7 @@ import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import type { Discounted, MessageShown, PullThreadView, Review } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { By, Act, Anchored, Form, FormButton, Notice, Reference, Said, Section, StatusMark, Tag, TextField, Time, useMembers } from "../../ui";
+import { By, Act, Anchored, Form, FormButton, Reference, Said, Section, StatusMark, Tag, TextField, Time, useMembers } from "../../ui";
 import { ThreadBox, partOfThread, useComments } from "./Comments";
 import { HandOver, Requests } from "./Requests";
 import { home, isFinished, tabOf, verdicts } from "./state";
@@ -31,10 +31,11 @@ export function Intent(p: { detail: Detail }) {
       )}
       {x.description ? <Said text={x.description} /> : <p className="muted">{t("The ticket says what was asked. Nobody added how this answers it.")}</p>}
       {description_is_old && !isFinished(x) && (
-        <Notice title={t("Written for an earlier version")}>
-          <p>{t("New commits came after this description. Read it against what the pull request does now.")}</p>
+        <div className="old-intent">
+          <StatusMark mark="warn" tone="wait">{t("Written for an earlier version")}</StatusMark>
+          <span className="muted small">{t("New commits came after this description.")}</span>
           {access !== "read" && <Act op="pulls.edit" input={{ pull: x.id, description: x.description }} label={t("It still fits")} />}
-        </Notice>
+        </div>
       )}
       <Unsure detail={p.detail} />
     </>

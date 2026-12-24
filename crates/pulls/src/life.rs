@@ -303,9 +303,11 @@ pub fn explain_left(tx: &mut Tx, id: u64, head: Oid, reason: &str) -> Result<(),
 /// if someone asked for that and nothing is missing. Other areas call this when evidence or
 /// tickets change.
 pub fn touched(tx: &mut Tx, id: u64) -> Result<(), Fault> {
-    let Some(mut p) = tx.get::<Pull>(&id)?.filter(|p| matches!(p.state, State::Draft | State::Open)) else {
-        return Ok(());
-    };
+    let Some(mut p) = tx.get::<Pull>(&id)?.filter(|p| !p.state.is_finished()) else { return Ok(()) };
+    let noted = others(tx)?.noted;
+    if p.state == State::Queued {
+        return noted(tx, &p);
+    }
     if p.state == State::Open && p.auto.as_ref().is_none_or(|a| a.under.is_some()) {
         let covers = crate::unattended::that_covers(tx, &p)?;
         let auto = covers.map(|l| {
@@ -330,6 +332,7 @@ pub fn touched(tx: &mut Tx, id: u64) -> Result<(), Fault> {
         p.trial = t;
         tx.put(&p)?;
     }
+    noted(tx, &p)?;
     let asking = Asking { unattended: auto.is_some(), ..Asking::default() };
     let s = ready::standing(tx, &p, &asking)?;
     if s.needs_work() != p.needs_work {

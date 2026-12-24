@@ -1,6 +1,6 @@
 use crate::item::{Item, Missed, What};
 use crate::model::*;
-use crate::{Targets, read, write};
+use crate::{Targets, read, step, write};
 use files::store::Files;
 use kernel::access::Place;
 use kernel::*;
@@ -8,6 +8,7 @@ use rules::access::{Role, Visibility};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use workflows::vault::Vault;
 
 pub fn register(r: Registry) -> Registry {
     r.query::<Sources>()
@@ -24,6 +25,7 @@ pub fn register(r: Registry) -> Registry {
         .command::<Stop>()
         .command::<Repeat>()
         .command::<Accept>()
+        .command::<KeepInStep>()
         .query::<Of>()
 }
 
@@ -79,6 +81,20 @@ pub struct ImportSource {
     pub how: String,
     /// Which files it reads, by the end of their name. Empty if it reads none.
     pub files: Vec<String>,
+    /// What to give when starting.
+    pub asks: Vec<Asks>,
+    /// What to write in `within`, to import only a part.
+    pub within: String,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "ImportAsks")]
+pub enum Asks {
+    File,
+    Address,
+    User,
+    Key,
+    Within,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ImportSources {
@@ -87,14 +103,70 @@ pub struct ImportSources {
 operation!(Sources: Nothing => ImportSources, "imports.sources", "Import sources", "Services that Plumbline can import from, what it brings from each, and how to start.");
 impl Query for Sources {
     fn run(_: &View, _: Nothing) -> Result<ImportSources, Fault> {
-        let one = |from: Service| match from {
+        let one = |from: Service| {
+            match from {
+            Service::GitHub | Service::GitLab => ImportSource {
+                from,
+                name: from.name().into(),
+                brings: vec![
+                    What::Repository,
+                    What::Project,
+                    What::Ticket,
+                    What::Pull,
+                    What::Review,
+                    What::Comment,
+                    What::Link,
+                    What::Release,
+                ],
+                how: if from == Service::GitHub {
+                    "Make a personal access token on GitHub, under Settings, Developer settings. It only has to read these repositories: contents, `issues`, pull requests and metadata."
+                } else {
+                    "Make a personal access token on GitLab, under Preferences, Access tokens. It needs read_api and read_repository."
+                }
+                .into(),
+                files: vec![],
+                asks: vec![Asks::Within, Asks::Key, Asks::Address],
+                within: "The repositories, such as acme/shop.".into(),
+            },
+            Service::Linear => ImportSource {
+                from,
+                name: from.name().into(),
+                brings: vec![What::Project, What::Cycle, What::Ticket, What::Comment, What::Link],
+                how: "Make a personal key in Linear, under Settings, Security and access. It only has to read.".into(),
+                files: vec![],
+                asks: vec![Asks::Key, Asks::Within],
+                within: "Keys of teams in Linear, such as ENG. One team at a time keeps its cycles apart.".into(),
+            },
+            Service::Jira => ImportSource {
+                from,
+                name: from.name().into(),
+                brings: vec![What::Project, What::Cycle, What::Ticket, What::Comment, What::Link],
+                how: "Make an API token at id.atlassian.com, under Security, and give the address of your account with it."
+                    .into(),
+                files: vec![],
+                asks: vec![Asks::Address, Asks::User, Asks::Key, Asks::Within],
+                within: "Keys of projects in Jira, such as SHOP.".into(),
+            },
+            Service::Slack => ImportSource {
+                asks: vec![Asks::File],
+                within: String::new(),
+                from,
+                name: from.name().into(),
+                brings: vec![What::Channel, What::Comment],
+                how: "Export everything in Slack, under Settings, Import/Export Data, and choose the ZIP file it gives you."
+                    .into(),
+                files: vec![".zip".into()],
+            },
             Service::Beads => ImportSource {
+                asks: vec![Asks::File],
+                within: String::new(),
                 from,
                 name: from.name().into(),
                 brings: vec![What::Ticket, What::Comment, What::Link],
                 how: "Run `bd export -o issues.jsonl` in the project, and choose that file.".into(),
                 files: vec![".jsonl".into()],
             },
+        }
         };
         Ok(ImportSources { sources: Service::ALL.map(one).into() })
     }
@@ -104,27 +176,87 @@ operation!(Start: StartImport => Import, "imports.start", "Read import", "Reads 
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct StartImport {
     pub from: Service,
-    /// The team that gets the tickets.
-    pub team: String,
+    /// The team that gets the tickets. Not needed for what brings none, such as Slack.
+    #[serde(default)]
+    pub team: Option<String>,
     /// A file you uploaded, such as the export of Beads.
     #[serde(default)]
     pub file: Option<String>,
-    /// What to call it. The name of the file, if left out.
+    /// Where the service is, such as `https://shop.atlassian.net`.
+    #[serde(default)]
+    pub address: Option<String>,
+    /// The account that the key belongs to, for Jira: an email address.
+    #[serde(default)]
+    pub user: Option<String>,
+    /// What opens the service. It is sealed, and nobody can read it back.
+    #[serde(default)]
+    pub key: Option<String>,
+    /// Only these teams or projects of the service, by their keys, such as `ENG`.
+    #[serde(default)]
+    pub within: Vec<String>,
+    /// What to call it. The name of the file or the service, if left out.
     #[serde(default)]
     pub name: Option<String>,
 }
 impl Command for Start {
     fn run(tx: &mut Tx, i: StartImport) -> Result<Import, Fault> {
         admin(tx)?;
-        let team = Scope::team(&i.team);
-        if tx.get::<Place>(&team.0)?.is_none() {
-            return Err(Fault::not_found("such team"));
+        let given = |s: Option<String>| s.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
+        let team = given(i.team).filter(|_| i.from != Service::Slack);
+        match &team {
+            Some(t) if tx.get::<Place>(&Scope::team(t).0)?.is_none() => return Err(Fault::not_found("such team")),
+            None if i.from != Service::Slack => return Err(Fault::invalid("Say which team gets the tickets.")),
+            _ => {}
         }
-        let file = i
-            .file
-            .ok_or_else(|| Fault::invalid(format!("Choose the file to import from. {} gives one.", i.from.name())))?;
-        let f = take(tx, &file)?;
-        let name = i.name.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty()).unwrap_or(f.name);
+        let (mut file, mut called) = (None, i.from.name().to_owned());
+        let within: Vec<String> = i.within.into_iter().filter_map(|w| given(Some(w))).collect();
+        let (key, mut address, user) = (given(i.key), None, given(i.user));
+        let name = i.from.name();
+        if matches!(i.from, Service::Slack | Service::Beads) {
+            let id = given(i.file).ok_or_else(|| Fault::invalid(format!("Choose a file. {name} writes one.")))?;
+            let f = take(tx, &id)?;
+            (file, called) = (Some(f.hash), f.name);
+        } else {
+            if key.is_none() {
+                return Err(Fault::invalid(format!("Give a key that {name} accepts.")));
+            }
+            if !within.is_empty() {
+                called = format!("{name} {}", within.join(", "));
+            }
+            address = Some(match i.from {
+                Service::Jira => place_of(given(i.address))?,
+                Service::GitHub => match given(i.address) {
+                    None => crate::services::github::ADDRESS.into(),
+                    some => place_of(some)?,
+                },
+                Service::GitLab => match given(i.address) {
+                    None => crate::services::gitlab::ADDRESS.into(),
+                    some => place_of(some)?,
+                },
+                _ => given(i.address).unwrap_or_else(|| crate::services::linear::ADDRESS.into()),
+            });
+            let repository = |w: &String| w.split('/').filter(|p| !p.is_empty()).count() >= 2;
+            let code = matches!(i.from, Service::GitHub | Service::GitLab);
+            if code && (within.is_empty() || !within.iter().all(repository)) {
+                return Err(Fault::invalid("Say which repositories, each with its owner, such as acme/shop."));
+            }
+            if i.from == Service::Jira && user.is_none() {
+                return Err(Fault::invalid("Give the email address of the account in Jira that made the token."));
+            }
+            let common = |o: &Import| {
+                let all = o.within.is_empty() || within.is_empty();
+                all || o.within.iter().any(|w| within.contains(w))
+            };
+            let known = tx.list::<Import>(&(), None, usize::MAX)?.items;
+            let same = |o: &&Import| o.from == i.from && o.address == address && o.state != State::Failed && common(o);
+            if let Some(o) = known.iter().find(same) {
+                return Err(Fault::conflict(format!(
+                    "The import \"{}\" already covers some of this, which would then be here twice. Repeat that one.",
+                    o.name
+                )));
+            }
+        }
+        let name = given(i.name).unwrap_or(called);
         if tx.get::<Place>(&place().0)?.is_none() {
             let p = Place { scope: place(), name: "Imports".into(), visibility: Visibility::Private };
             tx.as_system("the first import, by someone who may", |tx| tx.put(&p))?;
@@ -133,8 +265,11 @@ impl Command for Start {
             id: tx.new_id(),
             from: i.from,
             name: name.chars().take(200).collect(),
-            team: i.team,
-            file: Some(f.hash),
+            team: team.unwrap_or_default(),
+            file,
+            address,
+            user,
+            within,
             state: State::Reading,
             round: 1,
             by: tx.actor().author(),
@@ -148,11 +283,33 @@ impl Command for Start {
             accepted: None,
             elsewhere: None,
             next: (0, 0, 0),
+            began: 0,
+            read_at: tx.now(),
+            since: None,
+            step: None,
         };
+        if let Some(k) = key {
+            keep(tx, &new, &k)?;
+        }
         enter(tx, &mut new, State::Reading)?;
         read::ask(tx, &new, 0, None)?;
         Ok(new)
     }
+}
+fn keep(tx: &mut Tx, i: &Import, key: &str) -> Result<(), Fault> {
+    let sealed = tx.service::<Vault>()?.seal(&bound(i), key)?;
+    let k = Key { import: i.id.clone(), sealed };
+    tx.as_system("keys are used by Plumbline itself, and never shown", |tx| tx.put(&k))
+}
+/// The address of a site, without what comes after it.
+fn place_of(address: Option<String>) -> Result<String, Fault> {
+    let wrong = || Fault::invalid("Give the address as you see it in the browser, such as https://shop.atlassian.net.");
+    let a = address.ok_or_else(wrong)?;
+    let site = a.strip_prefix("https://").unwrap_or(&a).split('/').next().unwrap_or_default();
+    if site.is_empty() || site.contains(['@', ' ', '?', '#']) {
+        return Err(wrong());
+    }
+    Ok(format!("https://{site}"))
 }
 /// The import keeps the contents, so the upload itself is done with.
 fn take(tx: &mut Tx, file: &str) -> Result<files::File, Fault> {
@@ -222,8 +379,8 @@ impl Query for Items {
                     by,
                     at: item.at,
                     subject: known.map(|a| a.subject),
+                    key: item.label(),
                     url: item.url,
-                    key: item.key,
                 });
             }
         }
@@ -351,6 +508,9 @@ impl Command for Begin {
             );
             return Err(Fault::conflict(m).with(e));
         }
+        if i.next == (0, 0, 0) {
+            i.began = tx.now();
+        }
         enter(tx, &mut i, State::Writing)?;
         write::ask(tx, &i)?;
         Ok(i)
@@ -360,6 +520,9 @@ operation!(Stop: WhichImport => Import, "imports.stop", "Stop import", "Stops an
 impl Command for Stop {
     fn run(tx: &mut Tx, w: WhichImport) -> Result<Import, Fault> {
         let mut i = mine(tx, &w.import)?;
+        if i.looks() {
+            return Err(Fault::conflict("It is kept in step. Turn that off to stop it."));
+        }
         match i.state {
             State::Writing => enter(tx, &mut i, State::Stopped)?,
             // Nothing is here yet, so there is nothing to go on with.
@@ -379,27 +542,73 @@ pub struct RepeatImport {
     /// A new export, if it reads a file. The last one is read again if this is left out.
     #[serde(default)]
     pub file: Option<String>,
+    /// Another key, if the last one no longer works.
+    #[serde(default)]
+    pub key: Option<String>,
 }
 impl Command for Repeat {
     fn run(tx: &mut Tx, r: RepeatImport) -> Result<Import, Fault> {
         let mut i = mine(tx, &r.import)?;
-        if matches!(i.state, State::Reading | State::Writing) {
+        if matches!(i.state, State::Reading | State::Writing) && !i.looks() {
             return Err(Fault::conflict("It is still going on. Stop it first, or wait until it is done."));
         }
         if let Some(f) = r.file {
             i.file = Some(take(tx, &f)?.hash);
         }
-        for c in tx.list::<Chunk>(&(&i.id,), None, usize::MAX)?.items {
-            tx.remove(&c)?;
+        if let Some(k) = r.key.filter(|k| !k.trim().is_empty()) {
+            keep(tx, &i, k.trim())?;
         }
+        write::clear(tx, &i)?;
         for l in tx.list::<Line>(&(&i.id,), None, usize::MAX)?.items {
             tx.remove(&l)?;
         }
         i.round += 1;
+        (i.read_at, i.since) = (tx.now(), None);
+        if let Some(s) = &mut i.step {
+            s.looking = tx.now();
+        }
         (i.counts, i.total, i.written, i.missed) = (BTreeMap::new(), 0, 0, 0);
         (i.problem, i.elsewhere, i.next) = (None, None, (0, 0, 0));
         enter(tx, &mut i, State::Reading)?;
         read::ask(tx, &i, 0, None)?;
+        Ok(i)
+    }
+}
+
+operation!(KeepInStep: KeepIn => Import, "imports.keep_in_step", "Keep in step", "Keeps an import and the service it came from in step, in both directions, about once a minute: what changes there changes here, and what changes here is changed there with the key of the import. A field that changed on both sides waits for someone to decide. For GitHub, Linear and Jira.", NEEDS_PERSON);
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct KeepIn {
+    pub import: String,
+    /// False ends it. Everything stays as it is on both sides.
+    pub on: bool,
+}
+impl Command for KeepInStep {
+    fn run(tx: &mut Tx, k: KeepIn) -> Result<Import, Fault> {
+        let mut i = mine(tx, &k.import)?;
+        match (k.on, i.step.is_some()) {
+            (true, false) => {
+                if !crate::services::send::can(i.from) {
+                    let m =
+                        format!("{} cannot be kept in step. Repeat the import to bring in what is new.", i.from.name());
+                    return Err(Fault::invalid(m));
+                }
+                if i.state != State::Done {
+                    return Err(Fault::conflict("Import it first, and wait until that is done."));
+                }
+                step::begin(tx, &mut i)?;
+            }
+            (false, true) => {
+                if i.looks() {
+                    // What was read and not written yet comes when someone repeats it.
+                    write::clear(tx, &i)?;
+                    i.state = State::Done;
+                }
+                i.since = None;
+                tx.as_system("the import owns what it set up", |tx| step::end(tx, &mut i))?;
+                tx.put(&i)?;
+            }
+            _ => {}
+        }
         Ok(i)
     }
 }
@@ -458,7 +667,7 @@ impl Query for Of {
         for (import, a) in all {
             let sees = v.service::<Targets>()?.0.now(v, a.what, &a.subject)?.is_some();
             if let (Some(import), true) = (import, sees) {
-                from.push(CameFrom { service: import.from.name().into(), key: a.key, url: a.url, at: a.at });
+                from.push(CameFrom { service: import.from.name().into(), key: a.label, url: a.url, at: a.at });
             }
         }
         Ok(Origins { from })
