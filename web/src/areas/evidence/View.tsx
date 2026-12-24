@@ -229,7 +229,7 @@ function Impact(p: { of: Page["impact"] }) {
           <dt>{t("Taking it back")}</dt>
           <dd>
             <ul className="obstacles">
-              {p.of.revert.map((o) => (
+              {p.of.obstacles.map((o) => (
                 <li key={o.what}>
                   <strong>{obstacles[o.what]}</strong>
                   <StatusMark mark={o.found === "found" ? "warn" : o.found === "not_known" ? "dashed" : "empty"} {...(o.found === "not_found" ? {} : { tone: "wait" as const })}>
