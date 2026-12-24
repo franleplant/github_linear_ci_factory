@@ -242,12 +242,12 @@ completes = true
 
 [[claim]]
 supports = ["EV-23"]
-claim = "The first page of evidence names what fails, became weaker or is no longer checked in any repository, and the open pull requests that would do that."
+claim = "The first page of evidence names what fails, became weaker or is no longer checked in any repository, and the open pull requests that would do that. It says how many changes merged lately without claiming anything."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/evidence.rs"
 check = "the_overview_names_what_needs_a_look"
-limits = "One repository. What is kept is compared with judging everything again in every simulation of evidence that looks at a pull request."
+limits = "One repository. Of what merged, the newest 50 within a week are looked at. What is kept is compared with judging everything again in every simulation of evidence that looks at a pull request."
 
 [[claim]]
 supports = ["EV-25"]

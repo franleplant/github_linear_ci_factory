@@ -4,6 +4,7 @@
 use ::chat::model::{Decision, Message};
 use ::chat::spot::{is_kept, message_by_id};
 use ::find::wish::{End, Link, Open, Whose, Wishes};
+use ::pulls::model::{Review, Verdict};
 use ::pulls::{Pull, State};
 use kernel::access::Subject;
 use kernel::*;
@@ -16,6 +17,8 @@ use workflows::model::{Run, StartedBy, Workflow};
 const MOST: usize = 100;
 /// How far back the edits of one ticket are looked at.
 const EDITS: usize = 50;
+/// For how long merged work that nobody asked for is pointed out, in milliseconds.
+const LATELY: u64 = 7 * 24 * 3_600_000;
 /// The parts of a ticket that say what is asked for.
 const TEXT: [&str; 3] = ["title", "description", "criteria"];
 
@@ -129,8 +132,26 @@ fn run(v: &View, r: Run) -> Result<Link, Fault> {
     Ok(l)
 }
 
+/// Merged, still there, and no person merged or approved it.
+fn unseen(v: &View, p: &Pull) -> Result<bool, Fault> {
+    let Some(landed) = p.landed.as_ref().filter(|_| p.state == State::Merged) else { return Ok(false) };
+    if !landed.automatic && landed.by.run.is_none() && is_person(v, &landed.by.member)? {
+        return Ok(false);
+    }
+    v.as_system("only whether a person looked at it, or it was taken back", |v| {
+        for r in v.list::<Review>(&(p.id,), None, usize::MAX)?.items {
+            if r.verdict == Verdict::Approve && r.set_aside.is_none() && is_person(v, &r.by.member)? {
+                return Ok(false);
+            }
+        }
+        Ok(v.by::<Pull>("reverts", &(p.id,), None, usize::MAX)?.items.iter().all(|r| r.landed.is_none()))
+    })
+}
+
 fn pull(v: &View, p: Pull) -> Result<Link, Fault> {
+    let unseen = unseen(v, &p)?;
     let mut l = Link {
+        unseen,
         title: p.title,
         by: Some(p.author.clone()),
         at: p.created_at,
@@ -379,6 +400,13 @@ fn open(v: &View, of_whom: Option<Whose>) -> Result<Vec<Open>, Fault> {
         let held = v.by::<Ticket>("holder", &(&a.id,), None, MOST)?.items;
         all.extend(held.into_iter().map(|t| t.at(v.now())).filter(|t| t.hold.is_some()).map(|t| mine(t.subject())));
         all.extend(v.by::<Pull>("author", &(&a.id, false), None, MOST)?.items.iter().map(|p| mine(p.subject())));
+        let merged = v.by::<Pull>("author", &(&a.id, true), None, MOST)?.items;
+        let lately = |p: &&Pull| p.landed.as_ref().is_some_and(|l| l.at + LATELY > v.now());
+        for p in merged.iter().filter(lately) {
+            if unseen(v, p)? {
+                all.push(mine(p.subject()));
+            }
+        }
     }
     for r in going(v, of_whom, &agents)?.into_iter().filter(|r| r.has_agent) {
         let w = v.as_system("who answers for the workflow is told to whoever sees its run", |v| {

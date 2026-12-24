@@ -831,6 +831,7 @@ fn the_overview_names_what_needs_a_look() {
     l.ask(&boss, "pulls.merge", json!({ "pull": 2, "head": head })).unwrap();
     let now = first(&mut l, &ada);
     assert_eq!((&now["pulls_to_look_at"], &now["to_look_at"]), (&json!(0), &json!(1)), "{now}");
+    assert_eq!((&now["merged"], &now["silent"]), (&json!(1), &json!(0)), "{now}");
     let named = &now["look_at"][0];
     assert_eq!((&named["claim"], &named["weaker"], &named["stopped"]), (&json!(holds), &json!(true), &json!(true)));
 
@@ -839,6 +840,12 @@ fn the_overview_names_what_needs_a_look() {
     l.ask(&boss, "evidence.withdraw_claim", withdraw).unwrap();
     let now = first(&mut l, &ada);
     assert_eq!((&now["properties"], &now["to_look_at"]), (&json!(1), &json!(0)), "{now} {bare}");
+
+    // A change that merged and says nothing about what should hold is counted.
+    let head = l.push(&ada, "pr-3", &[head], &[("README.md", "Words\n"), ("src/cap.rs", CODE)]);
+    l.ask(&boss, "pulls.merge", json!({ "pull": 3, "head": head })).unwrap();
+    let now = first(&mut l, &ada);
+    assert_eq!((&now["merged"], &now["silent"]), (&json!(2), &json!(1)), "{now}");
 }
 
 /// EV-25: what justified a merge stays, and the rest goes when its time is over.

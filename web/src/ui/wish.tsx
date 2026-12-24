@@ -47,6 +47,23 @@ function Step(p: { step: WishStep; here: boolean }) {
   );
 }
 
+/** What is wrong comes before everything else beside it, because it is why someone was sent here. */
+export function WishTrouble(p: { subject: string }) {
+  const { data } = useRead("wish.show", { of: p.subject });
+  if (!data?.trouble) return null;
+  return (
+    <Side title={troubles()[data.trouble]}>
+      <div className="wish-trouble">
+        <StatusMark mark="warn" tone="wait">
+          {data.trouble === "unasked" ? t("As far as the record shows, no person, ticket or goal is behind it.") : t("Someone should say whether it is still wanted.")}
+        </StatusMark>
+        {data.because && data.because !== p.subject && <Reference subject={data.because} />}
+        <Act op="wish.want" input={{ of: p.subject }} />
+      </div>
+    </Side>
+  );
+}
+
 export function Wish(p: { subject: string }) {
   const { data } = useRead("wish.show", { of: p.subject });
   // What a person made themselves is their own wish, and the page says who made it.
@@ -63,15 +80,6 @@ export function Wish(p: { subject: string }) {
   const step = (s: WishStep) => <Step key={`${s.about ?? ""} ${s.what}`} step={s} here={s === data.steps.at(-1)} />;
   return (
     <Side title={t("Whose wish this is")}>
-      {data.trouble && (
-        <div className="wish-trouble">
-          <StatusMark mark="warn" tone="wait">
-            {troubles()[data.trouble]}
-          </StatusMark>
-          {data.because && data.because !== p.subject && <Reference subject={data.because} />}
-          <Act op="wish.want" input={{ of: p.subject }} />
-        </div>
-      )}
       {!data.trouble && said[data.end] && <p className="muted">{said[data.end]}</p>}
       <ol className="trace" aria-label={t("From who wanted it to this")}>
         {fine && first ? step(first) : data.steps.map(step)}

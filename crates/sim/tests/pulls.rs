@@ -1929,3 +1929,70 @@ fn tickets_that_ask_for_the_same_are_a_suggestion_and_private_work_is_not_hinted
     let one = after.as_array().unwrap().iter().find(|i| i["id"] == seen["id"]).unwrap();
     assert_eq!((&one["open"], &one["settled"]["how"]), (&json!(false), &json!("link")));
 }
+
+#[test]
+fn a_description_that_says_which_ticket_it_closes_links_it() {
+    let o = Org::new();
+    let (first, second) = (o.ticket("One"), o.ticket("Two"));
+    let (p, head) = o.propose(&o.boss, "one", json!({ "description": format!("Closes #{first} and #zzzz.") }));
+    let closes = || o.get(p)["pull"]["closes"].clone();
+    assert_eq!((closes(), o.status(&first)), (json!([first]), json!("in_review")));
+
+    // Taking the link away holds, also when the text is edited around it. A new one is added.
+    o.ok(&o.boss, "pulls.edit", json!({ "pull": p, "closes": [] }));
+    o.ok(&o.boss, "pulls.edit", json!({ "pull": p, "description": format!("Closes #{first}, shorter.") }));
+    assert_eq!(closes(), json!([]));
+    let both = format!("Closes #{first}, shorter. Fixes #{second}.");
+    o.ok(&o.boss, "pulls.edit", json!({ "pull": p, "description": both }));
+    assert_eq!(closes(), json!([second]));
+
+    o.merge(&o.boss, p, head).unwrap();
+    o.settle();
+    assert_eq!((o.status(&first) == json!("done"), o.status(&second)), (false, json!("done")));
+
+    // Whoever cannot see a ticket learns nothing by naming it, and what an outsider names moves nothing.
+    let outsider = o.add("Olga", "person", Some("read"));
+    let third = o.ticket("Three");
+    let fork = o.push(&o.boss, "theirs", None, &[o.main], &[("a", "1"), ("b", "2")]);
+    let input =
+        json!({ "repo": o.repo, "branch": "theirs", "title": "Mine", "description": format!("Closes #{third}") });
+    let q = o.ok(&outsider, "pulls.create", input);
+    assert_eq!((&q["pull"]["head"], &q["pull"]["links_count"]), (&json!(fork), &json!(false)));
+    assert_ne!(o.status(&third), json!("in_review"));
+}
+
+#[test]
+fn work_that_nobody_asked_for_is_pointed_out_after_it_merged_unless_a_person_looked() {
+    let o = Org::new();
+    let agent = o.add("Out", "agent", Some("write"));
+    let astray = || -> Vec<Value> {
+        let all = o.ok(&o.boss, "wish.astray", json!({}))["items"].clone();
+        all.as_array().unwrap().iter().map(|a| a["about"].clone()).collect()
+    };
+    let asked = o.ticket("Asked");
+    let (alone, head) = o.propose(&agent, "alone", json!({}));
+    let (wanted, wanted_head) = o.propose(&agent, "wanted", json!({ "closes": [asked] }));
+    let (seen, seen_head) = o.propose(&agent, "seen", json!({}));
+    o.merge(&agent, alone, head).unwrap();
+    o.merge(&agent, wanted, wanted_head).unwrap();
+    o.merge(&o.boss, seen, seen_head).unwrap();
+    assert_eq!(astray(), [json!(format!("pull:{alone}"))]);
+
+    // It is on Now for whoever answers for the agent, until they want it or it is taken back. If the
+    // agent did it more than once, that is one line.
+    let (again, again_head) = o.propose(&agent, "again", json!({}));
+    o.merge(&agent, again, again_head).unwrap();
+    let needs = o.ok(&o.boss, "home.show", json!({}))["needs"].clone();
+    let of = |p: u64| needs.as_array().unwrap().iter().find(|n| n["about"] == format!("pull:{p}"));
+    let need = of(alone).unwrap();
+    assert!(of(again).is_none() && need["what"].as_str().unwrap().contains("goes for 1 more"), "{needs}");
+    o.ok(&o.boss, need["actions"][0]["op"].as_str().unwrap(), need["actions"][0]["input"].clone());
+    o.ok(&o.boss, "wish.want", json!({ "of": format!("pull:{again}") }));
+    assert_eq!(astray(), Vec::<Value>::new());
+
+    // After a week it is history.
+    let (old, head) = o.propose(&agent, "old", json!({}));
+    o.merge(&agent, old, head).unwrap();
+    let at = |now: u64| o.at(now, &o.boss, "wish.astray", json!({})).unwrap()["items"].as_array().unwrap().len();
+    assert_eq!((at(10 + 6 * 86_400_000), at(11 + 7 * 86_400_000)), (1, 0));
+}

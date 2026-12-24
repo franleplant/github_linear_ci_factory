@@ -184,7 +184,7 @@ plumbline evidence custom-view $REPORT.0
 
 ## See what needs a look
 
-For every repository you can read, this names what always held and now fails, became weaker or is no longer checked, and the open pull requests that would make something worse:
+For every repository you can read, this names what always held and now fails, became weaker or is no longer checked, the open pull requests that would make something worse, and how many changes merged in the last week without claiming anything:
 
 ```sh
 plumbline evidence overview
