@@ -721,7 +721,7 @@ test("a workflow is changed as a drawing, and its text keeps its comments", { ta
   await page.getByRole("button", { name: "Add a step after Check the water" }).click();
   await page.getByRole("menuitem", { name: /^Question/ }).click();
   // The step stays open while what is wrong with it is found, however slowly someone types.
-  await expect(page.getByLabel("What this workflow means").getByText("1 mistake")).toBeVisible();
+  await expect(page.locator(".write-bar").getByText("1 mistake")).toBeVisible();
   await page.getByRole("textbox", { name: "Name" }).fill("Ask the master");
   await page.getByRole("textbox", { name: "Question", exact: true }).fill("Is the lock clear?");
   await expect(page.getByText("No mistakes found")).toBeVisible();
