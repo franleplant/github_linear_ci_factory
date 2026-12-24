@@ -184,7 +184,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Archive repository | code | `code_archive` | `plumbline code archive` |
 | Repositories on their way | code | `code_arrivals` | `plumbline code arrivals` |
 | Who wrote each line | code | `code_blame` | `plumbline code blame` |
-| Branches | code, evidence | `code_branches` | `plumbline code branches` |
+| Branches | code, evidence, pulls | `code_branches` | `plumbline code branches` |
 | Cancel transfer | code | `code_cancel_transfer` | `plumbline code cancel-transfer` |
 | Commit | code | `code_commit` | `plumbline code commit` |
 | Lines changed by a commit | code | `code_commit_diff` | `plumbline code commit-diff` |
@@ -809,15 +809,15 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | Accept workflow | workflows | `workflows_accept` | `plumbline workflows accept` |
 | Allow publishing | everywhere | `workflows_allow_publishing` | `plumbline workflows allow-publishing` |
-| Check a workflow | agents, workflows | `workflows_check` | `plumbline workflows check` |
+| Check a workflow | workflows | `workflows_check` | `plumbline workflows check` |
 | Decline change | workflows | `workflows_decline` | `plumbline workflows decline` |
-| Workflow | agents, workflows | `workflows_get` | `plumbline workflows get` |
+| Workflow | workflows | `workflows_get` | `plumbline workflows get` |
 | What it considered | workflows | `workflows_history` | `plumbline workflows history` |
 | Workflows in code | workflows | `workflows_in_code` | `plumbline workflows in-code` |
 | How workflows are written | workflows | `workflows_language` | `plumbline workflows language` |
 | Workflows | agents, everywhere, workflows | `workflows_list` | `plumbline workflows list` |
 | Past events for a test | workflows | `workflows_past` | `plumbline workflows past` |
-| Pause workflow | agents, workflows | `workflows_pause` | `plumbline workflows pause` |
+| Pause workflow | workflows | `workflows_pause` | `plumbline workflows pause` |
 | What fails now | workflows | `workflows_problems` | `plumbline workflows problems` |
 | Propose checks | workflows | `workflows_propose` | `plumbline workflows propose` |
 | Allowed publishing | everywhere | `workflows_publishing` | `plumbline workflows publishing` |
@@ -825,13 +825,13 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Remove workflow | workflows | `workflows_remove` | `plumbline workflows remove` |
 | Replay event | workflows | `workflows_replay` | `plumbline workflows replay` |
 | Ask for a second person | workflows | `workflows_review` | `plumbline workflows review` |
-| Change a workflow as data | agents, workflows | `workflows_rewrite` | `plumbline workflows rewrite` |
-| Save workflow | agents, workflows | `workflows_save` | `plumbline workflows save` |
+| Change a workflow as data | workflows | `workflows_rewrite` | `plumbline workflows rewrite` |
+| Save workflow | workflows | `workflows_save` | `plumbline workflows save` |
 | Start | workflows | `workflows_start` | `plumbline workflows start` |
 | Take over | workflows | `workflows_take_over` | `plumbline workflows take-over` |
 | Tests of a workflow | workflows | `workflows_tests` | `plumbline workflows tests` |
 | Test workflow | workflows | `workflows_try` | `plumbline workflows try` |
-| Turn on | agents, workflows | `workflows_turn_on` | `plumbline workflows turn-on` |
+| Turn on | workflows | `workflows_turn_on` | `plumbline workflows turn-on` |
 | Versions | workflows | `workflows_versions` | `plumbline workflows versions` |
 | Why it did or did not start | Not on screen | `workflows_why` | `plumbline workflows why` |
 
