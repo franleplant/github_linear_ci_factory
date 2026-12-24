@@ -4906,6 +4906,18 @@ export type NewTicket = {
   parent?: string | null;
 };
 export type NewsState = "sent" | "draft" | "dropped";
+export type NotAllowedStep = {
+  /** What it happened to, such as `ticket:k3f9`. */
+  subject: string;
+  /** The name of the step in the model. */
+  step: string;
+  /** The position in the log. */
+  seq: number;
+  at: number;
+  model: string;
+  /** Which text of the model said so. */
+  version: string;
+};
 /** Something that cannot come along, or not all of it. */
 export type NotImported = {
   /** What it is called there. */
@@ -13046,6 +13058,29 @@ export interface Ops {
 }; output: {
   /** Your organization's first. */
   items: (Component)[];
+} };
+  /** Says whether everything that happened to tickets here is allowed by the model that Plumbline was checked with, and lists what is not. For administrators. */
+  "conformance.get": { input: {
+  /** From an earlier answer, for the next page. */
+  after?: string | null;
+}; output: {
+  /** The model's name, and which text of it is in use. */
+  model: string;
+  version: string;
+  /** Up to which position the log was read, and how long it is. */
+  reached: number;
+  length: number;
+  /** How many steps the model allows, and how many it does not. */
+  allowed: number;
+  not_allowed: number;
+  /** Steps that could not be judged, because an older release did not write down enough. */
+  unknown: number;
+  /** Steps that could not be judged, because too many tickets hang together. */
+  too_large: number;
+  /** Those that are not allowed, the first ones first. */
+  items: (NotAllowedStep)[];
+  next?: string | null;
+  covers: string;
 } };
   /** Says which tools of a connected service agents can use. */
   "connections.allow": { input: {
@@ -25363,6 +25398,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.write_descriptions": { title: "Have a model describe parts", about: "Has the organization's model say what parts of a repository do, from their code. The organization pays for it. What it writes is marked, and replaces nothing that a person wrote. If you know the code, use code.describe_part and say it yourself.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","parts":"texts"} },
   "components.get": { title: "Component", about: "One component: how to use it, what it asks for and gives back, its text, and which workflows use it.", query: true, destructive: false, needs: ["component"], fields: {"component":"text","version":"json"} },
   "components.list": { title: "Components", about: "Steps and workflows that you can use in yours: those that are built in, and those that your organization shares.", query: true, destructive: false, needs: [], fields: {"search":"text"} },
+  "conformance.get": { title: "Check against the models", about: "Says whether everything that happened to tickets here is allowed by the model that Plumbline was checked with, and lists what is not. For administrators.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "connections.allow": { title: "Choose tools", about: "Says which tools of a connected service agents can use.", query: false, destructive: false, needs: ["connection","tools"], fields: {"connection":"text","tools":"texts"} },
   "connections.connect": { title: "Connect a service", about: "Connects an outside service with a key of yours, or changes one that is connected. The key is sealed and nobody can read it back. Agents can use the tools you allow, and workflows can start from what happens there.", query: false, destructive: false, needs: [], fields: {"connection":"text","service":"text","id":"text","name":"text","address":"text","key":"text","secret":"text","private":"flag","inside":"flag","tools":"texts"} },
   "connections.disconnect": { title: "Disconnect a service", about: "Removes a connection with its key. Agents can no longer use its tools, and it starts no more workflows.", query: false, destructive: true, needs: ["connection"], fields: {"connection":"text"} },
@@ -25969,6 +26005,7 @@ export const events: Record<string, string> = {
   "claim.reviewed": "Someone examined whether a claim holds.",
   "claim.standing_changed": "How well a claim is supported on the main branch changed.",
   "claim.withdrawn": "A claim no longer counts, or counts again.",
+  "conformance.not_allowed": "Plumbline did something that its own model of tickets does not allow. That is a mistake in Plumbline.",
   "connection.changed": "An outside service was connected, or its connection was changed.",
   "connection.received": "A connected service said that something happened there.",
   "connection.removed": "An outside service was disconnected.",

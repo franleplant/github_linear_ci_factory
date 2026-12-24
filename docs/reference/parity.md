@@ -317,6 +317,12 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Component | workflows | `components_get` | `plumbline components get` |
 | Components | workflows | `components_list` | `plumbline components list` |
 
+## conformance
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Check against the models | access | `conformance_get` | `plumbline conformance get` |
+
 ## connections
 
 | View or action | On screen | MCP | Command line |

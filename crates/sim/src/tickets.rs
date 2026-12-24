@@ -248,6 +248,8 @@ pub struct Tally {
     /// Of those, by a pull request merging or by what it still waited on finishing.
     pub by_pulls: usize,
     pub stopped: usize,
+    /// Steps in the log that the TLA+ model was asked about.
+    pub judged: u64,
 }
 impl Tally {
     pub fn add(&mut self, t: Tally) {
@@ -259,6 +261,7 @@ impl Tally {
         self.completed += t.completed;
         self.by_pulls += t.by_pulls;
         self.stopped += t.stopped;
+        self.judged += t.judged;
     }
 }
 
@@ -372,6 +375,9 @@ pub fn run(seed: u64, steps: usize) -> Tally {
     }
     let (log, _) = servers[0].look(REALM, boss, now, |v| v.log(0, usize::MAX)).unwrap();
     assert_eq!(first_tampered(&log), None, "seed {seed}");
+    let judged = world::conforms(&servers[0], REALM, now);
+    assert_eq!((judged.unknown, judged.too_large), (0, 0), "seed {seed}");
+    tally.judged += judged.allowed;
     tally
 }
 

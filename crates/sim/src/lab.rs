@@ -55,6 +55,11 @@ pub fn engine(store: &Arc<dyn Store>, files: &Files) -> Engine {
     app::engine(store.clone(), files.clone())
 }
 
+impl Drop for Lab {
+    fn drop(&mut self) {
+        world::conforms_after_all(&self.engine, REALM);
+    }
+}
 impl Lab {
     pub fn new(store: Arc<dyn Store>) -> Self {
         let files = Files::memory();

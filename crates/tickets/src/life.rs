@@ -156,6 +156,18 @@ pub fn record_new(tx: &mut Tx, t: &Ticket) -> Result<(), Fault> {
 /// Moves a ticket and saves it. The caller has set everything else about it, and then calls
 /// [`ripple`] if whether it is finished changed.
 pub fn enter(tx: &mut Tx, t: &mut Ticket, to: Category, cause: Cause, status: Option<String>) -> Result<(), Fault> {
+    enter_with(tx, t, to, cause, status, None)
+}
+/// The same, by someone who gave the number of a hold. The log keeps the number and whether they manage
+/// the team, so that it shows by itself whether they were allowed to (see `crates/conformance`).
+fn enter_with(
+    tx: &mut Tx,
+    t: &mut Ticket,
+    to: Category,
+    cause: Cause,
+    status: Option<String>,
+    epoch: Option<u64>,
+) -> Result<(), Fault> {
     if !rule::may_move(t.category.rule(), to.rule(), cause.rule()) {
         let word = |c: Category| serde_json::to_value(c).ok().and_then(|v| Some(v.as_str()?.replace('_', " ")));
         let (from, into) = (word(t.category).unwrap_or_default(), word(to).unwrap_or_default());
@@ -191,7 +203,10 @@ pub fn enter(tx: &mut Tx, t: &mut Ticket, to: Category, cause: Cause, status: Op
     let by = tx.actor().member.clone();
     let by = if by.is_empty() { t.hold.as_ref().map(|h| h.holder.clone()).unwrap_or_default() } else { by };
     record(tx, t, Some(from), Some(cause), tx.now(), &by)?;
-    let e = said::Moved { ticket: t.id.clone(), from, to, status: t.status.clone(), cause };
+    // Only said where it decides, because claims are many and have to be quick.
+    let decides = !matches!(cause, Cause::Planned | Cause::Claimed | Cause::HoldEnded | Cause::ReviewStarted);
+    let manages = if decides { Some(tx.level(&t.scope())? >= Level::Manage) } else { None };
+    let e = said::Moved { ticket: t.id.clone(), from, to, status: t.status.clone(), cause, epoch, manages };
     tx.emit(&t.scope(), &t.subject(), &e)?;
     if from.is_closed() || to.is_closed() {
         crate::targets::moved(tx, t)?;
@@ -301,7 +316,8 @@ pub fn open_for(v: &View, member: &str) -> Result<Vec<Ticket>, Fault> {
 pub fn by_hand(tx: &mut Tx, mut t: Ticket, status: &str, reason: Option<String>) -> Result<Ticket, Fault> {
     let to = Flow::of(tx, &t.team)?.status(status)?.category;
     let was_closed = t.category.is_closed();
-    if to.is_held() && t.hold.is_none() {
+    let given = to.is_held() && t.hold.is_none();
+    if given {
         let who = t.assignee.clone().unwrap_or_else(|| tx.actor().member.clone());
         let length = duration(tx, &t, &who, None)?;
         give(tx, &mut t, who, length, true)?;
@@ -309,9 +325,20 @@ pub fn by_hand(tx: &mut Tx, mut t: Ticket, status: &str, reason: Option<String>)
     if t.category == Category::Duplicate && to != Category::Duplicate {
         t.duplicate_of = None;
     }
+    if was_closed && !to.is_closed() {
+        // It is open again, whatever it is called: what merged before no longer completes it.
+        t.reopened = tx.seq();
+    }
     t.reason = reason;
     t.completed_anyway = to == Category::Done && missing(tx, &t)?.is_some();
     enter(tx, &mut t, to, Cause::ByHand, Some(status.into()))?;
+    if let Some(h) = t.hold.clone().filter(|_| given) {
+        tx.emit(&t.scope(), &t.subject(), &said::Claimed { ticket: t.id.clone(), holder: h.holder, epoch: h.epoch })?;
+    }
+    if was_closed {
+        // As for a reopened ticket: what it waits on may have changed, and it is nobody's duplicate now.
+        crate::links::refresh(tx, &[&t.id])?;
+    }
     if to.is_closed() || was_closed {
         ripple(tx, On::Ticket(t.id.clone()))?;
     }
@@ -336,9 +363,17 @@ pub fn missing(tx: &Tx, t: &Ticket) -> Result<Option<String>, Fault> {
 }
 
 /// Closes a ticket for good or until it is reopened, and lets everything that waited go on.
-pub fn close(tx: &mut Tx, mut t: Ticket, to: Category, cause: Cause, reason: Option<String>) -> Result<Ticket, Fault> {
+/// `epoch` is what whoever does it gave as the number of their hold.
+pub fn close(
+    tx: &mut Tx,
+    mut t: Ticket,
+    to: Category,
+    cause: Cause,
+    reason: Option<String>,
+    epoch: Option<u64>,
+) -> Result<Ticket, Fault> {
     t.reason = reason;
-    enter(tx, &mut t, to, cause, None)?;
+    enter_with(tx, &mut t, to, cause, None, epoch)?;
     ripple(tx, On::Ticket(t.id.clone()))?;
     Ok(t)
 }

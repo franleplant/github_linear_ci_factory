@@ -10,6 +10,8 @@ publish = false
 
 [workspace.dependencies]
 rules = { path = "crates/rules" }
+tla = { path = "crates/tla" }
+conformance = { path = "crates/conformance" }
 chat = { path = "crates/chat" }
 convert = { path = "crates/convert" }
 kernel = { path = "crates/kernel" }
