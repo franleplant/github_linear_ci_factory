@@ -123,12 +123,16 @@ pub struct MembersIn {
     /// Those who left as well.
     #[serde(default)]
     pub left: bool,
+    /// How many to look through for one page. 200 if left out, 10,000 at most.
+    #[serde(default)]
+    pub limit: Option<usize>,
 }
 operation!(Members: MembersIn => Page<Member>, "access.members", "Members", "Everyone in the organization, people and agents. A guest sees those they share a place with.");
 impl Query for Members {
     fn run(view: &View, i: MembersIn) -> Result<Page<Member>, Fault> {
         let circle = circle(view)?;
-        let mut page = view.as_system("filtered below", |v| v.list::<Member>(&(), i.after.as_deref(), 200))?;
+        let limit = i.limit.unwrap_or(200).clamp(1, 10_000);
+        let mut page = view.as_system("filtered below", |v| v.list::<Member>(&(), i.after.as_deref(), limit))?;
         page.items.retain(|m| {
             (i.left || m.active) && m.role != Role::Outsider && circle.as_ref().is_none_or(|c| c.contains(&m.id))
         });

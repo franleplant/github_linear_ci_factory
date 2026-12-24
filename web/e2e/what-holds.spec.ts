@@ -132,13 +132,16 @@ test("what people will see is shown before and after, in step", { tag: "@film" }
   await look(page);
   await page.screenshot({ path: "../evidence-out/evidence-before-after.png" });
 
+  // The heading may be in view already, at the very end, and what it is about is not.
+  const first = (name: string) => page.getByRole("heading", { name, exact: true }).evaluate((h) => h.scrollIntoView({ block: "start" }));
+  await first("Critical code");
   await say(page, "The few pieces of code most worth reading follow, each with why it was picked.");
-  await page.getByRole("heading", { name: "Critical code" }).scrollIntoViewIfNeeded();
   await expect(page.getByText(/changed lines in \d+ files not shown/)).toBeVisible();
   await expect(page.getByText("Two clerks can use it at the same time")).toBeVisible();
   await look(page);
+  await first("Impact");
   await say(page, "Last, what else it affects: here it deletes stored data, so it cannot simply be taken back.");
-  await page.getByText("It deletes stored data or gives it another type, which taking it back does not undo.").scrollIntoViewIfNeeded();
+  await expect(page.getByText("It deletes stored data or gives it another type, which taking it back does not undo.")).toBeInViewport();
   await look(page);
   await say(page, "This is how a change is read: by what shows that it works, and then its code.");
 });
@@ -147,7 +150,13 @@ test("a repository says what must always hold, and a bare claim gets its evidenc
   const { shop, property, boss } = await change(page, request, "counter");
   await signIn(page);
   await open(page, "evidence");
-  await expect(page.getByRole("listitem").filter({ has: page.getByRole("link", { name: "counter" }) })).toContainText("1 claim, supported");
+  // The change fails one of its own claims and removes tests, so it is named before anyone opens the repository.
+  const look = page.getByRole("list", { name: "To look at in counter" }).getByRole("listitem");
+  await expect(look).toHaveCount(1);
+  await expect(look).toContainText("Give back a part of an order");
+  await expect(look).toContainText("1 claim fails");
+  await page.screenshot({ path: "../evidence-out/evidence-overview.png" });
+  await say(page, "Evidence opens on what needs a look: here a pull request with a claim that fails.");
   await page.getByRole("link", { name: "counter" }).click();
   await expect(page.getByText("The claim is supported on this version")).toBeVisible();
   await say(page, "Each repository has a list of what must always hold, whatever changes.");
@@ -308,6 +317,11 @@ test("the evidence fits a phone and the dark", async ({ page, request }) => {
 test("a repository's own view shows its evidence, and can do nothing else", async ({ page, request }) => {
   const made = await shop(page, request, "views");
   await signIn(page);
+  // An address that leads nowhere says so, and shows the way.
+  await open(page, "evidence/views");
+  await expect(page.getByText("There is no page of evidence at this address.")).toBeVisible();
+  await page.getByRole("link", { name: "Show all repositories" }).click();
+  await expect(page.getByRole("link", { name: "views", exact: true })).toBeVisible();
   const result = async (tool: RegExp) => {
     await open(page, "evidence/r/views/results");
     await page.getByRole("link", { name: tool }).first().click();

@@ -1725,6 +1725,7 @@ It answers:
 ```sh
 plumbline code repository web
 SHOP=$(plumbline code repository shop --only id)
+REPO=$(plumbline code repository web --only id)
 ```
 
 ## Restore repository

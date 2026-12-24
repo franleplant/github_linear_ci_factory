@@ -893,6 +893,7 @@ export type CheckAssumption = {
   what: string;
 };
 export type CheckEnded = "passed" | "failed" | "undecided";
+export type CheckGiven = "ready" | "nothing" | "off" | "not_for_queue";
 /** The only files a check could read, and what was in them (EV-9). */
 export type CheckInputs = {
   paths: (string)[];
@@ -1524,6 +1525,12 @@ export type Decision = {
   step?: string | null;
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
+  /** A person asked again what was settled before, so only a person settles it now. */
+  asked_again?: boolean;
+  /** What the options would do, for those that say so. */
+  would?: (DecisionWould)[];
+  /** It was settled by a standing answer, and nobody was asked. */
+  settled?: DecisionSettled | null;
   state: Outcome;
   /** The option that was chosen, or taken when nobody answered. */
   chosen?: number | null;
@@ -1531,12 +1538,47 @@ export type Decision = {
   closed_at?: number | null;
   comment?: string;
 };
+/** One operation, done once with each of these inputs. */
+export type DecisionDoes = {
+  /** Such as `tickets.cancel`. */
+  operation: string;
+  /** What it is given each time. 1 to 100. */
+  inputs: (unknown)[];
+};
 export type DecisionOut = {
   decision: Decision;
   /** Whether you can answer it now. */
   can_answer: boolean;
   asked_by: Writer;
   closed_by?: Writer | null;
+  /** Whose standing answer settled it, if one did. */
+  settled_by?: Writer | null;
+  /** You have answered this kind of question the same way several times. This would settle it from now on. Set it with `decisions.set_standing`, with these limits or your own. */
+  offer?: StandingOffer | null;
+};
+/** The standing answer that settled a question. */
+export type DecisionSettled = {
+  answer: string;
+  version: number;
+  /** The person whose answer it is. */
+  set_by: string;
+};
+export type DecisionTouch = {
+  /** Such as `ticket:k3f9`. */
+  about: string;
+  place: Scope;
+  /** It is not there yet, so `about` only says what kind of thing it would be. */
+  is_new?: boolean;
+};
+/** What came of trying what an option would do. This is Plumbline's own finding. */
+export type DecisionWould = {
+  /** The option, counted from 0. */
+  option: number;
+  operation: string;
+  /** What it would change or make. None if it could not be worked out, because whoever asks may not do it now. */
+  touches?: (DecisionTouch)[] | null;
+  /** It would accept something from outside. */
+  accepts?: boolean;
 };
 /** What kind of thing a name stands for. */
 export type Defines = "function" | "method" | "type" | "interface" | "alias" | "module" | "constant" | "variable" | "field" | "macro" | "theorem";
@@ -1713,7 +1755,7 @@ export type Device = {
 /** Which side decides. */
 export type Direction = "from" | "to";
 /** Why an approval does not count. */
-export type Discounted = "no_write" | "contributed" | "took_part" | "related" | "agent" | "same_sponsor" | "asked" | "outdated";
+export type Discounted = "no_write" | "contributed" | "took_part" | "related" | "sponsor_contributed" | "agent" | "same_sponsor" | "asked" | "outdated";
 export type DismissedAs = {
   by: Author;
   at: number;
@@ -3806,6 +3848,10 @@ export type Offered = {
 };
 /** A Git object identifier: 40 hexadecimal digits. */
 export type Oid = string;
+export type OneCheckGiven = {
+  check: string;
+  gives: CheckGiven;
+};
 /** Where one piece of content came from. Made by [`crate::Tx::origin`], and kept beside the content. */
 export type Origin = {
   /** Identifies the exact content, which is what someone accepts. */
@@ -3998,6 +4044,8 @@ export type PollChoice = {
   consequence?: string;
   /** Choosing it approves something. It then cannot be what happens when nobody answers. */
   approves?: boolean;
+  /** What would be done if it is chosen, exactly. Plumbline tries it without keeping anything, and shows whoever decides what it touches. Only a question that says this can be settled by a standing answer. */
+  does?: DecisionDoes | null;
 };
 /** What others see about someone now. */
 export type PresenceNow = {
@@ -4072,6 +4120,16 @@ export type ProjectState = "active" | "paused" | "done" | "cancelled" | "planned
 export type Promised = "answer" | "resolve" | "review";
 /** What a ticket asks of its acceptance criteria before it is done. */
 export type Proof = "none" | "supported" | "accepted";
+/** A property that fails, became weaker, or is no longer checked. */
+export type PropertyToLookAt = {
+  claim: string;
+  text: string;
+  standing: ClaimStanding;
+  /** It was better supported before. */
+  weaker: boolean;
+  /** Something was linked to it and gives no current result any more. */
+  stopped: boolean;
+};
 export type Proposal = {
   id: string;
   team: string;
@@ -4291,6 +4349,13 @@ export type PullThreadView = {
   /** Where the lines are in the latest version. Absent if they changed since, or if it is not about lines. */
   now?: Now | null;
 };
+/** An open pull request with claims that fail, or that weakens checks. */
+export type PullToLookAt = {
+  /** Such as `pull:12`. */
+  on: string;
+  title: string;
+  position: EvidencePosition;
+};
 /** The commits of a pull request at one time (PR-5). */
 export type PullVersion = {
   pull: number;
@@ -4363,6 +4428,8 @@ export type QueueCheckCount = {
   check: string;
   times: number;
 };
+/** How far the workflows of a repository are with a check that a branch asks for. */
+export type QueueCheckGiven = "ready" | "nothing" | "off" | "not_for_queue";
 export type QueueCheckShown = {
   name: string;
   verdict: QueueVerdict;
@@ -4370,6 +4437,8 @@ export type QueueCheckShown = {
   unreliable: boolean;
   /** How many times it failed on exactly these contents in earlier tests. */
   failed_before: number;
+  /** Why nothing will say how it went, if no workflow gives this check here. The entry leaves when the time for its test is over. */
+  missing?: QueueCheckGiven | null;
 };
 export type QueueDay = {
   /** Milliseconds since 1970. */
@@ -4793,6 +4862,25 @@ export type RepoView = {
   /** Where it is now, if another organization took it over. */
   moved_to?: MovedTo | null;
 };
+/** How the evidence of one repository stands. A property that fails is not also counted as weaker. */
+export type RepositoryEvidence = {
+  repo: string;
+  name: string;
+  /** What it says always holds. The next numbers are about these, on the main branch. */
+  properties: number;
+  supported: number;
+  failing: number;
+  weaker: number;
+  stopped: number;
+  /** Properties that fail, became weaker or are no longer checked. */
+  to_look_at: number;
+  /** The first few of those, worst first. The property catalog has all of them. */
+  look_at: (PropertyToLookAt)[];
+  /** Open pull requests with claims that fail, or that weaken checks. */
+  pulls_to_look_at: number;
+  /** The first few of those, worst first. */
+  pulls: (PullToLookAt)[];
+};
 export type Retired = {
   by: Author;
   at: number;
@@ -4871,7 +4959,7 @@ export type ReviewAsked = {
 /** Which approvals count, and what else has to be settled in review (PR-5, PR-6, PR-11). */
 export type ReviewRules = {
   agents?: AgentApprovals;
-  /** Agents with the same sponsor count as independent of each other and of their sponsor. Agents are never independent of one that added or changed them, or of others it did that to. */
+  /** Agents with the same sponsor count as independent of each other, and of a team that sponsors them. Agents are never independent of a person who sponsors them, of an agent that added or changed them, or of others it did that to. */
   same_sponsor?: boolean;
   /** Approvals by those who asked for the work or sponsor it do not count. */
   not_by_askers?: boolean;
@@ -5170,10 +5258,13 @@ export type RunForDoor = {
   /** The step's position in the workflow. */
   at: number;
 };
+/** A run goes on when nothing keeps it paused any more (LIFE-4). The first cause is `cause`. */
 export type RunPause = {
   cause: RunPauseCause;
   by?: Author | null;
   at: number;
+  /** What else keeps it paused, in the order it came. */
+  also?: (RunPausedBy)[];
   /** When it is cancelled if nobody resumes it. The clock stands still in an emergency stop. */
   until: number;
   was_cancelling: boolean;
@@ -5181,6 +5272,12 @@ export type RunPause = {
   told?: boolean;
 };
 export type RunPauseCause = "person" | "budget" | "emergency" | "owner" | "parent" | "author";
+/** One of the things that keep a run paused. */
+export type RunPausedBy = {
+  cause: RunPauseCause;
+  by?: Author | null;
+  at: number;
+};
 export type RunStartedBy = "event" | "schedule" | "request" | "hand" | "workflow" | "plumbline";
 export type RunState = "running" | "paused" | "succeeded" | "failed" | "cancelled" | "queued" | "waiting" | "cancelling";
 /** What makes a run a test. */
@@ -5455,6 +5552,47 @@ export type Stand = {
   at?: number | null;
   /** Why newer ones could not be fetched, if so. */
   problem?: string | null;
+};
+/** A standing answer that someone could set, worked out from what they answered. */
+export type StandingOffer = {
+  operation: string;
+  places: (Scope)[];
+  /** What those are called, in the same order. */
+  place_names: (string)[];
+  /** The most that one of those questions was about. */
+  most: number;
+  until: number;
+  /** How many times in a row they said yes. */
+  times: number;
+};
+/** Which questions are answered without asking. */
+export type StandingOut = {
+  id: string;
+  /** Goes up by one with each change. */
+  version: number;
+  /** The kind of action, such as `tickets.cancel`. */
+  operation: string;
+  /** All that is touched has to be in one of these places. */
+  places: (Scope)[];
+  /** The most things that one run may change or make under it. */
+  most: number;
+  /** Milliseconds since 1970. */
+  until: number;
+  /** The person whose answer it is. It ends when they could no longer give it themselves. */
+  set_by: string;
+  set_at: number;
+  removed?: boolean;
+  set_by_member: Writer;
+  /** What the places are called, in the same order. */
+  place_names: (string)[];
+  /** Why it was set, in their words. */
+  reason?: string | null;
+  /** Its time is over, so it settles nothing any more. */
+  over: boolean;
+  /** How many questions it settled, and when the last one. */
+  times: number;
+  last?: number | null;
+  can_change: boolean;
 };
 export type StatusDef = {
   /** Lower case, such as `ready_for_design`. Permanent, unlike the name. */
@@ -6456,6 +6594,8 @@ export type Workflow = {
   shared?: boolean;
   /** It is paused because an agent is that added or changed it, and goes on with that agent. */
   held?: boolean;
+  /** Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it. */
+  paused_by?: Author | null;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -6983,6 +7123,8 @@ export interface Ops {
   after?: string | null;
   /** Those who left as well. */
   left?: boolean;
+  /** How many to look through for one page. 200 if left out, 10,000 at most. */
+  limit?: number | null;
 }; output: {
   items: (Member)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
@@ -7719,7 +7861,7 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
-  /** Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost. An agent can lower a budget, and cannot raise one that its own work may count against. */
+  /** Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost, and goes on when you raise the budget. An agent can lower a budget, and cannot raise one that its own work may count against. */
   "budgets.set": { input: {
   /** `org`, `team:…`, `repo:…`, `workflow:…`, `agent:…` or `run:…`. */
   budget: string;
@@ -8535,6 +8677,14 @@ export interface Ops {
   at: number;
   /** Why it could not be sent at that time. Schedule it again or cancel it. */
   refused?: string | null;
+} };
+  /** Whether a workflow gives the checks that a branch's rules ask for, by name. If none does, nothing that needs the check can merge. Checks that another service reports are not looked at, because it says so only when it does. */
+  "checks.given": { input: {
+  repo: string;
+  /** The names, at most 100. */
+  checks: (string)[];
+}; output: {
+  checks: (OneCheckGiven)[];
 } };
   /** Every check on one exact version of a repository, with all of its results. */
   "checks.list": { input: {
@@ -9899,6 +10049,12 @@ export interface Ops {
   step?: string | null;
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
+  /** A person asked again what was settled before, so only a person settles it now. */
+  asked_again?: boolean;
+  /** What the options would do, for those that say so. */
+  would?: (DecisionWould)[];
+  /** It was settled by a standing answer, and nobody was asked. */
+  settled?: DecisionSettled | null;
   state: Outcome;
   /** The option that was chosen, or taken when nobody answered. */
   chosen?: number | null;
@@ -9968,12 +10124,39 @@ export interface Ops {
   step?: string | null;
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
+  /** A person asked again what was settled before, so only a person settles it now. */
+  asked_again?: boolean;
+  /** What the options would do, for those that say so. */
+  would?: (DecisionWould)[];
+  /** It was settled by a standing answer, and nobody was asked. */
+  settled?: DecisionSettled | null;
   state: Outcome;
   /** The option that was chosen, or taken when nobody answered. */
   chosen?: number | null;
   closed_by?: Author | null;
   closed_at?: number | null;
   comment?: string;
+} };
+  /** Asks people again from now on. What was settled before stays, and anyone can ask a settled question again. */
+  "decisions.end_standing": { input: {
+  id: string;
+  reason: string;
+}; output: {
+  id: string;
+  /** Goes up by one with each change. */
+  version: number;
+  /** The kind of action, such as `tickets.cancel`. */
+  operation: string;
+  /** All that is touched has to be in one of these places. */
+  places: (Scope)[];
+  /** The most things that one run may change or make under it. */
+  most: number;
+  /** Milliseconds since 1970. */
+  until: number;
+  /** The person whose answer it is. It ends when they could no longer give it themselves. */
+  set_by: string;
+  set_at: number;
+  removed?: boolean;
 } };
   /** A decision, its options, and how it ended. */
   "decisions.get": { input: {
@@ -9984,6 +10167,10 @@ export interface Ops {
   can_answer: boolean;
   asked_by: Writer;
   closed_by?: Writer | null;
+  /** Whose standing answer settled it, if one did. */
+  settled_by?: Writer | null;
+  /** You have answered this kind of question the same way several times. This would settle it from now on. Set it with `decisions.set_standing`, with these limits or your own. */
+  offer?: StandingOffer | null;
 } };
   /** Decisions you can see, newest first: those still open, those waiting on you, or those about an object. */
   "decisions.list": { input: {
@@ -9991,6 +10178,8 @@ export interface Ops {
   mine?: boolean;
   /** Only those that affect this object, such as `ticket:k3f9`, open or not. */
   about?: string | null;
+  /** Only those that this standing answer settled. */
+  standing?: string | null;
   /** Those that are over, instead of those still open. */
   closed?: boolean;
   /** Only those with all of these words in the question, an option or the comment. */
@@ -10001,6 +10190,39 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
+  /** Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. */
+  "decisions.set_standing": { input: {
+  /** The one to change. A new one, if left out. */
+  id?: string | null;
+  /** The kind of action that is agreed to, such as `tickets.cancel`. */
+  operation: string;
+  /** Where: the organization, teams or repositories, such as `team:core`. You have to manage them. */
+  places: (Scope)[];
+  /** The most things that one run may change or make under it. */
+  most: number;
+  /** Until when, in milliseconds since 1970. At most a year from now. */
+  until: number;
+  /** Why, for whoever wonders later that nobody was asked. */
+  reason: string;
+}; output: {
+  id: string;
+  /** Goes up by one with each change. */
+  version: number;
+  /** The kind of action, such as `tickets.cancel`. */
+  operation: string;
+  /** All that is touched has to be in one of these places. */
+  places: (Scope)[];
+  /** The most things that one run may change or make under it. */
+  most: number;
+  /** Milliseconds since 1970. */
+  until: number;
+  /** The person whose answer it is. It ends when they could no longer give it themselves. */
+  set_by: string;
+  set_at: number;
+  removed?: boolean;
+} };
+  /** The questions that people have settled in advance, where you can see them: which action, where, how much, until when, whose answer it is and how often it was used. To see the questions that one settled, use decisions.list. */
+  "decisions.standing": { input: Record<string, never>; output: (StandingOut)[] };
   /** Closes a decision you asked for that is no longer needed. */
   "decisions.withdraw": { input: {
   decision: string;
@@ -10030,6 +10252,12 @@ export interface Ops {
   step?: string | null;
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
+  /** A person asked again what was settled before, so only a person settles it now. */
+  asked_again?: boolean;
+  /** What the options would do, for those that say so. */
+  would?: (DecisionWould)[];
+  /** It was settled by a standing answer, and nobody was asked. */
+  settled?: DecisionSettled | null;
   state: Outcome;
   /** The option that was chosen, or taken when nobody answered. */
   chosen?: number | null;
@@ -10977,6 +11205,14 @@ export interface Ops {
   team: string;
 }; output: {
   ticket: string;
+} };
+  /** For each repository you can read, by name: how many of the things it says always hold are supported, which of them fail, became weaker or are no longer checked, and which open pull requests have failing claims or weaken a check. */
+  "evidence.overview": { input: {
+  after?: string | null;
+}; output: {
+  items: (RepositoryEvidence)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
 } };
   /** Adds a piece of a change to the code most worth reading, or takes one away. Everyone sees who did it and why. */
   "evidence.pick_code": { input: {
@@ -15524,7 +15760,7 @@ export interface Ops {
   /** When it next looks at its own time limits. */
   alarm?: number | null;
 } };
-  /** Lets a paused run go on from where it was. */
+  /** Lets a paused run go on from where it was. If something else keeps it paused too, it goes on once that is gone, and the answer says what it is. */
   "runs.resume": { input: {
   run: string;
 }; output: {
@@ -17728,6 +17964,8 @@ export interface Ops {
   shared?: boolean;
   /** It is paused because an agent is that added or changed it, and goes on with that agent. */
   held?: boolean;
+  /** Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it. */
+  paused_by?: Author | null;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -17804,6 +18042,8 @@ export interface Ops {
   shared?: boolean;
   /** It is paused because an agent is that added or changed it, and goes on with that agent. */
   held?: boolean;
+  /** Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it. */
+  paused_by?: Author | null;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -17900,6 +18140,8 @@ export interface Ops {
   shared?: boolean;
   /** It is paused because an agent is that added or changed it, and goes on with that agent. */
   held?: boolean;
+  /** Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it. */
+  paused_by?: Author | null;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -18064,6 +18306,8 @@ export interface Ops {
   shared?: boolean;
   /** It is paused because an agent is that added or changed it, and goes on with that agent. */
   held?: boolean;
+  /** Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it. */
+  paused_by?: Author | null;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -18120,6 +18364,8 @@ export interface Ops {
   shared?: boolean;
   /** It is paused because an agent is that added or changed it, and goes on with that agent. */
   held?: boolean;
+  /** Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it. */
+  paused_by?: Author | null;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -18202,7 +18448,7 @@ export interface Ops {
   /** When it next looks at its own time limits. */
   alarm?: number | null;
 } };
-  /** Makes you accountable for a workflow. From then on it can do no more than you can. */
+  /** Makes you accountable for a workflow. From then on it can do no more than you can, and runs go on that waited because its owner had left. */
   "workflows.take_over": { input: {
   workflow: string;
 }; output: {
@@ -18234,6 +18480,8 @@ export interface Ops {
   shared?: boolean;
   /** It is paused because an agent is that added or changed it, and goes on with that agent. */
   held?: boolean;
+  /** Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it. */
+  paused_by?: Author | null;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -18363,6 +18611,8 @@ export interface Ops {
   shared?: boolean;
   /** It is paused because an agent is that added or changed it, and goes on with that agent. */
   held?: boolean;
+  /** Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it. */
+  paused_by?: Author | null;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -18403,7 +18653,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.invite": { title: "Invite", about: "Invites a person to the organization by email, by a link, or both. Whoever manages a place can invite guests to it.", query: false, destructive: false, needs: [], fields: {"email":"text","hash":"text","role":"text","place":"text","level":"text","days":"json"} },
   "access.me": { title: "Who am I", about: "The member you are signed in as.", query: true, destructive: false, needs: [], fields: {} },
   "access.member": { title: "Member", about: "One member: their profile, teams, access, and the agents they answer for.", query: true, destructive: false, needs: ["member"], fields: {"member":"text"} },
-  "access.members": { title: "Members", about: "Everyone in the organization, people and agents. A guest sees those they share a place with.", query: true, destructive: false, needs: [], fields: {"after":"text","left":"flag"} },
+  "access.members": { title: "Members", about: "Everyone in the organization, people and agents. A guest sees those they share a place with.", query: true, destructive: false, needs: [], fields: {"after":"text","left":"flag","limit":"json"} },
   "access.organization": { title: "Organization", about: "The organization's name and settings.", query: true, destructive: false, needs: [], fields: {} },
   "access.picture": { title: "Picture", about: "A member's picture.", query: true, destructive: false, needs: ["member"], fields: {"member":"text"} },
   "access.pictures": { title: "Pictures", about: "Which members have a picture. Get one with access.picture.", query: true, destructive: false, needs: [], fields: {} },
@@ -18464,7 +18714,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.work": { title: "Agent at work", about: "How far an agent is with its step of a run: its plan, what it does now, and what it cost so far.", query: true, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json"} },
   "budgets.get": { title: "Budget", about: "What a team, repository, workflow, agent, run or the organization may spend, and has spent. Amounts are in millionths of a dollar.", query: true, destructive: false, needs: ["budget"], fields: {"budget":"text"} },
   "budgets.list": { title: "Budgets", about: "The budgets of teams, repositories, workflows and the organization that you can see. Those of single runs are on the run.", query: true, destructive: false, needs: [], fields: {"place":"text","after":"text"} },
-  "budgets.set": { title: "Set budget", about: "Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost. An agent can lower a budget, and cannot raise one that its own work may count against.", query: false, destructive: false, needs: ["budget","dollars"], fields: {"budget":"text","dollars":"json","days":"json"} },
+  "budgets.set": { title: "Set budget", about: "Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost, and goes on when you raise the budget. An agent can lower a budget, and cannot raise one that its own work may count against.", query: false, destructive: false, needs: ["budget","dollars"], fields: {"budget":"text","dollars":"json","days":"json"} },
   "chat.add_emoji": { title: "Add emoji", about: "Adds a picture that everyone in the organization can use as an emoji.", query: false, destructive: false, needs: ["name","base64"], fields: {"name":"text","base64":"text"} },
   "chat.add_members": { title: "Add to channel", about: "Adds members or whole teams to a channel. In a private channel, or for a guest or a team, this needs manage access.", query: false, destructive: false, needs: ["channel"], fields: {"channel":"text","members":"texts","teams":"texts"} },
   "chat.archive_channel": { title: "Archive channel", about: "Closes a channel to new messages, or opens it again. Everything in it stays and can be searched.", query: false, destructive: false, needs: ["channel","archived"], fields: {"channel":"text","archived":"flag"} },
@@ -18520,6 +18770,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "chat.stop_sharing": { title: "Stop sharing", about: "Ends the sharing of a channel with another organization, or takes back the offer. Its members lose access at once. What they wrote stays.", query: false, destructive: true, needs: ["share"], fields: {"share":"text"} },
   "chat.unread": { title: "Unread", about: "Everything you have not read, in one place, by conversation.", query: true, destructive: false, needs: [], fields: {"threads_only":"flag"} },
   "chat.unschedule": { title: "Do not send", about: "Takes back a message that waits for its time. You get its text back.", query: false, destructive: false, needs: ["id"], fields: {"id":"text"} },
+  "checks.given": { title: "Who gives a check", about: "Whether a workflow gives the checks that a branch's rules ask for, by name. If none does, nothing that needs the check can merge. Checks that another service reports are not looked at, because it says so only when it does.", query: true, destructive: false, needs: ["repo","checks"], fields: {"repo":"text","checks":"texts"} },
   "checks.list": { title: "Checks", about: "Every check on one exact version of a repository, with all of its results.", query: true, destructive: false, needs: ["repo","commit"], fields: {"repo":"text","commit":"text"} },
   "checks.report": { title: "Report a check", about: "For another service: says how its check went on one exact version. It is always shown as reported, and is required for a branch only if the branch's rules name it and you.", query: false, destructive: false, needs: ["repo","commit","name","state"], fields: {"repo":"text","commit":"text","name":"text","state":"text","link":"text"} },
   "code.about_path": { title: "Who owns a file", about: "Who owns a file, and which parts of it are critical and why, by what the same version of the repository says.", query: true, destructive: false, needs: ["repo","path"], fields: {"repo":"text","at":"text","path":"text"} },
@@ -18604,8 +18855,11 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "decisions.answer": { title: "Answer", about: "Chooses an option of an open decision. Only the first answer counts, and it cannot be changed.", query: false, destructive: false, needs: ["decision","option"], fields: {"decision":"text","option":"json","comment":"text"} },
   "decisions.answer_together": { title: "Answer together", about: "Gives one answer to the same question from several. They have to ask the same, with the same options, in the same place, and about the same kind of thing. A question that approves something is always answered by itself.", query: false, destructive: false, needs: ["decisions","option"], fields: {"decisions":"texts","option":"json","comment":"text"} },
   "decisions.ask": { title: "Ask for a decision", about: "Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time.", query: false, destructive: false, needs: ["conversation","question","options"], fields: {"conversation":"text","question":"text","options":"json","recommended":"json","ask":"texts","needs_person":"flag","deadline":"json","on_silence":"json","about":"texts","instead_of":"text","from_message":"text"} },
+  "decisions.end_standing": { title: "End a standing answer", about: "Asks people again from now on. What was settled before stays, and anyone can ask a settled question again.", query: false, destructive: false, needs: ["id","reason"], fields: {"id":"text","reason":"text"} },
   "decisions.get": { title: "Decision", about: "A decision, its options, and how it ended.", query: true, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
-  "decisions.list": { title: "Decisions", about: "Decisions you can see, newest first: those still open, those waiting on you, or those about an object.", query: true, destructive: false, needs: [], fields: {"mine":"flag","about":"text","closed":"flag","text":"text","after":"text"} },
+  "decisions.list": { title: "Decisions", about: "Decisions you can see, newest first: those still open, those waiting on you, or those about an object.", query: true, destructive: false, needs: [], fields: {"mine":"flag","about":"text","standing":"text","closed":"flag","text":"text","after":"text"} },
+  "decisions.set_standing": { title: "Set a standing answer", about: "Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits.", query: false, destructive: false, needs: ["operation","places","most","until","reason"], fields: {"id":"text","operation":"text","places":"texts","most":"json","until":"json","reason":"text"} },
+  "decisions.standing": { title: "Standing answers", about: "The questions that people have settled in advance, where you can see them: which action, where, how much, until when, whose answer it is and how often it was used. To see the questions that one settled, use decisions.list.", query: true, destructive: false, needs: [], fields: {} },
   "decisions.withdraw": { title: "Withdraw", about: "Closes a decision you asked for that is no longer needed.", query: false, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
   "deployments.approve": { title: "Approve deployment", about: "Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.", query: false, destructive: false, needs: ["deployment","commit","approve"], fields: {"deployment":"text","commit":"text","approve":"flag","why":"text"} },
   "deployments.get": { title: "Deployment", about: "One deployment: what it changes, how far it is, who approved it, and what it would go back to.", query: true, destructive: false, needs: ["deployment"], fields: {"deployment":"text"} },
@@ -18648,6 +18902,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "evidence.link": { title: "Link check to claim", about: "Says that a check is evidence for a claim, with what it states in plain language. An independent reviewer then accepts that the two match.", query: false, destructive: false, needs: ["repo","claim","check","reading"], fields: {"repo":"text","claim":"text","check":"text","reading":"text","model":"flag","tied_by":"texts"} },
   "evidence.list": { title: "Evidence of a repository", about: "What tools said about a repository's versions, newest first.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","commit":"text","after":"text"} },
   "evidence.open_ticket": { title: "Open ticket for failing case", about: "Opens a ticket with the steps that lead to the failure and how to repeat it.", query: false, destructive: false, needs: ["evidence","team"], fields: {"evidence":"text","team":"text"} },
+  "evidence.overview": { title: "Evidence overview", about: "For each repository you can read, by name: how many of the things it says always hold are supported, which of them fail, became weaker or are no longer checked, and which open pull requests have failing claims or weaken a check.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "evidence.pick_code": { title: "Add or remove critical code", about: "Adds a piece of a change to the code most worth reading, or takes one away. Everyone sees who did it and why.", query: false, destructive: false, needs: ["on","path","shown"], fields: {"on":"text","path":"text","name":"text","shown":"flag","why":"text"} },
   "evidence.pictures": { title: "Pictures of a recording", about: "What happens in a recording, step by step, with a still picture of each. For whoever cannot play a video. A screenshot is shown as it is.", query: true, destructive: false, needs: ["evidence"], fields: {"evidence":"text","from":"json"} },
   "evidence.policy": { title: "Evidence settings", about: "Whose reports a repository accepts, whether matches and weakened checks have to be accepted, and how long evidence is kept.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
@@ -18870,7 +19125,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "runs.pause": { title: "Pause run", about: "Stops a run for now. What was being done starts again when it is resumed.", query: false, destructive: false, needs: ["run"], fields: {"run":"text"} },
   "runs.record_step": { title: "Say what happened", about: "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.", query: false, destructive: false, needs: ["run","at","done"], fields: {"run":"text","at":"json","item":"json","done":"flag"} },
   "runs.rerun": { title: "Run again", about: "Makes a new run like a finished one, from the start or only from what did not succeed. The first run's record does not change.", query: false, destructive: false, needs: ["run"], fields: {"run":"text","from_failed":"flag"} },
-  "runs.resume": { title: "Resume run", about: "Lets a paused run go on from where it was.", query: false, destructive: false, needs: ["run"], fields: {"run":"text"} },
+  "runs.resume": { title: "Resume run", about: "Lets a paused run go on from where it was. If something else keeps it paused too, it goes on once that is gone, and the answer says what it is.", query: false, destructive: false, needs: ["run"], fields: {"run":"text"} },
   "search.answer": { title: "Answer", about: "The answer to a question you asked, as far as it is known, with the sources of everything it says.", query: true, destructive: false, needs: ["question"], fields: {"question":"text"} },
   "search.ask": { title: "Ask a question", about: "Asks a question in plain language about anything you can read, such as why something was changed. A model answers from what it finds, with its sources, or says that they do not answer it. Read the answer with search.answer.", query: false, destructive: false, needs: ["question"], fields: {"question":"text","about":"text"} },
   "search.find": { title: "Search everything", about: "Finds tickets, pull requests, documents, runs, people and everything else that you can read, by their words. What is written now is found within a minute.", query: true, destructive: false, needs: [], fields: {"text":"text","kinds":"texts","place":"text","who":"text","open":"flag","since":"json","about":"text","after":"text","limit":"json"} },
@@ -18969,7 +19224,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "workflows.rewrite": { title: "Change a workflow as data", about: "Gives the text of a workflow that was changed as data, such as on the canvas. Only what changed is written again, so comments and order stay. Saves nothing.", query: true, destructive: false, needs: ["place","text","definition"], fields: {"place":"text","text":"text","definition":"json"} },
   "workflows.save": { title: "Save workflow", about: "Creates a workflow, or saves a new version of one. A new one does nothing until it is turned on.", query: false, destructive: false, needs: ["text"], fields: {"workflow":"text","place":"text","text":"text","on":"flag"} },
   "workflows.start": { title: "Start", about: "Starts a workflow by hand with values for its inputs, if the workflow allows that.", query: false, destructive: false, needs: ["workflow"], fields: {"workflow":"text","inputs":"json","contents":"json"} },
-  "workflows.take_over": { title: "Take over", about: "Makes you accountable for a workflow. From then on it can do no more than you can.", query: false, destructive: false, needs: ["workflow"], fields: {"workflow":"text"} },
+  "workflows.take_over": { title: "Take over", about: "Makes you accountable for a workflow. From then on it can do no more than you can, and runs go on that waited because its owner had left.", query: false, destructive: false, needs: ["workflow"], fields: {"workflow":"text"} },
   "workflows.tests": { title: "Tests of a workflow", about: "The tests of a workflow, newest first. They are not among its runs.", query: true, destructive: false, needs: ["workflow"], fields: {"workflow":"text","after":"text"} },
   "workflows.try": { title: "Test workflow", about: "Shows what a workflow would do for a past or a made-up event, without doing it. Each step only says what it would do and cost, unless you let it act or give it a result.", query: false, destructive: false, needs: ["workflow"], fields: {"workflow":"text","text":"text","event":"json","inputs":"json","contents":"json","steps":"json"} },
   "workflows.turn_on": { title: "Turn on", about: "Lets a workflow start runs. Whoever first turns it on becomes accountable for it.", query: false, destructive: false, needs: ["workflow"], fields: {"workflow":"text"} },
@@ -19181,6 +19436,7 @@ export const events: Record<string, string> = {
   "rule.questioned": "Someone asked about a rule, or was answered.",
   "run.changed": "A run was queued, started, or is waiting, paused or stopping.",
   "run.finished": "A run succeeded, failed, or was cancelled.",
+  "run.pause_changed": "Something else keeps a paused run from going on too, or one of several causes is gone. It is still paused.",
   "search.answered": "Looking for the answer to a question came further, or ended.",
   "search.asked": "Someone asked a question about what they can read.",
   "search.suggested": "Working out an action from someone's words came further, or ended.",

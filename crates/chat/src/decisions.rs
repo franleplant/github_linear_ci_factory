@@ -6,6 +6,7 @@ use crate::model::*;
 use crate::objects::Objects;
 use crate::reading::{author, operation};
 use crate::spot::{self, me, save};
+use crate::standing::{self, Offer};
 use kernel::op::RefusalCode;
 use kernel::tx::Page;
 use kernel::*;
@@ -98,18 +99,32 @@ pub fn ask<O: Objects>(
     if about.len() != i.about.len() || about.len() > 20 {
         return Err(Fault::invalid("What it is about is up to 20 objects, each written like ticket:k3f9."));
     }
+    let mut asked_again = false;
     if let Some(old) = &i.instead_of {
-        spot::decision(tx, old)?.ok_or_else(|| Fault::not_found("such earlier decision"))?;
+        let old = spot::decision(tx, old)?.ok_or_else(|| Fault::not_found("such earlier decision"))?;
+        asked_again = old.asked_again || author(tx, &who.member)?.kind == MemberKind::Person;
     }
+    let would = standing::would(tx, who, &i.options)?;
+    let question_is = standing::Question {
+        place: &s.place,
+        ask: &i.ask,
+        run: who.run.as_deref(),
+        options: &i.options,
+        would: &would,
+        needs_person: i.needs_person,
+        asked_again,
+    };
+    let settled = standing::settles(tx, &question_is)?;
     let id = tx.new_id();
-    let new =
-        New { text: question.clone(), decision: Some(id.clone()), tell: [&i.ask, tell].concat(), ..New::default() };
+    // Nobody has to look at what is settled already.
+    let hear = if settled.is_some() { Vec::new() } else { [&i.ask, tell].concat() };
+    let new = New { text: question.clone(), decision: Some(id.clone()), tell: hear, ..New::default() };
     let m = post::<O>(tx, who, &i.conversation, new)?.message;
     let mut about = about;
     if s.channel.is_none() && !about.contains(&s.id) {
         about.push(s.id.clone());
     }
-    let d = Decision {
+    let mut d = Decision {
         id,
         question,
         options: i.options,
@@ -128,6 +143,9 @@ pub fn ask<O: Objects>(
         run: who.run.clone(),
         step,
         instead_of: i.instead_of,
+        asked_again,
+        would,
+        settled: None,
         state: Outcome::Open,
         chosen: None,
         closed_by: None,
@@ -138,8 +156,15 @@ pub fn ask<O: Objects>(
     if let Some(due) = d.deadline {
         tx.at(DEADLINE, &d.place, json!({ "decision": d.id }), due)?;
     }
-    let e = DecisionAsked { decision: d.id.clone(), about: d.about.clone(), ask: d.ask.clone(), run: d.run.clone() };
+    let ask = if settled.is_some() { Vec::new() } else { d.ask.clone() };
+    let e = DecisionAsked { decision: d.id.clone(), about: d.about.clone(), ask, run: d.run.clone() };
     tx.emit(&d.place, &d.subject(), &e)?;
+    if let Some((option, by)) = settled {
+        standing::used(tx, &d, option, &by)?;
+        (d.state, d.chosen, d.settled) = (Outcome::Answered, Some(option), Some(by));
+        d.closed_at = Some(tx.now());
+        answered(tx, &d, option)?;
+    }
     if let Some(from) = i.from_message {
         let mut from = spot::message(tx, &from)?;
         became(tx, &mut from, d.subject())?;
@@ -180,6 +205,9 @@ fn decision(v: &View, id: &str) -> Result<Decision, Fault> {
 fn over(v: &View, d: &Decision) -> Result<Fault, Fault> {
     let option = d.chosen.and_then(|c| d.options.get(c)).map_or("nothing", |o| o.label.as_str());
     let how = match d.state {
+        Outcome::Answered if d.settled.is_some() => {
+            format!("A standing answer already settled this with \"{option}\".")
+        }
         Outcome::Answered => {
             let who = d.closed_by.as_ref().map_or("", |c| &c.member);
             format!("{} already answered this with \"{option}\". Only the first answer counts.", author(v, who)?.name)
@@ -226,17 +254,22 @@ impl<O: Objects> Command for Answer<O> {
         }
         (d.state, d.chosen, d.comment) = (Outcome::Answered, Some(i.option), i.comment.trim().to_owned());
         (d.closed_by, d.closed_at) = (Some(tx.actor().author()), Some(tx.now()));
-        close(tx, &d)?;
-        let e = DecisionAnswered {
-            decision: d.id.clone(),
-            about: d.about.clone(),
-            option: i.option,
-            run: d.run.clone(),
-            step: d.step.clone(),
-        };
-        tx.emit(&d.place, &d.subject(), &e)?;
+        standing::allowed_by_hand(tx, &d, i.option)?;
+        answered(tx, &d, i.option)?;
         Ok(d)
     }
+}
+fn answered(tx: &mut Tx, d: &Decision, option: usize) -> Result<(), Fault> {
+    close(tx, d)?;
+    let e = DecisionAnswered {
+        decision: d.id.clone(),
+        about: d.about.clone(),
+        option,
+        run: d.run.clone(),
+        step: d.step.clone(),
+        standing: d.settled.as_ref().map(|s| s.answer.clone()),
+    };
+    tx.emit(&d.place, &d.subject(), &e)
 }
 
 fn close(tx: &mut Tx, d: &Decision) -> Result<(), Fault> {
@@ -340,9 +373,18 @@ pub struct DecisionOut {
     pub can_answer: bool,
     pub asked_by: crate::reading::Writer,
     pub closed_by: Option<crate::reading::Writer>,
+    /// Whose standing answer settled it, if one did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled_by: Option<crate::reading::Writer>,
+    /// You have answered this kind of question the same way several times. This would settle it from
+    /// now on. Set it with `decisions.set_standing`, with these limits or your own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offer: Option<Offer>,
 }
-fn out(v: &View, d: Decision) -> Result<DecisionOut, Fault> {
+fn out<O: Objects>(v: &View, d: Decision) -> Result<DecisionOut, Fault> {
     Ok(DecisionOut {
+        settled_by: d.settled.as_ref().map(|s| author(v, &s.set_by)).transpose()?,
+        offer: standing::offer::<O>(v, &d)?,
         can_answer: may_answer(v, &d)?,
         asked_by: author(v, &d.asked_by.member)?,
         closed_by: d.closed_by.as_ref().map(|c| author(v, &c.member)).transpose()?,
@@ -353,7 +395,7 @@ operation!(GetDecision: WhichDecision => DecisionOut, "decisions.get", "Decision
 impl<O: Objects> Query for GetDecision<O> {
     fn run(v: &View, i: WhichDecision) -> Result<DecisionOut, Fault> {
         let d = decision(v, &i.decision)?;
-        out(v, d)
+        out::<O>(v, d)
     }
 }
 
@@ -366,6 +408,9 @@ pub struct DecisionsIn {
     /// Only those that affect this object, such as `ticket:k3f9`, open or not.
     #[serde(default)]
     pub about: Option<String>,
+    /// Only those that this standing answer settled.
+    #[serde(default)]
+    pub standing: Option<String>,
     /// Those that are over, instead of those still open.
     #[serde(default)]
     pub closed: bool,
@@ -379,23 +424,26 @@ impl<O: Objects> Query for Decisions<O> {
     fn run(v: &View, i: DecisionsIn) -> Result<Page<DecisionOut>, Fault> {
         let my = me(v)?;
         let after = i.after.as_deref();
-        let page = match &i.about {
-            Some(a) => v.by::<Decision>("about", &(a,), after, 50)?,
-            None if i.mine => v.by::<Decision>("asked", &(&my,), after, 50)?,
-            None => v.by::<Decision>("state", &(i.closed,), after, 50)?,
+        let page = match (&i.standing, &i.about) {
+            (Some(s), _) => v.by::<Decision>("settled", &(s,), after, 50)?,
+            (None, Some(a)) => v.by::<Decision>("about", &(a,), after, 50)?,
+            (None, None) if i.mine => v.by::<Decision>("asked", &(&my,), after, 50)?,
+            (None, None) => v.by::<Decision>("state", &(i.closed,), after, 50)?,
         };
         let wanted = crate::text::words(i.text.as_deref().unwrap_or_default());
         let mut items = Vec::new();
         for d in page.items {
             let d = d.at(v.now());
             // One whose deadline passed is still filed under open until the timer has rung.
-            if (i.about.is_none() && (d.state == Outcome::Open) == i.closed) || !spot::reads(v, &d)? {
+            if (i.about.is_none() && i.standing.is_none() && (d.state == Outcome::Open) == i.closed)
+                || !spot::reads(v, &d)?
+            {
                 continue;
             }
             let labels: Vec<&str> = d.options.iter().map(|o| o.label.as_str()).collect();
             let has = crate::text::words(&format!("{} {} {}", d.question, labels.join(" "), d.comment));
             if wanted.is_subset(&has) {
-                items.push(out(v, d)?);
+                items.push(out::<O>(v, d)?);
             }
         }
         Ok(Page { items, next: page.next })

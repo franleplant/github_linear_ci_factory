@@ -44,6 +44,7 @@ It answers:
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
 | `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
+| `paused_by` | {member, client, run} | Optional. Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it. |
 | `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
@@ -192,6 +193,7 @@ It answers:
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
 | `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
+| `paused_by` | {member, client, run} | Optional. Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it. |
 | `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
@@ -226,7 +228,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `workflow` | {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, held, repairs, missed, created_at, created_by} |  |
+| `workflow` | {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, held, paused_by, repairs, missed, created_at, created_by} |  |
 | `version` | {workflow, number, place, text, definition, by, at} |  |
 | `abilities` | list of text |  |
 | `authors` | {agents, held_back, beyond_you} | Who made it what it is, and what it cannot do because of them. |
@@ -354,7 +356,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, held, repairs, missed, created_at, created_by} |  |
+| `items` | list of {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, held, paused_by, repairs, missed, created_at, created_by} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -430,6 +432,7 @@ It answers:
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
 | `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
+| `paused_by` | {member, client, run} | Optional. Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it. |
 | `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
@@ -641,7 +644,7 @@ It answers:
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
-| `pause` | {cause, by, at, until, was_cancelling, told} | Optional. |
+| `pause` | {cause, by, at, also, until, was_cancelling, told} | Optional. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
 | `started_at` | number | Optional. |
@@ -698,6 +701,7 @@ It answers:
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
 | `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
+| `paused_by` | {member, client, run} | Optional. Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it. |
 | `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
@@ -781,6 +785,7 @@ It answers:
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
 | `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
+| `paused_by` | {member, client, run} | Optional. Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it. |
 | `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
@@ -844,7 +849,7 @@ It answers:
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
-| `pause` | {cause, by, at, until, was_cancelling, told} | Optional. |
+| `pause` | {cause, by, at, also, until, was_cancelling, told} | Optional. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
 | `started_at` | number | Optional. |
@@ -866,7 +871,7 @@ plumbline workflows start $FLOW --contents "{\"repo\": \"$SHOP\", \"commit\": \"
 
 ## Take over
 
-Makes you accountable for a workflow. From then on it can do no more than you can.
+Makes you accountable for a workflow. From then on it can do no more than you can, and runs go on that waited because its owner had left.
 
 Not settled yet: it can still change without notice.
 
@@ -902,6 +907,7 @@ It answers:
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
 | `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
+| `paused_by` | {member, client, run} | Optional. Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it. |
 | `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |
@@ -998,7 +1004,7 @@ It answers:
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
-| `pause` | {cause, by, at, until, was_cancelling, told} | Optional. |
+| `pause` | {cause, by, at, also, until, was_cancelling, told} | Optional. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
 | `started_at` | number | Optional. |
@@ -1054,6 +1060,7 @@ It answers:
 | `uses` | list of text | Optional. The components that it uses, so that whoever changes one knows for whom. |
 | `shared` | yes or no | Optional. Other workflows can run it, or use its step. |
 | `held` | yes or no | Optional. It is paused because an agent is that added or changed it, and goes on with that agent. |
+| `paused_by` | {member, client, run} | Optional. Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it. |
 | `repairs` | yes or no | Optional. Someone can start it with a run that failed, for an agent to look at. |
 | `missed` | number | Events that matched while it was paused. |
 | `created_at` | number |  |

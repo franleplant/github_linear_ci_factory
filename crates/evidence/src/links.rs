@@ -1,6 +1,7 @@
 //! What this area needs from others. `crates/app` fills it in, so that no area depends on another.
 
 use crate::model::{Said, Strength};
+use kernel::tx::Page;
 use kernel::{Fault, Tx, View};
 use objects::{Oid, Source};
 use schemars::JsonSchema;
@@ -12,6 +13,12 @@ pub struct Repository {
     pub default_branch: String,
     /// What the default branch points at. Absent while nothing was pushed.
     pub head: Option<Oid>,
+}
+
+/// A repository in a list.
+pub struct Named {
+    pub id: String,
+    pub name: String,
 }
 
 /// Where a change is on its way to being merged, which decides what its evidence has to describe.
@@ -151,12 +158,16 @@ type SetAside = (String, Said);
 pub struct Links {
     /// A repository by its name or identifier.
     pub repository: fn(&View, &str) -> Answer<Repository>,
+    /// A page of the repositories that the reader can read, by name.
+    pub repositories: fn(&View, Option<String>) -> Answer<Page<Named>>,
     /// The code in it.
     pub code: fn(&View, &str) -> Answer<Box<dyn Source>>,
     /// The commit that a branch, tag or the start of an identifier stands for.
     pub resolve: fn(&View, &str, &str) -> Answer<Oid>,
     /// A pull request by its subject.
     pub change: fn(&View, &str) -> Answer<Option<Change>>,
+    /// The title of a pull request by its subject.
+    pub title: fn(&View, &str) -> Answer<Option<String>>,
     /// The pull request that put a commit on the branch it goes into.
     pub landed: fn(&View, &str, Oid) -> Answer<Option<String>>,
     /// The subjects of pull requests that address a ticket and are open or merged, as far as the

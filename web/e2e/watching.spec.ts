@@ -101,3 +101,68 @@ test("a person connects another service, and sees a request that did not arrive 
     service.close();
   }
 });
+
+test("an open page asks nothing while others work on something else, and shows at once what concerns it", async ({ page, request }) => {
+  const mark = randomBytes(3).toString("hex");
+  const boss = Agent.owner(request);
+  await boss.use("access_create_team", { name: "Core", handle: "core" }).catch(() => undefined);
+  const channel = (await boss.use("chat_create_channel", { name: `quiet-${mark}` })) as unknown as { id: string };
+  const { id } = await boss.use("tickets_create", { team: "core", title: `Watched ${mark}` });
+  const elsewhere = await boss.use("access_create_team", { name: `Else ${mark}`, handle: `else-${mark}` }) as unknown as { scope: string };
+  const asked: string[] = [];
+  page.on("request", (r) => {
+    const op = /\/api\/v1\/[^/]+\/([\w.]+)$/.exec(new URL(r.url()).pathname)?.[1];
+    if (op) asked.push(op);
+  });
+  await signIn(page);
+  for (const [path, change, seen] of [
+    [`chat/c/${channel.id}`, () => boss.use("chat_post", { conversation: `channel:${channel.id}`, text: `Hello ${mark}` }), `Hello ${mark}`],
+    [`tickets/t/${id}`, () => boss.use("tickets_update", { ticket: id, title: `Renamed ${mark}` }), `Renamed ${mark}`],
+  ] as const) {
+    await open(page, path);
+    await expect(page.locator("main h1").first()).toBeVisible();
+    // Until it has all it shows.
+    await expect(async () => {
+      const before = asked.length;
+      await page.waitForTimeout(1500);
+      expect(asked.length).toBe(before);
+    }).toPass({ timeout: 15_000 });
+    const before = asked.length;
+    for (let n = 0; n < 30; n++) await boss.use("tickets_create", { team: elsewhere.scope.slice("team:".length), title: `Other ${n}` });
+    await page.waitForTimeout(1000);
+    // Each of the thirty can be behind something at the side of the page, such as a count, but not behind everything.
+    expect(asked.slice(before), "what the page asked while nothing of it changed").toEqual([]);
+    await change();
+    await expect(page.getByText(seen).first()).toBeVisible({ timeout: 1500 });
+  }
+});
+
+test("an open page goes on in the newer release that took the place of its own", async ({ page }) => {
+  await signIn(page);
+  await goTo(page, "Tickets");
+  await expect(page).toHaveURL(/\/tickets/);
+  // The files of the open release are gone, as after an upgrade.
+  const files = (u: URL) => u.pathname.startsWith("/assets/");
+  await page.route(files, (r) => r.fulfill({ status: 404 }));
+  let opened = 0;
+  page.on("request", (r) => (opened += r.isNavigationRequest() ? 1 : 0));
+
+  // The server still has the same release, so to open it again by itself would be of no use.
+  await goTo(page, "Members");
+  await expect(page.getByRole("alert")).toContainText("This page did not arrive");
+  expect(opened).toBe(0);
+
+  await page.route("/", async (r) => r.fulfill({ body: (await (await r.fetch()).text()).replaceAll("/assets/", "/assets/newer-"), contentType: "text/html" }));
+  await page.route(
+    (u) => /\/chat$/.test(u.pathname),
+    async (r) => {
+      await page.unroute(files);
+      await r.continue();
+    },
+  );
+  await goTo(page, "Chat");
+  await expect.poll(() => opened).toBe(1);
+  await expect(page.getByRole("navigation", { name: "Channels" })).toBeVisible();
+  await expect(page.getByRole("alert")).toBeHidden();
+  expect(opened).toBe(1);
+});

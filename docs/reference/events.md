@@ -571,6 +571,7 @@ A decision was made by choosing an option.
 | `option` | number |  |
 | `run` | text | Optional. |
 | `step` | text | Optional. |
+| `standing` | text | Optional. |
 
 
 ## decision.asked
@@ -2086,6 +2087,16 @@ A run succeeded, failed, or was cancelled.
 | `run` | text |  |
 | `workflow` | text |  |
 | `state` | running\|paused\|succeeded\|failed\|cancelled\|queued\|waiting\|cancelling |  |
+
+
+## run.pause_changed
+
+Something else keeps a paused run from going on too, or one of several causes is gone. It is still paused.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `workflow` | text |  |
 
 
 ## search.answered
