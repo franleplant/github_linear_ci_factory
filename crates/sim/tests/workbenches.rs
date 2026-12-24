@@ -425,3 +425,88 @@ fn a_preview_stays_open_for_as_long_as_it_says() {
     o.settle();
     assert_eq!(state(), "closed");
 }
+
+/// G14, CI-20. A secret is for one person, once somebody who manages it said that they may read it.
+#[test]
+fn a_workbench_has_a_secret_only_if_it_was_allowed_for_that_person() {
+    let o = Org::new();
+    let (ada, eve) = (o.member("Ada", "person", "write"), o.member("Eve", "person", "manage"));
+    let reader = o.member("Rob", "person", "read");
+    let bot = o.member("Bot", "agent", "write");
+    let set = |place: &str, name: &str, value: &str, branches: Value| {
+        o.ok("secrets.set", json!({ "place": place, "name": name, "value": value, "branches": branches }))
+    };
+    set(&o.place(), "SHOP_KEY", "the value of it", json!([]));
+    set("org", "SHARED_KEY", "a shared value", json!([]));
+    set(&o.place(), "MAIN_KEY", "only for main", json!(["main"]));
+    let allow =
+        |who: &str, secret: &str| json!({ "repo": o.repo, "member": who, "secret": secret, "they_can_read_it": true });
+    let hers = |secret: &str| allow(&ada.member, secret);
+    o.refused(&o.boss, "workbenches.allow_secret", hers("SHOP_KEY"), "Open one first");
+    // The names given to the machine, and the values it gets for them.
+    let opens = |who: &Actor, branch: &str| {
+        let d = o.ask(who, "workbenches.open", json!({ "repo": o.repo, "branch": branch })).unwrap();
+        let work = o.take();
+        let values = o.machine("machines.secrets", json!({ "attempt": work["attempt"] })).unwrap()["values"].clone();
+        o.machine("machines.ready", json!({ "attempt": work["attempt"] })).unwrap();
+        let shown = o.door(&id(&d))["workbench"]["secrets"].as_array().map_or(0, Vec::len);
+        assert_eq!((shown, work["secrets"].as_array().unwrap().len()), (values.as_object().unwrap().len(), shown));
+        o.ask(who, "previews.close", json!({ "preview": d["id"] })).unwrap();
+        o.finish(&work);
+        values
+    };
+    assert_eq!(opens(&ada, "main"), json!({}));
+
+    // Who may allow it, and what they have to know.
+    let blind = json!({ "repo": o.repo, "member": ada.member, "secret": "SHOP_KEY" });
+    o.refused(&o.boss, "workbenches.allow_secret", blind, "can read its value and keep it");
+    o.refused(&ada, "workbenches.allow_secret", hers("SHOP_KEY"), "");
+    let program = Actor { in_person: false, ..eve.clone() };
+    o.refused(&program, "workbenches.allow_secret", hers("SHOP_KEY"), "NeedsPerson");
+    o.refused(&eve, "workbenches.allow_secret", hers("SHARED_KEY"), "");
+    o.refused(&eve, "workbenches.allow_secret", allow(&reader.member, "SHOP_KEY"), "Only a person who can change");
+    o.refused(&eve, "workbenches.allow_secret", allow(&bot.member, "SHOP_KEY"), "Only a person who can change");
+    o.ask(&eve, "workbenches.allow_secret", hers("SHOP_KEY")).unwrap();
+    o.ask(&eve, "workbenches.allow_secret", hers("MAIN_KEY")).unwrap();
+    o.ok("workbenches.allow_secret", hers("SHARED_KEY"));
+
+    // Only her, and only on the branches that a secret is for.
+    let all = json!({ "SHOP_KEY": "the value of it", "SHARED_KEY": "a shared value", "MAIN_KEY": "only for main" });
+    assert_eq!(opens(&ada, "main"), all);
+    assert_eq!(opens(&ada, "next"), json!({ "SHOP_KEY": "the value of it", "SHARED_KEY": "a shared value" }));
+    assert_eq!(opens(&eve, "main"), json!({}));
+
+    // Someone changes what runs in it, so it has to be allowed again.
+    let w = o.ok("workflows.list", json!({ "place": o.place() }))["items"][0].clone();
+    let text = o.ok("workflows.get", json!({ "workflow": w["id"] }))["version"]["text"].as_str().unwrap().to_owned();
+    let save = |who: &Actor, text: &str| {
+        o.ask(who, "workflows.save", json!({ "workflow": w["id"], "text": text, "on": true })).unwrap()
+    };
+    save(&eve, &text.replacen("workbench = ", "env = { SAY = 'hello' }\nworkbench = ", 1));
+    let holds = || {
+        let all = o.ok("workbenches.secrets", json!({ "place": o.place() }))["items"].clone();
+        assert!(!all.to_string().contains("value"), "{all}");
+        all.as_array().unwrap().iter().filter(|e| e["holds"] == true).count()
+    };
+    assert_eq!((holds(), opens(&ada, "main")), (0, json!({})));
+    o.ask(&eve, "workbenches.allow_secret", hers("SHOP_KEY")).unwrap();
+    assert_eq!((holds(), opens(&ada, "main")), (1, json!({ "SHOP_KEY": "the value of it" })));
+
+    // Taken away, or removed and made anew, it is not hers any more.
+    let take = json!({ "repo": o.repo, "member": ada.member, "secret": "SHOP_KEY" });
+    o.refused(&ada, "workbenches.take_secret", take.clone(), "");
+    o.ask(&eve, "workbenches.take_secret", take).unwrap();
+    assert_eq!(opens(&ada, "main"), json!({}));
+    o.ask(&eve, "workbenches.allow_secret", hers("SHOP_KEY")).unwrap();
+    o.ok("secrets.remove", json!({ "place": o.place(), "name": "SHOP_KEY" }));
+    set(&o.place(), "SHOP_KEY", "another value", json!([]));
+    assert_eq!(opens(&ada, "main"), json!({}));
+
+    // Never with something from outside that nobody accepted.
+    o.ask(&eve, "workbenches.allow_secret", hers("SHOP_KEY")).unwrap();
+    assert_eq!(opens(&ada, "main"), json!({ "SHOP_KEY": "another value" }));
+    let outside = Actor { run: Some("1".into()), untrusted: true, ..o.boss.clone() };
+    let p = Pushing { repo: &o.repo, branch: "evil", from: None, parents: &[], files: &[("a", "evil")] };
+    world::push(&o.engine, &o.files, "r", &outside, &p, o.now.get()).unwrap();
+    assert_eq!(opens(&ada, "evil"), json!({}));
+}

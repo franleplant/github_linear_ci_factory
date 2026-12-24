@@ -10,6 +10,7 @@ pub mod definition;
 pub mod deploy;
 pub mod doors;
 pub mod engine;
+pub mod entrusted;
 pub mod explain;
 pub mod expr;
 pub mod given;
@@ -63,6 +64,7 @@ pub fn register(r: Registry) -> Registry {
     let r = deploy::register(r);
     let r = doors::register(r);
     let r = workbenches::register(r);
+    let r = entrusted::register(r);
     let r = explain::register(r);
     let r = usage::register(r);
     let r = trial::register(r);
