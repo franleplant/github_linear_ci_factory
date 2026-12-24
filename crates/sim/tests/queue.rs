@@ -705,6 +705,48 @@ fn a_check_that_never_comes_times_out() {
     assert!(r["text"].as_str().unwrap().contains("queue.testing"), "{r}");
 }
 
+/// MQ-9: a rule can ask for a check that no workflow gives, and then everyone waits for nothing.
+#[test]
+fn the_queue_says_when_nothing_runs_a_check() {
+    let o = Org::new(json!({ "least": 1, "wait_minutes": 0, "test_minutes": 30 }));
+    let place = format!("repo:{}", o.repo);
+    let gives = || {
+        let asked = json!({ "repo": o.repo, "checks": ["test"] });
+        o.ok(&o.boss, "checks.given", asked)["checks"][0]["gives"].as_str().unwrap().to_owned()
+    };
+    let shown = || o.view()["tests"][0]["checks"][0]["missing"].clone();
+    o.queue(o.propose("x", &[("x", "1")]));
+    o.settle();
+    assert_eq!((gives().as_str(), shown()), ("nothing", json!("nothing")));
+    assert_eq!(o.view()["entries"][0]["why"], "Nothing runs test, so it cannot pass.");
+    // One in another repository says nothing about this one.
+    let text = |on: &str| {
+        format!(
+            "name = \"Test\"\nabout = \"Tests.\"\non = [{{ {on} }}]\n[[steps]]\nid = \"test\"\nrun = \"true\"\ncheck = \"test\"\n"
+        )
+    };
+    let other = o.ok(&o.boss, "code.create", json!({ "name": "other", "visibility": "private" }))["id"].clone();
+    let elsewhere = json!({ "place": format!("repo:{}", other.as_str().unwrap()), "text": text("by_hand = true") });
+    o.ok(&o.boss, "workflows.save", elsewhere);
+    assert_eq!(gives(), "nothing");
+    // A draft, then one that does not start for the queue, then one that does.
+    let w = o.ok(&o.boss, "workflows.save", json!({ "place": place, "text": text("by_hand = true") }))["id"].clone();
+    assert_eq!((gives().as_str(), shown()), ("off", json!("off")));
+    o.ok(&o.boss, "workflows.turn_on", json!({ "workflow": w }));
+    assert_eq!((gives().as_str(), shown()), ("not_for_queue", json!("not_for_queue")));
+    o.workflow(&text("event = \"queue.testing\""));
+    assert_eq!((gives().as_str(), shown()), ("ready", Value::Null));
+    o.wait(30);
+    // What comes in now has a run, so nobody is told that nothing runs it.
+    o.queue(o.propose("y", &[("y", "1")]));
+    o.settle();
+    assert_eq!(o.view()["tests"][0]["runs"].as_array().unwrap().len(), 1);
+    assert_eq!(shown(), Value::Null);
+    assert!(o.view()["entries"][0]["why"].as_str().unwrap().contains("0 of 1 checks passed"));
+    let eve = o.add("Eve", None);
+    o.no(&eve, "checks.given", json!({ "repo": other, "checks": ["test"] }));
+}
+
 /// PR-15 with a queue: it goes in line once nothing is missing, and does not go round in circles.
 #[test]
 fn one_that_merges_when_ready_is_queued_and_not_again_after_it_failed() {

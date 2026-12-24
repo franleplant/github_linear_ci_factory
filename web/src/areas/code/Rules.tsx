@@ -1,6 +1,6 @@
 import { Plus } from "lucide-react";
-import { useRef, useState } from "react";
-import type { AgentApprovals, BranchRule, ChangeKind, MayPush, Method, OutsideCheck, RepoView, Rule, RuleTrial, Strength, Subject } from "../../api/ops.gen";
+import { useDeferredValue, useRef, useState } from "react";
+import type { AgentApprovals, BranchRule, ChangeKind, MayPush, Method, OneCheckGiven, OutsideCheck, RepoView, Rule, RuleTrial, Strength, Subject } from "../../api/ops.gen";
 import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import * as links from "./links";
@@ -185,10 +185,38 @@ function asked(r: Rule): BranchRule {
   return rule;
 }
 
+/** Says which of these checks no workflow gives. A rule can come before its workflow, so nothing is refused. */
+function NobodyGives(p: { repo: RepoView; checks: string[]; queue: boolean }) {
+  const asked = p.checks.slice(0, 100);
+  const given = useRead("checks.given", { repo: p.repo.id, checks: asked }, asked.length > 0).data?.checks ?? [];
+  const missing = given.filter((c) => asked.includes(c.check) && (c.gives === "nothing" || c.gives === "off" || (p.queue && c.gives === "not_for_queue")));
+  if (asked.length === 0 || missing.length === 0) return null;
+  const says = (c: OneCheckGiven) =>
+    c.gives === "off"
+      ? t("The workflow that has the check {check} is not turned on.", { check: c.check })
+      : c.gives === "nothing"
+        ? t("No workflow here has a step with the check {check}.", { check: c.check })
+        : t("The workflow that has the check {check} does not start on queue.testing, so not for the merge queue.", { check: c.check });
+  return (
+    <div className="rule-missing" role="status">
+      {missing.map((c) => (
+        <StatusMark key={c.check} mark="dashed" tone="wait">
+          {says(c)}
+        </StatusMark>
+      ))}
+      <p className="small">
+        {t("Until that changes, nothing that needs it can merge.")} <Link to={links.workflows(p.repo.id)}>{t("Workflows")}</Link>
+      </p>
+    </div>
+  );
+}
+
 function RuleForm(p: { repo: RepoView; rule?: Rule }) {
   const r = p.rule;
   const evidence = r?.evidence?.[0];
   const review = r?.review;
+  const [checks, setChecks] = useState(r?.checks ?? []);
+  const [queue, setQueue] = useState(r?.queue ?? false);
   const [push, setPush] = useState(named(r?.push) ? "named" : (r?.push ?? "nobody"));
   const [agents, setAgents] = useState(isWithin(review?.agents) ? "within" : (review?.agents ?? "never"));
   return (
@@ -238,7 +266,8 @@ function RuleForm(p: { repo: RepoView; rule?: Rule }) {
       <TextField name="pattern" label={t("Branches")} hint={t("A name such as main, or a pattern such as release/*")} defaultValue={r?.pattern ?? p.repo.default_branch} required mono autoFocus />
       <SelectField name="push" label={t("Who can push directly")} defaultValue={push} onChange={setPush} options={[...pushes, ["named", t("Only those chosen here")] as [string, string]].map(([value, name]) => ({ value, name }))} />
       {push === "named" && <SubjectsField into="pushers" label={t("Can push directly")} hint={t("They also need write access.")} now={named(r?.push) ? r.push.only : []} />}
-      <TextField name="checks" label={t("Checks that have to pass")} hint={t("One on each line. They run on exactly what would be on the branch, and nobody can skip them.")} rows={2} defaultValue={r?.checks?.join("\n") ?? ""} mono />
+      <TextField name="checks" label={t("Checks that have to pass")} hint={t("One on each line. They run on exactly what would be on the branch, and nobody can skip them.")} rows={2} defaultValue={r?.checks?.join("\n") ?? ""} mono onChange={(text) => setChecks(words(text))} />
+      <NobodyGives repo={p.repo} checks={useDeferredValue(checks)} queue={queue} />
       <ReportedField now={r?.reported ?? []} />
       <TextField name="approvals" label={t("Approvals")} type="number" defaultValue={String(r?.approvals ?? 0)} />
       <SelectField
@@ -270,7 +299,7 @@ function RuleForm(p: { repo: RepoView; rule?: Rule }) {
       <CheckField name="before_and_after" label={t("Also a recording or picture from before and after")} defaultChecked={evidence?.before_and_after ?? false} />
       <TextField name="critical_approvals" label={t("Approvals for critical code")} hint={t("If a change touches code marked in .forge/critical")} type="number" defaultValue={String(r?.critical?.approvals ?? 0)} />
       <SelectField name="critical_strength" label={t("Evidence for critical code")} defaultValue={r?.critical?.evidence ?? ""} options={[{ value: "", name: t("The same as for other code") }, ...strengths.map(([value, name]) => ({ value, name }))]} />
-      <CheckField name="queue" label={t("Use the merge queue")} hint={t("Changes go in one after the other, each tested together with those before it.")} defaultChecked={r?.queue ?? false} />
+      <CheckField name="queue" label={t("Use the merge queue")} hint={t("Changes go in one after the other, each tested together with those before it.")} defaultChecked={r?.queue ?? false} onChange={setQueue} />
       <SelectField name="method" label={t("How pull requests go in")} defaultValue={r?.method ?? ""} options={[{ value: "", name: t("As fits the other rules") }, ...methods.map(([value, name]) => ({ value, name }))]} />
       <CheckField name="linear" label={t("No merge commits")} defaultChecked={r?.linear ?? false} />
       <CheckField name="signed" label={t("Only signed commits")} hint={t("By a member who has added their key, or made here on screen.")} defaultChecked={r?.signed ?? false} />
@@ -324,6 +353,7 @@ export function Rules(p: { repo: RepoView }) {
                     </li>
                   ))}
                 </ul>
+                <NobodyGives repo={repo} checks={x.checks ?? []} queue={x.queue ?? false} />
                 {x.report_only && <OnTrial repo={repo} trial={r.trials?.find((y) => y.rule === x.id)} />}
               </section>
             ))}

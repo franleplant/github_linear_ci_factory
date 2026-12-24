@@ -401,6 +401,39 @@ test("an agent holds the queue up for a day at most, and only a person makes tha
   s.code.remove();
 });
 
+test("a rule and the queue say when nothing runs a check", async ({ page, request }) => {
+  const s = await start(request, "vineyard", { most: 1, least: 1, wait_minutes: 0 });
+  await signIn(page);
+  await open(page, "code/vineyard/rules");
+  await expect(page.getByText("Everything goes in through the merge queue.")).toBeVisible();
+  await expect(page.getByText("No workflow here has a step")).toHaveCount(0);
+  await page.getByRole("button", { name: "Change", exact: true }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Checks that have to pass" }).fill("test\nlicences");
+  await expect(dialog.getByText("No workflow here has a step with the check licences.")).toBeVisible();
+  await expect(dialog.getByText("the check test")).toHaveCount(0);
+  await dialog.getByText("No workflow here has a step").scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "../evidence-out/rule-nobody-gives.png" });
+  await dialog.getByRole("textbox", { name: /Why/ }).fill("Every package needs a licence we know");
+  await dialog.getByRole("button", { name: "Save rule" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("No workflow here has a step with the check licences.")).toBeVisible();
+
+  const p = await s.propose("pears", "Sell pears", { "pages/pears.sh": "echo pears\n" });
+  await s.boss.use("queue_add", { pull: p.id, head: p.head });
+  await open(page, s.queue);
+  const said = page.getByRole("status").filter({ hasText: "Nothing runs licences" });
+  // The run of the other check has begun, and this one is still missing.
+  await expect(said).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/queue-nobody-tests.png" });
+  await said.getByRole("link", { name: "Workflows" }).click();
+  await expect(page).toHaveURL(/workflows\/all/);
+  await page.goBack();
+  await said.getByRole("link", { name: "The branch's rules" }).click();
+  await expect(page.getByText("No workflow here has a step with the check licences.")).toBeVisible();
+  s.code.remove();
+});
+
 test("the page of a pull request says that the queue took it out, and why", async ({ page, request }) => {
   const s = await start(request, "newsstand", { most: 1, least: 1, wait_minutes: 0, retries: 0 });
   const p = await s.propose("broken", "Show the stock", { "pages/stock.sh": "exit 1\n" });
