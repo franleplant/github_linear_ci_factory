@@ -63,13 +63,21 @@ pub fn judged(tries: &[bool], retries: usize) -> Verdict {
 pub fn holds(until: Option<u64>, now: u64) -> bool {
     until.is_none_or(|end| now < end)
 }
-/// Whether someone may set a pause or a freeze that ends then. What an agent sets has to end by
-/// itself (MQ-10), and no end is further away than `longest`.
-pub fn may_halt(by_agent: bool, until: Option<u64>, now: u64, longest: u64) -> bool {
-    match until {
-        Some(end) => now < end && end - now <= longest,
-        None => !by_agent,
-    }
+/// Whether someone may set a pause or a freeze that ends then. No end is further away than
+/// `longest`. What an agent sets has to end by itself, and not before `agents_from`, which
+/// [`agents_again`] gave after the one before it (MQ-10, FAC-28).
+pub fn may_halt(by_agent: bool, until: Option<u64>, now: u64, longest: u64, agents_from: Option<u64>) -> bool {
+    let their_turn = !by_agent || agents_from.is_none_or(|from| from <= now);
+    their_turn
+        && match until {
+            Some(end) => now < end && end - now <= longest,
+            None => !by_agent,
+        }
+}
+/// From when an agent can stop a queue again after an agent's pause or freeze that ends at `end`,
+/// unless a person lets one do so earlier (FAC-28).
+pub fn agents_again(end: u64, apart: u64) -> u64 {
+    end.saturating_add(apart)
 }
 
 /// What a run did with a test that failed before for a pull request in it.
@@ -363,16 +371,30 @@ mod proofs {
     /// MQ-10. All inputs: what an agent sets holds now, and no longer than the longest time.
     #[kani::proof]
     fn what_an_agent_halts_goes_on_by_itself() {
-        let (until, now, longest): (Option<u64>, u64, u64) = (kani::any(), kani::any(), kani::any());
-        if may_halt(true, until, now, longest) {
+        let (until, now, longest, from): (Option<u64>, u64, u64, Option<u64>) =
+            (kani::any(), kani::any(), kani::any(), kani::any());
+        if may_halt(true, until, now, longest, from) {
             assert!(holds(until, now));
             let later: u64 = kani::any();
             kani::assume(later >= now && later - now >= longest);
             assert!(!holds(until, later));
         }
-        // A person may do whatever an agent may, and leave the end open.
-        assert!(!may_halt(true, until, now, longest) || may_halt(false, until, now, longest));
-        assert!(may_halt(false, None, now, longest));
+        // A person may do whatever an agent may, leave the end open, and need not wait.
+        assert!(!may_halt(true, until, now, longest, from) || may_halt(false, until, now, longest, from));
+        assert!(may_halt(false, None, now, longest, from));
+    }
+
+    /// FAC-28. All inputs: when an agent stopped a queue, no agent stops it again until the time
+    /// between them has passed since that ended, however it is asked.
+    #[kani::proof]
+    fn agents_leave_a_queue_alone_between_their_halts() {
+        let (end, now, longest, apart): (u64, u64, u64, u64) = (kani::any(), kani::any(), kani::any(), kani::any());
+        // The end of time is never reached.
+        kani::assume(now < u64::MAX);
+        let next: Option<u64> = kani::any();
+        if may_halt(true, next, now, longest, Some(agents_again(end, apart))) {
+            assert!(now >= end && now - end >= apart);
+        }
     }
 
     /// MQ-5. Up to four tests: a check counts only when each that failed before has passed, and

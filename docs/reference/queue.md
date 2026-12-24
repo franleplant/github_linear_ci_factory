@@ -109,7 +109,7 @@ plumbline queue entry --pull $PULL
 
 ## Freeze merging
 
-Merges nothing through the queue until a time you set. Testing goes on, so whatever passed merges when the freeze ends.
+Merges nothing through the queue until a time you set. Testing goes on, so whatever passed merges when the freeze ends. Freezing again while it lasts changes its end, which only a person can do if an agent is involved. A freeze by an agent ends after a day at most, unless the settings say otherwise, and only a person can let an agent set another within a day of it.
 
 | Through | Call |
 |---|---|
@@ -123,7 +123,7 @@ It takes:
 |---|---|---|
 | `repo` | text |  |
 | `branch` | text | Optional. |
-| `until` | number | Milliseconds since 1970, at most 90 days from now. |
+| `until` | number | Milliseconds since 1970, at most 90 days from now. For an agent, at most as far away as the settings allow, which is a day unless a person changed it. |
 | `reason` | text | Everyone who has something in line sees this. |
 
 It answers:
@@ -135,9 +135,10 @@ It answers:
 | `branch` | text |  |
 | `required` | yes or no | The branch changes only through the queue. |
 | `checks` | list of text | The checks that have to pass. |
-| `settings` | {most, least, wait_minutes, at_once, retries, overtakes, failures, test_minutes} |  |
-| `paused` | {by, reason, at, until} | Optional. |
-| `frozen` | {by, reason, at, until} | Optional. |
+| `settings` | {most, least, wait_minutes, at_once, retries, overtakes, failures, test_minutes, agent_hours} |  |
+| `paused` | {by, reason, at, until, by_agent} | Optional. |
+| `frozen` | {by, reason, at, until, by_agent} | Optional. |
+| `agents_from` | number | Optional. Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. |
 | `entries` | list of {entry, pulls, place, why, expected} | Everyone in line, the first to merge first. |
 | `tests` | list of {test, verdict, checks, runs} | What is being tested, in the same order. |
 | `recent` | list of {entry, pulls, place, why, expected} | The latest that merged or left. |
@@ -177,9 +178,10 @@ It answers:
 | `branch` | text |  |
 | `required` | yes or no | The branch changes only through the queue. |
 | `checks` | list of text | The checks that have to pass. |
-| `settings` | {most, least, wait_minutes, at_once, retries, overtakes, failures, test_minutes} |  |
-| `paused` | {by, reason, at, until} | Optional. |
-| `frozen` | {by, reason, at, until} | Optional. |
+| `settings` | {most, least, wait_minutes, at_once, retries, overtakes, failures, test_minutes, agent_hours} |  |
+| `paused` | {by, reason, at, until, by_agent} | Optional. |
+| `frozen` | {by, reason, at, until, by_agent} | Optional. |
+| `agents_from` | number | Optional. Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. |
 | `entries` | list of {entry, pulls, place, why, expected} | Everyone in line, the first to merge first. |
 | `tests` | list of {test, verdict, checks, runs} | What is being tested, in the same order. |
 | `recent` | list of {entry, pulls, place, why, expected} | The latest that merged or left. |
@@ -220,6 +222,49 @@ It answers:
 
 ```sh
 plumbline queue history web
+```
+
+## Let agents pause again
+
+Lets an agent pause the queue or freeze its merges once more, though one did so within the last day. Only a person who manages the repository can do this.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `queue_let_agents_pause` |
+| Command line | `plumbline queue let-agents-pause` |
+| API | `POST /api/v1/ORGANIZATION/queue.let_agents_pause` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text | The repository, by name or identifier. |
+| `branch` | text | Optional. The default branch if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `repo_name` | text |  |
+| `branch` | text |  |
+| `required` | yes or no | The branch changes only through the queue. |
+| `checks` | list of text | The checks that have to pass. |
+| `settings` | {most, least, wait_minutes, at_once, retries, overtakes, failures, test_minutes, agent_hours} |  |
+| `paused` | {by, reason, at, until, by_agent} | Optional. |
+| `frozen` | {by, reason, at, until, by_agent} | Optional. |
+| `agents_from` | number | Optional. Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. |
+| `entries` | list of {entry, pulls, place, why, expected} | Everyone in line, the first to merge first. |
+| `tests` | list of {test, verdict, checks, runs} | What is being tested, in the same order. |
+| `recent` | list of {entry, pulls, place, why, expected} | The latest that merged or left. |
+| `usual` | number | Optional. How long a test usually takes, in milliseconds. |
+| `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
+| `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
+
+```sh
+plumbline queue let-agents-pause web   # refused, as a person has to confirm it
 ```
 
 ## Accept lost tests
@@ -314,7 +359,7 @@ plumbline queue measures web --days 30
 
 ## Pause merge queue
 
-Stops testing and merging until a time you set, or until someone resumes the queue. A pause by an agent needs an end. Everyone keeps their place, and tests that run already go on.
+Stops testing and merging until a time you set, or until someone resumes the queue. Everyone keeps their place, and tests that run already go on. A pause by an agent ends after a day at most, unless the settings say otherwise. Only a person can make it longer, by pausing again while it lasts, or let an agent set another within a day of it.
 
 | Through | Call |
 |---|---|
@@ -328,7 +373,7 @@ It takes:
 |---|---|---|
 | `repo` | text |  |
 | `branch` | text | Optional. |
-| `until` | number | Optional. When the queue goes on by itself, in milliseconds since 1970, at most 90 days from now. An agent has to give this. Left out by a person, the pause lasts until someone ends it. |
+| `until` | number | Optional. When the queue goes on by itself, in milliseconds since 1970, at most 90 days from now. An agent has to give this, at most as far away as the settings allow, which is a day unless a person changed it. Left out by a person, the pause lasts until someone ends it. |
 | `reason` | text | Everyone who has something in line sees this. |
 
 It answers:
@@ -340,9 +385,10 @@ It answers:
 | `branch` | text |  |
 | `required` | yes or no | The branch changes only through the queue. |
 | `checks` | list of text | The checks that have to pass. |
-| `settings` | {most, least, wait_minutes, at_once, retries, overtakes, failures, test_minutes} |  |
-| `paused` | {by, reason, at, until} | Optional. |
-| `frozen` | {by, reason, at, until} | Optional. |
+| `settings` | {most, least, wait_minutes, at_once, retries, overtakes, failures, test_minutes, agent_hours} |  |
+| `paused` | {by, reason, at, until, by_agent} | Optional. |
+| `frozen` | {by, reason, at, until, by_agent} | Optional. |
+| `agents_from` | number | Optional. Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. |
 | `entries` | list of {entry, pulls, place, why, expected} | Everyone in line, the first to merge first. |
 | `tests` | list of {test, verdict, checks, runs} | What is being tested, in the same order. |
 | `recent` | list of {entry, pulls, place, why, expected} | The latest that merged or left. |
@@ -481,9 +527,10 @@ It answers:
 | `branch` | text |  |
 | `required` | yes or no | The branch changes only through the queue. |
 | `checks` | list of text | The checks that have to pass. |
-| `settings` | {most, least, wait_minutes, at_once, retries, overtakes, failures, test_minutes} |  |
-| `paused` | {by, reason, at, until} | Optional. |
-| `frozen` | {by, reason, at, until} | Optional. |
+| `settings` | {most, least, wait_minutes, at_once, retries, overtakes, failures, test_minutes, agent_hours} |  |
+| `paused` | {by, reason, at, until, by_agent} | Optional. |
+| `frozen` | {by, reason, at, until, by_agent} | Optional. |
+| `agents_from` | number | Optional. Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. |
 | `entries` | list of {entry, pulls, place, why, expected} | Everyone in line, the first to merge first. |
 | `tests` | list of {test, verdict, checks, runs} | What is being tested, in the same order. |
 | `recent` | list of {entry, pulls, place, why, expected} | The latest that merged or left. |
@@ -519,6 +566,7 @@ It takes:
 | `overtakes` | number | Optional. How many times later entries may go ahead of one, up to 100. |
 | `failures` | number | Optional. How many times a pull request can leave because a check failed or took too long, before its own contents have to change. 0 for no limit, except for those that merge with no person involved. |
 | `test_minutes` | number | Optional. A test that takes longer than this has failed. At most a day. |
+| `agent_hours` | number | Optional. How many hours a pause or a freeze by an agent can last, up to 2160, which is 90 days. 0 so that agents cannot set one. |
 | `reason` | text | Why, for whoever it affects. |
 
 It answers:
@@ -530,9 +578,10 @@ It answers:
 | `branch` | text |  |
 | `required` | yes or no | The branch changes only through the queue. |
 | `checks` | list of text | The checks that have to pass. |
-| `settings` | {most, least, wait_minutes, at_once, retries, overtakes, failures, test_minutes} |  |
-| `paused` | {by, reason, at, until} | Optional. |
-| `frozen` | {by, reason, at, until} | Optional. |
+| `settings` | {most, least, wait_minutes, at_once, retries, overtakes, failures, test_minutes, agent_hours} |  |
+| `paused` | {by, reason, at, until, by_agent} | Optional. |
+| `frozen` | {by, reason, at, until, by_agent} | Optional. |
+| `agents_from` | number | Optional. Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. |
 | `entries` | list of {entry, pulls, place, why, expected} | Everyone in line, the first to merge first. |
 | `tests` | list of {test, verdict, checks, runs} | What is being tested, in the same order. |
 | `recent` | list of {entry, pulls, place, why, expected} | The latest that merged or left. |
@@ -570,9 +619,10 @@ It answers:
 | `branch` | text |  |
 | `required` | yes or no | The branch changes only through the queue. |
 | `checks` | list of text | The checks that have to pass. |
-| `settings` | {most, least, wait_minutes, at_once, retries, overtakes, failures, test_minutes} |  |
-| `paused` | {by, reason, at, until} | Optional. |
-| `frozen` | {by, reason, at, until} | Optional. |
+| `settings` | {most, least, wait_minutes, at_once, retries, overtakes, failures, test_minutes, agent_hours} |  |
+| `paused` | {by, reason, at, until, by_agent} | Optional. |
+| `frozen` | {by, reason, at, until, by_agent} | Optional. |
+| `agents_from` | number | Optional. Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. |
 | `entries` | list of {entry, pulls, place, why, expected} | Everyone in line, the first to merge first. |
 | `tests` | list of {test, verdict, checks, runs} | What is being tested, in the same order. |
 | `recent` | list of {entry, pulls, place, why, expected} | The latest that merged or left. |

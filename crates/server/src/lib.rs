@@ -45,9 +45,25 @@ pub type Clock = std::sync::Arc<dyn Fn() -> u64 + Send + Sync>;
 
 /// Milliseconds since 1970.
 pub fn now() -> u64 {
-    std::time::SystemTime::now()
+    let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
+    #[cfg(feature = "moved-clock")]
+    let now = moved(now);
+    now
+}
+
+/// For the test day of QUAL-15, which has hours of work in minutes: the milliseconds in the file that
+/// `DAY_CLOCK` names are added. No release is built with this.
+#[cfg(feature = "moved-clock")]
+fn moved(now: u64) -> u64 {
+    use std::sync::atomic::{AtomicI64, Ordering};
+    static BY: AtomicI64 = AtomicI64::new(0);
+    let file = std::env::var("DAY_CLOCK").unwrap_or_default();
+    if let Some(by) = std::fs::read_to_string(file).ok().and_then(|s| s.trim().parse().ok()) {
+        BY.store(by, Ordering::Relaxed);
+    }
+    now.saturating_add_signed(BY.load(Ordering::Relaxed))
 }
 
 /// Which release this is, as written in `Cargo.toml`.

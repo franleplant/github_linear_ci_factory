@@ -40,9 +40,18 @@ test("a ticket waits for a decision, and goes on by itself once it is made", { t
   await expect(stop).toBeVisible();
   await expect(why).toBeVisible();
 
-  await say(page, "Sam answers right there.");
+  // The page says so first, and leads to the question. So does the list.
+  const waits = page.getByRole("list", { name: "Questions it waits on" });
+  await expect(waits).toContainText("Which currency comes first?");
+  await open(page, "tickets/shop/open");
+  await expect(page.getByRole("listitem").filter({ hasText: "Show prices in the cart" })).toContainText("Waits for an answer");
+  await page.getByRole("link", { name: "Show prices in the cart" }).click();
+  await say(page, "The ticket says first what it waits on. Sam goes to the question and answers it.");
+  await waits.getByRole("link", { name: "Answer" }).click();
+  await expect(decision.getByRole("button", { name: /Euros/ })).toBeFocused();
   await decision.getByRole("button", { name: /Euros/ }).click();
   await expect(decision).toContainText("Decided: Euros");
+  await expect(waits).toHaveCount(0);
   await expect(why).toBeHidden();
   await expect(stop).toBeVisible();
   await say(page, "The ticket is ready by itself, and whoever starts on it is told what was decided.");

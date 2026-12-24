@@ -57,3 +57,4 @@
   .queue-line > .row > .status, .queue-line > .row > .meta { margin-inline-start: 0; padding-inline-start: calc(2ch + var(--s3)); }
 }
 .queue-untried { list-style: none; padding: 0; padding-inline-start: 16px; }
+.queue-agents-wait { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
