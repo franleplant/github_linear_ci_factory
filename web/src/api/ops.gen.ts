@@ -3089,6 +3089,36 @@ export type Hold = {
   /** Set while a pause of all agent work here stops the clock (FAC-34). */
   paused?: PausedHold | null;
 };
+export type HoldDecision = {
+  by: Author;
+  at: number;
+  reason: string;
+};
+/** What a hold is on. */
+export type HoldOn = {
+  member: string;
+} | {
+  place: Scope;
+};
+export type HoldShown = {
+  id: string;
+  on: HoldOn;
+  reason: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** After how many days an owner is asked whether it is still needed. */
+  days: number;
+  /** When an owner is asked next. */
+  confirm_by: number;
+  /** Who last said that it is still needed, and when. */
+  confirmed?: HoldDecision | null;
+  ended?: HoldDecision | null;
+  /** How many versions it kept so far that were deleted or changed. An announced export of the organization has them. */
+  kept: number;
+  /** Its time to be confirmed has come. */
+  due: boolean;
+};
 /** Something a repository says always holds, for the parts it is about. */
 export type HoldsForPart = {
   /** Such as `claim:k3f9`. */
@@ -6263,6 +6293,8 @@ export type SampleProject = {
   step: number;
   /** What was made, by what it is in the sample: `repo`, `pull`, `ticket`, `channel` and so on. */
   made: Record<string, string>;
+  /** Whoever asked for it did so signed in, and not through a program. Then the repository accepts what the sample's agent reports, which only a person can decide. */
+  in_person?: boolean;
 };
 export type SampleState = "making" | "ready" | "removing" | "removed" | {
   failed: {
@@ -14274,6 +14306,71 @@ export interface Ops {
   /** The latest that are over, newest first. */
   past: (SteeringOut)[];
 } };
+  /** From now on, keeps what a member wrote, or what is in a place, although someone deletes or changes it or its time is over. To everyone else it still looks deleted. Nobody is told but the owners. What was deleted before cannot be brought back. */
+  "holds.begin": { input: {
+  on: HoldOn;
+  /** Why, such as the name of a case. Only owners read it. */
+  reason: string;
+  /** After how many days you are asked whether it is still needed: 90 if left out, at most 366. */
+  days?: number | null;
+}; output: {
+  id: string;
+  on: HoldOn;
+  reason: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** After how many days an owner is asked whether it is still needed. */
+  days: number;
+  /** When an owner is asked next. */
+  confirm_by: number;
+  /** Who last said that it is still needed, and when. */
+  confirmed?: HoldDecision | null;
+  ended?: HoldDecision | null;
+} };
+  /** Says that a legal hold is still needed, and why. Its owners are asked again after the same time. */
+  "holds.confirm": { input: {
+  hold: string;
+  reason: string;
+}; output: {
+  id: string;
+  on: HoldOn;
+  reason: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** After how many days an owner is asked whether it is still needed. */
+  days: number;
+  /** When an owner is asked next. */
+  confirm_by: number;
+  /** Who last said that it is still needed, and when. */
+  confirmed?: HoldDecision | null;
+  ended?: HoldDecision | null;
+} };
+  /** Ends a legal hold. What it kept is erased for good, unless another hold keeps it too. That there was a hold stays on record. */
+  "holds.end": { input: {
+  hold: string;
+  reason: string;
+}; output: {
+  id: string;
+  on: HoldOn;
+  reason: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** After how many days an owner is asked whether it is still needed. */
+  days: number;
+  /** When an owner is asked next. */
+  confirm_by: number;
+  /** Who last said that it is still needed, and when. */
+  confirmed?: HoldDecision | null;
+  ended?: HoldDecision | null;
+} };
+  /** What is kept despite deletion and retention, with who decided it, when and why. Only owners who are people can see it. What was kept is not shown here: an export of the organization with private conversations has it. */
+  "holds.list": { input: Record<string, never>; output: {
+  /** Those that stand first, and in each group the newest first. */
+  holds: (HoldShown)[];
+} };
   /** What every agent is doing now, and what it waits for: its tickets, its pull requests, the questions it asked, and the runs it works in. Also of agents that Plumbline does not run itself. */
   "home.agents": { input: {
   /** Only this one. */
@@ -19728,6 +19825,8 @@ export interface Ops {
   step: number;
   /** What was made, by what it is in the sample: `repo`, `pull`, `ticket`, `channel` and so on. */
   made: Record<string, string>;
+  /** Whoever asked for it did so signed in, and not through a program. Then the repository accepts what the sample's agent reports, which only a person can decide. */
+  in_person?: boolean;
 } };
   /** Deletes the repository of the sample, cancels its tickets, and puts its channel and document away. Its team stays, empty. */
   "start.remove_sample": { input: Record<string, never>; output: {
@@ -19738,6 +19837,8 @@ export interface Ops {
   step: number;
   /** What was made, by what it is in the sample: `repo`, `pull`, `ticket`, `channel` and so on. */
   made: Record<string, string>;
+  /** Whoever asked for it did so signed in, and not through a program. Then the repository accepts what the sample's agent reports, which only a person can decide. */
+  in_person?: boolean;
 } };
   /** Whether each part of the service works, and what waits while one does not. Anyone can read it. */
   "status.get": { input: Record<string, never>; output: {
@@ -22868,6 +22969,10 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "fleet.steer": { title: "Steer agent work", about: "Pauses, stops or reprioritizes all agent work for a goal, project, team or repository at once. It takes effect where you manage the place, for tasks you started, and for agents you answer for, and asks someone who manages the place for the rest. Work of people is left alone.", query: false, destructive: true, needs: ["of","kind","why"], fields: {"of":"text","kind":"text","why":"text","until":"json","priority":"json"} },
   "fleet.steering": { title: "Steering", about: "One action that steered the work of many agents: what it was, why, where it takes effect, and which agents have not said since where they stand.", query: true, destructive: false, needs: ["steering"], fields: {"steering":"text"} },
   "fleet.steerings": { title: "Steered work", about: "Pauses of the work of many agents that hold now, what waits for someone to agree, and what was done lately.", query: true, destructive: false, needs: [], fields: {"of":"text"} },
+  "holds.begin": { title: "Begin legal hold", about: "From now on, keeps what a member wrote, or what is in a place, although someone deletes or changes it or its time is over. To everyone else it still looks deleted. Nobody is told but the owners. What was deleted before cannot be brought back.", query: false, destructive: false, needs: ["on","reason"], fields: {"on":"json","reason":"text","days":"json"} },
+  "holds.confirm": { title: "Confirm legal hold", about: "Says that a legal hold is still needed, and why. Its owners are asked again after the same time.", query: false, destructive: false, needs: ["hold","reason"], fields: {"hold":"text","reason":"text"} },
+  "holds.end": { title: "End legal hold", about: "Ends a legal hold. What it kept is erased for good, unless another hold keeps it too. That there was a hold stays on record.", query: false, destructive: true, needs: ["hold","reason"], fields: {"hold":"text","reason":"text"} },
+  "holds.list": { title: "Legal holds", about: "What is kept despite deletion and retention, with who decided it, when and why. Only owners who are people can see it. What was kept is not shown here: an export of the organization with private conversations has it.", query: true, destructive: false, needs: [], fields: {} },
   "home.agents": { title: "Who works on what", about: "What every agent is doing now, and what it waits for: its tickets, its pull requests, the questions it asked, and the runs it works in. Also of agents that Plumbline does not run itself.", query: true, destructive: false, needs: [], fields: {"agent":"text"} },
   "home.away": { title: "Since you were away", about: "What happened in what you follow or answer for, on one screen: what waits for you now, what was decided without you, how goals moved, what merged or was deployed with no person involved, flags, and what was spent. All of it is from the record, and each part says how much it leaves out.", query: true, destructive: false, needs: [], fields: {"since":"json","whole":"text"} },
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
@@ -23333,6 +23438,10 @@ export const events: Record<string, string> = {
   "flag.raised": "Something that agents did was flagged for a person to look at.",
   "flag.watching": "A person changed what is flagged, or what a flag holds up.",
   "group.changed": "A group that can be mentioned was changed or deleted.",
+  "hold.asked": "It is time to say whether a legal hold is still needed. Only owners see this.",
+  "hold.began": "An owner began a legal hold. Only owners see this.",
+  "hold.confirmed": "An owner said that a legal hold is still needed. Only owners see this.",
+  "hold.ended": "An owner ended a legal hold. Only owners see this.",
   "import.moved": "An import was started, is ready to look at, began to write, stopped, finished or failed.",
   "inbox.changed": "Something arrived in an inbox, came back, or was cleared.",
   "inbox.devices_changed": "A browser that alerts someone was added or taken off.",

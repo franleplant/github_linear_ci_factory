@@ -342,8 +342,20 @@ fn history(seed: u64, met: &mut Met) {
         // A connection that was private is opened to everyone, with the name it was given before.
         let opened = op.name == "connections.connect" && input["private"] == false;
         // Everyone is told of an export with private conversations, and what it is for (ACC-13).
+        // So whoever gives a secret as the reason has told it.
         if op.name == "exports.start" && input["private"] == true {
+            let given = words(&input.to_string());
+            org.hidden.iter_mut().for_each(|h| h.retain(|w| !given.contains(w)));
             continue;
+        }
+        // Whoever is let into a private report reads all of it, and what its repository is called.
+        if op.name == "security.let_in" && input["remove"] != true {
+            let given = words(&r.output.to_string());
+            for (who, hidden) in org.outsiders.iter().zip(&mut org.hidden) {
+                if input["member"] == who.member.as_str() {
+                    hidden.retain(|w| !given.contains(w));
+                }
+            }
         }
         for i in 0..2 {
             let (no, yes) = org.places(before, &org.outsiders[i]);

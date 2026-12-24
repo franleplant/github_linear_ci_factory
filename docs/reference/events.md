@@ -1082,6 +1082,42 @@ A group that can be mentioned was changed or deleted.
 | `group` | text |  |
 
 
+## hold.asked
+
+It is time to say whether a legal hold is still needed. Only owners see this.
+
+| Field | Value | |
+|---|---|---|
+| `hold` | text |  |
+
+
+## hold.began
+
+An owner began a legal hold. Only owners see this.
+
+| Field | Value | |
+|---|---|---|
+| `hold` | text |  |
+
+
+## hold.confirmed
+
+An owner said that a legal hold is still needed. Only owners see this.
+
+| Field | Value | |
+|---|---|---|
+| `hold` | text |  |
+
+
+## hold.ended
+
+An owner ended a legal hold. Only owners see this.
+
+| Field | Value | |
+|---|---|---|
+| `hold` | text |  |
+
+
 ## import.moved
 
 An import was started, is ready to look at, began to write, stopped, finished or failed.

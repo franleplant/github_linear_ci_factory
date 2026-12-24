@@ -22,6 +22,9 @@ pub enum Held {
     Folder(String),
 }
 
+/// The folders with legal holds and what they kept. Whoever is no owner is not told of them.
+pub const OF_OWNERS: [&str; 2] = ["legal-holds", "held-content"];
+
 /// Whose an export is, for deciding what goes in.
 pub struct For<'a> {
     pub of: Of,
