@@ -19,6 +19,8 @@ import {
   Section,
   SelectField,
   Side,
+  SteerButton,
+  Steered,
   Tag,
   TextField,
   levels,
@@ -102,19 +104,22 @@ export function OneTeam() {
             </>
           }
           actions={
-            can_manage && (
-              <>
-              <MoveTeam team={handle} name={place.name} from={outer} />
-              <FormButton
-                op="access.change_team"
-                editing={place.scope}
-                input={(form) => ({ team: handle, name: String(form.get("name")), visibility: String(form.get("visibility")) as VisibilityName })}
-              >
-                <TextField name="name" label={t("Name")} required autoFocus defaultValue={place.name} maxLength={100} />
-                <SelectField name="visibility" label={t("Who can read it")} options={visibilityOptions} defaultValue={place.visibility} />
-              </FormButton>
-              </>
-            )
+            <>
+              <SteerButton of={place.scope} />
+              {can_manage && (
+                <>
+                  <MoveTeam team={handle} name={place.name} from={outer} />
+                  <FormButton
+                    op="access.change_team"
+                    editing={place.scope}
+                    input={(form) => ({ team: handle, name: String(form.get("name")), visibility: String(form.get("visibility")) as VisibilityName })}
+                  >
+                    <TextField name="name" label={t("Name")} required autoFocus defaultValue={place.name} maxLength={100} />
+                    <SelectField name="visibility" label={t("Who can read it")} options={visibilityOptions} defaultValue={place.visibility} />
+                  </FormButton>
+                </>
+              )}
+            </>
           }
           side={
             (access.length > 0 || outer) && (
@@ -131,6 +136,7 @@ export function OneTeam() {
             )
           }
         >
+          <Steered of={place.scope} />
           <Section title={t("In the team")}>
             <Rows label={t("In the team")}>
               {inside.map((id) => {

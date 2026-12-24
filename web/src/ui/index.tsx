@@ -22,6 +22,7 @@ export { usePlaces } from "./publishing";
 export { type Area, Commit, type Connection, EvidenceOf, type Found, type Glance, type Kind, Preview, Reference, WithNames, short, useAreas, useGlance, useKind, useKinds } from "./things";
 export { Day, Lasting, Time, useNow } from "./time";
 export { Share, type Span, Timeline } from "./timeline";
+export { SteerButton, Steered, SteeringCard } from "./steer";
 export { UNDO_SECONDS, toast } from "./toast";
 export { EVERYONE, Avatar, By, Who, WhoByName, useMembers, useNames } from "./who";
 export { WishMark } from "./wish";

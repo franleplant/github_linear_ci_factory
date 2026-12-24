@@ -509,3 +509,13 @@ li.trace-short > .status { color: var(--muted); }
 /* The exact input of an operation that someone decides about. */
 .exact-input dd { white-space: pre-wrap; overflow-wrap: anywhere; }
 .exact-name { margin-inline-start: var(--s2); color: var(--muted); }
+
+/* Steering much work of agents at once. */
+.steer-covers { display: grid; gap: var(--s2); }
+.steer-covers ul { list-style: none; padding: 0; margin: 0; max-block-size: 30vh; overflow: auto; }
+.steer-covers li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px var(--s3); min-block-size: 32px; border-block-end: 1px solid var(--line); }
+.steering { display: grid; gap: var(--s2); }
+.steering > header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
+.steering ul { list-style: none; padding: 0; margin: 0; }
+.steering li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); min-block-size: 28px; }
+.steering > .actions:empty { display: none; }

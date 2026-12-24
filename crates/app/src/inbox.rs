@@ -48,6 +48,7 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
         "claim" => v.by::<Claim>("id", &(&id,), None, 1)?.items.pop().map(|c| excerpt(&c.text, 120)),
         "workflow" => v.get::<Workflow>(&id)?.map(|w| w.name),
         "run" => v.get::<Run>(&id)?.map(|r| r.name),
+        "steering" => v.get::<::fleet::steer::Steering>(&id)?.map(|s| excerpt(&s.why, 120)),
         "flag" => v.get::<Flag>(&id)?.map(|f| f.kind.title().into()),
         "rule" => v.get::<Rule>(&id)?.map(|r| rulebook::rule_out(v, r)).transpose()?.flatten().map(|r| r.reads.title),
         "rule_proposal" => {
@@ -98,6 +99,7 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "message" | "chat" => said(tx, h),
         "decision" => decision(tx, h),
         "rule" => rule(tx, h),
+        "steering" => steering(tx, h),
         "run" | "workflow" | "test" | "queue" | "agent" | "flag" => automation(tx, h),
         "deployment" => deployment(tx, h),
         "claim" => evidence_wanted(tx, h),
@@ -144,6 +146,38 @@ fn notice(h: &Happened, kind: Kind, what: &str) -> Notice {
 /// The same, for something that waits for them to do it.
 fn asks(h: &Happened, kind: Kind, what: &str, waits_for: &str) -> Notice {
     Notice { waits_for: Some(waits_for.into()), ..notice(h, kind, what) }
+}
+
+/// Pausing, stopping or reprioritizing much work of agents at once (FAC-34).
+fn steering(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let e = &h.event;
+    let about = format!("steering:{}", text(h, "steering"));
+    match e.kind.as_str() {
+        "steering.asked" => {
+            let what = "Someone wants to steer all agent work for something, and part of it is in a place you manage.";
+            let n = asks(h, Kind::Request, what, &format!("steer:{}", text(h, "place")));
+            managers(tx, &e.scope)?.iter().try_for_each(|m| tell(tx, h, m, Why::Manages, &n))
+        }
+        "steering.answered" => {
+            settled(tx, &about, None, |w| w == format!("steer:{}", text(h, "place")))?;
+            let what = match e.data["agreed"] == true {
+                true => "Someone who manages a place agreed to what you wanted for the agent work there.",
+                false => "Someone who manages a place did not agree to what you wanted for the agent work there.",
+            };
+            tell(tx, h, &text(h, "to"), Why::Asked, &notice(h, Kind::Outcome, what))
+        }
+        "steering.ended" => settled(tx, &about, None, |w| w.starts_with("steer:")),
+        "steering.told" => {
+            let what = match (e.data["over"] == true, text(h, "kind").as_str()) {
+                (true, _) => "Agent work for this ticket goes on again. Say in a note what you will do next.",
+                (_, "pause") => "Agent work for this ticket is paused. You keep it. Say in a note where it stands.",
+                (_, "stop") => "Agent work for this ticket was stopped, and you do not hold it any more.",
+                _ => "This ticket has another priority now. Say in a note if that changes what you do.",
+            };
+            tell(tx, h, &text(h, "member"), Why::Yours, &notice(h, Kind::Outcome, what))
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Rules that someone proposed or asked about (FAC-28).

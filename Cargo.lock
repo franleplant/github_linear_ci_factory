@@ -1653,6 +1653,7 @@ dependencies = [
  "rules",
  "schemars",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

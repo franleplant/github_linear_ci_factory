@@ -709,3 +709,93 @@ covers = "code"
 file = "crates/practice/tests/protocols.rs"
 check = "a_conversation_goes_the_same_way_over_both_protocols"
 limits = "Against the practice model on the same machine, written by the same people as the program that asks it. scripts/check.sh model asks a real provider when there is a key, and nobody has run it with one yet."
+
+[[claim]]
+supports = ["FAC-34"]
+claim = "A person pauses all agent work for a goal in one action, after seeing what it covers. Agents keep the tickets they hold and are shown as not caught up until they write a note, no new ticket is taken, and work of people and for other goals goes on."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/steer.rs"
+check = "a_paused_goal_keeps_what_agents_hold_and_starts_nothing_until_it_is_resumed"
+limits = "One goal with one project and one team."
+
+[[claim]]
+supports = ["FAC-34"]
+claim = "A pause with an end goes over at that time by itself, and the clock of what agents hold runs on from where it was."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/steer.rs"
+check = "a_hold_runs_on_from_where_it_was_when_the_time_of_a_pause_comes"
+limits = "One team and one ticket."
+
+[[claim]]
+supports = ["FAC-34"]
+claim = "Where two pauses cover the same work, it goes on only when neither is left."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/steer.rs"
+check = "resuming_touches_only_what_no_other_pause_covers"
+limits = "Two pauses and two tickets."
+
+[[claim]]
+supports = ["FAC-34", "G8"]
+claim = "Where someone does not manage a place, steering waits for a person who does, who finds it on their first page. Whoever steers learns how many other places there are and not which."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/steer.rs"
+check = "where_someone_does_not_manage_the_place_it_waits_for_whoever_does"
+limits = "Three teams and one project."
+
+[[claim]]
+supports = ["FAC-34"]
+claim = "Stopping gives the tickets of agents back, a new priority reaches only tickets that no person has, and neither keeps new work from starting."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/steer.rs"
+check = "stopping_gives_tickets_back_and_a_new_priority_leaves_those_of_people_alone"
+limits = "One team. Runs have no priority, so only tickets get one."
+
+[[claim]]
+supports = ["FAC-34", "LIFE-4"]
+claim = "Tasks of agents pause together, none begins meanwhile, and resuming leaves alone what a person paused."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "all_tasks_of_a_team_pause_together_and_only_those_go_on"
+limits = "Two tasks that had not begun a step. That interrupted steps go on is tested with workflows."
+
+[[claim]]
+supports = ["FAC-34", "G10"]
+claim = "An event that would start agent work during a pause is kept with the reason, and can be replayed afterwards."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_event_during_a_pause_is_kept_with_the_reason"
+limits = "One workflow and one event. Nothing replays it by itself."
+
+[[claim]]
+supports = ["FAC-34"]
+claim = "Ending a pause lets something go on only if that same pause had stopped it and no other covers it."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/steering.rs"
+check = "ending_a_pause_touches_only_what_it_paused"
+limits = "The rule by itself. That the areas ask it is tested."
+
+[[claim]]
+supports = ["FAC-34", "FAC-7"]
+claim = "Whoever answers for an agent pauses its work at once where they do not manage the place, and the answer of whoever does changes only the rest."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/steer.rs"
+check = "whoever_answers_for_an_agent_steers_it_where_they_do_not_manage_the_place"
+limits = "Two agents with a ticket each. That whoever started a task may do the same is not in the story."
+
+[[claim]]
+supports = ["FAC-34"]
+claim = "Pausing a team also pauses the teams inside it, and no other."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/steer.rs"
+check = "a_team_is_paused_with_the_teams_inside_it"
+limits = "One team inside another. A team that is moved while a pause holds is not in the story."
