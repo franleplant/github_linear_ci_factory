@@ -3,13 +3,13 @@ import { Agent, open, signIn } from "./product";
 
 test("chosen numbers are on one page, and on a wall screen", { tag: "@film" }, async ({ page, request }) => {
   const boss = Agent.owner(request);
-  await boss.use("access_create_team", { name: "Lighthouse", handle: "lighthouse" });
-  const make = async (title: string): Promise<string> => (await boss.use("tickets_create", { team: "lighthouse", title, unrelated: true })).id;
+  await boss.use("access_create_team", { name: "Beacon", handle: "beacon" });
+  const make = async (title: string): Promise<string> => (await boss.use("tickets_create", { team: "beacon", title, unrelated: true })).id;
   const [lamp] = [await make("Replace the lamp"), await make("Paint the railing"), await make("Count the ships")];
   const done = await make("Sweep the stairs");
   await boss.use("tickets_finish", { ticket: done, anyway: "It is clean" });
-  const act = "{ op = 'tickets.list', input = { team = 'lighthouse' } }";
-  const flow = await boss.use("workflows_save", { place: "team:lighthouse", text: `name = 'Look out'\non = [{ by_hand = true }]\n[[steps]]\nid = 'a'\nact = ${act}\n` });
+  const act = "{ op = 'tickets.list', input = { team = 'beacon' } }";
+  const flow = await boss.use("workflows_save", { place: "team:beacon", text: `name = 'Look out'\non = [{ by_hand = true }]\n[[steps]]\nid = 'a'\nact = ${act}\n` });
   await boss.use("workflows_turn_on", { workflow: flow.id });
   await boss.use("workflows_start", { workflow: flow.id });
 
@@ -19,7 +19,7 @@ test("chosen numbers are on one page, and on a wall screen", { tag: "@film" }, a
   await page.getByRole("button", { name: "New dashboard" }).click();
   const made = page.getByRole("dialog", { name: "New dashboard" });
   await made.getByLabel("Name").fill("The lighthouse today");
-  await made.getByLabel("Who sees it").selectOption("Lighthouse");
+  await made.getByLabel("Who sees it").selectOption("Beacon");
   await made.getByRole("button", { name: "Create dashboard" }).click();
   await expect(page.getByRole("heading", { name: "The lighthouse today", level: 1 })).toBeVisible();
 
@@ -32,22 +32,22 @@ test("chosen numbers are on one page, and on a wall screen", { tag: "@film" }, a
     await form.getByRole("button", { name: "Add", exact: true }).click();
     await expect(form).toHaveCount(0);
   };
-  await add("Tickets", "Lighthouse", (form) => form.getByLabel("Title").fill("Open work"));
+  await add("Tickets", "Beacon", (form) => form.getByLabel("Title").fill("Open work"));
   const work = page.getByRole("region", { name: "Open work" });
   await expect(work.locator(".tile-number")).toHaveText("3");
   await expect(work.getByRole("link", { name: /Replace the lamp/ })).toBeVisible();
   await say(page, "A tile is a number with the first of what is behind it.");
-  await add("Tickets finished by week", "Lighthouse");
-  await add("Runs by day", "Lighthouse");
+  await add("Tickets finished by week", "Beacon");
+  await add("Runs by day", "Beacon");
   await add("Merge queues", "Everything you can see");
-  const runs = page.getByRole("region", { name: "Runs by day: Lighthouse" });
+  const runs = page.getByRole("region", { name: "Runs by day: Beacon" });
   await expect(runs.locator(".tile-number")).toContainText("1");
   await say(page, "Finished work, runs and merge queues are beside it, each by day or by week.");
   await page.screenshot({ path: "../evidence-out/dashboard.png", fullPage: true });
   await look(page);
-  await page.getByRole("button", { name: "Change Runs by day: Lighthouse" }).click();
+  await page.getByRole("button", { name: "Change Runs by day: Beacon" }).click();
   await page.getByRole("menuitem", { name: "Move forward" }).click();
-  await expect(page.locator(".tile h2").nth(1)).toHaveText("Runs by day: Lighthouse");
+  await expect(page.locator(".tile h2").nth(1)).toHaveText("Runs by day: Beacon");
 
   await page.getByRole("link", { name: "Wall screen" }).click();
   await say(page, "On a wall screen it is large enough to read from across the room.");
