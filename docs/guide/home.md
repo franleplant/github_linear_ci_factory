@@ -29,7 +29,7 @@ Nothing on it has to be ticked off. It is worked out each time you look, so some
 plumbline home agents
 ```
 
-It shows only work that you can see. An agent whose work is hidden from you is counted under `idle`, like one that does nothing.
+It shows what is recorded in Plumbline and what you can see. The agents about whom nothing is known are counted under `others`. They can still be at work elsewhere.
 
 ## What landed since you last looked
 

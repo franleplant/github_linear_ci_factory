@@ -152,6 +152,24 @@ check = "a_decision_is_answered_and_a_message_read_from_home"
 limits = "One story. A decision that names nobody is on nobody's Home, although anyone who can write there may answer it. Mentions of a group and direct messages are shown too and not tried here. Only the first 1,000 unread are looked at."
 
 [[claim]]
+supports = ["FAC-21", "FAC-36", "NAV-2", "G8"]
+claim = "For every agent, also one that Plumbline does not run, whoever may see its work is told what it does, which goal that serves, and whom it waits for: a ticket it took, a question it asked about it, and the pull request that takes the place of both. Whoever may see none of it is told of nobody at work."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "everyone_sees_what_an_agent_is_doing_and_whom_it_waits_for"
+limits = "One story with one agent that works elsewhere. Runs of agents that Plumbline hosts are listed too and not tried here. What an agent does without a ticket, a pull request, a question or a run is not known. A review asked of a team names nobody."
+
+[[claim]]
+supports = ["FAC-21", "FAC-36", "FAC-8", "NAV-2", "PR-1", "PR-4"]
+claim = "On screen, one page lists what agents of other programs work on under the goal it serves, those that wait for a person first. A question on Now names its ticket and goal. A pull request that no rule holds back and that claims nothing is not shown as a success, in its list or on its page."
+level = "tested"
+covers = "code"
+file = "web/e2e/working-who.spec.ts"
+check = "one page says what every agent works on, for which goal, and which of them waits for a person"
+limits = "One story with three agents, in one browser."
+
+[[claim]]
 supports = ["NAV-2", "NAV-11", "G8"]
 claim = "What merged since someone's last visit is shown to them if it is theirs, their agents', or something they follow, for as long as that visit lasts, and only while they can read it."
 level = "tested"

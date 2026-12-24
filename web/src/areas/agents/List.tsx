@@ -66,7 +66,7 @@ export function AgentList() {
                     a.paused ? (
                       <StatusMark mark="paused" tone="wait">{t("Paused, nobody answers for it")}</StatusMark>
                     ) : (
-                      working && <DoingNow work={working.get(a.member.id)} />
+                      working && <DoingNow work={working.get(a.member.id)} outside={a.outside} />
                     )
                   }
                 />
@@ -151,7 +151,7 @@ export function OneAgent() {
             subject={`agent:${id}`}
             title={x.member.name}
             crumbs={[{ name: t("Agents"), to: "/agents/all" }]}
-            status={x.paused ? <StatusMark mark="paused" tone="wait">{t("Paused, nobody answers for it")}</StatusMark> : <DoingNow work={working?.get(id)} />}
+            status={x.paused ? <StatusMark mark="paused" tone="wait">{t("Paused, nobody answers for it")}</StatusMark> : <DoingNow work={working?.get(id)} outside={!d} />}
             facts={!d && <Tag>{t("Works elsewhere")}</Tag>}
             actions={
               d && (

@@ -1,4 +1,5 @@
-// What needs someone now, whoever is held up first (NAV-2). The server decides the order. Rows
+// What needs someone now (NAV-2): what agents did that a person should look at, and then whoever is
+// held up first. The server decides the order. Rows
 // under one heading hold up the same: people, agents, other work, or nobody. The one that is open
 // is beside the list, with everything it takes to settle it.
 import { ChevronLeft, CircleHelp } from "lucide-react";
@@ -11,9 +12,9 @@ import { Act, Day, Keys, Loaded, Notice, Page, Reference, Rows, Said, Section, S
 import "./home.css";
 
 const headings = () => ({
+  look: t("Agents did something worth a look"),
   people: t("People wait for you"),
   agents: t("Agents wait for you"),
-  look: t("Agents did something worth a look"),
   work: t("Other work waits for this"),
   nobody: t("Yours, and holding nobody up"),
 });
@@ -233,7 +234,7 @@ function NeedOpen(p: { need: Need }) {
             need.actions.map((a: NeedAction, i) => (
               <Act key={`${a.op} ${a.label ?? ""}`} op={a.op as OpName} input={a.input as Ops[OpName]["input"]} primary={i === 0} {...(a.label ? { label: a.label } : {})} />
             ))}
-          <Open about={need.about} {...(review ? { label: t("Review") } : {})} primary={review || need.actions.length === 0} />
+          <Open about={need.about} {...(review ? { label: t("Review") } : need.kind === "look" ? { label: t("See what happened") } : {})} primary={review || need.actions.length === 0} />
         </div>
       )}
       {(need.holds_up.length > 0 || need.work > 0) && (
@@ -352,7 +353,7 @@ function Agents(p: { home: Now }) {
       )}
       {others > 0 && (
         <p className="muted">
-          {idle ? plural(others, { one: "{n} agent is doing nothing right now.", other: "{n} agents are doing nothing right now." }) : plural(others, { one: "There is {n} more.", other: "There are {n} more." })}{" "}
+          {idle ? plural(others, { one: "{n} agent has nothing on record right now.", other: "{n} agents have nothing on record right now." }) : plural(others, { one: "There is {n} more.", other: "There are {n} more." })}{" "}
           <Link to="/agents/all">{t("See all agents")}</Link>
         </p>
       )}

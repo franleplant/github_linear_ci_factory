@@ -213,6 +213,8 @@
 .row.at-work-row { display: grid; grid-template-columns: 140px minmax(0, 1fr) minmax(0, 340px) 48px; gap: 2px var(--s3); align-items: start; }
 .row.at-work-row[data-named="false"] { grid-template-columns: minmax(0, 1fr) minmax(0, 340px) 48px; }
 .at-work-who { min-inline-size: 0; overflow: hidden; }
+/* All of them are agents here. */
+.at-work-who .tag { display: none; }
 .at-work-standing { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s3); min-inline-size: 0; font-size: var(--small); }
 .at-work-age { text-align: end; white-space: nowrap; font-size: var(--small); }
 @media (max-width: 720px) {

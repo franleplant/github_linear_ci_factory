@@ -244,8 +244,7 @@ impl Query for Show {
 /// What these agents are doing, those that are stuck first and those that do nothing last.
 fn now(v: &View, agents: Vec<String>) -> Result<Vec<AgentNow>, Fault> {
     let work = (v.service::<Desk>()?.doing)(v, &agents)?;
-    let mut all: Vec<AgentNow> =
-        agents.into_iter().zip(work).map(|(agent, work)| AgentNow { agent, work }).collect();
+    let mut all: Vec<AgentNow> = agents.into_iter().zip(work).map(|(agent, work)| AgentNow { agent, work }).collect();
     all.sort_by_key(|a| (!a.work.iter().any(|w| w.stuck), a.work.is_empty(), a.agent.clone()));
     Ok(all)
 }
@@ -260,8 +259,8 @@ pub struct AgentsIn {
 pub struct AgentsAtWork {
     /// Those that do something, those that are stuck first.
     pub agents: Vec<AgentNow>,
-    /// How many others there are. Either they do nothing, or you cannot see what they do.
-    pub idle: usize,
+    /// How many other agents there are. Nothing that you can see says what they do.
+    pub others: usize,
 }
 operation!(AtWork: AgentsIn => AgentsAtWork, "home.agents", "Who works on what", "What every agent is doing now, and what it waits for: its tickets, its pull requests, the questions it asked, and the runs it works in. Also of agents that Plumbline does not run itself.");
 impl Query for AtWork {
@@ -275,7 +274,7 @@ impl Query for AtWork {
         let mut agents = now(v, ids)?;
         let known = agents.len();
         agents.retain(|a| !a.work.is_empty());
-        Ok(AgentsAtWork { idle: known - agents.len(), agents })
+        Ok(AgentsAtWork { others: known - agents.len(), agents })
     }
 }
 

@@ -545,7 +545,8 @@ fn a_branch_can_demand_evidence() {
     let say = json!({ "on": "pull:2", "warning": w["id"], "why": "The proof covers it" });
     // A list says so before anyone opens it, and leaves out what is not there.
     let mut brief = || {
-        let all = l.ask(&ben, "evidence.brief", json!({ "on": ["pull:1", "pull:2", "pull:99"] })).unwrap()["items"].clone();
+        let all =
+            l.ask(&ben, "evidence.brief", json!({ "on": ["pull:1", "pull:2", "pull:99"] })).unwrap()["items"].clone();
         assert_eq!(all.as_array().unwrap().len(), 2, "{all}");
         [&all[0], &all[1]].map(|b| ["claims", "supported", "failing", "weakened"].map(|k| b[k].as_u64().unwrap()))
     };

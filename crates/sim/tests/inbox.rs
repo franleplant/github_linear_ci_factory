@@ -477,10 +477,12 @@ fn everyone_sees_what_an_agent_is_doing_and_whom_it_waits_for() {
         all
     };
     let work = |who: &Actor| of(who)["agents"][0]["work"][0].clone();
-    assert_eq!((&of(&ada)["agents"], &of(&ada)["idle"]), (&json!([]), &json!(2)));
+    assert_eq!((&of(&ada)["agents"], &of(&ada)["others"]), (&json!([]), &json!(2)));
 
     // It takes a ticket. Ada does not answer for it, and sees it all the same.
     o.ok(&bot, "tickets.claim", json!({ "ticket": t }));
+    assert_eq!(work(&ada)["goal"], Value::Null, "she cannot see the goal yet");
+    o.give(&goal, &ada, "read");
     let w = work(&ada);
     assert_eq!(of(&ada)["agents"][0]["agent"], bot.member.as_str());
     assert_eq!((&w["about"], &w["stuck"], &w["goal"]), (&json!(format!("ticket:{t}")), &json!(false), &json!(goal)));
@@ -515,7 +517,7 @@ fn everyone_sees_what_an_agent_is_doing_and_whom_it_waits_for() {
 
     // Whoever may see none of it is told of nobody at work (G8).
     let hidden = of(&eve);
-    assert_eq!((&hidden["agents"], &hidden["idle"]), (&json!([]), &json!(2)), "{hidden}");
+    assert_eq!((&hidden["agents"], &hidden["others"]), (&json!([]), &json!(2)), "{hidden}");
 }
 
 #[test]

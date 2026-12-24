@@ -203,9 +203,8 @@ pub struct AtWork {
 pub fn at_work(v: &View, agent: &str) -> Result<Vec<AtWork>, Fault> {
     /// The latest pieces of work that are looked at. Older ones have ended.
     const LATEST: usize = 20;
-    let latest = v.as_system("each is shown only with its run", |v| {
-        v.by::<Session>("agent", &(agent,), None, LATEST)
-    })?;
+    let latest =
+        v.as_system("each is shown only with its run", |v| v.by::<Session>("agent", &(agent,), None, LATEST))?;
     let mut all = Vec::new();
     let mut seen = BTreeSet::new();
     for s in latest.items {

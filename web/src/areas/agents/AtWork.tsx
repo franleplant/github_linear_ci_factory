@@ -96,16 +96,16 @@ export function WhoDoesWhat() {
   const read = useRead("home.agents", {});
   return (
     <Loaded read={read}>
-      {({ agents, idle }) => {
+      {({ agents, others }) => {
         const stuck = agents.filter((a) => a.work.some((w) => w.stuck)).length;
         const facts = [plural(agents.length, { one: "{n} agent at work", other: "{n} agents at work" }), stuck > 0 && plural(stuck, { one: "{n} cannot go on", other: "{n} cannot go on" })].filter(Boolean).join(" · ");
         return (
-          <Section title={t("Who works on what")} actions={idle > 0 && <Link to="/agents/all">{plural(idle, { one: "{n} other agent", other: "{n} other agents" })}</Link>}>
-            {agents.length === 0 ? <p className="muted">{t("No agent has work that you can see. Give one a ticket, or let a workflow start one.")}</p> : <p className="muted">{facts}</p>}
+          <Section title={t("Who works on what")} actions={others > 0 && <Link to="/agents/all">{plural(others, { one: "{n} more agent with nothing on record", other: "{n} more agents with nothing on record" })}</Link>}>
+            {agents.length === 0 ? <p className="muted">{t("No work of an agent that you can see is on record. Give one a ticket, or let a workflow start one.")}</p> : <p className="muted">{facts}</p>}
             <div className="at-work">
               {byGoal(agents).map(([goal, items]) => (
                 <section key={goal}>
-                  <h3>{goal ? <Reference subject={goal} /> : t("For no goal")}</h3>
+                  <h3>{goal ? <Reference subject={goal} plain /> : t("For no goal")}</h3>
                   <Some label={goal ? t("Work for a goal") : t("For no goal")} items={items} />
                 </section>
               ))}
@@ -122,10 +122,10 @@ export function useAtWork(): Map<string, AgentDoing[]> | undefined {
   const read = useRead("home.agents", {}).data;
   return read && new Map(read.agents.map((a) => [a.agent, a.work]));
 }
-/** At the end of an agent's row: what it is on, or that it is on nothing. */
-export function DoingNow(p: { work: AgentDoing[] | undefined }) {
+/** At the end of an agent's row. What an agent does in a program elsewhere is known only as far as it is recorded here. */
+export function DoingNow(p: { work: AgentDoing[] | undefined; outside: boolean }) {
   const first = p.work?.[0];
-  if (!first) return <span className="muted small">{t("Nothing now")}</span>;
+  if (!first) return <span className="muted small">{p.outside ? t("Nothing on record") : t("Nothing now")}</span>;
   return (
     <StatusMark mark={first.stuck ? "paused" : "half"} tone={first.stuck ? "wait" : "active"}>
       {first.stuck ? t("Cannot go on") : t("At work")}
@@ -138,7 +138,7 @@ export function WorkOf(p: { agent: string }) {
   const read = useRead("home.agents", { agent: p.agent });
   return (
     <Section title={t("What it is doing now")}>
-      <Loaded read={read} empty={(x) => x.agents.length === 0 && <p className="muted">{t("Nothing that you can see.")}</p>}>
+      <Loaded read={read} empty={(x) => x.agents.length === 0 && <p className="muted">{t("Nothing that you can see is on record.")}</p>}>
         {(x) => (
           <Rows label={t("What it is doing now")}>
             {x.agents.flatMap(({ agent, work }) => work.map((w) => <Line key={w.about} doing={{ agent, work: w }} named={false} />))}

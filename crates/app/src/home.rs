@@ -347,7 +347,7 @@ fn ticket(v: &View, me: &str, t: Ticket) -> Result<Option<Need>, Fault> {
         Some(day) => dates::parse(day)? <= dates::of(v.now()),
         None => false,
     };
-    let goal = t.project.as_ref().map(|p| format!("project:{p}"));
+    let goal = goal(&part_of(v, std::slice::from_ref(&t.id))?);
     Ok(Some(Need {
         about: format!("ticket:{}", t.id),
         place: t.scope(),
@@ -406,7 +406,7 @@ fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fa
         }
         let runs = t.hold.as_ref().is_some_and(|h| h.until.is_none_or(|u| u > v.now()));
         let what = if runs { "It is working on this ticket." } else { "It stopped, and others can take this ticket." };
-        let goal = t.project.map(|p| format!("project:{p}"));
+        let goal = goal(&part_of(v, std::slice::from_ref(&t.id))?);
         all.push(AgentWork { goal, ..work(format!("ticket:{}", t.id), Some(t.title), what, !runs, t.updated_at) });
     }
     for r in agents::flow::at_work(v, agent)? {

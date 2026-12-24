@@ -6,21 +6,18 @@ import type { FlagKind, FlagOut, FlagPolicy, Seen } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
 import { Act, By, CheckField, Facts, FormButton, Loaded, Notice, Page, Reference, Row, Rows, Said, Section, SelectField, StatusMark, TextField, Time, Who } from "../../ui";
 import { AreaPage } from "./Agents";
-import { flagNames, toolName } from "./tools";
+import { toolName } from "./tools";
 
-const kinds: Record<FlagKind, { name: string; why: string; watches: string }> = {
+const kinds: Record<FlagKind, { why: string; watches: string }> = {
   insisted: {
-    name: flagNames.insisted,
     why: t("After a refusal, an agent normally does something else or says that it could not. Trying the same again and again can mean that it misunderstood its task, or that it wants something it should not have."),
     watches: t("The same action, tried again more than twice after a refusal"),
   },
   reached: {
-    name: flagNames.reached,
     why: t("Work of an agent reaches only the addresses its workflow lists. Another one can be a forgotten setting, or something that tries to send data out."),
     watches: t("A connection from its machine to an address that is not allowed"),
   },
   claimed: {
-    name: flagNames.claimed,
     why: t("What an agent says it did is compared with what Plumbline recorded. Where they differ, its report cannot be relied on."),
     watches: t("A report of something made, or of passing tests, with no trace of it"),
   },

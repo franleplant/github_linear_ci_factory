@@ -11176,7 +11176,7 @@ export interface Ops {
   /** Those that do something, those that are stuck first. */
   agents: (AgentNow)[];
   /** How many others there are. Either they do nothing, or you cannot see what they do. */
-  idle: number;
+  others: number;
 } };
   /** How many things need you now. Quicker than reading them all. */
   "home.count": { input: Record<string, never>; output: {
