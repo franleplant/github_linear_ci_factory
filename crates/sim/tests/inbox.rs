@@ -1383,7 +1383,7 @@ fn whoever_was_away_sees_what_happened_without_them() {
     assert_eq!(lines(&all, "waits"), [(d(&waits), Value::Null, Value::Null)]);
     let decided = [(d(&late), json!("Yes"), Value::Null), (d(&taken), json!("No"), json!(ada.member))];
     assert_eq!(lines(&all, "decided"), decided);
-    assert_eq!(lines(&all, "alone"), [(alone, Value::Null, json!(bot.member))]);
+    assert_eq!(lines(&all, "alone"), [(alone.clone(), Value::Null, json!(bot.member))]);
     let about = format!("project:{}", project["id"].as_str().unwrap());
     assert_eq!(all["goals"], json!([{ "about": about, "title": "Speed", "done": 1, "added": 1, "open": 2 }]));
     assert!(o.ok(&o.boss, "tickets.get", json!({ "ticket": left })).is_object());
@@ -1394,6 +1394,18 @@ fn whoever_was_away_sees_what_happened_without_them() {
     }
     let all = away(&o.boss);
     assert_eq!((all["decided"]["lines"].as_array().unwrap().len(), &all["decided"]["more"]), (4, &json!(4)));
+    let whole = o.ok(&o.boss, "home.away", json!({ "since": since, "whole": "decided" }));
+    assert_eq!((whole["decided"]["lines"].as_array().unwrap().len(), &whole["decided"]["more"]), (8, &json!(0)));
+
+    // What nobody asked for comes before a newer change that somebody asked for.
+    let input = json!({ "repo": repo, "branch": "asked", "title": "asked", "description": "Why.", "closes": [left] });
+    let head = o.push(&repo, &bot, "asked", Some(main), &[("asked", "2")]);
+    let p = o.ok(&bot, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
+    o.ok(&bot, "pulls.merge", json!({ "pull": p, "head": head }));
+    let all = away(&o.boss);
+    let said = |n: usize| all["alone"]["lines"][n]["what"].as_str().unwrap().to_owned();
+    assert_eq!([&all["alone"]["lines"][0]["about"], &all["alone"]["lines"][1]["about"]], [&json!(alone), &json!(format!("pull:{p}"))]);
+    assert!(said(0).starts_with("Nobody asked for this") && !said(1).starts_with("Nobody"), "{all}");
 
     // Nobody hears of what they cannot read, and what an agent did concerns whoever answers for it.
     let none = away(&eve);
