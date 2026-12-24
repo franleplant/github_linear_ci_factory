@@ -16,7 +16,7 @@ test("files of one name are told apart, and things of one name are one line when
     message: "Add two indexes",
     changes: ["gate/index.ts", "hall/index.ts", "hall/lamp.ts"].map((path) => ({ do: "add", path, text: `${lines}\n` })),
   });
-  const { pull } = await owner.use("pulls_create", { repo: repo.id, branch: "two-indexes", title: "Add two indexes" });
+  const { pull } = await owner.use("pulls_create", { repo: repo.id, branch: "two-indexes", title: "Add two indexes", description: "Two places need the same steps." });
   for (const _ of [1, 2, 3]) await owner.use("tickets_create", { team: "atrium", title: "Quartz lamps flicker in the atrium" });
 
   await signIn(page);
