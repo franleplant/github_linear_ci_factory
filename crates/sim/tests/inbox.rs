@@ -1180,6 +1180,12 @@ fn the_same_question_from_several_is_one_and_one_answer_settles_it() {
         .enumerate()
         .map(|(i, b)| ask(b, ["Delete it?", "Delete  it?", "delete it?"][i], options(&format!("Part {i}")), json!({})))
         .collect();
+    // The same words, but a yes would let each do something else.
+    let twice = o.ticket(json!({}));
+    let does = |op: &str| {
+        let inputs = json!([{ "ticket": twice, "reason": "Twice." }]);
+        json!([{ "label": "Yes", "does": { "operation": op, "inputs": inputs } }, { "label": "No" }])
+    };
     let approves = json!([{ "label": "Yes", "approves": true }, { "label": "No" }]);
     let apart = [
         ask(&bots[0], "Delete them?", options(""), json!({})),
@@ -1188,6 +1194,8 @@ fn the_same_question_from_several_is_one_and_one_answer_settles_it() {
         ask(&bots[1], "Delete it?", approves, json!({})),
         ask(&bots[0], "Delete it?", options(""), json!({ "needs_person": true })),
         ask(&bots[0], "Delete it?", options(""), json!({ "about": ["decision:x"] })),
+        ask(&bots[0], "Delete it?", does("tickets.cancel"), json!({})),
+        ask(&bots[1], "Delete it?", does("tickets.release"), json!({})),
     ];
     let shown = || o.ok(&ada, "home.show", json!({}))["needs"].as_array().unwrap().clone();
     let needs = shown();
