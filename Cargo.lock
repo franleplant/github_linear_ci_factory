@@ -189,6 +189,7 @@ dependencies = [
  "queue",
  "rulebook",
  "rules",
+ "security",
  "serde_json",
  "tickets",
  "work",
@@ -3896,6 +3897,17 @@ dependencies = [
  "aho-corasick",
  "kernel",
  "regex",
+]
+
+[[package]]
+name = "security"
+version = "0.1.0"
+dependencies = [
+ "code",
+ "kernel",
+ "packages",
+ "schemars",
+ "serde",
 ]
 
 [[package]]

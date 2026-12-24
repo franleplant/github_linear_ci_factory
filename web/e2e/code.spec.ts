@@ -1019,7 +1019,7 @@ test("a map says what each part does, and which part changes while no person loo
   await shot(page, "map-part");
   await say(page, "Someone who knows better corrects it. No program can change that again.");
   await page.getByRole("button", { name: "Correct this" }).click();
-  await page.getByRole("textbox", { name: "What it does" }).fill("Decides how hot the ovens get: 180 degrees, and one more for each loaf.");
+  await page.getByRole("textbox", { name: "What it does" }).fill("Decides how hot the ovens get: 240 degrees, and one more for each loaf.");
   await look(page);
   await page.getByRole("button", { name: "Save description" }).click();
   await expect(page.getByText("one more for each loaf")).toBeVisible();
@@ -1078,4 +1078,65 @@ test("the list of repositories says what fails, what waits and what changed last
   await open(page, "code/winery/rules");
   await expect(page.getByText("No owners yet.")).toBeVisible();
   await shot(page, "rules-empty");
+});
+
+test("someone reports a vulnerability, and only those who can fix it read it", { tag: "@film" }, async ({ page, browser, request }) => {
+  test.slow();
+  await Agent.owner(request).use("code_create", { name: "lighthouse", description: "Turns the lamp on at dusk", visibility: "organization" });
+  const nora = await member(browser, "Nora Quist");
+  const otto = await member(browser, "Otto Brill");
+  const become = async (cookies: typeof nora.cookies) => {
+    await page.context().clearCookies();
+    await page.context().addCookies(cookies);
+  };
+  const wrong = "Anyone can switch the lamp off";
+
+  await become(nora.cookies);
+  await open(page, "code/lighthouse/security");
+  await say(page, "Nora found a way to do harm. A ticket would tell everyone, so she reports it in private.");
+  await page.getByRole("button", { name: "Report a vulnerability" }).click();
+  await page.getByRole("textbox", { name: "What is wrong" }).fill(wrong);
+  await page.getByRole("textbox", { name: "How to see it" }).fill("Send `off` to port 7000. Nothing asks who you are.\n\nA ship would not see the coast at night.");
+  await page.getByRole("combobox", { name: "How bad it is" }).selectOption({ label: "Critical" });
+  await look(page);
+  await page.getByRole("button", { name: "Send in private" }).click();
+  await page.getByRole("link", { name: wrong }).click();
+  await expect(page.getByRole("heading", { name: "Who can see this" })).toBeVisible();
+  await expect(page.getByText("Everyone who manages lighthouse")).toBeVisible();
+  await say(page, "The page says who can see it: she can, and whoever manages the repository.");
+  const report = new URL(page.url()).pathname;
+
+  await become(otto.cookies);
+  await open(page, "code/lighthouse/security");
+  await say(page, "This is Otto, who works here too. The list is empty for Otto.");
+  await expect(page.getByRole("heading", { name: "Private reports" })).toBeVisible();
+  await expect(page.getByText(wrong)).toBeHidden();
+  await page.goto(report);
+  await expect(page.getByText(/no such report/i)).toBeVisible();
+  await shot(page, "report-hidden");
+  await say(page, "Even the address of the report leads nowhere.");
+
+  await page.context().clearCookies();
+  await signIn(page);
+  await say(page, "Sam manages the repository, so the report waits for an answer from Sam.");
+  await open(page, "inbox");
+  await page.getByRole("link", { name: wrong }).first().click();
+  await expect(page.getByRole("heading", { name: wrong })).toBeVisible();
+  await page.getByRole("textbox", { name: "Write a comment" }).fill("Thank you. We are closing that port today.");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("log").getByText("We are closing that port today.")).toBeVisible();
+  await say(page, "They talk on the report itself. Sam lets Otto in, who knows this code.");
+  await page.getByRole("button", { name: "Let someone in" }).click();
+  await page.getByRole("combobox", { name: "Who can help" }).fill("Otto Brill");
+  await page.getByRole("option", { name: "Otto Brill" }).click();
+  await page.getByRole("button", { name: "Let in", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Take out" })).toBeVisible();
+  await shot(page, "report");
+  await look(page);
+
+  await become(otto.cookies);
+  await page.goto(report);
+  await expect(page.getByRole("heading", { name: wrong })).toBeVisible();
+  await expect(page.getByText("We are closing that port today.")).toBeVisible();
+  await say(page, "Now Otto sees all of it, and can help.");
 });

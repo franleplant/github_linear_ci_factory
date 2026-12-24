@@ -107,6 +107,7 @@ pub fn registry() -> Registry {
     // Before the queue hears that a run ended and starts it again.
     let r = queue::connect(r);
     let r = ::queue::register(r);
+    let r = security::register(r);
     let r = workflows::register(r).reaction(bridges::on_event).timer(bridges::MENTIONED, bridges::begin);
     let r = convert::register(r);
     let r = r.timer(bridges::WANTED, bridges::supply);

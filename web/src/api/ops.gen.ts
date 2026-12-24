@@ -5659,6 +5659,39 @@ export type Section = {
   /** Where it comes from, such as `ticket:k3f9`. */
   from: string;
 };
+/** Why nothing more happens with a report. */
+export type SecurityReportClosed = {
+  by: Author;
+  at: number;
+  reason: string;
+};
+/** A report, and what you can do with it. */
+export type SecurityReportView = {
+  id: string;
+  /** The repository it is about, by identifier. */
+  repo: string;
+  title: string;
+  /** Markdown: what goes wrong, how to see it, and what someone could do with it. */
+  description: string;
+  /** Reports count as written outside, whoever wrote them, until a person accepts them (ACC-14). */
+  origin: Origin;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** How bad it is, as far as anyone has said. */
+  severity?: Severity | null;
+  /** Members who were let in, apart from the reporter and those who manage the repository. */
+  people: (string)[];
+  closed?: SecurityReportClosed | null;
+  /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
+  credit?: string | null;
+  /** The name of the repository. */
+  repo_name: string;
+  /** You manage the repository, so you decide what happens with this. */
+  can_manage: boolean;
+  /** You wrote it, so you decide whether you are thanked. */
+  yours: boolean;
+};
 /** One thing that was recorded, and where to read it. */
 export type Seen = {
   at: number;
@@ -16658,6 +16691,237 @@ export interface Ops {
   set_at: number;
   used_at?: number | null;
 } };
+  /** Says that a private report needs no fix, with the reason. It stays private, and can be opened again. */
+  "security.close_report": { input: {
+  report: string;
+  /** Why nothing has to be fixed. Whoever wrote the report reads it. */
+  reason: string;
+}; output: {
+  id: string;
+  /** The repository it is about, by identifier. */
+  repo: string;
+  title: string;
+  /** Markdown: what goes wrong, how to see it, and what someone could do with it. */
+  description: string;
+  /** Reports count as written outside, whoever wrote them, until a person accepts them (ACC-14). */
+  origin: Origin;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** How bad it is, as far as anyone has said. */
+  severity?: Severity | null;
+  /** Members who were let in, apart from the reporter and those who manage the repository. */
+  people: (string)[];
+  closed?: SecurityReportClosed | null;
+  /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
+  credit?: string | null;
+  /** The name of the repository. */
+  repo_name: string;
+  /** You manage the repository, so you decide what happens with this. */
+  can_manage: boolean;
+  /** You wrote it, so you decide whether you are thanked. */
+  yours: boolean;
+} };
+  /** Changes the title, the text or the severity of a private report. Whoever wrote it can do this, and those who manage the repository. */
+  "security.edit_report": { input: {
+  report: string;
+  title?: string | null;
+  description?: string | null;
+  severity?: Severity | null;
+}; output: {
+  id: string;
+  /** The repository it is about, by identifier. */
+  repo: string;
+  title: string;
+  /** Markdown: what goes wrong, how to see it, and what someone could do with it. */
+  description: string;
+  /** Reports count as written outside, whoever wrote them, until a person accepts them (ACC-14). */
+  origin: Origin;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** How bad it is, as far as anyone has said. */
+  severity?: Severity | null;
+  /** Members who were let in, apart from the reporter and those who manage the repository. */
+  people: (string)[];
+  closed?: SecurityReportClosed | null;
+  /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
+  credit?: string | null;
+  /** The name of the repository. */
+  repo_name: string;
+  /** You manage the repository, so you decide what happens with this. */
+  can_manage: boolean;
+  /** You wrote it, so you decide whether you are thanked. */
+  yours: boolean;
+} };
+  /** One private report of a vulnerability. What was said about it is in chat.read, with report: and its identifier. */
+  "security.get": { input: {
+  report: string;
+}; output: {
+  id: string;
+  /** The repository it is about, by identifier. */
+  repo: string;
+  title: string;
+  /** Markdown: what goes wrong, how to see it, and what someone could do with it. */
+  description: string;
+  /** Reports count as written outside, whoever wrote them, until a person accepts them (ACC-14). */
+  origin: Origin;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** How bad it is, as far as anyone has said. */
+  severity?: Severity | null;
+  /** Members who were let in, apart from the reporter and those who manage the repository. */
+  people: (string)[];
+  closed?: SecurityReportClosed | null;
+  /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
+  credit?: string | null;
+  /** The name of the repository. */
+  repo_name: string;
+  /** You manage the repository, so you decide what happens with this. */
+  can_manage: boolean;
+  /** You wrote it, so you decide whether you are thanked. */
+  yours: boolean;
+} };
+  /** Lets a member see a private report and work on its fix, or takes that away. Those who manage the repository see it anyway. */
+  "security.let_in": { input: {
+  report: string;
+  member: string;
+  /** Takes the access away instead. */
+  remove?: boolean;
+}; output: {
+  id: string;
+  /** The repository it is about, by identifier. */
+  repo: string;
+  title: string;
+  /** Markdown: what goes wrong, how to see it, and what someone could do with it. */
+  description: string;
+  /** Reports count as written outside, whoever wrote them, until a person accepts them (ACC-14). */
+  origin: Origin;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** How bad it is, as far as anyone has said. */
+  severity?: Severity | null;
+  /** Members who were let in, apart from the reporter and those who manage the repository. */
+  people: (string)[];
+  closed?: SecurityReportClosed | null;
+  /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
+  credit?: string | null;
+  /** The name of the repository. */
+  repo_name: string;
+  /** You manage the repository, so you decide what happens with this. */
+  can_manage: boolean;
+  /** You wrote it, so you decide whether you are thanked. */
+  yours: boolean;
+} };
+  /** Opens a private report that was closed. */
+  "security.reopen_report": { input: {
+  report: string;
+}; output: {
+  id: string;
+  /** The repository it is about, by identifier. */
+  repo: string;
+  title: string;
+  /** Markdown: what goes wrong, how to see it, and what someone could do with it. */
+  description: string;
+  /** Reports count as written outside, whoever wrote them, until a person accepts them (ACC-14). */
+  origin: Origin;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** How bad it is, as far as anyone has said. */
+  severity?: Severity | null;
+  /** Members who were let in, apart from the reporter and those who manage the repository. */
+  people: (string)[];
+  closed?: SecurityReportClosed | null;
+  /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
+  credit?: string | null;
+  /** The name of the repository. */
+  repo_name: string;
+  /** You manage the repository, so you decide what happens with this. */
+  can_manage: boolean;
+  /** You wrote it, so you decide whether you are thanked. */
+  yours: boolean;
+} };
+  /** Tells those who manage a repository about a vulnerability in private. Only you, they, and those they let in can see it. Answers come in the discussion of the report. Do not open a ticket for it, because others could read that. */
+  "security.report": { input: {
+  /** The repository, by name or identifier. */
+  repo: string;
+  /** What is wrong, in a few words. */
+  title: string;
+  /** Markdown: what goes wrong, how to see it, and what someone could do with it. */
+  description: string;
+  severity?: Severity | null;
+}; output: {
+  id: string;
+  /** The repository it is about, by identifier. */
+  repo: string;
+  title: string;
+  /** Markdown: what goes wrong, how to see it, and what someone could do with it. */
+  description: string;
+  /** Reports count as written outside, whoever wrote them, until a person accepts them (ACC-14). */
+  origin: Origin;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** How bad it is, as far as anyone has said. */
+  severity?: Severity | null;
+  /** Members who were let in, apart from the reporter and those who manage the repository. */
+  people: (string)[];
+  closed?: SecurityReportClosed | null;
+  /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
+  credit?: string | null;
+  /** The name of the repository. */
+  repo_name: string;
+  /** You manage the repository, so you decide what happens with this. */
+  can_manage: boolean;
+  /** You wrote it, so you decide whether you are thanked. */
+  yours: boolean;
+} };
+  /** The private reports of vulnerabilities that you can see, newest first. */
+  "security.reports": { input: {
+  /** Only those about one repository, by name or identifier. */
+  repo?: string | null;
+  /** Those that are closed, and not those that are open. */
+  closed?: boolean;
+  after?: string | null;
+}; output: {
+  items: (SecurityReportView)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Says which name the advisory thanks for a report, or that it names nobody. Only whoever wrote the report decides that. */
+  "security.set_credit": { input: {
+  report: string;
+  /** As it should stand in the advisory. Nobody is named if you leave it out. */
+  name?: string | null;
+}; output: {
+  id: string;
+  /** The repository it is about, by identifier. */
+  repo: string;
+  title: string;
+  /** Markdown: what goes wrong, how to see it, and what someone could do with it. */
+  description: string;
+  /** Reports count as written outside, whoever wrote them, until a person accepts them (ACC-14). */
+  origin: Origin;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** How bad it is, as far as anyone has said. */
+  severity?: Severity | null;
+  /** Members who were let in, apart from the reporter and those who manage the repository. */
+  people: (string)[];
+  closed?: SecurityReportClosed | null;
+  /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
+  credit?: string | null;
+  /** The name of the repository. */
+  repo_name: string;
+  /** You manage the repository, so you decide what happens with this. */
+  can_manage: boolean;
+  /** You wrote it, so you decide whether you are thanked. */
+  yours: boolean;
+} };
   /** Where a place deploys to: what is live on each, what is on its way, and what waits. Of every place you can see, if you name none. */
   "targets.list": { input: {
   place?: Scope | null;
@@ -19859,6 +20123,14 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "secrets.list": { title: "Secrets", about: "The secrets of a place, with their limits and when each was last used. Never their values. Of every place you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text","after":"text"} },
   "secrets.remove": { title: "Remove secret", about: "Removes a secret and its value. Steps that name it fail from then on.", query: false, destructive: true, needs: ["place","name"], fields: {"place":"text","name":"text","target":"text"} },
   "secrets.set": { title: "Save secret", about: "Adds a secret for workflows to use, or replaces its value. Nobody can read the value back. Everyone who can change the code that runs with it, including scripts that a step calls, is trusted with it.", query: false, destructive: false, needs: ["place","name"], fields: {"place":"text","name":"text","value":"text","branches":"texts","only_for":"texts","target":"text"} },
+  "security.close_report": { title: "Close private report", about: "Says that a private report needs no fix, with the reason. It stays private, and can be opened again.", query: false, destructive: false, needs: ["report","reason"], fields: {"report":"text","reason":"text"} },
+  "security.edit_report": { title: "Edit private report", about: "Changes the title, the text or the severity of a private report. Whoever wrote it can do this, and those who manage the repository.", query: false, destructive: false, needs: ["report"], fields: {"report":"text","title":"text","description":"text","severity":"text"} },
+  "security.get": { title: "Private report", about: "One private report of a vulnerability. What was said about it is in chat.read, with report: and its identifier.", query: true, destructive: false, needs: ["report"], fields: {"report":"text"} },
+  "security.let_in": { title: "Let someone in", about: "Lets a member see a private report and work on its fix, or takes that away. Those who manage the repository see it anyway.", query: false, destructive: false, needs: ["report","member"], fields: {"report":"text","member":"text","remove":"flag"} },
+  "security.reopen_report": { title: "Open report again", about: "Opens a private report that was closed.", query: false, destructive: false, needs: ["report"], fields: {"report":"text"} },
+  "security.report": { title: "Report a vulnerability", about: "Tells those who manage a repository about a vulnerability in private. Only you, they, and those they let in can see it. Answers come in the discussion of the report. Do not open a ticket for it, because others could read that.", query: false, destructive: false, needs: ["repo","title","description"], fields: {"repo":"text","title":"text","description":"text","severity":"text"} },
+  "security.reports": { title: "Private reports", about: "The private reports of vulnerabilities that you can see, newest first.", query: true, destructive: false, needs: [], fields: {"repo":"text","closed":"flag","after":"text"} },
+  "security.set_credit": { title: "Choose how you are thanked", about: "Says which name the advisory thanks for a report, or that it names nobody. Only whoever wrote the report decides that.", query: false, destructive: false, needs: ["report"], fields: {"report":"text","name":"text"} },
   "targets.list": { title: "Targets", about: "Where a place deploys to: what is live on each, what is on its way, and what waits. Of every place you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text"} },
   "targets.remove": { title: "Remove target", about: "Removes a target with its secrets. What runs there goes on, and its history is kept.", query: false, destructive: true, needs: ["place","name"], fields: {"place":"text","name":"text"} },
   "targets.set": { title: "Save target", about: "Adds somewhere to deploy to, such as production, or changes who approves deployments to it and which branches they can come from.", query: false, destructive: false, needs: ["place","name"], fields: {"place":"text","name":"text","url":"text","policy":"json"} },
@@ -20175,6 +20447,11 @@ export const events: Record<string, string> = {
   "secret.removed": "A secret was removed.",
   "secret.set": "A secret was added, or its value or limits were changed.",
   "secret.used": "A step of a run was given a secret.",
+  "security.people_changed": "Someone can see a private report now, or no longer.",
+  "security.report_changed": "The text, the severity or the thanks of a private report changed.",
+  "security.report_closed": "A private report was closed without a fix.",
+  "security.report_reopened": "A closed private report was opened again.",
+  "security.reported": "Someone reported a vulnerability in private.",
   "signing_key.added": "A member added a key that their signatures are recognized by.",
   "signing_key.removed": "A key stopped being recognized.",
   "step.agent": "A run handed a step to an agent, or handed it back after a pause.",

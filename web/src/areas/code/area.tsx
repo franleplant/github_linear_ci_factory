@@ -1,4 +1,4 @@
-import { BookMarked, GitCommitHorizontal, PackageCheck } from "lucide-react";
+import { BookMarked, GitCommitHorizontal, PackageCheck, ShieldAlert } from "lucide-react";
 import { call } from "../../api/client";
 import { t } from "../../text";
 import { type Area, screen } from "../../ui";
@@ -42,6 +42,13 @@ export const code: Area = {
         const r = await call("code.get_release", { repo, release });
         return { title: r.title || r.tag };
       },
+    },
+    {
+      kind: "report",
+      name: t("Private report"),
+      icon: ShieldAlert,
+      to: links.report,
+      look: async (id) => ({ title: (await call("security.get", { report: id })).title }),
     },
     {
       // As in `commit:repository/identifier`.

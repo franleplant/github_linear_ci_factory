@@ -1,7 +1,8 @@
 //! How areas read and change state. Access is checked here, on every record, and nowhere else.
 
 use crate::access::{
-    self, Actor, Client, Copy, Decided, Grant, Member, Organization, Place, Scope, Subject, Taken, TeamMember, Within,
+    self, Actor, Client, Copy, Decided, Grant, LetIn, Member, Organization, Place, Scope, Subject, Taken, TeamMember,
+    Within,
 };
 use crate::event::{Event, EventType};
 use crate::key::{KeyPart, encode};
@@ -960,7 +961,7 @@ impl<'a> Tx<'a> {
         Ok(())
     }
     fn forget_levels<R: Record>(&self) {
-        if [Member::TABLE, Place::TABLE, Grant::TABLE, TeamMember::TABLE, Within::TABLE, Copy::TABLE]
+        if [Member::TABLE, Place::TABLE, Grant::TABLE, TeamMember::TABLE, Within::TABLE, Copy::TABLE, LetIn::TABLE]
             .contains(&R::TABLE)
         {
             self.view.decided.borrow_mut().clear();

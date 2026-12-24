@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-610 views and actions. 568 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+618 views and actions. 576 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -728,6 +728,19 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Secrets | workflows | `secrets_list` | `plumbline secrets list` |
 | Remove secret | workflows | `secrets_remove` | `plumbline secrets remove` |
 | Save secret | workflows | `secrets_set` | `plumbline secrets set` |
+
+## security
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Close private report | code | `security_close_report` | `plumbline security close-report` |
+| Edit private report | code | `security_edit_report` | `plumbline security edit-report` |
+| Private report | code | `security_get` | `plumbline security get` |
+| Let someone in | code | `security_let_in` | `plumbline security let-in` |
+| Open report again | code | `security_reopen_report` | `plumbline security reopen-report` |
+| Report a vulnerability | code | `security_report` | `plumbline security report` |
+| Private reports | code | `security_reports` | `plumbline security reports` |
+| Choose how you are thanked | code | `security_set_credit` | `plumbline security set-credit` |
 
 ## targets
 
