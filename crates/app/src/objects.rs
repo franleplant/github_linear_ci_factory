@@ -35,6 +35,7 @@ fn run_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
     let tone = match r.state {
         RunState::Queued | RunState::Waiting | RunState::Paused => Tone::Waiting,
         RunState::Running | RunState::Cancelling => Tone::Active,
+        RunState::Succeeded if r.partly => Tone::Active,
         RunState::Succeeded => Tone::Done,
         RunState::Failed | RunState::Cancelled => Tone::Off,
     };
@@ -42,7 +43,12 @@ fn run_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
         object: run_subject(&r.id),
         kind: "Run".into(),
         title: r.name,
-        state: crate::bridges::state_name(r.state).into(),
+        state: if r.partly && r.state == RunState::Succeeded {
+            "Partly done"
+        } else {
+            crate::bridges::state_name(r.state)
+        }
+        .into(),
         tone,
         path: format!("/at/run:{}", r.id),
         actions: Vec::new(),

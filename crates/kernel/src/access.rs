@@ -505,6 +505,25 @@ impl Token {
     }
 }
 
+/// When a member was last here: a person in a browser, or anyone with a token. Close enough for
+/// seeing who has access and does not use it (ACC-16).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Here {
+    pub member: String,
+    pub at: u64,
+}
+impl Record for Here {
+    const TABLE: &'static str = "here";
+    const WRITE: Level = Level::Manage;
+    type Key = String;
+    fn key(&self) -> String {
+        self.member.clone()
+    }
+    fn scope(&self) -> Scope {
+        Scope::member(&self.member)
+    }
+}
+
 /// A program that acts for a member, such as one with an access token. It stays on record after
 /// its token is revoked, so that what it did still says so (ACC-11).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]

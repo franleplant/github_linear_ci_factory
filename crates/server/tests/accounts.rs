@@ -638,6 +638,17 @@ fn saml(p: &Provider, asked: &str, org: &str, subject: &str) -> String {
     )
 }
 
+/// What an identity provider asks of the organization `red`.
+async fn provision(site: &Site, method: &str, path: String, secret: &str, body: Value) -> (StatusCode, Value) {
+    let r = Request::builder().method(method).uri(format!("/scim/red/{path}"));
+    let r = r.header("authorization", format!("Bearer {secret}")).header("content-type", "application/scim+json");
+    let r = r.body(Body::from(body.to_string())).unwrap();
+    let r = server::http::router(site.engine.clone(), None).oneshot(r).await.unwrap();
+    let status = r.status();
+    let body = to_bytes(r.into_body(), usize::MAX).await.unwrap();
+    (status, serde_json::from_slice::<Value>(&body).unwrap_or(Value::Null))
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_provider_adds_people_lets_them_in_with_saml_and_removes_them() {
     let site = Site::new("saml");
@@ -651,19 +662,7 @@ async fn a_provider_adds_people_lets_them_in_with_saml_and_removes_them() {
     }
     boss.op("red", "access.set_provisioning", json!({ "hash": sha256_hex(b"scim") })).await;
 
-    let engine = site.engine.clone();
-    let scim = move |method: &'static str, path: String, secret: &'static str, body: Value| {
-        let r = Request::builder().method(method).uri(format!("/scim/red/{path}"));
-        let r = r.header("authorization", format!("Bearer {secret}")).header("content-type", "application/scim+json");
-        let r = r.body(Body::from(body.to_string())).unwrap();
-        let app = server::http::router(engine.clone(), None);
-        async move {
-            let r = app.oneshot(r).await.unwrap();
-            let status = r.status();
-            let body = to_bytes(r.into_body(), usize::MAX).await.unwrap();
-            (status, serde_json::from_slice::<Value>(&body).unwrap_or(Value::Null))
-        }
-    };
+    let scim = |method, path: String, secret, body| provision(&site, method, path, secret, body);
     let ana = json!({ "userName": "ana@corp.example", "displayName": "Ana", "active": true });
     assert_eq!(scim("POST", "Users".into(), "guess", ana.clone()).await.0, StatusCode::UNAUTHORIZED);
     let (status, made) = scim("POST", "Users".into(), "scim", ana.clone()).await;
@@ -702,4 +701,74 @@ async fn a_provider_adds_people_lets_them_in_with_saml_and_removes_them() {
     let (status, _, _) = b.come_back(&form(&asked, &saml(&p, &asked, "red", "ana@corp.example"))).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
     assert_eq!(scim("DELETE", format!("Users/{id}"), "scim", Value::Null).await.0, StatusCode::NO_CONTENT);
+}
+
+/// ACC-15: a team whose people are those of a group of the provider, whatever way it says so.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_team_follows_a_group_of_the_provider() {
+    let site = Site::new("groups");
+    let (mut boss, _) = Browser::sign_up(&site, "Boss", "boss@example.com").await;
+    boss.create("red").await;
+    boss.op("red", "access.set_provisioning", json!({ "hash": sha256_hex(b"scim") })).await;
+    let scim = |method, path: String, body| provision(&site, method, path, "scim", body);
+    let mut ids = Vec::new();
+    for name in ["ana", "bo", "cy"] {
+        let user = json!({ "userName": format!("{name}@corp.example"), "displayName": name });
+        ids.push(scim("POST", "Users".into(), user).await.1["id"].as_str().unwrap().to_owned());
+    }
+    let [ana, bo, cy] = [&ids[0], &ids[1], &ids[2]];
+    let one = |id: &str| json!({ "value": id });
+
+    // The provider tells of a group. A group inside it is nobody here.
+    let group = json!({ "displayName": "Payments EMEA", "externalId": "x1", "members": [one(ana), one("a-group")] });
+    assert_eq!(provision(&site, "POST", "Groups".into(), "guess", group.clone()).await.0, StatusCode::UNAUTHORIZED);
+    let (status, made) = scim("POST", "Groups".into(), group.clone()).await;
+    assert_eq!((status, made["members"].as_array().unwrap().len()), (StatusCode::CREATED, 1), "{made}");
+    assert_eq!(scim("POST", "Groups".into(), group).await.0, StatusCode::CONFLICT);
+    let find = "Groups?excludedAttributes=members&filter=displayName%20eq%20%22payments%20emea%22".to_owned();
+    let found = scim("GET", find, Value::Null).await.1;
+    assert_eq!((&found["totalResults"], &found["Resources"][0]["members"]), (&json!(1), &Value::Null));
+    let id = made["id"].as_str().unwrap().to_owned();
+    let at = format!("Groups/{id}");
+
+    boss.op("red", "access.create_team", json!({ "name": "Payments", "handle": "payments" })).await;
+    let me = boss.op("red", "access.me", json!({})).await["id"].clone();
+    let mut inside = Vec::new();
+    let follows = boss.op("red", "access.follow_group", json!({ "team": "payments", "group": id })).await;
+    assert_eq!((&follows["joins"], &follows["leaves"]), (&json!([ana]), &json!([me])));
+    let mut now = boss.op("red", "access.team", json!({ "team": "payments" })).await;
+    assert_eq!((&now["members"], &now["follows"]["name"]), (&json!([ana]), &json!("Payments EMEA")));
+
+    // Whoever comes into the group comes into the team, and whoever goes leaves it.
+    let changes = [
+        json!([{ "op": "Add", "path": "members", "value": [one(bo), one(cy)] }]),
+        json!([{ "op": "remove", "path": format!("members[value eq \"{ana}\"]") }]),
+        json!([{ "op": "replace", "value": { "members": [one(ana), one(cy)] } }]),
+    ];
+    for ops in changes {
+        let (status, body) = scim("PATCH", at.clone(), json!({ "Operations": ops })).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        now = boss.op("red", "access.team", json!({ "team": "payments" })).await;
+        inside.push(now["members"].as_array().unwrap().len());
+    }
+    assert_eq!(inside, [3, 2, 2]);
+    // Someone the provider lets go and takes back is in it again.
+    for (active, people) in [(false, 1), (true, 2)] {
+        let ops = json!({ "Operations": [{ "op": "replace", "value": { "active": active } }] });
+        assert_eq!(scim("PATCH", format!("Users/{cy}"), ops).await.0, StatusCode::OK);
+        now = boss.op("red", "access.team", json!({ "team": "payments" })).await;
+        assert_eq!(now["members"].as_array().unwrap().len(), people);
+    }
+    // By hand, only agents come and go.
+    let (_, no) = boss.no("/api/v1/red/access.add_to_team", json!({ "team": "payments", "member": bo })).await;
+    assert!(no.to_string().contains("Change them there"), "{no}");
+    let sponsor = json!({ "name": "Ada", "kind": "agent", "sponsor": { "member": me } });
+    let ada = boss.op("red", "access.add_member", sponsor).await["id"].clone();
+    boss.op("red", "access.add_to_team", json!({ "team": "payments", "member": ada })).await;
+
+    // Without the group, its people leave and the agent stays. People are added here again.
+    assert_eq!(scim("DELETE", at, Value::Null).await.0, StatusCode::NO_CONTENT);
+    now = boss.op("red", "access.team", json!({ "team": "payments" })).await;
+    assert_eq!((&now["members"], &now["follows"]), (&json!([ada]), &Value::Null));
+    boss.op("red", "access.add_to_team", json!({ "team": "payments", "member": bo })).await;
 }

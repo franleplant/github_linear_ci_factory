@@ -111,6 +111,49 @@ plumbline access add-token "Ada's work" $HASH --member $ADA
 plumbline access add-token "Scout's token" $HASH --member $SCOUT
 ```
 
+## Answer access review
+
+Confirms that someone or something keeps its access, or ends it at once. Nobody confirms their own access, unless there is no one else.
+
+Has consequences that are hard to undo. Preview it first.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `access_answer_review` |
+| Command line | `plumbline access answer-review` |
+| API | `POST /api/v1/ORGANIZATION/access.answer_review` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `review` | text |  |
+| `things` | list of text | The `thing.id` of each entry, 100 at most. |
+| `keep` | yes or no | Whether they keep their access. If not, it ends at once. |
+| `why` | text | Optional. Why. It is kept with the answer, and shown to whoever loses access. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `kinds` | list of people\|guests\|agents\|tokens\|secrets\|connections |  |
+| `started` | number | Milliseconds since 1970, as are the others. |
+| `due` | number |  |
+| `over` | number | Optional. Absent while it is open. |
+| `by` | {member, client, run} | Who started it. No member if it started by itself. |
+| `ends` | yes or no | What nobody confirms in time ends. |
+| `total` | number |  |
+| `kept` | number |  |
+| `ended` | number | What someone chose to end. |
+| `unanswered` | number | What nobody answered for, when the time was over. |
+| `lapsed` | number | How much of that ended by itself. |
+
+
 ## Audit log
 
 Who changed access, policy, secrets and members, when and through which route, newest first. For administrators. Follow `next` to export all of it.
@@ -279,6 +322,41 @@ It answers:
 plumbline access explain $ADA team:payments --action edit
 ```
 
+## Follow a group
+
+Makes the people in a team those in a group of the identity provider, now and whenever the group changes, or stops that. Agents in the team stay. The answer says who joins, who leaves, and who gains and loses access to what. Ask for a preview to see that first.
+
+Has consequences that are hard to undo. Preview it first.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `access_follow_group` |
+| Command line | `plumbline access follow-group` |
+| API | `POST /api/v1/ORGANIZATION/access.follow_group` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `team` | text | The handle of the team, such as `payments`. |
+| `group` | text | Optional. The `id` of the group. Leave it out to decide here again who is in the team. Those who are in it then stay. |
+| `why` | text | Optional. Why. Those who leave the team are shown it. An agent has to say, if anyone does. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `group` | text | Optional. |
+| `joins` | list of text | People who come into the team. |
+| `leaves` | list of text | People who leave it, because they are not in the group. |
+| `changes` | list of {place, gain, lose} | Where people's and agents' access changes. The first 200 changes. |
+| `more` | yes or no | Whether there are more changes than those. |
+| `unseen` | number | At how many more places access changes that you cannot see. |
+
+
 ## Give access
 
 Sets what a member or team can do in a team, repository or channel.
@@ -312,6 +390,30 @@ It answers:
 plumbline access give team:payments "{\"member\": \"$ADA\"}" write
 plumbline access give team:payments "{\"member\": \"$ADA\"}" write --preview
 plumbline access give repo:$WEB "{\"member\": \"$ADA\"}" write
+```
+
+## Groups of the identity provider
+
+The groups that the organization's identity provider has told about, for choosing which one a team follows. For those who manage the team.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `access_groups` |
+| Command line | `plumbline access groups` |
+| API | `POST /api/v1/ORGANIZATION/access.groups` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `team` | text | The handle of the team that would follow one of them, such as `payments`. |
+
+```sh
+plumbline access groups --team payments
 ```
 
 ## What is held up
@@ -700,6 +802,99 @@ plumbline access remove-member $GRACE
 plumbline access remove-member $GRACE --preview
 ```
 
+## Access review
+
+One review: what is reviewed, who added it, when it was last used, what it reaches, and what was answered. What is not used comes first. Follow `next` to export all of it.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `access_review` |
+| Command line | `plumbline access review` |
+| API | `POST /api/v1/ORGANIZATION/access.review` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `review` | text |  |
+| `show` | yours\|open\|all | Optional. |
+| `after` | text | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `review` | {id, kinds, started, due, over, by, ends, total, kept, ended, unanswered, lapsed} |  |
+| `entries` | list of {review, thing, reviewers, alone, outcome, by, at, why} | What was never used comes first, then what was used longest ago. |
+| `next` | text | Optional. |
+| `can_manage` | yes or no |  |
+
+
+## When access is reviewed
+
+How often access is reviewed, what is reviewed, and what happens to what nobody confirms.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `access_review_rules` |
+| Command line | `plumbline access review-rules` |
+| API | `POST /api/v1/ORGANIZATION/access.review_rules` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `every_days` | number | Days from the start of one review to the next. 0 if none starts by itself. |
+| `days` | number | Days there are to answer. |
+| `kinds` | list of people\|guests\|agents\|tokens\|secrets\|connections |  |
+| `ends` | yes or no | What nobody confirms in time ends. Otherwise it is only listed. |
+| `reason` | text | Why it was set this way. |
+| `by` | {member, client, run} | Optional. |
+| `at` | number | Optional. |
+
+```sh
+plumbline access review-rules
+```
+
+## Access reviews
+
+Reviews of who and what has access, newest first: all of them for administrators, and for others those that wait for them.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `access_reviews` |
+| Command line | `plumbline access reviews` |
+| API | `POST /api/v1/ORGANIZATION/access.reviews` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `after` | text | Optional. The `next` value of the page before. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {review, yours} |  |
+| `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+```sh
+plumbline access reviews
+```
+
 ## Revoke access token
 
 Stops an access token, and any made with it, from working at once. Administrators can revoke anyone's.
@@ -781,6 +976,48 @@ It takes:
 
 ```sh
 plumbline access set-provisioning --hash $HASH   # refused
+```
+
+## Set when access is reviewed
+
+Decides how often access is reviewed, what is reviewed, and whether what nobody confirms in time ends. The last owner never loses access that way.
+
+Has consequences that are hard to undo. Preview it first.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `access_set_review_rules` |
+| Command line | `plumbline access set-review-rules` |
+| API | `POST /api/v1/ORGANIZATION/access.set_review_rules` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `every_days` | number | Days from one review to the next, up to 730. 0 for none that start by themselves. |
+| `days` | number | Optional. Days there are to answer, from 1 to 90. 14 if left out. |
+| `kinds` | list of people\|guests\|agents\|tokens\|secrets\|connections | Optional. What is reviewed. Everything, if left out. |
+| `ends` | yes or no | Optional. Whether what nobody confirms in time ends. If not, administrators see it listed. |
+| `reason` | text | Why. It is shown with the rule. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `every_days` | number | Days from the start of one review to the next. 0 if none starts by itself. |
+| `days` | number | Days there are to answer. |
+| `kinds` | list of people\|guests\|agents\|tokens\|secrets\|connections |  |
+| `ends` | yes or no | What nobody confirms in time ends. Otherwise it is only listed. |
+| `reason` | text | Why it was set this way. |
+| `by` | {member, client, run} | Optional. |
+| `at` | number | Optional. |
+
+```sh
+plumbline access set-review-rules --every-days 90 --ends --reason "Our auditor asks for it"   # refused
 ```
 
 ## Change role
@@ -921,6 +1158,46 @@ It answers:
 plumbline access single-sign-on
 ```
 
+## Review access now
+
+Puts everything that gives access to the people who manage it, to keep or to end. For administrators. What happens to what nobody confirms is said by the rules for reviews.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `access_start_review` |
+| Command line | `plumbline access start-review` |
+| API | `POST /api/v1/ORGANIZATION/access.start_review` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `kinds` | list of people\|guests\|agents\|tokens\|secrets\|connections | Optional. What is reviewed. What the rules say, if left out. |
+| `days` | number | Optional. Days there are to answer, from 1 to 90. What the rules say, if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `kinds` | list of people\|guests\|agents\|tokens\|secrets\|connections |  |
+| `started` | number | Milliseconds since 1970, as are the others. |
+| `due` | number |  |
+| `over` | number | Optional. Absent while it is open. |
+| `by` | {member, client, run} | Who started it. No member if it started by itself. |
+| `ends` | yes or no | What nobody confirms in time ends. |
+| `total` | number |  |
+| `kept` | number |  |
+| `ended` | number | What someone chose to end. |
+| `unanswered` | number | What nobody answered for, when the time was over. |
+| `lapsed` | number | How much of that ended by itself. |
+
+```sh
+plumbline access start-review --days 14
+```
+
 ## Team
 
 One team: who is in it and what it can reach.
@@ -947,6 +1224,7 @@ It answers:
 | `members` | list of text | Who is in it, by member identifier. Not those of the teams inside it. |
 | `inside` | text | Optional. The team it is inside of, whose access it also has. |
 | `teams` | list of text | The teams directly inside it, which have its access too. |
+| `follows` | {id, name, people} | Optional. The group of the identity provider that says who is in it. Then people are added and taken out there, and only agents here. |
 | `access` | list of {scope, subject, level} | What the team was given elsewhere, where you can see it. |
 | `can_manage` | yes or no |  |
 

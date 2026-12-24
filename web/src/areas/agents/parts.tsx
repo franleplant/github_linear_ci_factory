@@ -1,5 +1,5 @@
-// What the pages of this area share: money, and how runs and steps are drawn.
-import type { RunState, StepState } from "../../api/ops.gen";
+// What the pages of this area share: money, and how steps are drawn.
+import type { StepState } from "../../api/ops.gen";
 import { number, t } from "../../text";
 import { type Mark, StatusMark, type Tone } from "../../ui";
 
@@ -11,16 +11,6 @@ export function dollars(millionths: number): string {
 }
 
 type Look = [Mark, Tone | undefined, string];
-const runs: Record<RunState, Look> = {
-  queued: ["empty", undefined, t("In line")],
-  running: ["half", "active", t("Running")],
-  waiting: ["paused", undefined, t("Waiting")],
-  paused: ["paused", "wait", t("Paused")],
-  cancelling: ["half", "wait", t("Cleaning up")],
-  succeeded: ["done", "good", t("Succeeded")],
-  failed: ["failed", "bad", t("Failed")],
-  cancelled: ["crossed", undefined, t("Cancelled")],
-};
 const steps: Record<StepState, Look> = {
   pending: ["empty", undefined, t("Not started")],
   running: ["half", "active", t("Running")],
@@ -39,5 +29,4 @@ function Shown(p: { look: Look }) {
     </StatusMark>
   );
 }
-export const RunMark = (p: { state: RunState }) => <Shown look={runs[p.state]} />;
 export const StepMark = (p: { state: StepState }) => <Shown look={steps[p.state]} />;

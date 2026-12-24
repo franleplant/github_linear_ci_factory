@@ -243,6 +243,14 @@ fn remove(tx: &mut Tx, s: &Secret) -> Result<(), Fault> {
     Ok(())
 }
 
+/// Removes a secret that nobody confirmed any more. Runs as the system.
+pub fn remove_by_id(tx: &mut Tx, id: &str) -> Result<(), Fault> {
+    match tx.list::<Secret>(&(), None, usize::MAX)?.items.into_iter().find(|s| s.id == id) {
+        Some(s) => remove(tx, &s),
+        None => Ok(()),
+    }
+}
+
 /// The secret of this name for workflows of a place: its own, or else the organization's.
 pub fn find(v: &View, place: &Scope, name: &str) -> Result<Option<Secret>, Fault> {
     if let Some(s) = v.get::<Secret>(&(place.0.clone(), name.to_owned()))? {

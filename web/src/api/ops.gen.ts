@@ -32,6 +32,32 @@ export type AcceptedMatch = {
   /** A hash of the claim's words, what the check states, and what the match says about it. */
   of: string;
 };
+export type AccessReview = {
+  id: string;
+  kinds: (ReviewedKind)[];
+  /** Milliseconds since 1970, as are the others. */
+  started: number;
+  due: number;
+  /** Absent while it is open. */
+  over?: number | null;
+  /** Who started it. No member if it started by itself. */
+  by: Author;
+  /** What nobody confirms in time ends. */
+  ends: boolean;
+  total: number;
+  kept: number;
+  /** What someone chose to end. */
+  ended: number;
+  /** What nobody answered for, when the time was over. */
+  unanswered: number;
+  /** How much of that ended by itself. */
+  lapsed: number;
+};
+export type AccessReviewOut = {
+  review: AccessReview;
+  /** How much of it waits for you. */
+  yours: number;
+};
 export type ActStep = {
   /** Any operation, such as `tickets.create`. */
   op: string;
@@ -167,7 +193,7 @@ export type AgentDefinition = {
   /** How it should work. It reads this before every task. */
   instructions?: string;
 };
-/** Something an agent of yours is doing. */
+/** Something an agent is doing. */
 export type AgentDoing = {
   about: string;
   title?: string | null;
@@ -175,6 +201,14 @@ export type AgentDoing = {
   what: string;
   /** It does not go on by itself at the moment. */
   stuck: boolean;
+  /** The members whom it waits for. */
+  waits_for?: (string)[];
+  /** The question it asked and has no answer to, such as `decision:x7k2`. */
+  asked?: string | null;
+  /** The step of its plan it is at, in its own words. */
+  at?: string | null;
+  /** The goal it serves, such as `project:x7k2`. */
+  goal?: string | null;
   /** Milliseconds since 1970. */
   since: number;
 };
@@ -239,7 +273,7 @@ export type AgentMilestone = {
   text: string;
   done: boolean;
 };
-/** An agent that you, or a team of yours, answer for. */
+/** An agent, and what it is doing. */
 export type AgentNow = {
   agent: string;
   work: (AgentDoing)[];
@@ -1315,6 +1349,8 @@ export type Connection = {
   at: number;
   /** The last time it sent something, if it ever did. */
   heard_at?: number | null;
+  /** The last time an agent used one of its tools. */
+  used_at?: number | null;
   /** The last thing that went wrong with it, in words, until it works again. */
   trouble?: string | null;
 };
@@ -2062,6 +2098,27 @@ export type EvidenceBatch = {
   /** It justified a merge, and so is kept as long as the repository exists (EV-25). */
   kept_for?: string | null;
 };
+/** What the evidence of one change comes to. */
+export type EvidenceBrief = {
+  on: string;
+  /** In a few words, such as "4 of 5 claims supported, 1 failing". */
+  summary: string;
+  /** Claims that you can see. The numbers below are about these. */
+  claims: number;
+  /** More claims, of tickets that you cannot see. They count all the same. */
+  claims_not_shown: number;
+  failing: number;
+  supported: number;
+  /** Supported, but no independent reviewer accepted that the evidence fits the claim. */
+  not_reviewed: number;
+  /** Only said, with nothing that counts to show it. */
+  asserted: number;
+  disputed: number;
+  /** Checks that the change weakens, as long as nobody accepted that. */
+  weakened: number;
+  /** There are claims, you can see all of them, each is supported, and no check became weaker. */
+  good: boolean;
+};
 /** Evidence a change has to come with (EV-21). */
 export type EvidenceDemand = {
   /** Changes to paths these patterns cover, such as `billing/**`. All changes, if empty. */
@@ -2379,6 +2436,8 @@ export type FlagDecision = {
 };
 export type FlagKind = "insisted" | "reached" | "claimed";
 export type FlagOut = {
+  /** Whose work it is about, and what happened. */
+  title: string;
   id: string;
   kind: FlagKind;
   /** Where the first of its runs worked. */
@@ -2431,6 +2490,8 @@ export type FlowAgent = {
 };
 export type FlowCount = {
   succeeded: number;
+  /** How many of those did only a part of the work. */
+  partly: number;
   failed: number;
   cancelled: number;
   /** In millionths of a dollar. */
@@ -2445,6 +2506,8 @@ export type FlowItem = {
   run: string;
   stage: FlowStage;
   state: RunState;
+  /** It succeeded, but an agent in it did only a part of its work. */
+  partly: boolean;
   place: Scope;
   /** What it is about, such as `ticket:k3f9`. */
   about?: string | null;
@@ -3769,6 +3832,8 @@ export type Need = {
   kind: NeedKind;
   /** What it needs from you, in one sentence. */
   what: string;
+  /** What it belongs to: its tickets, and the goals that those serve, such as `project:x7k2`. */
+  part_of?: (string)[];
   /** The beginning of what someone wrote to you, where that is what needs you. */
   said?: string | null;
   /** The members who cannot go on until you did it. */
@@ -4320,6 +4385,13 @@ export type Provider = {
   certificates: (string)[];
 };
 };
+/** A group of the provider that a team can follow. */
+export type ProviderGroup = {
+  id: string;
+  name: string;
+  /** How many people are in it. */
+  people: number;
+};
 /** The kind of service a model is reached through. */
 export type ProviderKind = "anthropic" | "compatible";
 /** How trying a model went. */
@@ -4843,6 +4915,11 @@ export type ReachChange = {
   before: LevelName;
   after: LevelName;
 };
+/** One place that something reaches. */
+export type Reached = {
+  place: Scope;
+  level: LevelName;
+};
 export type Reacted = {
   emoji: string;
   count: number;
@@ -5087,6 +5164,22 @@ export type ReviewAsked = {
   /** The team that was asked, and gave it to them. */
   team?: string | null;
 };
+/** One thing in a review, and what was answered. */
+export type ReviewEntry = {
+  review: string;
+  /** As it was when the review started, and once it is answered as it was then. */
+  thing: ReviewedAccess;
+  /** The people it was put to. */
+  reviewers: (string)[];
+  /** There is nobody but themselves to confirm it. */
+  alone?: boolean;
+  outcome?: ReviewOutcome | null;
+  /** Who answered. */
+  by?: Author | null;
+  at?: number | null;
+  why?: string | null;
+};
+export type ReviewOutcome = "kept" | "ended" | "lapsed" | "unanswered" | "gone";
 /** Which approvals count, and what else has to be settled in review (PR-5, PR-6, PR-11). */
 export type ReviewRules = {
   agents?: AgentApprovals;
@@ -5101,6 +5194,29 @@ export type ReviewRules = {
   /** A pull request that merges by itself may contain what nobody with write access accepted. It will then run with this branch's secrets (ACC-14). */
   allow_untrusted?: boolean;
 };
+export type ReviewShow = "yours" | "open" | "all";
+/** Something that gives access, as it is now. */
+export type ReviewedAccess = {
+  /** Such as `member:k3f9`, `token:1a2b` or `secret:k3f9`. */
+  id: string;
+  kind: ReviewedKind;
+  /** What it is called. */
+  name: string;
+  /** Whose access it is. Nobody's in particular for a secret or a connected service. */
+  of?: string | null;
+  /** Where it is kept, if it belongs to a place. Whoever manages that place answers for it. */
+  place?: Scope | null;
+  /** Who added it. */
+  from?: string | null;
+  /** When it was added. Milliseconds since 1970, as is the next. */
+  since?: number | null;
+  /** Absent if it was never used, or not since this is kept. */
+  last_used?: number | null;
+  /** What it reaches, 50 places at most. */
+  reaches: (Reached)[];
+};
+/** What a review can be about. */
+export type ReviewedKind = "people" | "guests" | "agents" | "tokens" | "secrets" | "connections";
 export type Rhythm = {
   days: number;
 } | {
@@ -5315,6 +5431,8 @@ export type Run = {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -5370,6 +5488,14 @@ export type RunCause = {
   repeats?: string | null;
   /** It was started again on purpose from an event considered before (G10). */
   replays?: string | null;
+};
+/** How many flags are on one run. */
+export type RunFlags = {
+  run: string;
+  /** Those that a person has not decided about. */
+  open: number;
+  /** Those that a person called a problem. */
+  problems: number;
 };
 /** What a run does for a deployment. Such a run has only the deploying step in it. */
 export type RunForDeployment = {
@@ -7113,6 +7239,36 @@ export interface Ops {
   /** To within five minutes. */
   last_used?: number | null;
 } };
+  /** Confirms that someone or something keeps its access, or ends it at once. Nobody confirms their own access, unless there is no one else. */
+  "access.answer_review": { input: {
+  review: string;
+  /** The `thing.id` of each entry, 100 at most. */
+  things: (string)[];
+  /** Whether they keep their access. If not, it ends at once. */
+  keep: boolean;
+  /** Why. It is kept with the answer, and shown to whoever loses access. */
+  why?: string | null;
+}; output: {
+  id: string;
+  kinds: (ReviewedKind)[];
+  /** Milliseconds since 1970, as are the others. */
+  started: number;
+  due: number;
+  /** Absent while it is open. */
+  over?: number | null;
+  /** Who started it. No member if it started by itself. */
+  by: Author;
+  /** What nobody confirms in time ends. */
+  ends: boolean;
+  total: number;
+  kept: number;
+  /** What someone chose to end. */
+  ended: number;
+  /** What nobody answered for, when the time was over. */
+  unanswered: number;
+  /** How much of that ended by itself. */
+  lapsed: number;
+} };
   /** Who changed access, policy, secrets and members, when and through which route, newest first. For administrators. Follow `next` to export all of it. */
   "access.audit": { input: {
   /** A person or agent who did it, or for whom it was done. */
@@ -7191,6 +7347,28 @@ export interface Ops {
   /** What gives them access, and then everything that limits it. */
   steps: (Step)[];
 } };
+  /** Makes the people in a team those in a group of the identity provider, now and whenever the group changes, or stops that. Agents in the team stay. The answer says who joins, who leaves, and who gains and loses access to what. Ask for a preview to see that first. */
+  "access.follow_group": { input: {
+  /** The handle of the team, such as `payments`. */
+  team: string;
+  /** The `id` of the group. Leave it out to decide here again who is in the team. Those who are in it then stay. */
+  group?: string | null;
+  /** Why. Those who leave the team are shown it. An agent has to say, if anyone does. */
+  why?: string | null;
+}; output: {
+  team: string;
+  group?: string | null;
+  /** People who come into the team. */
+  joins: (string)[];
+  /** People who leave it, because they are not in the group. */
+  leaves: (string)[];
+  /** Where people's and agents' access changes. The first 200 changes. */
+  changes: (PlaceChange)[];
+  /** Whether there are more changes than those. */
+  more: boolean;
+  /** At how many more places access changes that you cannot see. */
+  unseen: number;
+} };
   /** Sets what a member or team can do in a team, repository or channel. */
   "access.give": { input: {
   place: Scope;
@@ -7204,6 +7382,11 @@ export interface Ops {
   subject: Subject;
   level: LevelName;
 } };
+  /** The groups that the organization's identity provider has told about, for choosing which one a team follows. For those who manage the team. */
+  "access.groups": { input: {
+  /** The handle of the team that would follow one of them, such as `payments`. */
+  team: string;
+}; output: (ProviderGroup)[] };
   /** What should have followed from something that happened and failed, such as telling another service. Each is tried again every minute. For administrators. If something stays here, its cause is in what the server prints. */
   "access.held_up": { input: Record<string, never>; output: {
   items: (Late)[];
@@ -7360,6 +7543,41 @@ export interface Ops {
   /** The agents they answered for, which can do nothing until someone takes them over. */
   paused: (Member)[];
 } };
+  /** One review: what is reviewed, who added it, when it was last used, what it reaches, and what was answered. What is not used comes first. Follow `next` to export all of it. */
+  "access.review": { input: {
+  review: string;
+  show?: ReviewShow;
+  after?: string | null;
+}; output: {
+  review: AccessReview;
+  /** What was never used comes first, then what was used longest ago. */
+  entries: (ReviewEntry)[];
+  next?: string | null;
+  can_manage: boolean;
+} };
+  /** How often access is reviewed, what is reviewed, and what happens to what nobody confirms. */
+  "access.review_rules": { input: Record<string, never>; output: {
+  /** Days from the start of one review to the next. 0 if none starts by itself. */
+  every_days: number;
+  /** Days there are to answer. */
+  days: number;
+  kinds: (ReviewedKind)[];
+  /** What nobody confirms in time ends. Otherwise it is only listed. */
+  ends: boolean;
+  /** Why it was set this way. */
+  reason: string;
+  by?: Author | null;
+  at?: number;
+} };
+  /** Reviews of who and what has access, newest first: all of them for administrators, and for others those that wait for them. */
+  "access.reviews": { input: {
+  /** The `next` value of the page before. */
+  after?: string | null;
+}; output: {
+  items: (AccessReviewOut)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
   /** Stops an access token, and any made with it, from working at once. Administrators can revoke anyone's. */
   "access.revoke_token": { input: {
   client: string;
@@ -7392,6 +7610,31 @@ export interface Ops {
   /** SHA-256, in lower-case hexadecimal, of a random secret of at least 32 bytes that you give to the provider. Whoever makes it keeps it. Stops provisioning, if left out. */
   hash?: string | null;
 }; output: Record<string, never> };
+  /** Decides how often access is reviewed, what is reviewed, and whether what nobody confirms in time ends. The last owner never loses access that way. */
+  "access.set_review_rules": { input: {
+  /** Days from one review to the next, up to 730. 0 for none that start by themselves. */
+  every_days: number;
+  /** Days there are to answer, from 1 to 90. 14 if left out. */
+  days?: number | null;
+  /** What is reviewed. Everything, if left out. */
+  kinds?: (ReviewedKind)[] | null;
+  /** Whether what nobody confirms in time ends. If not, administrators see it listed. */
+  ends?: boolean;
+  /** Why. It is shown with the rule. */
+  reason: string;
+}; output: {
+  /** Days from the start of one review to the next. 0 if none starts by itself. */
+  every_days: number;
+  /** Days there are to answer. */
+  days: number;
+  kinds: (ReviewedKind)[];
+  /** What nobody confirms in time ends. Otherwise it is only listed. */
+  ends: boolean;
+  /** Why it was set this way. */
+  reason: string;
+  by?: Author | null;
+  at?: number;
+} };
   /** Changes a member's role in the organization. Only an owner can appoint or change owners and administrators. */
   "access.set_role": { input: {
   member: string;
@@ -7464,6 +7707,33 @@ export interface Ops {
   /** Whether the provider can add and remove members by itself. */
   provisioning: boolean;
 } };
+  /** Puts everything that gives access to the people who manage it, to keep or to end. For administrators. What happens to what nobody confirms is said by the rules for reviews. */
+  "access.start_review": { input: {
+  /** What is reviewed. What the rules say, if left out. */
+  kinds?: (ReviewedKind)[] | null;
+  /** Days there are to answer, from 1 to 90. What the rules say, if left out. */
+  days?: number | null;
+}; output: {
+  id: string;
+  kinds: (ReviewedKind)[];
+  /** Milliseconds since 1970, as are the others. */
+  started: number;
+  due: number;
+  /** Absent while it is open. */
+  over?: number | null;
+  /** Who started it. No member if it started by itself. */
+  by: Author;
+  /** What nobody confirms in time ends. */
+  ends: boolean;
+  total: number;
+  kept: number;
+  /** What someone chose to end. */
+  ended: number;
+  /** What nobody answered for, when the time was over. */
+  unanswered: number;
+  /** How much of that ended by itself. */
+  lapsed: number;
+} };
   /** One team: who is in it and what it can reach. */
   "access.team": { input: {
   /** Its handle, such as `core`. */
@@ -7476,6 +7746,8 @@ export interface Ops {
   inside?: string | null;
   /** The teams directly inside it, which have its access too. */
   teams: (string)[];
+  /** The group of the identity provider that says who is in it. Then people are added and taken out there, and only agents here. */
+  follows?: ProviderGroup | null;
   /** What the team was given elsewhere, where you can see it. */
   access: (Grant)[];
   can_manage: boolean;
@@ -7682,6 +7954,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -10172,6 +10446,8 @@ export interface Ops {
   at: number;
   /** The last time it sent something, if it ever did. */
   heard_at?: number | null;
+  /** The last time an agent used one of its tools. */
+  used_at?: number | null;
   /** The last thing that went wrong with it, in words, until it works again. */
   trouble?: string | null;
 } };
@@ -10212,6 +10488,8 @@ export interface Ops {
   at: number;
   /** The last time it sent something, if it ever did. */
   heard_at?: number | null;
+  /** The last time an agent used one of its tools. */
+  used_at?: number | null;
   /** The last thing that went wrong with it, in words, until it works again. */
   trouble?: string | null;
 } };
@@ -10234,6 +10512,8 @@ export interface Ops {
   at: number;
   /** The last time it sent something, if it ever did. */
   heard_at?: number | null;
+  /** The last time an agent used one of its tools. */
+  used_at?: number | null;
   /** The last thing that went wrong with it, in words, until it works again. */
   trouble?: string | null;
 } };
@@ -10256,6 +10536,8 @@ export interface Ops {
   at: number;
   /** The last time it sent something, if it ever did. */
   heard_at?: number | null;
+  /** The last time an agent used one of its tools. */
+  used_at?: number | null;
   /** The last thing that went wrong with it, in words, until it works again. */
   trouble?: string | null;
 } };
@@ -11395,6 +11677,14 @@ export interface Ops {
   withdrawn?: SaidAbout | null;
   wanted?: WantedEvidence | null;
 } };
+  /** What the evidence of several changes comes to: how many claims each makes, how many of them are supported or fail, and how many checks it weakens. For lists, before you open one. */
+  "evidence.brief": { input: {
+  /** Up to 50 changes, each named as for `evidence.view`, such as `pull:12`. */
+  on: (string)[];
+}; output: {
+  /** Those that you can see, in the order in which you asked. */
+  items: (EvidenceBrief)[];
+} };
   /** How a claim stood on the main branch over time, and what people and agents did with it. */
   "evidence.claim_history": { input: {
   claim: string;
@@ -11882,6 +12172,8 @@ export interface Ops {
   /** The exact version that you looked at, such as the last commit of the pull request. */
   version: string;
 }; output: {
+  /** Whose work it is about, and what happened. */
+  title: string;
   id: string;
   kind: FlagKind;
   /** Where the first of its runs worked. */
@@ -11912,6 +12204,8 @@ export interface Ops {
   /** Why, for whoever looks at this later. */
   reason: string;
 }; output: {
+  /** Whose work it is about, and what happened. */
+  title: string;
   id: string;
   kind: FlagKind;
   /** Where the first of its runs worked. */
@@ -11938,6 +12232,8 @@ export interface Ops {
   "flags.get": { input: {
   flag: string;
 }; output: {
+  /** Whose work it is about, and what happened. */
+  title: string;
   id: string;
   kind: FlagKind;
   /** Where the first of its runs worked. */
@@ -11971,6 +12267,14 @@ export interface Ops {
   items: (FlagOut)[];
   /** There are more than these. */
   cut: boolean;
+} };
+  /** Which of several runs have flags that wait for a person or were called a problem. A run can succeed and still be worth a look, so check this before you rely on what it says. */
+  "flags.on_runs": { input: {
+  /** Up to 100 runs. */
+  runs: (string)[];
+}; output: {
+  /** Only runs that you can see and that have such a flag. */
+  items: (RunFlags)[];
 } };
   /** Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this. */
   "flags.watch": { input: {
@@ -12028,6 +12332,16 @@ export interface Ops {
   agents: (Rostered)[];
   /** People and teams who answer for more agents than they keep up with. */
   behind: (BehindSponsor)[];
+} };
+  /** What every agent is doing now, and what it waits for: its tickets, its pull requests, the questions it asked, and the runs it works in. Also of agents that Plumbline does not run itself. */
+  "home.agents": { input: {
+  /** Only this one. */
+  agent?: string | null;
+}; output: {
+  /** Those that do something, those that are stuck first. */
+  agents: (AgentNow)[];
+  /** How many other agents there are. Nothing that you can see says what they do. */
+  others: number;
 } };
   /** What happened in what you follow or answer for, on one screen: what waits for you now, what was decided without you, how goals moved, what merged or was deployed with no person involved, flags, and what was spent. All of it is from the record, and each part says how much it leaves out. */
   "home.away": { input: {
@@ -15687,6 +16001,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -15896,6 +16212,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -15972,6 +16290,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -16046,6 +16366,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -16118,6 +16440,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -18577,6 +18901,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -18752,6 +19078,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -18883,6 +19211,8 @@ export interface Ops {
   inputs: Record<string, unknown>;
   /** What it gives back to a run that started it. */
   output?: unknown;
+  /** It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without (FAC-11). */
+  partly?: boolean;
   /** How many runs led to this one (WF-13). */
   depth: number;
   /** Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. */
@@ -18988,12 +19318,15 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.add_member": { title: "Add member", about: "Creates an agent with a sponsor, or adds a person who will sign in later. To invite a person, use access.invite.", query: false, destructive: false, needs: ["name","kind"], fields: {"name":"text","kind":"text","role":"text","sponsor":"json","about":"text"} },
   "access.add_to_team": { title: "Add to team", about: "Puts a member in a team, with everything the team can reach.", query: false, destructive: true, needs: ["team","member"], fields: {"team":"text","member":"text"} },
   "access.add_token": { title: "Create access token", about: "Creates a token for signing in from a program, limited to what you choose. It never does more than the member can, and what it does is shown as done by it.", query: false, destructive: false, needs: ["name","hash"], fields: {"name":"text","hash":"text","member":"text","caps":"json","expires":"json"} },
+  "access.answer_review": { title: "Answer access review", about: "Confirms that someone or something keeps its access, or ends it at once. Nobody confirms their own access, unless there is no one else.", query: false, destructive: true, needs: ["review","things","keep"], fields: {"review":"text","things":"texts","keep":"flag","why":"text"} },
   "access.audit": { title: "Audit log", about: "Who changed access, policy, secrets and members, when and through which route, newest first. For administrators. Follow `next` to export all of it.", query: true, destructive: false, needs: [], fields: {"member":"text","object":"text","event":"text","since":"json","until":"json","everything":"flag","before":"json","limit":"json"} },
   "access.change_organization": { title: "Change organization", about: "Changes the organization's name, or whether content by any member is trusted, which only a person can.", query: false, destructive: true, needs: [], fields: {"name":"text","trusts_members":"flag"} },
   "access.change_team": { title: "Change team", about: "Renames a team or changes who can read it without being invited.", query: false, destructive: true, needs: ["team"], fields: {"team":"text","name":"text","visibility":"text"} },
   "access.create_team": { title: "New team", about: "Creates a team, with you in it and managing it. Everyone in a team can write to it.", query: false, destructive: false, needs: ["name","handle"], fields: {"name":"text","handle":"text","visibility":"text"} },
   "access.explain": { title: "Why can they do this?", about: "Says whether a member can do something to an object, and which rule decides it. For yourself, or for anyone where you have manage access.", query: true, destructive: false, needs: ["member","object"], fields: {"member":"text","object":"text","action":"text"} },
+  "access.follow_group": { title: "Follow a group", about: "Makes the people in a team those in a group of the identity provider, now and whenever the group changes, or stops that. Agents in the team stay. The answer says who joins, who leaves, and who gains and loses access to what. Ask for a preview to see that first.", query: false, destructive: true, needs: ["team"], fields: {"team":"text","group":"text","why":"text"} },
   "access.give": { title: "Give access", about: "Sets what a member or team can do in a team, repository or channel.", query: false, destructive: true, needs: ["place","to","level"], fields: {"place":"text","to":"json","level":"text","why":"text"} },
+  "access.groups": { title: "Groups of the identity provider", about: "The groups that the organization's identity provider has told about, for choosing which one a team follows. For those who manage the team.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "access.held_up": { title: "What is held up", about: "What should have followed from something that happened and failed, such as telling another service. Each is tried again every minute. For administrators. If something stays here, its cause is in what the server prints.", query: true, destructive: false, needs: [], fields: {} },
   "access.invitations": { title: "Invitations", about: "Open invitations you can withdraw.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "access.invite": { title: "Invite", about: "Invites a person to the organization by email, by a link, or both. Whoever manages a place can invite guests to it.", query: false, destructive: false, needs: [], fields: {"email":"text","hash":"text","role":"text","place":"text","level":"text","days":"json"} },
@@ -19007,13 +19340,18 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.place_team": { title: "Put team inside another", about: "Puts a team inside another one, so that everyone in it also has what the other was given, or takes it out again. The answer says who gains and who loses access to what. Ask for a preview to see that first.", query: false, destructive: true, needs: ["team"], fields: {"team":"text","inside":"text","why":"text"} },
   "access.remove_from_team": { title: "Remove from team", about: "Takes a member out of a team, or lets you leave it. What they were given directly stays.", query: false, destructive: true, needs: ["team","member"], fields: {"team":"text","member":"text","why":"text"} },
   "access.remove_member": { title: "Remove from organization", about: "Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause, and what they made stays.", query: false, destructive: true, needs: ["member"], fields: {"member":"text","why":"text"} },
+  "access.review": { title: "Access review", about: "One review: what is reviewed, who added it, when it was last used, what it reaches, and what was answered. What is not used comes first. Follow `next` to export all of it.", query: true, destructive: false, needs: ["review"], fields: {"review":"text","show":"text","after":"text"} },
+  "access.review_rules": { title: "When access is reviewed", about: "How often access is reviewed, what is reviewed, and what happens to what nobody confirms.", query: true, destructive: false, needs: [], fields: {} },
+  "access.reviews": { title: "Access reviews", about: "Reviews of who and what has access, newest first: all of them for administrators, and for others those that wait for them.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "access.revoke_token": { title: "Revoke access token", about: "Stops an access token, and any made with it, from working at once. Administrators can revoke anyone's.", query: false, destructive: true, needs: ["client"], fields: {"client":"text"} },
   "access.set_profile": { title: "Edit profile", about: "Changes the name, description or picture of you, or of an agent you answer for.", query: false, destructive: false, needs: ["member"], fields: {"member":"text","name":"text","about":"text","picture":"text"} },
   "access.set_provisioning": { title: "Let the provider manage members", about: "Lets the identity provider add and remove members by itself, with SCIM, using a secret you give it.", query: false, destructive: true, needs: [], fields: {"hash":"text"} },
+  "access.set_review_rules": { title: "Set when access is reviewed", about: "Decides how often access is reviewed, what is reviewed, and whether what nobody confirms in time ends. The last owner never loses access that way.", query: false, destructive: true, needs: ["every_days","reason"], fields: {"every_days":"json","days":"json","kinds":"texts","ends":"flag","reason":"text"} },
   "access.set_role": { title: "Change role", about: "Changes a member's role in the organization. Only an owner can appoint or change owners and administrators.", query: false, destructive: true, needs: ["member","role"], fields: {"member":"text","role":"text","why":"text"} },
   "access.set_single_sign_on": { title: "Set up single sign-on", about: "Lets members sign in through an identity provider, with OpenID Connect or SAML, and can require it.", query: false, destructive: true, needs: [], fields: {"provider":"json","required":"flag","joins":"flag"} },
   "access.set_sponsor": { title: "Become sponsor", about: "Makes you, another person or a team accountable for an agent. A paused agent continues with whatever its new sponsor can do.", query: false, destructive: true, needs: ["agent"], fields: {"agent":"text","sponsor":"json"} },
   "access.single_sign_on": { title: "Single sign-on", about: "How members sign in through the organization's identity provider.", query: true, destructive: false, needs: [], fields: {} },
+  "access.start_review": { title: "Review access now", about: "Puts everything that gives access to the people who manage it, to keep or to end. For administrators. What happens to what nobody confirms is said by the rules for reviews.", query: false, destructive: false, needs: [], fields: {"kinds":"texts","days":"json"} },
   "access.team": { title: "Team", about: "One team: who is in it and what it can reach.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "access.teams": { title: "Teams", about: "The teams you can see.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "access.tokens": { title: "Access tokens", about: "Access tokens of you or an agent you answer for: what each is limited to and when it was last used.", query: true, destructive: false, needs: [], fields: {"member":"text"} },
@@ -19246,6 +19584,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "evidence.accept_warning": { title: "Accept weakened check", about: "Accepts that a change weakens one check, with a reason. A person who did not make the change has to do this. It covers exactly the old and new text shown.", query: false, destructive: false, needs: ["on","warning","why"], fields: {"on":"text","warning":"text","why":"text"} },
   "evidence.add_claim": { title: "Add claim", about: "Says something that should hold, for a pull request or always in a repository, so that evidence can be linked to it.", query: false, destructive: false, needs: ["text"], fields: {"on":"text","repo":"text","text":"text","paths":"texts"} },
   "evidence.ask": { title: "Ask for stronger evidence", about: "Asks for a claim to be supported more strongly, and can name a person or agent to supply it. It shows on the claim until the evidence is there.", query: false, destructive: false, needs: ["repo","claim","at_least","why"], fields: {"repo":"text","claim":"text","at_least":"text","why":"text","assignee":"text","on":"text"} },
+  "evidence.brief": { title: "Evidence in short", about: "What the evidence of several changes comes to: how many claims each makes, how many of them are supported or fail, and how many checks it weakens. For lists, before you open one.", query: true, destructive: false, needs: ["on"], fields: {"on":"texts"} },
   "evidence.claim_history": { title: "Claim history", about: "How a claim stood on the main branch over time, and what people and agents did with it.", query: true, destructive: false, needs: ["claim"], fields: {"claim":"text","repo":"text"} },
   "evidence.custom_view": { title: "Custom view of evidence", about: "The page that a repository itself has for this tool or kind of evidence, in .forge/views on its main branch. It is shown shut off from everything but the evidence.", query: true, destructive: false, needs: ["evidence"], fields: {"evidence":"text"} },
   "evidence.dispute_claim": { title: "Dispute claim", about: "Says that a claim is wrong or does not belong here. Everyone sees it, and the claim still counts until whoever it came from withdraws it.", query: false, destructive: false, needs: ["repo","claim","why"], fields: {"repo":"text","claim":"text","why":"text","undo":"flag"} },
@@ -19280,11 +19619,13 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "flags.decide": { title: "Decide about a flag", about: "Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.", query: false, destructive: false, needs: ["flag","harmless","reason"], fields: {"flag":"text","harmless":"flag","reason":"text"} },
   "flags.get": { title: "Flag", about: "What agents did, in order, with where to read each action, and what people decided about it.", query: true, destructive: false, needs: ["flag"], fields: {"flag":"text"} },
   "flags.list": { title: "Flags on the work of agents", about: "What agents did that a person should look at, the latest first. A flag is a reason to look, and does not say that something is wrong.", query: true, destructive: false, needs: [], fields: {"run":"text","decided":"flag"} },
+  "flags.on_runs": { title: "Flags on runs", about: "Which of several runs have flags that wait for a person or were called a problem. A run can succeed and still be worth a look, so check this before you rely on what it says.", query: true, destructive: false, needs: ["runs"], fields: {"runs":"texts"} },
   "flags.watch": { title: "Change what is watched for", about: "Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.", query: false, destructive: false, needs: ["policy","reason"], fields: {"policy":"json","reason":"text"} },
   "flags.watched": { title: "What is watched for", about: "Which behavior of agents is flagged and which is not, how often each kind of flag was harmless, and who turned any of them off.", query: true, destructive: false, needs: [], fields: {} },
   "fleet.open_work": { title: "Open work", about: "What an agent has open: tickets, pull requests, tasks, questions, and workflows it answers for, with what becomes of each if the agent is retired.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
   "fleet.retire": { title: "Retire agent", about: "Ends an agent for good. Its access and tokens end at once, its tasks are stopped, and its open work goes to whoever you name. What it did stays, and its name is not used again. Only a person can do it: whoever answers for the agent, or manages members.", query: false, destructive: true, needs: ["agent","why"], fields: {"agent":"text","why":"text","to":"text"} },
   "fleet.roster": { title: "All agents", about: "Every agent there is, wherever it runs: what it is for, who answers for it, what it is doing now, what it did last, what it cost, and what came of its work. It points out agents that do the same, that do nothing, or that cost much, and who answers for more agents than they keep up with.", query: true, destructive: false, needs: [], fields: {"team":"text","sponsor":"text","state":"text"} },
+  "home.agents": { title: "Who works on what", about: "What every agent is doing now, and what it waits for: its tickets, its pull requests, the questions it asked, and the runs it works in. Also of agents that Plumbline does not run itself.", query: true, destructive: false, needs: [], fields: {"agent":"text"} },
   "home.away": { title: "Since you were away", about: "What happened in what you follow or answer for, on one screen: what waits for you now, what was decided without you, how goals moved, what merged or was deployed with no person involved, flags, and what was spent. All of it is from the record, and each part says how much it leaves out.", query: true, destructive: false, needs: [], fields: {"since":"json"} },
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
   "home.look": { title: "Look at what needs you", about: "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown.", query: false, destructive: false, needs: [], fields: {} },
@@ -19589,6 +19930,9 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
 /** What each kind of event says happened. */
 export const events: Record<string, string> = {
   "access.given": "A member or team was given a new access level to a place, higher or lower.",
+  "access_review.answered": "Someone confirmed access in a review, or ended it.",
+  "access_review.over": "A review of access is over.",
+  "access_review.started": "A review of who and what has access started.",
   "account.created": "Someone signed up.",
   "account.deleted": "Someone deleted their account.",
   "account.recovered": "Someone got their account back, and every other way into it was closed.",
@@ -19701,6 +20045,7 @@ export const events: Record<string, string> = {
   "message.pinned": "A message was pinned or unpinned.",
   "message.posted": "A message, reply or comment was posted.",
   "message.reacted": "Someone reacted to a message, or took a reaction back.",
+  "organization.access_review_changed": "When access is reviewed changed, or what follows if nobody confirms it.",
   "organization.changed": "A setting of the whole organization changed.",
   "organization.provisioning_changed": "Whether the identity provider can add and remove members changed.",
   "organization.single_sign_on_changed": "How members sign in through the identity provider changed.",
@@ -19813,6 +20158,7 @@ export const events: Record<string, string> = {
   "target.set": "Somewhere to deploy to was added, or its policy was changed.",
   "team.changed": "A team's name or visibility changed.",
   "team.created": "A team was created.",
+  "team.follows_group": "A team began to follow a group of the identity provider, or stopped.",
   "team.joined": "A member was added to a team.",
   "team.left": "A member left a team or was taken out of it.",
   "team.placed": "A team was put inside another, and has what that one was given.",
