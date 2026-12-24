@@ -3,6 +3,37 @@
 
 Everything that can be done with checks. [The guide](../guide/checks.md) explains how it fits together.
 
+## Who gives a check
+
+Whether a workflow gives the checks that a branch's rules ask for, by name. If none does, nothing that needs the check can merge. Checks that another service reports are not looked at, because it says so only when it does.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `checks_given` |
+| Command line | `plumbline checks given` |
+| API | `POST /api/v1/ORGANIZATION/checks.given` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `checks` | list of text | The names, at most 100. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `checks` | list of {check, gives} |  |
+
+```sh
+plumbline checks given $REPO test
+```
+
 ## Checks
 
 Every check on one exact version of a repository, with all of its results.

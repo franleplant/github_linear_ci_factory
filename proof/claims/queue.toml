@@ -462,3 +462,21 @@ covers = "code"
 file = "web/e2e/queue.spec.ts"
 check = "an agent holds the queue up for a day at most, and only a person makes that longer"
 limits = "One queue and one pause. A freeze works the same way and is not shown."
+
+[[claim]]
+supports = ["MQ-9"]
+claim = "When nothing runs a check that the branch asks for, the queue says so at once, and says whether no workflow has it, the one that has it is off, or it does not start for the queue."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "the_queue_says_when_nothing_runs_a_check"
+limits = "One history written by hand. Conditions on a workflow or a step are not looked at, so one that never holds goes unnoticed until the time for the test is over. A workflow that another one starts counts as ready. A check that another service reports is not judged."
+
+[[claim]]
+supports = ["MQ-9"]
+claim = "The form of a branch's rule warns about a check that no workflow gives, and the queue's page says that nobody is testing, with a way to the workflows and to the rule."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/queue.spec.ts"
+check = "a rule and the queue say when nothing runs a check"
+limits = "One check that no workflow has. The other reasons are in the story in crates/sim/tests/queue.rs."
