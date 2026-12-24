@@ -21,12 +21,27 @@ const offline = (): Refusal => ({ code: "offline", message: t("Plumbline cannot 
 
 const translated = (r: Refusal): Refusal => ({ ...r, message: plainly(r.message) });
 
+/**
+ * Asks again by itself where the server says that this was too much at once. Nothing was done then, so
+ * that is safe for actions as well. After about half a minute, whoever asked hears about it.
+ */
+async function patiently(path: string, init: RequestInit): Promise<Response> {
+  for (let tries = 1; ; tries++) {
+    const response = await fetch(path, init);
+    if (response.status !== 429 || tries > 7) return response;
+    const seconds = Number(response.headers.get("retry-after")) || 1;
+    if (seconds > 10) return response;
+    // Longer each time, because everything else that was refused comes back too.
+    await new Promise((go) => setTimeout(go, Math.max(seconds, tries) * 1000));
+  }
+}
+
 async function send(path: string, body: unknown, headers: Record<string, string> = {}): Promise<unknown> {
   let response: Response;
   let text: string;
   try {
     const init = { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) };
-    response = await fetch(path, init);
+    response = await patiently(path, init);
     // The connection can also end halfway through the answer.
     text = await response.text();
   } catch {
@@ -46,7 +61,7 @@ async function send(path: string, body: unknown, headers: Record<string, string>
 export async function upload(file: File): Promise<Ops["files.put"]["output"]> {
   let response: Response;
   try {
-    response = await fetch(`/files/${org()}?name=${encodeURIComponent(file.name)}`, { method: "POST", body: file });
+    response = await patiently(`/files/${org()}?name=${encodeURIComponent(file.name)}`, { method: "POST", body: file });
   } catch {
     throw new Refused(offline());
   }

@@ -7,7 +7,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./film";
 import { Agent, org, signIn, signInToEmpty } from "./product";
 import { Keys, signUp } from "./person";
-import { fits, settle, shape, views, visit } from "./views";
+import { pause, fits, settle, shape, views, visit } from "./views";
 
 async function accessible(page: Page, where: string): Promise<void> {
   const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
@@ -64,6 +64,7 @@ async function offers(page: Page): Promise<Set<string>> {
     for (const d of document.querySelectorAll<HTMLDetailsElement>("#main details")) d.open = true;
   });
   for (let last = 0, i = 0; i < 20; i++) {
+    await pause(page);
     // Step by step, because some rows only ask for what they show once they are in sight. Only as far as the
     // page went when the round began, because a long list grows as fast as one scrolls.
     const tall = await page.evaluate(async (from) => {

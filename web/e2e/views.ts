@@ -10,10 +10,10 @@ import { open, org, signIn } from "./product";
 let left = Number.POSITIVE_INFINITY;
 const heard = new WeakSet<BrowserContext>();
 /**
- * Opens an address inside the organization. Several scripts go through all views at the same time with
- * one sign-in, and faster than any person. So each waits while little is left, as every program is told to.
+ * Several scripts go through all views at the same time with one sign-in, and faster than any person. So
+ * each waits while little is left, as every program is told to.
  */
-export async function visit(page: Page, path: string): Promise<void> {
+export async function pause(page: Page): Promise<void> {
   const context = page.context();
   if (!heard.has(context)) {
     heard.add(context);
@@ -24,6 +24,10 @@ export async function visit(page: Page, path: string): Promise<void> {
   }
   // The others go on meanwhile, so this is longer than it would take alone.
   if (left < 500) await page.waitForTimeout((500 - left) * 30);
+}
+/** Opens an address inside the organization. */
+export async function visit(page: Page, path: string): Promise<void> {
+  await pause(page);
   await open(page, path);
 }
 
