@@ -13,9 +13,9 @@ test("a list is read to its end, and not only its first page", async ({ page, re
     await route.fulfill({ json: { ...answer, current: null, output: { items: answer.output.items.slice(at, at + 1), next } } });
   });
   await signIn(page);
-  await open(page, "agents/w/new");
-  const where = page.getByLabel("Where it belongs");
-  await expect(where.getByRole("option")).toHaveCount(all.length);
-  await where.selectOption("Zelkova");
-  await expect(where.locator("option:checked")).toHaveText("Zelkova");
+  await open(page, "workflows/new");
+  await page.getByRole("button", { name: /^Belongs to/ }).click();
+  for (const team of all) await expect(page.getByRole("menuitem", { name: team.name, exact: true })).not.toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Zelkova" }).click();
+  await expect(page.getByText("Belongs to Zelkova")).toBeVisible();
 });
