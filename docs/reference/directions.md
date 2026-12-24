@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: directions
 
-Everything that can be done with directions.
+Everything that can be done with directions. [The guide](../guide/directions.md) explains how it fits together.
 
 ## Agree to a change of direction
 
@@ -42,7 +42,7 @@ It answers:
 | `untrusted` | yes or no | Its words came from outside, and nobody here has accepted them. |
 
 ```sh
-plumbline directions agree $CHANGE "$(plumbline directions get $CHANGE --only seen)"   # refused
+plumbline directions agree $CHANGE "$SEEN"   # refused
 ```
 
 ## Alter a change of direction
@@ -169,6 +169,7 @@ It answers:
 | `untrusted` | yes or no | Its words came from outside, and nobody here has accepted them. |
 
 ```sh
+SEEN=$(plumbline directions get $CHANGE --only seen)
 plumbline directions get $CHANGE
 ```
 
