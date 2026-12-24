@@ -427,7 +427,7 @@ It answers:
 ```sh
 plumbline access give team:payments "{\"member\": \"$ADA\"}" write
 plumbline access give team:payments "{\"member\": \"$ADA\"}" write --preview
-plumbline access give team:core '{"member": "'$ZOE'"}' write
+plumbline access give customers '{"team":"core"}' write
 ```
 
 ## Groups of the identity provider

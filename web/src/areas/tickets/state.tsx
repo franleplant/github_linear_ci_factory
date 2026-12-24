@@ -60,13 +60,14 @@ export function State(p: { ticket: Any }) {
 export const dayName = (day: string): string => shortDate(new Date(`${day}T12:00:00`).getTime());
 
 /** Shown of each ticket unless someone chose otherwise, and only where it is not as usual. */
-export const usualFields = ["priority", "labels", "criteria", "rolled_over", "due"];
+export const usualFields = ["priority", "labels", "criteria", "rolled_over", "wanted", "due"];
 
 const has: Record<string, (x: Brief) => boolean> = {
   priority: (x) => x.priority < 2,
   labels: (x) => x.labels.length > 0,
   criteria: (x) => x.criteria > 0,
   rolled_over: (x) => x.rolled_over > 0,
+  wanted: (x) => (x.wanted ?? 0) > 0,
   due: (x) => Boolean(x.due) && !isClosed(x.category),
   assignee: (x) => Boolean(x.assignee) && !x.holder,
   estimate: (x) => x.estimate != null,
@@ -106,6 +107,8 @@ function Field(p: { ticket: Brief; field: string }) {
       return <span className="tabular">{t("{supported} of {n} supported", { supported: x.supported, n: x.criteria })}</span>;
     case "rolled_over":
       return <Tag tone="wait">{plural(x.rolled_over, { one: "Rolled over once", other: "Rolled over {n} times" })}</Tag>;
+    case "wanted":
+      return <span>{plural(x.wanted ?? 0, { one: "1 customer wants it", other: "{n} customers want it" })}</span>;
     case "due":
       return <Tag {...((x.due ?? "") < dayAt() ? { tone: "bad" as const } : {})}>{t("Due {day}", { day: dayName(x.due ?? "") })}</Tag>;
     case "assignee":

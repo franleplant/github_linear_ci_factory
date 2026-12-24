@@ -71,4 +71,7 @@
 .goal-versions { list-style: none; padding: 0; display: grid; gap: var(--s5); }
 .goal-versions > li { display: grid; gap: var(--s2); }
 .goal-versions header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
+.wishes-of-customers { list-style: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.wishes-of-customers > li { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); padding-block: var(--s4); border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
+.wishes-of-customers > li > :is(header, footer) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 @media (max-width: 720px) { .ticket-fates > li { grid-template-columns: minmax(0, 1fr) auto; } .effect-ticket { grid-column: 1 / -1; } .effect-spent { grid-column: 2; grid-row: 2; } .effect-choice { grid-column: 1; grid-row: 2; } }
