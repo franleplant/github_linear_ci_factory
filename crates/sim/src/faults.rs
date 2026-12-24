@@ -16,6 +16,8 @@ pub struct FaultyStore {
     pub every: usize,
     /// While set, nothing goes wrong.
     pub calm: AtomicBool,
+    /// How many commits it still does before it is gone.
+    left: Mutex<Option<usize>>,
 }
 impl FaultyStore {
     pub fn new(seed: u64, every: usize) -> Self {
@@ -25,7 +27,15 @@ impl FaultyStore {
             rng: Mutex::new(Rng(seed)),
             every,
             calm: AtomicBool::new(false),
+            left: Mutex::default(),
         }
+    }
+    pub fn inner(&self) -> &MemStore {
+        &self.inner
+    }
+    /// After `commits` more, it does nothing any more, as for a server that died there. `None` for never.
+    pub fn goes_after(&self, commits: Option<usize>) {
+        *self.left.lock().unwrap() = commits;
     }
     /// Does `what` just before the commit that comes after `commits` others, so that it falls
     /// between the parts of something that takes several.
@@ -51,6 +61,10 @@ impl Store for FaultyStore {
         };
         if let Some(what) = now {
             what();
+        }
+        if let Some(left) = &mut *self.left.lock().unwrap() {
+            let Some(less) = left.checked_sub(1) else { return Err(StoreError::Unavailable("simulated".into())) };
+            *left = less;
         }
         let what = {
             let mut rng = self.rng.lock().unwrap();
