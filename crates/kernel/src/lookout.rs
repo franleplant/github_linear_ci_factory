@@ -158,7 +158,8 @@ mod tests {
         let e = engine();
         put(&e, 1, 1);
         assert!(e.watching("r", || look(&e, 1)).1.is_some());
-        assert!(e.watching("r", || put(&e, 1, 2)).1.is_none());
+        let both = || (look(&e, 1), put(&e, 2, 2));
+        assert!(e.watching("r", both).1.is_none());
         assert!(e.watching("other", || look(&e, 1)).1.is_none());
         assert!(e.watching("r", || e.each_value("r", &mut |_| ())).1.is_none());
         assert!(e.watching("r", || ()).1.is_none());
