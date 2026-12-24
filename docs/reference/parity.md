@@ -1194,4 +1194,5 @@ An agent cannot do these. It is told what is needed and given a link for the per
 | `/machines/{org}/line` | A machine holds a line open for the next visitor of the preview or terminal that it runs. | Only a machine that holds the step can use it, with its own key. An agent visits what it runs. |
 | `/enter/{org}/{door}` | Sends someone who may see a preview on to the preview's own address. | This same address with the agent's access token. It leads to the preview and gives a cookie for it. |
 | `/terminal/{org}/{door}` | A terminal where a step failed, as a WebSocket. | This same address with the agent's access token. What is typed goes in binary messages, and what is shown comes back in them. |
+| `/editor/{org}/{door}` | SSH to a workbench for whoever opened it, as a WebSocket. An editor uses it through the command line program. | This same address with the agent's access token, or `plumbline connect` for a program that speaks SSH. |
 | `/lines/{org}/{door}` | A server of this Plumbline asks another for a line that a machine holds to it. | Only the servers use it among themselves, each with a pass that they seal. An agent uses the two addresses above. |

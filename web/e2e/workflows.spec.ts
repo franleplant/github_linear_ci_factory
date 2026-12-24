@@ -442,6 +442,11 @@ test("somebody works on a branch in a workbench, and goes on with it later", { t
   await expect(page.getByText("M prices.txt").first()).toBeVisible();
   await page.screenshot({ path: "../evidence-out/workbench.png", fullPage: true });
   await look(page);
+  const editor = page.getByRole("link", { name: "Open in VS Code" });
+  await editor.scrollIntoViewIfNeeded();
+  expect(await editor.getAttribute("href")).toMatch(/^vscode:\/\/vscode-remote\/ssh-remote\+[a-z0-9]+\.workbench\/work$/);
+  await say(page, "Sam's own editor can work here too, over SSH.");
+  await look(page);
 
   await say(page, "Nothing is pushed yet. Sam closes it anyway.");
   await machine.unpushed(work, "a bundle");

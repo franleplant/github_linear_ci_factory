@@ -9,9 +9,12 @@ use crate::boxed::{Containers, Given};
 use crate::client::again;
 use crate::door::Terminal;
 use crate::image::Image;
+use crate::inside::Entrance;
 use crate::job::Step;
 use crate::programs::{OURS, WORK, confined, run};
+use crate::proxy::BACK;
 use crate::sandbox::{At, Pod, Program};
+use crate::ssh::Site;
 use crate::{Result, Trouble, While, folder};
 use std::collections::BTreeMap;
 use std::fs;
@@ -349,7 +352,10 @@ impl Step<'_> {
         // Only whoever opened it can see what is shown there, and more people can read the log.
         self.note("What happens in the workbench is not in this log");
         let reader = std::thread::spawn(terminal.show(None)?);
-        let open = terminal.open(self.s, &self.w.attempt, self.go_on)?;
+        let ports = pod.back(&c.program, 0)?;
+        let folder = fs::File::open(room.join("net").join(BACK)).while_(doing)?;
+        let site = Site::new(Entrance::find(pod, &c.program, &running)?, folder, self.signs.clone())?;
+        let open = terminal.open(self.s, &self.w.attempt, Some(site), self.go_on)?;
         let mut next = Instant::now() + LOOK;
         let mut said = String::new();
         let ended = loop {
@@ -374,9 +380,10 @@ impl Step<'_> {
             }
             std::thread::sleep(Duration::from_millis(200));
         };
+        drop(open);
+        drop(ports);
         drop(running);
         let _ = reader.join();
-        drop(open);
         if !matches!(ended, Err(Trouble::Stopped)) {
             self.keep_unpushed(room, k)?;
         }
