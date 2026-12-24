@@ -44,10 +44,12 @@ function Here(p: { publicKey: string }) {
   };
   return (
     <>
-      <button type="button" className="button" disabled={state === "asking"} onClick={() => void press()}>
-        <BellRing aria-hidden="true" />
-        {t("Alert me on this device")}
-      </button>
+      <p>
+        <button type="button" className="button" disabled={state === "asking"} onClick={() => void press()}>
+          <BellRing aria-hidden="true" />
+          {t("Alert me on this device")}
+        </button>
+      </p>
       {state === "refused" && <p role="alert">{t("This browser was told not to show notifications from Plumbline. Allow them in its settings for this site.")}</p>}
       {state === "failed" && <p role="alert">{t("This browser did not accept alerts. Some have to be told to in their settings, and private windows never do.")}</p>}
     </>
