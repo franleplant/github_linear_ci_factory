@@ -1808,6 +1808,8 @@ export type Door = {
 };
 export type DoorKind = "preview" | "terminal";
 export type DoorState = "open" | "closed" | "starting";
+/** Where the record says something else than a person did. */
+export type Doubt = "work_is_left" | "is_worked_on" | "is_stuck" | "is_late" | "is_finished";
 /** Something not sent yet, on every device of whoever wrote it. */
 export type Draft = {
   member: string;
@@ -2407,6 +2409,7 @@ export type FromOutside = {
   email?: string | null;
   said: (Exchange)[];
 };
+export type GoalStand = "empty" | "not_begun" | "moves" | "waits_for_person" | "stuck" | "finished";
 /** Access given to a member or a team. */
 export type Grant = {
   scope: Scope;
@@ -2649,6 +2652,8 @@ export type Initiative = {
   owner: string;
   target?: string | null;
   over: boolean;
+  /** Who marked it as over. */
+  over_by?: Author | null;
   created_at: number;
   origin: Origin;
 };
@@ -2753,6 +2758,8 @@ export type LandedWhy = "yours" | "followed" | "your_agent";
 export type Lane = {
   /** Absent for projects that serve no larger goal. */
   initiative?: Initiative | null;
+  /** Whether it moves, waits for a person or is stuck, and who works on it, over all its projects that you can see. */
+  now: Movement;
   /** The average of its projects, by how many tickets they have. */
   percent: number;
   projects: (ProjectBrief)[];
@@ -3482,6 +3489,24 @@ export type MovedTo = {
   /** Milliseconds since 1970. */
   at: number;
 };
+/** How a goal stands, worked out from its tickets that the reader can see. */
+export type Movement = {
+  stand: GoalStand;
+  /** Who holds its tickets now, people and agents. */
+  workers: (string)[];
+  /** How many of its tickets wait for an answer or a review. */
+  waiting: number;
+  /** What they wait for, such as `decision:…` or `pull:…`. The first few that the reader can see. */
+  waits_for: (string)[];
+  /** Tickets that anyone could start now. */
+  ready: number;
+  /** Tickets that wait on other work. */
+  blocked: number;
+  /** When a ticket was last begun, handed on or finished. Only for a goal that nobody works on. */
+  quiet_since?: number | null;
+  /** What was typed about it disagrees with this. */
+  doubt?: Doubt | null;
+};
 /** What a value in the input stands for. */
 export type Named = {
   /** As it is in the input, such as `k3f9`. */
@@ -3898,11 +3923,16 @@ export type Project = {
   created_at: number;
   changed_at: number;
   ended_at?: number | null;
+  /** Who set its state, and when. Absent if nobody has since it was created. */
+  state_by?: Author | null;
+  state_at?: number | null;
   origin: Origin;
 };
 /** One line about a project. */
 export type ProjectBrief = {
   project: Project;
+  /** Whether it moves, waits for a person or is stuck, and who works on it. */
+  now: Movement;
   percent: number;
   tickets: number;
   forecast?: Forecast | null;
@@ -11607,6 +11637,8 @@ export interface Ops {
   owner: string;
   target?: string | null;
   over: boolean;
+  /** Who marked it as over. */
+  over_by?: Author | null;
   created_at: number;
   origin: Origin;
 } };
@@ -11626,21 +11658,25 @@ export interface Ops {
   owner: string;
   target?: string | null;
   over: boolean;
+  /** Who marked it as over. */
+  over_by?: Author | null;
   created_at: number;
   origin: Origin;
 } };
-  /** A larger goal, every project that serves it, and how far they have come. */
+  /** A larger goal, whether it moves, waits for a person or is stuck, who works on it, every project that serves it, and how far they have come. */
   "initiatives.get": { input: {
   initiative: string;
 }; output: {
   /** Absent for projects that serve no larger goal. */
   initiative?: Initiative | null;
+  /** Whether it moves, waits for a person or is stuck, and who works on it, over all its projects that you can see. */
+  now: Movement;
   /** The average of its projects, by how many tickets they have. */
   percent: number;
   projects: (ProjectBrief)[];
   version: number;
 } };
-  /** Every larger goal and its projects, with their dates, what each has to wait for, and when each is likely to be done. */
+  /** Every larger goal and its projects, whether each moves, waits for a person or is stuck, with their dates, what each has to wait for, and when each is likely to be done. */
   "initiatives.roadmap": { input: {
   /** Also goals that were reached or given up, and projects that are over. */
   over?: boolean;
@@ -12544,6 +12580,9 @@ export interface Ops {
   created_at: number;
   changed_at: number;
   ended_at?: number | null;
+  /** Who set its state, and when. Absent if nobody has since it was created. */
+  state_by?: Author | null;
+  state_at?: number | null;
   origin: Origin;
 } };
   /** Changes what you give and leaves the rest. Tickets in a milestone that you leave out stay in the project. */
@@ -12589,13 +12628,18 @@ export interface Ops {
   created_at: number;
   changed_at: number;
   ended_at?: number | null;
+  /** Who set its state, and when. Absent if nobody has since it was created. */
+  state_by?: Author | null;
+  state_at?: number | null;
   origin: Origin;
 } };
-  /** A project with its goal, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates. */
+  /** A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates. */
   "projects.get": { input: {
   project: string;
 }; output: {
   project: Project;
+  /** Whether it moves, waits for a person or is stuck, and who works on it. */
+  now: Movement;
   progress: HowFar;
   /** Absent where too little has been finished to say. */
   forecast?: Forecast | null;
@@ -17985,8 +18029,8 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "inbox.settings": { title: "Notification settings", about: "What reaches you in the app, in the browser, by email and in the daily summary, for each kind of thing and whoever caused it.", query: true, destructive: false, needs: [], fields: {} },
   "initiatives.create": { title: "New initiative", about: "Creates a larger goal that several projects serve.", query: false, destructive: false, needs: ["name","teams"], fields: {"name":"text","goal":"text","teams":"texts","target":"text"} },
   "initiatives.edit": { title: "Edit initiative", about: "Changes what you give and leaves the rest.", query: false, destructive: false, needs: ["initiative"], fields: {"initiative":"text","name":"text","goal":"text","target":"text","over":"flag"} },
-  "initiatives.get": { title: "Initiative", about: "A larger goal, every project that serves it, and how far they have come.", query: true, destructive: false, needs: ["initiative"], fields: {"initiative":"text"} },
-  "initiatives.roadmap": { title: "Roadmap", about: "Every larger goal and its projects, with their dates, what each has to wait for, and when each is likely to be done.", query: true, destructive: false, needs: [], fields: {"over":"flag"} },
+  "initiatives.get": { title: "Initiative", about: "A larger goal, whether it moves, waits for a person or is stuck, who works on it, every project that serves it, and how far they have come.", query: true, destructive: false, needs: ["initiative"], fields: {"initiative":"text"} },
+  "initiatives.roadmap": { title: "Roadmap", about: "Every larger goal and its projects, whether each moves, waits for a person or is stuck, with their dates, what each has to wait for, and when each is likely to be done.", query: true, destructive: false, needs: [], fields: {"over":"flag"} },
   "insights.team": { title: "Insights", about: "How a team's work went: pace, time in each state, age of open work, work by people and by agents, reopened work, and how a plan changed. Every number comes with the tickets it counts.", query: true, destructive: false, needs: ["team"], fields: {"team":"text","weeks":"json","project":"text","cycle":"text"} },
   "intake.add": { title: "Add to message", about: "Adds something to what you sent through a public form. Needs only the code from when you sent it.", query: false, destructive: false, needs: ["code","text"], fields: {"code":"text","text":"text"} },
   "intake.form": { title: "Public form", about: "What a team's public form says. Anyone can read it, without signing in.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
@@ -18041,7 +18085,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "programs.set_rules": { title: "Set allowed programs", about: "Decides which programs people in this organization may connect. Programs that are connected and no longer allowed are disconnected at once.", query: false, destructive: true, needs: ["local"], fields: {"hosts":"texts","local":"flag"} },
   "projects.create": { title: "New project", about: "Creates a project for one or more teams, with a goal and, if you like, dates, milestones, and projects that come first.", query: false, destructive: false, needs: ["name","teams"], fields: {"name":"text","teams":"texts","goal":"text","lead":"text","state":"text","start":"text","target":"text","milestones":"json","initiative":"text","after":"texts"} },
   "projects.edit": { title: "Edit project", about: "Changes what you give and leaves the rest. Tickets in a milestone that you leave out stay in the project.", query: false, destructive: false, needs: ["project"], fields: {"project":"text","name":"text","teams":"texts","goal":"text","lead":"text","state":"text","start":"text","target":"text","milestones":"json","initiative":"text","after":"texts","clear":"texts"} },
-  "projects.get": { title: "Project", about: "A project with its goal, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
+  "projects.get": { title: "Project", about: "A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },
   "projects.list": { title: "Projects", about: "Projects you can see, by name, with how far each has come and when it is likely to be done. Those still going, unless you ask for the others.", query: true, destructive: false, needs: [], fields: {"team":"text","over":"flag","after":"text"} },
   "projects.post_update": { title: "Post update", about: "Says how a project is going, for everyone who follows it.", query: false, destructive: false, needs: ["project","health","text"], fields: {"project":"text","health":"text","text":"text"} },
   "projects.tickets": { title: "Tickets of project", about: "Every ticket in a project that you can see, also closed ones.", query: true, destructive: false, needs: ["project"], fields: {"project":"text"} },

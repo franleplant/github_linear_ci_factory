@@ -190,3 +190,54 @@ test("everything common on a ticket is done from the keyboard, or found in the c
   await page.keyboard.press("?");
   for (const what of ["Edit", "Change status", "Change priority", "Change project", "Add a link", "Copy link"]) await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" }).getByText(what, { exact: true })).toBeVisible();
 });
+
+test("a goal says by itself that it moves, waits for a person, or is not what was said about it", { tag: "@film" }, async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  await boss.use("access_create_team", { name: "Harbour", handle: "harbour" });
+  const goal = await boss.use("initiatives_create", { name: "Ship by sea", goal: "Heavy orders go by ship.", teams: ["harbour"] });
+  const { id: project } = await boss.use("projects_create", { name: "Book a container", teams: ["harbour"], initiative: goal.id, state: "active" });
+  const make = (title: string) => boss.use("tickets_create", { team: "harbour", title, project, unrelated: true });
+  const [rates, crates] = [await make("Compare the rates of three lines"), await make("Build the crates")];
+  await boss.use("projects_post_update", { project, health: "on_track", text: "We will be loading by spring." });
+  await signIn(page);
+  await open(page, `plans/p/${project}`);
+  const stands = page.locator("section").filter({ has: page.getByRole("heading", { name: "How it stands" }) });
+  await expect(stands).toContainText("Not begun");
+  await expect(stands).toContainText("Nobody works on it now.");
+  await say(page, "Someone said that this project is on track. Plumbline shows that as theirs, and says itself how it stands: nobody has begun.");
+
+  const agent = await Agent.join(request, "Marin", "harbour");
+  await agent.use("tickets_claim", { ticket: rates.id });
+  await expect(stands).toContainText("Moving");
+  await expect(stands).toContainText("Marin");
+  await say(page, "Marin, an agent, takes a ticket. The project moves, and shows who works on it.");
+  const asked = await agent.use("decisions_ask", {
+    conversation: `ticket:${rates.id}`,
+    question: "The cheapest line takes three weeks longer. Is that fine?",
+    options: [{ label: "Yes, take it" }, { label: "No, be fast" }],
+    about: [`ticket:${rates.id}`],
+  });
+  await expect(stands).toContainText("Waits for a person");
+  await expect(stands.getByRole("link", { name: /The cheapest line/ })).toBeVisible();
+  await say(page, "Now Marin needs an answer to go on. The project says that it waits for a person, and for what.");
+  await page.screenshot({ path: "../evidence-out/goal-waits.png", fullPage: true });
+
+  await open(page, `plans/i/${goal.id}`);
+  await expect(stands).toContainText("Waits for a person");
+  await say(page, "So does the larger goal that the project serves.");
+  await boss.use("decisions_answer", { decision: asked.id, option: 0 });
+  await expect(stands).toContainText("Moving");
+
+  await say(page, "Someone marks the project as done, although two tickets are left.");
+  await boss.use("projects_edit", { project, state: "done" });
+  await open(page, `plans/p/${project}`);
+  await expect(stands).toContainText("Marked as over, but work is left");
+  await say(page, "The page says at once that the record disagrees, and who marked it.");
+  await expect(page.locator(".fact-list")).toContainText("Set by");
+  await page.screenshot({ path: "../evidence-out/goal-doubted.png", fullPage: true });
+  await boss.use("projects_edit", { project, state: "active" });
+  await boss.use("tickets_cancel", { ticket: crates.id, reason: "The line has its own." });
+  await open(page, "plans");
+  await expect(page.getByRole("link", { name: "Ship by sea" })).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/goal-roadmap.png", fullPage: true });
+});

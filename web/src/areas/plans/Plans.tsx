@@ -2,15 +2,15 @@ import { Pencil, Plus, Target } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
-import type { Ops } from "../../api/ops.gen";
-import { plural, t } from "../../text";
-import { CheckField, FormButton, Loaded, Menu, Notice, ObjectPage, Page, Row, Rows, Said, SelectField, Share, StatusMark, Tabs, TextField, Timeline } from "../../ui";
+import type { Movement, Ops } from "../../api/ops.gen";
+import { plural, rich, t } from "../../text";
+import { By, CheckField, FormButton, Loaded, Menu, Notice, ObjectPage, Page, Row, Rows, Said, Section, SelectField, Share, Tabs, TextField, Timeline, Who } from "../../ui";
 import { dayName } from "../tickets/state";
 import { Cycles, OneCycle, SetUpCycles } from "./Cycles";
 import { OneProject } from "./Project";
 import { Insights } from "./Insights";
 import { ProjectFields, fieldsOf, useTeams } from "./fields";
-import { Late, Standing, likely } from "./state";
+import { Doubted, HowItStands, Late, Standing, isOver, likely } from "./state";
 import "./plans.css";
 
 type Lane = Ops["initiatives.roadmap"]["output"][number];
@@ -64,6 +64,17 @@ function NewInitiative() {
   );
 }
 
+/** The first of them, and how many more. */
+function Workers(p: { now: Movement }) {
+  const [first = "", ...more] = p.now.workers;
+  return (
+    <>
+      <Who id={first} />
+      {more.length > 0 && <span>{t("and {n} more", { n: more.length })}</span>}
+    </>
+  );
+}
+
 function ProjectRows(p: { label: string; projects: Short[] }) {
   return (
     <Rows label={p.label}>
@@ -74,12 +85,14 @@ function ProjectRows(p: { label: string; projects: Short[] }) {
           title={s.project.name}
           meta={
             <span className="project-meta">
+              <Doubted now={s.now} />
               <Late late={s.likely_late} />
+              {s.now.workers.length > 0 && <Workers now={s.now} />}
               {s.forecast ? likely(s.forecast) : s.project.target ? t("Target {day}", { day: dayName(s.project.target) }) : t("No date")}
               <Share percent={s.percent} label={t("{n} percent of {tickets}", { n: s.percent, tickets: plural(s.tickets, { one: "1 ticket", other: "{n} tickets" }) })} />
             </span>
           }
-          status={<Standing project={s.project} />}
+          status={<Standing now={s.now} over={isOver(s.project)} />}
         />
       ))}
     </Rows>
@@ -100,7 +113,6 @@ function Roadmap() {
         const all = lanes.flatMap((l) => l.projects);
         const name = new Map(all.map((s) => [s.project.id, s.project.name]));
         const dated = (s: Short): boolean => Boolean(s.project.start || s.project.target || s.forecast);
-        const undated = all.filter((s) => !dated(s));
         if (all.length === 0 && lanes.length === 0) return noProjects;
         return (
           <>
@@ -124,6 +136,8 @@ function Roadmap() {
                       late: s.likely_late,
                       note: (
                         <>
+                          <Standing now={s.now} />
+                          <Doubted now={s.now} />
                           <Late late={s.likely_late} />
                           {s.project.after.length > 0 && <span className="muted">{t("After {projects}", { projects: s.project.after.map((a) => name.get(a) ?? a).join(", ") })}</span>}
                         </>
@@ -133,14 +147,16 @@ function Roadmap() {
               />
             )}
             {all.some(dated) && <p className="muted small">{t("A solid bar is the plan, filled as far as the work can be shown to be done. A dashed box is when it is likely to be done.")}</p>}
-            {undated.length > 0 && (
-              <section className="grouped">
-                <header>
-                  <h2>{t("Without dates")}</h2>
-                </header>
-                <ProjectRows label={t("Projects without dates")} projects={undated} />
-              </section>
-            )}
+            {lanes
+              .filter((l) => !l.projects.every(dated))
+              .map((l) => (
+                <section key={l.initiative?.id ?? ""} className="grouped">
+                  <header>
+                    <h2>{l.initiative ? <LaneName lane={l} /> : t("Without dates")}</h2>
+                  </header>
+                  <ProjectRows label={t("Projects without dates")} projects={l.projects.filter((s) => !dated(s))} />
+                </section>
+              ))}
             {lanes
               .filter((l) => l.initiative && l.projects.length === 0)
               .map((l) => (
@@ -163,9 +179,13 @@ function LaneName(p: { lane: Lane }) {
   const x = p.lane.initiative;
   if (!x) return <>{t("For no larger goal")}</>;
   return (
-    <Link to={`/plans/i/${x.id}`} dir="auto">
-      {x.name}
-    </Link>
+    <span className="project-meta">
+      <Link to={`/plans/i/${x.id}`} dir="auto">
+        {x.name}
+      </Link>
+      <Standing now={p.lane.now} over={x.over} />
+      <Doubted now={p.lane.now} />
+    </span>
   );
 }
 
@@ -204,7 +224,7 @@ function OneInitiative() {
             subject={`initiative:${id}`}
             title={x.name}
             crumbs={[{ name: t("Plans"), to: "/plans" }]}
-            status={x.over ? <StatusMark mark="done">{t("Over")}</StatusMark> : <StatusMark mark="half" tone="active">{t("Active")}</StatusMark>}
+            status={<Standing now={lane.now} over={x.over} />}
             facts={x.target ? <span>{t("Target {day}", { day: dayName(x.target) })}</span> : undefined}
             actions={
               <FormButton
@@ -222,6 +242,12 @@ function OneInitiative() {
             }
           >
             {x.goal && <Said text={x.goal} />}
+            {x.over_by && <p className="ticket-meta muted">{rich("{who} marked it as over", { who: <By key="who" of={x.over_by} /> })}</p>}
+            {lane.projects.length > 0 && (
+              <Section title={t("How it stands")}>
+                <HowItStands now={lane.now} over={x.over} />
+              </Section>
+            )}
             {lane.projects.length > 0 ? (
               <>
                 <Share percent={lane.percent} label={t("{n} percent of the work can be shown to be done", { n: lane.percent })} />
