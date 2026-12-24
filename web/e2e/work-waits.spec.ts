@@ -48,6 +48,8 @@ test("a ticket waits for a decision, and goes on by itself once it is made", { t
   await expect(page.getByRole("listitem").filter({ hasText: "Show prices in the cart" })).toContainText("Waits for an answer");
   await page.getByRole("link", { name: "Show prices in the cart" }).click();
   await say(page, "The ticket says first what it waits on. Sam goes to the question and answers it.");
+  // Before the question is on this page, the link leads to its own.
+  await expect(decision).toBeVisible();
   await waits.getByRole("link", { name: "Answer" }).click();
   await expect(decision.getByRole("button", { name: /Euros/ })).toBeFocused();
   await decision.getByRole("button", { name: /Euros/ }).click();
