@@ -84,8 +84,9 @@ async function offers(page: Page): Promise<Set<string>> {
   const names = (among: string) =>
     page.locator(among).evaluateAll((all) =>
       all.flatMap((e) => {
-        // A button that opens a menu is not an offer by itself. What is in the menu is.
-        if (!e.checkVisibility() || e.closest("[inert]") || e.matches("[aria-haspopup=menu], [aria-haspopup=true], .tabs-rare > button")) return [];
+        // A button that opens a menu is not an offer by itself. What is in the menu is. Nor is a list of one
+        // file beside that file.
+        if (!e.checkVisibility() || e.closest("[inert]") || e.closest(".change-list:not(:has(li ~ li))") || e.matches("[aria-haspopup=menu], [aria-haspopup=true], .tabs-rare > button")) return [];
         const label = (e as HTMLInputElement).labels?.[0]?.innerText;
         // Without the key that does the same, which is only shown to those who have a keyboard.
         const keys = [...e.querySelectorAll<HTMLElement>("kbd, .keys")].map((k) => k.innerText);
@@ -117,8 +118,11 @@ test("everything that a view offers on a wide screen, it offers on a phone", asy
   // Where a wide screen has a list and what is chosen in it side by side, a phone has them on two pages. A
   // decision on the first page is one of those in chat.
   const besides = (path: string) => (/^(home|chat)\b/.test(path) ? "beside" : path);
-  // Two versions beside each other cannot be read on half a phone, so it shows one above the other.
-  const apart = ["Side by side"];
+  // What is beside on a wide screen, for pages where it depends on the address.
+  const also = (path: string) => (path === "chat" ? "chat/unread" : /^(chat\/c\/\w+)\/t\//.exec(path)?.[1]);
+  // Two versions beside each other cannot be read on half a phone, so it shows one above the other. And a
+  // thread is closed only where it is beside its channel.
+  const apart = ["Side by side", "Close"];
   const wide = new Map<string, Map<string, string>>();
   const there = new Map<string, Set<string>>();
   for (const { path } of all) {
@@ -129,10 +133,17 @@ test("everything that a view offers on a wide screen, it offers on a phone", asy
       await open(p, path);
       await settle(p);
     }
-    const where = besides(path);
+    // An address of an object leads on to where it is.
+    const where = besides(new URL(page.url()).pathname.slice(org.length + 2));
     const onPhone = await offers(small);
     if (path === "home") {
       await small.locator("#main .home-row a").first().tap();
+      await settle(small);
+      for (const x of await offers(small)) onPhone.add(x);
+    }
+    const beside = also(path);
+    if (beside) {
+      await open(small, beside);
       await settle(small);
       for (const x of await offers(small)) onPhone.add(x);
     }
@@ -298,8 +309,8 @@ test("a new organization is told what to do on every view", async ({ page }) => 
     await settle(page);
     await accessible(page, `${path}, empty`);
     const notice = page.locator('#main [data-state="empty"]').first();
-    const something = page.locator("#main .row, #main .told > li, #main .start-steps > li, #main dl").first();
-    await expect(notice.or(something).first(), `${path} shows something`).toBeVisible();
+    const something = page.locator("#main :is(.row, dl, h3, .told > li, .start-steps > li, .service-parts > li)").first();
+    await expect.soft(notice.or(something).first(), `${path} shows something`).toBeVisible();
     if (await notice.isVisible()) await expect.soft(notice.locator("p"), `${path} says what to do`).not.toHaveCount(0);
   }
 });
