@@ -717,6 +717,37 @@ Nobody answered a decision in time, and what was announced for that case applies
 | `step` | text | Optional. |
 
 
+## decision.handed
+
+A decision was handed to someone else to answer, or moved on to them because nobody took it.
+
+| Field | Value | |
+|---|---|---|
+| `decision` | text |  |
+| `from` | text | Optional. |
+| `to` | text |  |
+
+
+## decision.stand_in
+
+Someone chose who answers what they are asked for a while, or ended that.
+
+| Field | Value | |
+|---|---|---|
+| `member` | text |  |
+| `to` | text | Optional. |
+
+
+## decision.taken
+
+Someone said that they will answer a decision, or gave it back.
+
+| Field | Value | |
+|---|---|---|
+| `decision` | text |  |
+| `by` | text | Optional. |
+
+
 ## decision.withdrawn
 
 A decision is no longer needed.

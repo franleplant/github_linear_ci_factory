@@ -5,7 +5,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import { type ConsideredEvent, type NotStartedReason, type Ops, type Scope, type WorkflowDefinition, type WorkflowProblem, events } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, t } from "../../text";
-import { Act, By, Facts, FormButton, Loaded, More, Notice, ObjectPage, Page, Reference, RefusalText, Side, StatusMark, Tabs, Tag, TextField, Time, Who, WithNames, toast } from "../../ui";
+import { Questions, Act, By, Facts, FormButton, Loaded, More, Notice, ObjectPage, Page, Reference, RefusalText, Side, StatusMark, Tabs, Tag, TextField, Time, Who, WithNames, toast } from "../../ui";
 import "../agents/agents.css";
 import { Canvas } from "../agents/Canvas";
 import { Describe } from "../agents/Describe";
@@ -736,6 +736,7 @@ export function OneWorkflow() {
                   </Side>
                   {(version.definition.may?.prove?.length ?? 0) > 0 && w.status !== "removed" && <Trust workflow={w.id} services={version.definition.may?.prove ?? []} />}
                   <Budget workflow={w.id} run={version.definition.limits?.dollars} />
+                  <Questions by={`workflow:${w.id}`} />
                 </>
               )
             }
