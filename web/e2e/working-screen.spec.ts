@@ -63,6 +63,7 @@ test("a person sees the page that an agent sees, takes over its machine, and han
     await expect(page.getByRole("dialog", { name: "Take over its machine" })).toContainText("not its secrets or its access");
     await look(page);
     await page.getByRole("dialog", { name: "Take over its machine" }).getByRole("button", { name: "Take over its machine" }).click();
+    await expect(page).toHaveURL(/workflows\/preview\//);
     const prompt = "\u001b[32m/work\u001b[0m # ";
     await machine.terminal(at, prompt, (c) => (c.startsWith("sed") ? "" : "src/total.js:3: return round(lines[0].price)\r\n") + prompt);
     const terminal = page.getByRole("textbox", { name: /^Terminal/ });

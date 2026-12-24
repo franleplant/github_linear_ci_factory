@@ -79,14 +79,15 @@ function Inside(p: { onClose: () => void }) {
     const name = f.subject.slice(kind.kind.length + 1);
     lines.push({ id: f.subject, group: t("Found"), name: f.title, icon: <kind.icon aria-hidden="true" />, end: f.status, run: () => void go(kind.to(name)) });
   }
+  const group = t("Ask or tell");
   if (question && model) {
-    const group = t("Ask or tell");
     const ask = { id: "ask", group, name: t("Ask “{text}”", { text: question }), icon: <MessageCircleQuestion aria-hidden="true" />, run: () => undefined };
     const tell = { id: "tell", group, name: t("Do “{text}”", { text: question }), icon: <Hand aria-hidden="true" />, end: t("Shown to you first"), run: () => undefined };
     // Both are always there. This only decides which one Enter takes.
     lines.push(...(/[?？؟]$/.test(question) ? [ask, tell] : [tell, ask]));
-    if (saying.to) lines.push({ id: "say", group, name: t("Tell {name} “{text}”", { name: saying.to, text: question }), icon: <Bot aria-hidden="true" />, end: t("Your own agent"), run: () => undefined });
   }
+  // It has a model of its own, whether or not this box may ask one.
+  if (question && saying.to) lines.push({ id: "say", group, name: t("Tell {name} “{text}”", { name: saying.to, text: question }), icon: <Bot aria-hidden="true" />, end: t("Your own agent"), run: () => undefined });
   if (wanted)
     lines.push({
       id: "search",
@@ -164,7 +165,7 @@ function Inside(p: { onClose: () => void }) {
         ))}
       </div>
       <RefusalText error={asking.error ?? telling.error ?? saying.error} />
-      {question && model === false && <p className="muted small asking-off">{t("This finds things and runs commands by name. To ask or tell in your own words, an administrator has to connect a model.")}</p>}
+      {question && model === false && !saying.to && <p className="muted small asking-off">{t("This finds things and runs commands by name. To ask or tell in your own words, an administrator has to connect a model.")}</p>}
       {lines.length === 0 && (
         <p className="nothing" role="status">
           {searching ? t("Looking") : t("Nothing matches. Try fewer or other words.")}

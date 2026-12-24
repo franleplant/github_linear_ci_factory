@@ -27,6 +27,7 @@ test("a person adds an agent program by its exact contents, and an agent is set 
     await form.getByRole("button", { name: "Add", exact: true }).click();
     await expect(form.getByRole("alert")).toBeVisible();
     await say(page, "A name such as latest can mean something else tomorrow, so it is refused.");
+    await form.getByLabel("How it talks with its model").selectOption("compatible");
     await form.getByLabel("Container image, by its exact contents").fill(image);
     await form.getByRole("button", { name: "Add", exact: true }).click();
     await expect(form).toHaveCount(0);
