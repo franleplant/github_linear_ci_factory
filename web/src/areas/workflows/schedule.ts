@@ -1,10 +1,10 @@
 // A schedule as people say it. The five fields are what the workflow keeps, and few can read them.
-import { list, locale, plural, t } from "../../text";
+import { list, moment, plural, t } from "../../text";
 import { readSchedule } from "./cron";
 
 /** Any Sunday, to name days and hours after it. */
 const SUNDAY = Date.UTC(2023, 0, 1);
-const named = (at: number, how: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale(), { ...how, timeZone: "UTC" }).format(at);
+const named = (at: number, how: Intl.DateTimeFormatOptions) => moment(at, { ...how, timeZone: "UTC" });
 const dayName = (day: number): string => named(SUNDAY + day * 86_400_000, { weekday: "long" });
 
 /** Such as "Monday to Friday at 9:00 AM". Names the clock it goes by, unless it is the reader's own. */

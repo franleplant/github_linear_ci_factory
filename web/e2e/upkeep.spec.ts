@@ -80,9 +80,13 @@ test("tickets repeat on their days, and are flagged before they are late", { tag
   await say(page, "Work that comes back can create its own ticket.");
   await page.getByRole("button", { name: /^Repeat a ticket/ }).click();
   await page.getByRole("textbox", { name: "Title" }).fill("Check that the backups can be restored");
-  await page.getByRole("checkbox", { name: "Thursday" }).check();
+  // On one of its own days it creates a ticket at once, so these are days that are not near.
+  const week = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+  const today = (new Date().getUTCDay() + 6) % 7;
+  const on = week.filter((_, i) => [2, 5].includes((i - today + 7) % 7));
+  for (const day of week) await page.getByRole("checkbox", { name: day }).setChecked(on.includes(day));
   await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Every week on Monday and Thursday")).toBeVisible();
+  await expect(page.getByText(`Every week on ${on.join(" and ")}`)).toBeVisible();
   await say(page, "It says when the next one comes, and waits while the last one is open.");
   await page.screenshot({ path: "../evidence-out/repeating.png", fullPage: true });
   await page.getByRole("button", { name: "Pause" }).click();
