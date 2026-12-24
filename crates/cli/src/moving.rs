@@ -31,12 +31,9 @@ Goes on here with the work of an agent there. That agent stops, and you hold its
 /// As much of a conversation as the server takes, in bytes.
 const LONGEST: usize = 100_000;
 
-/// The words by themselves, and the options with their values.
-fn options<'a>(
-    args: &'a [String],
-    known: &[&str],
-    help: &str,
-) -> Result<(Vec<&'a str>, Vec<(&'a str, &'a str)>, bool)> {
+type Options<'a> = Vec<(&'a str, &'a str)>;
+/// The words by themselves, the options with their values, and whether `--yes` is there.
+fn options<'a>(args: &'a [String], known: &[&str], help: &str) -> Result<(Vec<&'a str>, Options<'a>, bool)> {
     let (mut words, mut given, mut yes) = (Vec::new(), Vec::new(), false);
     let mut args = args.iter().map(String::as_str);
     while let Some(a) = args.next() {

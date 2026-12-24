@@ -1,5 +1,6 @@
 //! Spot checks (FAC-33): what is picked of the work that nobody looked at, who may look, and what is said of
 //! the rest.
+#![allow(clippy::unwrap_used, clippy::panic)]
 
 use kernel::store::MemStore;
 use kernel::{Actor, log::sha256_hex};

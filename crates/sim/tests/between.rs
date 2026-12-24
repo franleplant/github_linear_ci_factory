@@ -1,4 +1,6 @@
 //! Agents that get in each other's way (FAC-37), and one that weakens a check it had failed (FAC-30).
+#![allow(clippy::unwrap_used, clippy::panic)]
+
 use evidence::format::{Exit, Format};
 use kernel::Actor;
 use kernel::store::MemStore;

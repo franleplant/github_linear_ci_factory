@@ -129,6 +129,7 @@ pub struct Choice {
     /// You may decide this.
     pub may: bool,
 }
+type Changed = Result<Option<String>, Fault>;
 /// Where corrections can be kept. `crates/app` fills it in.
 pub struct Places {
     /// The work of an agent behind an object, if the actor can read it.
@@ -138,7 +139,7 @@ pub struct Places {
     /// Puts it there as the actor, whose rights there decide. Gives the pull request that brings it, if one does.
     pub keep: fn(&mut Tx, &Correction, &KeptAt) -> Result<Option<String>, Fault>,
     /// Puts another text in its place there, or nothing.
-    pub change: fn(&mut Tx, &Correction, &Kept, Option<&str>) -> Result<Option<String>, Fault>,
+    pub change: fn(&mut Tx, &Correction, &Kept, Option<&str>) -> Changed,
     pub stands: fn(&View, &Correction, &Kept) -> Result<Standing, Fault>,
     /// The run that began with this event, if it did.
     pub start: fn(&View, &Event) -> Result<Option<Start>, Fault>,

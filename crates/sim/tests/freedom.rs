@@ -1,5 +1,6 @@
 //! How freely an agent works follows from its record (FAC-35): what speaks for more, what takes it out of a
 //! policy, and who puts it back.
+#![allow(clippy::unwrap_used, clippy::panic)]
 
 use kernel::store::MemStore;
 use kernel::{Actor, Fault};

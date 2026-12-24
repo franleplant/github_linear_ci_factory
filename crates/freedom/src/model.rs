@@ -134,6 +134,7 @@ pub struct Era {
     /// Since when it was so.
     pub at: u64,
 }
+type Asking = Result<Option<(String, Value)>, Fault>;
 /// What this area does not know itself. `crates/app` fills it in. All are read as the system.
 #[derive(Clone, Copy)]
 pub struct Ways {
@@ -142,5 +143,5 @@ pub struct Ways {
     /// What it was, the latest first. Empty for an agent that works in a program of its own.
     pub eras: fn(&View, &str) -> Result<Vec<Era>, Fault>,
     /// The operation and input that would let this agent do such work without a person, for one to agree to.
-    pub more: fn(&View, &Scope, &str, Work, Risk) -> Result<Option<(String, Value)>, Fault>,
+    pub more: fn(&View, &Scope, &str, Work, Risk) -> Asking,
 }

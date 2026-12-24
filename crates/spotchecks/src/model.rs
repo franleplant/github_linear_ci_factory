@@ -128,6 +128,7 @@ pub struct Work {
     pub risk: Risk,
     pub agents: BTreeSet<String>,
 }
+type Signed = Result<(String, [u8; 64]), Fault>;
 /// Where work ends. `crates/app` fills it in.
 pub struct Sources {
     pub wants: fn(&View, &Event) -> Result<bool, Fault>,
@@ -135,5 +136,5 @@ pub struct Sources {
     /// Everyone who worked on it or decided about it, apart from the agents.
     pub part: fn(&View, subject: &str) -> Result<BTreeSet<String>, Fault>,
     /// Signs in the name of the server: the key it used, and the signature.
-    pub sign: fn(&View, &[u8]) -> Result<(String, [u8; 64]), Fault>,
+    pub sign: fn(&View, &[u8]) -> Signed,
 }

@@ -190,12 +190,16 @@ pub struct Said {
     pub quietly: bool,
 }
 type Either = Result<Result<String, String>, Fault>;
+/// An agent, and the conversation with it.
+type Made = Result<(String, String), Fault>;
+/// An identifier, and what it is called.
+type Found = Result<Option<(String, String)>, Fault>;
 /// What the parts of the product around this know how to do.
 #[derive(Clone, Copy)]
 pub struct Ways {
     /// Makes an agent that the actor answers for, with this name and most dollars a month. Gives the agent and
     /// the conversation with it.
-    pub create: fn(&mut Tx, &str, f64) -> Result<(String, String), Fault>,
+    pub create: fn(&mut Tx, &str, f64) -> Made,
     /// Ends the agent. What it had under way stops.
     pub remove: fn(&mut Tx, &str) -> Result<(), Fault>,
     /// Pauses it because of the policy, or lets it go on.
@@ -207,7 +211,7 @@ pub struct Ways {
     /// Has the agent take up something in the conversation. Gives the run, or why it cannot.
     pub say: fn(&mut Tx, &Assistant, Said) -> Either,
     /// The full identifier of an agent or workflow with this name or identifier, and what it is called.
-    pub who: fn(&View, &str) -> Result<Option<(String, String)>, Fault>,
+    pub who: fn(&View, &str) -> Found,
     /// Gives them the work, for the person. Gives the run, or why it cannot begin.
     pub give: fn(&mut Tx, &Handed) -> Either,
     /// How a run ended. None while it goes on.

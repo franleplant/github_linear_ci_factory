@@ -189,21 +189,24 @@ pub struct Holding {
     /// Nobody does, and it can be started now.
     pub ready: bool,
 }
+type Pair = Result<Option<(String, String)>, Fault>;
+type Either = Result<Result<String, String>, Fault>;
+type AtWork = Result<Option<(String, MovedWork)>, Fault>;
 /// What the parts of the product around this know how to do.
 #[derive(Clone, Copy)]
 pub struct Ways {
     /// An agent that works here, by name or identifier: its identifier and name.
-    pub agent: fn(&View, &str) -> Result<Option<(String, String)>, Fault>,
+    pub agent: fn(&View, &str) -> Pair,
     /// Where a branch is now, and the identifier of its repository. None if the actor cannot see it.
-    pub branch: fn(&View, repo: &str, branch: &str) -> Result<Option<(String, String)>, Fault>,
+    pub branch: fn(&View, repo: &str, branch: &str) -> Pair,
     /// Who holds a ticket that the actor can see.
     pub holding: fn(&View, &str) -> Result<Option<Holding>, Fault>,
     /// Gives the hold on a ticket to a member.
     pub pass: fn(&mut Tx, ticket: &str, to: &str) -> Result<(), Fault>,
     /// Has the agent go on with it, for the person. Gives the run, or why it cannot begin.
-    pub start: fn(&mut Tx, &Move) -> Result<Result<String, String>, Fault>,
+    pub start: fn(&mut Tx, &Move) -> Either,
     /// What an agent at work has, and who it is. None if there is no such work, or the actor may not see it.
-    pub work: fn(&View, run: &str) -> Result<Option<(String, MovedWork)>, Fault>,
+    pub work: fn(&View, run: &str) -> AtWork,
     /// Stops the run. Refuses whoever may not.
     pub stop: fn(&mut Tx, run: &str) -> Result<(), Fault>,
 }
