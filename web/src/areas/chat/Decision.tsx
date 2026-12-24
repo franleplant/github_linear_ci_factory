@@ -4,8 +4,9 @@ import { Link } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { Decision, DecisionOut, MessageShown, Need, Silence } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
+import { Holding } from "./Holding";
 import { OfferStanding, SettledBy, WouldDo } from "./Standing";
-import { EVERYONE, Act, By, CheckField, Dialog, Form, Loaded, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, useNames } from "../../ui";
+import { EVERYONE, Act, By, CheckField, Dialog, Form, Loaded, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time } from "../../ui";
 
 function silence(s: Silence, options: Decision["options"]): string {
   if (s === "wait") return t("If nobody answers in time, it stays open.");
@@ -39,7 +40,6 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
   const [comment, setComment] = useState("");
   const [again, setAgain] = useState(false);
   const me = useRead("access.me", {}).data?.id;
-  const name = useNames();
   const open = d.state === "open";
   return (
     <div role="group" className="decision" data-decision={d.id} data-state={d.state} aria-label={t("Decision")}>
@@ -71,11 +71,8 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
         <input type="text" className="why" aria-label={t("Why, if it helps")} placeholder={t("Why, if it helps")} dir="auto" value={comment} onChange={(e) => setComment(e.target.value)} />
       )}
       <RefusalText error={answer.error} />
-      {open && (
-        <p className="muted small">
-          {d.ask.length > 0 && t("For {names}.", { names: d.ask.map(name).join(", ") })} {d.deadline && silence(d.on_silence, d.options)}
-        </p>
-      )}
+      {open && d.deadline && <p className="muted small">{silence(d.on_silence, d.options)}</p>}
+      {open && <Holding out={p.out} />}
       {!open && (
         <p className="muted small">
           {p.out.settled_by ? <SettledBy out={p.out} /> : closed_by && d.closed_at ? rich("{who}, {time}", { who: <bdi key="w">{closed_by.name}</bdi>, time: <Time key="t" at={d.closed_at} /> }) : d.closed_at && <Time at={d.closed_at} />}

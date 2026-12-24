@@ -65,6 +65,8 @@ pub trait Objects: 'static {
     /// The run that led to this one, over however many helpers and runs that started others. It is the
     /// run itself if nothing did. Called without access checks, and nothing about it is shown.
     fn first_run(v: &View, run: &str) -> Result<String, Fault>;
+    /// The workflow that a run is of. Called without access checks.
+    fn workflow(v: &View, run: &str) -> Result<Option<String>, Fault>;
     /// Creates a ticket as the actor, and returns the object.
     fn make_ticket(tx: &mut Tx, team: &str, title: &str, description: &str) -> Result<String, Fault>;
     /// Creates a document as the actor, and returns the object.

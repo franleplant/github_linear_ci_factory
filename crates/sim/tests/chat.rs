@@ -951,9 +951,13 @@ fn nothing_tells_what_is_in_a_private_place() {
             ("chat.stop_sharing", json!({ "share": share })),
             ("chat.search", json!({ "text": "hidden", "channel": c })),
             ("decisions.get", json!({ "decision": d })),
+            ("decisions.questions", json!({ "by": format!("member:{ada}") })),
             ("decisions.answer", json!({ "decision": d, "option": 0 })),
             ("decisions.answer_together", json!({ "decisions": [d], "option": 0 })),
             ("decisions.withdraw", json!({ "decision": d })),
+            ("decisions.take", json!({ "decision": d })),
+            ("decisions.give_back", json!({ "decision": d })),
+            ("decisions.hand_over", json!({ "decision": d, "to": ada })),
             ("decisions.list", json!({ "about": object })),
             ("decisions.list", json!({ "standing": s })),
             ("decisions.set_standing", standing(None, team)),
@@ -1022,6 +1026,9 @@ fn nothing_tells_what_is_in_a_private_place() {
         "chat.set_shared_members",
         "chat.disconnect_channel",
         "decisions.standing",
+        // About people and not about any question.
+        "decisions.stand_in",
+        "decisions.stand_ins",
     ];
     for op in app::registry().ops.keys().filter(|op| op.starts_with("chat.") || op.starts_with("decisions.")) {
         assert!(names.contains(op) || takes_none.contains(op), "{op} is not checked");

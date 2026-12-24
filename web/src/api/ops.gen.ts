@@ -1795,6 +1795,8 @@ export type Decision = {
   /** The run and step that wait for it. */
   run?: string | null;
   step?: string | null;
+  /** The workflow of the run that asked. */
+  workflow?: string | null;
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
   /** A person asked again what was settled before, so only a person settles it now. */
@@ -1803,6 +1805,10 @@ export type Decision = {
   would?: (DecisionWould)[];
   /** It was settled by a standing answer, and nobody was asked. */
   settled?: DecisionSettled | null;
+  /** Who said that they will answer it. The others are not reminded of it any more. */
+  taken?: string | null;
+  /** How it came to whoever has it now, if not by being asked. Oldest first. */
+  handed?: (DecisionHanded)[];
   state: Outcome;
   /** The option that was chosen, or taken when nobody answered. */
   chosen?: number | null;
@@ -1817,12 +1823,22 @@ export type DecisionDoes = {
   /** What it is given each time. 1 to 100. */
   inputs: (unknown)[];
 };
+/** A question went from one person to another (NAV-14). */
+export type DecisionHanded = {
+  /** Whose it was. Absent if it was a team's and nobody took it in time. */
+  from?: string | null;
+  to: string;
+  why?: string;
+  at: number;
+};
 export type DecisionOut = {
   decision: Decision;
   /** Whether you can answer it now. */
   can_answer: boolean;
   asked_by: Writer;
   closed_by?: Writer | null;
+  /** Who has it now: whoever took it, or else those it was asked of, or who stands in for them. Empty if anyone who can write may answer, and once it is over. */
+  waits_for: (Writer)[];
   /** Whose standing answer settled it, if one did. */
   settled_by?: Writer | null;
   /** You have answered this kind of question the same way several times. This would settle it from now on. Set it with `decisions.set_standing`, with these limits or your own. */
@@ -6503,6 +6519,13 @@ export type Stand = {
   at?: number | null;
   /** Why newer ones could not be fetched, if so. */
   problem?: string | null;
+};
+export type StandInOut = {
+  /** Whose questions they are, and who answers them. */
+  member: Writer;
+  to: Writer;
+  /** Milliseconds since 1970. */
+  until: number;
 };
 /** A standing answer that someone could set, worked out from what they answered. */
 export type StandingOffer = {
@@ -11707,6 +11730,8 @@ export interface Ops {
   /** The run and step that wait for it. */
   run?: string | null;
   step?: string | null;
+  /** The workflow of the run that asked. */
+  workflow?: string | null;
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
   /** A person asked again what was settled before, so only a person settles it now. */
@@ -11715,6 +11740,10 @@ export interface Ops {
   would?: (DecisionWould)[];
   /** It was settled by a standing answer, and nobody was asked. */
   settled?: DecisionSettled | null;
+  /** Who said that they will answer it. The others are not reminded of it any more. */
+  taken?: string | null;
+  /** How it came to whoever has it now, if not by being asked. Oldest first. */
+  handed?: (DecisionHanded)[];
   state: Outcome;
   /** The option that was chosen, or taken when nobody answered. */
   chosen?: number | null;
@@ -11782,6 +11811,8 @@ export interface Ops {
   /** The run and step that wait for it. */
   run?: string | null;
   step?: string | null;
+  /** The workflow of the run that asked. */
+  workflow?: string | null;
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
   /** A person asked again what was settled before, so only a person settles it now. */
@@ -11790,6 +11821,10 @@ export interface Ops {
   would?: (DecisionWould)[];
   /** It was settled by a standing answer, and nobody was asked. */
   settled?: DecisionSettled | null;
+  /** Who said that they will answer it. The others are not reminded of it any more. */
+  taken?: string | null;
+  /** How it came to whoever has it now, if not by being asked. Oldest first. */
+  handed?: (DecisionHanded)[];
   state: Outcome;
   /** The option that was chosen, or taken when nobody answered. */
   chosen?: number | null;
@@ -11827,10 +11862,112 @@ export interface Ops {
   can_answer: boolean;
   asked_by: Writer;
   closed_by?: Writer | null;
+  /** Who has it now: whoever took it, or else those it was asked of, or who stands in for them. Empty if anyone who can write may answer, and once it is over. */
+  waits_for: (Writer)[];
   /** Whose standing answer settled it, if one did. */
   settled_by?: Writer | null;
   /** You have answered this kind of question the same way several times. This would settle it from now on. Set it with `decisions.set_standing`, with these limits or your own. */
   offer?: StandingOffer | null;
+} };
+  /** Gives back a decision that you took, so that it waits for everyone who was asked again. */
+  "decisions.give_back": { input: {
+  decision: string;
+}; output: {
+  id: string;
+  question: string;
+  options: (PollChoice)[];
+  /** The option that whoever asks would take, counted from 0. */
+  recommended?: number | null;
+  /** Who should answer. With nobody named, anyone with write access. */
+  ask: (string)[];
+  /** Whom it waits on although anyone who can write may answer. */
+  told?: (string)[];
+  /** Only a person can answer it, with their own sign-in. */
+  needs_person: boolean;
+  deadline?: number | null;
+  on_silence: Silence;
+  asked_by: Author;
+  asked_at: number;
+  conversation: string;
+  message: string;
+  place: Scope;
+  /** What the answer affects: a ticket, a pull request, a run. */
+  about: (string)[];
+  /** The run and step that wait for it. */
+  run?: string | null;
+  step?: string | null;
+  /** The workflow of the run that asked. */
+  workflow?: string | null;
+  /** An earlier decision that this one replaces. */
+  instead_of?: string | null;
+  /** A person asked again what was settled before, so only a person settles it now. */
+  asked_again?: boolean;
+  /** What the options would do, for those that say so. */
+  would?: (DecisionWould)[];
+  /** It was settled by a standing answer, and nobody was asked. */
+  settled?: DecisionSettled | null;
+  /** Who said that they will answer it. The others are not reminded of it any more. */
+  taken?: string | null;
+  /** How it came to whoever has it now, if not by being asked. Oldest first. */
+  handed?: (DecisionHanded)[];
+  state: Outcome;
+  /** The option that was chosen, or taken when nobody answered. */
+  chosen?: number | null;
+  closed_by?: Author | null;
+  closed_at?: number | null;
+  comment?: string;
+} };
+  /** Hands an open decision that waits for you to another person, who has to be able to write where it was asked. Whoever asked sees who has it now. */
+  "decisions.hand_over": { input: {
+  decision: string;
+  /** The person who should answer instead of you. */
+  to: string;
+  /** Why them, or what they should know. */
+  why?: string;
+}; output: {
+  id: string;
+  question: string;
+  options: (PollChoice)[];
+  /** The option that whoever asks would take, counted from 0. */
+  recommended?: number | null;
+  /** Who should answer. With nobody named, anyone with write access. */
+  ask: (string)[];
+  /** Whom it waits on although anyone who can write may answer. */
+  told?: (string)[];
+  /** Only a person can answer it, with their own sign-in. */
+  needs_person: boolean;
+  deadline?: number | null;
+  on_silence: Silence;
+  asked_by: Author;
+  asked_at: number;
+  conversation: string;
+  message: string;
+  place: Scope;
+  /** What the answer affects: a ticket, a pull request, a run. */
+  about: (string)[];
+  /** The run and step that wait for it. */
+  run?: string | null;
+  step?: string | null;
+  /** The workflow of the run that asked. */
+  workflow?: string | null;
+  /** An earlier decision that this one replaces. */
+  instead_of?: string | null;
+  /** A person asked again what was settled before, so only a person settles it now. */
+  asked_again?: boolean;
+  /** What the options would do, for those that say so. */
+  would?: (DecisionWould)[];
+  /** It was settled by a standing answer, and nobody was asked. */
+  settled?: DecisionSettled | null;
+  /** Who said that they will answer it. The others are not reminded of it any more. */
+  taken?: string | null;
+  /** How it came to whoever has it now, if not by being asked. Oldest first. */
+  handed?: (DecisionHanded)[];
+  state: Outcome;
+  /** The option that was chosen, or taken when nobody answered. */
+  chosen?: number | null;
+  closed_by?: Author | null;
+  closed_at?: number | null;
+  comment?: string;
 } };
   /** Decisions you can see, newest first: those still open, those waiting on you, or those about an object. */
   "decisions.list": { input: {
@@ -11840,6 +11977,8 @@ export interface Ops {
   about?: string | null;
   /** Only those that this standing answer settled. */
   standing?: string | null;
+  /** Only those that this agent, person or workflow asked, such as `member:k3f9` or `workflow:k3f9`, open or not. */
+  by?: string | null;
   /** Those that are over, instead of those still open. */
   closed?: boolean;
   /** Only those with all of these words in the question, an option or the comment. */
@@ -11849,6 +11988,32 @@ export interface Ops {
   items: (DecisionOut)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** How many questions an agent or a workflow asked in the last 12 weeks, how long they waited, and how often the answer was the one it had recommended. Only questions that you can read are counted. To see them, use decisions.list. */
+  "decisions.questions": { input: {
+  /** Who asked, such as `member:k3f9` or `workflow:k3f9`. */
+  by: string;
+}; output: {
+  asked: number;
+  /** A person or an agent chose an option. */
+  answered: number;
+  /** Settled by a standing answer, so nobody was asked. */
+  settled: number;
+  /** Nobody answered in time. */
+  expired: number;
+  /** Taken back, or whoever asked had ended. */
+  withdrawn: number;
+  open: number;
+  /** How long half of the answered ones waited at most, in milliseconds. */
+  waited?: number | null;
+  /** How long the longest of the answered ones waited, in milliseconds. */
+  longest?: number | null;
+  /** Answered ones that recommended an option. */
+  recommended: number;
+  /** Those of them where that option was chosen. */
+  followed: number;
+  /** There were more, and only the newest are counted. */
+  more: boolean;
 } };
   /** Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. Changing one ends what it let runs do so far. An agent that works from outside has no run to hold, so its questions go to a person. */
   "decisions.set_standing": { input: {
@@ -11881,8 +12046,75 @@ export interface Ops {
   set_at: number;
   removed?: boolean;
 } };
+  /** Hands all questions that wait for you, and those that come, to another person until a time you choose, such as while you are on leave. A question where they cannot write still waits for you, and you can always answer yourself. */
+  "decisions.stand_in": { input: {
+  /** The person who answers for you. Left out, you answer yourself again. */
+  to?: string | null;
+  /** Until when, in milliseconds since 1970. */
+  until?: number | null;
+}; output: {
+  /** Who answers for you. */
+  yours?: StandInOut | null;
+  /** For whom you answer. */
+  others: (StandInOut)[];
+} };
+  /** Who answers your questions for a while, and for whom you do. */
+  "decisions.stand_ins": { input: Record<string, never>; output: {
+  /** Who answers for you. */
+  yours?: StandInOut | null;
+  /** For whom you answer. */
+  others: (StandInOut)[];
+} };
   /** The questions that people have settled in advance, where you can see them: which action, where, how much, until when, whose answer it is and how often it was used. To see the questions that one settled, use decisions.list. */
   "decisions.standing": { input: Record<string, never>; output: (StandingOut)[] };
+  /** Says that you will answer an open decision, so that the others who were asked need not. They see that you have it, and it waits only for you. */
+  "decisions.take": { input: {
+  decision: string;
+}; output: {
+  id: string;
+  question: string;
+  options: (PollChoice)[];
+  /** The option that whoever asks would take, counted from 0. */
+  recommended?: number | null;
+  /** Who should answer. With nobody named, anyone with write access. */
+  ask: (string)[];
+  /** Whom it waits on although anyone who can write may answer. */
+  told?: (string)[];
+  /** Only a person can answer it, with their own sign-in. */
+  needs_person: boolean;
+  deadline?: number | null;
+  on_silence: Silence;
+  asked_by: Author;
+  asked_at: number;
+  conversation: string;
+  message: string;
+  place: Scope;
+  /** What the answer affects: a ticket, a pull request, a run. */
+  about: (string)[];
+  /** The run and step that wait for it. */
+  run?: string | null;
+  step?: string | null;
+  /** The workflow of the run that asked. */
+  workflow?: string | null;
+  /** An earlier decision that this one replaces. */
+  instead_of?: string | null;
+  /** A person asked again what was settled before, so only a person settles it now. */
+  asked_again?: boolean;
+  /** What the options would do, for those that say so. */
+  would?: (DecisionWould)[];
+  /** It was settled by a standing answer, and nobody was asked. */
+  settled?: DecisionSettled | null;
+  /** Who said that they will answer it. The others are not reminded of it any more. */
+  taken?: string | null;
+  /** How it came to whoever has it now, if not by being asked. Oldest first. */
+  handed?: (DecisionHanded)[];
+  state: Outcome;
+  /** The option that was chosen, or taken when nobody answered. */
+  chosen?: number | null;
+  closed_by?: Author | null;
+  closed_at?: number | null;
+  comment?: string;
+} };
   /** Closes a decision you asked for that is no longer needed. */
   "decisions.withdraw": { input: {
   decision: string;
@@ -11910,6 +12142,8 @@ export interface Ops {
   /** The run and step that wait for it. */
   run?: string | null;
   step?: string | null;
+  /** The workflow of the run that asked. */
+  workflow?: string | null;
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
   /** A person asked again what was settled before, so only a person settles it now. */
@@ -11918,6 +12152,10 @@ export interface Ops {
   would?: (DecisionWould)[];
   /** It was settled by a standing answer, and nobody was asked. */
   settled?: DecisionSettled | null;
+  /** Who said that they will answer it. The others are not reminded of it any more. */
+  taken?: string | null;
+  /** How it came to whoever has it now, if not by being asked. Oldest first. */
+  handed?: (DecisionHanded)[];
   state: Outcome;
   /** The option that was chosen, or taken when nobody answered. */
   chosen?: number | null;
@@ -22099,9 +22337,15 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "decisions.ask": { title: "Ask for a decision", about: "Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time.", query: false, destructive: false, needs: ["conversation","question","options"], fields: {"conversation":"text","question":"text","options":"json","recommended":"json","ask":"texts","needs_person":"flag","deadline":"json","on_silence":"json","about":"texts","instead_of":"text","from_message":"text"} },
   "decisions.end_standing": { title: "End a standing answer", about: "Asks people again from now on, also in runs that it already let go on: what they have not done yet, they ask again. What was done stays.", query: false, destructive: false, needs: ["id","reason"], fields: {"id":"text","reason":"text"} },
   "decisions.get": { title: "Decision", about: "A decision, its options, and how it ended.", query: true, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
-  "decisions.list": { title: "Decisions", about: "Decisions you can see, newest first: those still open, those waiting on you, or those about an object.", query: true, destructive: false, needs: [], fields: {"mine":"flag","about":"text","standing":"text","closed":"flag","text":"text","after":"text"} },
+  "decisions.give_back": { title: "Give back", about: "Gives back a decision that you took, so that it waits for everyone who was asked again.", query: false, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
+  "decisions.hand_over": { title: "Hand over", about: "Hands an open decision that waits for you to another person, who has to be able to write where it was asked. Whoever asked sees who has it now.", query: false, destructive: false, needs: ["decision","to"], fields: {"decision":"text","to":"text","why":"text"} },
+  "decisions.list": { title: "Decisions", about: "Decisions you can see, newest first: those still open, those waiting on you, or those about an object.", query: true, destructive: false, needs: [], fields: {"mine":"flag","about":"text","standing":"text","by":"text","closed":"flag","text":"text","after":"text"} },
+  "decisions.questions": { title: "How much it asks", about: "How many questions an agent or a workflow asked in the last 12 weeks, how long they waited, and how often the answer was the one it had recommended. Only questions that you can read are counted. To see them, use decisions.list.", query: true, destructive: false, needs: ["by"], fields: {"by":"text"} },
   "decisions.set_standing": { title: "Set a standing answer", about: "Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. Changing one ends what it let runs do so far. An agent that works from outside has no run to hold, so its questions go to a person.", query: false, destructive: false, needs: ["operation","places","most","until","reason"], fields: {"id":"text","operation":"text","places":"texts","most":"json","until":"json","reason":"text"} },
+  "decisions.stand_in": { title: "Let someone answer for you", about: "Hands all questions that wait for you, and those that come, to another person until a time you choose, such as while you are on leave. A question where they cannot write still waits for you, and you can always answer yourself.", query: false, destructive: false, needs: [], fields: {"to":"text","until":"json"} },
+  "decisions.stand_ins": { title: "Who answers for whom", about: "Who answers your questions for a while, and for whom you do.", query: true, destructive: false, needs: [], fields: {} },
   "decisions.standing": { title: "Standing answers", about: "The questions that people have settled in advance, where you can see them: which action, where, how much, until when, whose answer it is and how often it was used. To see the questions that one settled, use decisions.list.", query: true, destructive: false, needs: [], fields: {} },
+  "decisions.take": { title: "Take", about: "Says that you will answer an open decision, so that the others who were asked need not. They see that you have it, and it waits only for you.", query: false, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
   "decisions.withdraw": { title: "Withdraw", about: "Closes a decision you asked for that is no longer needed.", query: false, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
   "deployments.approve": { title: "Approve deployment", about: "Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.", query: false, destructive: false, needs: ["deployment","commit","approve"], fields: {"deployment":"text","commit":"text","approve":"flag","why":"text"} },
   "deployments.get": { title: "Deployment", about: "One deployment: what it changes, how far it is, who approved it, and what it would go back to.", query: true, destructive: false, needs: ["deployment"], fields: {"deployment":"text"} },
@@ -22616,6 +22860,9 @@ export const events: Record<string, string> = {
   "decision.answered": "A decision was made by choosing an option.",
   "decision.asked": "A decision was asked for.",
   "decision.expired": "Nobody answered a decision in time, and what was announced for that case applies.",
+  "decision.handed": "A decision was handed to someone else to answer, or moved on to them because nobody took it.",
+  "decision.stand_in": "Someone chose who answers what they are asked for a while, or ended that.",
+  "decision.taken": "Someone said that they will answer a decision, or gave it back.",
   "decision.withdrawn": "A decision is no longer needed.",
   "deployment.moved": "A deployment changed state, such as awaiting approval, live, or rolled back.",
   "deployment.went_on": "Something about a deployment changed, but not its state, such as how much of it is out.",

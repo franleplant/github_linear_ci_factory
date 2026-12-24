@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-692 views and actions. 648 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+688 views and actions. 644 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -48,7 +48,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Single sign-on | access | `access_single_sign_on` | `plumbline access single-sign-on` |
 | Review access now | access | `access_start_review` | `plumbline access start-review` |
 | Team | access | `access_team` | `plumbline access team` |
-| Teams | access, agents, chat, code, everywhere, evidence, home, outgoing, plans, programs, pulls, tickets, workflows | `access_teams` | `plumbline access teams` |
+| Teams | access, agents, chat, everywhere, evidence, home, outgoing, plans, programs, pulls, tickets, workflows | `access_teams` | `plumbline access teams` |
 | Access tokens | access | `access_tokens` | `plumbline access tokens` |
 | Who did this | access, everywhere | `access_who` | `plumbline access who` |
 | Withdraw invitation | access | `access_withdraw_invitation` | `plumbline access withdraw-invitation` |
@@ -63,7 +63,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Signed-in devices | account | `account_devices` | `plumbline account devices` |
 | Edit your name | account | `account_edit` | `plumbline account edit` |
 | Join organization | account | `account_join` | `plumbline account join` |
-| Your account | account, code, everywhere | `account_me` | `plumbline account me` |
+| Your account | account, everywhere | `account_me` | `plumbline account me` |
 | Your organizations | account, code, everywhere | `account_organizations` | `plumbline account organizations` |
 | Remove email address | account | `account_remove_email` | `plumbline account remove-email` |
 | Remove passkey | account | `account_remove_passkey` | `plumbline account remove-passkey` |
@@ -319,9 +319,15 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Ask for a decision | chat | `decisions_ask` | `plumbline decisions ask` |
 | End a standing answer | chat | `decisions_end_standing` | `plumbline decisions end-standing` |
 | Decision | chat | `decisions_get` | `plumbline decisions get` |
+| Give back | chat | `decisions_give_back` | `plumbline decisions give-back` |
+| Hand over | chat | `decisions_hand_over` | `plumbline decisions hand-over` |
 | Decisions | chat, tickets | `decisions_list` | `plumbline decisions list` |
+| How much it asks | everywhere | `decisions_questions` | `plumbline decisions questions` |
 | Set a standing answer | chat | `decisions_set_standing` | `plumbline decisions set-standing` |
+| Let someone answer for you | chat | `decisions_stand_in` | `plumbline decisions stand-in` |
+| Who answers for whom | chat | `decisions_stand_ins` | `plumbline decisions stand-ins` |
 | Standing answers | chat | `decisions_standing` | `plumbline decisions standing` |
+| Take | chat | `decisions_take` | `plumbline decisions take` |
 | Withdraw | chat | `decisions_withdraw` | `plumbline decisions withdraw` |
 
 ## deployments
@@ -734,21 +740,6 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Versions | pulls | `pulls_versions` | `plumbline pulls versions` |
 | Files you viewed | pulls | `pulls_viewed` | `plumbline pulls viewed` |
 | Whether it merges by itself | Not on screen | `pulls_why_unattended` | `plumbline pulls why-unattended` |
-
-## questions
-
-| View or action | On screen | MCP | Command line |
-|---|---|---|---|
-| Ask a question | code | `questions_ask` | `plumbline questions ask` |
-| Close question | code | `questions_close` | `plumbline questions close` |
-| Question | chat, code | `questions_get` | `plumbline questions get` |
-| Questions | code | `questions_list` | `plumbline questions list` |
-| Make a ticket of a question | code | `questions_make_ticket` | `plumbline questions make-ticket` |
-| Mark as the answer | chat | `questions_mark_answer` | `plumbline questions mark-answer` |
-| Where questions are asked | code | `questions_place` | `plumbline questions place` |
-| Rename question | code | `questions_rename` | `plumbline questions rename` |
-| Open question again | code | `questions_reopen` | `plumbline questions reopen` |
-| Take questions | code | `questions_set_place` | `plumbline questions set-place` |
 
 ## queue
 
