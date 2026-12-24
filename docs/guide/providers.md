@@ -1,6 +1,6 @@
 # Model providers
 
-Agents that Plumbline runs think with a model from a provider that your organization chooses, with your own key. A provider receives what the agents that use it read and write, and nothing else.
+Agents that Plumbline runs think with a model from a provider that your organization chooses, with your own key. A provider receives only what the parts of Plumbline send that your organization turned on. Plumbline itself trains no model with your content. What a provider does with what it receives is between you and them.
 
 ## Connect one
 
@@ -15,6 +15,18 @@ A service of your own works too, if it speaks the chat completions protocol. Say
 ```sh
 OWN=$(plumbline providers connect compatible --name "Our own" --address https://models.example.com/v1 --models '[{"name": "house-model", "title": "House model", "context": 128000, "output": 8000}]' --only id)
 ```
+
+## Choose what may use it
+
+Five parts of Plumbline can use a model: agents, drafts of workflows and agents, answers to questions, suggested actions, and retellings of what agents wrote to each other. Each sends nothing until someone who manages the organization turns it on. On screen you choose when you connect the first provider. Elsewhere, only agents are on until you say more.
+
+```sh
+plumbline providers uses
+plumbline providers set-use answers --on
+plumbline providers set-use answers --on=false
+```
+
+The first command says what each part sends and to which provider. Turning one off also stops requests that are on their way.
 
 ## Try one
 

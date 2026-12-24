@@ -129,7 +129,7 @@ fn work(e: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
                 may_cost: true,
             })
         } else {
-            minds.0.answer(&ask)
+            minds.answer(&ask)
         };
         let about = wish.payload.clone();
         e.system(realm, "agents.tried", now, move |tx| answered(tx, &about, result).map(|()| Value::Null))?;

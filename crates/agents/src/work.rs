@@ -17,6 +17,7 @@ use crate::people;
 use crate::providers::{self, Model, Provider};
 use crate::reach;
 use crate::talk::{Answer, Block, Done, Failure, Raw, Stop, Tool, Trouble, Turn, Use, Used};
+use crate::uses::{self, ModelUse};
 use kernel::record::index;
 use kernel::*;
 use rules::agents::{self as rule, Move, Phase as P};
@@ -441,23 +442,21 @@ pub(crate) fn agent(v: &View, name: &str) -> Result<Option<(Member, Agent)>, Fau
     Ok(None)
 }
 
-const NO_PROVIDER: &str = "No model provider is connected, so agents cannot work. Someone who manages the organization can connect one under Agents, Models.";
-
 /// Its model, or the other one if that is gone.
 fn choose(v: &View, d: &Definition) -> Result<Result<(Provider, Model, bool), String>, Fault> {
-    if let Some((p, m)) = providers::find(v, d.model.as_deref())? {
+    if let Some((p, m)) = providers::find(v, ModelUse::Agents, d.model.as_deref())? {
         return Ok(Ok((p, m, false)));
     }
     if let Some(f) = &d.fallback
-        && let Some((p, m)) = providers::find(v, Some(f))?
+        && let Some((p, m)) = providers::find(v, ModelUse::Agents, Some(f))?
     {
         return Ok(Ok((p, m, true)));
     }
     Ok(Err(match &d.model {
-        Some(m) if providers::find(v, None)?.is_some() => {
+        Some(m) if providers::find(v, ModelUse::Agents, None)?.is_some() => {
             format!("No connected provider has the model {m}. Connect one that does, or choose another model.")
         }
-        _ => NO_PROVIDER.into(),
+        _ => uses::why_none(v, ModelUse::Agents)?,
     }))
 }
 
@@ -982,7 +981,7 @@ const WENT_BEFORE: &str = "\n\nYou have been working on this already. Your own n
 fn fall_back(tx: &mut Tx, s: &mut Session, why: &str) -> Result<bool, Fault> {
     let d = s.definition(tx)?;
     let Some(name) = d.and_then(|d| d.fallback).filter(|_| !s.fell_back) else { return Ok(false) };
-    let Some((p, m)) = providers::find(tx, Some(&name))? else { return Ok(false) };
+    let Some((p, m)) = providers::find(tx, ModelUse::Agents, Some(&name))? else { return Ok(false) };
     add(tx, s, Part::Note(format!("{why} It goes on with {}.", m.title())))?;
     (s.provider, s.model, s.fell_back, s.failures) = (p.id, m, true, 0);
     // Another model counts tokens differently, so what is known does not hold for it.

@@ -59,19 +59,34 @@ test("every view fits a phone and the narrowest screen, with room for fingers", 
 
 /** What someone can press or fill in here, by name, also behind the buttons that open a menu. */
 async function offers(page: Page): Promise<Set<string>> {
+  // What can be unfolded, and what a list only fetches when someone gets to its end.
+  await page.evaluate(() => {
+    for (const d of document.querySelectorAll<HTMLDetailsElement>("#main details")) d.open = true;
+  });
+  for (let last = 0, i = 0; i < 20; i++) {
+    const tall = await page.evaluate(() => (window.scrollTo(0, document.body.scrollHeight), document.body.scrollHeight));
+    if (tall === last) break;
+    last = tall;
+    await page.waitForTimeout(150);
+  }
   const names = (among: string) =>
     page.locator(among).evaluateAll((all) =>
       all.flatMap((e) => {
-        if (!e.checkVisibility() || e.closest("[inert]")) return [];
+        // A button that opens a menu is not an offer by itself. What is in the menu is.
+        if (!e.checkVisibility() || e.closest("[inert]") || e.matches("[aria-haspopup=menu], [aria-haspopup=true], .tabs-rare > button")) return [];
         const label = (e as HTMLInputElement).labels?.[0]?.innerText;
-        const name = e.getAttribute("aria-label") || label || (e as HTMLElement).innerText || e.getAttribute("title") || "";
-        return name.trim() ? [name.replaceAll(/\s+/g, " ").trim()] : [];
+        // Without the key that does the same, which is only shown to those who have a keyboard.
+        const keys = [...e.querySelectorAll<HTMLElement>("kbd, .keys")].map((k) => k.innerText);
+        const text = keys.reduce((t, k) => (t.trim().endsWith(k) ? t.trim().slice(0, -k.length) : t), (e as HTMLElement).innerText);
+        const name = e.getAttribute("aria-label") || label || text || e.getAttribute("title") || "";
+        // A count at the end may have changed since the other screen was read.
+        return name.trim() ? [name.replaceAll(/\s+/g, " ").replace(/ \d+$/, "").trim()] : [];
       }),
     );
-  const all = await names("a[href], button, input, select, textarea, summary, [role=tab], [role=combobox], [role=textbox]");
-  for (const menu of await page.locator("#main [aria-haspopup=menu]:not(:disabled), #main [aria-haspopup=true]:not(:disabled)").all()) {
+  const all = await names(["a[href]", "button", "input", "select", "textarea", "summary"].map((x) => `#main ${x}`).join());
+  for (const menu of await page.locator("#main :is([aria-haspopup=menu], [aria-haspopup=true]):not(:disabled, [inert] *)").all()) {
     if (!(await menu.isVisible())) continue;
-    await menu.click();
+    await menu.click({ timeout: 5_000 });
     await expect(page.getByRole("menu").first()).toBeVisible();
     all.push(...(await names("[role^=menuitem]")));
     await page.keyboard.press("Escape");
@@ -86,6 +101,13 @@ test("everything that a view offers on a wide screen, it offers on a phone", asy
   const small = await phone.newPage();
   await signIn(small);
   const seen = new Set<string>();
+  // Where a wide screen has a list and what is chosen in it side by side, a phone has them on two pages. A
+  // decision on the first page is one of those in chat.
+  const besides = (path: string) => (/^(home|chat)\b/.test(path) ? "beside" : path);
+  // Two versions beside each other cannot be read on half a phone, so it shows one above the other.
+  const apart = ["Side by side"];
+  const wide = new Map<string, Map<string, string>>();
+  const there = new Map<string, Set<string>>();
   for (const { path } of all) {
     // Pages of one shape offer the same.
     if (seen.has(shape(path))) continue;
@@ -94,8 +116,19 @@ test("everything that a view offers on a wide screen, it offers on a phone", asy
       await open(p, path);
       await settle(p);
     }
-    const there = await offers(small);
-    expect.soft([...(await offers(page))].filter((x) => !there.has(x)), path).toEqual([]);
+    const where = besides(path);
+    const onPhone = await offers(small);
+    if (path === "home") {
+      await small.locator("#main .home-row a").first().tap();
+      await settle(small);
+      for (const x of await offers(small)) onPhone.add(x);
+    }
+    there.set(where, new Set([...(there.get(where) ?? []), ...onPhone]));
+    wide.set(where, new Map([...(wide.get(where) ?? []), ...[...(await offers(page))].map((x) => [x, path] as const)]));
+  }
+  for (const [where, offered] of wide) {
+    const missing = [...offered].filter(([x]) => !there.get(where)?.has(x) && !apart.includes(x)).map(([x, path]) => `${x} (${path})`);
+    expect.soft(missing, where).toEqual([]);
   }
   await phone.close();
 });

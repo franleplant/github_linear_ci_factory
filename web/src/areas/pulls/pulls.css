@@ -65,12 +65,14 @@
 /* Code */
 .change-page { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--s5); }
 .change-list { position: sticky; inset-block-start: 160px; align-self: start; max-block-size: calc(100dvh - 180px); overflow-y: auto; font-size: var(--small); }
-.change-list ul { list-style: none; padding: 0; }
-.change-list a { display: flex; align-items: center; gap: var(--s2); min-block-size: 26px; padding-inline: var(--s2); border-radius: var(--radius); text-decoration: none; }
-.change-list a:hover { background: var(--sunk); }
-.change-list a > .mono { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.change-list a > .lucide { inline-size: 14px; block-size: 14px; color: var(--muted); }
-.change-list [data-viewed="true"] a > .mono { color: var(--muted); }
+.change-jump { display: none; }
+.change-jump > summary { cursor: pointer; }
+:is(.change-list, .change-jump) ul { list-style: none; padding: 0; }
+:is(.change-list, .change-jump) a { display: flex; align-items: center; gap: var(--s2); min-block-size: 26px; padding-inline: var(--s2); border-radius: var(--radius); text-decoration: none; }
+:is(.change-list, .change-jump) a:hover { background: var(--sunk); }
+:is(.change-list, .change-jump) a > .mono { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(.change-list, .change-jump) a > .lucide { inline-size: 14px; block-size: 14px; color: var(--muted); }
+:is(.change-list, .change-jump) [data-viewed="true"] a > .mono { color: var(--muted); }
 .change-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .change-bar .button[aria-pressed="true"], .conflict .button[aria-pressed="true"] { border-color: var(--text); background: var(--chosen); }
 .progress { display: inline-flex; align-items: center; gap: var(--s2); margin-inline-start: auto; }
@@ -122,9 +124,10 @@
 @media (max-width: 900px) {
   .change-page { grid-template-columns: minmax(0, 1fr); }
   .change-list { display: none; }
+  .change-jump { display: block; }
   .split-button { display: none; }
   .conflict-sides { grid-template-columns: minmax(0, 1fr); }
 }
-@media (pointer: coarse) { .viewed, .change-list a { min-block-size: 44px; } }
+@media (pointer: coarse) { .viewed, :is(.change-list, .change-jump) a, .change-jump > summary { min-block-size: 44px; } }
 .pulls-seen ul { display: grid; gap: var(--s1); margin: var(--s1) 0 0; padding: 0; list-style: none; }
 .pulls-seen > summary { cursor: pointer; }

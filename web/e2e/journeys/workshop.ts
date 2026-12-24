@@ -112,7 +112,7 @@ export class Cast {
   }
   async start(): Promise<void> {
     const models = [{ name: this.model, context: 200_000, output: 8000, costs: { input: 3, output: 15 } }];
-    this.provider = (await this.boss.use("providers_connect", { kind: "compatible", name: `Stand-in for a model, ${this.model}`, address: await this.mind.start(), models })).id;
+    this.provider = (await this.boss.use("providers_connect", { kind: "compatible", name: `Stand-in for a model, ${this.model}`, address: await this.mind.start(), uses: ["agents", "drafts", "answers", "suggestions", "retellings"], models })).id;
   }
   async stop(): Promise<void> {
     await this.boss.use("providers_disconnect", { provider: this.provider }).catch(() => undefined);

@@ -67,7 +67,7 @@ impl Site {
         let front = Front::new(&format!("http://localhost:{port}"), &[[2; 32]]).unwrap();
         let doors = Doors::new(Some(&format!("http://{{}}.localhost:{port}")), None).unwrap();
         let engine = Arc::new(
-            engine.with(Vault::new(vec![[1; 32]]).unwrap()).with(front).with(doors).with(Minds(model.clone())),
+            engine.with(Vault::new(vec![[1; 32]]).unwrap()).with(front).with(doors).with(Minds::new(model.clone())),
         );
         let boss = Actor { in_person: true, ..Actor::member(&world::found(&engine, "acme").owner, "api") };
         let host = Host::new(engine.clone(), &folder.join("copies")).unwrap();

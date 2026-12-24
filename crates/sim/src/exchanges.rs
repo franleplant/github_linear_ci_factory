@@ -66,7 +66,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
     let store = Arc::new(FaultyStore::new(seed ^ 0xfac, [0, 4][rng.below(2)]));
     let e = app::engine(store, files::store::Files::memory())
         .with(workflows::vault::Vault::new(vec![[7; 32]]).unwrap())
-        .with(Minds(script));
+        .with(Minds::new(script));
     let boss = Actor { in_person: true, ..Actor::member(&world::found(&e, REALM).owner, "web") };
     let asked = Cell::new(0);
     let ask = |who: &Actor, op: &str, input: Value| {

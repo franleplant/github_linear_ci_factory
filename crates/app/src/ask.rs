@@ -1,9 +1,10 @@
 //! How questions and suggestions reach a model (NAV-6, NAV-12): the one that agents use, from the budget of the
 //! organization.
 
-use ::find::think::{Held, Prompt, Ready, Thinker, Thought, Use};
+use ::find::think::{For, Held, Prompt, Ready, Thinker, Thought, Use};
 use agents::providers::{self, Provider};
 use agents::talk::{Answer, Ask, Block, Effort, Failure, Minds, Tool, Trouble, Turn};
+use agents::uses::{self, ModelUse};
 use kernel::*;
 use rules::agents as rule;
 use workflows::engine;
@@ -19,12 +20,24 @@ pub fn thinker() -> Thinker {
     Thinker { reserve, think, settle }
 }
 pub fn ready() -> Ready {
-    Ready(|v| v.as_system("only whether there is one", |v| Ok(providers::find(v, None)?.is_some())))
+    Ready(|v, what| {
+        v.as_system("only whether there is one", |v| {
+            let what = of(what);
+            Ok(if providers::find(v, what, None)?.is_some() { None } else { Some(uses::why_none(v, what)?) })
+        })
+    })
+}
+fn of(what: For) -> ModelUse {
+    match what {
+        For::Answers => ModelUse::Answers,
+        For::Suggestions => ModelUse::Suggestions,
+        For::Retellings => ModelUse::Retellings,
+    }
 }
 
-fn reserve(tx: &mut Tx, letters: usize) -> Result<Result<Held, String>, Fault> {
-    let Some((provider, model)) = providers::find(tx, None)? else {
-        return Ok(Err("Nobody has connected a model yet, and this needs one. Whoever manages agents can connect it. Search works without.".into()));
+fn reserve(tx: &mut Tx, what: For, letters: usize) -> Result<Result<Held, String>, Fault> {
+    let Some((provider, model)) = providers::find(tx, of(what), None)? else {
+        return Ok(Err(uses::why_none(tx, of(what))?));
     };
     // Nearly every text needs fewer tokens than it has letters.
     let input = AROUND + letters as u64;
@@ -43,7 +56,7 @@ fn reserve(tx: &mut Tx, letters: usize) -> Result<Result<Held, String>, Fault> {
     if engine::set_aside(tx, &draws, aside)?.is_err() {
         return Ok(Err("What the organization may spend is used up, so nothing can be asked now.".into()));
     }
-    Ok(Ok(Held { provider: provider.id, model: model.name, output, aside, draws }))
+    Ok(Ok(Held { what, provider: provider.id, model: model.name, output, aside, draws }))
 }
 
 fn settle(tx: &mut Tx, h: &Held, cost: u64) -> Result<(), Fault> {
@@ -56,7 +69,7 @@ fn think(e: &Engine, realm: &str, h: &Held, p: &Prompt, now: u64) -> Result<Thou
         v.as_system("the server itself asks the model", |v| match v.get::<Provider>(&h.provider)? {
             Some(p) => {
                 let model = p.models.iter().find(|m| m.name == h.model).cloned();
-                Ok((Some(providers::connection(v, &p)?), model))
+                Ok((Some(providers::way(v, of(h.what), &p.id)?), model))
             }
             None => Ok((None, None)),
         })
@@ -75,7 +88,7 @@ fn think(e: &Engine, realm: &str, h: &Held, p: &Prompt, now: u64) -> Result<Thou
         sees: false,
     };
     let minds = e.look(realm, nobody(), now, |v| v.service::<Minds>().cloned())?.0;
-    Ok(match minds.0.answer(&ask) {
+    Ok(match minds.answer(&ask) {
         Ok(a) => {
             let used: rule::Used = a.used.into();
             Thought { cost: rule::cost(&model.price(used.all_input()), &used), did: Ok(uses(a)) }

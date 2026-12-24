@@ -90,7 +90,7 @@ impl Org {
         let files = Files::memory();
         let engine = app::engine(Arc::new(MemStore::default()), files.clone())
             .with(Vault::new(vec![[7; 32]]).unwrap())
-            .with(Minds(Arc::new(Model)));
+            .with(Minds::new(Arc::new(Model)));
         let w = world::found(&engine, "r");
         let owner = Actor { in_person: true, ..Actor::member(&w.owner, "web") };
         let ask = |op: &str, input: Value| {

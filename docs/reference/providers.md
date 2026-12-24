@@ -5,7 +5,7 @@ Everything that can be done with providers. [The guide](../guide/providers.md) e
 
 ## Connect model provider
 
-Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives what agents that use it read and write, and nothing else.
+Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives only what the parts of Plumbline send that you turn on.
 
 Not settled yet: it can still change without notice.
 
@@ -25,6 +25,7 @@ It takes:
 | `address` | text | Optional. Where it is reached, such as `https://models.example.com/v1`. The Claude API's own if left out. |
 | `key` | text | Optional. For the Claude API, an API key from the Claude Console. Leave out to keep the one there is, or if your service asks for none. |
 | `models` | list of {name, title, context, output, costs, long, sees} | Optional. The models agents can use. Known already for the Claude API. |
+| `uses` | list of agents\|drafts\|answers\|suggestions\|retellings | Optional. Which parts of Plumbline may send content to a model from now on. `providers.uses` says what each sends. If left out this stays as it is, and with a first provider only agents may. |
 
 It answers:
 
@@ -88,7 +89,7 @@ plumbline providers disconnect $OWN
 
 ## Model providers
 
-The services whose models agents think with: which models each has, what they cost, and whether it answers. Each receives what the agents that use it read and write. Never their keys.
+The services whose models agents think with: which models each has, what they cost, and whether it answers. What each receives is in providers.uses. Never their keys.
 
 Changes nothing.
 
@@ -109,6 +110,36 @@ It answers:
 
 ```sh
 plumbline providers list
+```
+
+## Choose what uses models
+
+Lets one part of Plumbline send content to your model providers, or stops that. After it is turned off nothing more is sent for it, also not for work that has begun. See what each part sends with providers.uses.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `providers_set_use` |
+| Command line | `plumbline providers set-use` |
+| API | `POST /api/v1/ORGANIZATION/providers.set_use` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `use` | agents\|drafts\|answers\|suggestions\|retellings |  |
+| `on` | yes or no |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {what, title, sends, on, to} |  |
+
+```sh
+plumbline providers set-use answers --on=false
+plumbline providers set-use answers --on
 ```
 
 ## Try model provider
@@ -147,4 +178,28 @@ It answers:
 
 ```sh
 plumbline providers try $OWN
+```
+
+## What uses models
+
+Which parts of Plumbline may send content to a model provider, what each sends, and to which provider. What is not on sends nothing. Plumbline itself trains no model with your content.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `providers_uses` |
+| Command line | `plumbline providers uses` |
+| API | `POST /api/v1/ORGANIZATION/providers.uses` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {what, title, sends, on, to} |  |
+
+```sh
+plumbline providers uses
 ```

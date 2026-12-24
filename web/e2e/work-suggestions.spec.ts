@@ -18,7 +18,7 @@ test("someone says what they want done, sees the exact action, and only then is 
   const boss = Agent.owner(request);
   await boss.use("access_create_team", { name: "Coast", handle: "coast", visibility: "organization" }).catch(() => undefined);
   const models = [{ name: "helper-large", context: 400_000, output: 16_000, costs: { input: 1, output: 5 } }];
-  const connected = await boss.use("providers_connect", { kind: "compatible", name: "Helping hand", address: await mind.start(), key: "a-key-that-is-sealed", models });
+  const connected = await boss.use("providers_connect", { kind: "compatible", name: "Helping hand", address: await mind.start(), key: "a-key-that-is-sealed", uses: ["agents", "suggestions"], models });
   try {
     const made = await boss.use("tickets_create", { team: "coast", title: "The lighthouse blinks twice", description: "It should blink once." });
     await signIn(page);

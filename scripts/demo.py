@@ -49,6 +49,8 @@ PORT = os.environ.get("DEMO_PORT", "8080")
 URL = f"http://localhost:{PORT}"
 IMAGE = "docker.io/library/node:22-bookworm"
 DOLLARS = 10
+# The demo shows all of them. An organization of your own chooses.
+USES = ["agents", "drafts", "answers", "suggestions", "retellings"]
 
 CHECK = f"""name = "Check"
 about = "Tests the shop."
@@ -123,7 +125,7 @@ def catalog(address: str, key: str, model: str) -> dict:
 
 def connect_real(p: Plumbline, key: str, address: str | None, model: str | None) -> dict:
     if not address:
-        return p.use("providers.connect", kind="anthropic", key=key)
+        return p.use("providers.connect", kind="anthropic", key=key, uses=USES)
     if not model:
         sys.exit("Say which model with --model, as the service calls it.")
     known = catalog(address, key, model)
@@ -136,14 +138,14 @@ def connect_real(p: Plumbline, key: str, address: str | None, model: str | None)
         "output": min(known.get("output") or 8_000, 32_000),
         "costs": known.get("costs") or {"input": 0, "output": 0},
     }
-    return p.use("providers.connect", kind="compatible", name="Real model", address=address, key=key, models=[one])
+    return p.use("providers.connect", kind="compatible", name="Real model", address=address, key=key, models=[one], uses=USES)
 
 
 def connect_practice(p: Plumbline, address: str) -> dict:
     # It costs nothing, and says so.
     model = {"name": "practice", "title": "Practice model", "context": 1_000_000, "output": 32_000}
     name = "Practice model (prepared answers)"
-    return p.use("providers.connect", kind="compatible", name=name, address=address, models=[model])
+    return p.use("providers.connect", kind="compatible", name=name, address=address, models=[model], uses=USES)
 
 
 def try_it(p: Plumbline, provider: str) -> None:

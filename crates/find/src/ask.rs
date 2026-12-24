@@ -13,7 +13,7 @@
 
 use crate::Sources;
 use crate::ops::{FindIn, search};
-use crate::think::{Held, Prompt, Ready, Thinker, Thought, Tool, Use, listed};
+use crate::think::{For, Held, Prompt, Ready, Thinker, Thought, Tool, Use, listed};
 use kernel::op::RefusalCode;
 use kernel::*;
 use rules::ask as rule;
@@ -237,7 +237,9 @@ impl Command for Ask {
 fn next(tx: &mut Tx, q: &mut Question) -> Result<(), Fault> {
     let reserve = tx.service::<Thinker>()?.reserve;
     let letters = SOURCES * LETTERS;
-    let held = tx.as_system("an answer is paid for by the organization, as an agent is", |tx| reserve(tx, letters))?;
+    let held = tx.as_system("an answer is paid for by the organization, as an agent is", |tx| {
+        reserve(tx, For::Answers, letters)
+    })?;
     match held {
         Ok(h) => {
             q.round += 1;
@@ -302,7 +304,7 @@ impl Query for List {
         let me = v.actor().member.clone();
         let all = v.by::<Question>("member", &(&me,), None, 20)?.items;
         let items = all.into_iter().map(|q| AskedBefore { id: q.id, question: q.text, at: q.at }).collect();
-        Ok(Before { items, ready: (v.service::<Ready>()?.0)(v)? })
+        Ok(Before { items, ready: (v.service::<Ready>()?.0)(v, For::Answers)?.is_none() })
     }
 }
 pub fn forget(tx: &mut Tx, which: &Value) -> Result<(), Fault> {
