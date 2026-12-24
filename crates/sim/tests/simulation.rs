@@ -286,7 +286,7 @@ fn memories_stay_with_those_who_may_know() {
 #[test]
 fn runs_keep_their_promises_through_failures() {
     let mut t = runs::Tally::default();
-    let (done, enough) = histories(500, |seed| runs::run(seed, 80));
+    let (done, enough) = histories(600, |seed| runs::run(seed, 80));
     done.into_iter().for_each(|one| t.add(one));
     println!("{t:?}");
     if enough {

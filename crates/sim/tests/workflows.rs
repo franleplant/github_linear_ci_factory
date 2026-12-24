@@ -4,12 +4,14 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use files::store::Files;
+use kernel::log::LogRecord;
 use kernel::log::sha256_hex;
-use kernel::store::MemStore;
+use kernel::store::{Decide, Heard, Look, MemStore, Snapshot, Store, StoreError, Whether};
 use kernel::*;
 use serde_json::{Value, json};
 use sim::world;
 use std::cell::Cell;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use workflows::outside::{Answer, Ask, Network, Outside, Unanswered};
 use workflows::vault::Vault;
@@ -37,8 +39,11 @@ struct Org {
 }
 impl Org {
     fn new() -> Self {
+        Self::on_store(Arc::new(MemStore::default()))
+    }
+    fn on_store(store: Arc<dyn Store>) -> Self {
         let site = Arc::new(Site::default());
-        let engine = app::engine(Arc::new(MemStore::default()), Files::memory());
+        let engine = app::engine(store, Files::memory());
         let engine = engine.with(Vault::new(vec![[7; 32]]).unwrap()).with(Outside(site.clone()));
         let owner = world::found(&engine, "r").owner;
         let o = Org { engine, site, owner, now: Cell::new(10) };
@@ -686,4 +691,75 @@ fn a_run_lists_what_it_made_and_changed_for_those_who_can_see_it() {
     o.ok("access.give", json!({ "place": "team:core", "to": { "member": ana }, "level": "read" }));
     let seen = o.ask(&Actor::member(&ana, "web"), "runs.made", json!({ "run": run })).unwrap_err();
     assert!(seen.contains("only for those who can read all of it"), "{seen}");
+}
+
+/// Counts how often it is asked for who made a workflow what it is.
+#[derive(Default)]
+struct Asked {
+    inner: MemStore,
+    times: AtomicUsize,
+}
+struct Seen<'a>(&'a dyn Snapshot, &'a AtomicUsize);
+impl Seen<'_> {
+    fn note(&self, key: &[u8]) {
+        let table = b"workflow_authors";
+        if key.windows(table.len()).any(|w| w == table) {
+            self.1.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+}
+impl Snapshot for Seen<'_> {
+    fn get(&self, key: &[u8]) -> Result<Option<Vec<u8>>, StoreError> {
+        self.note(key);
+        self.0.get(key)
+    }
+    fn scan(&self, prefix: &[u8], after: Option<&[u8]>, limit: usize) -> Result<store::Pairs, StoreError> {
+        self.note(prefix);
+        self.0.scan(prefix, after, limit)
+    }
+    fn log(&self, after: u64, limit: usize) -> Result<Vec<LogRecord>, StoreError> {
+        self.0.log(after, limit)
+    }
+    fn version(&self) -> u64 {
+        self.0.version()
+    }
+    fn written(&self, since: u64) -> Result<Option<Vec<Vec<u8>>>, StoreError> {
+        self.0.written(since)
+    }
+}
+impl Store for Asked {
+    fn transact(&self, realm: &str, decide: &mut Decide) -> Result<(), StoreError> {
+        self.inner.transact(realm, &mut |s| decide(&Seen(s, &self.times)))
+    }
+    fn read(&self, realm: &str, look: &mut Look) -> Result<(), StoreError> {
+        self.inner.read(realm, &mut |s| look(&Seen(s, &self.times)))
+    }
+    fn erase(&self, realm: &str, whether: &mut Whether) -> Result<bool, StoreError> {
+        self.inner.erase(realm, whether)
+    }
+    fn realms(&self) -> Result<Vec<String>, StoreError> {
+        self.inner.realms()
+    }
+    fn listen(&self, heard: Heard) {
+        self.inner.listen(heard);
+    }
+}
+
+/// QUAL-2: hundreds of steps write something each second, one after the other. Where there are
+/// thousands of places, what each author of a workflow could do in them takes long to read.
+#[test]
+fn what_a_step_writes_is_kept_without_looking_up_who_made_its_workflow() {
+    let store = Arc::new(Asked::default());
+    let o = Org::on_store(store.clone());
+    let w = o.on("name = 'A'\non = [{ by_hand = true }]\n[[steps]]\nid = 'a'\nrun = 'a'\n");
+    o.ok("workflows.start", json!({ "workflow": w }));
+    o.settle();
+    let times = || store.times.swap(0, Ordering::SeqCst);
+    times();
+    let work = o.take("M").remove(0);
+    assert!(times() > 0, "taking a step does not depend on who made it, or this does not count");
+    for part in 0..3 {
+        o.machine("M", "machines.say", json!({ "attempt": work["attempt"], "part": part, "text": "a line\n" }));
+    }
+    assert_eq!(times(), 0);
 }

@@ -25,7 +25,6 @@ use rules::workbenches::{Ends, Moves, Stays, Times, ends, may_open};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
 
 /// Rings when what a closed one kept has reached its age.
 const FORGET: &str = "workflows.workbenches";
@@ -118,11 +117,7 @@ pub fn take_out(v: &View, id: &str) -> Result<(String, File), Fault> {
 pub(crate) fn caps(v: &View, place: &Scope) -> Caps {
     let reads = v.registry().ops.iter().filter(|(_, o)| o.is_query()).map(|(name, _)| (*name).to_owned());
     let operations = reads.chain(["code.receive", "code.push"].map(str::to_owned)).collect();
-    Caps {
-        elsewhere: Level::None,
-        places: BTreeMap::from([(place.clone(), Level::Write)]),
-        operations: Some(operations),
-    }
+    Caps { elsewhere: Level::None, places: [(place.clone(), Level::Write)].into(), operations: Some(operations) }
 }
 /// The workbench that whoever asks works in, if they do.
 pub(crate) fn at_work(v: &View, who: &Actor) -> Result<Option<Door>, Fault> {

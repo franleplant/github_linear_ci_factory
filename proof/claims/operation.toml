@@ -153,3 +153,48 @@ covers = "code"
 file = "crates/sim/tests/pulls.rs"
 check = "tickets_that_ask_for_the_same_are_a_suggestion_and_private_work_is_not_hinted_at"
 limits = "45 closed tickets with the same title. A word that 50 tickets in progress have counts as saying nothing. After an upgrade, tickets that were in progress before are found only once they are in the new index. How long it takes was measured by hand with 1 million tickets."
+
+[[claim]]
+supports = ["QUAL-1"]
+claim = "A part of the server that found nothing to do looks again only when something it read was written, and then at once."
+level = "tested"
+covers = "code"
+file = "crates/server/src/upkeep.rs"
+check = "a_worker_looks_when_something_it_read_was_written"
+limits = "One worker on one server, with the store in memory. What depends on the time or on something outside the store is looked at once a second. How much faster this makes everything else was measured by hand, in docs/MEASUREMENTS.md."
+
+[[claim]]
+supports = ["QUAL-1"]
+claim = "Whoever is told that nothing they read has changed would read the same again."
+level = "tested"
+covers = "code"
+file = "crates/kernel/src/lookout.rs"
+check = "what_is_the_same_was_not_written"
+limits = "Random orders of up to 40 commits, looks and questions about four records, on one server. Being told to look again without need is allowed where several commits are asked for together."
+
+[[claim]]
+supports = ["QUAL-2"]
+claim = "What a step writes is kept without looking up who made its workflow, which takes long where there are thousands of places."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workflows.rs"
+check = "what_a_step_writes_is_kept_without_looking_up_who_made_its_workflow"
+limits = "Counts the questions to the store for three lines of one step. Taking and finishing a step still look it up."
+
+[[claim]]
+supports = ["QUAL-1", "NAV-15"]
+claim = "Whoever answers for runs that nobody asked for is told of them from an index of their own workflows, and of the same ones before older workflows are in it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/wish.rs"
+check = "what_an_agent_from_outside_gives_out_ends_at_it_and_is_marked"
+limits = "Two runs of one agent. Reads by team are not tried."
+
+[[claim]]
+supports = ["QUAL-2"]
+claim = "A long record that was read before is not taken apart again, one with other bytes always is, and what is remembered has a limit."
+level = "tested"
+covers = "code"
+file = "crates/kernel/src/parsed.rs"
+check = "the_same_bytes_are_the_same_record_and_others_are_not"
+limits = "Four records of one kind. The limit is checked in only_so_much_is_remembered."

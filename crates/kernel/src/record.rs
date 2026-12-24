@@ -6,7 +6,7 @@ use serde::{Serialize, de::DeserializeOwned};
 
 /// Something stored. Its place decides who can see it, and its indexes are kept in step by the
 /// kernel, so an area cannot save one without the other.
-pub trait Record: Serialize + DeserializeOwned + Clone {
+pub trait Record: Serialize + DeserializeOwned + Clone + Send + Sync + 'static {
     const TABLE: &'static str;
     /// The level needed on the record's place to save or remove it.
     const WRITE: Level = Level::Write;

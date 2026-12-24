@@ -226,7 +226,7 @@ impl<'a> State<'a> {
         Ok(self.pages(primary_prefix::<R>(prefix), None, usize::MAX, false, &|_| Ok(true))?.items)
     }
     fn decode<R: Record>(&self, bytes: Option<Vec<u8>>) -> Result<Option<R>, Fault> {
-        bytes.map(|b| serde_json::from_slice(&b)).transpose().map_err(|e| Fault::Broken(format!("{}: {e}", R::TABLE)))
+        bytes.map(|b| self.services.parsed.get(b)).transpose()
     }
     pub fn by<R: Record>(
         &self,
