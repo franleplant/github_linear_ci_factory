@@ -119,7 +119,7 @@ impl Query for Sources {
                     What::Release,
                 ],
                 how: if from == Service::GitHub {
-                    "Make a personal access token on GitHub, under Settings, Developer settings. It only has to read these repositories: contents, `issues`, pull requests and metadata."
+                    "Make a personal access token on GitHub, under Settings, Developer settings. It only has to read these repositories: contents, issues, pull requests and metadata."
                 } else {
                     "Make a personal access token on GitLab, under Preferences, Access tokens. It needs read_api and read_repository."
                 }
