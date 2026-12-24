@@ -80,7 +80,7 @@ function UnaskedRow(p: { of: { first: WishAstray; more: number }; among?: boolea
   return (
     <Row
       to={kind?.to(id) ?? "/agents/flags"}
-      title={p.among ? t("Nobody asked for this: {title}", { title: first.title }) : <bdi>{first.title}</bdi>}
+      title={p.among ? t("Nobody asked for this: {title}", { title: first.title }) : first.title}
       meta={
         <>
           <Who id={first.by} /> {first.merged && <>· {t("Merged without a person")} </>}
