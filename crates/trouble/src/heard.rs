@@ -92,6 +92,9 @@ const HOLDS: [&str; 18] = [
     "standing",
     "postponed",
 ];
+/// Said by one that goes on again.
+const ENDS: [&str; 8] =
+    ["no longer", "not holding", "not waiting", "any more", "anymore", "stopped", "stop holding", "stop waiting"];
 /// Words that say nothing about what a sentence is about, besides those in `SMALL` and `HOLDS`.
 const FILL: [&str; 47] = [
     "a",
@@ -203,7 +206,10 @@ pub fn holds(text: &str) -> Option<&str> {
     sentences(text).find(|s| {
         let words = plain(s);
         let keeps = words.iter().any(|w| w == "keep" || w == "keeping") && words.iter().any(|w| w == "until");
-        !s.ends_with('?') && (keeps || words.iter().any(|w| HOLDS.contains(&w.as_str())))
+        let goes_on = s.to_lowercase();
+        !s.ends_with('?')
+            && !ENDS.iter().any(|e| goes_on.contains(e))
+            && (keeps || words.iter().any(|w| HOLDS.contains(&w.as_str())))
     })
 }
 /// Whether a person says how something is to be done. Everything that could be one counts, because
@@ -351,7 +357,13 @@ mod tests {
         ] {
             assert_eq!(announces(t), None, "{t}");
         }
-        for t in ["Merged. All tests pass.", "Is anyone waiting?", "I took the second one."] {
+        for t in [
+            "Merged. All tests pass.",
+            "Is anyone waiting?",
+            "I took the second one.",
+            "I am no longer holding mine.",
+            "Not waiting any more, it is merged.",
+        ] {
             assert_eq!(holds(t), None, "{t}");
         }
         assert!(directs("Do not open pull requests before the green call."));

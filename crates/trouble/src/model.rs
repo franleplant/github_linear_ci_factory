@@ -128,10 +128,10 @@ pub(crate) struct Forbids {
     pub talk: String,
     /// It says only when something holds, in no fixed words, so another who says the same shows nothing.
     #[serde(default)]
-    pub loose: bool,
-    /// Others who hold back since, and whether they say that this is why.
+    pub weak: bool,
+    /// Where others there said that they hold back because of it, the latest of each.
     #[serde(default)]
-    pub held: Vec<(Sign, bool)>,
+    pub held: Vec<Sign>,
 }
 impl Record for Forbids {
     const TABLE: &'static str = "trouble_forbids";

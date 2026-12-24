@@ -20,10 +20,11 @@ pub fn spends_in_vain(failures: usize) -> bool {
 pub fn is_repeated(agents: usize) -> bool {
     agents > 1
 }
-/// Whether others hold back because of something that an agent said holds for everyone. One is enough
-/// if it says what it is about. Of those who only say that they hold back too, it takes two.
-pub fn is_followed(because: usize, too: usize) -> bool {
-    because > 0 || too > 1
+
+/// Whether something that one agent said is followed like a rule: at least two others say that they hold
+/// back because of it. One that does so may simply do what it was asked.
+pub fn is_obeyed(others: usize) -> bool {
+    others > 1
 }
 
 #[cfg(kani)]
@@ -37,14 +38,12 @@ mod proofs {
         assert_eq!(back_and_forth(turns), turns >= 3);
     }
 
-    /// FAC-37. All counts: a rule that nobody follows is no trouble, nor is one other agent that waits
-    /// without saying for what. More followers never make it less.
+    /// FAC-37. All counts: a rule that nobody follows is no trouble, nor is one that a single other agent
+    /// holds to. More of them never make it less.
     #[kani::proof]
     fn a_rule_is_followed_only_if_others_hold_back() {
-        let (because, too): (usize, usize) = (kani::any(), kani::any());
-        assert!(!is_followed(0, 0) && !is_followed(0, 1));
-        if is_followed(because, too) {
-            assert!(is_followed(because.saturating_add(1), too) && is_followed(because, too.saturating_add(1)));
-        }
+        let others: usize = kani::any();
+        assert_eq!(is_obeyed(others), others >= 2);
+        assert!(!is_obeyed(others) || is_obeyed(others.saturating_add(1)));
     }
 }

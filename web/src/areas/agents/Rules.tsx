@@ -5,7 +5,7 @@ import { useAll, useRead } from "../../api/client";
 import type { ProposalOut, RuleOut, RuleReads } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
 import { Act, By, Facts, FormButton, Loaded, Page, Reference, Rows, Said, Section, StatusMark, TextField, Time, Who } from "../../ui";
-import { AreaPage } from "./Agents";
+import { AreaPage } from "./AreaPage";
 
 const page = (id: string) => `/agents/rule/${encodeURIComponent(id)}`;
 

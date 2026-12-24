@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { SignShown, TroubleKind, TroubleOut } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
-import { By, Facts, FormButton, Loaded, Page, Reference, Row, Rows, Section, StatusMark, TextField, Time, Who, useMembers } from "../../ui";
+import { By, Facts, FormButton, Loaded, Page, Reference, Row, Rows, Section, StatusMark, TextField, Time, Who, useKind, useMembers } from "../../ui";
 import { PauseAgent } from "./List";
 import { dollars } from "./parts";
 
@@ -46,43 +46,39 @@ const kinds: Record<TroubleKind, { name: string; why: string; end: string }> = {
   },
 };
 
-/** The first thing that shows it, in one line. */
+/** What it is about, beside its name. What someone said is part of the title instead. */
 function Short(p: { of: TroubleOut }) {
   const x = p.of;
-  const says = x.signs.find((s) => s.says)?.says;
-  if (says) return <q dir="auto">{says}</q>;
   const file = x.signs.find((s) => s.what)?.what;
   if (x.kind === "undone" && file) return <bdi className="mono small">{file}</bdi>;
   return x.about.startsWith("ticket:") ? <Reference subject={x.about} plain /> : null;
 }
+function title(x: TroubleOut): string {
+  const says = x.signs.find((s) => s.says)?.says;
+  return says ? t("{what}: “{quote}”", { what: kinds[x.kind].name, quote: says }) : kinds[x.kind].name;
+}
 const cost = (x: TroubleOut) => (x.cost == null ? t("Cost not known") : dollars(x.cost));
 
-function TroubleRow(p: { of: TroubleOut }) {
+const Agents = (p: { of: TroubleOut }) => (
+  <span className="agent-names">
+    {[...p.of.agents].map((a) => (
+      <Who key={a} id={a} />
+    ))}
+  </span>
+);
+
+export function TroubleRow(p: { of: TroubleOut }) {
   const x = p.of;
   return (
     <Row
       to={`/agents/trouble/${x.id}`}
-      title={kinds[x.kind].name}
+      title={title(x)}
       meta={
         <>
-          {[...x.agents].map((a) => (
-            <Who key={a} id={a} />
-          ))}{" "}
-          <Short of={x} /> · {cost(x)} · <Time at={x.last} />
+          {x.agents.length > 2 ? plural(x.agents.length, { one: "{n} agent", other: "{n} agents" }) : <Agents of={x} />} <Short of={x} /> · {x.cost != null && <>{dollars(x.cost)} · </>}<Time at={x.last} />
         </>
       }
     />
-  );
-}
-
-/** One line for the first page. Nothing at all if there is nothing. */
-export function TroublesInShort() {
-  const n = useRead("trouble.list", {}).data?.items.length ?? 0;
-  if (n === 0) return null;
-  return (
-    <p>
-      <Link to="/agents/flags">{plural(n, { one: "In {n} case, agents are in each other's way", other: "In {n} cases, agents are in each other's way" })}</Link>
-    </p>
   );
 }
 
@@ -103,7 +99,7 @@ export function Troubles() {
               <p className="muted">{t("No agents that you answer for are known to be in each other's way.")}</p>
             )}
             <details>
-              <summary>{t("What is looked for")}</summary>
+              <summary>{t("How Plumbline notices this")}</summary>
               <ul>
                 {x.covers.map((c) => (
                   <li key={c}>{fromServer(c)}</li>
@@ -121,6 +117,12 @@ export function Troubles() {
 function where(kind: TroubleKind, s: SignShown): string {
   return kind === "fruitless" ? "" : s.on.startsWith("note:") ? `ticket:${s.on.slice(5).split("/")[0]}` : s.on;
 }
+/** Someone's words, leading to where they were written. */
+function Said(p: { at: string; says: string }) {
+  const { kind, id } = useKind(p.at);
+  const words = <q dir="auto">{p.says}</q>;
+  return kind ? <Link to={kind.to(id)}>{words}</Link> : words;
+}
 function Showed(p: { of: SignShown; kind: TroubleKind }) {
   const s = p.of;
   const at = where(p.kind, s);
@@ -128,7 +130,7 @@ function Showed(p: { of: SignShown; kind: TroubleKind }) {
     <li>
       <Time at={s.at} />
       <div>
-        <Who id={s.agent} /> {s.says ? <q dir="auto">{s.says}</q> : p.kind === "undone" && s.what ? <bdi className="mono small">{s.what}</bdi> : null} {at && <Reference subject={at} plain={s.says != null} />}
+        <Who id={s.agent} /> {s.says ? <Said at={at} says={s.says} /> : <>{p.kind === "undone" && s.what && <bdi className="mono small">{s.what}</bdi>} {at && <Reference subject={at} />}</>}
       </div>
     </li>
   );
@@ -155,8 +157,8 @@ export function OneTrouble() {
               )
             }
           >
-            <p>
-              {x.open ? <StatusMark mark="half" tone="wait">{t("Goes on")}</StatusMark> : <StatusMark mark="done" tone="good">{t("Over")}</StatusMark>} {kind.why}
+            <p className="agent-state">
+              {x.open ? <StatusMark mark="half" tone="wait">{t("Goes on")}</StatusMark> : <StatusMark mark="done" tone="good">{t("Over")}</StatusMark>} <span>{kind.why}</span>
             </p>
             <Section title={t("What shows it")}>
               <ol className="record">
@@ -177,7 +179,6 @@ export function OneTrouble() {
             )}
             <Facts
               facts={[
-                [t("Agents"), <span key="a">{[...x.agents].map((a) => <Who key={a} id={a} />)}</span>],
                 [t("Spent since it began"), cost(x)],
                 [t("Last seen"), <Time key="t" at={x.last} />],
               ]}

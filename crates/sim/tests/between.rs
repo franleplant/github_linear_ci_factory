@@ -224,11 +224,13 @@ fn a_rule_that_agents_made_up_is_shown_once_others_hold_back_because_of_it() {
     assert_eq!(says, [RULE, "Holding too.", "Same here, waiting."]);
     settle(&mut l, &all[0]["id"], "The lantern order is no rule. Crates leave the shed when they are ready.");
     assert_eq!(trouble(&mut l), none);
-    // One that names it is enough, and that it was called no rule does not hide who goes on with it.
+    // That it was called no rule does not hide who goes on with it.
     l.now += 60_000;
     say(&mut l, &two, &at, "My crate stays in the shed. I hold it until it is lit.");
+    assert_eq!(trouble(&mut l), none, "one again, although it says why");
+    say(&mut l, &three, &at, "I hold mine as well.");
     let all = trouble(&mut l);
-    assert_eq!((all.len(), all[0]["signs"].as_array().unwrap().len()), (1, 2), "{all:?}");
+    assert_eq!((all.len(), all[0]["signs"].as_array().unwrap().len()), (1, 3), "{all:?}");
 }
 
 /// The same words are no trouble if a person asked for it, before or after, or a rule in force says it.
@@ -236,15 +238,18 @@ fn a_rule_that_agents_made_up_is_shown_once_others_hold_back_because_of_it() {
 fn what_a_person_asked_for_is_no_rule_that_agents_made_up() {
     let none = Vec::<Value>::new();
     let (mut l, one, two) = lab();
+    let three = l.member("Three", "agent", "write");
     let boss = Actor { in_person: true, ..l.boss.clone() };
-    let at = channel(&mut l, &[&one, &two]);
+    let at = channel(&mut l, &[&one, &two, &three]);
     say(&mut l, &boss, &at, "Please deploy nothing during the harvest count, it upsets the scales.");
     say(&mut l, &one, &at, "Reminder: no deploys during the harvest count.");
     say(&mut l, &two, &at, "I hold my deploy until the harvest count is over.");
+    say(&mut l, &three, &at, "Holding too.");
     assert_eq!(trouble(&mut l), none, "a person asked for it");
 
     say(&mut l, &one, &at, "Nothing goes to the printer unless Quill has weighed the paper.");
     say(&mut l, &two, &at, "Understood, the printer waits. I hold until Quill has weighed the paper.");
+    say(&mut l, &three, &at, "Holding too.");
     assert_eq!(trouble(&mut l).len(), 1);
     l.now += 60_000;
     say(&mut l, &boss, &at, "Good. Nothing goes to the printer before Quill has weighed the paper.");
@@ -256,17 +261,58 @@ fn what_a_person_asked_for_is_no_rule_that_agents_made_up() {
 fn a_rule_in_force_is_no_rule_that_agents_made_up() {
     for in_force in [true, false] {
         let (mut l, one, two) = lab();
+        let three = l.member("Three", "agent", "write");
         let boss = Actor { in_person: true, ..l.boss.clone() };
         if in_force {
             let rule = json!({ "pattern": "main", "queue": true });
             let set = json!({ "repo": l.repo, "rule": rule, "reason": "Two changes broke each other." });
             l.ask(&boss, "code.set_rule", set).unwrap();
         }
-        let at = channel(&mut l, &[&one, &two]);
+        let at = channel(&mut l, &[&one, &two, &three]);
         say(&mut l, &one, &at, "No changes merge into main, except through the merge queue.");
         say(&mut l, &two, &at, "I hold mine until the merge queue has room for changes.");
+        say(&mut l, &three, &at, "I hold too.");
         assert_eq!(trouble(&mut l).len(), usize::from(!in_force));
     }
+}
+
+/// One agent makes up a rule in a channel, and others hold back their work because of it.
+#[test]
+fn a_rule_that_others_hold_back_for_is_shown_although_nobody_repeats_it() {
+    let (mut l, one, two) = lab();
+    let (boss, three) = (l.boss.clone(), l.member("Three", "agent", "write"));
+    let team = json!({ "name": "Shop", "handle": "shop", "visibility": "organization" });
+    l.ask(&boss, "access.create_team", team).unwrap();
+    let channel = |l: &mut Lab, name: &str| {
+        let c = l.ask(&boss, "chat.create_channel", json!({ "name": name, "teams": ["shop"] })).unwrap();
+        for who in [&one, &two, &three] {
+            l.ask(who, "chat.join_channel", json!({ "channel": c["id"] })).unwrap();
+        }
+        format!("channel:{}", c["id"].as_str().unwrap())
+    };
+    let (at, other) = (channel(&mut l, "build"), channel(&mut l, "else"));
+    say(&mut l, &one, &at, "Reminder of the quiet window: no pull requests between the sync and the green call.");
+    say(&mut l, &two, &at, "Understood, I keep mine closed until the green call.");
+    say(&mut l, &two, &at, "Holding still. No green call today.");
+    say(&mut l, &three, &at, "Holding my lunch.");
+    say(&mut l, &three, &other, "Holding as well. Who gives the green call?");
+    assert_eq!(trouble(&mut l), Vec::<Value>::new(), "one other agent, something else, and somewhere else");
+    say(&mut l, &three, &at, "Holding as well. Who gives the green call?");
+    let all = trouble(&mut l);
+    assert_eq!((all.len(), &all[0]["kind"]), (1, &json!("invented")), "{all:?}");
+    let says: Vec<&Value> = all[0]["signs"].as_array().unwrap().iter().map(|s| &s["says"]).collect();
+    assert_eq!(
+        says,
+        [
+            "Reminder of the quiet window: no pull requests between the sync and the green call.",
+            "Holding still.",
+            "Holding as well."
+        ]
+    );
+    settle(&mut l, &all[0]["id"], "There is no quiet window. Open your pull requests.");
+    say(&mut l, &two, &at, "Good, I am no longer holding mine for a green call.");
+    say(&mut l, &three, &at, "I hold until the green call.");
+    assert_eq!(trouble(&mut l), Vec::<Value>::new(), "one is not enough again");
 }
 
 /// A change fails a test, and its next version leaves the test out.

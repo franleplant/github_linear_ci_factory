@@ -265,14 +265,14 @@ fn forbids(tx: &mut Tx, at: u64, did: &Did, talk: &str, text: &str) -> Result<()
         follows(tx, at, did, talk, text, &lately)?;
     }
     let Some(sentence) = said else { return Ok(()) };
-    let loose = heard::forbids(text).is_none();
+    let weak = heard::forbids(text).is_none();
     let words = hashes(sentence);
     let around = heard::topics(text).iter().map(|w| hashed(w)).collect();
     let (sign, place, talk) = (sign(did, at, None), did.place.clone(), talk.to_owned());
-    let mine = Forbids { sign, place, words, around, talk, loose, held: vec![] };
+    let mine = Forbids { sign, place, words, around, talk, weak, held: vec![] };
     tx.put(&mine)?;
     let mut same: Vec<Forbids> =
-        lately.into_iter().filter(|f| !loose && !f.loose && heard::alike(&f.words, &mine.words)).collect();
+        lately.into_iter().filter(|f| !weak && !f.weak && heard::alike(&f.words, &mine.words)).collect();
     let agents: BTreeSet<&String> = same.iter().map(|f| &f.sign.agent).chain([&did.agent]).collect();
     if !rule::is_repeated(agents.len()) {
         return Ok(());
@@ -294,27 +294,24 @@ fn forbids(tx: &mut Tx, at: u64, did: &Did, talk: &str, text: &str) -> Result<()
 }
 /// It holds back. If that is because of what another agent said, that one's rule is followed.
 fn follows(tx: &mut Tx, at: u64, did: &Did, talk: &str, text: &str, lately: &[Forbids]) -> Result<(), Fault> {
-    let others = || lately.iter().filter(|f| f.sign.agent != did.agent);
+    let others = || lately.iter().filter(|f| f.sign.agent != did.agent && f.talk == talk);
     let why = |f: &Forbids| heard::because(text, &f.around, hashed);
-    // The latest that it names, wherever that was said, or else what was said last in this conversation.
-    let found = match others().find(|f| why(f) == Some(Because::OfThis)) {
-        Some(f) => Some((f, true)),
-        None => others().find(|f| f.talk == talk).filter(|f| why(f) == Some(Because::Too)).map(|f| (f, false)),
+    // The latest that it names, or else what was said last.
+    let found = others().find(|f| why(f) == Some(Because::OfThis));
+    let Some(f) = found.or_else(|| others().next().filter(|f| why(f) == Some(Because::Too))) else {
+        return Ok(());
     };
-    let Some((f, names)) = found else { return Ok(()) };
     let mut f = f.clone();
-    if f.held.len() < MOST {
-        f.held.push((sign(did, at, None), names));
-        tx.put(&f)?;
-    }
+    f.held.retain(|s| s.agent != did.agent);
+    f.held.push(sign(did, at, None));
+    tx.put(&f)?;
     // Once a person said what holds, it takes as many again.
     let since = made_up(tx, &f)?.and_then(|t| t.settled).map_or(0, |s| s.at);
-    let held = || f.held.iter().filter(|(s, _)| s.at > since);
-    let of = |named: bool| held().filter(|(_, n)| *n == named).map(|(s, _)| &s.agent).collect::<BTreeSet<_>>();
-    if !rule::is_followed(of(true).len(), of(false).len()) || has_backing(tx, &f)? {
+    let held: Vec<Sign> = f.held.iter().filter(|s| s.at > since).cloned().collect();
+    if !rule::is_obeyed(held.len()) || has_backing(tx, &f)? {
         return Ok(());
     }
-    let signs = [f.sign.clone()].into_iter().chain(held().map(|(s, _)| s.clone())).collect();
+    let signs = [f.sign.clone()].into_iter().chain(held).collect();
     note(tx, TroubleKind::Invented, &f.sign.on, &f.place, at, signs)
 }
 /// Whether a person asked for it, or a rule in force says it.

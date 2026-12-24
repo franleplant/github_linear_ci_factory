@@ -24,7 +24,7 @@ const COVERS: [&str; 6] = [
     "More than 20 direct messages between agents within a week from which nothing was made.",
     "Two agents with an open pull request for the same ticket, and an agent whose runs failed five times in a row at the same thing.",
     "Agents that write that they wait for each other, for something that is not there or has ended, or that others may not do something. This goes by fixed words in English, and only by what they write here.",
-    "A rule that an agent announces and that others hold back because of, if no person asked for it in a message and no rule in force says it. A person may have said it elsewhere.",
+    "A rule that an agent announces and that another repeats or two others there hold back because of, if no person asked for it in a message and no rule in force says it. A person may have said it elsewhere.",
     "It does not cover what agents that work elsewhere do or spend there.",
 ];
 

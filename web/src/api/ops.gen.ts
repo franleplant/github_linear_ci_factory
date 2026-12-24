@@ -22029,6 +22029,8 @@ export interface Ops {
   which?: SpotChecksWhich;
   /** Only work of this agent. */
   agent?: string | null;
+  /** Only this piece of work, such as `pull:12`, whether someone has looked or not. */
+  subject?: string | null;
 }; output: {
   /** The latest first. */
   items: (SpotCheckOut)[];
@@ -25744,7 +25746,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "security.write_advisory": { title: "Write advisory", about: "Writes what will be said in public about a vulnerability. Those who can work on the fix can do this. Nothing is public until a person who manages the repository publishes it, and a change after they agreed needs them again.", query: false, destructive: false, needs: ["report","title","details","severity","affected"], fields: {"report":"text","title":"text","details":"text","severity":"text","affected":"json"} },
   "settings.list": { title: "Settings", about: "Every setting of the organization, a team, a repository or yourself: what holds now, where that comes from, and how to change it. Can be searched.", query: true, destructive: false, needs: [], fields: {"place":"text","words":"text"} },
   "spotchecks.get": { title: "Spot check", about: "One piece of work that no person had looked at: whether it was picked, how that can be verified, and what whoever looked thinks of it.", query: true, destructive: false, needs: ["subject"], fields: {"subject":"text","version":"text"} },
-  "spotchecks.list": { title: "Spot checks", about: "Work that ended without a person having looked at it and was picked for one, and how those who looked found it, out of how much. Only work in places you can read.", query: true, destructive: false, needs: [], fields: {"which":"text","agent":"text"} },
+  "spotchecks.list": { title: "Spot checks", about: "Work that ended without a person having looked at it and was picked for one, and how those who looked found it, out of how much. Only work in places you can read.", query: true, destructive: false, needs: [], fields: {"which":"text","agent":"text","subject":"text"} },
   "spotchecks.look": { title: "Say what you think of it", about: "Says whether you would have accepted work that was picked for a spot check, and why if not. It changes nothing about the work. To take it back, revert it. To have the agent do it differently, correct it for good.", query: false, destructive: false, needs: ["subject","version","accept"], fields: {"subject":"text","version":"text","accept":"flag","why":"text"} },
   "spotchecks.policies": { title: "How much is checked", about: "The share of the work that no person looked at which is picked for a person to look at afterwards, by place and risk.", query: true, destructive: false, needs: [], fields: {} },
   "spotchecks.set_policy": { title: "Set how much is checked", about: "Has a share of the work that no person looked at picked at random, for a person to look at afterwards. Riskier work is picked at least as often. Give 0 to stop. Only a person can set it. Anyone else can propose it with `rules.propose`.", query: false, destructive: false, needs: ["place","shares","reason"], fields: {"place":"text","shares":"json","reason":"text"} },
