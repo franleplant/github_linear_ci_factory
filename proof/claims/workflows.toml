@@ -1438,3 +1438,13 @@ covers = "code"
 file = "crates/runner/src/proofs.rs"
 check = "proofs_stay_fresh_until_there_are_none"
 limits = "Three renewals a millisecond apart, with a stand-in for the server. In use there is one every four minutes, which no test waits for."
+
+[[claim]]
+supports = ["CI-21"]
+claim = "The page of a workflow shows what to enter at AWS so that it is let in without a stored key, ready to copy. The subject shown for main is the one in the proof that a run for main is given, and the one shown for pull requests is another. A guide says the same for AWS, Google Cloud and Azure."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a workflow is let in to a cloud without a stored key"
+limits = "One browser, with AWS chosen and a stand-in for the machine. The commands for the clouds were written from their documentation and not run, because that needs an account at each."
+completes = true
