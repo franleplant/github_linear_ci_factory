@@ -2,7 +2,7 @@ import { CheckCheck, Hash, Search } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { call, useAll, useGathered, useRead } from "../../api/client";
-import type { About, Card, MessageFound, Has, MessageShown, Unread as Pile, Worth } from "../../api/ops.gen";
+import type { About, Card, DecisionOut, MessageFound, Has, MessageShown, Unread as Pile, Worth } from "../../api/ops.gen";
 import { fullTime, list, plural, rich, t } from "../../text";
 import { EVERYONE, Act, Loaded, Notice, Page, Row, Rows, Tabs, Tag, Time, useGlance, useNames, Reference } from "../../ui";
 import { DecisionRow } from "./Decision";
@@ -306,6 +306,13 @@ export function Decisions() {
   const settledBy = params.get("standing");
   const input = { closed: view === "closed", mine: view === "", ...(text ? { text } : {}), ...(settledBy ? { standing: settledBy } : {}) };
   const { read, more } = useMore("decisions.list", input, (after) => call("decisions.list", { ...input, after }));
+  // The same question from several is there once, as on Now, where one answer settles it for all of them.
+  const groups = useRead("home.show", {}, view === "").data?.needs.filter((n) => n.same) ?? [];
+  const groupOf = (d: DecisionOut) => (view === "" ? groups.find((g) => g.same?.some((s) => s.about === `decision:${d.decision.id}`)) : undefined);
+  const first = (d: DecisionOut, i: number, all: DecisionOut[]) => {
+    const group = groupOf(d);
+    return !group || all.findIndex((o) => groupOf(o) === group) === i;
+  };
   return (
     <Page
       title={t("Decisions")}
@@ -363,8 +370,8 @@ export function Decisions() {
           {(r) => (
             <>
               <ul className="excerpts">
-                {r.items.map((d) => (
-                  <DecisionRow key={d.decision.id} out={d} />
+                {r.items.filter(first).map((d) => (
+                  <DecisionRow key={d.decision.id} out={d} alike={groupOf(d)} />
                 ))}
               </ul>
               <MoreButton next={r.next} onMore={more} />

@@ -55,6 +55,10 @@ pub trait Code: Send + Sync {
     fn is_on(&self, v: &View, repo: &str, commit: &str, branches: &[String]) -> Result<bool, Fault>;
     /// The newest version of the default branch. None while the repository is empty.
     fn newest(&self, v: &View, repo: &str) -> Result<Option<String>, Fault>;
+    /// The name of this branch, or of the default one, and the id that no other branch ever has.
+    fn branch(&self, _: &View, _repo: &str, name: Option<&str>) -> Result<(String, Option<String>), Fault> {
+        Ok((name.unwrap_or_default().to_owned(), None))
+    }
     /// The commits that `commit` has and `old` does not, newest first. At most a few hundred.
     fn between(&self, v: &View, repo: &str, old: Option<&str>, commit: &str) -> Result<Vec<String>, Fault>;
     /// The files that differ from `base`, or from the version before if there is none.
@@ -95,6 +99,10 @@ impl Repositories {
     pub fn newest(v: &View, repo: &str) -> Result<Option<Contents>, Fault> {
         let Ok(code) = v.service::<Repositories>() else { return Ok(None) };
         Ok(code.0.newest(v, repo)?.map(|commit| Contents { repo: repo.to_owned(), commit }))
+    }
+    /// The name of this branch, or of the default one, and its id if it has one.
+    pub fn branch(v: &View, repo: &str, name: Option<&str>) -> Result<(String, Option<String>), Fault> {
+        v.service::<Repositories>()?.0.branch(v, repo, name)
     }
 }
 
@@ -169,9 +177,11 @@ impl Record for OnBranch {
     }
 }
 
-/// Whether a step is given a secret, or the answer of a call that is.
+/// Whether a step is given a secret or a proof of who it is, or the answer of a call that is.
 pub(crate) fn has_secret(s: &Step) -> bool {
-    !s.secrets.is_empty() || s.call.as_ref().is_some_and(|c| json!(c).to_string().contains("secrets."))
+    !s.secrets.is_empty()
+        || !s.prove.is_empty()
+        || s.call.as_ref().is_some_and(|c| json!(c).to_string().contains("secrets."))
 }
 
 /// What `new` could do that `old` could not, in words. A workflow that only reads its own
@@ -195,6 +205,8 @@ pub fn widens(old: Option<&Definition>, new: &Definition, own: &Scope) -> Vec<St
     all.extend(new.may.reach.iter().filter(|h| !covered(h)).map(|h| format!("It could reach {h}.")));
     let secret = |s: &&String| !before.may.secrets.contains(s);
     all.extend(new.may.secrets.iter().filter(secret).map(|s| format!("It could use the secret {s}.")));
+    let service = |s: &&String| !before.may.prove.contains(s);
+    all.extend(new.may.prove.iter().filter(service).map(|s| format!("It could prove to {s} which workflow it is.")));
     let target = |t: &&String| !before.may.deploy.contains(t);
     all.extend(new.may.deploy.iter().filter(target).map(|t| format!("It could deploy to {t}.")));
     for s in &new.steps {
@@ -258,6 +270,7 @@ fn known(tx: &mut Tx, repo: &str, path: &str) -> Result<(InCode, Workflow), Faul
     Ok((c, w))
 }
 pub(crate) fn save(tx: &mut Tx, w: &mut Workflow, text: &str, d: &Definition) -> Result<u64, Fault> {
+    crate::proofs::ready(tx, &w.place, d)?;
     w.latest = w.latest.max(w.version) + 1;
     let v = Version {
         workflow: w.id.clone(),

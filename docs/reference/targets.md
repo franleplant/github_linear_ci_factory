@@ -54,6 +54,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
+| `id` | text | Optional. No other target ever has it, also not one of the same name later. Empty for one from before there were ids, until something needs it. |
 | `place` | text |  |
 | `name` | text |  |
 | `url` | text | Optional. Where it can be seen. |
@@ -89,6 +90,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
+| `id` | text | Optional. No other target ever has it, also not one of the same name later. Empty for one from before there were ids, until something needs it. |
 | `place` | text |  |
 | `name` | text |  |
 | `url` | text | Optional. Where it can be seen. |

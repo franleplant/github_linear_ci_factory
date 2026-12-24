@@ -16,6 +16,7 @@ mod import;
 mod inbox;
 mod pulls;
 mod queue;
+mod reviews;
 mod subjects;
 mod trace;
 mod unreliable;
@@ -67,6 +68,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         ]))
         .with(exchanges::areas())
         .with(home::desk())
+        .with(reviews::sources())
         .with(away::away())
         .with(import::targets())
         .with(find::sources())

@@ -245,6 +245,8 @@ fn deployment(v: &View, d: Deployment) -> Result<Around, Fault> {
 
 fn shown(r: &Run) -> Traced {
     let (what, state) = match r.state {
+        // Its agent said that a part is left, so there is more to come.
+        RunState::Succeeded if r.partly => ("Partly done", TraceState::Going),
         RunState::Succeeded => ("Succeeded", TraceState::Good),
         RunState::Failed => ("Failed", TraceState::Bad),
         RunState::Cancelled => ("Cancelled", TraceState::Off),

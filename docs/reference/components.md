@@ -32,7 +32,7 @@ It answers:
 | `help` | text |  |
 | `inputs` | list of {name, about, kind, options, default} |  |
 | `outputs` | list of text | The names of what a workflow that runs it gets back. |
-| `needs` | {read, write, manage, reach, when_untrusted, secrets, deploy} | What a workflow that uses it as a step has to allow itself. |
+| `needs` | {read, write, manage, reach, when_untrusted, secrets, prove, deploy} | What a workflow that uses it as a step has to allow itself. |
 | `example` | text | A step that uses it, to put in a workflow. |
 | `start` | text | A whole workflow with that step, to begin with. |
 | `text` | text |  |

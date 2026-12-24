@@ -1,5 +1,6 @@
 use crate::model::*;
 use crate::teams::{Managers, reason, remember};
+use crate::tokens;
 use kernel::access::{TeamMember, names};
 use kernel::tx::Page;
 use kernel::*;
@@ -23,7 +24,8 @@ pub fn found(tx: &mut Tx, organization: &str, owner: &str, how: Founder) -> Resu
     if !tx.list::<Member>(&(), None, 1)?.items.is_empty() {
         return Err(Fault::conflict("This organization already has an owner."));
     }
-    tx.put(&Organization { name: named(organization)?, trusts_members: false })?;
+    let id = tx.new_id();
+    tx.put(&Organization { id, name: named(organization)?, trusts_members: false })?;
     let mut m = Member::new(tx.new_id(), named(owner)?, MemberKind::Person, Role::Owner);
     match how {
         Founder::Account(a) => m.account = Some(a),
@@ -441,6 +443,14 @@ impl Command for RemoveMember {
         managers.still(tx)?;
         Ok(removed)
     }
+}
+/// Refuses whoever may not take someone out of the organization.
+pub(crate) fn may_remove(tx: &Tx, member: &str) -> Result<(), Fault> {
+    let m = active(tx, member)?;
+    if m.is_agent() && tokens::answers_for(tx, member)? {
+        return Ok(());
+    }
+    check_role(tx, me(tx)?.as_ref(), Some(&m), Role::Outsider)
 }
 /// Ends whatever membership is left of someone who deleted their account, and calls them `name`
 /// from then on (ACC-10).

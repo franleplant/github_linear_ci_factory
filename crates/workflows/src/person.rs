@@ -38,6 +38,14 @@ pub(crate) fn may_use_secrets(
         );
         return allow(tx, Action::AllowSecret, place, &why);
     }
+    let proved = |s: &String| before.is_some_and(|b| b.may.prove.contains(s));
+    if let Some(s) = after.may.prove.iter().find(|s| !proved(s)) {
+        let why = format!(
+            "With this, {s} can let the workflow in without a key, so a person who manages {} has to allow it. Ask one to save it and turn it on, signed in themselves.",
+            place.0
+        );
+        return allow(tx, Action::AllowSecret, place, &why);
+    }
     let same = |id: &str| before.and_then(|b| b.step(id));
     match after.steps.iter().find(|s| has_secret(s) && same(&s.id) != Some(s)) {
         None => Ok(()),

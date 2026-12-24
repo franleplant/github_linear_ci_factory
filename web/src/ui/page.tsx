@@ -9,7 +9,7 @@ import { useCommand } from "./commands";
 import { Trace, canTrace } from "./trace";
 import { Wish, hasWish } from "./wish";
 import { Follow, canFollow } from "./follow";
-import { Waiting } from "./states";
+import { Notice, Waiting } from "./states";
 import { type Connection, Reference, addressOf, useAreas } from "./things";
 import { toast } from "./toast";
 
@@ -262,3 +262,12 @@ export function Anchored(p: { subject: string; part: string; label: string; chil
     </div>
   );
 }
+
+/** For an address inside an area that leads nowhere. Without it the page would be empty, which looks broken. */
+export const Nowhere = () => (
+  <Page title={t("Not here")}>
+    <Notice title={t("There is no page at this address")}>
+      <p>{t("Use the menu, or find what you were looking for.")}</p>
+    </Notice>
+  </Page>
+);

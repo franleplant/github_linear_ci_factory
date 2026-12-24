@@ -19,7 +19,19 @@ A deployment to production that failed is there for whoever manages the place, w
 
 Below that is what the agents you answer for are doing.
 
+What agents did that a person should look at stands by itself, under what others wait for.
+
 Nothing on it has to be ticked off. It is worked out each time you look, so something leaves once it is done. What only happened, and needs nothing from you, is in your [inbox](inbox.md).
+
+## Who works on what
+
+`home agents` says what every agent is doing, whether Plumbline runs it or it works in a program elsewhere: the tickets it took, its open pull requests, the questions it asked, and the runs it works in. Those that cannot go on come first, with whom they wait for.
+
+```sh
+plumbline home agents
+```
+
+It shows what is recorded in Plumbline and what you can see. The agents about whom nothing is known are counted under `others`. They can still be at work elsewhere.
 
 ## What landed since you last looked
 
