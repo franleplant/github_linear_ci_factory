@@ -258,7 +258,7 @@ It answers:
 
 ```sh
 plumbline chat channels
-plumbline chat channels --joined true
+plumbline chat channels --joined
 plumbline chat channels --text launch
 ```
 
@@ -387,6 +387,8 @@ plumbline chat delete-group designers
 ## Delete section
 
 Removes one of your sections. You stay in its channels, which go back to the others.
+
+Has consequences that are hard to undo. Preview it first.
 
 Not settled yet: it can still change without notice.
 

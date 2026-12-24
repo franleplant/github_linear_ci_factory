@@ -118,7 +118,7 @@ Find channels by name or by what they are for, and see which you are in:
 
 ```sh
 plumbline chat channels --text launch
-plumbline chat channels --joined true
+plumbline chat channels --joined
 ```
 
 Put yours into sections and mark favorites. Only you see this order. Several channels are changed at once, and all of them change or none does.

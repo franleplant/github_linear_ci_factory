@@ -251,3 +251,6 @@ div.choice { border-color: transparent; padding-inline: 0; min-block-size: 0; pa
 .shared-mark { display: flex; align-items: center; gap: var(--s1); font-weight: 500; }
 .sharing { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
 .code-once { padding: var(--s3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--sunk); overflow-wrap: anywhere; user-select: all; }
+
+/* What a channel is for, how many are in it and when someone last wrote. */
+.channel-about { display: inline-flex; flex-wrap: wrap; gap: 0 var(--s4); }

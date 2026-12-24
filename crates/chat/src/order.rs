@@ -190,7 +190,7 @@ impl Command for SaveSection {
 pub struct WhichSection {
     pub section: String,
 }
-operation!(DeleteSection: WhichSection => Nothing, "chat.delete_section", "Delete section", "Removes one of your sections. You stay in its channels, which go back to the others.");
+operation!(DeleteSection: WhichSection => Nothing, "chat.delete_section", "Delete section", "Removes one of your sections. You stay in its channels, which go back to the others.", DESTRUCTIVE);
 impl Command for DeleteSection {
     fn run(tx: &mut Tx, i: WhichSection) -> Result<Nothing, Fault> {
         let my = me(tx)?;

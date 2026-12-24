@@ -1,17 +1,18 @@
 import { expect, look, say, test } from "./film";
-import { Agent, goTo, signIn } from "./product";
+import { Agent, open, signIn } from "./product";
 
 test("a person puts many channels in order, and leaves several at once", { tag: "@film" }, async ({ page, request }) => {
   const sam = Agent.owner(request);
-  const kim = await Agent.join(request, "Kim", "core");
+  await sam.use("access_create_team", { handle: "yard", name: "Yard" });
+  const kim = await Agent.join(request, "Kim", "yard");
   const make = async (name: string, purpose: string) => (await sam.use("chat_create_channel", { name, purpose })).id as string;
   const garden = await make("garden-plans", "What we plant, and when");
   await make("garden-tools", "Who has the spade");
   await make("old-fence", "The fence that is gone");
   await make("old-shed", "The shed that is gone");
-  await kim.use("chat_create_channel", { name: "garden-visits", purpose: "Who comes to see it" });
+  await sam.use("chat_leave_channel", { channel: await make("garden-visits", "Who comes to see it") });
   await signIn(page);
-  await goTo(page, "Talk");
+  await open(page, "chat");
   const side = page.locator(".chat-side");
   const line = (name: string) => side.locator(".chat-line").filter({ hasText: name });
   const choose = async (name: string, what: string) => {
@@ -46,7 +47,7 @@ test("a person puts many channels in order, and leaves several at once", { tag: 
   await main.getByRole("searchbox", { name: "Find a channel" }).fill("garden");
   const channels = main.getByRole("list", { name: "Channels" });
   await expect(channels.getByRole("listitem")).toHaveCount(3);
-  await say(page, "All channels are found by name or by what they are for. Sam joins one that Kim made.");
+  await say(page, "All channels are found by name or by what they are for. Sam joins one more.");
   await page.screenshot({ path: "../evidence-out/channels-all.png" });
   await channels.getByRole("listitem").filter({ hasText: "garden-visits" }).getByRole("button", { name: "Join channel" }).click();
   await expect(line("garden-visits")).toBeVisible();
@@ -79,7 +80,7 @@ test("channels not read for a month are offered for leaving, and staying is one 
     await route.fulfill({ response, json: body });
   });
   await signIn(page);
-  await goTo(page, "Talk");
+  await open(page, "chat");
   await page.getByRole("link", { name: "1 you no longer read" }).click();
   const main = page.getByRole("main");
   await expect(main).toContainText("You have not read 1 of these for over a month");

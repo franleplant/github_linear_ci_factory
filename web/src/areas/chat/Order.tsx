@@ -258,11 +258,11 @@ export function Browse() {
                     title={c.name}
                     to={`/chat/c/${c.id}`}
                     meta={
-                      <>
+                      <span className="channel-about">
                         <bdi>{excerpt(c.purpose, 60)}</bdi>
                         <span>{plural(c.members, { one: "{n} member", other: "{n} members" })}</span>
                         {c.last_at > 0 && <span>{rich("last message {time}", { time: <Time key="t" at={c.last_at} /> })}</span>}
-                      </>
+                      </span>
                     }
                     status={mine && lines.get(c.id)?.muted ? <Tag>{t("Muted")}</Tag> : !mine && c.joined && <Tag>{t("Joined")}</Tag>}
                     actions={!c.archived && !c.joined && <Act op="chat.join_channel" input={{ channel: c.id }} />}
