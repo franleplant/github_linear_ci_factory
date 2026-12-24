@@ -100,7 +100,7 @@ test("J11: one person steers many agents", { tag: "@film" }, async ({ page, requ
 
   await open(page, "agents/checks");
   await expect(page.getByText("You can look").first()).toBeVisible();
-  await say(page, "Hundreds of changes merged that no person saw. Plumbline picked a few at random, and no agent could know which.");
+  await say(page, "More than a hundred changes merged that no person saw. Plumbline picked a few at random, and no agent could know which.");
   await expect(page.locator('#main [data-state="loading"]')).toHaveCount(0);
   await page.screenshot({ path: "../evidence-out/monday-checks.png" });
   for (const n of [1, 2]) {
