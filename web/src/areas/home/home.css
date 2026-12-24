@@ -1,6 +1,11 @@
 /* The list, and beside it the one that is open. A line parts them from top to bottom. */
 .home { display: grid; grid-template-columns: minmax(300px, 400px) minmax(0, 1fr); min-block-size: calc(100dvh - 53px); margin-block: calc(-1 * var(--s4)) calc(-1 * var(--s7)); }
 .home-list { display: grid; align-content: start; gap: var(--s5); padding-block: var(--s3) var(--s7); padding-inline-end: var(--pad); border-inline-end: 1px solid var(--line); min-inline-size: 0; }
+/* Nothing waits, so nothing is open beside the list. */
+.home[data-calm="true"] { grid-template-columns: minmax(0, 88ch); align-content: start; }
+.home[data-calm="true"] > .home-list { border: 0; padding-inline-end: 0; }
+.home[data-calm="true"] > .home-list:empty { display: none; }
+.home-nothing { order: -1; }
 .home-needs { display: grid; gap: var(--s4); }
 .home-needs:empty { display: none; }
 .home-list section { gap: 0; }
@@ -54,7 +59,6 @@
   .home[data-open="true"] > .home-list, .home[data-open="false"] > article { display: none; }
   .home[data-open="false"] .home-row:has([aria-current]) { background: none; }
   .home-open { position: static; padding-inline-start: 0; }
-  .home-nothing { order: -1; }
   .home-back { display: inline-flex; margin-inline-start: calc(-1 * var(--s2)); }
 }
 

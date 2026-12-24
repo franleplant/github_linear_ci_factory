@@ -74,12 +74,15 @@ function Milestones(p: { milestones: Milestone[] }) {
   );
 }
 
-export const useTeams = (): { value: string; name: string }[] =>
-  (useAll("access.teams", {}).data?.items ?? []).map((x) => ({ value: x.scope.slice("team:".length), name: x.name }));
+/** The teams whose plans you may change, and those already chosen. */
+export const useTeams = (chosen: string[] = []): { value: string; name: string }[] =>
+  (useAll("access.teams", {}).data?.items ?? [])
+    .map((x) => ({ value: x.scope.slice("team:".length), name: x.name, may: x.access !== "read" }))
+    .filter((x) => x.may || chosen.includes(x.value));
 
 export function ProjectFields(p: { project?: Project }) {
   const x = p.project;
-  const teams = useTeams();
+  const teams = useTeams(x?.teams);
   const members = [...useMembers().values()].filter((m) => m.active);
   const lanes = useRead("initiatives.roadmap", {}).data ?? [];
   const goals = lanes.flatMap((l) => (l.initiative ? [{ value: l.initiative.id, name: l.initiative.name }] : []));
