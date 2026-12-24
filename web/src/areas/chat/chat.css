@@ -10,6 +10,20 @@
 .chat-side nav h2 { font-size: var(--small); color: var(--muted); font-weight: 500; }
 .chat-side nav header .button { inline-size: var(--control); padding: 0; border-color: transparent; background: none; box-shadow: none; color: var(--muted); font-size: 0; gap: 0; }
 .chat-side nav header .button:hover { background: var(--sunk); color: var(--text); }
+.chat-group h2 button { display: flex; align-items: center; gap: var(--s1); min-block-size: 24px; margin-inline-start: calc(-1 * var(--s1)); padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.chat-group h2 button:hover { color: var(--text); }
+.chat-group h2 .lucide { inline-size: 13px; block-size: 13px; }
+.chat-group > p { padding-inline: var(--s2); }
+/* The menu of a conversation shows where the pointer or the focus is, over the end of its line. */
+.chat-line { position: relative; }
+.chat-line > a { padding-inline-end: var(--s2); }
+.chat-line > .icon-button { position: absolute; inset-block: 0; inset-inline-end: 0; block-size: auto; opacity: 0; }
+.chat-line:hover > .icon-button, .chat-line > .icon-button:focus-visible, .chat-line > .icon-button[aria-expanded="true"] { opacity: 1; background: var(--sunk); }
+.chat-line:hover > a { padding-inline-end: var(--control); }
+@media (hover: none) {
+  .chat-line > .icon-button { opacity: 1; }
+  .chat-line > a { padding-inline-end: var(--control); }
+}
 .chat-side nav a { display: flex; position: relative; align-items: center; gap: var(--s2); min-block-size: 30px; padding: 0 var(--s2); border-radius: var(--radius); color: var(--muted); text-decoration: none; }
 .chat-side nav a > bdi, .chat-side nav a > span:not(.count, .chat-badge, .avatar, .unseen) { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-side nav a .lucide { inline-size: 15px; block-size: 15px; margin-inline: 2.5px; }

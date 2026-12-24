@@ -112,6 +112,33 @@ WORK=$(plumbline chat post channel:$CHANNEL --text "Checking every link on the p
 plumbline chat edit $WORK --text "Every link works." --progress '{"state": "done", "note": ""}'
 ```
 
+## Keep many channels in order
+
+Find channels by name or by what they are for, and see which you are in:
+
+```sh
+plumbline chat channels --text launch
+plumbline chat channels --joined true
+```
+
+Put yours into sections and mark favorites. Only you see this order. Several channels are changed at once, and all of them change or none does.
+
+```sh
+NOISE=$(plumbline chat create-channel noise --only id)
+SECTION=$(plumbline chat save-section "This month" --channels $CHANNEL --only id)
+plumbline chat arrange-channels $CHANNEL $NOISE --favorite true
+plumbline chat mute-channels $NOISE --muted true
+plumbline chat save-section "This quarter" --section $SECTION --at 0
+plumbline chat delete-section $SECTION
+```
+
+`chat overview` says `unread_since` for a channel where something has waited for you for over a month. Leave those together, or say that you want to stay, and it is not suggested again for three months. The answer to leaving names each channel that you are still in, such as one that your team is in.
+
+```sh
+plumbline chat keep-channels $CHANNEL
+plumbline chat leave-channels $NOISE
+```
+
 ## Look after channels
 
 A private channel is seen only by those invited, and not even by the owners of the organization.

@@ -72,8 +72,6 @@
 .because > summary { color: var(--muted); font-size: var(--small); cursor: pointer; min-block-size: 24px; }
 @media (pointer: coarse) { .because > summary { min-block-size: 44px; align-content: center; } }
 .flagged { padding-block-end: var(--s4); border-block-end: 1px solid var(--line); }
-.bulk { position: sticky; inset-block-end: var(--s4); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); inline-size: fit-content; max-inline-size: 100%; padding: var(--s2) var(--s3); border: 1px solid var(--edge); border-radius: var(--radius-large); background: var(--raised); box-shadow: var(--lift); }
-.bulk > strong { padding-inline-end: var(--s2); }
 .rhythm { display: grid; gap: var(--s3); padding: 0; border: 0; min-inline-size: 0; }
 .rhythm legend { font-size: var(--small); font-weight: 500; padding: 0; }
 .weekdays { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); }
