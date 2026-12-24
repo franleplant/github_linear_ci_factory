@@ -8,7 +8,8 @@ export { ChangedLines, type ChangedRange, Code, CodeSnippet, Counts, Diagram, ty
 export { type Command, Keys, Repeated, useCommand } from "./commands";
 export { Dialog } from "./dialog";
 export { Follow, canFollow, followWord, useFollowChoices } from "./follow";
-export { NAMED_IN_TEXT, ThingsField, asWritten, mention, namedLike } from "./find";
+export { ThingsField, mention, namedLike } from "./find";
+export { type Naming, type Offer, Offers, namingAt, usePeople, useThings } from "./naming";
 export { CheckField, Form, FormButton, type Option, Picker, SelectField, TextField } from "./form";
 export { Given } from "./given";
 export { More, Row, Rows, Tabs } from "./list";

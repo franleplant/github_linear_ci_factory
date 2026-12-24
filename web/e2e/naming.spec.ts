@@ -82,4 +82,20 @@ test("a document and a message offer tickets by their words and people by their 
   await expect(box).toHaveValue(`Who takes #${cupola.id} `);
   await box.press("Enter");
   await expect(page.getByRole("link", { name: /Reline the cupola furnace/ }).first()).toBeVisible();
+
+  // So does every field of several lines, and Escape closes the list and not the dialog around it.
+  await open(page, "plans");
+  await page.getByRole("button", { name: /^New project/ }).click();
+  const form = page.getByRole("dialog");
+  const goal = form.getByLabel("Goal");
+  await goal.pressSequentially("Finish #cupola");
+  await page.getByRole("option", { name: /Reline the cupola furnace/ }).waitFor();
+  await page.screenshot({ path: "../evidence-out/naming-field.png" });
+  await goal.press("Escape");
+  await expect(page.getByRole("listbox", { name: "Suggestions" })).toHaveCount(0);
+  await expect(form).toBeVisible();
+  await goal.pressSequentially(" with @tapp");
+  await page.getByRole("listbox", { name: "Suggestions" }).getByRole("option", { name: /Tapper/ }).waitFor();
+  await goal.press("Enter");
+  await expect(goal).toHaveValue("Finish #cupola with @tapper ");
 });

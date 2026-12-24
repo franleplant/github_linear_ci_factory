@@ -367,10 +367,10 @@ check = "what a customer asked for is linked by the words of a ticket, or by its
 limits = "One customer and two tickets, in Chrome. A new pull request, a failing test and the question who can do what use the same field, and only the last has a script of its own."
 
 [[claim]]
-supports = ["PLAN-11", "CHAT-3"]
-claim = "While someone writes a document or a message, a # with a word offers tickets with that word, and in a document an @ offers people. A long document lists its headings beside it, and leads to the one that is chosen."
+supports = ["PLAN-11", "CHAT-5"]
+claim = "While someone writes a document, a message or the goal of a project, a # with a word offers tickets with that word, and an @ offers people. A long document lists its headings beside it, and leads to the one that is chosen."
 level = "demonstrated"
 covers = "code"
 file = "web/e2e/naming.spec.ts"
 check = "a document and a message offer tickets by their words and people by their names"
-limits = "One document, one channel and one ticket, in Chrome. Descriptions of tickets and pull requests are plain text fields that offer nothing yet."
+limits = "One document, one channel, one goal and one ticket, in Chrome. Other fields of several lines are the same part and were not each tried. Fields for code offer nothing."

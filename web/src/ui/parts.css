@@ -68,6 +68,10 @@ input[type="range"]::-moz-range-thumb { inline-size: 12px; block-size: 12px; bor
 .dialog > footer { padding: 0 var(--s5) var(--s5); }
 .effects { padding-inline-start: var(--s4); }
 .popover { min-inline-size: max(180px, var(--trigger-width, 0px)); max-block-size: 340px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); box-shadow: var(--lift); }
+.offers { position: absolute; z-index: 5; inset-block-end: calc(100% + 4px); inset-inline-start: 0; inline-size: min(360px, 100%); padding: var(--s1); }
+.offers[data-below] { inset-block: calc(100% + 4px) auto; }
+.naming { position: relative; }
+.naming textarea { display: block; inline-size: 100%; }
 .options { padding: var(--s1); outline: none; }
 .option { display: flex; align-items: center; gap: var(--s2); min-block-size: var(--control); padding: 4px var(--s2); border-radius: var(--radius); cursor: pointer; outline: none; text-decoration: none; }
 .option[data-focused], .option[aria-selected="true"] { background: var(--chosen); }

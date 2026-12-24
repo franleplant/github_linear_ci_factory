@@ -1,61 +1,37 @@
 import { AtSign, CalendarClock, CircleHelp, Paperclip, SendHorizontal, Siren, Smile, X } from "lucide-react";
-import { type KeyboardEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { type Refused, upload, useAll, useRead, useStart } from "../../api/client";
+import { type Refused, upload, useAll, useStart } from "../../api/client";
 import type { File as Kept } from "../../api/ops.gen";
 import { fullTime, plural, t } from "../../text";
-import { EVERYONE, Avatar, Dialog, Emoji, Menu, NAMED_IN_TEXT, RefusalText, asWritten, mention, toast, useEmoji, useKinds } from "../../ui";
+import { Dialog, Emoji, Menu, type Naming, type Offer, Offers, RefusalText, namingAt, toast, useEmoji, usePeople, useThings } from "../../ui";
 import { AskDecision } from "./Decision";
 import { EmojiPicker } from "./Message";
 import { EMOJI } from "./emoji";
 import { type Writing, useDraft } from "./talk";
 
-type Offer = { key: string; insert: string; name: string; note?: string; icon: ReactNode };
-
 /** What can follow an @, a # or a colon, by what was typed so far. */
-function useOffers(find: { sign: string; text: string } | null): Offer[] {
-  const members = useAll("access.members", EVERYONE);
+function useOffers(find: Naming | null): Offer[] {
   const groups = useAll("chat.groups", {});
-  const teams = useAll("access.teams", {});
   const own = [...useEmoji().keys()];
-  const kinds = useKinds();
-  // Tickets and other things by their words. A number alone is more often a number than a name.
-  const words = find?.sign === "#" && find.text.length > 1 && /\p{L}/u.test(find.text) ? find.text : "";
-  const things = useRead("search.find", { text: words, kinds: NAMED_IN_TEXT, limit: 8 }, words !== "");
-  return useMemo(() => {
-    if (!find) return [];
-    const text = find.text.toLowerCase();
-    if (find.sign === "#")
-      return (words && things.data ? things.data.items : []).map((f) => {
-        const kind = kinds.find((k) => f.subject.startsWith(`${k.kind}:`));
-        return { key: f.subject, insert: asWritten(f.subject), name: f.title, note: kind?.name ?? "", icon: kind && <kind.icon aria-hidden="true" /> };
-      });
-    if (find.sign === ":") {
-      if (text.length < 2) return [];
-      const all: Offer[] = [
-        ...own.map((n) => ({ key: n, insert: `:${n}:`, name: n, icon: <Emoji of={`:${n}:`} /> })),
-        ...EMOJI.map(([e, n]) => ({ key: e, insert: e, name: n, icon: <Emoji of={e} /> })),
-      ];
-      return all.filter((o) => o.name.toLowerCase().includes(text)).slice(0, 8);
-    }
-    const people = members.data?.items.filter((m) => m.active) ?? [];
-    const at = <AtSign aria-hidden="true" />;
-    const all: Offer[] = [
-      ...people.map((m) => ({
-        key: m.id,
-        insert: mention(m, people),
-        name: m.name,
-        note: m.kind === "agent" ? t("Agent") : "",
-        icon: <Avatar member={m} />,
-      })),
+  const at = <AtSign aria-hidden="true" />;
+  const things = useThings(find);
+  const people = usePeople(
+    find,
+    [
       ...(groups.data?.items ?? []).map((g) => ({ key: g.handle, insert: `@${g.handle}`, name: g.name, note: plural(g.members.length, { one: "{n} member", other: "{n} members" }), icon: at })),
-      ...(teams.data?.items ?? []).map((x) => ({ key: x.scope, insert: `@${x.scope.slice("team:".length)}`, name: x.name, note: t("Team"), icon: at })),
       { key: "channel", insert: "@channel", name: t("channel"), note: t("Everyone here"), icon: at },
-    ];
-    const starts = (o: Offer) => [o.name, o.insert.slice(1)].some((x) => x.toLowerCase().startsWith(text));
-    const has = (o: Offer) => o.name.toLowerCase().includes(text);
-    return [...all.filter(starts), ...all.filter((o) => !starts(o) && has(o))].slice(0, 8);
-  }, [find?.sign, find?.text, members.data, groups.data, teams.data, things.data, own.join()]);
+    ],
+    true,
+  );
+  if (find?.sign !== ":") return find?.sign === "#" ? things : people;
+  const text = find.text.toLowerCase();
+  if (text.length < 2) return [];
+  const all: Offer[] = [
+    ...own.map((n) => ({ key: n, insert: `:${n}:`, name: n, icon: <Emoji of={`:${n}:`} /> })),
+    ...EMOJI.map(([e, n]) => ({ key: e, insert: e, name: n, icon: <Emoji of={e} /> })),
+  ];
+  return all.filter((o) => o.name.toLowerCase().includes(text)).slice(0, 8);
 }
 
 const HOUR = 3_600_000;
@@ -83,7 +59,7 @@ export function Composer(p: { conversation: string; label: string; inThread?: bo
   const [also, setAlso] = useState(false);
   const [asking, setAsking] = useState<"decision" | "time" | null>(null);
   const [error, setError] = useState<Refused | null>(null);
-  const [find, setFind] = useState<{ sign: string; text: string; from: number } | null>(null);
+  const [find, setFind] = useState<Naming | null>(null);
   const [at, setAt] = useState(0);
   const offers = useOffers(find);
   const value = text ?? draft.saved;
@@ -99,9 +75,7 @@ export function Composer(p: { conversation: string; label: string; inThread?: bo
     draft.save(next);
   };
   const look = (e: HTMLTextAreaElement) => {
-    const before = e.value.slice(0, e.selectionStart);
-    const m = /(?:^|[\s(])([@:#])([\p{L}\p{N}_-]*)$/u.exec(before);
-    setFind(m ? { sign: m[1] ?? "", text: m[2] ?? "", from: before.length - (m[2]?.length ?? 0) - 1 } : null);
+    setFind(namingAt(e, "@:#"));
     setAt(0);
   };
   const insert = (what: string, from?: number) => {
@@ -206,28 +180,7 @@ export function Composer(p: { conversation: string; label: string; inThread?: bo
       }}
     >
       {p.children}
-      {offers.length > 0 && (
-        <div role="listbox" id={`${id}-offers`} aria-label={t("Suggestions")} className="popover offers">
-          {offers.map((o, i) => (
-            <div
-              key={o.key}
-              id={`${id}-${i}`}
-              role="option"
-              aria-selected={i === at}
-              className="option"
-              onPointerMove={() => setAt(i)}
-              onPointerDown={(e) => {
-                e.preventDefault();
-                choose(o);
-              }}
-            >
-              {o.icon}
-              <span dir="auto">{o.name}</span>
-              {o.note && <span className="muted small">{o.note}</span>}
-            </div>
-          ))}
-        </div>
-      )}
+      <Offers id={id} offers={offers} at={at} setAt={setAt} choose={choose} />
       <textarea
         ref={box}
         rows={1}
