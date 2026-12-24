@@ -133,6 +133,31 @@ pub fn stands(
         && answer(state, deadline, now, options, choice, s.needs_person, setter).is_ok()
 }
 
+/// One standing answer that a run relies on, and something that the run is about to do. What a
+/// person agreed to by themselves is not counted in it.
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub struct Limits {
+    /// It neither ended nor changed since it let the run go on, and whoever set it still could.
+    pub stays: bool,
+    /// All of what is about to be done is in its places.
+    pub places: bool,
+    /// How many things in its places the run will then have changed or made, under any answer.
+    pub things: u64,
+    pub most: u64,
+    pub until: u64,
+}
+impl Limits {
+    fn cover(self, now: u64) -> bool {
+        self.stays && self.places && self.things <= self.most && now < self.until
+    }
+}
+/// Whether a run that a standing answer let go on may do something more. A person agreed to exactly
+/// this, or one answer covers it as a whole. Limits of several never add up.
+pub fn goes_on(now: u64, agreed: bool, answers: &[Limits]) -> bool {
+    agreed || answers.iter().any(|a| a.cover(now))
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;
@@ -213,6 +238,33 @@ mod proofs {
         kani::assume(narrow.most <= wide.most && narrow.until <= wide.until);
         if stands(st, deadline, now, options, choice, w, narrow) {
             assert!(stands(st, deadline, now, options, choice, w, wide));
+        }
+    }
+
+    /// NAV-14. Limits: 2 places, 2 answers, 4 steps of up to 7 things each. In no place does a run do
+    /// more than one of its answers allows there.
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn answers_never_add_up_in_a_place() {
+        let (places, most): ([[bool; 2]; 2], [u8; 2]) = (kani::any(), kani::any());
+        let mut done = [0u64; 2];
+        for _ in 0..4 {
+            let more: [u8; 2] = kani::any();
+            kani::assume(more[0] < 8 && more[1] < 8);
+            let then = [done[0] + u64::from(more[0]), done[1] + u64::from(more[1])];
+            let limit = |a: usize| Limits {
+                stays: true,
+                places: (0..2).all(|p| more[p] == 0 || places[a][p]),
+                things: (0..2).filter(|&p| places[a][p]).map(|p| then[p]).sum(),
+                most: u64::from(most[a]),
+                until: 1,
+            };
+            if more != [0, 0] && goes_on(0, false, &[limit(0), limit(1)]) {
+                done = then;
+            }
+        }
+        for p in 0..2 {
+            assert!(done[p] == 0 || (0..2).any(|a| places[a][p] && done[p] <= u64::from(most[a])));
         }
     }
 }
