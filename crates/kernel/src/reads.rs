@@ -5,7 +5,7 @@
 //! nothing for this, except to say with [`Tx::has_read`] what they gave a run from elsewhere, such
 //! as the event that started it.
 
-use crate::access::{self, Actor, Grant, Member, Scope, Subject};
+use crate::access::{self, Actor, Grant, LetIn, Member, Scope, Subject};
 use crate::key::encode;
 use crate::op::{Fault, RefusalCode};
 use crate::record::Record;
@@ -75,6 +75,7 @@ pub(crate) fn unseen_by(state: &State, from: &Scope, to: &Scope) -> Result<Optio
             Subject::Team(t) => ask.extend(access::everyone_in(state, &t)?),
         }
     }
+    ask.extend(state.list::<LetIn>(&(&to.0,))?.into_iter().map(|l| l.member));
     if seen_to != rule::Visibility::Sealed {
         for role in [rule::Role::Owner, rule::Role::Admin] {
             let all = state.by::<Member>("role", &(u64::from(u8::MAX - rule::rank(role)),), None, usize::MAX)?;

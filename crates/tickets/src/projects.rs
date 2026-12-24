@@ -82,6 +82,9 @@ pub struct Project {
     pub state_by: Option<Author>,
     #[serde(default)]
     pub state_at: Option<u64>,
+    /// How many customers want it.
+    #[serde(default)]
+    pub wanted: u32,
     pub origin: Origin,
 }
 pub fn place(id: &str) -> Scope {
@@ -421,6 +424,7 @@ impl Command for Create {
             ended_at: None,
             state_by: None,
             state_at: None,
+            wanted: 0,
         };
         apply(tx, &mut p, i.set)?;
         p.origin = tx.origin(&p.scope(), &[&p.name, &p.goal], None)?;
@@ -537,6 +541,9 @@ pub(crate) fn edit(tx: &mut Tx, i: EditIn, because: Option<&Direction>) -> Resul
     tx.emit(&p.scope(), &p.subject(), &ProjectChanged { project: p.id.clone(), fields })?;
     if ended {
         tx.emit(&p.scope(), &p.subject(), &ProjectEnded { project: p.id.clone(), state: p.state })?;
+    }
+    if p.state != was && p.wanted > 0 {
+        crate::customers::moved(tx, &p.subject(), p.state.over())?;
     }
     Ok(p)
 }

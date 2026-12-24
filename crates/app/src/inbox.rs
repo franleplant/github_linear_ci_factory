@@ -20,6 +20,7 @@ use kernel::*;
 use objects::{Source, diff};
 use rulebook::{Proposal, ProposalState, Question, Rule};
 use serde_json::Value;
+use tickets::customers::Customer;
 use tickets::direction::Direction;
 use tickets::documents::{Doc, DocEdit};
 use tickets::model::Ticket;
@@ -49,6 +50,7 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
             None => None,
         },
         "document" => v.get::<Doc>(&id)?.map(|d| d.title),
+        "customer" => v.get::<Customer>(&id)?.map(|c| c.name),
         "pull" => id.parse().ok().map(|id| v.get::<Pull>(&id)).transpose()?.flatten().map(|p| p.title),
         "claim" => v.by::<Claim>("id", &(&id,), None, 1)?.items.pop().map(|c| excerpt(&c.text, 120)),
         "workflow" => v.get::<Workflow>(&id)?.map(|w| w.name),
@@ -59,6 +61,7 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
         "rule_proposal" => {
             v.get::<Proposal>(&id)?.map(|p| rulebook::proposal_out(v, p)).transpose()?.map(|p| p.reads.title)
         }
+        "vulnerability" => v.get::<security::Report>(&id)?.map(|r| r.title),
         "member" => v.get::<Member>(&id)?.map(|m| m.name),
         "export" => Some("Export".into()),
         "budget" => Some(budget_title(v, &id)?),
@@ -128,9 +131,55 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "budget" => budget(tx, h),
         "moderation" => report(tx, h),
         "access_review" => access_review(tx, h),
+        "security" => security(tx, h),
         "overlap" => overlapping(tx, h),
+        "customer" => customer_news(tx, h),
         _ => Ok(()),
     }
+}
+
+/// Private reports of vulnerabilities, for those who can do something about them and for whoever
+/// wrote one (CODE-20).
+fn security(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let Some(r) = tx.get::<security::Report>(&text(h, "report"))? else { return Ok(()) };
+    let waits = "an answer to the report";
+    match h.event.kind.as_str() {
+        "security.reported" => {
+            for to in managers(tx, &h.event.scope)? {
+                let n = asks(h, Kind::Request, "Someone reported a vulnerability in private.", waits);
+                tell(tx, h, &to, Why::Manages, &n)?;
+            }
+            Ok(())
+        }
+        "security.people_changed" if h.event.data["let_in"] == true => {
+            let n = notice(h, Kind::News, "You were let into a private report of a vulnerability.");
+            tell(tx, h, &text(h, "member"), Why::Asked, &n)
+        }
+        "security.report_closed" => {
+            settled(tx, &r.subject(), None, |w| w == waits)?;
+            tell(
+                tx,
+                h,
+                &r.by.member,
+                Why::Yours,
+                &notice(h, Kind::Outcome, "Your private report was closed, with a reason."),
+            )
+        }
+        _ => Ok(()),
+    }
+}
+
+/// An answer to a private report, for whoever wrote it. What they write is for those who manage it.
+fn answered(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let about = text(h, "conversation");
+    let Some(id) = about.strip_prefix("vulnerability:") else { return Ok(()) };
+    let Some(r) = tx.get::<security::Report>(&id.to_owned())? else { return Ok(()) };
+    let n = |kind, what: &str| Notice { about: about.clone(), place: r.scope(), ..notice(h, kind, what) };
+    if h.actor.member != r.by.member {
+        return tell(tx, h, &r.by.member, Why::Yours, &n(Kind::Mention, "Someone answered your private report."));
+    }
+    let more = n(Kind::Mention, "Whoever reported this vulnerability wrote more about it.");
+    managers(tx, &r.scope())?.iter().try_for_each(|m| tell(tx, h, m, Why::Manages, &more))
 }
 
 /// Whoever is asked for stronger evidence, until it is there (EV-22). An agent starts to work instead.
@@ -287,6 +336,22 @@ fn overlapping(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     // Whoever began the later of the two should know as well, so nobody counts as having done it.
     let h = Happened { actor: Actor::nobody("system"), ..h.clone() };
     tell(tx, &h, &t.holder, Why::Yours, &Notice { about: t.side.clone(), place: t.place.clone(), ..n })
+}
+
+/// Whoever is in touch with a customer, until the message to them was sent or dropped (PLAN-17).
+fn customer_news(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let waits = format!("news:{}", text(h, "news"));
+    match h.event.kind.as_str() {
+        "customer.news_drafted" => {
+            let what = "What this customer asked for is done. Read the message to them, and send it.";
+            // It waits for them also when they did the work themselves.
+            let h = Happened { actor: Actor::nobody("system"), ..h.clone() };
+            tell(tx, &h, &text(&h, "contact"), Why::Yours, &asks(&h, Kind::Request, what, &waits))
+        }
+        "customer.news_ended" => settled(tx, &h.event.subject, None, |w| w == waits),
+        "customer.removed" => settled(tx, &h.event.subject, None, |_| true),
+        _ => Ok(()),
+    }
 }
 
 /// Changes of a goal, or of work on it, that wait for someone to agree, and those that reached the
@@ -562,6 +627,7 @@ const READ: &str = "read";
 fn said(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     let e = &h.event;
     match e.kind.as_str() {
+        "message.posted" => answered(tx, h),
         "message.mentioned" => {
             let Some(m) = message_by_id(tx, &text(h, "message"))?.filter(|m| m.deleted_by.is_none()) else {
                 return Ok(());

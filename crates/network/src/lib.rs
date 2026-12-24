@@ -37,14 +37,17 @@ impl Internet {
         Internet { agent, slow, inside }
     }
 }
-/// A client that reaches the internet, and in this network only the names in `inside`.
-pub fn guarded(inside: BTreeSet<String>, patience: Duration, only_sealed: bool) -> Agent {
-    // Where a network looks into what leaves it, with a certificate of its own, whoever runs the
-    // server names that certificate as they do for other programs.
+/// Where a network looks into what leaves it, or a service inside it has a certificate of its own,
+/// whoever runs the server names that certificate as they do for other programs.
+fn trusted() -> TlsConfig {
     let own = std::env::var_os("SSL_CERT_FILE").is_some_and(|f| !f.is_empty());
     let roots = if own { RootCerts::PlatformVerifier } else { RootCerts::WebPki };
+    TlsConfig::builder().root_certs(roots).build()
+}
+/// A client that reaches the internet, and in this network only the names in `inside`.
+pub fn guarded(inside: BTreeSet<String>, patience: Duration, only_sealed: bool) -> Agent {
     let config = Config::builder()
-        .tls_config(TlsConfig::builder().root_certs(roots).build())
+        .tls_config(trusted())
         .https_only(only_sealed)
         .max_redirects(0)
         .max_redirects_will_error(false)
@@ -61,6 +64,7 @@ impl ToGit {
     pub fn new(inside: BTreeSet<String>, local: bool) -> Self {
         const HOUR: Duration = Duration::from_secs(3600);
         let config = Config::builder()
+            .tls_config(trusted())
             .https_only(!local)
             // Whatever a redirect leads to was not agreed on, and would get the password as well.
             .max_redirects(0)
@@ -85,16 +89,7 @@ impl ToGit {
             Some(mut b) => self.0.run(Request::from_parts(parts, SendBody::from_reader(&mut b))),
             None => self.0.run(Request::from_parts(parts, ())),
         };
-        sent.map_err(|e| match e {
-            Error::HostNotFound => "There is no host with that name.".into(),
-            Error::Io(e) if e.to_string() == INSIDE => {
-                "It leads inside this server's own network. Whoever runs the server can allow it with REACH_INSIDE."
-                    .into()
-            }
-            Error::Timeout(_) => "It did not answer in time.".into(),
-            Error::Tls(_) | Error::Rustls(_) => "It has no certificate that can be trusted.".into(),
-            _ => "It cannot be reached.".into(),
-        })
+        sent.map_err(|e| plainly(&e).unwrap_or("It cannot be reached.").into())
     }
 }
 
@@ -187,6 +182,23 @@ pub fn is_public(ip: IpAddr) -> bool {
     }
 }
 
+/// What whoever gave the address can do something about.
+fn plainly(e: &Error) -> Option<&'static str> {
+    match e {
+        Error::HostNotFound => Some("There is no host with that name."),
+        Error::Io(e) if e.to_string() == INSIDE => {
+            Some("It leads inside this server's own network. Whoever runs the server can allow it with REACH_INSIDE.")
+        }
+        // A certificate that is refused while the two shake hands comes as either.
+        Error::Io(e) if e.to_string().contains("certificate") => Some(UNTRUSTED),
+        Error::Tls(_) | Error::Rustls(_) => Some(UNTRUSTED),
+        Error::Timeout(_) => Some("It did not answer in time."),
+        _ => None,
+    }
+}
+const UNTRUSTED: &str =
+    "It has no certificate that can be trusted. Whoever runs the server can name one of your own with SSL_CERT_FILE.";
+
 /// Whether the request had certainly not left yet.
 pub fn before_sending(e: &Error) -> bool {
     match e {
@@ -205,8 +217,10 @@ pub fn before_sending(e: &Error) -> bool {
 
 impl Internet {
     fn send(&self, agent: &Agent, ask: &Ask) -> Result<Response<Body>, Unanswered> {
-        let failed =
-            |e: Error| Unanswered { may_have_arrived: !before_sending(&e), why: format!("The call failed: {e}.") };
+        let failed = |e: Error| Unanswered {
+            may_have_arrived: !before_sending(&e),
+            why: plainly(&e).map_or_else(|| format!("The call failed: {e}."), Into::into),
+        };
         // Only a name in this network can be reached without TLS, because there may be no certificate for it.
         let uri: Option<Uri> = ask.url.parse().ok();
         let sealed = uri.as_ref().is_some_and(|u| u.scheme_str() == Some("https"));

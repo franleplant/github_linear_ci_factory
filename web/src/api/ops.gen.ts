@@ -207,6 +207,10 @@ export type AgentDoing = {
   asked?: string | null;
   /** The step of its plan it is at, in its own words. */
   at?: string | null;
+  /** The question it asked, or else what it found, as its last note on the ticket says. These are its own words. */
+  noted?: string | null;
+  /** When it last did something for this, in milliseconds since 1970. Only there if that is hours ago, so it may have stopped although it holds the ticket. */
+  quiet_since?: number | null;
   /** The goal it serves, such as `project:x7k2`. */
   goal?: string | null;
   /** Milliseconds since 1970. */
@@ -687,6 +691,8 @@ export type Brief = {
   /** How many acceptance criteria it has, and how many are supported by evidence. */
   criteria: number;
   supported: number;
+  /** How many customers want it. */
+  wanted?: number;
   created_at: number;
   updated_at: number;
   closed_at?: number | null;
@@ -1682,6 +1688,56 @@ export type CustomView = {
   /** The file it is in, on the main branch. */
   path: string;
   html: string;
+};
+export type Customer = {
+  id: string;
+  name: string;
+  email?: string | null;
+  /** The member who is in touch with them, and gets the drafts. */
+  contact: string;
+  /** What to know about them. */
+  note: string;
+  by: Author;
+  at: number;
+  origin: Origin;
+};
+/** A message to a customer that what they asked for is there. */
+export type CustomerNews = {
+  id: string;
+  customer: string;
+  /** What was done, such as `ticket:k3f9`. */
+  about: string;
+  /** The requests it answers. */
+  requests: (string)[];
+  text: string;
+  state: NewsState;
+  at: number;
+  ended_by?: Author | null;
+  ended_at?: number | null;
+  /** Plumbline sent it by email. Otherwise a person said that they told them. */
+  emailed: boolean;
+  origin: Origin;
+};
+export type CustomerRequest = {
+  id: string;
+  customer: string;
+  /** What they asked for, in their words. */
+  text: string;
+  matters: Matters;
+  said_in: SaidIn;
+  /** The message or the address where it can be read, such as `message:…` or `https://…`. */
+  link?: string | null;
+  /** The tickets and goals it is about, such as `ticket:k3f9` or `project:p4x2`. */
+  about: (string)[];
+  by: Author;
+  at: number;
+  origin: Origin;
+};
+export type CustomerRow = {
+  customer: Customer;
+  requests: number;
+  /** Messages that wait to be sent. */
+  drafts: number;
 };
 /** Repeating cycles (PLAN-5). */
 export type CyclePlan = {
@@ -3005,6 +3061,7 @@ export type HowFar = {
 };
 /** How someone looked at code. */
 export type HowLooked = "approved" | "read" | "reviewed";
+export type HowTold = "email" | "yourself" | "not_at_all";
 export type ImpactEffect = {
   affects: ImpactKind;
   path: string;
@@ -3055,7 +3112,7 @@ export type Import = {
   written: number;
   /** Lines in the report on what was not imported. */
   missed: number;
-  /** Why it failed, and what to do. */
+  /** Why it failed or does not get on, and what to do. */
   problem?: string | null;
   /** Who accepted what it brought, so that agents can rely on it. */
   accepted?: ImportAccepted | null;
@@ -3713,10 +3770,18 @@ export type MatchedLine = {
   /** Where in the text it matches, from and to, counted as JavaScript does. */
   at: (Span)[];
 };
+/** How much it matters to them. */
+export type Matters = "nice_to_have" | "important" | "blocking";
 /** Who may push to a branch directly. Merging a pull request is not a push. */
 export type MayPush = "managers" | "writers" | {
   only: (Subject)[];
 } | "nobody";
+/** A workflow whose runs may send messages to customers. */
+export type MaySend = {
+  workflow: string;
+  by: Author;
+  at: number;
+};
 export type MeasuredDifference = "better" | "worse" | "within_variation" | "unknown";
 /** The middle, and what nearly all repeats lie between. */
 export type MeasuredSpread = {
@@ -4069,6 +4134,8 @@ export type ModelTokens = {
   cache_read: number;
   cache_write: number;
 };
+/** A part of Plumbline that needs a model. */
+export type ModelUse = "agents" | "drafts" | "answers" | "suggestions" | "retellings" | "descriptions";
 /** One move, as asked for. */
 export type Move = {
   /** In full, such as `refs/heads/main` or `refs/tags/v1`. */
@@ -4241,6 +4308,7 @@ export type NewTicket = {
   blocked_by?: (string)[];
   parent?: string | null;
 };
+export type NewsState = "sent" | "draft" | "dropped";
 /** Something that cannot come along, or not all of it. */
 export type NotImported = {
   /** What it is called there. */
@@ -4697,6 +4765,8 @@ export type Project = {
   /** Who set its state, and when. Absent if nobody has since it was created. */
   state_by?: Author | null;
   state_at?: number | null;
+  /** How many customers want it. */
+  wanted?: number;
   origin: Origin;
 };
 /** One line about a project. */
@@ -5543,6 +5613,11 @@ export type RepositoryEvidence = {
   /** The first few of those, worst first. */
   pulls: (PullToLookAt)[];
 };
+/** A request with what the reader may see of what it is about. */
+export type RequestShown = {
+  request: CustomerRequest;
+  customer: string;
+};
 export type Retired = {
   by: Author;
   at: number;
@@ -6038,6 +6113,8 @@ export type SaidAbout = {
   why: string;
   origin: Origin;
 };
+/** Where they said it. */
+export type SaidIn = "chat" | "email" | "form" | "service" | "elsewhere";
 /** A place in the code that two changes both touch. */
 export type SameCode = {
   repo: string;
@@ -6138,6 +6215,39 @@ export type Section = {
   text: string;
   /** Where it comes from, such as `ticket:k3f9`. */
   from: string;
+};
+/** Why nothing more happens with a report. */
+export type SecurityReportClosed = {
+  by: Author;
+  at: number;
+  reason: string;
+};
+/** A report, and what you can do with it. */
+export type SecurityReportView = {
+  id: string;
+  /** The repository it is about, by identifier. */
+  repo: string;
+  title: string;
+  /** Markdown: what goes wrong, how to see it, and what someone could do with it. */
+  description: string;
+  /** Reports count as written outside, whoever wrote them, until a person accepts them (ACC-14). */
+  origin: Origin;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** How bad it is, as far as anyone has said. */
+  severity?: Severity | null;
+  /** Members who were let in, apart from the reporter and those who manage the repository. */
+  people: (string)[];
+  closed?: SecurityReportClosed | null;
+  /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
+  credit?: string | null;
+  /** The name of the repository. */
+  repo_name: string;
+  /** You manage the repository, so you decide what happens with this. */
+  can_manage: boolean;
+  /** You wrote it, so you decide whether you are thanked. */
+  yours: boolean;
 };
 /** One thing that was recorded, and where to read it. */
 export type Seen = {
@@ -6325,7 +6435,7 @@ export type Sitting = {
   added: number;
   removed: number;
 };
-export type SortBy = "priority" | "created" | "updated" | "due" | "title" | "estimate";
+export type SortBy = "priority" | "created" | "updated" | "due" | "title" | "estimate" | "wanted";
 /** A place that was read before something was remembered. */
 export type Source = {
   place: Scope;
@@ -6893,6 +7003,8 @@ export type Ticket = {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -7330,6 +7442,15 @@ export type UseOfPart = {
   /** One place that shows it. */
   path: string;
   line: number;
+};
+export type UseOut = {
+  what: ModelUse;
+  title: string;
+  /** What a provider receives for it, in words. */
+  sends: string;
+  on: boolean;
+  /** The providers that receive it while it is on: for agents all of them, because each agent names its model, and for the rest the first. */
+  to: (string)[];
 };
 export type UsedBy = {
   /** The folder of the part that uses it. */
@@ -10680,7 +10801,7 @@ export interface Ops {
   parts: (PartView)[];
   /** What should always hold for the whole repository, and not for one part. */
   whole: Claims;
-  /** A model can describe parts, because the organization has connected one. */
+  /** A model can describe parts, because the organization has connected one and lets it. */
   has_model: boolean;
   /** How many parts a model is describing now. */
   writing: number;
@@ -11362,6 +11483,131 @@ export interface Ops {
   /** The outside services that can be connected, what each needs, and which tools agents then have. */
   "connections.services": { input: Record<string, never>; output: {
   items: (OutsideService)[];
+} };
+  /** Records what a customer asks for, how much it matters to them and where they said it, and links it to tickets and goals. Those show how many customers want them. */
+  "customers.ask": { input: {
+  /** Which request to edit. Leave it out to record one. */
+  request?: string | null;
+  customer: string;
+  /** What they ask for, in their words. */
+  text: string;
+  matters: Matters;
+  said_in: SaidIn;
+  /** Where it can be read, such as `message:…` or a web address. */
+  link?: string | null;
+  /** The tickets and goals it is about, such as `ticket:k3f9` or `project:p4x2`. */
+  about?: (string)[];
+}; output: {
+  id: string;
+  customer: string;
+  /** What they asked for, in their words. */
+  text: string;
+  matters: Matters;
+  said_in: SaidIn;
+  /** The message or the address where it can be read, such as `message:…` or `https://…`. */
+  link?: string | null;
+  /** The tickets and goals it is about, such as `ticket:k3f9` or `project:p4x2`. */
+  about: (string)[];
+  by: Author;
+  at: number;
+  origin: Origin;
+} };
+  /** Everything a customer asked for, what it is about, and the messages to them. */
+  "customers.get": { input: {
+  customer: string;
+}; output: {
+  customer: Customer;
+  /** The latest first. */
+  requests: (CustomerRequest)[];
+  news: (CustomerNews)[];
+  can_edit: boolean;
+  can_remove: boolean;
+} };
+  /** Allows a workflow to send messages to customers without a person looking at each, or no longer. Everything it sends is on the customer's page. */
+  "customers.let_send": { input: {
+  workflow: string;
+  allowed: boolean;
+}; output: {
+  workflows: (MaySend)[];
+  can_change: boolean;
+} };
+  /** Customers by name, with how much each has asked for and whether a message to them waits. */
+  "customers.list": { input: {
+  /** Only those with this in their name. */
+  text?: string;
+  after?: string | null;
+}; output: {
+  items: (CustomerRow)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Removes a customer with everything they asked for and every message to them. Tickets stay, and count one customer less. */
+  "customers.remove": { input: {
+  customer: string;
+}; output: Record<string, never> };
+  /** Removes something that a customer asked for, such as one that was recorded twice. */
+  "customers.remove_request": { input: {
+  request: string;
+}; output: Record<string, never> };
+  /** Adds a customer, or edits one: their name, how to write to them, and who is in touch with them. Only those who were let in see customers. An administrator lets them in, with `access.give` for the place `customers`. */
+  "customers.save": { input: {
+  /** Which one to edit. Leave it out to add one. */
+  customer?: string | null;
+  name: string;
+  email?: string | null;
+  /** The member who is in touch with them. You, if left out. */
+  contact?: string | null;
+  note?: string;
+}; output: {
+  id: string;
+  name: string;
+  email?: string | null;
+  /** The member who is in touch with them, and gets the drafts. */
+  contact: string;
+  /** What to know about them. */
+  note: string;
+  by: Author;
+  at: number;
+  origin: Origin;
+} };
+  /** Which workflows may send messages to customers without a person looking at each. */
+  "customers.senders": { input: Record<string, never>; output: {
+  workflows: (MaySend)[];
+  can_change: boolean;
+} };
+  /** Sends the message that what a customer asked for is there, or notes that you told them yourself, or that nobody will. Only a person can, or a workflow that a person allowed to. */
+  "customers.tell": { input: {
+  news: string;
+  how: HowTold;
+  /** What the message says. The draft as it is, if left out. */
+  text?: string | null;
+}; output: {
+  id: string;
+  customer: string;
+  /** What was done, such as `ticket:k3f9`. */
+  about: string;
+  /** The requests it answers. */
+  requests: (string)[];
+  text: string;
+  state: NewsState;
+  at: number;
+  ended_by?: Author | null;
+  ended_at?: number | null;
+  /** Plumbline sent it by email. Otherwise a person said that they told them. */
+  emailed: boolean;
+  origin: Origin;
+} };
+  /** How many customers want a ticket or a goal. Those who may see customers also see who, how much it matters to them, and what they said. */
+  "customers.wanting": { input: {
+  /** A ticket or a goal, such as `ticket:k3f9` or `project:p4x2`. */
+  about: string;
+}; output: {
+  /** How many customers want it. */
+  customers: number;
+  /** Absent if the reader may not see customers. */
+  requests?: (RequestShown)[] | null;
+  /** The reader can record requests. */
+  can_ask: boolean;
 } };
   /** One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets. */
   "cycles.get": { input: {
@@ -12432,6 +12678,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -13582,7 +13830,7 @@ export interface Ops {
   written: number;
   /** Lines in the report on what was not imported. */
   missed: number;
-  /** Why it failed, and what to do. */
+  /** Why it failed or does not get on, and what to do. */
   problem?: string | null;
   /** Who accepted what it brought, so that agents can rely on it. */
   accepted?: ImportAccepted | null;
@@ -13641,7 +13889,7 @@ export interface Ops {
   written: number;
   /** Lines in the report on what was not imported. */
   missed: number;
-  /** Why it failed, and what to do. */
+  /** Why it failed or does not get on, and what to do. */
   problem?: string | null;
   /** Who accepted what it brought, so that agents can rely on it. */
   accepted?: ImportAccepted | null;
@@ -13707,7 +13955,7 @@ export interface Ops {
   written: number;
   /** Lines in the report on what was not imported. */
   missed: number;
-  /** Why it failed, and what to do. */
+  /** Why it failed or does not get on, and what to do. */
   problem?: string | null;
   /** Who accepted what it brought, so that agents can rely on it. */
   accepted?: ImportAccepted | null;
@@ -13775,7 +14023,7 @@ export interface Ops {
   written: number;
   /** Lines in the report on what was not imported. */
   missed: number;
-  /** Why it failed, and what to do. */
+  /** Why it failed or does not get on, and what to do. */
   problem?: string | null;
   /** Who accepted what it brought, so that agents can rely on it. */
   accepted?: ImportAccepted | null;
@@ -13883,7 +14131,7 @@ export interface Ops {
   written: number;
   /** Lines in the report on what was not imported. */
   missed: number;
-  /** Why it failed, and what to do. */
+  /** Why it failed or does not get on, and what to do. */
   problem?: string | null;
   /** Who accepted what it brought, so that agents can rely on it. */
   accepted?: ImportAccepted | null;
@@ -13965,7 +14213,7 @@ export interface Ops {
   written: number;
   /** Lines in the report on what was not imported. */
   missed: number;
-  /** Why it failed, and what to do. */
+  /** Why it failed or does not get on, and what to do. */
   problem?: string | null;
   /** Who accepted what it brought, so that agents can rely on it. */
   accepted?: ImportAccepted | null;
@@ -14022,7 +14270,7 @@ export interface Ops {
   written: number;
   /** Lines in the report on what was not imported. */
   missed: number;
-  /** Why it failed, and what to do. */
+  /** Why it failed or does not get on, and what to do. */
   problem?: string | null;
   /** Who accepted what it brought, so that agents can rely on it. */
   accepted?: ImportAccepted | null;
@@ -15396,6 +15644,8 @@ export interface Ops {
   /** Who set its state, and when. Absent if nobody has since it was created. */
   state_by?: Author | null;
   state_at?: number | null;
+  /** How many customers want it. */
+  wanted?: number;
   origin: Origin;
 } };
   /** Changes what you give and leaves the rest. Tickets in a milestone that you leave out stay in the project. */
@@ -15444,6 +15694,8 @@ export interface Ops {
   /** Who set its state, and when. Absent if nobody has since it was created. */
   state_by?: Author | null;
   state_at?: number | null;
+  /** How many customers want it. */
+  wanted?: number;
   origin: Origin;
 } };
   /** A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates. */
@@ -15603,7 +15855,7 @@ export interface Ops {
   tickets: (string)[];
   origin: Origin;
 } };
-  /** Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives what agents that use it read and write, and nothing else. */
+  /** Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives only what the parts of Plumbline send that you turn on. */
   "providers.connect": { input: {
   /** To change one that is connected. A new one if left out. */
   provider?: string | null;
@@ -15616,6 +15868,8 @@ export interface Ops {
   key?: string | null;
   /** The models agents can use. Known already for the Claude API. */
   models?: (Model)[] | null;
+  /** Which parts of Plumbline may send content to a model from now on. `providers.uses` says what each sends. If left out this stays as it is, and with a first provider only agents may. */
+  uses?: (ModelUse)[] | null;
 }; output: {
   id: string;
   name: string;
@@ -15651,11 +15905,18 @@ export interface Ops {
   /** How it went when someone last tried it with `providers.try`, since its settings changed. */
   tried?: ProviderTry | null;
 } };
-  /** The services whose models agents think with: which models each has, what they cost, and whether it answers. Each receives what the agents that use it read and write. Never their keys. */
+  /** The services whose models agents think with: which models each has, what they cost, and whether it answers. What each receives is in providers.uses. Never their keys. */
   "providers.list": { input: Record<string, never>; output: {
   items: (ModelProvider)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** Lets one part of Plumbline send content to your model providers, or stops that. After it is turned off nothing more is sent for it, also not for work that has begun. See what each part sends with providers.uses. */
+  "providers.set_use": { input: {
+  use: ModelUse;
+  on: boolean;
+}; output: {
+  items: (UseOut)[];
 } };
   /** Asks a connected model one short question, to find out whether its key, address and name are right and whether it can use tools, as agents have to. It costs a small part of a cent at most providers. Read how it went with providers.list, in `tried` and `trouble`. */
   "providers.try": { input: {
@@ -15677,6 +15938,10 @@ export interface Ops {
   trouble?: string | null;
   /** How it went when someone last tried it with `providers.try`, since its settings changed. */
   tried?: ProviderTry | null;
+} };
+  /** Which parts of Plumbline may send content to a model provider, what each sends, and to which provider. What is not on sends nothing. Plumbline itself trains no model with your content. */
+  "providers.uses": { input: Record<string, never>; output: {
+  items: (UseOut)[];
 } };
   /** Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets. */
   "pulls.accept_content": { input: {
@@ -18278,6 +18543,237 @@ export interface Ops {
   set_at: number;
   used_at?: number | null;
 } };
+  /** Says that a private report needs no fix, with the reason. It stays private, and can be opened again. */
+  "security.close_report": { input: {
+  report: string;
+  /** Why nothing has to be fixed. Whoever wrote the report reads it. */
+  reason: string;
+}; output: {
+  id: string;
+  /** The repository it is about, by identifier. */
+  repo: string;
+  title: string;
+  /** Markdown: what goes wrong, how to see it, and what someone could do with it. */
+  description: string;
+  /** Reports count as written outside, whoever wrote them, until a person accepts them (ACC-14). */
+  origin: Origin;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** How bad it is, as far as anyone has said. */
+  severity?: Severity | null;
+  /** Members who were let in, apart from the reporter and those who manage the repository. */
+  people: (string)[];
+  closed?: SecurityReportClosed | null;
+  /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
+  credit?: string | null;
+  /** The name of the repository. */
+  repo_name: string;
+  /** You manage the repository, so you decide what happens with this. */
+  can_manage: boolean;
+  /** You wrote it, so you decide whether you are thanked. */
+  yours: boolean;
+} };
+  /** Changes the title, the text or the severity of a private report. Whoever wrote it can do this, and those who manage the repository. */
+  "security.edit_report": { input: {
+  report: string;
+  title?: string | null;
+  description?: string | null;
+  severity?: Severity | null;
+}; output: {
+  id: string;
+  /** The repository it is about, by identifier. */
+  repo: string;
+  title: string;
+  /** Markdown: what goes wrong, how to see it, and what someone could do with it. */
+  description: string;
+  /** Reports count as written outside, whoever wrote them, until a person accepts them (ACC-14). */
+  origin: Origin;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** How bad it is, as far as anyone has said. */
+  severity?: Severity | null;
+  /** Members who were let in, apart from the reporter and those who manage the repository. */
+  people: (string)[];
+  closed?: SecurityReportClosed | null;
+  /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
+  credit?: string | null;
+  /** The name of the repository. */
+  repo_name: string;
+  /** You manage the repository, so you decide what happens with this. */
+  can_manage: boolean;
+  /** You wrote it, so you decide whether you are thanked. */
+  yours: boolean;
+} };
+  /** One private report of a vulnerability. What was said about it is in chat.read, with vulnerability: and its identifier. */
+  "security.get": { input: {
+  report: string;
+}; output: {
+  id: string;
+  /** The repository it is about, by identifier. */
+  repo: string;
+  title: string;
+  /** Markdown: what goes wrong, how to see it, and what someone could do with it. */
+  description: string;
+  /** Reports count as written outside, whoever wrote them, until a person accepts them (ACC-14). */
+  origin: Origin;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** How bad it is, as far as anyone has said. */
+  severity?: Severity | null;
+  /** Members who were let in, apart from the reporter and those who manage the repository. */
+  people: (string)[];
+  closed?: SecurityReportClosed | null;
+  /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
+  credit?: string | null;
+  /** The name of the repository. */
+  repo_name: string;
+  /** You manage the repository, so you decide what happens with this. */
+  can_manage: boolean;
+  /** You wrote it, so you decide whether you are thanked. */
+  yours: boolean;
+} };
+  /** Lets a member see a private report and work on its fix, or takes that away. Those who manage the repository see it anyway. */
+  "security.let_in": { input: {
+  report: string;
+  member: string;
+  /** Takes the access away instead. */
+  remove?: boolean;
+}; output: {
+  id: string;
+  /** The repository it is about, by identifier. */
+  repo: string;
+  title: string;
+  /** Markdown: what goes wrong, how to see it, and what someone could do with it. */
+  description: string;
+  /** Reports count as written outside, whoever wrote them, until a person accepts them (ACC-14). */
+  origin: Origin;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** How bad it is, as far as anyone has said. */
+  severity?: Severity | null;
+  /** Members who were let in, apart from the reporter and those who manage the repository. */
+  people: (string)[];
+  closed?: SecurityReportClosed | null;
+  /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
+  credit?: string | null;
+  /** The name of the repository. */
+  repo_name: string;
+  /** You manage the repository, so you decide what happens with this. */
+  can_manage: boolean;
+  /** You wrote it, so you decide whether you are thanked. */
+  yours: boolean;
+} };
+  /** Opens a private report that was closed. */
+  "security.reopen_report": { input: {
+  report: string;
+}; output: {
+  id: string;
+  /** The repository it is about, by identifier. */
+  repo: string;
+  title: string;
+  /** Markdown: what goes wrong, how to see it, and what someone could do with it. */
+  description: string;
+  /** Reports count as written outside, whoever wrote them, until a person accepts them (ACC-14). */
+  origin: Origin;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** How bad it is, as far as anyone has said. */
+  severity?: Severity | null;
+  /** Members who were let in, apart from the reporter and those who manage the repository. */
+  people: (string)[];
+  closed?: SecurityReportClosed | null;
+  /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
+  credit?: string | null;
+  /** The name of the repository. */
+  repo_name: string;
+  /** You manage the repository, so you decide what happens with this. */
+  can_manage: boolean;
+  /** You wrote it, so you decide whether you are thanked. */
+  yours: boolean;
+} };
+  /** Tells those who manage a repository about a vulnerability in private. Only you, they, and those they let in can see it. Answers come in the discussion of the report. Do not open a ticket for it, because others could read that. */
+  "security.report": { input: {
+  /** The repository, by name or identifier. */
+  repo: string;
+  /** What is wrong, in a few words. */
+  title: string;
+  /** Markdown: what goes wrong, how to see it, and what someone could do with it. */
+  description: string;
+  severity?: Severity | null;
+}; output: {
+  id: string;
+  /** The repository it is about, by identifier. */
+  repo: string;
+  title: string;
+  /** Markdown: what goes wrong, how to see it, and what someone could do with it. */
+  description: string;
+  /** Reports count as written outside, whoever wrote them, until a person accepts them (ACC-14). */
+  origin: Origin;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** How bad it is, as far as anyone has said. */
+  severity?: Severity | null;
+  /** Members who were let in, apart from the reporter and those who manage the repository. */
+  people: (string)[];
+  closed?: SecurityReportClosed | null;
+  /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
+  credit?: string | null;
+  /** The name of the repository. */
+  repo_name: string;
+  /** You manage the repository, so you decide what happens with this. */
+  can_manage: boolean;
+  /** You wrote it, so you decide whether you are thanked. */
+  yours: boolean;
+} };
+  /** The private reports of vulnerabilities that you can see, newest first. */
+  "security.reports": { input: {
+  /** Only those about one repository, by name or identifier. */
+  repo?: string | null;
+  /** Those that are closed, and not those that are open. */
+  closed?: boolean;
+  after?: string | null;
+}; output: {
+  items: (SecurityReportView)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Says which name the advisory thanks for a report, or that it names nobody. Only whoever wrote the report decides that. */
+  "security.set_credit": { input: {
+  report: string;
+  /** As it should stand in the advisory. Nobody is named if you leave it out. */
+  name?: string | null;
+}; output: {
+  id: string;
+  /** The repository it is about, by identifier. */
+  repo: string;
+  title: string;
+  /** Markdown: what goes wrong, how to see it, and what someone could do with it. */
+  description: string;
+  /** Reports count as written outside, whoever wrote them, until a person accepts them (ACC-14). */
+  origin: Origin;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** How bad it is, as far as anyone has said. */
+  severity?: Severity | null;
+  /** Members who were let in, apart from the reporter and those who manage the repository. */
+  people: (string)[];
+  closed?: SecurityReportClosed | null;
+  /** The name to thank in the advisory. The reporter decides, and nobody is named without it. */
+  credit?: string | null;
+  /** The name of the repository. */
+  repo_name: string;
+  /** You manage the repository, so you decide what happens with this. */
+  can_manage: boolean;
+  /** You wrote it, so you decide whether you are thanked. */
+  yours: boolean;
+} };
   /** Every setting of the organization, a team, a repository or yourself: what holds now, where that comes from, and how to change it. Can be searched. */
   "settings.list": { input: {
   /** Such as `repo:site` or `team:core`. The organization's and your own, if left out. */
@@ -18702,6 +19198,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -18789,6 +19287,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -18863,6 +19363,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -19012,6 +19514,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -19088,6 +19592,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -19213,6 +19719,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -19319,6 +19827,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -19444,6 +19954,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -19536,6 +20048,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -19610,6 +20124,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -19682,6 +20198,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -19759,6 +20277,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -19858,6 +20378,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -19949,6 +20471,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -20059,6 +20583,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -21290,6 +21816,16 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "connections.list": { title: "Connections", about: "The outside services that are connected and that you can use, with the tools each gives agents. Never their keys.", query: true, destructive: false, needs: [], fields: {} },
   "connections.receive": { title: "Receive from a service", about: "For connected services: says that something happened there, which can start workflows. It is let in by its signature and needs no account.", query: false, destructive: false, needs: ["connection","headers","body"], fields: {"connection":"text","headers":"json","body":"text"} },
   "connections.services": { title: "Services to connect", about: "The outside services that can be connected, what each needs, and which tools agents then have.", query: true, destructive: false, needs: [], fields: {} },
+  "customers.ask": { title: "Record a request", about: "Records what a customer asks for, how much it matters to them and where they said it, and links it to tickets and goals. Those show how many customers want them.", query: false, destructive: false, needs: ["customer","text","matters","said_in"], fields: {"request":"text","customer":"text","text":"text","matters":"text","said_in":"text","link":"text","about":"texts"} },
+  "customers.get": { title: "Customer", about: "Everything a customer asked for, what it is about, and the messages to them.", query: true, destructive: false, needs: ["customer"], fields: {"customer":"text"} },
+  "customers.let_send": { title: "Let a workflow write to customers", about: "Allows a workflow to send messages to customers without a person looking at each, or no longer. Everything it sends is on the customer's page.", query: false, destructive: false, needs: ["workflow","allowed"], fields: {"workflow":"text","allowed":"flag"} },
+  "customers.list": { title: "Customers", about: "Customers by name, with how much each has asked for and whether a message to them waits.", query: true, destructive: false, needs: [], fields: {"text":"text","after":"text"} },
+  "customers.remove": { title: "Remove customer", about: "Removes a customer with everything they asked for and every message to them. Tickets stay, and count one customer less.", query: false, destructive: true, needs: ["customer"], fields: {"customer":"text"} },
+  "customers.remove_request": { title: "Remove request", about: "Removes something that a customer asked for, such as one that was recorded twice.", query: false, destructive: false, needs: ["request"], fields: {"request":"text"} },
+  "customers.save": { title: "Save customer", about: "Adds a customer, or edits one: their name, how to write to them, and who is in touch with them. Only those who were let in see customers. An administrator lets them in, with `access.give` for the place `customers`.", query: false, destructive: false, needs: ["name"], fields: {"customer":"text","name":"text","email":"text","contact":"text","note":"text"} },
+  "customers.senders": { title: "Workflows that write to customers", about: "Which workflows may send messages to customers without a person looking at each.", query: true, destructive: false, needs: [], fields: {} },
+  "customers.tell": { title: "Tell customer", about: "Sends the message that what a customer asked for is there, or notes that you told them yourself, or that nobody will. Only a person can, or a workflow that a person allowed to.", query: false, destructive: false, needs: ["news","how"], fields: {"news":"text","how":"text","text":"text"} },
+  "customers.wanting": { title: "Who wants it", about: "How many customers want a ticket or a goal. Those who may see customers also see who, how much it matters to them, and what they said.", query: true, destructive: false, needs: ["about"], fields: {"about":"text"} },
   "cycles.get": { title: "Cycle", about: "One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets.", query: true, destructive: false, needs: ["cycle"], fields: {"cycle":"text"} },
   "cycles.list": { title: "Cycles", about: "The cycles of a team, latest first: the ones to come, the current one, and those before it, with how much is planned and finished in each.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "decisions.answer": { title: "Answer", about: "Chooses an option of an open decision. Only the first answer counts, and it cannot be changed.", query: false, destructive: false, needs: ["decision","option"], fields: {"decision":"text","option":"json","comment":"text"} },
@@ -21511,10 +22047,12 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "proposals.get": { title: "Proposal", about: "What was proposed for a goal, and what became of it.", query: true, destructive: false, needs: ["proposal"], fields: {"proposal":"text"} },
   "proposals.list": { title: "Proposals", about: "Goals that were asked to be broken into tickets, latest first. Those still open, unless you ask for the others.", query: true, destructive: false, needs: ["team"], fields: {"team":"text","over":"flag","after":"text"} },
   "proposals.write": { title: "Write proposal", about: "Proposes the tickets and links for a goal, or replaces what was proposed. Nothing is created yet. Give each ticket a name to link others to it, as $name.", query: false, destructive: false, needs: ["proposal","changes"], fields: {"proposal":"text","changes":"json","remarks":"text"} },
-  "providers.connect": { title: "Connect model provider", about: "Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives what agents that use it read and write, and nothing else.", query: false, destructive: false, needs: ["kind"], fields: {"provider":"text","kind":"text","name":"text","address":"text","key":"text","models":"json"} },
+  "providers.connect": { title: "Connect model provider", about: "Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives only what the parts of Plumbline send that you turn on.", query: false, destructive: false, needs: ["kind"], fields: {"provider":"text","kind":"text","name":"text","address":"text","key":"text","models":"json","uses":"texts"} },
   "providers.disconnect": { title: "Disconnect model provider", about: "Removes a provider and its key. Agents that use its models go on with their fallback, or stop and say what is missing.", query: false, destructive: true, needs: ["provider"], fields: {"provider":"text"} },
-  "providers.list": { title: "Model providers", about: "The services whose models agents think with: which models each has, what they cost, and whether it answers. Each receives what the agents that use it read and write. Never their keys.", query: true, destructive: false, needs: [], fields: {} },
+  "providers.list": { title: "Model providers", about: "The services whose models agents think with: which models each has, what they cost, and whether it answers. What each receives is in providers.uses. Never their keys.", query: true, destructive: false, needs: [], fields: {} },
+  "providers.set_use": { title: "Choose what uses models", about: "Lets one part of Plumbline send content to your model providers, or stops that. After it is turned off nothing more is sent for it, also not for work that has begun. See what each part sends with providers.uses.", query: false, destructive: false, needs: ["use","on"], fields: {"use":"text","on":"flag"} },
   "providers.try": { title: "Try model provider", about: "Asks a connected model one short question, to find out whether its key, address and name are right and whether it can use tools, as agents have to. It costs a small part of a cent at most providers. Read how it went with providers.list, in `tried` and `trouble`.", query: false, destructive: false, needs: ["provider"], fields: {"provider":"text","model":"text"} },
+  "providers.uses": { title: "What uses models", about: "Which parts of Plumbline may send content to a model provider, what each sends, and to which provider. What is not on sends nothing. Plumbline itself trains no model with your content.", query: true, destructive: false, needs: [], fields: {} },
   "pulls.accept_content": { title: "Accept commits from outside", about: "Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text"} },
   "pulls.accept_rules": { title: "Accept change to rules", about: "Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text"} },
   "pulls.apply_suggestions": { title: "Apply suggestion", about: "Changes the lines as suggested, in one commit on the pull request's branch, and settles those comments.", query: false, destructive: false, needs: ["pull","head","threads"], fields: {"pull":"json","head":"text","threads":"texts"} },
@@ -21617,6 +22155,14 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "secrets.list": { title: "Secrets", about: "The secrets of a place, with their limits and when each was last used. Never their values. Of every place you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text","after":"text"} },
   "secrets.remove": { title: "Remove secret", about: "Removes a secret and its value. Steps that name it fail from then on.", query: false, destructive: true, needs: ["place","name"], fields: {"place":"text","name":"text","target":"text"} },
   "secrets.set": { title: "Save secret", about: "Adds a secret for workflows to use, or replaces its value. Nobody can read the value back. Everyone who can change the code that runs with it, including scripts that a step calls, is trusted with it.", query: false, destructive: false, needs: ["place","name"], fields: {"place":"text","name":"text","value":"text","branches":"texts","only_for":"texts","target":"text"} },
+  "security.close_report": { title: "Close private report", about: "Says that a private report needs no fix, with the reason. It stays private, and can be opened again.", query: false, destructive: false, needs: ["report","reason"], fields: {"report":"text","reason":"text"} },
+  "security.edit_report": { title: "Edit private report", about: "Changes the title, the text or the severity of a private report. Whoever wrote it can do this, and those who manage the repository.", query: false, destructive: false, needs: ["report"], fields: {"report":"text","title":"text","description":"text","severity":"text"} },
+  "security.get": { title: "Private report", about: "One private report of a vulnerability. What was said about it is in chat.read, with vulnerability: and its identifier.", query: true, destructive: false, needs: ["report"], fields: {"report":"text"} },
+  "security.let_in": { title: "Let someone in", about: "Lets a member see a private report and work on its fix, or takes that away. Those who manage the repository see it anyway.", query: false, destructive: false, needs: ["report","member"], fields: {"report":"text","member":"text","remove":"flag"} },
+  "security.reopen_report": { title: "Open report again", about: "Opens a private report that was closed.", query: false, destructive: false, needs: ["report"], fields: {"report":"text"} },
+  "security.report": { title: "Report a vulnerability", about: "Tells those who manage a repository about a vulnerability in private. Only you, they, and those they let in can see it. Answers come in the discussion of the report. Do not open a ticket for it, because others could read that.", query: false, destructive: false, needs: ["repo","title","description"], fields: {"repo":"text","title":"text","description":"text","severity":"text"} },
+  "security.reports": { title: "Private reports", about: "The private reports of vulnerabilities that you can see, newest first.", query: true, destructive: false, needs: [], fields: {"repo":"text","closed":"flag","after":"text"} },
+  "security.set_credit": { title: "Choose how you are thanked", about: "Says which name the advisory thanks for a report, or that it names nobody. Only whoever wrote the report decides that.", query: false, destructive: false, needs: ["report"], fields: {"report":"text","name":"text"} },
   "settings.list": { title: "Settings", about: "Every setting of the organization, a team, a repository or yourself: what holds now, where that comes from, and how to change it. Can be searched.", query: true, destructive: false, needs: [], fields: {"place":"text","words":"text"} },
   "start.get": { title: "First steps", about: "What a new organization has already, and its sample project, if there is one.", query: true, destructive: false, needs: [], fields: {} },
   "start.make_sample": { title: "Make sample project", about: "Makes a small project with real content in each area: a repository, tickets, a pull request by an agent with evidence, a channel, a decision and a document. It has a team of its own, and can be removed again.", query: false, destructive: false, needs: [], fields: {} },
@@ -21781,6 +22327,13 @@ export const events: Record<string, string> = {
   "connection.received": "A connected service said that something happened there.",
   "connection.removed": "An outside service was disconnected.",
   "connection.used": "An agent used a tool of a connected service.",
+  "customer.asked": "Something that a customer asks for was recorded or edited.",
+  "customer.news_drafted": "What a customer asked for is done, and a message to them waits to be sent.",
+  "customer.news_ended": "A message to a customer was sent, or will not be.",
+  "customer.removed": "A customer was removed, with everything they asked for.",
+  "customer.request_removed": "A request of a customer was removed.",
+  "customer.saved": "A customer was added or edited.",
+  "customer.sender_changed": "A person said whether a workflow may send messages to customers.",
   "cycle.ended": "A cycle of a team ended, and its unfinished tickets went on to the next.",
   "cycle.planned": "The coming cycles of a team were laid out, or changed.",
   "cycle.started": "A cycle of a team began.",
@@ -21886,6 +22439,7 @@ export const events: Record<string, string> = {
   "provider.connected": "A model provider was connected, or its settings were changed.",
   "provider.disconnected": "A model provider was disconnected.",
   "provider.tried": "Someone had a model provider tried, or it is known how that went.",
+  "provider.uses_changed": "What may send content to a model was changed.",
   "publishing.changed": "Someone allowed a workflow to publish what it reads in a place, or stopped that.",
   "pull.accepted": "A person accepted content from outside, or a change to the rules for judging changes.",
   "pull.assumption_settled": "A person confirmed or corrected something that a pull request assumed.",
@@ -21966,6 +22520,11 @@ export const events: Record<string, string> = {
   "secret.removed": "A secret was removed.",
   "secret.set": "A secret was added, or its value or limits were changed.",
   "secret.used": "A step of a run was given a secret.",
+  "security.people_changed": "Someone can see a private report now, or no longer.",
+  "security.report_changed": "The text, the severity or the thanks of a private report changed.",
+  "security.report_closed": "A private report was closed without a fix.",
+  "security.report_reopened": "A closed private report was opened again.",
+  "security.reported": "Someone reported a vulnerability in private.",
   "signing_key.added": "A member added a key that their signatures are recognized by.",
   "signing_key.removed": "A key stopped being recognized.",
   "steering.answered": "Whoever manages a place agreed to steering the agent work there, or not.",

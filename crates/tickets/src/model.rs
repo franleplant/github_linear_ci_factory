@@ -78,7 +78,15 @@ pub struct PausedHold {
     /// How much time was left, in milliseconds. Absent if the clock did not run.
     pub left: Option<u64>,
 }
+/// How long nothing has to be heard from a holder before that is said.
+const QUIET: u64 = 2 * 3_600_000;
 impl Hold {
+    /// When the holder last gave a sign of life, if that is hours ago and the hold still lasts. Known
+    /// only for a hold that runs out, because every sign of life makes that last its whole length again.
+    pub fn quiet_since(&self, now: u64) -> Option<u64> {
+        let until = self.until.filter(|u| *u > now)?;
+        Some(until.saturating_sub(self.length?)).filter(|at| at + QUIET <= now)
+    }
     pub fn new(l: Lease<String>, length: Option<u64>) -> Self {
         Hold { holder: l.holder, epoch: l.epoch, until: (l.until != u64::MAX).then_some(l.until), length, paused: None }
     }
@@ -170,6 +178,9 @@ pub struct Ticket {
     pub waiting: bool,
     /// The latest time it or a parent is put off until. 0 if neither is.
     pub later: u64,
+    /// How many customers want it.
+    #[serde(default)]
+    pub wanted: u32,
     /// The log position at which it was last reopened. What merged before then no longer completes it.
     #[serde(default)]
     pub reopened: u64,
@@ -272,6 +283,7 @@ impl Ticket {
             rolled_over: t.rolled_over,
             parent: t.parent,
             waiting: t.waiting,
+            wanted: t.wanted,
             put_off: (t.later > now).then_some(t.later),
             created_at: t.created_at,
             updated_at: t.updated_at,
@@ -315,6 +327,9 @@ pub struct Brief {
     /// How many acceptance criteria it has, and how many are supported by evidence.
     pub criteria: u32,
     pub supported: u32,
+    /// How many customers want it.
+    #[serde(default)]
+    pub wanted: u32,
     pub created_at: u64,
     pub updated_at: u64,
     pub closed_at: Option<u64>,

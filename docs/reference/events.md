@@ -579,6 +579,76 @@ An agent used a tool of a connected service.
 | `member` | text |  |
 
 
+## customer.asked
+
+Something that a customer asks for was recorded or edited.
+
+| Field | Value | |
+|---|---|---|
+| `customer` | text |  |
+| `request` | text |  |
+
+
+## customer.news_drafted
+
+What a customer asked for is done, and a message to them waits to be sent.
+
+| Field | Value | |
+|---|---|---|
+| `customer` | text |  |
+| `news` | text |  |
+| `contact` | text |  |
+
+
+## customer.news_ended
+
+A message to a customer was sent, or will not be.
+
+| Field | Value | |
+|---|---|---|
+| `customer` | text |  |
+| `news` | text |  |
+| `state` | sent\|draft\|dropped |  |
+
+
+## customer.removed
+
+A customer was removed, with everything they asked for.
+
+| Field | Value | |
+|---|---|---|
+| `customer` | text |  |
+
+
+## customer.request_removed
+
+A request of a customer was removed.
+
+| Field | Value | |
+|---|---|---|
+| `customer` | text |  |
+| `request` | text |  |
+
+
+## customer.saved
+
+A customer was added or edited.
+
+| Field | Value | |
+|---|---|---|
+| `customer` | text |  |
+
+
+## customer.sender_changed
+
+A person said whether a workflow may send messages to customers.
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `allowed` | yes or no |  |
+
+
 ## cycle.ended
 
 A cycle of a team ended, and its unfinished tickets went on to the next.
@@ -1620,6 +1690,11 @@ Someone had a model provider tried, or it is known how that went.
 | `provider` | text |  |
 
 
+## provider.uses_changed
+
+What may send content to a model was changed.
+
+
 ## publishing.changed
 
 Someone allowed a workflow to publish what it reads in a place, or stopped that.
@@ -2490,6 +2565,53 @@ A step of a run was given a secret.
 | `secret` | text |  |
 | `run` | text |  |
 | `step` | text |  |
+
+
+## security.people_changed
+
+Someone can see a private report now, or no longer.
+
+| Field | Value | |
+|---|---|---|
+| `report` | text |  |
+| `member` | text |  |
+| `let_in` | yes or no |  |
+
+
+## security.report_changed
+
+The text, the severity or the thanks of a private report changed.
+
+| Field | Value | |
+|---|---|---|
+| `report` | text |  |
+
+
+## security.report_closed
+
+A private report was closed without a fix.
+
+| Field | Value | |
+|---|---|---|
+| `report` | text |  |
+
+
+## security.report_reopened
+
+A closed private report was opened again.
+
+| Field | Value | |
+|---|---|---|
+| `report` | text |  |
+
+
+## security.reported
+
+Someone reported a vulnerability in private.
+
+| Field | Value | |
+|---|---|---|
+| `report` | text |  |
 
 
 ## signing_key.added

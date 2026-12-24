@@ -6,6 +6,7 @@
 
 use agents::flags::{Flag, FlagKind, Raised};
 use files::store::Files;
+use kernel::log::sha256_hex;
 use kernel::op::RefusalCode;
 use kernel::store::MemStore;
 use kernel::{Actor, Engine, Fault, Member, Request, Role, Scope};
@@ -17,6 +18,8 @@ use workflows::vault::Vault;
 const RULE: &str = "name = 'Rest'\non = [{ by_hand = true }]\n[[steps]]\nid = 'go'\nrun = 'true'\n";
 const THINKS: &str = "name = 'Think'\non = [{ by_hand = true }]\n[[steps]]\nid = 'go'\n[steps.agent]\nagent = 'Helper'\ntask = 'Look.'\n";
 const NAMES: &str = "name = 'Send'\non = [{ by_hand = true }]\nmay = { secrets = ['KEY'] }\n[[steps]]\nid = 'go'\nrun = 'true'\nsecrets = ['KEY']\n";
+
+const WIDER: &str = ".forge/workflows/send.toml";
 
 struct Org {
     engine: Engine,
@@ -92,10 +95,13 @@ fn every_row_of_the_table_holds_in_the_operations_that_do_it() {
     let head = push(&o.boss, &repo, "next", &[main], &[("a", "1"), ("b", "2")]);
     let ask = json!({ "repo": repo, "branch": "next", "title": "Next", "description": "D" });
     let pull = o.ok("pulls.create", ask)["pull"]["id"].clone();
-    o.ok(
-        "code.set_rule",
-        json!({ "repo": repo, "rule": { "pattern": "main", "queue": true, "approvals": 1 }, "reason": "We agreed." }),
-    );
+    // Being named is not enough to merge past the rules, so they name everyone.
+    let named: Vec<Value> = columns[2..].iter().map(|who| json!({ "member": who.member })).collect();
+    let rule = json!({ "pattern": "main", "queue": true, "approvals": 1, "bypass": named });
+    o.ok("code.set_rule", json!({ "repo": repo, "rule": rule, "reason": "We agreed." }));
+    // A workflow in the repository that may do more than before.
+    push(&o.boss, &repo, "wider", &[main], &[("a", "1"), (WIDER, NAMES)]);
+    let wider = objects::Object::new(objects::Kind::Blob, NAMES.into()).id();
     let ready_head = push(&o.boss, &repo, "ready", &[main], &[("a", "1"), ("e", "5")]);
     let ask = json!({ "repo": repo, "branch": "ready", "title": "Ready", "description": "D" });
     let ready = o.ok("pulls.create", ask)["pull"]["id"].clone();
@@ -115,6 +121,16 @@ fn every_row_of_the_table_holds_in_the_operations_that_do_it() {
     let on = save(RULE);
     o.ok("workflows.turn_on", json!({ "workflow": on }));
     let off = save(&RULE.replace("Rest", "Off"));
+    // One that has ended, for a terminal, and one that has not.
+    let machine = json!({ "place": "org", "name": "M", "hash": sha256_hex(b"key") });
+    let machine = o.ok("machines.add", machine)["id"].clone();
+    let ended = o.ok("workflows.start", json!({ "workflow": on }))["id"].clone();
+    for kind in o.engine.registry().timers.keys() {
+        while o.engine.ring("r", kind, 5).unwrap() {}
+    }
+    let work = o.ok("machines.take", json!({ "machine": machine, "key": "key" }))["work"].clone();
+    assert_eq!(work["attempt"]["run"], ended, "{work}");
+    o.ok("machines.finish", json!({ "machine": machine, "key": "key", "attempt": work["attempt"], "ok": false }));
     let run = o.ok("workflows.start", json!({ "workflow": on }))["id"].clone();
     o.ok("secrets.set", json!({ "place": place, "name": "KEY", "value": "a long secret" }));
     let names = save(NAMES);
@@ -183,7 +199,10 @@ fn every_row_of_the_table_holds_in_the_operations_that_do_it() {
         ),
         ("Store a secret", vec![("secrets.set", json!({ "place": place, "name": "OTHER", "value": "a long secret" }))]),
         ("Let a workflow use a secret", vec![("workflows.turn_on", json!({ "workflow": names }))]),
-        ("Open a terminal", vec![("runs.cancel", json!({ "run": run }))]),
+        (
+            "Open a terminal",
+            vec![("runs.open_terminal", json!({ "run": ended, "at": 0 })), ("runs.cancel", json!({ "run": run }))],
+        ),
         (
             "Change access",
             vec![
@@ -204,7 +223,15 @@ fn every_row_of_the_table_holds_in_the_operations_that_do_it() {
             ],
         ),
         ("Close a flag", vec![("flags.decide", json!({ "flag": flag, "harmless": true, "reason": "I read it." }))]),
-        ("Accept a change to its own rules", vec![("pulls.accept_rules", json!({ "pull": pull, "head": head }))]),
+        (
+            "Accept a change to its own rules",
+            vec![
+                ("pulls.accept_rules", json!({ "pull": pull, "head": head })),
+                ("code.accept", json!({ "repo": repo, "path": WIDER, "from": null, "to": wider })),
+                ("workflows.accept", json!({ "workflow": on, "version": 1 })),
+                ("queue.add", json!({ "pull": pull, "head": head, "bypass": "It cannot wait." })),
+            ],
+        ),
     ];
 
     let text = std::fs::read_to_string("../../PRODUCT.md").unwrap();

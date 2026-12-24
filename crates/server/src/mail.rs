@@ -12,6 +12,7 @@ use lettre::{Message, SmtpTransport, Transport};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use tickets::customers;
 use tickets::intake::{self, Progress, Update};
 
 pub enum Post {
@@ -176,8 +177,13 @@ pub fn work_at(engine: &Engine, realm: &str, post: &Post, now: &dyn Fn() -> u64)
             (u.to, subject, body)
         }))
     })?;
+    // A person, or a workflow that a person allowed to, sent this one (PLAN-17).
+    let customer = send_next(engine, realm, customers::MAIL, post, now, |e| {
+        let (letter, _) = engine.look(realm, Actor::nobody("mail"), now(), |v| customers::letter(v, &e.payload))?;
+        Ok(letter.map(|l| (l.to, format!("News from {}", l.from), l.text)))
+    })?;
     let notice = crate::notices::work(engine, realm, post, now)?;
-    Ok(account || ticket || notice)
+    Ok(account || ticket || customer || notice)
 }
 
 /// Sends the next one of a kind. `write` gives whom it is to, the subject and the text, or

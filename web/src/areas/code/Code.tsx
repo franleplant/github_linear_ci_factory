@@ -15,6 +15,7 @@ import { SearchBox, SearchPage } from "./Search";
 import { DeletedPage, Settings, visibilities } from "./Settings";
 import { Dependencies } from "./Dependencies";
 import { MapPage } from "./Map";
+import { ReportPage } from "./Reports";
 import { Security } from "./Security";
 import { Keys } from "./Signing";
 import { Gone, OnTheirWay, TakeOver } from "./Transfer";
@@ -163,6 +164,7 @@ export function Pages() {
       <Route index element={<List />} />
       {/* No repository can have a name like this. */}
       <Route path="~keys" element={<Keys />} />
+      <Route path="~reports/:report" element={<ReportPage />} />
       <Route path="~deleted" element={<DeletedPage />} />
       <Route path="~search" element={<SearchPage />} />
       <Route path=":repo/*" element={<Repository />} />
