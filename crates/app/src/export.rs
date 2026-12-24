@@ -105,6 +105,10 @@ fn work() -> Vec<Kind> {
         "directions" t::direction::Direction, "", "Changes of direction: goals that were changed, and work that was stopped or taken up again.";
         "direction-parts" t::direction::DirectionPart, "", "What each change of direction meant for each ticket.";
         "project-goals" t::direction::GoalVersion, "", "What the goal of each project was, and from when.";
+        "customers" t::customers::Customer, "by", "Customers, and who is in touch with them.";
+        "customer-requests" t::customers::CustomerRequest, "by", "What customers asked for.";
+        "customer-news" t::customers::CustomerNews, "ended_by", "What customers were told of what they asked for.";
+        "customer-workflows" t::customers::MaySend, "by", "Workflows that may write to customers.";
         "projects" t::projects::Project, "created_by", "Projects.";
         "project-updates" t::projects::ProjectReport, "by", "How projects were said to go.";
         "initiatives" t::projects::Initiative, "owner", "Initiatives.";
