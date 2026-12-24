@@ -32,4 +32,5 @@ queue.workspace = true
 import.workspace = true
 inbox.workspace = true
 exchanges.workspace = true
+fleet.workspace = true
 find.workspace = true

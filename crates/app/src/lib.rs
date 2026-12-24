@@ -7,6 +7,7 @@ mod checks;
 mod evidence;
 mod exchanges;
 mod find;
+mod fleet;
 mod guidance;
 mod guides;
 mod home;
@@ -64,6 +65,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(home::desk())
         .with(import::targets())
         .with(find::sources())
+        .with(fleet::areas())
         .with(trace::links())
         .with(ask::thinker())
         .with(ask::ready())
@@ -105,6 +107,7 @@ pub fn registry() -> Registry {
     let r = ::import::register(r);
     let r = agents::register(r);
     let r = ::exchanges::register(r);
+    let r = ::fleet::register(r);
     let r = r.reaction(asks::on_event);
     r
 }

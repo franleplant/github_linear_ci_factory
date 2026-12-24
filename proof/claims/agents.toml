@@ -610,3 +610,57 @@ file = "web/e2e/working-between.spec.ts"
 check = "a person reads what agents told each other in plain words, with the messages behind each statement"
 limits = "Three agents, a stand-in model that follows a script, in Chrome."
 completes = true
+
+[[claim]]
+supports = ["FAC-36", "FAC-21"]
+claim = "The list of all agents says of one that works elsewhere that nothing is on record, that it is at work, that it waits for an answer, or that it has nothing to do, as the record has it, and never that it does nothing while it holds a ticket."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/fleet.rs"
+check = "an_agent_that_works_elsewhere_is_never_shown_as_doing_nothing_while_it_works"
+limits = "One agent. What an agent does without telling Plumbline cannot be known, so ten minutes after the last thing it did here it counts as having nothing to do."
+
+[[claim]]
+supports = ["FAC-36"]
+claim = "Someone who leaves three or more questions of their agents waiting for more than a day is named, with what waits."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/fleet.rs"
+check = "a_question_that_nobody_answers_is_shown_and_counts_against_whoever_should_keep_up"
+limits = "One person and one agent, with questions only. Flags go the same way and are not in the story."
+
+[[claim]]
+supports = ["FAC-36", "G8"]
+claim = "Whoever cannot read a team does not learn from the list of agents what one is doing there."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/fleet.rs"
+check = "nobody_learns_from_the_list_what_they_cannot_read"
+limits = "One private team and one ticket."
+
+[[claim]]
+supports = ["FAC-36"]
+claim = "Agents with nearly the same instructions for the same places are pointed out, and those with the same instructions for other places are not."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/fleet.rs"
+check = "agents_that_do_the_same_for_the_same_places_are_pointed_out"
+limits = "Compares words, so two agents that are told the same in other words are not found. Of an agent that works elsewhere the instructions are not known."
+
+[[claim]]
+supports = ["FAC-36"]
+claim = "An agent never stands out for its cost because it had more results, or stays hidden because it cost more."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/fleet.rs"
+check = "cost_stands_out_only_for_less_or_dearer_work"
+limits = "Costs up to 65,535 and results up to 255, because larger products take too long to decide. What counts as usual is not part of it."
+
+[[claim]]
+supports = ["FAC-36"]
+claim = "On screen, agents that work elsewhere are listed with what they do or wait for, change place in the list as they work, and are found by name, purpose or work and grouped by who answers for them."
+level = "tested"
+covers = "code"
+file = "web/e2e/working-roster.spec.ts"
+check = "one list shows every agent, also those that work elsewhere, and what each is doing"
+limits = "One browser and three agents. How the list reads with hundreds needs a person."

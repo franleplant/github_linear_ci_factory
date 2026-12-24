@@ -97,6 +97,15 @@ plumbline agents add-ready-made goal-to-tickets --team team:core
 
 If the answer lists places under `waits for`, someone who manages those has to give the agents access first.
 
+## See all of them
+
+`fleet roster` lists every agent, also those that work elsewhere and join with an access token: what each is for, who answers for it, what it is doing or waiting for, what it did last, and what came of its work in 28 days. What is not recorded is left out or `unknown`, and never shown as nothing. It points out agents that do the same, that did nothing for two weeks, and that cost much for what comes of them. `behind` names people and teams who leave questions and flags of their agents waiting.
+
+```sh
+plumbline fleet roster
+plumbline fleet roster --state waiting
+```
+
 ## See what they do
 
 `flow` shows the work in every place you can see, from what waits to what is done. `quality` shows what became of an agent's changes: how many were merged, taken back or abandoned, and what each merged one cost.

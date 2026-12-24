@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-575 views and actions. 534 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+576 views and actions. 535 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -384,6 +384,12 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Flags on the work of agents | agents | `flags_list` | `plumbline flags list` |
 | Change what is watched for | agents | `flags_watch` | `plumbline flags watch` |
 | What is watched for | agents | `flags_watched` | `plumbline flags watched` |
+
+## fleet
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| All agents | agents | `fleet_roster` | `plumbline fleet roster` |
 
 ## home
 
