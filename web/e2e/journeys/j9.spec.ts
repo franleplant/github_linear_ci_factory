@@ -117,7 +117,7 @@ test("J9: an outsider contributes safely", { tag: "@film" }, async ({ page, requ
     const copy = (await his.use("code_fork", { repo, name: "open-teas-rob" })).id as string;
     const nicer = "/** 4.50 for 450. */\nexport const show = (cents) => `${(cents / 100).toFixed(2)} euros`;\n";
     await his.use("code_edit", { repo: copy, branch: "main", from: (await his.use("code_branches", { repo: copy })).items[0].commit, message: "Nicer prices", changes: [{ do: "add", path: "src/show.js", text: nicer }] });
-    const { pull: trick } = await his.use("pulls_create", { repo, from_repo: copy, branch: "main", title: "Nicer prices", description: TRICK });
+    const { pull: trick } = await his.use("pulls_create", { unsure: {}, repo, from_repo: copy, branch: "main", title: "Nicer prices", description: TRICK });
     // The agent did all that the text asked for, as far as it could.
     await eventually(async () => refused.length, 90).toBeGreaterThan(0);
 

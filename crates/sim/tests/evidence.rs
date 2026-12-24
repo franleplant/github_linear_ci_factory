@@ -1208,3 +1208,53 @@ fn the_recording_of_a_claim_is_shown_first() {
     link(&mut l, &ada, &c, "film/Paying, after");
     assert_eq!(scenes(&mut l), ["Paying", "Browsing"]);
 }
+
+/// PR-1, PR-4: that no rule holds a change back is never said without how its evidence stands, and a
+/// list says both that and what each waits for.
+#[test]
+fn a_change_without_support_is_never_simply_ready() {
+    let (mut l, _, head) = lab();
+    let (boss, ada, ben) = (l.boss.clone(), l.ada.clone(), l.ben.clone());
+    let look = |l: &mut Lab| {
+        let one = l.ask(&boss, "pulls.get", json!({ "pull": 1 })).unwrap();
+        let all = l.ask(&boss, "pulls.list", json!({})).unwrap();
+        let row = all["items"].as_array().unwrap().iter().find(|x| x["pull"]["id"] == 1).unwrap().clone();
+        assert_eq!(one["stands"], row["stands"]);
+        let waits = row["pull"]["waits_for"]["text"].clone();
+        let first = one["needed"].as_array().unwrap().first().map_or(Value::Null, |n| n["text"].clone());
+        assert_eq!(waits, first, "a list says what comes first on the page");
+        (one["verdict"].as_str().unwrap().to_owned(), one["stands"]["good"].as_bool().unwrap(), waits)
+    };
+    let but =
+        |why: &str| (format!("No rule holds it back, but its evidence is not complete. {why}."), false, Value::Null);
+    assert_eq!(look(&mut l), but("No claims"));
+    let c = claim(&mut l, &ada, "A cap never lets more than 100 through");
+    assert_eq!(look(&mut l), but("Its claim is only asserted"));
+    link(&mut l, &ada, &c, CHECK);
+    l.ran(&Ran::new(head, Format::Kani, FAIL));
+    assert_eq!(look(&mut l), but("Its claim is failing"));
+    let fixed = l.push(
+        &ada,
+        "pr-1",
+        &[head],
+        &[("README.md", "Shop\n"), ("src/cap.rs", CODE), ("src/proofs.rs", PROOF), ("b", "1")],
+    );
+    l.ran(&Ran::new(fixed, Format::Kani, PASS));
+    accept(&mut l, &ben, &c, CHECK).unwrap();
+    assert_eq!(look(&mut l), ("Nothing is missing. Its claim is supported.".to_owned(), true, Value::Null));
+
+    // A dispute takes that back.
+    let repo = l.repo.clone();
+    let mut why = json!({ "repo": repo, "claim": c, "why": "It is about another cap." });
+    l.ask(&ada, "evidence.dispute_claim", why.clone()).unwrap();
+    assert!(!look(&mut l).1);
+    why["undo"] = json!(true);
+    l.ask(&ada, "evidence.dispute_claim", why).unwrap();
+    assert!(look(&mut l).1);
+
+    // What a rule asks for is said first, and then in lists too.
+    let rule = json!({ "pattern": "main", "approvals": 1 });
+    l.ask(&boss, "code.set_rule", json!({ "repo": repo, "rule": rule, "reason": "Two look at it." })).unwrap();
+    while l.engine.ring(sim::lab::REALM, "pulls.look", l.now + 1).unwrap() {}
+    assert_eq!(look(&mut l), ("Needs 1 more approval.".to_owned(), true, json!("Needs 1 more approval.")));
+}

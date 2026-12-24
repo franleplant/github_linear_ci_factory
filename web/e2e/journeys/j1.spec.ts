@@ -75,6 +75,7 @@ test("J1: a bug reported in chat is fixed, reviewed, tested and merged, and nobo
           uses: [
             plan("✓ Make it happen", "✓ Repair it", "Show that it is repaired"),
             use("pulls.create", {
+              unsure: { least_sure: ["Sums of more than a million are not tested"] },
               repo,
               branch: `${ticketIn(told)}-two-of-the-same`,
               title: "Count every tea in the sum",
