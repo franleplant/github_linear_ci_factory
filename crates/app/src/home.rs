@@ -263,7 +263,10 @@ fn steering(v: &View) -> Result<Vec<Need>, Fault> {
                 .into(),
                 said: None,
                 work: 0,
-                part_of: Some(s.of.clone()).filter(|of| !of.starts_with("repo:")).into_iter().collect(),
+                part_of: Some(s.of.clone())
+                    .filter(|of| !of.starts_with("repo:") && !of.starts_with("agent:"))
+                    .into_iter()
+                    .collect(),
                 same: vec![],
                 holds_up: vec![s.by.member.clone()],
                 urgent: s.kind != SteerKind::Priority,

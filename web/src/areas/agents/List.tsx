@@ -5,7 +5,7 @@ import { useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { AgentDefinition, Member, Ops, Scope } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Act, By, Facts, FormButton, Loaded, Notice, ObjectPage, Questions, Row, Rows, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Time, Who, useNames, usePlaces } from "../../ui";
+import { Act, By, Facts, FormButton, Loaded, Notice, ObjectPage, Questions, Row, Rows, Said, Section, SelectField, Side, StatusMark, SteerButton, Steered, Tag, TextField, Time, Who, useNames, usePlaces } from "../../ui";
 import { DoingNow, WorkOf } from "./AtWork";
 import { Comparisons } from "./Compare";
 import { effortNames, levelNames } from "./Editor";
@@ -115,7 +115,9 @@ function AddedBy(p: { page: AgentPage }) {
 
 /** Everything that holds it. It goes on when all of it is over. */
 function Holds(p: { page: AgentPage }) {
-  const { member, holds, can_pause } = p.page;
+  const { member, can_pause } = p.page;
+  // What was steered is shown with what else that covers.
+  const holds = p.page.holds.filter((h) => !h.cause.startsWith("steering:"));
   if (holds.length === 0) return null;
   return (
     <Notice title={t("Paused")}>
@@ -210,6 +212,11 @@ export function OneAgent() {
                         : []),
                     ]}
                   />
+                  {x.member.active && (
+                    <div className="stacked more-of">
+                      <SteerButton of={`agent:${id}`} />
+                    </div>
+                  )}
                 </Side>
                 <Questions by={`member:${id}`} />
                 {versions.length > 0 && (
@@ -234,6 +241,7 @@ export function OneAgent() {
             {!x.member.active && <WhyRetired agent={id} />}
             {version !== undefined && <Notice title={t("This is an earlier version")}>{t("The agent works by the latest one. To go back to this one, edit the agent and save this text again.")}</Notice>}
             {version === undefined && <Holds page={x} />}
+            {x.member.active && <Steered of={`agent:${id}`} />}
             {x.member.active && <WorkOf agent={id} />}
             {version === undefined && <AddedBy page={x} />}
             {d ? (

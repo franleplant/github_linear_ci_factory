@@ -280,3 +280,81 @@ fn a_team_is_paused_with_the_teams_inside_it() {
     assert!(o.no(&scout, "tickets.claim", json!({ "ticket": inner })).contains("paused"));
     o.ok(&scout, "tickets.claim", json!({ "ticket": other }));
 }
+
+/// One agent is steered in every place by whoever answers for it (FAC-34, LIFE-8).
+#[test]
+fn one_agent_is_paused_with_all_it_does_until_the_time_that_was_set() {
+    let o = Org::new();
+    let (scout, rover, ada) = (o.add("Scout", "agent"), o.add("Rover", "agent"), o.add("Ada", "person"));
+    o.team("web", "organization");
+    for agent in [&scout, &rover, &ada] {
+        o.give(agent, "team:core", "write");
+        o.give(agent, "team:web", "write");
+    }
+    let sponsor = json!({ "agent": scout.member, "sponsor": { "member": ada.member } });
+    o.ok(&o.boss, "access.set_sponsor", sponsor);
+    let (core, web) = (o.ticket("core", "In core", json!({})), o.ticket("web", "In web", json!({})));
+    let (his, next) = (o.ticket("core", "His", json!({})), o.ticket("core", "Next", json!({})));
+    for (who, t) in [(&scout, &core), (&scout, &web), (&rover, &his)] {
+        o.ok(who, "tickets.claim", json!({ "ticket": t, "minutes": 30 }));
+    }
+    let of = format!("agent:{}", scout.member);
+    let seen = o.ok(&ada, "fleet.covers", json!({ "of": of, "kind": "pause" }));
+    let mut titles: Vec<_> = seen["work"].as_array().unwrap().iter().map(|w| w["title"].as_str().unwrap()).collect();
+    titles.sort_unstable();
+    assert_eq!((titles, &seen["asks"], &seen["itself"]), (vec!["In core", "In web"], &json!([]), &json!(true)));
+
+    let until = o.now.get() + 60 * MINUTE;
+    let pause = json!({ "of": of, "kind": "pause", "why": "It repeats itself", "until": until });
+    let s = o.ok(&ada, "fleet.steer", pause);
+    let which = json!({ "steering": s["steering"]["id"] });
+    assert_eq!((&s["holds"], &s["not_caught_up"]), (&json!(true), &json!([])), "it cannot answer, so nobody waits");
+    let paused = |t: &str| o.hold(t)["paused"] != Value::Null;
+    assert_eq!((paused(&core), paused(&web), paused(&his)), (true, true, false));
+    o.no(&scout, "tickets.claim", json!({ "ticket": next }));
+    o.no(&scout, "tickets.comment", json!({ "ticket": core, "text": "Hello" }));
+    // Another cause outlives it, and it keeps what it holds.
+    o.ok(&o.boss, "agents.pause", json!({ "agent": scout.member, "why": "I look into it" }));
+    o.later(60 * MINUTE);
+    assert_eq!(o.ok(&ada, "fleet.steering", which)["holds"], json!(false));
+    assert_eq!(o.hold(&core)["until"], json!(o.now.get() + 30 * MINUTE));
+    o.no(&scout, "tickets.finish", json!({ "ticket": core, "epoch": 1 }));
+    o.ok(&o.boss, "agents.resume", json!({ "agent": scout.member }));
+    o.ok(&scout, "tickets.finish", json!({ "ticket": core, "epoch": 1 }));
+
+    o.ok(&ada, "fleet.steer", json!({ "of": of, "kind": "stop", "why": "Not this" }));
+    assert_eq!((o.hold(&web), &o.hold(&his)["holder"]), (Value::Null, &json!(rover.member)));
+    o.ok(&scout, "tickets.claim", json!({ "ticket": next }));
+}
+
+/// Whoever only manages a place steers an agent there, and asks for the rest.
+#[test]
+fn an_agent_of_someone_else_is_paused_only_where_one_manages_the_place() {
+    let o = Org::new();
+    let (scout, rover, ada) = (o.add("Scout", "agent"), o.add("Rover", "agent"), o.add("Ada", "person"));
+    o.team("web", "organization");
+    for agent in [&scout, &rover] {
+        o.give(agent, "team:core", "write");
+        o.give(agent, "team:web", "write");
+    }
+    o.give(&ada, "team:core", "manage");
+    let of = format!("agent:{}", scout.member);
+    let pause = json!({ "of": of, "kind": "pause", "why": "Wait" });
+    assert!(o.no(&ada, "fleet.steer", pause.clone()).contains("works on nothing now"));
+    let (core, web) = (o.ticket("core", "In core", json!({})), o.ticket("web", "In web", json!({})));
+    let (next, there) = (o.ticket("core", "Next", json!({})), o.ticket("web", "There", json!({})));
+    for t in [&core, &web] {
+        o.ok(&scout, "tickets.claim", json!({ "ticket": t }));
+    }
+    let s = o.ok(&ada, "fleet.steer", pause);
+    let paused = |t: &str| o.hold(t)["paused"] != Value::Null;
+    assert_eq!((paused(&core), paused(&web)), (true, false));
+    assert!(o.no(&scout, "tickets.claim", json!({ "ticket": next })).contains("paused"));
+    o.ok(&rover, "tickets.claim", json!({ "ticket": next }));
+    o.ok(&scout, "tickets.claim", json!({ "ticket": there }));
+    let agree = json!({ "steering": s["steering"]["id"], "place": "team:web", "agree": true });
+    o.ok(&o.boss, "fleet.answer_steer", agree);
+    assert_eq!((paused(&core), paused(&web), paused(&there)), (true, true, true));
+    o.ok(&ada, "fleet.resume", json!({ "steering": s["steering"]["id"] }));
+    assert_eq!((paused(&core), paused(&web), paused(&there)), (false, false, false));
+}

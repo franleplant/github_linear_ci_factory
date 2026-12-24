@@ -1,9 +1,10 @@
 //! Steering much work of agents at once (FAC-34): pausing, stopping, or reprioritizing all of it for
-//! a goal, a project, a team or a repository, in one action.
+//! a goal, a project, a team, a repository or one agent, in one action.
 //!
 //! What one covers is worked out each time from what the work is about, so that work which starts
 //! later is covered too. Someone's action takes effect where they manage the place that the work
 //! belongs to. For the other places it is a proposal, which someone who manages them accepts or not.
+//! Whoever may pause an agent itself (LIFE-8) decides over all of its work, in every place.
 //! `crates/app` knows the areas that agents work in ([`Steered`]).
 
 use kernel::op::RefusalCode;
@@ -52,7 +53,7 @@ pub struct Told {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Steering {
     pub id: String,
-    /// `initiative:ID`, `project:ID`, `team:ID` or `repo:ID`.
+    /// `initiative:ID`, `project:ID`, `team:ID`, `repo:ID` or `agent:ID`.
     pub of: String,
     pub kind: SteerKind,
     /// 0 is urgent, 4 is lowest.
@@ -75,6 +76,9 @@ pub struct Steering {
     /// started it or answer for the agent (FAC-7). What a place answers does not count for these.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub own: BTreeSet<String>,
+    /// It pauses an agent itself, which can then do nothing at all here.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub itself: bool,
     /// Where `of` belongs, and so who can read this.
     pub place: Scope,
     pub origin: Origin,
@@ -132,7 +136,7 @@ macro_rules! event {
         }
     };
 }
-event!(Begun "steering.begun" "All agent work for a goal, project, team or repository was paused, stopped, or given another priority." { steering: String, kind: SteerKind });
+event!(Begun "steering.begun" "All agent work for a goal, project, team, repository or agent was paused, stopped, or given another priority." { steering: String, kind: SteerKind });
 event!(Asked "steering.asked" "Someone wants to steer agent work in a place that they do not manage. Someone who does can agree." { steering: String, place: Scope });
 event!(Answered "steering.answered" "Whoever manages a place agreed to steering the agent work there, or not." { steering: String, place: Scope, agreed: bool, to: String });
 event!(Ended "steering.ended" "Work of agents that was paused together goes on." { steering: String });
@@ -153,7 +157,7 @@ pub struct Work {
 }
 /// The areas that agents work in. `crates/app` fills it in.
 pub struct Steered {
-    /// Where a goal, project, team or repository belongs, if it can be steered and is there.
+    /// Where a goal, project, team, repository or agent belongs, if it can be steered and is there.
     pub target: fn(&View, &str) -> Result<Option<Scope>, Fault>,
     /// The places in which work for it can begin.
     pub places: fn(&View, &str) -> Result<BTreeSet<Scope>, Fault>,
@@ -161,8 +165,13 @@ pub struct Steered {
     pub work: fn(&View, &str) -> Result<Vec<Work>, Fault>,
     /// Whether whoever asks may steer a piece of work without managing its place (FAC-7).
     pub own: fn(&View, &Work) -> Result<bool, Fault>,
-    /// Whether something in a place, about something, is work for it.
-    pub covers: fn(&View, of: &str, place: &Scope, about: &str) -> Result<bool, Fault>,
+    /// Whether whoever asks may pause and stop all of it, whatever places it is in, because it is an
+    /// agent that they decide over (LIFE-8).
+    pub itself: fn(&View, &str) -> Result<bool, Fault>,
+    /// Pauses an agent itself, or ends that.
+    pub hold: fn(&mut Tx, &Steering, bool) -> Result<(), Fault>,
+    /// Whether something in a place, about something, is work for it. `who` is the agent that does it.
+    pub covers: fn(&View, of: &str, place: &Scope, about: &str, who: Option<&str>) -> Result<bool, Fault>,
     /// Does it to one piece of work, and says whether that changed anything.
     pub steer: fn(&mut Tx, &Steering, &Work) -> Result<bool, Fault>,
     /// Which pause holds a piece of work now, and what that is about.
@@ -176,14 +185,15 @@ pub struct Held {
     pub by: Option<String>,
     pub place: Scope,
     pub about: String,
+    pub member: Option<String>,
 }
 
 /// The pause that covers work in a place about something, if there is one now.
-pub fn paused_by(v: &View, place: &Scope, about: &str) -> Result<Option<Steering>, Fault> {
+pub fn paused_by(v: &View, place: &Scope, about: &str, who: Option<&str>) -> Result<Option<Steering>, Fault> {
     let Ok(covers) = v.service::<Steered>().map(|s| s.covers) else { return Ok(None) };
     v.as_system("a pause counts for all work, whoever can see it", |v| {
         for s in v.by::<Steering>("holds", &(), None, usize::MAX)?.items {
-            if s.holds(v.now()) && is_for(v, &s, place)? && covers(v, &s.of, place, about)? {
+            if s.holds(v.now()) && is_for(v, &s, place)? && covers(v, &s.of, place, about, who)? {
                 return Ok(Some(s));
             }
         }
@@ -212,7 +222,7 @@ pub fn why_not(s: &Steering) -> String {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct CoverIn {
-    /// `initiative:ID`, `project:ID`, `team:ID` or `repo:ID`.
+    /// `initiative:ID`, `project:ID`, `team:ID`, `repo:ID` or `agent:ID`.
     pub of: String,
     /// What you mean to do. It decides what you have to be allowed to.
     pub kind: SteerKind,
@@ -227,6 +237,8 @@ pub struct Covered {
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct CoverOut {
+    /// It is an agent that you decide over: a pause keeps it from doing anything here at all.
+    pub itself: bool,
     /// Everything it covers that you can see, what goes on now first.
     pub work: Vec<Covered>,
     /// How much more there is in places that you cannot see.
@@ -236,7 +248,7 @@ pub struct CoverOut {
     /// How many more such places there are that you cannot see.
     pub asks_unseen: usize,
 }
-operation!(Cover: CoverIn => CoverOut, "fleet.covers", "What it would cover", "Shows which work of agents pausing, stopping or reprioritizing a goal, project, team or repository would cover, and for which of it someone else has to agree. Changes nothing.");
+operation!(Cover: CoverIn => CoverOut, "fleet.covers", "What it would cover", "Shows which work of agents pausing, stopping or reprioritizing a goal, project, team, repository or agent would cover, and for which of it someone else has to agree. Changes nothing.");
 impl Query for Cover {
     fn run(v: &View, i: CoverIn) -> Result<CoverOut, Fault> {
         let areas = v.service::<Steered>()?;
@@ -245,10 +257,11 @@ impl Query for Cover {
         let (all, places) = v.as_system("what they cannot see is only counted", |v| {
             Ok(((areas.work)(v, &i.of)?, (areas.places)(v, &i.of)?))
         })?;
-        let mut out = CoverOut { work: Vec::new(), unseen: 0, asks: Vec::new(), asks_unseen: 0 };
+        let itself = i.kind != SteerKind::Priority && (areas.itself)(v, &i.of)?;
+        let mut out = CoverOut { itself, work: Vec::new(), unseen: 0, asks: Vec::new(), asks_unseen: 0 };
         let mut ask: BTreeSet<Scope> = BTreeSet::new();
         for p in places.into_iter().chain(all.iter().map(|w| w.place.clone())) {
-            if v.level(&p)? < level {
+            if !itself && v.level(&p)? < level {
                 ask.insert(p);
             }
         }
@@ -271,7 +284,7 @@ fn target(v: &View, of: &str) -> Result<Scope, Fault> {
     let place = (v.service::<Steered>()?.target)(v, of)?;
     place.ok_or_else(|| {
         Fault::not_found(
-            "such goal, project, team or repository. Write it as initiative:ID, project:ID, team:ID or repo:ID",
+            "such goal, project, team, repository or agent. Write it as initiative:ID, project:ID, team:ID, repo:ID or agent:ID",
         )
     })
 }
@@ -286,7 +299,7 @@ fn person(tx: &Tx) -> Result<(), Fault> {
 
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct SteerIn {
-    /// `initiative:ID`, `project:ID`, `team:ID` or `repo:ID`.
+    /// `initiative:ID`, `project:ID`, `team:ID`, `repo:ID` or `agent:ID`.
     pub of: String,
     pub kind: SteerKind,
     /// Agents and people who are affected see it.
@@ -298,7 +311,7 @@ pub struct SteerIn {
     #[serde(default)]
     pub priority: Option<u8>,
 }
-operation!(Steer: SteerIn => SteeringOut, "fleet.steer", "Steer agent work", "Pauses, stops or reprioritizes all agent work for a goal, project, team or repository at once. It takes effect where you manage the place, for tasks you started, and for agents you answer for, and asks someone who manages the place for the rest. Work of people is left alone.", DESTRUCTIVE);
+operation!(Steer: SteerIn => SteeringOut, "fleet.steer", "Steer agent work", "Pauses, stops or reprioritizes all agent work for a goal, project, team, repository or agent at once. It takes effect where you manage the place, for tasks you started, and for agents you answer for, and asks someone who manages the place for the rest. Work of people is left alone.", DESTRUCTIVE);
 impl Command for Steer {
     fn run(tx: &mut Tx, i: SteerIn) -> Result<SteeringOut, Fault> {
         person(tx)?;
@@ -316,7 +329,8 @@ impl Command for Steer {
             return Err(Fault::invalid("Only a pause has a time at which it ends, and that is in the future."));
         }
         let areas = tx.service::<Steered>()?;
-        let (work, places, may) = (areas.work, areas.places, areas.own);
+        let (work, places, may, hold) = (areas.work, areas.places, areas.own, areas.hold);
+        let all_of_it = i.kind != SteerKind::Priority && (areas.itself)(tx, &i.of)?;
         let level = Steering::level(i.kind);
         let (all, work) = tx.as_system("places they cannot see are asked, and not named", |tx| {
             let mut all = places(tx, &i.of)?;
@@ -326,14 +340,20 @@ impl Command for Steer {
         })?;
         let mut own = BTreeSet::new();
         for w in work {
-            if i.kind != SteerKind::Priority && tx.level(&w.place)? < level && may(tx, &w)? {
+            if all_of_it || i.kind != SteerKind::Priority && tx.level(&w.place)? < level && may(tx, &w)? {
                 own.insert(w.about);
             }
         }
         let mut asked = Vec::new();
-        for p in all {
+        // Whoever decides over an agent asks nobody.
+        for p in all.into_iter().filter(|_| !all_of_it) {
             let agreed = (tx.level(&p)? >= level).then_some(true);
             asked.push(Place { place: p, agreed, by: None, at: None });
+        }
+        if asked.is_empty() && !all_of_it && i.of.starts_with("agent:") {
+            return Err(Fault::conflict(
+                "This agent works on nothing now. What it may do later is up to the person who answers for it and to those who manage the organization. Ask one of them.",
+            ));
         }
         let mut s = Steering {
             id: tx.new_id(),
@@ -351,6 +371,7 @@ impl Command for Steer {
             told: Vec::new(),
             did: BTreeSet::new(),
             own,
+            itself: all_of_it && i.kind == SteerKind::Pause,
             place,
         };
         tx.emit(&s.place, &s.subject(), &Begun { steering: s.id.clone(), kind: s.kind })?;
@@ -363,6 +384,9 @@ impl Command for Steer {
             }
             // Kept first, because work that is paused looks for what holds it.
             tx.put(&s)?;
+            if s.itself {
+                hold(tx, &s, true)?;
+            }
             carry_out(tx, &mut s, None)?;
             tx.put(&s)
         })?;
@@ -382,6 +406,10 @@ fn carry_out(tx: &mut Tx, s: &mut Steering, only: Option<&Scope>) -> Result<(), 
         }
         if steer(tx, s, &w)? {
             s.did.insert(w.about.clone());
+        }
+        // An agent that can do nothing cannot say where it stands either.
+        if s.itself {
+            continue;
         }
         let Some((ticket, member)) = w.about.strip_prefix("ticket:").zip(w.member.clone()) else { continue };
         let (ticket, e) = (ticket.to_owned(), s.id.clone());
@@ -403,7 +431,7 @@ fn let_go(tx: &mut Tx, s: &mut Steering, only: Option<&Scope>) -> Result<(), Fau
             continue;
         }
         s.did.remove(&about);
-        let other = paused_by(tx, &h.place, &h.about)?.filter(|o| o.id != s.id);
+        let other = paused_by(tx, &h.place, &h.about, h.member.as_deref())?.filter(|o| o.id != s.id);
         match rule::after(h.by, &s.id, other.as_ref().map(|o| o.id.clone())) {
             rule::Then::Stays => {}
             rule::Then::GoesOn => release(tx, &about, None)?,
@@ -485,8 +513,9 @@ impl Steering {
     }
 }
 fn may_end(v: &View, s: &Steering) -> Result<bool, Fault> {
+    let itself = v.service::<Steered>()?.itself;
     let me = v.get::<Member>(&v.actor().member.clone())?.is_some_and(|m| m.is_active_person());
-    Ok(me && (s.by.member == v.actor().member || v.level(&s.place)? >= Level::Manage))
+    Ok(me && (s.by.member == v.actor().member || v.level(&s.place)? >= Level::Manage || itself(v, &s.of)?))
 }
 fn known(v: &View, id: &str) -> Result<Steering, Fault> {
     if let Some(s) = v.get::<Steering>(&id.to_owned())? {
@@ -513,7 +542,7 @@ impl Query for Get {
 
 #[derive(Default, Serialize, Deserialize, JsonSchema)]
 pub struct SteeringsIn {
-    /// Only for this goal, project, team or repository.
+    /// Only for this goal, project, team, repository or agent.
     #[serde(default)]
     pub of: Option<String>,
 }
@@ -572,6 +601,9 @@ fn end(tx: &mut Tx, s: &mut Steering, by: Option<Author>) -> Result<(), Fault> {
     (s.ended_at, s.ended_by) = (Some(tx.now()), by);
     // Kept first, so that nothing finds itself still held by it.
     tx.put(s)?;
+    if s.itself {
+        (tx.service::<Steered>()?.hold)(tx, s, false)?;
+    }
     let_go(tx, s, None)?;
     tx.put(s)?;
     tx.emit(&s.place, &s.subject(), &Ended { steering: s.id.clone() })
