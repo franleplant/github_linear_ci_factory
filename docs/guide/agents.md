@@ -190,7 +190,7 @@ plumbline agents apply-improvement k3f9a   # refused
 A workflow is improved in the same way, from the runs that failed or whose agents did only a part. Both versions do past runs again: agents rehearse, commands run without secrets, and every other step only says what it would do. If the workflow is kept in a repository, copy the proposed text into its file there.
 
 ```sh
-FLOW=$(plumbline workflows list --only items.0.workflow.id)
+FLOW=$(plumbline workflows list --only items.0.id)
 plumbline agents quality --workflow $FLOW
 plumbline agents improve-workflow $FLOW   # refused
 plumbline agents compare-workflow $FLOW 1 --second 2   # refused

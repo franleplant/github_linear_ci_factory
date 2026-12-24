@@ -341,6 +341,14 @@ impl Command for CompareWorkflow {
             }
             _ => return Err(Fault::invalid("Give a second version, or a draft.")),
         };
+        for n in [Some(i.first), i.second].into_iter().flatten() {
+            if !(1..=w.latest).contains(&n) {
+                return Err(Fault::invalid(format!(
+                    "There is no version {n} of this workflow. The latest is {}.",
+                    w.latest
+                )));
+            }
+        }
         let past = match i.runs {
             Some(runs) if runs.len() > rule::MOST => return Err(Fault::invalid("Choose at most 100 runs.")),
             Some(mut runs) => {

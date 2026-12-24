@@ -1,8 +1,16 @@
 # How freely an agent works
 
-An agent earns the right to work alone, and can lose it. Its page shows how its work turned out next to what it may do without a person. The same is told by:
+An agent earns the right to work alone, and can lose it. Its page shows how its work turned out next to what it may do without a person.
+
+```toml
+# checker.toml
+name = "Checker"
+about = "Reads changes and says what is wrong with them"
+instructions = "Read the change. Say what is wrong with it, and nothing else."
+```
 
 ```sh
+plumbline agents save --text - < checker.toml
 plumbline freedom show Checker
 ```
 

@@ -263,7 +263,8 @@ pub(crate) fn known(v: &View, name: &str) -> Result<Result<(Member, Agent), Stri
     Ok(match v.as_system("only to find it", |v| work::agent(v, name))? {
         Some((m, a)) if m.active && !v.is_paused(&m)? => Ok((m, a)),
         Some((m, _)) if m.active => Err(crate::added::why_paused(v, &m)?),
-        Some((m, _)) => Err(format!("{} was removed.", m.name)),
+        // Its name may say something that whoever asks was not told.
+        Some(_) => Err("This agent was removed.".into()),
         None => Err(format!("There is no agent called {name} that Plumbline runs.")),
     })
 }

@@ -180,11 +180,13 @@ fn carry_out(args: &[String], io: &mut Io) -> Result<()> {
             follow(&|| sign_in::current(io.env), given["after"].as_u64(), how.json, io.out)
         }
         [area] | [area, "help"] => {
-            let catalog = sign_in::current(io.env)?.area(area)?;
-            say(&area_help(&catalog, area)?);
+            let area = area.replace('-', "_");
+            let catalog = sign_in::current(io.env)?.area(&area)?;
+            say(&area_help(&catalog, &area)?);
             Ok(())
         }
         [area, action, ..] => {
+            let area = &area.replace('-', "_");
             let client = sign_in::current(io.env)?;
             let catalog = client.area(area)?;
             let name = format!("{area}.{}", action.replace('-', "_"));
@@ -338,7 +340,10 @@ fn area_help(catalog: &Value, area: &str) -> Result<String> {
         }
     }
     if out.is_empty() {
-        return Err(misused(format!("There is no area called {area}. There are {}.", areas(catalog).join(", "))));
+        return Err(misused(format!(
+            "There is no area called {area}. There are {}.",
+            areas(catalog).join(", ").replace('_', "-")
+        )));
     }
     Ok(out)
 }

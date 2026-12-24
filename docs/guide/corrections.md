@@ -21,7 +21,7 @@ Agreeing needs a person on screen with the right to change that place, so it is 
 
 ```sh
 plumbline corrections get CORRECTION   # refused, as there is none yet
-plumbline corrections keep CORRECTION memory 'Always round prices to whole cents.'   # refused
+plumbline corrections keep CORRECTION '"memory"' 'Always round prices to whole cents.'   # refused
 ```
 
 A correction from someone who cannot change the place is marked as untrusted. It is only a proposal.
