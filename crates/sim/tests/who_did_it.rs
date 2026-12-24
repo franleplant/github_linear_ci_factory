@@ -70,6 +70,7 @@ const MEANS_SOMETHING_ELSE: [(&str, &str); 29] = [
     ("RuleStep.agreed_by", "As above."),
     ("ImportAccepted.by", "As above."),
     ("LastLook.by", "Only a person can, on screen."),
+    ("PausedHold.by", "The pause, not a member."),
     ("FoundItem.by", "What the other service calls them."),
 ];
 
