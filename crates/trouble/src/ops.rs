@@ -70,6 +70,7 @@ pub struct TroubleOut {
     pub kind: TroubleKind,
     /// What it is about: a conversation, a ticket, or a branch as `REPOSITORY/BRANCH`.
     pub about: String,
+    pub place: Scope,
     pub at: u64,
     pub last: u64,
     pub agents: BTreeSet<String>,
@@ -127,6 +128,7 @@ fn shown(v: &View, t: Trouble) -> Result<Option<TroubleOut>, Fault> {
         id: t.id,
         kind: t.kind,
         about: t.about,
+        place: t.place,
         at: t.at,
         last: t.last,
         agents: t.agents,

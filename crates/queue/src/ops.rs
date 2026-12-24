@@ -263,14 +263,27 @@ pub struct Short {
     pub testing: u32,
     pub paused: bool,
     pub frozen: bool,
+    /// Checks that something in line waits for and that nothing runs. Until that is settled, it cannot merge.
+    pub nobody_runs: BTreeSet<String>,
+    /// Since when the first of those waits, in milliseconds since 1970.
+    pub stuck_since: Option<u64>,
 }
 impl Query for List {
     fn run(v: &View, i: ListIn) -> Result<ListOut, Fault> {
         let mut found = BTreeMap::new();
         let mut add = |repo: &Repo, branch: &str, line: Option<&Line>| -> Result<(), Fault> {
+            let (mut nobody_runs, mut stuck_since) = (BTreeSet::new(), None);
             let (waiting, testing) = match line {
                 Some(l) => {
                     let w = Working::load(v, &l.repo, &l.branch)?;
+                    for g in w.iter().flat_map(|w| &w.groups) {
+                        for c in &g.checks {
+                            if unattended(v, g, c, l.settings.retries)?.is_some() {
+                                nobody_runs.insert(c.name.clone());
+                                stuck_since = stuck_since.or(Some(g.at));
+                            }
+                        }
+                    }
                     let inside = w.iter().flat_map(|w| &w.groups).map(|g| g.entries.len()).sum::<usize>();
                     (l.waiting.len(), inside)
                 }
@@ -284,6 +297,8 @@ impl Query for List {
                 testing: testing as u32,
                 paused: line.is_some_and(|l| l.is_paused(v.now())),
                 frozen: line.is_some_and(|l| l.is_frozen(v.now())),
+                nobody_runs,
+                stuck_since,
             };
             found.insert((repo.name.clone(), repo.id.clone(), branch.to_owned()), s);
             Ok(())
