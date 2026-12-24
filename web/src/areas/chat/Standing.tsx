@@ -117,7 +117,7 @@ function One(p: { of: StandingOut }) {
             <TextField name="reason" label={t("Why")} rows={2} required />
           </FormButton>
           <FormButton op="decisions.end_standing" label={t("End it")} submit={t("End it")} input={(form) => ({ id, reason: String(form.get("reason")) })}>
-            <p>{t("People are asked again from now on.")}</p>
+            <p>{t("People are asked again from now on, also by runs that it already let go on.")}</p>
             <TextField name="reason" label={t("Why")} rows={2} required autoFocus />
           </FormButton>
         </span>
