@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import type { AgentDoing } from "../../api/ops.gen";
-import { fromServer, inOrder, plural, t } from "../../text";
+import { fromServer, inOrder, number, plural, t } from "../../text";
 import { Loaded, Reference, Rows, Section, StatusMark, Time, Who, useGlance, useKind } from "../../ui";
 
 type Doing = { agent: string; work: AgentDoing };
@@ -147,13 +147,10 @@ function Goal(p: { goal: string; items: Doing[]; open: boolean }) {
 }
 
 /** Work that does not go on, with what several of them say alike first. */
-function Halted(p: { title: string; about?: string; items: Doing[]; said: (agents: number) => string }) {
+function Halted(p: { title: string; about?: string; folded?: boolean; items: Doing[]; said: (agents: number) => string }) {
   const { same, rest } = bySaying(p.items);
   return (
-    <section>
-      <h3>
-        {p.title} <span className="muted tabular">{agentsIn(p.items)}</span>
-      </h3>
+    <Section title={p.title} {...(p.folded ? { folded: true } : {})} note={number(agentsIn(p.items))}>
       {p.about && <p className="small muted">{p.about}</p>}
       {same.map(([words, items]) => (
         <details key={words} className="who-works-goal">
@@ -165,7 +162,7 @@ function Halted(p: { title: string; about?: string; items: Doing[]; said: (agent
         </details>
       ))}
       {rest.length > 0 && <Some label={p.title} items={rest} goal noted />}
-    </section>
+    </Section>
   );
 }
 
@@ -187,17 +184,14 @@ export function WhoDoesWhat() {
             <div className="who-works">
               {stuck.length > 0 && <Halted title={t("Cannot go on")} items={stuck} said={(n) => plural(n, { one: "{n} agent asks this", other: "{n} agents ask this" })} />}
               {quiet.length > 0 && (
-                <Halted title={t("Not heard from for hours")} about={t("They hold a ticket, and nothing they did since is on record.")} items={quiet} said={(n) => plural(n, { one: "{n} agent wrote this", other: "{n} agents wrote this" })} />
+                <Halted title={t("Not heard from for hours")} folded about={t("They hold a ticket, and nothing they did since is on record.")} items={quiet} said={(n) => plural(n, { one: "{n} agent wrote this", other: "{n} agents wrote this" })} />
               )}
               {going.length > 0 && (
-                <section>
-                  <h3>
-                    {t("At work")} <span className="muted tabular">{agentsIn(going)}</span>
-                  </h3>
+                <Section title={t("At work")} folded note={number(agentsIn(going))}>
                   {byGoal(going).map(([goal, items]) => (
                     <Goal key={goal} goal={goal} items={items} open={going.length <= FEW} />
                   ))}
-                </section>
+                </Section>
               )}
             </div>
           </Section>

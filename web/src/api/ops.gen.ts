@@ -13082,6 +13082,20 @@ export interface Ops {
   /** From an earlier answer, for the next page. */
   after?: string | null;
 }; output: {
+  /** Its name, and which text of it is in use. */
+  model: string;
+  version: string;
+  /** Up to which position the log was read. */
+  reached: number;
+  /** How many steps the model allows, and how many it does not. */
+  allowed: number;
+  not_allowed: number;
+  /** Steps that could not be judged, because an older release did not write down enough. */
+  unknown: number;
+  /** Steps that could not be judged, because too much hangs together. */
+  too_large: number;
+  covers: string;
+  /** Every model, that of tickets included. */
   models: (ConformanceModel)[];
   /** How long the log is. */
   length: number;

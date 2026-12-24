@@ -74,6 +74,11 @@ pub struct Agrees {
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "Conformance")]
 pub struct GetOut {
+    /// The model of tickets, which came first. Programs were promised that they find it here. It says
+    /// nothing about the others, so read `models` instead.
+    #[serde(flatten)]
+    pub tickets: Agrees,
+    /// Every model, that of tickets included.
     pub models: Vec<Agrees>,
     /// How long the log is.
     pub length: u64,
@@ -87,18 +92,18 @@ operation!(Get: GetIn => GetOut, "conformance.get", "Check against the models", 
 impl Query for Get {
     fn run(v: &View, i: GetIn) -> Result<GetOut, Fault> {
         v.require(&Scope::org(), Level::Manage)?;
-        let mut models = Vec::new();
-        for which in Which::ALL {
+        let agrees = |which: Which| -> Result<Agrees, Fault> {
             let Reached { model, seq, allowed, not_allowed, unknown, too_large } = work::reached(v, which)?;
             let (version, covers) = (which.version(), covers(which).into());
-            models.push(Agrees { model, version, reached: seq, allowed, not_allowed, unknown, too_large, covers });
-        }
+            Ok(Agrees { model, version, reached: seq, allowed, not_allowed, unknown, too_large, covers })
+        };
+        let models = Which::ALL.into_iter().map(agrees).collect::<Result<_, _>>()?;
         let page = v.list::<Found>(&(), i.after.as_deref(), 100)?;
         let show = |f: Found| {
             let Found { subject, step, seq, at, model, version, .. } = f;
             Shown { subject, step, seq, at, model, version }
         };
         let items = page.items.into_iter().map(show).collect();
-        Ok(GetOut { models, length: v.position()?, items, next: page.next })
+        Ok(GetOut { tickets: agrees(Which::Tickets)?, models, length: v.position()?, items, next: page.next })
     }
 }

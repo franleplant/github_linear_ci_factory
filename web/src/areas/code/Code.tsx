@@ -1,9 +1,9 @@
-import { BookMarked, KeyRound } from "lucide-react";
+import { BookMarked, KeyRound, Search, Trash2 } from "lucide-react";
 import { Link, Route, Routes, useParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { RepoView } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Loaded, Notice, Nowhere, Page, Rows, StatusMark, Time } from "../../ui";
+import { Loaded, Notice, Nowhere, Page, Rows, StatusMark, Time, usePrefs } from "../../ui";
 import { Branches } from "./Branches";
 import { Comparison, OneCommit } from "./Changes";
 import { Edit } from "./Edit";
@@ -28,15 +28,23 @@ import "./code.css";
 
 function List() {
   const read = useAll("code.repositories", { doing: true });
+  const { full } = usePrefs();
   return (
-    <Page title={t("Code")} actions={
+    <Page title={t("Code")} actions={<NewRepository />} more={
         <>
           <Link className="button" to="/code/~keys">
             <KeyRound aria-hidden="true" />
             {t("Your keys")}
           </Link>
           <TakeOver />
-          <NewRepository />
+          <Link className="button" to="/code/~search">
+            <Search aria-hidden="true" />
+            {t("Search code")}
+          </Link>
+          <Link className="button" to="/code/~deleted">
+            <Trash2 aria-hidden="true" />
+            {t("Deleted repositories")}
+          </Link>
         </>
       }>
       <OnTheirWay />
@@ -52,15 +60,12 @@ function List() {
       >
         {(r) => (
           <>
-          <SearchBox />
+          {full && <SearchBox />}
           <Rows label={t("Repositories")} className="repo-rows">
             {r.items.map((x) => (
               <OneOf key={x.id} repo={x} />
             ))}
           </Rows>
-          <p className="small">
-            <Link to="/code/~deleted">{t("Deleted repositories")}</Link>
-          </p>
           </>
         )}
       </Loaded>
@@ -73,6 +78,7 @@ function OneOf(p: { repo: RepoView }) {
   const { repo } = p;
   const { doing } = repo;
   const failing = doing?.failing ?? [];
+  const { full } = usePrefs();
   return (
     <li className="row">
       <div className="repo-name">
@@ -97,7 +103,7 @@ function OneOf(p: { repo: RepoView }) {
         )}
       </span>
       <span className="repo-last meta">
-        {doing ? (
+        {!full ? null : doing ? (
           <>
             <bdi>{doing.title}</bdi> <Time at={doing.changed_at} />
           </>

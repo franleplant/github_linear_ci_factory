@@ -99,7 +99,7 @@ export function OneCommit(p: { repo: RepoView }) {
               <Time at={c.author.at} />
             </>
           }
-          actions={
+          more={
             <Link className="button" to={links.files(repo.name, "", c.id)}>
               {t("Browse files")}
             </Link>

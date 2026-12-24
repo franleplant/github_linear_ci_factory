@@ -4,7 +4,7 @@ import { Route, Routes, useLocation } from "react-router";
 import { useRead } from "../../api/client";
 import { type ActivityChange as Change, type Happened, type Ops } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Loaded, More, Notice, Page, Reference, Tabs, Tag, Through, Time } from "../../ui";
+import { Loaded, More, Notice, Page, Reference, Tabs, Tag, Through, Time, usePrefs } from "../../ui";
 import { useKind } from "../../ui/things";
 import { about, agentsIn, claimed, kinds, line } from "./lines";
 import { OneWork, WorkList } from "./Work";
@@ -74,6 +74,7 @@ const same = (c: Change): string => {
 function Told(p: { subject: string; changes: Change[] }) {
   const { kind } = useKind(p.subject);
   const [all, setAll] = useState(false);
+  const { full } = usePrefs();
   const last = new Map<string, Change[]>();
   for (const c of p.changes) last.set(same(c), [...(last.get(same(c)) ?? []), c]);
   const told = [...last].flatMap(([key, [c, ...before]]) => {
@@ -83,7 +84,14 @@ function Told(p: { subject: string; changes: Change[] }) {
     return own?.sentence === undefined ? [] : [{ c, key, ...own, times: key === "state" ? 1 : before.length + 1 }];
   });
   if (told.length === 0) return null;
-  const some = all || told.length <= FEW + 1 ? told : told.slice(0, FEW);
+  // Each thing on one line: the last that happened to it. With everything open, the last few.
+  const some = all ? told : !full ? told.slice(0, 1) : told.length <= FEW + 1 ? told : told.slice(0, FEW);
+  const left = told.length - some.length;
+  const more = left > 0 && (
+    <button type="button" className="link finger" onClick={() => setAll(true)}>
+      {t("{n} more", { n: left })}
+    </button>
+  );
   return (
     <li>
       <div className="told-thing"><Thing subject={p.subject} /></div>
@@ -91,17 +99,13 @@ function Told(p: { subject: string; changes: Change[] }) {
         {some.map(({ c, key, sentence, named, times }) => (
           <li key={key}>
             <span className="sentence">
-              <span>{sentence}</span> {named && <Through route={c.route} askedBy={c.asked_by} suggested={c.suggested} />}{" "}
-              {times > 1 && <span className="muted small">{t("{n} times", { n: times })}</span>} {c.untrusted && <Tag tone="wait">{t("Untrusted")}</Tag>}
+              <span>{sentence}</span> {named && (full || all || c.suggested) && <Through route={c.route} askedBy={c.asked_by} suggested={c.suggested} />}{" "}
+              {times > 1 && <span className="muted small">{t("{n} times", { n: times })}</span>} {c.untrusted && <Tag tone="wait">{t("Untrusted")}</Tag>} {!full && more}
             </span>
             <Time at={c.at} style="age" />
           </li>
         ))}
-        {some.length < told.length && (
-          <li>
-            <button type="button" className="link finger" onClick={() => setAll(true)}>{t("{n} more", { n: told.length - some.length })}</button>
-          </li>
-        )}
+        {full && more && <li>{more}</li>}
       </ol>
     </li>
   );

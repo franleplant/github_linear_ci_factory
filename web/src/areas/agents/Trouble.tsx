@@ -3,7 +3,7 @@
 import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { SignShown, TroubleKind, TroubleOut } from "../../api/ops.gen";
-import { fromServer, plural, t } from "../../text";
+import { fromServer, number, plural, t } from "../../text";
 import { By, Facts, FormButton, Loaded, Page, Reference, Row, Rows, Section, StatusMark, Tag, TextField, Time, Who, useKind, useMembers } from "../../ui";
 import { PauseAgent } from "./List";
 import { dollars } from "./parts";
@@ -168,8 +168,10 @@ export function TroubleInShort(p: { id: string }) {
   return (
     <div className="flag-short">
       <p className="muted">{kinds[x.kind].why}</p>
-      <Shown of={x} />
       {x.open && <Tell of={x} />}
+      <Section title={t("What happened")} folded note={number(x.signs.length)}>
+        <Shown of={x} />
+      </Section>
     </div>
   );
 }

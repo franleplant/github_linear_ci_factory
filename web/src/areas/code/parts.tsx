@@ -34,19 +34,21 @@ export function RepoPage(p: { repo: RepoView; at: "files" | "map" | "commits" | 
     { key: "security", to: `${links.home(name)}/security`, name: t("Security") },
     { key: "settings", to: `${links.home(name)}/settings`, name: t("Settings") },
   ];
+  // Who opens a repository comes to read it. Its rules and settings are for those who look after it.
+  const often = ["files", "map", "commits", "branches"];
   return (
     <Page
       title={name}
       crumbs={[{ name: t("Code"), to: "/code" }]}
       wide
-      actions={
+      actions={p.actions}
+      more={
         <>
-          {p.actions}
           <Follow subject={`repo:${p.repo.id}${p.path ? `#${p.path}` : ""}`} />
           <Visibility repo={p.repo} />
         </>
       }
-      tabs={<Tabs label={t("Parts of the repository")} at={tabs.find((x) => x.key === p.at)?.to ?? ""} tabs={tabs} />}
+      tabs={<Tabs label={t("Parts of the repository")} at={tabs.find((x) => x.key === p.at)?.to ?? ""} tabs={tabs.map((x) => ({ ...x, rare: !often.includes(x.key) }))} />}
     >
       {p.repo.state === "archived" && (
         <p className="muted archived">

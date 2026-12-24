@@ -95,7 +95,7 @@ export function LatestBetween() {
   const talks = useRead("exchanges.list", { limit: 200 }).data?.items.filter(isTalk) ?? [];
   if (talks.length === 0) return null;
   return (
-    <Section title={t("What agents told each other")} actions={<Link to="/agents/between">{t("All of it")}</Link>}>
+    <Section title={t("What agents told each other")} folded note={plural(talks.length, { one: "{n} conversation", other: "{n} conversations" })} actions={<Link to="/agents/between">{t("All of it")}</Link>}>
       <Rows label={t("What agents told each other")}>
         {talks.slice(0, 4).map((one) => (
           <ExchangeRow key={one.id} of={one} />

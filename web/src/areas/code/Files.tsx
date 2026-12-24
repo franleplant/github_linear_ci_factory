@@ -4,12 +4,12 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { cloneUrl, org, rawUrl, useRead } from "../../api/client";
 import type { Ops, RepoView, What } from "../../api/ops.gen";
 import { number, plural, rich, t } from "../../text";
-import { Code, CodeSnippet, Diagram, Dialog, Loaded, Menu, Notice, Said, Time, rangeHash, rangeIn, toast, useCommand } from "../../ui";
+import { Code, CodeSnippet, Diagram, Dialog, Loaded, Menu, Notice, Rest, Said, Time, rangeHash, rangeIn, toast, useCommand, usePrefs } from "../../ui";
 import { OpenWorkbench } from "../workflows/Workbenches";
 import { Notebook } from "./Notebook";
 import { DeleteFile, UploadFiles, useBranch } from "./Edit";
 import { AboutFile } from "./Owned";
-import { Names, SearchBox, hasNames } from "./Search";
+import { Names, SearchBox, SearchHere, hasNames } from "./Search";
 import { ForkButton, Forked } from "./Settings";
 import { Behind, FileFinder, PathLinks, RepoPage, VersionFinder, isCommit, short, useAt } from "./parts";
 import { useNoteRead } from "./Map";
@@ -96,6 +96,7 @@ function Clone(p: { repo: RepoView }) {
 
 function Listing(p: { repo: RepoView; path: string; at: string | undefined; folder: FolderView }) {
   const { items, commits } = p.folder;
+  const { full } = usePrefs();
   const inside = (name: string) => (p.path ? `${p.path}/${name}` : name);
   const up = p.path.split("/").slice(0, -1).join("/");
   return (
@@ -103,8 +104,8 @@ function Listing(p: { repo: RepoView; path: string; at: string | undefined; fold
       <thead className="unseen">
         <tr>
           <th>{t("Name")}</th>
-          <th>{t("Last change")}</th>
-          <th>{t("When")}</th>
+          {full && <th>{t("Last change")}</th>}
+          {full && <th>{t("When")}</th>}
         </tr>
       </thead>
       <tbody>
@@ -129,14 +130,14 @@ function Listing(p: { repo: RepoView; path: string; at: string | undefined; fold
                   <span dir="auto">{x.name}</span>
                 </Link>
               </td>
-              <td>
+              {full && <td>
                 {c && (
                   <Link className="muted" to={links.commit(p.repo.name, c.id)} dir="auto">
                     {c.title}
                   </Link>
                 )}
-              </td>
-              <td className="muted">{c && <Time at={c.author.at} />}</td>
+              </td>}
+              {full && <td className="muted">{c && <Time at={c.author.at} />}</td>}
             </tr>
           );
         })}
@@ -391,6 +392,7 @@ export function Files(p: { repo: RepoView; authors?: boolean }) {
   const { "*": path = "" } = useParams();
   const at = useAt();
   const { repo } = p;
+  const { full } = usePrefs();
   const input = { repo: repo.id, at: at ?? null, path };
   const folder = useRead("code.folder", input, !repo.empty && !p.authors);
   // A path that is no folder is refused as such, and one that is not there as missing.
@@ -418,18 +420,21 @@ export function Files(p: { repo: RepoView; authors?: boolean }) {
       <PathLinks repo={repo} path={path} at={at} />
       <span className="actions">
         <FileFinder repo={repo} at={at} />
-        {branch && !isFile && (
-          <>
-            <Link className="button" to={links.view("add", repo.name, path, at)}>
-              <FilePlus aria-hidden="true" />
-              {t("Add a file")}
-            </Link>
-            {folder.data && <UploadFiles repo={repo} branch={branch} folder={path} from={folder.data.commit} />}
-          </>
-        )}
-        {!path && <ForkButton repo={repo} />}
         {!path && <Clone repo={repo} />}
-        {!path && !isCommit(at) && mayWork && <OpenWorkbench repo={repo.id} branch={at ?? repo.default_branch} />}
+        <Rest>
+          {!path && !isFile && !full && <SearchHere repo={repo.name} />}
+          {branch && !isFile && (
+            <>
+              <Link className="button" to={links.view("add", repo.name, path, at)}>
+                <FilePlus aria-hidden="true" />
+                {t("Add a file")}
+              </Link>
+              {folder.data && <UploadFiles repo={repo} branch={branch} folder={path} from={folder.data.commit} />}
+            </>
+          )}
+          {!path && <ForkButton repo={repo} />}
+          {!path && !isCommit(at) && mayWork && <OpenWorkbench repo={repo.id} branch={at ?? repo.default_branch} />}
+        </Rest>
       </span>
     </div>
   );
@@ -437,7 +442,7 @@ export function Files(p: { repo: RepoView; authors?: boolean }) {
     <RepoPage repo={repo} at="files" version={at} path={path}>
       {!path && repo.description && <p dir="auto">{repo.description}</p>}
       {!path && !isFile && repo.forked_from && <Forked repo={repo} branch={at ?? repo.default_branch} />}
-      {!path && !isFile && <SearchBox repo={repo.name} />}
+      {!path && !isFile && full && <SearchBox repo={repo.name} />}
       {top}
       {isFile ? (
         <Loaded read={file}>{(f) => <OneFile repo={repo} path={path} at={at} file={f} authors={p.authors ?? false} />}</Loaded>
@@ -447,12 +452,14 @@ export function Files(p: { repo: RepoView; authors?: boolean }) {
             <>
               <Listing repo={repo} path={path} at={at} folder={f} />
               {f.readme && <Readme repo={repo} path={f.readme} at={f.commit} version={at} />}
-              <p className="muted small">
-                {t("At commit")}{" "}
-                <Link className="mono" to={links.commit(repo.name, f.commit)}>
-                  {short(f.commit)}
-                </Link>
-              </p>
+              {full && (
+                <p className="muted small">
+                  {t("At commit")}{" "}
+                  <Link className="mono" to={links.commit(repo.name, f.commit)}>
+                    {short(f.commit)}
+                  </Link>
+                </p>
+              )}
             </>
           )}
         </Loaded>
