@@ -1313,7 +1313,7 @@ test("a new repository begins with what another one has, and says so first", { t
   await say(page, "One workflow could change something, so here too it waits until a person accepts it.");
   await page.getByRole("button", { name: "Create repository" }).click();
   await expect(page.getByRole("link", { name: "stop.py" })).toBeVisible();
-  await say(page, "The new repository has the same files, in one commit of its own. The first tries stayed behind.");
+  await say(page, "The new repository has the same five files, in one commit of its own. The earlier commits stayed behind.");
   await look(page);
   const { items } = await boss.use("code_commits", { repo: "bus-stop" });
   expect(items).toHaveLength(1);
