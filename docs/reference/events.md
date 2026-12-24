@@ -2324,6 +2324,16 @@ A member left a team or was taken out of it.
 | `member` | text |  |
 
 
+## team.placed
+
+A team was put inside another, and has what that one was given.
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `inside` | text |  |
+
+
 ## team.reviews_changed
 
 A team changed how it shares reviews among its members.
@@ -2332,6 +2342,16 @@ A team changed how it shares reviews among its members.
 |---|---|---|
 | `team` | text |  |
 | `each` | number |  |
+
+
+## team.taken_out
+
+A team was taken out of the one it was inside of.
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `out_of` | text |  |
 
 
 ## team.workflow_changed
