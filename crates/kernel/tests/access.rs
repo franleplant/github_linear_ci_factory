@@ -358,7 +358,7 @@ impl Snapshot for Asked<'_> {
 }
 impl Store for Trips {
     fn transact(&self, realm: &str, decide: &mut Decide) -> Result<(), StoreError> {
-        self.inner.transact(realm, decide)
+        self.inner.transact(realm, &mut |s| decide(&Asked(s, &self.count)))
     }
     fn read(&self, realm: &str, look: &mut Look) -> Result<(), StoreError> {
         self.inner.read(realm, &mut |s| look(&Asked(s, &self.count)))
@@ -394,6 +394,12 @@ fn what_an_administrator_could_do_is_found_at_once() {
         Ok(Value::Null)
     })
     .unwrap();
+    // A follower keeps much at once, and everyone waits for it.
+    store.count.swap(0, Ordering::SeqCst);
+    let all: Vec<TeamMember> = (0..500).map(|n| TeamMember { team: n.to_string(), member: "me".into() }).collect();
+    e.system("r", "again", 1, move |tx| tx.put_all(all.iter()).map(|()| Value::Null)).unwrap();
+    let trips = store.count.swap(0, Ordering::SeqCst);
+    assert!(trips < 20, "{trips} trips to save 500");
     let could = |v: &View| v.could(&Actor::member("me", "api"), &[]);
     let all = e.look("r", Actor::nobody("test"), 1, could).unwrap().0;
     let trips = store.count.swap(0, Ordering::SeqCst);

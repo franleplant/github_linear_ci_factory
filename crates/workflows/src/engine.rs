@@ -1095,13 +1095,12 @@ pub struct Doing {
 }
 impl Doing {
     pub fn load(tx: &View, run: &str) -> Result<Self, Fault> {
-        Self::read(tx, run, true)
+        let run = tx.get::<Run>(&run.to_owned())?;
+        Self::read(tx, run.ok_or_else(|| Fault::not_found("such run"))?, true)
     }
     /// `limits` says whether to look up what holds it back because of who made the workflow. That is
     /// long where there are thousands of places.
-    fn read(tx: &View, run: &str, limits: bool) -> Result<Self, Fault> {
-        // A machine can name any run, so this is not a defect.
-        let run = tx.get::<Run>(&run.to_owned())?.ok_or_else(|| Fault::not_found("such run"))?;
+    fn read(tx: &View, run: Run, limits: bool) -> Result<Self, Fault> {
         let workflow = tx.get::<Workflow>(&run.workflow)?.ok_or_else(|| broken("a workflow is missing"))?;
         let mut d = trial::definition(tx, &run)?;
         let steps = tx.list::<StepRun>(&(&run.id,), None, usize::MAX)?.items;
@@ -1165,8 +1164,9 @@ impl Doing {
         Self::read_named(tx, a, false)
     }
     fn read_named(tx: &View, a: &Attempt, limits: bool) -> Result<Self, Fault> {
+        // A machine can name any run, so this is not a defect.
         match tx.get::<Run>(&a.run)? {
-            Some(_) => Self::read(tx, &a.run, limits),
+            Some(run) => Self::read(tx, run, limits),
             None => Err(Fault::conflict("This step is no longer yours.")),
         }
     }

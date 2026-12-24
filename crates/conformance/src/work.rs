@@ -122,10 +122,10 @@ enum Keep {
 impl Keep {
     fn put(&self, tx: &mut Tx) -> Result<(), Fault> {
         match self {
-            Keep::Tickets(all) => all.iter().try_for_each(|k| tx.put(k)),
+            Keep::Tickets(all) => tx.put_all(all.iter()),
             Keep::Queues(all, landed) => {
-                all.iter().try_for_each(|q| tx.put(q))?;
-                landed.iter().try_for_each(|l| tx.put(l))
+                tx.put_all(all.iter())?;
+                tx.put_all(landed.iter())
             }
         }
     }
