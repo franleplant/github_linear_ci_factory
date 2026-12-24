@@ -573,9 +573,9 @@ pub struct StepRun {
     pub offered: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offered_at: Option<u64>,
-    /// The machines it asks for, or empty for any.
+    /// The kind or group of machines that it waits for, or empty for any that runs Linux.
     pub machines: String,
-    /// How large its machine is, if its agent wanted a larger one than the step names.
+    /// How large its machine has to be. Its agent can want a larger one than the step names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<Size>,
     /// A budget that pays for its machine besides the run's: that of the agent that wanted it.
@@ -654,8 +654,11 @@ impl Record for StepRun {
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         let mut all = Vec::new();
         if let (StepState::Pending | StepState::Running, Some(seq)) = (self.state, self.offered) {
+            let size = self.size.unwrap_or_default().processors();
             all.push(index("offered", (&self.machines, seq)));
             all.push(index("offered_at", (&self.machines, &self.place.0, seq)));
+            all.push(index("offered_size", (&self.machines, size, seq)));
+            all.push(index("offered_size_at", (&self.machines, &self.place.0, size, seq)));
         }
         if let (StepState::Running, Some(h)) = (self.state, &self.hold) {
             all.push(index("held", (&h.runner,)));

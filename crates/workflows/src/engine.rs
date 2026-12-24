@@ -761,6 +761,14 @@ pub fn resume(tx: &mut Tx, run: &str, how: runs::End) -> Result<Result<(), Strin
     Ok(Ok(()))
 }
 
+/// Why a step gets no machine.
+pub(crate) enum Unoffered {
+    /// This budget cannot cover one.
+    Short(String),
+    /// Nobody provides what it asks for.
+    Nobody(String),
+}
+
 /// One attempt at a step, as whoever does it knows it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[schemars(rename = "StepAttempt")]
@@ -1203,28 +1211,46 @@ impl Doing {
     fn size(&self, i: usize) -> Result<Size, Fault> {
         Ok(self.steps[i].size.unwrap_or(self.step(i)?.size))
     }
-    /// Offers a step that runs already to runners, because its agent wants a machine. Names the
-    /// budget that cannot cover one, if there is one.
+    pub(crate) fn wait_for(&mut self, i: usize, kind: String, note: &str) {
+        (self.steps[i].machines, self.steps[i].note) = (kind, note.into());
+    }
+    /// Nobody can take the step any more, so it ends instead of waiting for ever.
+    pub(crate) fn refuse_offer(&mut self, tx: &mut Tx, i: usize, why: &str) -> Result<(), Fault> {
+        self.withdraw(tx, i)?;
+        self.undoable(tx, i, why)
+    }
+    /// Trying again would not help, so it does not.
+    fn undoable(&mut self, tx: &mut Tx, i: usize, why: &str) -> Result<(), Fault> {
+        self.launch(tx, i)?;
+        self.steps[i].failures = self.step(i)?.retries;
+        self.end(tx, i, false, Value::Null, why)
+    }
+    /// Offers a step that runs already to runners, because its agent wants a machine.
     pub(crate) fn offer_running(
         &mut self,
         tx: &mut Tx,
         i: usize,
         least: Size,
         budget: String,
-    ) -> Result<Result<(), String>, Fault> {
+    ) -> Result<Result<(), Unoffered>, Fault> {
         if self.steps[i].offered.is_some() {
             return Ok(Ok(()));
         }
         let size = self.step(i)?.size.max(least);
+        let kind = self.step(i)?.machines.clone().unwrap_or_default();
+        let (kind, note) = match crate::kinds::wanted(tx, &self.run.place, &kind, size)? {
+            Ok(found) => found,
+            Err(why) => return Ok(Err(Unoffered::Nobody(why))),
+        };
         let left = self.steps[i].until.unwrap_or(u64::MAX).saturating_sub(tx.now()).min(self.step(i)?.millis());
         let most = budget::cost(left, size.per_minute());
         self.steps[i].also_pays = Some(budget);
         if let Err(short) = set_aside(tx, &self.payers(i), most)? {
-            return Ok(Err(short));
+            return Ok(Err(Unoffered::Short(short)));
         }
         let s = &mut self.steps[i];
         (s.aside, s.size, s.offered) = (most, Some(size), Some(tx.seq()));
-        s.note = "Waiting for a machine.".into();
+        self.wait_for(i, kind, note);
         Ok(Ok(()))
     }
     /// Pays for the machine of a step that goes on without it.
@@ -1832,6 +1858,14 @@ impl Doing {
     }
     /// Sets money aside and lets runners take it.
     fn offer(&mut self, tx: &mut Tx, i: usize, step: &Step, short: &mut Option<String>) -> Result<bool, Fault> {
+        let asked = step.machines.as_deref().unwrap_or_default();
+        let (kind, note) = match crate::kinds::wanted(tx, &self.run.place, asked, step.size)? {
+            Ok(found) => found,
+            Err(why) => {
+                self.undoable(tx, i, &why)?;
+                return Ok(true);
+            }
+        };
         let most = if step.cleanup {
             // Already set aside when the run started.
             let most = step.most();
@@ -1855,7 +1889,8 @@ impl Doing {
         s.aside = most;
         s.offered = Some(tx.seq());
         s.offered_at = Some(tx.now());
-        s.note = "Waiting for a machine.".into();
+        s.size = Some(step.size);
+        self.wait_for(i, kind, note);
         Ok(true)
     }
     /// An agent is done, and the machine it worked on was to keep its files, but did not in time.

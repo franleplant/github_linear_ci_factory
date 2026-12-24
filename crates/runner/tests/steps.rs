@@ -25,6 +25,8 @@ use std::time::{Duration, Instant};
 use workflows::vault::Vault;
 
 /// Google's copy of Docker Hub, which does not count how often it is asked.
+/// What the runner program says that this machine is.
+const KIND: &str = if cfg!(target_arch = "aarch64") { "linux-arm64" } else { "linux-x86_64" };
 const ALPINE: &str = "mirror.gcr.io/library/alpine:3.20";
 /// Small, and with Git.
 const GIT: &str = "mirror.gcr.io/library/buildpack-deps:bookworm-scm";
@@ -297,6 +299,7 @@ ticket='{{"team":"core","title":"From a step"}}'
 [[steps]]
 id = "use"
 image = "{ALPINE}"
+machines = "{KIND}"
 needs = ["build"]
 take = ["build"]
 env = {{ MADE = "{{{{ steps.build.output.made }}}}" }}
