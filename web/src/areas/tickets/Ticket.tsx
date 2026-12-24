@@ -6,7 +6,7 @@ import { type Refused, useAct, useActNow, useAll, useRead, useStart } from "../.
 import { type LinkKind, type Ops, type Project, type RelationKind } from "../../api/ops.gen";
 import { fromServer, plural, rich, t } from "../../text";
 import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers, useTeams } from "../../ui";
-import { Order } from "../moderation/parts";
+import { Moderate, Order } from "../moderation/parts";
 import { ConflictsOf } from "./Conflicts";
 import { promiseFacts } from "./Flagged";
 import { Exchange } from "./Outside";
@@ -588,6 +588,7 @@ export function One() {
                       <p className="muted">{t("It keeps this ticket, its parts and the links among them, to create again later.")}</p>
                       <TextField name="name" label={t("Name")} required autoFocus maxLength={200} defaultValue={x.title} />
                     </FormButton>
+                    <Moderate on={`ticket:${d.ticket.id}`} by={d.ticket.created_by.member} mine={d.ticket.created_by.member === me.data?.id} hidden={d.ticket.hidden} />
                   </div>
                 </Side>
               </>

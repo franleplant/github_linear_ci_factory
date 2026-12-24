@@ -5,6 +5,7 @@ import { inbox } from "./areas/inbox/area";
 import { outgoing } from "./areas/outgoing/area";
 import { activity } from "./areas/activity/area";
 import { moderation } from "./areas/moderation/area";
+import { holds } from "./areas/holds/area";
 import { status } from "./areas/status/area";
 import { firstSteps } from "./areas/start/area";
 import { exports } from "./areas/exports/area";
@@ -50,6 +51,7 @@ export const areas: Area[] = [
   firstSteps,
   exports,
   moderation,
+  holds,
   status,
   imports,
   organization,

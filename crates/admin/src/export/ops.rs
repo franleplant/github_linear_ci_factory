@@ -1,3 +1,4 @@
+use super::OF_OWNERS;
 use super::archive::Archive;
 use super::make::{self, NOTICE};
 use super::model::*;
@@ -105,12 +106,24 @@ impl Query for List {
                 exports.push(e);
             }
         }
+        for e in &mut exports {
+            without_holds(v, e)?;
+        }
         exports.sort_by(|a, b| b.asked_at.cmp(&a.asked_at).then_with(|| a.id.cmp(&b.id)));
         Ok(Exports { exports, can_export_all })
     }
 }
 fn shown(e: &Export, me: &str, admin: bool) -> bool {
     admin || e.private || e.by.member == me
+}
+/// Everyone sees an announced export, but only owners learn that there are legal holds.
+fn without_holds(v: &View, e: &mut Export) -> Result<(), Fault> {
+    if v.level(&Scope::owners())? < Level::Read {
+        for name in OF_OWNERS {
+            e.records.remove(name);
+        }
+    }
+    Ok(())
 }
 /// Guests are told as well, though they cannot see the organization's other settings.
 fn announced(v: &View) -> Result<Vec<Export>, Fault> {
@@ -129,7 +142,9 @@ pub struct WhichExport {
 operation!(Get: WhichExport => Export, "exports.get", "Export", "How far an export is, and what is in it. Whoever asked for it downloads it from `GET /exports/{organization}/{export}` once it is ready.");
 impl Query for Get {
     fn run(v: &View, i: WhichExport) -> Result<Export, Fault> {
-        find(v, &i.export)
+        let mut e = find(v, &i.export)?;
+        without_holds(v, &mut e)?;
+        Ok(e)
     }
 }
 fn find(v: &View, id: &str) -> Result<Export, Fault> {

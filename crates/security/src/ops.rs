@@ -23,8 +23,10 @@ macro_rules! operation {
         }
     };
 }
+pub(crate) use operation;
 pub(crate) fn register(r: Registry) -> Registry {
-    r.query::<List>()
+    crate::advisories::register(r)
+        .query::<List>()
         .query::<Get>()
         .command::<Send>()
         .command::<Edit>()
@@ -56,7 +58,7 @@ pub struct ReportView {
     /// You wrote it, so you decide whether you are thanked.
     pub yours: bool,
 }
-fn show(v: &View, report: Report) -> Result<ReportView, Fault> {
+pub(crate) fn show(v: &View, report: Report) -> Result<ReportView, Fault> {
     let repo = v.as_system("its name, for someone who can see the report", |v| v.get::<Repo>(&report.repo))?;
     let fix = report.fix.as_ref().map(|f| v.get::<Repo>(f)).transpose()?.flatten();
     Ok(ReportView {
@@ -68,7 +70,7 @@ fn show(v: &View, report: Report) -> Result<ReportView, Fault> {
         report,
     })
 }
-fn find(v: &View, id: &str) -> Result<Report, Fault> {
+pub(crate) fn find(v: &View, id: &str) -> Result<Report, Fault> {
     v.get::<Report>(&id.to_owned())?.ok_or_else(|| Fault::not_found("such report"))
 }
 /// The report, for someone who manages its repository.
@@ -86,7 +88,7 @@ fn checked(title: &str, description: &str) -> Result<(), Fault> {
     }
     Ok(())
 }
-fn save(tx: &mut Tx, r: &Report) -> Result<(), Fault> {
+pub(crate) fn save(tx: &mut Tx, r: &Report) -> Result<(), Fault> {
     tx.as_system("checked by the caller", |tx| tx.put(r))
 }
 
@@ -139,6 +141,8 @@ impl Command for Send {
                 closed: None,
                 fix: None,
                 fixed: vec![],
+                draft: None,
+                advisory: None,
                 credit: None,
             };
             tx.as_system("whoever can read a repository can report something in it", |tx| {
@@ -248,6 +252,7 @@ impl Command for Thank {
             return Err(Fault::invalid("A name has at most 100 characters."));
         }
         save(tx, &r)?;
+        crate::advisories::credit(tx, &r)?;
         tx.emit(&r.scope(), &r.subject(), &ReportChanged { report: r.id.clone() })?;
         show(tx, r)
     }

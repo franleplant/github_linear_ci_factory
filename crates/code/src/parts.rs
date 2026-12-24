@@ -4,6 +4,7 @@
 //! about the packages is kept by the server ([`Published`]) and compared here, so that no one
 //! outside learns what an organization uses.
 
+use crate::advice::{self, Advice};
 use crate::model::{HEADS, PackagesChanged, Repo, VulnerabilitiesFound, VulnerabilitiesGone};
 use crate::packs::fault;
 use kernel::log::sha256_hex;
@@ -57,8 +58,11 @@ struct ToRead {
 }
 /// A repository whose packages changed since they were compared with what is published.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-struct ToCheck {
-    repo: String,
+pub(crate) struct ToCheck {
+    pub(crate) repo: String,
+    /// Its packages are the same, and something was published here.
+    #[serde(default)]
+    pub(crate) same: bool,
 }
 /// When what is published was last asked for, by ecosystem.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -86,6 +90,9 @@ pub struct Vulnerability {
     pub package: String,
     /// Under which it was published, such as its CVE number.
     pub names: Vec<String>,
+    /// The advisory of a repository here, by identifier, if that is where it was published.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub advisory: Option<String>,
     pub summary: String,
     pub severity: Severity,
     /// When it was published, as in `2026-12-22T09:45:02Z`.
@@ -255,7 +262,7 @@ pub fn read(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
         }
         let mut made = MadeOf { repo: repo.clone(), commit: tip, files, turn };
         if changed {
-            tx.put(&ToCheck { repo: repo.clone() })?;
+            tx.put(&ToCheck { repo: repo.clone(), same: false })?;
             if new.iter().flat_map(|l| &l.packages).any(Used::is_unlicensed) {
                 ask(tx, &mut made, &BTreeSet::new(), 0, 0)?;
             }
@@ -320,7 +327,7 @@ fn same_problem(all: Vec<(Advisory, VulnerableUse)>) -> Vec<(Vec<Advisory>, Vec<
 }
 /// What is known to be vulnerable among these packages. Without when it was found, and by the
 /// first of its names.
-fn compare(repo: &str, all: &[Lock], known: &dyn Published) -> Result<Vec<Vulnerability>, Fault> {
+fn compare(repo: &str, all: &[Lock], own: &[Advice], known: &dyn Published) -> Result<Vec<Vulnerability>, Fault> {
     let mut used: BTreeMap<(Ecosystem, &str), BTreeMap<&str, BTreeSet<&str>>> = BTreeMap::new();
     for l in all {
         for u in &l.packages {
@@ -332,7 +339,7 @@ fn compare(repo: &str, all: &[Lock], known: &dyn Published) -> Result<Vec<Vulner
     let mut out = Vec::new();
     for ((e, name), versions) in used {
         let mut found = Vec::new();
-        for a in known.about(e, name)? {
+        for a in known.about(e, name)?.into_iter().chain(own.iter().flat_map(|a| a.about(e, name))) {
             for (v, files) in versions.iter().filter(|(v, _)| a.is_about(e, v)) {
                 let files = files.iter().map(|&f| f.to_owned()).collect();
                 let fixed_in = a.fixed_in(e, v).map(str::to_owned);
@@ -361,6 +368,7 @@ fn compare(repo: &str, all: &[Lock], known: &dyn Published) -> Result<Vec<Vulner
                 ecosystem: e,
                 package: name.into(),
                 names: names.into_iter().cloned().collect(),
+                advisory: advisories.iter().find_map(|a| advice::id_in(&a.id)).map(str::to_owned),
                 summary: summary.clone(),
                 severity: advisories.iter().map(|a| a.severity).max().unwrap_or(Severity::Unknown),
                 published: advisories.iter().map(|a| a.published.clone()).min().unwrap_or_default(),
@@ -374,7 +382,12 @@ fn compare(repo: &str, all: &[Lock], known: &dyn Published) -> Result<Vec<Vulner
     Ok(out)
 }
 /// What has to change in what is saved, given what is known now.
-fn differences(mut new: Vec<Vulnerability>, saved: &[Vulnerability], now: u64) -> Vec<Vulnerability> {
+fn differences(
+    mut new: Vec<Vulnerability>,
+    saved: &[Vulnerability],
+    not_yet: &BTreeSet<Ecosystem>,
+    now: u64,
+) -> Vec<Vulnerability> {
     let mut out = Vec::new();
     for s in saved {
         let same = |n: &Vulnerability| {
@@ -391,7 +404,10 @@ fn differences(mut new: Vec<Vulnerability>, saved: &[Vulnerability], now: u64) -
                     out.push(n);
                 }
             }
-            None if s.gone_at.is_none() => out.push(Vulnerability { gone_at: Some(now), ..s.clone() }),
+            // Before anything is known, nothing is said to be gone.
+            None if s.gone_at.is_none() && (s.advisory.is_some() || !not_yet.contains(&s.ecosystem)) => {
+                out.push(Vulnerability { gone_at: Some(now), ..s.clone() })
+            }
             None => {}
         }
     }
@@ -420,7 +436,7 @@ pub fn check(
     };
     let me = || Actor::nobody("system");
     if let Some(next) = engine.look(realm, me(), now, look)?.0 {
-        check_one(engine, realm, now, known, &next.repo, true)?;
+        check_one(engine, realm, now, known, &next.repo, Some(next.same))?;
         return Ok(true);
     }
     let stamp = known.stamp();
@@ -437,7 +453,7 @@ pub fn check(
     let (repos, was) = all.0;
     let mut used = BTreeSet::new();
     for r in repos {
-        used.extend(check_one(engine, realm, now, known, &r.repo, false)?);
+        used.extend(check_one(engine, realm, now, known, &r.repo, None)?);
     }
     let stands = known.stands(&used);
     if stands != was.stands {
@@ -456,23 +472,22 @@ fn check_one(
     now: u64,
     known: &dyn Published,
     repo: &str,
-    changed: bool,
+    asked: Option<bool>,
 ) -> Result<BTreeSet<Ecosystem>, Fault> {
     let read = |v: &View| {
         let all = |v: &View| {
             let saved = v.list::<Vulnerability>(&(repo,), None, usize::MAX)?.items;
-            Ok((v.list::<Lock>(&(repo,), None, usize::MAX)?.items, saved))
+            let own = v.list::<Advice>(&(), None, usize::MAX)?.items;
+            Ok((v.list::<Lock>(&(repo,), None, usize::MAX)?.items, saved, own))
         };
         v.as_system("each reader is shown only theirs", all)
     };
-    let (locks, saved) = engine.look(realm, Actor::nobody("system"), now, read)?.0;
+    let (locks, saved, own) = engine.look(realm, Actor::nobody("system"), now, read)?.0;
     let used: BTreeSet<Ecosystem> = locks.iter().flat_map(|l| &l.packages).map(|u| u.package.ecosystem).collect();
     let not_yet: BTreeSet<Ecosystem> =
         known.stands(&used).into_iter().filter(|s| s.at.is_none()).map(|s| s.ecosystem).collect();
-    // Before anything is known, nothing is said to be gone.
-    let saved: Vec<_> = saved.into_iter().filter(|s| !not_yet.contains(&s.ecosystem)).collect();
-    let change = differences(compare(repo, &locks, known)?, &saved, now);
-    if change.is_empty() && !changed {
+    let change = differences(compare(repo, &locks, &own, known)?, &saved, &not_yet, now);
+    if change.is_empty() && asked.is_none() {
         return Ok(used);
     }
     let repo = repo.to_owned();
@@ -499,8 +514,11 @@ fn check_one(
         if news > 0 {
             tx.emit(&r.scope(), &r.subject(), &VulnerabilitiesFound { repo: repo.clone(), count: news })?;
         }
-        if let Some(done) = tx.get::<ToCheck>(&repo)?.filter(|_| changed) {
+        if let Some(done) = tx.get::<ToCheck>(&repo)?.filter(|t| asked == Some(t.same)) {
             tx.remove(&done)?;
+            if done.same {
+                return Ok(Value::Null);
+            }
             tx.emit(&r.scope(), &r.subject(), &PackagesChanged { repo: repo.clone() })?;
         }
         Ok(Value::Null)

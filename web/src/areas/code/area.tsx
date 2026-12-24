@@ -1,4 +1,4 @@
-import { BookMarked, GitCommitHorizontal, MessageCircleQuestion, PackageCheck, ShieldAlert } from "lucide-react";
+import { BookMarked, GitCommitHorizontal, Megaphone, MessageCircleQuestion, PackageCheck, ShieldAlert } from "lucide-react";
 import { call } from "../../api/client";
 import { t } from "../../text";
 import { type Area, screen } from "../../ui";
@@ -56,6 +56,13 @@ export const code: Area = {
       icon: ShieldAlert,
       to: links.report,
       look: async (id) => ({ title: (await call("security.get", { report: id })).title }),
+    },
+    {
+      kind: "advisory",
+      name: t("Advisory"),
+      icon: Megaphone,
+      to: links.advisory,
+      look: async (id) => ({ title: (await call("security.advisory", { advisory: id })).title }),
     },
     {
       // As in `commit:repository/identifier`.

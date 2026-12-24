@@ -50,6 +50,21 @@ pub struct Advisory {
     pub published: String,
 }
 
+/// A time as advisories write it, from milliseconds since 1970.
+pub fn when(at: u64) -> String {
+    let (seconds, days) = (at / 1000 % 86_400, at / 86_400_000);
+    // Counted in years that begin in March, so that a leap day is the last of its year.
+    let z = days + 719_468;
+    let (era, doe) = (z / 146_097, z % 146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let (year, day) = (yoe + era * 400 + u64::from(month <= 2), doy - (153 * mp + 2) / 5 + 1);
+    let (h, m, s) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+    format!("{year:04}-{month:02}-{day:02}T{h:02}:{m:02}:{s:02}Z")
+}
+
 impl Range {
     /// Nothing if the versions cannot be compared.
     fn has(&self, e: Ecosystem, v: &str) -> Option<bool> {
@@ -236,6 +251,15 @@ pub fn score(vector: &str) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn times_are_written_as_advisories_write_them() {
+        assert_eq!(when(0), "1970-01-01T00:00:00Z");
+        assert_eq!(when(951_782_399_000), "2000-02-28T23:59:59Z");
+        assert_eq!(when(951_782_400_000), "2000-02-29T00:00:00Z");
+        assert_eq!(when(1_798_022_702_999), "2026-12-23T10:45:02Z");
+        assert_eq!(when(4_107_542_400_000), "2100-03-01T00:00:00Z");
+    }
 
     #[test]
     fn a_range_is_read_as_the_format_says() {

@@ -47,6 +47,29 @@ Push a branch there and open a pull request, as anywhere else. A few things are 
 
 To fix it on older versions too, merge into those branches from the same copy.
 
+## Tell others
+
+An advisory says what is affected, how badly, and which version fixes it. Whoever can work on the fix writes it beside the report. The report itself stays private.
+
+```sh
+plumbline security write-advisory $REPORT "Prices can be negative" "Anyone could be paid for ordering. Until you update, refuse amounts below zero." high '[{"ecosystem": "crates.io", "name": "tills", "from": "1.1.0", "fixed": "1.3.0"}]'
+VERSION=$(plumbline security get $REPORT --only draft.version)
+plumbline security publish-advisory $REPORT $VERSION --with-fix   # refused, as a person has to confirm it
+plumbline security hold-advisory $REPORT   # refused, as nobody agreed to it yet
+plumbline security advisories tills
+```
+
+Only a person who manages the repository publishes it, on the page of the report. They publish it at once, or agree that it is published in the moment in which the fix merges. If someone changes the text after that, they are asked again.
+
+Everyone who can read the repository can read its advisories. Every repository here that uses the package in one of those versions is told as well, under Known vulnerabilities. Its people learn the package, the versions and how bad it is, even if they cannot read the advisory. Nothing is sent outside.
+
+To correct an advisory, change it and publish it again. If it was a mistake, withdraw it. It then stays readable with the reason.
+
+```sh
+plumbline security advisory adv1   # refused, as there is no such advisory
+plumbline security withdraw-advisory adv1 "It was never negative"   # refused, as a person has to confirm it
+```
+
 ## Answer a report
 
 Whoever manages the repository can let someone in who knows that code. They can also say that nothing has to be fixed, as long as no fix was merged. The report stays private then too.

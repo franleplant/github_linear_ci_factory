@@ -6,6 +6,7 @@ import { useAll, useRead } from "../../api/client";
 import type { RepoView, SecurityReportView, Severity } from "../../api/ops.gen";
 import { rich, t } from "../../text";
 import { Act, By, Facts, FormButton, Loaded, ObjectPage, Picker, Row, Rows, Said, Section, SelectField, Side, StatusMark, TextField, Time, Who, subjectFrom, useSubjects } from "../../ui";
+import { Advisory } from "./Advisories";
 import { how } from "./Vulnerabilities";
 import * as links from "./links";
 
@@ -219,6 +220,7 @@ function One(p: { report: SecurityReportView }) {
       )}
       <Said text={report.description} />
       <Fix report={report} />
+      <Advisory report={report} />
     </ObjectPage>
   );
 }

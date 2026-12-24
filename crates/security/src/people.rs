@@ -125,5 +125,7 @@ fn merged(tx: &mut Tx, copy: &str, e: &Event) -> Result<(), Fault> {
     r.fixed.retain(|f| f.branch != branch);
     r.fixed.push(Fixed { branch: branch.clone(), commit: commit.clone(), at: tx.now() });
     tx.as_system("what merged is what decides", |tx| tx.put(&r))?;
-    tx.emit(&r.scope(), &r.subject(), &FixMerged { report: r.id.clone(), branch, commit })
+    let main = branch == of.default_branch;
+    tx.emit(&r.scope(), &r.subject(), &FixMerged { report: r.id.clone(), branch, commit })?;
+    if main { crate::advisories::with_the_fix(tx, r) } else { Ok(()) }
 }
