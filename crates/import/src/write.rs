@@ -1,20 +1,23 @@
 //! Making what was read, a few items in each commit.
 
-use crate::Targets;
-use crate::item::{Item, Missed, Person, What};
+use crate::item::{Data, Item, Missed, Person, What};
 use crate::model::*;
+use crate::{Ready, Targets};
 use files::store::Files;
 use kernel::outbox::Effect;
 use kernel::*;
 use rules::sync::{Settled, Side, settle};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
 
 pub const WRITE: &str = "imports.write";
 pub const ACCEPT: &str = "imports.accept";
 const HOLD: u64 = 2 * 60_000;
 /// Items in one commit.
 const FEW: usize = 40;
+/// How often it looks whether what it waits for is there.
+const AGAIN_IN: u64 = 3000;
 /// After every phase, tickets and comments are looked at once more, now that all they mention is
 /// here, and then what is no longer there.
 const AGAIN: u8 = What::PHASES;
@@ -56,12 +59,126 @@ impl Into {
     }
     /// What an item of this import became.
     pub fn subject(&self, v: &View, key: &str) -> Result<Option<String>, Fault> {
-        Ok(v.get::<Arrived>(&(self.import.id.clone(), key.to_owned()))?.map(|a| a.subject))
+        let found = |key: String| v.get::<Arrived>(&(self.import.id.clone(), key));
+        if let Some(a) = found(key.to_owned())? {
+            return Ok(Some(a.subject));
+        }
+        let called = v.get::<Called>(&(self.import.id.clone(), key.to_owned()))?;
+        Ok(called.map(|c| found(c.key)).transpose()?.flatten().map(|a| a.subject))
+    }
+    /// The key for the service, to be sealed again for something else that reads from it.
+    pub fn key(&self, v: &View) -> Result<Option<String>, Fault> {
+        crate::read::key(v, &self.import)
+    }
+    /// The repositories that came with this, each with what was read about it.
+    pub fn repositories(&self, v: &View) -> Result<Vec<(String, crate::item::Repository)>, Fault> {
+        let mut out = Vec::new();
+        if self.import.step.is_some() {
+            // Nobody reads all of them again.
+            for name in &self.import.within {
+                if let Some(a) = v.get::<Arrived>(&(self.import.id.clone(), name.clone()))?
+                    && a.what == What::Repository
+                {
+                    let from = format!("{}.git", a.url.unwrap_or_default());
+                    let pulls = "refs/pull/*/head".into();
+                    out.push((a.subject, crate::item::Repository { from, pulls, ..Default::default() }));
+                }
+            }
+            return Ok(out);
+        }
+        for c in v.list::<Chunk>(&(&self.import.id, u64::from(What::Repository.phase())), None, usize::MAX)?.items {
+            for item in serde_json::from_slice::<Vec<Item>>(&v.service::<Files>()?.read(&c.hash)?)? {
+                if let (Data::Repository(r), Some(s)) = (item.data, self.subject(v, &item.key)?) {
+                    out.push((s, r));
+                }
+            }
+        }
+        Ok(out)
+    }
+    /// The files among these that were brought from there, by their hash.
+    pub fn files(&self, v: &View, all: &[(String, String)]) -> Result<BTreeMap<String, files::store::Kept>, Fault> {
+        let mine = v.list::<Carried>(&(&self.import.id,), None, usize::MAX)?.items;
+        let kept = mine.into_iter().filter_map(|c| c.kept).filter(|k| all.iter().any(|a| a.1 == k.0));
+        Ok(kept.map(|(hash, size, media)| (hash.clone(), files::store::Kept { hash, size, media })).collect())
+    }
+    /// The contents of a file from there, if it could be brought.
+    pub fn file(&self, v: &View, url: &str) -> Result<Option<files::store::Kept>, Fault> {
+        let c = v.get::<Carried>(&(self.import.id.clone(), crate::read::place_of(url).to_owned()))?;
+        Ok(c.and_then(|c| c.kept).map(|(hash, size, media)| files::store::Kept { hash, size, media }))
+    }
+    /// The person there who is this member.
+    pub fn person(&self, v: &View, member: &str) -> Result<Option<Known>, Fault> {
+        for k in v.by::<Known>("member", &(member,), None, 20)?.items {
+            if v.get::<Seen>(&(self.import.id.clone(), k.key.clone()))?.is_some() {
+                return Ok(Some(k));
+            }
+        }
+        Ok(None)
+    }
+    /// The key there of something here.
+    pub fn there(&self, v: &View, subject: &str) -> Result<Option<Arrived>, Fault> {
+        let all = v.by::<Arrived>("subject", &(subject,), None, 20)?.items;
+        Ok(all.into_iter().find(|a| a.import == self.import.id))
+    }
+    /// Text that was written here, with what it mentions called as it is there.
+    pub fn told(&self, v: &View, text: &str) -> Result<String, Fault> {
+        const KINDS: [&str; 3] = ["@member:", "ticket:", "pull:"];
+        let mut out = String::new();
+        let mut rest = text;
+        // How many marks began the code that this is in.
+        let mut code = 0;
+        while let Some(c) = rest.chars().next() {
+            let within = out.chars().last().is_some_and(|c| c.is_alphanumeric() || matches!(c, '_' | '/' | '`'));
+            if c == '`' {
+                let marks = rest.len() - rest.trim_start_matches('`').len();
+                code = if code == 0 {
+                    marks
+                } else if code == marks {
+                    0
+                } else {
+                    code
+                };
+                out.push_str(&rest[..marks]);
+                rest = &rest[marks..];
+                continue;
+            }
+            let kind = KINDS.iter().find(|k| !within && code == 0 && rest.starts_with(**k));
+            if let Some(k) = kind {
+                let id = &rest[k.len()..];
+                let id = &id[..id.find(|c: char| !c.is_alphanumeric() && c != '-').unwrap_or(id.len())];
+                let word = &rest[..k.len() + id.len()];
+                let called = if *k == "@member:" {
+                    match self.person(v, id)? {
+                        Some(p) => p.key.strip_prefix("github:").map(|l| format!("@{l}")).or(Some(p.name)),
+                        None => v.get::<Member>(&id.to_owned())?.map(|m| m.name),
+                    }
+                } else {
+                    self.there(v, word)?.map(|a| a.label)
+                };
+                out.push_str(called.as_deref().unwrap_or(word));
+                rest = &rest[word.len()..];
+                continue;
+            }
+            out.push(c);
+            rest = &rest[c.len_utf8()..];
+            // A name that means someone here is often someone else's there.
+            if c == '@' && !within && code == 0 && rest.starts_with(char::is_alphanumeric) {
+                out.push(crate::services::send::NOBODY);
+            }
+        }
+        Ok(out)
     }
     /// Text of an item, with links to what it mentions.
     pub fn text(&self, v: &View, item: &Item, text: &str) -> Result<String, Fault> {
         let mut text = text.to_owned();
         for (word, key) in &item.mentions {
+            if let Some(person) = key.strip_prefix("person ") {
+                // Only whoever is a member can be mentioned. Of the others, their name is left.
+                if let Some(k) = v.get::<Known>(&person.to_owned())? {
+                    text = whole(&text, word, &k.member.map_or(k.name, |m| format!("@member:{m}")));
+                }
+                continue;
+            }
             if let Some(subject) = self.subject(v, key)? {
                 text = whole(&text, word, &subject);
             }
@@ -125,8 +242,11 @@ struct Next {
     at: At,
 }
 pub fn ask(tx: &mut Tx, i: &Import) -> Result<(), Fault> {
+    after(tx, i, 0)
+}
+fn after(tx: &mut Tx, i: &Import, at: u64) -> Result<(), Fault> {
     let next = Next { import: i.id.clone(), round: i.round, at: i.next };
-    tx.effect(WRITE, &place(), serde_json::to_value(next)?, 0).map(drop)
+    tx.effect(WRITE, &place(), serde_json::to_value(next)?, at).map(drop)
 }
 
 pub fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
@@ -157,8 +277,32 @@ fn step(tx: &mut Tx, n: &Next, few: usize, left: Option<&(usize, String)>) -> Re
         return Ok(Value::Null);
     }
     let (pass, chunk, from) = i.next;
+    if i.next == (0, 0, 0) && crate::fetch::next(tx, &i)? {
+        return Ok(Value::Null);
+    }
     if pass == GONE {
+        if i.since.is_some() {
+            // What was not read did not change.
+            clear(tx, &i)?;
+            return crate::step::looked(tx, i).map(|()| Value::Null);
+        }
         return gone(tx, i);
+    }
+    let needed =
+        i.since.is_none() || !tx.list::<Chunk>(&(&i.id, u64::from(What::Pull.phase())), None, 1)?.items.is_empty();
+    if (chunk, from) == (0, 0) && pass == What::Pull.phase() && needed {
+        let wait = match tx.service::<Targets>()?.0.ready(tx, &Into { import: i.clone() })? {
+            Ready::Yes => None,
+            Ready::No(why) => Some(why),
+        };
+        if let Some(why) = wait {
+            if i.problem != why {
+                i.problem = why;
+                tx.put(&i)?;
+            }
+            return after(tx, &i, tx.now() + AGAIN_IN).map(|()| Value::Null);
+        }
+        i.problem = None;
     }
     let phase = pass % What::PHASES;
     let found = tx.get::<Chunk>(&(i.id.clone(), phase.into(), chunk.into()))?;
@@ -198,7 +342,18 @@ fn step(tx: &mut Tx, n: &Next, few: usize, left: Option<&(usize, String)>) -> Re
             Err(_) if !first => {}
             Err(why) => {
                 count.left_out += 1;
-                let key = item.key.clone();
+                // One line for what was left out is enough, without all that was said there.
+                let on = match &item.data {
+                    Data::Comment(c) => Some(&c.on),
+                    Data::Review(r) => Some(&r.on),
+                    _ => None,
+                };
+                if let Some(on) = on
+                    && to.subject(tx, on)?.is_none()
+                {
+                    continue;
+                }
+                let key = item.label();
                 miss(tx, &mut i, Missed { key, part: None, why, instead: None })?;
             }
         }
@@ -223,33 +378,41 @@ fn marked(f: Fault, k: usize) -> Fault {
     }
 }
 
-enum Became {
+pub enum Became {
     Made,
     Changed,
     Same,
 }
-fn fields(v: Value) -> Result<Map<String, Value>, Fault> {
+pub fn fields(v: Value) -> Result<Map<String, Value>, Fault> {
     match v {
         Value::Object(m) => Ok(m),
         _ => Err(Fault::Broken("an imported thing without fields".into())),
     }
 }
 
-fn one(tx: &mut Tx, to: &Into, item: &Item) -> Result<Became, Fault> {
+pub fn one(tx: &mut Tx, to: &Into, item: &Item) -> Result<Became, Fault> {
     let target = &tx.service::<Targets>()?.0;
     let id = &to.import.id;
     let theirs = fields(target.map(tx, to, item)?)?;
     let old = tx.get::<Arrived>(&(id.clone(), item.key.clone()))?;
     let what = item.what();
+    for name in &item.names {
+        let c = Called { import: id.clone(), name: name.clone(), key: item.key.clone() };
+        // Names are for finding what a text means, and in a text a comment has none.
+        if matches!(what, What::Ticket | What::Pull) && tx.get::<Called>(&c.key())?.as_ref() != Some(&c) {
+            tx.put(&c)?;
+        }
+    }
     let Some(mut a) = old else {
         let around = Around::before(tx, to, item)?;
-        let subject = target.save(tx, to, item, None, Value::Object(theirs.clone()))?;
+        let subject = target.save(tx, to, what, (item.at, Some(&item.data)), None, Value::Object(theirs.clone()))?;
         around.after(tx)?;
         let ours = target.now(tx, what, &subject)?.unwrap_or_default();
         tx.put(&Arrived {
             import: id.clone(),
             key: item.key.clone(),
             what,
+            label: item.label(),
             hash: target.content(tx, what, &subject)?.map(|c| c.1.hash),
             subject,
             url: item.url.clone(),
@@ -263,6 +426,7 @@ fn one(tx: &mut Tx, to: &Into, item: &Item) -> Result<Became, Fault> {
     };
     a.round = to.import.round;
     a.url.clone_from(&item.url);
+    a.label = item.label();
     let Some(now) = target.now(tx, what, &a.subject)? else {
         // Someone took it away here, which an import does not undo.
         tx.put(&a)?;
@@ -282,6 +446,7 @@ fn one(tx: &mut Tx, to: &Into, item: &Item) -> Result<Became, Fault> {
                 let c = Conflict {
                     import: key.0,
                     key: key.1,
+                    label: item.label(),
                     field: key.2,
                     subject: a.subject.clone(),
                     ours: our.clone(),
@@ -303,20 +468,24 @@ fn one(tx: &mut Tx, to: &Into, item: &Item) -> Result<Became, Fault> {
         }
         if let Some(c) = open {
             tx.remove(&c)?;
+            // They took their change back, so ours can be told after all.
+            if to.import.step.is_some() && our != &a.ours[field] {
+                crate::step::due(tx, id, &a.subject)?;
+            }
         }
     }
     if taken.is_empty() {
         tx.put(&a)?;
         return Ok(Became::Same);
     }
-    write(tx, to, item, &mut a, now, new)?;
+    write(tx, to, Some(&item.data), &mut a, now, new)?;
     Ok(Became::Changed)
 }
 /// Saves `new` over `now`, and remembers what came of it.
 fn write(
     tx: &mut Tx,
     to: &Into,
-    item: &Item,
+    data: Option<&Data>,
     a: &mut Arrived,
     now: Map<String, Value>,
     new: Map<String, Value>,
@@ -324,7 +493,7 @@ fn write(
     let target = &tx.service::<Targets>()?.0;
     let same_text = target.content(tx, a.what, &a.subject)?.map(|c| c.1.hash) == a.hash;
     // A link that becomes another kind is another one.
-    a.subject = target.save(tx, to, item, Some(&a.subject), Value::Object(new.clone()))?;
+    a.subject = target.save(tx, to, a.what, (a.at, data), Some(&a.subject), Value::Object(new.clone()))?;
     let after = target.now(tx, a.what, &a.subject)?.unwrap_or_default();
     for (field, v) in new {
         // What was taken, and what changed because of it. What someone wrote here stays theirs.
@@ -362,13 +531,77 @@ impl Around {
     }
 }
 
+/// What was read is done with.
+pub fn clear(tx: &mut Tx, i: &Import) -> Result<(), Fault> {
+    for c in tx.list::<Chunk>(&(&i.id,), None, usize::MAX)?.items {
+        tx.remove(&c)?;
+    }
+    Ok(())
+}
+/// Adds a line to the report, unless it is there already.
+pub fn miss_once(tx: &mut Tx, i: &mut Import, m: Missed) -> Result<(), Fault> {
+    let all = tx.list::<Line>(&(&i.id,), None, usize::MAX)?.items;
+    if all.iter().any(|l| l.missed == m) { Ok(()) } else { miss(tx, i, m) }
+}
+/// Remembers what both sides say after something was told there.
+pub fn sent(
+    tx: &mut Tx,
+    i: &Import,
+    subject: &str,
+    what: What,
+    key: String,
+    ours: Map<String, Value>,
+    there: crate::item::Batch,
+) -> Result<(), Fault> {
+    for p in &there.people {
+        matched(tx, p, None)?;
+        tx.put(&Seen { import: i.id.clone(), person: p.key.clone() })?;
+    }
+    let to = Into { import: i.clone() };
+    let target = &tx.service::<Targets>()?.0;
+    let old = tx.get::<Arrived>(&(i.id.clone(), key.clone()))?;
+    let item = there.items.into_iter().find(|x| x.key == key);
+    let theirs = item.as_ref().map(|x| target.map(tx, &to, x)).transpose()?;
+    let Some(mut a) = old else {
+        for name in item.iter().flat_map(|x| &x.names).filter(|_| what == What::Ticket) {
+            tx.put(&Called { import: i.id.clone(), name: name.clone(), key: key.clone() })?;
+        }
+        return tx.put(&Arrived {
+            import: i.id.clone(),
+            what,
+            label: item.as_ref().map_or_else(|| key.clone(), Item::label),
+            subject: subject.into(),
+            url: item.as_ref().and_then(|x| x.url.clone()),
+            by: item.as_ref().and_then(|x| x.by.clone()),
+            at: item.as_ref().map_or(tx.now(), |x| x.at),
+            // Nothing is known of it if it went away at once.
+            theirs: theirs.unwrap_or_else(|| Value::Object(ours.clone())),
+            ours: Value::Object(ours),
+            hash: None,
+            round: i.round,
+            key,
+        });
+    };
+    for (field, v) in ours {
+        if let Some(t) = &theirs {
+            a.theirs[&field] = t[&field].clone();
+        }
+        a.ours[&field] = v;
+    }
+    tx.put(&a)
+}
+
 /// What was there before and is not now.
 fn gone(tx: &mut Tx, mut i: Import) -> Result<Value, Fault> {
     let page = tx.by::<Arrived>("round", &(&i.id,), None, FEW)?.items;
     let old: Vec<Arrived> = page.into_iter().filter(|a| a.round < i.round).collect();
     if old.is_empty() {
-        for c in tx.list::<Chunk>(&(&i.id,), None, usize::MAX)?.items {
-            tx.remove(&c)?;
+        if i.step.is_none() {
+            tx.service::<Targets>()?.0.done(tx, &Into { import: i.clone() })?;
+        }
+        clear(tx, &i)?;
+        if i.step.is_some() {
+            return crate::step::looked(tx, i).map(|()| Value::Null);
         }
         enter(tx, &mut i, State::Done)?;
         return Ok(Value::Null);
@@ -384,7 +617,7 @@ fn gone(tx: &mut Tx, mut i: Import) -> Result<Value, Fault> {
         a.round = i.round;
         tx.put(&a)?;
         let m = Missed {
-            key: a.key,
+            key: a.label,
             part: None,
             why: "It was imported before and is no longer there. It stays here.".into(),
             instead: Some("Close or delete it here if it is not needed.".into()),
@@ -396,6 +629,21 @@ fn gone(tx: &mut Tx, mut i: Import) -> Result<Value, Fault> {
     Ok(Value::Null)
 }
 
+/// Someone made it here what it is there, and so there is no conflict any more.
+pub fn agreed(tx: &mut Tx, to: &Into, subject: &str) -> Result<(), Fault> {
+    let Some(mut a) = to.there(tx, subject)? else { return Ok(()) };
+    let all = tx.list::<Conflict>(&(&a.import, &a.key), None, usize::MAX)?.items;
+    if all.is_empty() {
+        return Ok(());
+    }
+    let now = tx.service::<Targets>()?.0.now(tx, a.what, subject)?.unwrap_or_default();
+    for c in all.into_iter().filter(|c| now[&c.field] == c.theirs) {
+        (a.ours[&c.field], a.theirs[&c.field]) = (c.theirs.clone(), c.theirs.clone());
+        tx.remove(&c)?;
+    }
+    tx.put(&a)
+}
+
 /// A person decided a conflict.
 pub fn decide(tx: &mut Tx, i: Import, c: Conflict, take: bool) -> Result<(), Fault> {
     let found = tx.get::<Arrived>(&(i.id.clone(), c.key.clone()))?;
@@ -403,17 +651,19 @@ pub fn decide(tx: &mut Tx, i: Import, c: Conflict, take: bool) -> Result<(), Fau
     let target = &tx.service::<Targets>()?.0;
     let now = target.now(tx, a.what, &a.subject)?;
     let now = fields(now.ok_or_else(|| Fault::conflict("It is no longer here, so there is nothing to decide."))?)?;
+    // As if both had said this, and then it was changed here if ours stays. So it is sent there if
+    // the two are kept in step, and a later change there does not replace it unseen.
     a.theirs[&c.field] = c.theirs.clone();
-    a.ours[&c.field] = now[&c.field].clone();
+    a.ours[&c.field] = if take { now[&c.field].clone() } else { c.theirs.clone() };
     if take {
         let mut new = now.clone();
         new.insert(c.field.clone(), c.theirs.clone());
-        // Only who wrote it and when is read from it.
-        let data = crate::item::Data::Comment { on: String::new(), text: String::new() };
-        let item = Item { key: a.key.clone(), url: a.url.clone(), by: a.by.clone(), at: a.at, mentions: vec![], data };
-        tx.from_outside(|tx| write(tx, &Into { import: i }, &item, &mut a, now, new))?;
+        tx.from_outside(|tx| write(tx, &Into { import: i }, None, &mut a, now, new))?;
     } else {
         tx.put(&a)?;
+        if i.step.is_some() {
+            crate::step::due(tx, &c.import, &a.subject)?;
+        }
     }
     tx.remove(&c)
 }

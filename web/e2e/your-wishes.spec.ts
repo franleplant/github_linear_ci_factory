@@ -1,0 +1,44 @@
+import { expect, look, say, test } from "./film";
+import { Code } from "./machine";
+import { Agent, open, signIn } from "./product";
+
+test("someone sees whose wish work serves, and settles what nobody asked for", { tag: "@film" }, async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  await boss.use("access_create_team", { name: "Windmill", handle: "mill", visibility: "organization" }).catch(() => undefined);
+  const agent = await Agent.join(request, "Miller", "mill");
+  const code = await Code.create(boss, "sails", { "sails.sh": "echo still\n" });
+  await boss.use("access_give", { place: `repo:${code.id}`, to: { member: (await agent.use("access_me", {})).id }, level: "write" });
+  const goal = (await boss.use("projects_create", { name: "Flour by spring", goal: "The mill grinds again.", teams: ["mill"] })).id;
+  const asked = (await boss.use("tickets_create", { team: "mill", title: "Make the sails turn", description: "They have to turn in a light wind too.", project: goal })).id;
+  code.push("turn", { "sails.sh": "echo turning\n" }, "Turn the sails");
+  const { pull } = await agent.use("pulls_create", { repo: code.id, branch: "turn", title: "Let the sails turn", description: "They now turn from two knots.", closes: [asked] });
+
+  await signIn(page);
+  await open(page, `pulls/${pull.id}`);
+  const way = page.getByRole("list", { name: "From who wanted it to this" });
+  await expect(way).toContainText("They have to turn in a light wind too.");
+  await expect(page.getByRole("list", { name: "What it is for" })).toContainText("Flour by spring");
+  await way.scrollIntoViewIfNeeded();
+  await say(page, "An agent made this change. Beside it is whose wish it serves: the person's own words, and the goal behind them.");
+
+  const own = (await agent.use("tickets_create", { team: "mill", title: "Paint the mill purple" })).id;
+  await agent.use("tickets_claim", { ticket: own });
+  await open(page, "tickets/mill/open");
+  const row = page.getByRole("listitem").filter({ hasText: "Paint the mill purple" });
+  await expect(row).toContainText("Nobody asked for this");
+  await say(page, "The agent also began something that nobody asked for. That is marked in every list.");
+
+  await open(page, "home");
+  await page.getByRole("link", { name: "Paint the mill purple" }).first().click();
+  await expect(page.getByRole("article")).toContainText("Nobody asked for this work.");
+  await say(page, "It is on Now for whoever answers for the agent. They can stop it, or say that they want it.");
+  await page.getByRole("button", { name: "I want this" }).click();
+  await expect(page.getByText("Nobody asked for this work.")).toHaveCount(0);
+
+  await open(page, `tickets/t/${own}`);
+  await expect(way).toContainText("Said that they want this.");
+  await expect(page.getByText("Nobody asked for this")).toHaveCount(0);
+  await way.scrollIntoViewIfNeeded();
+  await say(page, "Now it is Sam's wish, and the ticket says so.");
+  await look(page);
+});

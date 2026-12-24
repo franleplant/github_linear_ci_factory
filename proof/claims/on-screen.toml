@@ -271,3 +271,21 @@ covers = "code"
 file = "web/e2e/workflows.spec.ts"
 check = "a deployment waits for approval, goes out in parts, and goes back"
 limits = "One target. A script stands in for the machine, so nothing is really deployed."
+
+[[claim]]
+supports = ["TKT-2", "PLAN-1"]
+claim = "A person gives a team a status and a type of ticket of its own, a ticket gets both, and a change that leaves a kind without a status is refused with the reason."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/your-ways.spec.ts"
+check = "a team has its own statuses and types of tickets"
+limits = "One status, one type and one refusal, in Chrome. What agents and reports do with own statuses is shown by claims of their own."
+
+[[claim]]
+supports = ["MQ-11", "EV-25", "CHAT-15"]
+claim = "A person sets that pull requests go in as one commit, and one with two commits does, with the same contents. They set how long evidence and messages are kept, and remove someone's message, which leaves a marker."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/your-ways.spec.ts"
+check = "a branch decides how changes go in, and how long things are kept is a setting"
+limits = "One of the three ways to merge, without a queue, in Chrome. That something is removed once its time is over is shown by tests that move the clock."

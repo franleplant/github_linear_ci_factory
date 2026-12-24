@@ -3,13 +3,13 @@ import { Project } from "../git";
 import { Agent, asSam, goTo, signIn } from "../product";
 import { Runner, eventually, openShop, shopFiles } from "./workshop";
 
-/** The workflow of the shop without its film, which says nothing here. */
+/** The workflow of the shop without its film, which says nothing here. In a recording it takes longer, so that a person can see the group fail. */
 const CHECK = `name = "Check"
 about = "Tests the shop."
 on = [{ event = "pull.tried" }, { event = "queue.testing" }]
 [may]
 reach = ["registry.npmjs.org"]
-${/\[\[steps\]\]\nid = "test"[\s\S]*?(?=\n\[\[steps\]\])/.exec(shopFiles()[".forge/workflows/check.toml"] ?? "")?.[0]}
+${/\[\[steps\]\]\nid = "test"[\s\S]*?(?=\n\[\[steps\]\])/.exec(shopFiles()[".forge/workflows/check.toml"] ?? "")?.[0].replace("mkdir -p out", process.env.RECORD === "1" ? "mkdir -p out\nsleep 12" : "mkdir -p out")}
 `;
 const before = shopFiles();
 const cart = (before["src/cart.js"] ?? "").replace("sum + line.price", "sum + line.price * line.count");

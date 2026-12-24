@@ -122,6 +122,18 @@ pub struct Marked {
     pub why: String,
 }
 
+/// What came after a change.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Since {
+    /// It is not merged. The subjects of pull requests that go into its branch, as far as the reader
+    /// may see them.
+    Waiting(Vec<String>),
+    /// It landed as one commit, and its branch is at another now, or at the same.
+    Merged { landed: Oid, tip: Oid },
+    /// Its branch is gone.
+    Unknown,
+}
+
 /// What is behind something that was made from changes, such as a deployment.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Behind {
@@ -154,6 +166,8 @@ pub struct Links {
     pub counting: fn(&View, &str) -> Answer<Option<Counting>>,
     /// What is behind a deployment, preview or release. Absent for anything else.
     pub behind: fn(&View, &str) -> Answer<Option<Behind>>,
+    /// What came after a change.
+    pub since: fn(&View, &Change) -> Answer<Since>,
     /// The subjects of open pull requests in a repository.
     pub open: fn(&View, &str) -> Answer<Vec<String>>,
     /// The acceptance criteria a pull request addresses.

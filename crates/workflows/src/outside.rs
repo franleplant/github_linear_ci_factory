@@ -40,6 +40,17 @@ pub struct Unanswered {
 /// the workflow may not reach.
 pub trait Network: Send + Sync {
     fn call(&self, ask: &Ask) -> Result<Answer, Unanswered>;
+    /// The same, for a file of any size and kind.
+    fn fetch(&self, _: &Ask) -> Result<Fetched, Unanswered> {
+        Err(Unanswered { may_have_arrived: false, why: "No files can be brought from here.".into() })
+    }
+}
+/// A file that begins to arrive.
+pub struct Fetched {
+    pub status: u16,
+    /// Where it is instead.
+    pub location: Option<String>,
+    pub body: Box<dyn std::io::Read + Send>,
 }
 #[derive(Clone)]
 pub struct Outside(pub Arc<dyn Network>);

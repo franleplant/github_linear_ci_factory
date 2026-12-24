@@ -308,11 +308,11 @@ limits = "One owner, who is a member."
 
 [[claim]]
 supports = ["EV-18"]
-claim = "What a change affects is listed, with whether it can be taken back."
+claim = "What a change affects is listed."
 level = "tested"
 covers = "code"
 file = "crates/evidence/tests/change.rs"
-check = "what_a_change_affects_is_listed_and_whether_it_can_be_taken_back"
+check = "what_a_change_affects_is_listed"
 limits = "Known file names and statements only. Services and cost are listed where configuration names them."
 
 [[claim]]
@@ -721,3 +721,57 @@ covers = "code"
 file = "crates/evidence/src/position.rs"
 check = "green_only_when_nothing_is_left_to_look_at"
 limits = "Up to three claims of each kind. A match that nobody reviewed is named, but does not take the green away."
+
+[[claim]]
+supports = ["EV-18"]
+claim = "Stored data that the version before cannot read is found, and where that is unclear it says not known."
+level = "tested"
+covers = "code"
+file = "crates/evidence/tests/change.rs"
+check = "stored_data_that_an_earlier_version_cannot_read_is_found_or_said_to_be_unclear"
+limits = "SQL and migrations of common tools. Data that code writes by itself is not looked at, and the page says so."
+
+[[claim]]
+supports = ["EV-18"]
+claim = "Changed code that sends requests, messages or emails is found, and words in comments and texts are not taken for it."
+level = "tested"
+covers = "code"
+file = "crates/evidence/tests/change.rs"
+check = "code_that_sends_something_outside_is_found_where_it_changed"
+limits = "It goes by the names of common libraries. A wrapper with a name of its own is not recognized. Whether anything was sent yet is not known."
+
+[[claim]]
+supports = ["EV-18"]
+claim = "Later changes to the same files, and new uses of what a change added, are found."
+level = "tested"
+covers = "code"
+file = "crates/evidence/tests/change.rs"
+check = "later_changes_that_build_on_this_one_are_found"
+limits = "By name, so another function of the same name counts too. Dependence without a shared file or name is not seen."
+
+[[claim]]
+supports = ["EV-18"]
+claim = "Before a change lands, pull requests that build on it are named, and afterwards what came later on its branch."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "what_stands_in_the_way_of_taking_it_back_follows_what_comes_later"
+limits = "One stack and one later push."
+
+[[claim]]
+supports = ["EV-12"]
+claim = "A function is called complex only if it is among the most complex tenth of the functions on the main branch."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "what_is_complex_depends_on_the_repository"
+limits = "It counts branches. At most 2,000 files are measured, once a day at most. A function with fewer than four branches is never called complex."
+
+[[claim]]
+supports = ["EV-12"]
+claim = "The limit for the most complex tenth takes in as many functions as it can and never more than a tenth."
+level = "tested"
+covers = "code"
+file = "crates/evidence/src/usual.rs"
+check = "at_most_a_tenth_is_called_complex"
+limits = "Lists of up to 59 functions."

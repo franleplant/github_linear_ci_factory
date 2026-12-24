@@ -479,57 +479,85 @@ impl Command for OpenDirect {
                 sponsors.push(Sponsoring { agent: id.clone(), sponsor });
             }
         }
-        let between: Vec<String> = all.iter().cloned().collect();
-        for s in &sponsors {
-            if let Subject::Member(p) = &s.sponsor {
-                all.insert(p.clone());
-            }
-        }
-        if all.len() > 9 {
-            return Err(Fault::invalid(
-                "A direct conversation has at most 9 members, with the sponsors of agents. Create a private channel for more.",
-            ));
-        }
-        let key = direct_key(&between, &sponsors);
-        let found = tx.as_system("the actor is in it", |tx| tx.by::<Channel>("between", &(key,), None, 1))?;
-        if let Some(c) = found.items.into_iter().next() {
-            return Ok(c);
-        }
-        let c = Channel {
-            id: tx.new_id(),
-            kind: ChannelKind::Direct,
-            name: String::new(),
-            purpose: String::new(),
-            topic: String::new(),
-            created_by: tx.actor().author(),
-            created_at: tx.now(),
-            archived: false,
-            keep_days: None,
-            partner_days: None,
-            between: between.clone(),
-            sponsors: sponsors.clone(),
-            over: false,
-        };
-        save(tx, &Place { scope: c.place(), name: "Direct messages".into(), visibility: Visibility::Sealed })?;
-        save(tx, &c)?;
-        tx.emit(&c.place(), &c.subject(), &ChannelCreated { channel: c.id.clone() })?;
-        for m in &all {
-            grant(tx, &c, Subject::Member(m.clone()), Level::Write)?;
-            // Whoever is here only to answer for an agent is not told of each message, unless they
-            // ask to be.
-            let muted = !between.contains(m);
-            let j = Joined { channel: c.id.clone(), member: m.clone(), at: tx.now(), muted, bots_muted: false };
-            save(tx, &j)?;
-        }
-        for s in &sponsors {
-            // A team that sponsors an agent here takes part through its people.
-            if let Subject::Team(t) = &s.sponsor {
-                grant(tx, &c, s.sponsor.clone(), Level::Write)?;
-                save(tx, &TeamJoined { channel: c.id.clone(), team: t.clone() })?;
-            }
-        }
-        Ok(c)
+        let by = tx.actor().author();
+        between(tx, by, tx.now(), all, sponsors)
     }
+}
+/// The direct conversation between these, which is made the first time.
+fn between(
+    tx: &mut Tx,
+    by: Author,
+    at: u64,
+    mut all: BTreeSet<String>,
+    sponsors: Vec<Sponsoring>,
+) -> Result<Channel, Fault> {
+    let between: Vec<String> = all.iter().cloned().collect();
+    for s in &sponsors {
+        if let Subject::Member(p) = &s.sponsor {
+            all.insert(p.clone());
+        }
+    }
+    if all.len() > 9 {
+        return Err(Fault::invalid(
+            "A direct conversation has at most 9 members, with the sponsors of agents. Create a private channel for more.",
+        ));
+    }
+    let key = direct_key(&between, &sponsors);
+    let found = tx.as_system("the actor is in it", |tx| tx.by::<Channel>("between", &(key,), None, 1))?;
+    if let Some(c) = found.items.into_iter().next() {
+        return Ok(c);
+    }
+    let c = Channel {
+        id: tx.new_id(),
+        kind: ChannelKind::Direct,
+        name: String::new(),
+        purpose: String::new(),
+        topic: String::new(),
+        created_by: by,
+        created_at: at,
+        archived: false,
+        keep_days: None,
+        partner_days: None,
+        between: between.clone(),
+        sponsors: sponsors.clone(),
+        over: false,
+    };
+    save(tx, &Place { scope: c.place(), name: "Direct messages".into(), visibility: Visibility::Sealed })?;
+    save(tx, &c)?;
+    tx.emit(&c.place(), &c.subject(), &ChannelCreated { channel: c.id.clone() })?;
+    for m in &all {
+        grant(tx, &c, Subject::Member(m.clone()), Level::Write)?;
+        // Whoever is here only to answer for an agent is not told of each message, unless they
+        // ask to be.
+        let muted = !between.contains(m);
+        let j = Joined { channel: c.id.clone(), member: m.clone(), at: tx.now(), muted, bots_muted: false };
+        save(tx, &j)?;
+    }
+    for s in &sponsors {
+        // A team that sponsors an agent here takes part through its people.
+        if let Subject::Team(t) = &s.sponsor {
+            grant(tx, &c, s.sponsor.clone(), Level::Write)?;
+            save(tx, &TeamJoined { channel: c.id.clone(), team: t.clone() })?;
+        }
+    }
+    Ok(c)
+}
+/// The same for a conversation that comes from another service. For the system.
+pub(crate) fn direct(tx: &mut Tx, by: &str, at: u64, members: &[String]) -> Result<String, Fault> {
+    let mut sponsors = Vec::new();
+    for id in members {
+        if let Some(sponsor) = sponsor(&member(tx, id)?) {
+            sponsors.push(Sponsoring { agent: id.clone(), sponsor });
+        }
+    }
+    let c = between(tx, Actor::member(by, "import").author(), at, members.iter().cloned().collect(), sponsors)?;
+    // What is older would be shown after it.
+    if crate::reading::line(tx, &c.subject())?.is_some_and(|l| l.last > 0) {
+        return Err(Fault::conflict(
+            "These people have written to each other here already, and older messages would come after those.",
+        ));
+    }
+    Ok(c.id)
 }
 /// Notes since when someone who joined a team reads the direct conversations of its agents.
 fn arrive(tx: &mut Tx, team: &str, member: &str) -> Result<(), Fault> {

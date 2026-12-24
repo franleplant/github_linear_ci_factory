@@ -1,10 +1,10 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { Link } from "react-router";
-import { shortDate, t } from "../text";
+import { dayAt, shortDate, t } from "../text";
 
 const DAY = 86_400_000;
 const at = (day: string): number => Date.parse(`${day}T00:00:00Z`) / DAY;
-const today = (): number => Math.floor(Date.now() / DAY);
+const today = (): number => at(dayAt());
 const noon = (day: number): number => (day + 0.5) * DAY;
 const name = (day: number): string => shortDate(noon(day));
 /** Without the year, which the days around it make clear. */

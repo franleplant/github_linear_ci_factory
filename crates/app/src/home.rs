@@ -48,6 +48,9 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     for t in v.by::<Ticket>("assignee", &(&me, false), None, MOST)?.items {
         all.extend(ticket(v, &me, t)?);
     }
+    // Whatever needs them anyway is there once, and marked.
+    let known: BTreeSet<String> = all.iter().map(|n| n.about.clone()).collect();
+    all.extend(astray(v, &me, teams)?.into_iter().filter(|n| !known.contains(&n.about)));
     Ok(all)
 }
 
@@ -233,6 +236,43 @@ fn deployments(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             due: None,
             since: d.began_at.unwrap_or(d.created_at),
             actions: vec![option("Approve", true), option("Refuse", false)],
+        });
+    }
+    Ok(all)
+}
+
+/// Work of agents they answer for that nobody asked for, or that is for something that is over or was
+/// changed. It goes on until someone says what is to become of it.
+fn astray(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
+    let mut all = Vec::new();
+    for w in ::find::wish::astray(v, Some((me, teams)))? {
+        let id = w.about.split_once(':').map_or("", |(_, id)| id);
+        // Only a person who may change things there can say so.
+        let Some(place) = v.place_of(&w.about)? else { continue };
+        let mut actions = Vec::new();
+        if v.level(&place)? >= Level::Write {
+            actions.push(action("wish.want", json!({ "of": w.about })));
+            let stop = match w.about.split(':').next() {
+                Some("run") => Some(action("runs.cancel", json!({ "run": id }))),
+                Some("pull") => id.parse::<u64>().ok().map(|id| action("pulls.close", json!({ "pull": id }))),
+                // Cancelling a ticket needs a reason, which its page asks for.
+                _ => None,
+            };
+            actions.extend(stop);
+        }
+        all.push(Need {
+            about: w.about,
+            title: Some(w.title),
+            place,
+            kind: NeedKind::Request,
+            what: w.what,
+            said: None,
+            work: 0,
+            holds_up: vec![],
+            urgent: false,
+            due: None,
+            since: w.since,
+            actions,
         });
     }
     Ok(all)
