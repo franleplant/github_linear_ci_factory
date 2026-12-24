@@ -104,7 +104,15 @@ impl Shell {
             input = self.files.get(&words[at + 1]).unwrap_or_else(|| panic!("the guide does not show {line}"));
             words.truncate(at);
         }
-        let said = run(&words, input, &env);
+        let into = words.iter().position(|w| w == ">").map(|at| {
+            let to = words[at + 1].clone();
+            words.truncate(at);
+            to
+        });
+        let mut said = run(&words, input, &env);
+        if let Some(to) = into.filter(|_| said.code == 0) {
+            std::fs::write(self.folder.join(&self.inside).join(to), std::mem::take(&mut said.out)).unwrap();
+        }
         let mut plain = words.iter().filter(|w| !w.starts_with("--"));
         let op = plain.next().zip(plain.next()).map(|(a, b)| format!("{a}.{}", b.replace('-', "_")));
         (said, op.unwrap_or_default())
