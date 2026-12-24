@@ -8,11 +8,11 @@ import { Repository } from "./repository";
 
 test("a team has its own statuses and types of tickets", { tag: "@film" }, async ({ page, request }) => {
   const boss = Agent.owner(request);
-  await boss.use("access_create_team", { name: "Front desk", handle: "desk" });
-  await signIn(page, "tickets/desk/workflow");
+  await boss.use("access_create_team", { name: "Hotel lobby", handle: "lobby" });
+  await signIn(page, "tickets/lobby/workflow");
   const statuses = page.getByRole("heading", { name: "Statuses" });
   await expect(statuses).toBeVisible();
-  await say(page, "The Front desk works in its own way, so it sets up its own statuses.");
+  await say(page, "The Hotel lobby works in its own way, so it sets up its own statuses.");
   await page.getByRole("button", { name: "Change statuses" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("button", { name: "Add a status" }).click();
@@ -32,7 +32,7 @@ test("a team has its own statuses and types of tickets", { tag: "@film" }, async
   await expect(dialog).toBeHidden();
   await expect(page.locator("main")).toContainText("Guest request");
 
-  await open(page, "tickets/desk");
+  await open(page, "tickets/lobby");
   await page.getByRole("button", { name: "New ticket" }).click();
   await dialog.getByRole("textbox", { name: "Title" }).fill("A second pillow for room 12");
   await dialog.getByLabel("Type").selectOption({ label: "Guest request" });
@@ -45,7 +45,7 @@ test("a team has its own statuses and types of tickets", { tag: "@film" }, async
   await say(page, "A new ticket has the type, and moves to the status, that the team made.");
 
   // Every kind keeps a status, or nothing could be of that kind.
-  await open(page, "tickets/desk/workflow");
+  await open(page, "tickets/lobby/workflow");
   await page.getByRole("button", { name: "Change statuses" }).click();
   const names = await dialog.getByRole("group").getByRole("textbox").evaluateAll((all) => all.map((x) => (x as HTMLInputElement).value));
   await dialog.getByRole("button", { name: `Remove status ${names.indexOf("Done") + 1}`, exact: true }).click();
