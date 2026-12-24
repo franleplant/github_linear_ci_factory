@@ -827,3 +827,12 @@ covers = "code"
 file = "web/e2e/working-added.spec.ts"
 check = "a person sees that an agent added another, that it pauses with it, and takes it over"
 limits = "One agent that works elsewhere and one that it added, in Chrome. Neither has a run under way."
+
+[[claim]]
+supports = ["FAC-24"]
+claim = "A person has a model propose a change to an agent from what went wrong, reads the change, tries it beside the version in force, and puts it in force."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-improving.spec.ts"
+check = "a model proposes a change to an agent from what went wrong, and a person puts it in force after trying it"
+limits = "One agent with few past tasks and a stand-in for the model, in Chrome. Workflows are not covered."
