@@ -40,6 +40,7 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     all.extend(flags(v)?);
     all.extend(rules(v, &me)?);
     all.extend(deployments(v, &me)?);
+    all.extend(failures(v, &me)?);
     for p in v.by::<Pull>("author", &(&me, false), None, MOST)?.items {
         if p.needs_work && matches!(p.state, State::Open | State::Draft) {
             all.push(own(v, &me, p)?);
@@ -109,7 +110,7 @@ fn flags(v: &View) -> Result<Vec<Need>, Fault> {
         about: format!("flag:{}", f.flag.id),
         title: Some(f.flag.kind.title().into()),
         place: f.flag.place,
-        kind: NeedKind::Request,
+        kind: NeedKind::Look,
         what: if f.holds {
             "What came of this work waits until a person has looked."
         } else {
@@ -239,6 +240,46 @@ fn deployments(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         });
     }
     Ok(all)
+}
+
+/// Deployments to production that failed, for whoever manages the place and so can settle it.
+fn failures(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    let need = |f: deploy::Trouble| {
+        let d = f.deployment;
+        let paused = d.state == workflows::model::DeploymentState::Paused;
+        let mut actions = Vec::new();
+        if f.can_go_back {
+            let input = json!({ "deployment": d.id, "why": "" });
+            actions.push(Action {
+                label: Some("Go back to the version before".into()),
+                ..action("deployments.roll_back", input)
+            });
+        }
+        if paused {
+            let input = json!({ "deployment": d.id });
+            actions.push(Action { label: Some("Try it again".into()), ..action("deployments.resume", input) });
+        }
+        Need {
+            about: deploy::subject(&d.id),
+            title: Some(format!("{} to {}", d.name, d.target)),
+            place: d.place,
+            kind: NeedKind::Failure,
+            what: if paused {
+                "This deployment failed on the way, and stays as it is until someone decides."
+            } else {
+                "This deployment failed, and it is not certain what runs there now."
+            }
+            .into(),
+            said: Some(excerpt(&d.note, BEGINNING)).filter(|s| !s.is_empty()),
+            work: 0,
+            holds_up: Some(d.asked_by.member).into_iter().filter(|m| !m.is_empty() && m != me).collect(),
+            urgent: false,
+            due: None,
+            since: f.since,
+            actions,
+        }
+    };
+    Ok(deploy::in_trouble(v)?.into_iter().map(need).collect())
 }
 
 /// Work of agents they answer for that nobody asked for, or that is for something that is over or was

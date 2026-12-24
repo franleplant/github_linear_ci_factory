@@ -117,12 +117,21 @@ limits = "One story with real workflow runs, where a simulated machine says how 
 
 [[claim]]
 supports = ["NAV-2"]
-claim = "What holds a person up comes before what holds up none, then agents, then other work. Waiting longer, being urgent or holding up more never moves anything back, and the same things are always in the same order."
+claim = "Open flags and failures in production come first, then what people wait for, then what agents wait for, each only by how long. The same things are always in the same order."
 level = "checked_within_limits"
 covers = "code"
 file = "crates/rules/src/home.rs"
-check = "whoever_is_held_up_decides_what_comes_first"
+check = "trouble_comes_first_then_people_then_agents_each_by_how_long"
 limits = "All inputs of the rule. Who is held up by what is found by each area and only tested."
+
+[[claim]]
+supports = ["NAV-2"]
+claim = "A deployment to production that failed is the first thing on Now for whoever manages the place, with what went wrong and what can be done, until it goes on, goes back, or another one is live."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "a_failure_in_production_comes_first_until_someone_settles_it"
+limits = "Two failures at one target, where a simulated machine says what failed. Plumbline only knows of failures in deployments that it carries out, or that a service reports to it."
 
 [[claim]]
 supports = ["NAV-2", "G8"]

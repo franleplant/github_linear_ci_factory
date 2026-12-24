@@ -1,5 +1,5 @@
-// What needs someone now, whoever is held up first (NAV-2). The server decides the order. Rows
-// under one heading hold up the same: people, agents, other work, or nobody. The one that is open
+// What needs someone now, (NAV-2). The server decides the order: what may be going
+// wrong, then what people wait for, then agents, then other work, then the rest, each by how long. The one that is open
 // is beside the list, with everything it takes to settle it.
 import { ChevronLeft, CircleHelp } from "lucide-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -11,6 +11,7 @@ import { Act, Day, Keys, Loaded, Notice, Page, Rows, Said, Section, StatusMark, 
 import "./home.css";
 
 const headings = () => ({
+  alarm: t("Look at this first"),
   people: t("People wait for you"),
   agents: t("Agents wait for you"),
   work: t("Other work waits for this"),
@@ -236,6 +237,7 @@ type Group = { held: Held; needs: Need[] };
 function useGroups(needs: Need[]): Group[] {
   const members = useMembers();
   const held = (n: Need): Held => {
+    if (n.kind === "look" || n.kind === "failure") return "alarm";
     if (n.holds_up.some((m) => members.get(m)?.kind !== "agent")) return "people";
     if (n.holds_up.length) return "agents";
     return n.work > 0 ? "work" : "nobody";

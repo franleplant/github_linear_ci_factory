@@ -1607,6 +1607,8 @@ export type DeployPolicy = {
   own?: boolean;
   /** Keep older deployments in line when a newer one arrives, instead of withdrawing them. */
   keep_older?: boolean;
+  /** People depend on what runs here, so when a deployment fails, that is the first thing whoever manages the place sees on Now. If this is not said, it is so for a target named `production`. */
+  production?: boolean | null;
 };
 /** Somewhere that software runs, such as production. */
 export type DeployTarget = {
@@ -1662,6 +1664,8 @@ export type Deployment = {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 };
@@ -3607,7 +3611,7 @@ export type NeedAction = {
   /** Whoever asks would take this one. */
   recommended?: boolean;
 };
-export type NeedKind = "decision" | "review" | "change" | "ticket" | "conversation" | "request";
+export type NeedKind = "decision" | "review" | "change" | "ticket" | "conversation" | "request" | "look" | "failure";
 /** One thing that is still needed. */
 export type Needed = {
   what: NeededWhat;
@@ -9911,6 +9915,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -9984,6 +9990,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10030,6 +10038,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10077,6 +10087,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10126,6 +10138,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10172,6 +10186,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10219,6 +10235,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10265,6 +10283,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -11274,9 +11294,9 @@ export interface Ops {
   /** When your last visit was, in milliseconds since 1970. */
   last_visit: number;
 } };
-  /** What needs you now: decisions, reviews, your tickets and changes, and what was said to you, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit. */
+  /** What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what landed since your last visit. */
   "home.show": { input: Record<string, never>; output: {
-  /** What needs you, whoever is held up first. */
+  /** What needs you: open flags and failures in production, then what people wait for, then what agents wait for, then the rest, each by how long. */
   needs: (Need)[];
   /** How many more there are. */
   more: number;
@@ -18366,7 +18386,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "flags.watched": { title: "What is watched for", about: "Which behavior of agents is flagged and which is not, how often each kind of flag was harmless, and who turned any of them off.", query: true, destructive: false, needs: [], fields: {} },
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
   "home.look": { title: "Look at what needs you", about: "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown.", query: false, destructive: false, needs: [], fields: {} },
-  "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit.", query: true, destructive: false, needs: [], fields: {} },
+  "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what landed since your last visit.", query: true, destructive: false, needs: [], fields: {} },
   "imports.accept": { title: "Accept import", about: "Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","only_members":"flag"} },
   "imports.begin": { title: "Import", about: "Writes what an import found, or goes on with one that was stopped. Work goes on meanwhile, and nobody is notified of what arrives.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","twice":"flag"} },
   "imports.conflicts": { title: "Import conflicts", about: "Fields that were changed both here and there since the last import. They stay as they are here until someone decides.", query: true, destructive: false, needs: ["import"], fields: {"import":"text","after":"text"} },

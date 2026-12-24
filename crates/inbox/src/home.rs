@@ -36,6 +36,10 @@ pub enum NeedKind {
     Conversation,
     /// Something else you were asked to do.
     Request,
+    /// Agents did something that a person should look at.
+    Look,
+    /// Something failed in production.
+    Failure,
 }
 /// Something you can do about it right there.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -138,7 +142,8 @@ pub struct LandedThing {
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct Home {
-    /// What needs you, whoever is held up first.
+    /// What needs you: open flags and failures in production, then what people wait for, then what
+    /// agents wait for, then the rest, each by how long.
     pub needs: Vec<Need>,
     /// How many more there are.
     pub more: usize,
@@ -168,7 +173,7 @@ pub struct Desk {
     pub finished: fn(&View, u64) -> Result<AllFinished, Fault>,
 }
 
-operation!(Show: Nothing => Home, "home.show", "Now", "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit.");
+operation!(Show: Nothing => Home, "home.show", "Now", "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what landed since your last visit.");
 impl Query for Show {
     fn run(v: &View, _: Nothing) -> Result<Home, Fault> {
         let me = me(v)?;
@@ -181,7 +186,15 @@ impl Query for Show {
             let agents = n.holds_up.iter().map(|m| Ok(v.get::<Member>(m)?.is_some_and(|m| m.is_agent())));
             let agents = agents.collect::<Result<Vec<bool>, Fault>>()?.into_iter().filter(|a| *a).count() as u64;
             let people = (n.holds_up.len() as u64).saturating_sub(agents);
-            all.push((rule::Need { people, agents, work: n.work, urgent: n.urgent, since: n.since }, n));
+            let need = rule::Need {
+                alarm: matches!(n.kind, NeedKind::Look | NeedKind::Failure),
+                people: people > 0,
+                agents: agents > 0,
+                work: n.work > 0,
+                urgent: n.urgent,
+                since: n.since,
+            };
+            all.push((need, n));
         }
         all.sort_by(|(a, x), (b, y)| rule::order(a, b).then_with(|| x.about.cmp(&y.about)));
         let more = all.len().saturating_sub(MOST);

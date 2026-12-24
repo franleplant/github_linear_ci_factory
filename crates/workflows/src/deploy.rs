@@ -86,6 +86,10 @@ pub struct Policy {
     /// Keep older deployments in line when a newer one arrives, instead of withdrawing them.
     #[serde(default)]
     pub keep_older: bool,
+    /// People depend on what runs here, so when a deployment fails, that is the first thing whoever
+    /// manages the place sees on Now. If this is not said, it is so for a target named `production`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub production: Option<bool>,
 }
 impl Record for Target {
     const TABLE: &'static str = "deploy_target";
@@ -95,6 +99,11 @@ impl Record for Target {
     }
     fn scope(&self) -> Scope {
         self.place.clone()
+    }
+}
+impl Target {
+    fn is_production(&self) -> bool {
+        self.policy.production.unwrap_or(self.name == "production")
     }
 }
 fn target_subject(t: &Target) -> String {
@@ -152,6 +161,9 @@ pub struct Deployment {
     pub live_at: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_at: Option<u64>,
+    /// Since when it is paused because something failed. Absent when it goes on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed_at: Option<u64>,
     /// What the steps before it gave, for its commands. Going back to it needs the same again.
     pub given: Value,
 }
@@ -349,6 +361,7 @@ pub(crate) fn ask(tx: &mut Tx, doing: &Doing, i: usize, d: &Deploy) -> Result<Re
         began_at: None,
         live_at: None,
         ended_at: None,
+        failed_at: None,
         given,
     };
     tx.put(&new)?;
@@ -429,6 +442,9 @@ impl Site {
             self.t.busy = Some(d.id.clone());
         } else if self.t.busy.as_ref() == Some(&d.id) {
             self.t.busy = None;
+        }
+        if to != Rule::Paused {
+            d.failed_at = None;
         }
         if to == Rule::InProgress && d.began_at.is_none() {
             (d.began_at, d.previous) = (Some(now), self.t.live.clone());
@@ -611,6 +627,7 @@ impl Site {
     fn unhealthy(&mut self, tx: &mut Tx, d: &mut Deployment, then: IfUnhealthy, why: &str) -> Result<(), Fault> {
         if then == IfUnhealthy::Pause && d.state != DeploymentState::Live {
             // What failed is tried again when someone resumes it.
+            d.failed_at = Some(tx.now());
             if !self.shift(tx, d, DeployMove::Pause, why)? {
                 d.note = why.to_owned();
                 went_on(tx, d)?;
@@ -926,6 +943,41 @@ pub fn to_approve(v: &View) -> Result<Vec<Deployment>, Fault> {
         if d.state == DeploymentState::Approval && !is_said && offer(v, &t, &d).is_ok() {
             all.push(d);
         }
+    }
+    Ok(all)
+}
+/// A deployment to production that failed and that nobody has settled.
+pub struct Trouble {
+    pub deployment: Deployment,
+    pub since: u64,
+    pub can_go_back: bool,
+}
+/// Those in the places that whoever asks manages: paused because something failed, or ended so that it
+/// is not certain what runs. The second is over once another one is live there.
+pub fn in_trouble(v: &View) -> Result<Vec<Trouble>, Fault> {
+    let mut all = Vec::new();
+    for t in v.list::<Target>(&(), None, usize::MAX)?.items {
+        if !t.is_production() || v.level(&t.place)? < Level::Manage {
+            continue;
+        }
+        let busy = t.busy.as_ref().map(|d| v.get::<Deployment>(d)).transpose()?.flatten();
+        let (found, since) = match busy {
+            Some(d) if d.failed_at.is_some() => {
+                let at = d.failed_at.unwrap_or(d.created_at);
+                (d, at)
+            }
+            // The next one is on its way, so someone is at it.
+            Some(_) => continue,
+            None if t.note.is_empty() => continue,
+            None => {
+                let latest = v.by::<Deployment>("target", &(&t.place.0, &t.name), None, LOOK_BACK)?.items;
+                let Some(d) = latest.into_iter().find(|d| d.state == DeploymentState::Failed) else { continue };
+                let at = d.ended_at.unwrap_or(d.created_at);
+                (d, at)
+            }
+        };
+        let can_go_back = found.state == DeploymentState::Paused && Site { t }.facts(v, &found)?.can_return;
+        all.push(Trouble { deployment: found, since, can_go_back });
     }
     Ok(all)
 }
