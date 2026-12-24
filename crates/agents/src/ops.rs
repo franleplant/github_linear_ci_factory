@@ -145,9 +145,7 @@ pub(crate) fn answers_for(v: &View, agent: &Member) -> Result<bool, Fault> {
     let me = &v.actor().member;
     Ok(match &agent.sponsor {
         Some(Subject::Member(s)) => s == me,
-        Some(Subject::Team(t)) => v.as_system("whether they are in the team that answers for it", |v| {
-            Ok(v.get::<kernel::access::TeamMember>(&(t.clone(), me.clone()))?.is_some())
-        })?,
+        Some(Subject::Team(t)) => v.is_in_team(me, t)?,
         None => false,
     })
 }

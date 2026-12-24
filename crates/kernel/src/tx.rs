@@ -1,7 +1,7 @@
 //! How areas read and change state. Access is checked here, on every record, and nowhere else.
 
 use crate::access::{
-    self, Actor, Client, Copy, Decided, Grant, Member, Organization, Place, Scope, Subject, Taken, TeamMember,
+    self, Actor, Client, Copy, Decided, Grant, Member, Organization, Place, Scope, Subject, Taken, TeamMember, Within,
 };
 use crate::event::{Event, EventType};
 use crate::key::{KeyPart, encode};
@@ -391,6 +391,31 @@ impl<'a> View<'a> {
     /// later with their authority, such as a workflow's.
     pub fn level_for(&self, actor: &Actor, scope: &Scope) -> Result<Level, Fault> {
         Ok(access::decide(self.state, actor, scope)?.standing.level)
+    }
+    /// What a team was given in `scope`, by itself or through a team it is inside of.
+    pub fn level_of_team(&self, team: &str, scope: &Scope) -> Result<Level, Fault> {
+        Ok(access::of_team(self.state, team, scope)?.0.level)
+    }
+    /// The teams that someone is in, by themselves or through a team inside (ACC-15). Like the next
+    /// two it counts teams the actor cannot see, so use it to decide and not to show.
+    pub fn teams_of(&self, member: &str) -> Result<Vec<String>, Fault> {
+        access::teams_of(self.state, member)
+    }
+    /// Whether someone is in a team, by themselves or through a team inside it.
+    pub fn is_in_team(&self, member: &str, team: &str) -> Result<bool, Fault> {
+        Ok(self.teams_of(member)?.iter().any(|t| t == team))
+    }
+    /// Everyone in a team or in one inside it.
+    pub fn everyone_in(&self, team: &str) -> Result<BTreeSet<String>, Fault> {
+        access::everyone_in(self.state, team)
+    }
+    /// A team and those it is inside of, from the innermost.
+    pub fn teams_around(&self, team: &str) -> Result<Vec<String>, Fault> {
+        access::teams_around(self.state, vec![team.to_owned()])
+    }
+    /// A team and those inside it.
+    pub fn teams_inside(&self, team: &str) -> Result<BTreeSet<String>, Fault> {
+        access::teams_inside(self.state, team)
     }
     /// Everything that someone may do at this moment, to limit later what they leave behind, such
     /// as a workflow. Only for keeping: it says where they have access.
@@ -958,7 +983,9 @@ impl<'a> Tx<'a> {
         Ok(())
     }
     fn forget_levels<R: Record>(&self) {
-        if [Member::TABLE, Place::TABLE, Grant::TABLE, TeamMember::TABLE, Copy::TABLE].contains(&R::TABLE) {
+        if [Member::TABLE, Place::TABLE, Grant::TABLE, TeamMember::TABLE, Within::TABLE, Copy::TABLE]
+            .contains(&R::TABLE)
+        {
             self.view.decided.borrow_mut().clear();
         }
     }

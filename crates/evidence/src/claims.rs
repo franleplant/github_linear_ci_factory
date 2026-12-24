@@ -4,7 +4,6 @@ use crate::intake::{links, sha};
 use crate::links::Change;
 use crate::model::*;
 use crate::standing::{self, Pool, accepts_now};
-use kernel::access::TeamMember;
 use kernel::trust::Origin;
 use kernel::*;
 use objects::names;
@@ -156,9 +155,7 @@ pub fn independent(v: &View, others: &[String]) -> Result<bool, Fault> {
     for o in others {
         let is_mine = match &mine {
             Subject::Member(m) => m == o,
-            Subject::Team(t) => v.as_system("sponsors decide who is independent, and are not shown", |v| {
-                Ok(v.get::<TeamMember>(&(t.clone(), o.clone()))?.is_some())
-            })?,
+            Subject::Team(t) => v.is_in_team(o, t)?,
         };
         if is_mine || sponsor(o)?.as_ref() == Some(&mine) {
             return Ok(false);

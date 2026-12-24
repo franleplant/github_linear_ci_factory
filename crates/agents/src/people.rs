@@ -107,10 +107,7 @@ fn whoever(v: &View, s: &Session, run: &Run) -> Result<Vec<String>, Fault> {
     }
     Ok(match v.get::<Member>(&s.agent)?.and_then(|m| m.sponsor) {
         Some(Subject::Member(m)) => vec![m],
-        Some(Subject::Team(t)) => {
-            let all = v.list::<kernel::access::TeamMember>(&(&t,), None, usize::MAX)?.items;
-            all.into_iter().map(|m| m.member).collect()
-        }
+        Some(Subject::Team(t)) => v.everyone_in(&t)?.into_iter().collect(),
         None => Vec::new(),
     })
 }

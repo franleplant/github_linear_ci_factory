@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-598 views and actions. 555 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+599 views and actions. 556 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -28,6 +28,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Picture | everywhere | `access_picture` | `plumbline access picture` |
 | Pictures | everywhere | `access_pictures` | `plumbline access pictures` |
 | Who has access | everywhere | `access_place` | `plumbline access place` |
+| Put team inside another | access, everywhere | `access_place_team` | `plumbline access place-team` |
 | Remove from team | access, everywhere | `access_remove_from_team` | `plumbline access remove-from-team` |
 | Remove from organization | access | `access_remove_member` | `plumbline access remove-member` |
 | Revoke access token | access | `access_revoke_token` | `plumbline access revoke-token` |

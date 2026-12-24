@@ -69,7 +69,7 @@ fn tickets_agree_with_the_model_through_failures() {
 #[test]
 fn access_agrees_with_the_model_through_failures() {
     let mut total = access::Tally::default();
-    let (done, enough) = histories(300, |seed| access::run(seed, 60));
+    let (done, enough) = histories(300, |seed| access::run(seed, 70));
     for t in done {
         total.changed += t.changed;
         total.refused += t.refused;
@@ -78,6 +78,8 @@ fn access_agrees_with_the_model_through_failures() {
         total.paused += t.paused;
         total.taken_over += t.taken_over;
         total.kept_the_last_owner += t.kept_the_last_owner;
+        total.placed += t.placed;
+        total.circles += t.circles;
     }
     println!("{total:?}");
     if enough {
@@ -91,6 +93,8 @@ fn access_agrees_with_the_model_through_failures() {
             // Rare, because someone has to have left first.
             total.taken_over * 4,
             total.kept_the_last_owner,
+            total.placed,
+            total.circles,
         ];
         assert!(least.iter().all(|n| *n > 50), "{total:?}");
     }

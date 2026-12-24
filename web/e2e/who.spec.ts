@@ -115,6 +115,56 @@ test("whoever loses access is told who took it and why, and gets it back in one 
   await theirs.close();
 });
 
+test("a team inside another has what the other was given, and whoever moves it sees who gains and loses", { tag: "@film" }, async ({ page, browser, request }) => {
+  const boss = Agent.owner(request);
+  await payments(boss);
+  await boss.use("access_create_team", { name: "Refunds", handle: "refunds" });
+  await boss.use("access_create_team", { name: "Vault", handle: "vault", visibility: "private" });
+  await boss.use("access_give", { place: "team:vault", to: { team: "payments" }, level: "write" });
+  const theirs = await browser.newContext();
+  const noor = await theirs.newPage();
+  await joinAs(noor, request, "Noor", "refunds");
+  const { id } = (await (await noor.request.post(`/api/v1/${org}/access.me`, { data: {} })).json()).output;
+  await boss.use("access_add_to_team", { team: "refunds", member: id });
+  const reads = async () => (await noor.request.post(`/api/v1/${org}/access.team`, { data: { team: "vault" } })).status();
+  expect(await reads()).toBe(404);
+
+  await signIn(page);
+  await say(page, "Refunds becomes a part of Payments. A team can be inside another team.");
+  await open(page, "members/t/refunds");
+  await page.getByRole("button", { name: "Put inside another team" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: "Outer team" }).fill("Pay");
+  await page.getByRole("option", { name: "Payments" }).click();
+  await say(page, "Before anything changes, Plumbline shows who gains access, and to what.");
+  await expect(dialog.getByRole("region", { name: "team:vault" })).toContainText("Noor");
+  await expect(dialog.getByRole("region", { name: "team:vault" })).toContainText("No access, then Write");
+  await page.screenshot({ path: "../evidence-out/team-inside.png" });
+  await look(page);
+  await dialog.getByRole("button", { name: "Put it inside" }).click();
+  await expect(page.getByText("Inside Payments")).toBeVisible();
+  expect(await reads()).toBe(200);
+
+  await say(page, "The other way round would be a circle, so it is refused, and the reason shows the circle.");
+  await open(page, "members/t/payments");
+  await expect(page.getByRole("list", { name: "Teams inside" })).toContainText("Refunds");
+  await page.getByRole("button", { name: "Put inside another team" }).click();
+  await dialog.getByRole("combobox", { name: "Outer team" }).fill("Ref");
+  await page.getByRole("option", { name: "Refunds" }).click();
+  await expect(dialog).toContainText("Payments cannot go inside Refunds, because Refunds is inside Payments.");
+  await look(page);
+  await dialog.getByRole("button", { name: "Close", exact: true }).last().click();
+
+  await say(page, "Taken out again, it loses only what came from Payments.");
+  await page.getByRole("list", { name: "Teams inside" }).getByRole("button", { name: "Take out of Payments" }).click();
+  await expect(dialog.getByRole("region", { name: "team:vault" })).toContainText("Write, then No access");
+  await dialog.getByLabel("Why").fill("On their own now");
+  await dialog.getByRole("button", { name: "Take it out" }).click();
+  await expect(page.getByRole("list", { name: "Access taken away" })).toContainText("On their own now");
+  expect(await reads()).toBe(404);
+  await theirs.close();
+});
+
 test("a limited token does only what it was made for, and the log shows who and through what", { tag: "@film" }, async ({ page, request }) => {
   await payments(Agent.owner(request));
   await signIn(page);
