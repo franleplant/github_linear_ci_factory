@@ -400,7 +400,8 @@ function Now() {
   useVisit();
   const teams = useAll("access.teams", {});
   // Nothing was set up yet, and that starts with a team.
-  if (teams.data?.items.length === 0) return <Navigate to="/tickets" replace />;
+  // Not if someone has gone elsewhere meanwhile, and this is only still shown until that page is here.
+  if (teams.data?.items.length === 0 && location.pathname.endsWith("/home")) return <Navigate to="/tickets" replace />;
   return (
     <Page
       title={t("Now")}

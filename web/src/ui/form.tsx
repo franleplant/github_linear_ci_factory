@@ -1,7 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { ComboBox, Input, Button as Press, ListBox, ListBoxItem, Popover } from "react-aria-components";
-import { type Asking, Refused, titleOf, useAct, useCurrent } from "../api/client";
+import { type Asking, Refused, type Shown, titleOf, unchanged, useAct, useCurrent } from "../api/client";
 import { type OpName, type Ops, ops } from "../api/ops.gen";
 import { t } from "../text";
 import { useCommand } from "./commands";
@@ -99,7 +99,7 @@ export function CheckField(p: { name: string; label: ReactNode; hint?: ReactNode
 }
 
 /** Finds one of many by typing. Use `name` in a form, or only `onPick` to act at once. */
-export function Picker(p: { label: string; options: Option[]; name?: string; onPick?: (value: string) => void; placeholder?: string; busy?: boolean; required?: boolean }) {
+export function Picker(p: { label: string; options: Option[]; name?: string; onPick?: (value: string) => void; placeholder?: string; busy?: boolean; waiting?: boolean; required?: boolean }) {
   // A new, empty one after each pick, with the focus still in it.
   const [round, setRound] = useState(0);
   // A list closes when the page scrolls. The browser also scrolls to a field that gets the focus,
@@ -142,7 +142,7 @@ export function Picker(p: { label: string; options: Option[]; name?: string; onP
         </Press>
       </div>
       <Popover className="popover">
-        <ListBox<Option & { id: string }> className="options" renderEmptyState={() => <p className="nothing">{t("Nothing matches.")}</p>}>
+        <ListBox<Option & { id: string }> className="options" renderEmptyState={() => <p className="nothing">{p.waiting ? t("Loading") : t("Nothing matches.")}</p>}>
           {(o) => (
             <ListBoxItem className="option" textValue={o.name}>
               <span dir="auto">{o.name}</span>
@@ -223,6 +223,7 @@ export function Form<O extends OpName>(p: FormProps<O>) {
   const current = useCurrent(p.op);
   // What cannot take in changes by itself is saved only over what it showed when it opened.
   const opened = useRef<number | undefined>(undefined);
+  const shown = useRef<Shown>(new Map());
   const expect = useRef<Asking["expect"]>(undefined);
   const act = useAct(p.op, () => (expect.current ? { expect: expect.current } : {}));
   const subject = typeof p.editing === "string" ? p.editing : p.editing?.subject;
@@ -239,6 +240,7 @@ export function Form<O extends OpName>(p: FormProps<O>) {
   };
   useEffect(() => {
     opened.current = current.at();
+    shown.current = current.shown();
   }, []);
   // The fields have their new saved values after any drawing.
   useEffect(() => void look());
@@ -270,7 +272,12 @@ export function Form<O extends OpName>(p: FormProps<O>) {
       await drawn();
       if (!form.current || turn.current !== mine) return;
       if (!whole(form.current)) {
+        const now = current.shown();
+        const before = shown.current;
         opened.current = current.at();
+        shown.current = now;
+        // The change came before this opened, and was on screen by then. Some of the page was only read before it.
+        if (unchanged(before, now)) continue;
         look();
         setOvertaken(true);
         return;
