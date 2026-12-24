@@ -13,6 +13,7 @@ pub mod branch;
 pub mod budget;
 pub mod compare;
 pub mod deploy;
+pub mod direction;
 pub mod evidence;
 pub mod flags;
 pub mod fleet;

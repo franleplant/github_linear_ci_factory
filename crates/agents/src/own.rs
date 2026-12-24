@@ -149,17 +149,27 @@ pub fn start(tx: &mut Tx, t: Task) -> Result<Result<Run, String>, Fault> {
 /// Tells an agent more while it works on what [`start`] gave it, and says whether it was in time.
 /// The caller decided that whoever writes may.
 pub fn tell(tx: &mut Tx, run: &str, by: Author, text: &str, untrusted: bool) -> Result<bool, Fault> {
-    let Some(mut s) = tx.get::<Session>(&(run.to_owned(), 0, 0))? else { return Ok(false) };
-    let over = tx.get::<StepRun>(&(run.to_owned(), 0, 0))?.is_none_or(|s| s.state.is_over());
+    let Some(s) = tx.get::<Session>(&(run.to_owned(), 0, 0))? else { return Ok(false) };
+    tell_one(tx, s, by, text, untrusted)
+}
+fn tell_one(tx: &mut Tx, mut s: Session, by: Author, text: &str, untrusted: bool) -> Result<bool, Fault> {
+    let over = tx.get::<StepRun>(&s.key())?.is_none_or(|s| s.state.is_over());
     if over || s.phase == work::Phase::Ended || s.told.len() >= 50 {
         return Ok(false);
     }
     if untrusted {
-        tx.mark_untrusted(run);
+        tx.mark_untrusted(&s.run);
     }
     s.told.push(work::Told { by, text: expr::cut(text.trim(), LONGEST) });
     tx.put(&s)?;
     Ok(true)
+}
+/// Tells every agent that works in a run now, whatever step it is in.
+pub fn tell_all(tx: &mut Tx, run: &str, by: &Author, text: &str, untrusted: bool) -> Result<(), Fault> {
+    for s in tx.list::<Session>(&(run,), None, usize::MAX)?.items {
+        tell_one(tx, s, by.clone(), text, untrusted)?;
+    }
+    Ok(())
 }
 /// Every run leads back to someone (G17): a person, another run, or an agent that works from outside
 /// and has someone who answers for it.

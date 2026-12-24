@@ -759,6 +759,58 @@ Something about a deployment changed, but not its state, such as how much of it 
 | `parts` | number |  |
 
 
+## direction.agreed
+
+A person agreed to a change of direction, for what they may change.
+
+| Field | Value | |
+|---|---|---|
+| `direction` | text |  |
+| `project` | text |  |
+| `rest` | yes or no |  |
+
+
+## direction.altered
+
+What a change of direction would do was edited.
+
+| Field | Value | |
+|---|---|---|
+| `direction` | text |  |
+
+
+## direction.carried_out
+
+A change of direction reached a ticket, and those who work on it are told.
+
+| Field | Value | |
+|---|---|---|
+| `direction` | text |  |
+| `ticket` | text |  |
+| `fate` | cancel\|keep\|rewrite\|aside\|back |  |
+| `work` | go_on\|stop\|start_over |  |
+| `holder` | text | Optional. |
+
+
+## direction.dropped
+
+A change of direction was dropped.
+
+| Field | Value | |
+|---|---|---|
+| `direction` | text |  |
+
+
+## direction.proposed
+
+Someone wants to change a goal, stop work on it, or take it up again. Nothing happens until a person agrees.
+
+| Field | Value | |
+|---|---|---|
+| `direction` | text |  |
+| `project` | text |  |
+
+
 ## document.archived
 
 A document was put away, or brought back.

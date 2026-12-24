@@ -6,6 +6,7 @@ mod asks;
 mod away;
 mod bridges;
 mod checks;
+mod direction;
 mod evidence;
 mod exchanges;
 mod find;
@@ -72,6 +73,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         ]))
         .with(exchanges::areas())
         .with(home::desk())
+        .with(direction::workers())
         .with(reviews::sources())
         .with(away::away())
         .with(import::targets())

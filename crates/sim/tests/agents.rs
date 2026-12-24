@@ -1930,6 +1930,88 @@ fn an_agent_shows_each_criterion_or_says_that_it_could_not() {
     assert_eq!(said.iter().filter(|s| **s).count(), 1, "{page}");
 }
 
+/// PLAN-16: an agent at work is told what changed and stops, starts over, or goes on, and what stopped is
+/// taken up again where it was.
+#[test]
+fn agents_stop_start_over_and_go_on_when_the_direction_changes() {
+    let o = Org::new().with_a_model();
+    let agent = o.agent(&o.owner, TOOLS).unwrap()["agent"]["id"].as_str().unwrap().to_owned();
+    let boss = o.owner.clone();
+    let set = json!({ "name": "Prices", "teams": ["core"], "goal": "Abroad.", "state": "active" });
+    let p = o.ok(&boss, "projects.create", set)["id"].clone();
+    let new = json!({ "team": "core", "title": "Yen", "project": p, "unrelated": true });
+    let t = o.ok(&boss, "tickets.create", new)["id"].clone();
+    let claim = || vec![("use", json!({ "operation": "tickets.claim", "input": { "ticket": t } }))];
+    o.says(vec![claim(), finish(), claim(), finish()]);
+    let about = json!({ "agent": "Helper", "task": "Do it.", "about": format!("ticket:{}", t.as_str().unwrap()) });
+    let run = o.ok(&boss, "agents.assign", about)["id"].clone();
+    let ticket = || o.ok(&boss, "tickets.get", json!({ "ticket": t }))["ticket"].clone();
+    let state = |run: &Value| o.ok(&boss, "runs.get", json!({ "run": run }))["run"]["state"].clone();
+    let until_held = || {
+        while ticket()["category"] != "in_progress" {
+            assert!(o.next(), "it never took the ticket");
+        }
+    };
+    let change = |mut what: Value| {
+        what["project"] = p.clone();
+        let shown = o.ok(&boss, "directions.propose", what);
+        let input = json!({ "direction": shown["direction"]["id"], "seen": shown["seen"] });
+        (shown, o.as_person(&boss, "directions.agree", input).unwrap())
+    };
+    until_held();
+
+    let (shown, after) = change(json!({ "kind": "stop", "why": "No money." }));
+    let one = &shown["tickets"][0];
+    assert_eq!((&one["ticket"]["holder"], &one["runs"][0]["id"]), (&json!(agent), &run), "{shown}");
+    assert!(one["spent"].as_u64().unwrap() > 0 && one["runs"][0]["spent"] == one["spent"], "{shown}");
+    assert_eq!((state(&run), ticket()["category"].clone()), (json!("paused"), json!("backlog")));
+    assert_eq!(after["tickets"][0]["done"]["holder"], json!(agent));
+
+    let (_, after) = change(json!({ "kind": "go_on", "why": "Money came." }));
+    assert_eq!(after["tickets"][0]["done"]["runs"], json!([run]), "{after}");
+    assert_eq!((&ticket()["category"], &ticket()["hold"]["holder"]), (&json!("in_progress"), &json!(agent)));
+    assert_ne!(state(&run), "paused");
+
+    let over = json!({ "ticket": t, "fate": "rewrite", "title": "Euro", "work": "start_over" });
+    let (_, after) = change(json!({ "kind": "new_goal", "goal": "Europe.", "why": "Only there.", "tickets": [over] }));
+    let again = after["tickets"][0]["done"]["runs"][0].clone();
+    assert_ne!(again, run);
+    assert_eq!((state(&run), ticket()["title"].clone()), (json!("cancelled"), json!("Euro")));
+    o.settle();
+    assert_eq!(state(&again), "succeeded");
+    // Each time in words, and as something that a person said.
+    let heard: String = o.script.heard.lock().unwrap().iter().map(|a| format!("{:?}", a.turns)).collect();
+    for told in ["Why: Only there.", "It is now:\\nEurope.", "Start over from what it says now"] {
+        assert!(heard.contains(told), "{told} is not in {heard}");
+    }
+}
+
+/// LIFE-4: a run that somebody had paused before work on the goal stopped stays theirs to continue.
+#[test]
+fn a_change_of_direction_continues_only_what_it_stopped() {
+    let o = Org::new().with_a_model();
+    o.agent(&o.owner, TOOLS).unwrap();
+    let boss = o.owner.clone();
+    let p =
+        o.ok(&boss, "projects.create", json!({ "name": "Prices", "teams": ["core"], "state": "active" }))["id"].clone();
+    let new = json!({ "team": "core", "title": "Yen", "project": p, "unrelated": true });
+    let t = o.ok(&boss, "tickets.create", new)["id"].as_str().unwrap().to_owned();
+    o.says(vec![finish()]);
+    let about = json!({ "agent": "Helper", "task": "Do it.", "about": format!("ticket:{t}") });
+    let run = o.ok(&boss, "agents.assign", about)["id"].clone();
+    while o.ok(&boss, "runs.get", json!({ "run": run }))["run"]["state"] != "running" {
+        assert!(o.next(), "it never began");
+    }
+    o.ok(&boss, "runs.pause", json!({ "run": run }));
+    for kind in ["stop", "go_on"] {
+        let shown = o.ok(&boss, "directions.propose", json!({ "project": p, "kind": kind, "why": "Money." }));
+        let input = json!({ "direction": shown["direction"]["id"], "seen": shown["seen"] });
+        let after = o.as_person(&boss, "directions.agree", input).unwrap();
+        assert_eq!(after["tickets"][0]["done"]["runs"], json!([]), "{kind}: {after}");
+        assert_eq!(o.ok(&boss, "runs.get", json!({ "run": run }))["run"]["state"], "paused");
+    }
+}
+
 #[test]
 fn a_provider_is_tried_and_says_what_is_wrong_with_it() {
     let o = Org::new().with_a_model();
