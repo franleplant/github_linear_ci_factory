@@ -1,7 +1,7 @@
 // Which workflows may publish what they read in a restricted place, and where (FAC-27).
 import { useState } from "react";
 import { useAll, useRead } from "../api/client";
-import type { Scope } from "../api/ops.gen";
+import type { LevelName, Scope } from "../api/ops.gen";
 import { t } from "../text";
 import { Act } from "./act";
 import { FormButton, Picker, SelectField } from "./form";
@@ -13,10 +13,11 @@ import { By } from "./who";
 
 const OUTSIDE = "outside";
 
-/** Teams and repositories to choose from, by name. */
-export function usePlaces(): { value: Scope; name: string; note: string }[] {
-  const teams = useAll("access.teams", {}).data?.items ?? [];
-  const repos = useAll("code.repositories", {}).data?.items ?? [];
+/** Teams and repositories to choose from, by name. With `manage`, only those that you manage. */
+export function usePlaces(manage = false): { value: Scope; name: string; note: string }[] {
+  const may = (x: { access: LevelName }) => !manage || x.access === "manage";
+  const teams = (useAll("access.teams", {}).data?.items ?? []).filter(may);
+  const repos = (useAll("code.repositories", {}).data?.items ?? []).filter(may);
   return [
     ...teams.map((x) => ({ value: x.scope, name: x.name, note: t("Team") })),
     ...repos.map((r) => ({ value: `repo:${r.id}`, name: r.name, note: t("Repository") })),

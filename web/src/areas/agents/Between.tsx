@@ -3,8 +3,8 @@
 import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { CoinedTerm, AgentExchange as Exchange, ExchangeLine, Ops } from "../../api/ops.gen";
-import { fromServer, plural, t } from "../../text";
-import { Act, FormButton, Loaded, Notice, Page, Reference, Row, Rows, Said, Section, StatusMark, TextField, Time, useKind, useNames } from "../../ui";
+import { fromServer, number, plural, t } from "../../text";
+import { Act, FormButton, Loaded, Notice, Page, Reference, Rows, Said, Section, StatusMark, TextField, Time, useKind, useNames } from "../../ui";
 import { AreaPage } from "./Agents";
 
 type ExchangeOut = Ops["exchanges.get"]["output"];
@@ -25,33 +25,74 @@ function ExchangeRow(p: { of: Exchange }) {
   const more = x.agents.length - 3;
   const flagged = x.flags.length;
   return (
-    <Row
-      to={page(x.id)}
-      title={x.says ?? titleOf(x)}
-      status={
-        flagged > 0 ? (
+    <li className="row between-row">
+      <Link className="row-main" to={page(x.id)}>
+        <span className="name" dir="auto">
+          {x.says ?? titleOf(x)}
+        </span>
+      </Link>
+      <span className="between-stands">
+        {flagged > 0 ? (
           <StatusMark mark="warn" tone="bad">
             {plural(flagged, { one: "{n} thing to look at", other: "{n} things to look at" })}
           </StatusMark>
         ) : (
           x.outcome?.what && <span className="muted small">{fromServer(x.outcome.what)}</span>
-        )
-      }
-      meta={
-        <>
+        )}
+      </span>
+      {x.last && (
+        <q className="between-last" dir="auto">
+          {x.last}
+        </q>
+      )}
+      <span className="meta">
           {x.says && <span dir="auto">{titleOf(x)} · </span>}
           <span dir="auto">{x.agents.slice(0, 3).map(name).join(", ")}</span>
           {more > 0 && <span> {plural(more, { one: "and {n} more", other: "and {n} more" })}</span>}
           {" · "}
           {plural(x.messages, { one: "{n} message", other: "{n} messages" })} · <Time at={x.last_at} />
-        </>
-      }
-    />
+      </span>
+    </li>
+  );
+}
+
+/** Whether one agent wrote to another. A note that nobody answered is not an exchange yet. */
+const isTalk = (x: Exchange) => x.agents.length > 1 || x.id.startsWith("channel:") || x.flags.length > 0;
+
+function Exchanges(p: { items: Exchange[] }) {
+  const talks = p.items.filter(isTalk);
+  const notes = p.items.filter((x) => !isTalk(x));
+  return (
+    <>
+      {talks.length === 0 ? (
+        <p className="muted">{t("No agent has answered another one lately.")}</p>
+      ) : (
+        <Rows label={t("What agents told each other")}>
+          {talks.map((one) => (
+            <ExchangeRow key={one.id} of={one} />
+          ))}
+        </Rows>
+      )}
+      {notes.length > 0 && (
+        <details className="who-works-goal" open={talks.length === 0}>
+          <summary>
+            <strong>{t("Notes that no other agent answered")}</strong>
+            <span className="muted small tabular">{number(notes.length)}</span>
+          </summary>
+          <Rows label={t("Notes that no other agent answered")}>
+            {notes.map((one) => (
+              <ExchangeRow key={one.id} of={one} />
+            ))}
+          </Rows>
+        </details>
+      )}
+    </>
   );
 }
 
 export function BetweenList() {
-  const read = useRead("exchanges.list", {});
+  // All there are: a talk between two agents is rare among the notes, and must not fall off the end.
+  const read = useRead("exchanges.list", { limit: 200 });
   return (
     <AreaPage at="/agents/between">
       <Loaded read={read}>
@@ -60,11 +101,7 @@ export function BetweenList() {
             {x.items.length === 0 ? (
               <Notice title={t("No agent has written to another one yet")}>{t("What they write shows up here, by what came of it.")}</Notice>
             ) : (
-              <Rows label={t("What agents told each other")}>
-                {x.items.map((one) => (
-                  <ExchangeRow key={one.id} of={one} />
-                ))}
-              </Rows>
+              <Exchanges items={x.items} />
             )}
             {x.cut && <p className="muted small">{t("There are older ones. These are the latest.")}</p>}
             <p className="muted small">{fromServer(x.covers)}</p>
