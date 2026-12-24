@@ -270,7 +270,7 @@ pub struct Taken {
     #[serde(with = "names::level")]
     #[schemars(with = "names::LevelName")]
     pub had: Level,
-    /// They were taken out of this team, and so lost what it can reach.
+    /// They, or their team, were taken out of this team, and so lost what it can reach.
     pub out_of_team: bool,
     /// Without a member if no member did it, such as when the identity provider takes someone out.
     pub by: Author,
@@ -317,6 +317,75 @@ impl Record for TeamMember {
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         vec![index("member", (&self.member, &self.team))]
     }
+}
+
+/// That a team is inside another one, and so has everything the other was given (ACC-15). A team is
+/// inside one other at most.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Within {
+    pub team: String,
+    pub outer: String,
+}
+impl Record for Within {
+    const TABLE: &'static str = "team_within";
+    const IS_DIRECTORY: bool = true;
+    const WRITE: Level = Level::Manage;
+    type Key = String;
+    fn key(&self) -> String {
+        self.team.clone()
+    }
+    /// Whoever manages the outer team decides what is inside it.
+    fn scope(&self) -> Scope {
+        Scope::team(&self.outer)
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        vec![index("outer", (&self.outer, &self.team))]
+    }
+}
+
+/// These teams, and those they are inside of.
+pub(crate) fn teams_around(state: &State, teams: Vec<String>) -> Result<Vec<String>, Fault> {
+    let keys: Vec<Vec<u8>> = teams.iter().map(primary::<Within>).collect();
+    state.read_ahead(&mut keys.iter())?;
+    let mut all: Vec<String> = Vec::new();
+    for t in teams {
+        let outer = |t: &String| Ok::<_, Fault>(state.get::<Within>(t)?.map(|w| w.outer));
+        rules::teams::outward(t, outer, |t| {
+            let is_new = !all.contains(t);
+            if is_new {
+                all.push(t.clone());
+            }
+            is_new
+        })?;
+    }
+    Ok(all)
+}
+/// The teams that someone is in, by themselves or through a team inside.
+pub(crate) fn teams_of(state: &State, member: &str) -> Result<Vec<String>, Fault> {
+    teams_around(state, own_teams(state, member)?)
+}
+fn own_teams(state: &State, member: &str) -> Result<Vec<String>, Fault> {
+    let own = state.by::<TeamMember>("member", &(member,), None, usize::MAX)?.items;
+    Ok(own.into_iter().map(|t| t.team).collect())
+}
+/// A team, and every team inside it.
+pub(crate) fn teams_inside(state: &State, team: &str) -> Result<BTreeSet<String>, Fault> {
+    let mut all = BTreeSet::new();
+    let mut next = vec![team.to_owned()];
+    while let Some(t) = next.pop() {
+        if all.insert(t.clone()) {
+            next.extend(state.by::<Within>("outer", &(&t,), None, usize::MAX)?.items.into_iter().map(|w| w.team));
+        }
+    }
+    Ok(all)
+}
+/// Everyone in a team or in one inside it.
+pub(crate) fn everyone_in(state: &State, team: &str) -> Result<BTreeSet<String>, Fault> {
+    let mut all = BTreeSet::new();
+    for t in teams_inside(state, team)? {
+        all.extend(state.list::<TeamMember>(&(&t,))?.into_iter().map(|m| m.member));
+    }
+    Ok(all)
 }
 
 /// A limit on what a token or a run may do, whoever is behind it.
@@ -607,7 +676,7 @@ pub enum Reason {
     Visibility,
     /// They were given it directly.
     Given,
-    /// A team they are in was given it.
+    /// A team they are in, or one that their team is inside of, was given it.
     Team,
     /// It is their own.
     Own,
@@ -670,10 +739,15 @@ fn own(state: &State, member: &str, scope: &Scope) -> Result<(Standing, Step), F
         let level = Level::Manage;
         return Ok((Standing { level, inside: true }, Step { reason: Reason::Own, level, through: None }));
     }
+    let teams = own_teams(state, member)?;
     let mut subjects = vec![Subject::Member(member.to_owned())];
-    for t in state.by::<TeamMember>("member", &(member,), None, usize::MAX)?.items {
-        subjects.push(Subject::Team(t.team));
+    // Teams are rarely inside others, and then this is the only trip.
+    let mut keys = vec![primary::<Grant>(&grant_key(scope, &subjects[0]))];
+    for t in &teams {
+        keys.extend([primary::<Within>(t), primary::<Grant>(&grant_key(scope, &Subject::Team(t.clone())))]);
     }
+    state.read_ahead(&mut keys.iter())?;
+    subjects.extend(teams_around(state, teams)?.into_iter().map(Subject::Team));
     if role == rule::Role::Outsider
         && let Some(standing) = rule::own_copy(role, visibility_of(state, scope)?)
         && state.get::<Copy>(&scope.0)?.is_some_and(|c| c.member == member)
@@ -719,6 +793,12 @@ fn from_grants(
     Ok((standing, Step { reason, level: standing.level, through }))
 }
 
+/// What a team has, by itself and from those it is inside of.
+pub(crate) fn of_team(state: &State, team: &str, scope: &Scope) -> Result<(Standing, Step), Fault> {
+    let all: Vec<_> = teams_around(state, vec![team.to_owned()])?.into_iter().map(Subject::Team).collect();
+    from_grants(state, rule::Role::Member, &all, scope)
+}
+
 /// What an agent's sponsor has, or nothing if the agent is paused (ACC-5).
 fn sponsor_of(state: &State, agent: &Member, scope: &Scope) -> Result<(Standing, Step), Fault> {
     if is_paused(state, agent)? {
@@ -729,7 +809,7 @@ fn sponsor_of(state: &State, agent: &Member, scope: &Scope) -> Result<(Standing,
         // The agent's own things, such as its inbox, are nobody else's to limit.
         Some(_) if *scope == Scope::member(&agent.id) => own(state, &agent.id, scope)?,
         Some(Subject::Member(m)) => own(state, m, scope)?,
-        Some(team) => from_grants(state, rule::Role::Member, std::slice::from_ref(team), scope)?,
+        Some(Subject::Team(t)) => of_team(state, t, scope)?,
         None => return Err(Fault::Broken("an agent without a sponsor was not paused".into())),
     };
     let step = Step { reason: Reason::Sponsor, level: standing.level, through: agent.sponsor.clone() };
@@ -745,8 +825,8 @@ pub(crate) fn is_paused(state: &State, m: &Member) -> Result<bool, Fault> {
             None => true,
             Some(Subject::Member(id)) => !person(id)?,
             Some(Subject::Team(t)) => {
-                for x in state.list::<TeamMember>(&(t,))? {
-                    if person(&x.member)? {
+                for x in everyone_in(state, t)? {
+                    if person(&x)? {
                         return Ok(false);
                     }
                 }
@@ -881,8 +961,8 @@ pub(crate) fn who_can_give(state: &State, scope: &Scope) -> Result<Vec<Member>, 
                 }
             }
             Subject::Team(t) => {
-                for x in state.list::<TeamMember>(&(t,))? {
-                    if add(state.get(&x.member)?) {
+                for x in everyone_in(state, &t)? {
+                    if add(state.get(&x)?) {
                         return Ok(found);
                     }
                 }
@@ -902,7 +982,7 @@ pub(crate) fn who_can_give(state: &State, scope: &Scope) -> Result<Vec<Member>, 
 }
 
 /// The last time that someone took this access away from a member, whether from them, from a team
-/// they are in, or by taking them out of a team or down from a role that had it.
+/// they are in, by taking them or their team out of a team, or them down from a role that had it.
 pub(crate) fn taken_from(state: &State, member: &str, scope: &Scope, needs: Level) -> Result<Option<Taken>, Fault> {
     let me = Subject::Member(member.to_owned());
     let mut found = Vec::new();
@@ -910,15 +990,22 @@ pub(crate) fn taken_from(state: &State, member: &str, scope: &Scope, needs: Leve
     if visibility_of(state, scope)? != rule::Visibility::Sealed {
         found.extend(state.get::<Taken>(&grant_key(&Scope::org(), &me))?);
     }
-    for t in state.by::<TeamMember>("member", &(member,), None, usize::MAX)?.items {
-        found.extend(state.get::<Taken>(&grant_key(scope, &Subject::Team(t.team)))?);
+    let teams = teams_of(state, member)?;
+    for t in &teams {
+        found.extend(state.get::<Taken>(&grant_key(scope, &Subject::Team(t.clone())))?);
     }
     found.retain(|t| t.had >= needs);
     for g in state.list::<Grant>(&(&scope.0, "team"))? {
         let Subject::Team(team) = &g.subject else { continue };
-        if g.level >= needs {
-            let out = state.get::<Taken>(&grant_key(&Scope::team(team), &me))?;
-            found.extend(out.filter(|t| t.out_of_team));
+        if g.level < needs {
+            continue;
+        }
+        // It came through this team, or through one that was inside it.
+        for team in teams_inside(state, team)? {
+            for from in teams.iter().map(|t| Subject::Team(t.clone())).chain([me.clone()]) {
+                let out = state.get::<Taken>(&grant_key(&Scope::team(&team), &from))?;
+                found.extend(out.filter(|t| t.out_of_team));
+            }
         }
     }
     Ok(found.into_iter().max_by_key(|t| t.at))

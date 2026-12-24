@@ -83,6 +83,56 @@ pub fn may_be_default(approves: &[bool], option: usize) -> bool {
     option < approves.len() && !approves[option]
 }
 
+/// A question that a standing answer might settle, and that answer (NAV-14). Everything about what
+/// would be done is worked out from trying it, and nothing is taken from what the asker says.
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub struct Standing {
+    /// It is for this kind of action, and what would be done could be worked out.
+    pub same_kind: bool,
+    /// All of it happens in places that the answer names.
+    pub places: bool,
+    /// How many things the asker's run was let change under this answer, with these, and how many
+    /// it may.
+    pub things: u64,
+    pub most: u64,
+    /// When the answer ends.
+    pub until: u64,
+    /// Whoever set it is a person who is still here.
+    pub by_person: bool,
+    /// Only a person may answer the question, or the action is one that a person confirms.
+    pub needs_person: bool,
+    /// Choosing the option approves something.
+    pub approves: bool,
+    /// It would accept something from outside (ACC-14).
+    pub accepts: bool,
+    /// A person asked this again, instead of an earlier question.
+    pub asked_again: bool,
+}
+
+/// Whether a standing answer settles an open question. `setter` is whoever set the answer, who has
+/// to be able to answer this very question now.
+pub fn stands(
+    state: State,
+    deadline: Option<u64>,
+    now: u64,
+    options: usize,
+    choice: usize,
+    setter: Answerer,
+    s: Standing,
+) -> bool {
+    s.same_kind
+        && s.places
+        && s.things <= s.most
+        && now < s.until
+        && s.by_person
+        && !s.needs_person
+        && !s.approves
+        && !s.accepts
+        && !s.asked_again
+        && answer(state, deadline, now, options, choice, s.needs_person, setter).is_ok()
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;
@@ -136,6 +186,33 @@ mod proofs {
         let option: usize = kani::any();
         if may_be_default(&approves, option) {
             assert!(!approves[option]);
+        }
+    }
+
+    /// LIFE-6, NAV-14. All cases: a standing answer settles only an open question that whoever set
+    /// it could answer now, within its limits, and never an approval, something from outside, what
+    /// a person has to confirm, or what a person asked again.
+    #[kani::proof]
+    fn a_standing_answer_settles_only_what_it_covers() {
+        let (st, deadline, now, options, choice) = (state(), kani::any(), kani::any(), kani::any(), kani::any());
+        let (w, s): (Answerer, Standing) = (who(), kani::any());
+        if stands(st, deadline, now, options, choice, w, s) {
+            assert!(at(st, deadline, now) == State::Open && choice < options);
+            assert!(s.same_kind && s.places && s.things <= s.most && now < s.until);
+            assert!(s.by_person && !s.approves && !s.accepts && !s.needs_person && !s.asked_again);
+            assert!(w.named != Some(false) && (w.named == Some(true) || w.level >= Level::Write));
+        }
+    }
+
+    /// NAV-14. All cases: one with narrower limits settles nothing that a wider one does not.
+    #[kani::proof]
+    fn a_narrower_standing_answer_settles_no_more() {
+        let (st, deadline, now, options, choice) = (state(), kani::any(), kani::any(), kani::any(), kani::any());
+        let (w, wide): (Answerer, Standing) = (who(), kani::any());
+        let narrow = Standing { most: kani::any(), until: kani::any(), ..wide };
+        kani::assume(narrow.most <= wide.most && narrow.until <= wide.until);
+        if stands(st, deadline, now, options, choice, w, narrow) {
+            assert!(stands(st, deadline, now, options, choice, w, wide));
         }
     }
 }

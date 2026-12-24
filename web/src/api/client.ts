@@ -243,8 +243,10 @@ function sent(client: QueryClient, data: string): void {
   }
 }
 
+/** All inputs together are too many for the type of a pair with one of them, so here they are only something. */
+const keyOf = (op: OpName, input: unknown): QueryKey => [op, input];
 const reading = <O extends OpName>(op: O, input: Ops[O]["input"], enabled: boolean) => ({
-  queryKey: [op, input] as QueryKey,
+  queryKey: keyOf(op, input),
   queryFn: async ({ client, queryKey }: { client: QueryClient; queryKey: QueryKey }) => (await read(client, queryKey)) as Ops[O]["output"],
   retry: (_: number, e: Error) => again(e),
   retryDelay: (n: number) => Math.min(500 * 2 ** n, 5000),
@@ -416,6 +418,17 @@ export function usePreview<O extends OpName>(op: O, input: Ops[O]["input"], enab
   });
 }
 
+/** The answer an action would give, without doing it. For actions whose answer says what they change. */
+export function useWouldAnswer<O extends OpName>(op: O, input: Ops[O]["input"], enabled: boolean) {
+  return useQuery<Ops[O]["output"], Refused>({
+    queryKey: ["would answer", op, input] as QueryKey,
+    queryFn: async () => (await ask(op, input, { preview: true })).output as Ops[O]["output"],
+    retry: false,
+    networkMode: "always",
+    enabled,
+  });
+}
+
 /** The reads behind what is on screen now, for showing an agent how to make them (MCP-4). */
 export function useReadsOnScreen(): { op: OpName; input: unknown }[] {
   const cache = useQueryClient().getQueryCache();
@@ -566,7 +579,7 @@ export const plainly = (sentence: string): string => fromServer(sentence).replac
  */
 export function useGathered<O extends OpName, T>(op: O, input: Ops[O]["input"], gather: () => Promise<T>, enabled = true) {
   return useQuery<T, Refused>({
-    queryKey: [op, input] as QueryKey,
+    queryKey: keyOf(op, input),
     queryFn: gather,
     retry: (_, e) => again(e),
     retryDelay: (n) => Math.min(500 * 2 ** n, 5000),

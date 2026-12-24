@@ -7,7 +7,6 @@ use crate::mirror::{self, Direction};
 use crate::model::*;
 use crate::packs::fault;
 use crate::signing;
-use kernel::access::TeamMember;
 use kernel::trust::Untrusted;
 use kernel::*;
 use objects::{Kind as ObjectKind, Mode, Oid, Source, diff, names, walk};
@@ -114,9 +113,7 @@ pub fn includes(v: &View, subjects: &[Subject], member: &str) -> Result<bool, Fa
     for s in subjects {
         let yes = match s {
             Subject::Member(m) => m == member,
-            Subject::Team(t) => v.as_system("whether a rule names someone, wherever their team is", |v| {
-                Ok(v.get::<TeamMember>(&(t.clone(), member.to_owned()))?.is_some())
-            })?,
+            Subject::Team(t) => v.is_in_team(member, t)?,
         };
         if yes {
             return Ok(true);

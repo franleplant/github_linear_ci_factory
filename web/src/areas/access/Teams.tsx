@@ -2,7 +2,8 @@ import { useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { type Refused, useAct, useRead, useStart } from "../../api/client";
 import type { VisibilityName } from "../../api/ops.gen";
-import { plural, t } from "../../text";
+import { plural, rich, t } from "../../text";
+import { MoveTeam, TakeOut } from "./Moving";
 import {
   Act,
   Avatar,
@@ -24,6 +25,7 @@ import {
   toast,
   useAreas,
   useMembers,
+  useTeams,
   visibilities,
 } from "../../ui";
 
@@ -76,10 +78,11 @@ export function OneTeam() {
   const { handle = "" } = useParams();
   const read = useRead("access.team", { team: handle });
   const members = useMembers();
+  const teams = useTeams();
   const parts = useAreas().flatMap((a) => (a.team ? [a.team] : []));
   return (
     <Loaded read={read}>
-      {({ place, members: inside, access, can_manage }) => (
+      {({ place, members: inside, access, can_manage, inside: outer, teams: held }) => (
         <ObjectPage
           subject={`team:${handle}`}
           title={place.name}
@@ -87,9 +90,21 @@ export function OneTeam() {
             { name: t("Members"), to: "/members" },
             { name: t("Teams"), to: "/members/teams" },
           ]}
-          facts={plural(inside.length, { one: "{n} member", other: "{n} members" })}
+          facts={
+            <>
+              {plural(inside.length, { one: "{n} member", other: "{n} members" })}
+              {outer && (
+                <>
+                  {" · "}
+                  {rich("Inside {team}", { team: <Reference subject={`team:${outer}`} plain /> })}
+                </>
+              )}
+            </>
+          }
           actions={
             can_manage && (
+              <>
+              <MoveTeam team={handle} name={place.name} from={outer} />
               <FormButton
                 op="access.change_team"
                 editing={place.scope}
@@ -98,10 +113,11 @@ export function OneTeam() {
                 <TextField name="name" label={t("Name")} required autoFocus defaultValue={place.name} maxLength={100} />
                 <SelectField name="visibility" label={t("Who can read it")} options={visibilityOptions} defaultValue={place.visibility} />
               </FormButton>
+              </>
             )
           }
           side={
-            access.length > 0 && (
+            (access.length > 0 || outer) && (
               <Side title={t("What the team can reach")}>
                 <ul className="stacked">
                   {access.map((g) => (
@@ -110,6 +126,7 @@ export function OneTeam() {
                     </li>
                   ))}
                 </ul>
+                {outer && <p className="muted">{rich("It also has everything that {team} was given.", { team: <Reference subject={`team:${outer}`} plain /> })}</p>}
               </Side>
             )
           }
@@ -133,6 +150,19 @@ export function OneTeam() {
             </Rows>
             {can_manage && <AddTo team={handle} inside={inside} />}
           </Section>
+          {(held.length > 0 || can_manage) && (
+            <Section title={t("Teams inside")} actions={can_manage && <MoveTeam into={handle} name={place.name} held={held} />}>
+              {held.length === 0 ? (
+                <p className="muted">{t("Teams inside this one also have everything it was given.")}</p>
+              ) : (
+                <Rows label={t("Teams inside")}>
+                  {held.map((x) => (
+                    <Row key={x} to={`/members/t/${x}`} title={teams.get(x) ?? x} lead={<Avatar member={{ id: x, name: teams.get(x) ?? x, kind: "person" }} />} actions={can_manage && <TakeOut team={x} name={teams.get(x) ?? x} from={place.name} />} />
+                  ))}
+                </Rows>
+              )}
+            </Section>
+          )}
           {parts.map((Part, i) => (
             <Part key={i} team={place.scope.slice("team:".length)} members={inside} manage={can_manage} />
           ))}
