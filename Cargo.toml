@@ -20,6 +20,7 @@ inbox = { path = "crates/inbox" }
 exchanges = { path = "crates/exchanges" }
 find = { path = "crates/find" }
 identity = { path = "crates/identity" }
+fleet = { path = "crates/fleet" }
 files = { path = "crates/files" }
 agents = { path = "crates/agents" }
 workflows = { path = "crates/workflows" }
