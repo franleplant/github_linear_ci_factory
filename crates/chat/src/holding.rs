@@ -21,7 +21,7 @@ pub const WAIT: u64 = 4 * 60 * 60_000;
 const YEAR: u64 = 366 * 24 * 60 * 60_000;
 
 /// Someone answers what another person is asked, until a time.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct StandIn {
     pub member: String,
     pub to: String,
