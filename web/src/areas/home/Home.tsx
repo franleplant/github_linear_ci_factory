@@ -7,7 +7,7 @@ import { Link, Navigate, Route, Routes, useNavigate, useSearchParams } from "rea
 import { useAll, useRead, useStart } from "../../api/client";
 import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops, SameQuestion } from "../../api/ops.gen";
 import { fromServer, plural, rich, t } from "../../text";
-import { Act, By, Day, Keys, Loaded, Notice, Page, Preview, Reference, Rows, Said, Section, Shows, StatusMark, Tag, Time, Who, WishMark, useBrief, useCommand, useGlance, useKind, useMembers, useNames } from "../../ui";
+import { Act, By, Day, InShort, Keys, Loaded, Notice, Page, Preview, Reference, Rows, Said, Section, Shows, StatusMark, Tag, Time, Who, WishMark, useBrief, useCommand, useGlance, useKind, useMembers, useNames } from "../../ui";
 import { Away } from "./Away";
 import { Line } from "./Line";
 import "./home.css";
@@ -260,6 +260,7 @@ function NeedOpen(p: { need: Need }) {
           </dd>
         </dl>
       )}
+      <InShort subject={need.about} />
     </article>
   );
 }
@@ -359,7 +360,7 @@ function Agent(p: { now: AgentNow }) {
 function Agents(p: { home: Screen }) {
   const working = p.home.agents.filter((a) => a.work.length > 0);
   // What waits for the reader is above already.
-  const above = new Set(p.home.needs.map((n) => n.about));
+  const above = new Set(p.home.needs.flatMap((n) => [n.about, ...(n.same ?? []).map((s) => s.about)]));
   const shown = working.map((a) => ({ ...a, work: a.work.filter((w) => !above.has(w.about)) })).filter((a) => a.work.length > 0);
   if (shown.length === 0 && p.home.agents.length + p.home.more_agents === working.length) return null;
   const others = p.home.agents.length - working.length + p.home.more_agents;
@@ -433,9 +434,9 @@ function Now() {
   const read = useRead("home.show", {});
   useVisit();
   const teams = useAll("access.teams", {});
-  // Nothing was set up yet, and that starts with a team.
+  // Nothing was set up yet.
   // Not if someone has gone elsewhere meanwhile, and this is only still shown until that page is here.
-  if (teams.data?.items.length === 0 && location.pathname.endsWith("/home")) return <Navigate to="/tickets" replace />;
+  if (teams.data?.items.length === 0 && location.pathname.endsWith("/home")) return <Navigate to="/start" replace />;
   return (
     <Page
       title={t("Now")}

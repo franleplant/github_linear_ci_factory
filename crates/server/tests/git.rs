@@ -673,6 +673,12 @@ fn a_rule_names_who_pushes_and_is_tried_before_it_refuses() {
     let e = a.try_git(&["push", &s.url("bob", "app"), "main"]).unwrap_err();
     assert!(e.contains("You cannot push to main directly"), "{e}");
     a.git(&["push", "-q", &s.url("ada", "app"), "main"]);
+
+    // One that holds for every repository, on trial: each lists what it would have refused there.
+    let r = json!({ "pattern": "side", "push": "nobody", "report_only": true });
+    let every = ask("code.set_rule", json!({ "repo": "*", "rule": r, "reason": "We think about it." }))["id"].clone();
+    a.git(&["push", "-q", &s.url("bob", "app"), "side"]);
+    assert_eq!((&trials()[0]["rule"], &trials()[0]["refused"]), (&every, &json!(1)));
 }
 
 /// CI-19, G1.
@@ -1732,7 +1738,7 @@ fn an_edited_check_is_enough_for_its_pull_request_once_a_person_accepts_it() {
     let dev = Actor::member(&s.member("dev", &place, "write"), "api");
     let head = l.commit(file, &text("make new-tests"));
     l.git(&["push", "-q", &s.url("dev", "shop"), "HEAD:tests"]);
-    let new = json!({ "repo": "shop", "branch": "tests", "title": "Test anew", "description": "The old tests go." });
+    let new = json!({ "repo": "shop", "branch": "tests", "title": "Test anew", "description": "The old tests go.", "unsure": {} });
     let pull = s.ask_as(&dev, "pulls.create", new).unwrap()["pull"]["id"].clone();
     s.settle();
     let me = |mut input: Value| {

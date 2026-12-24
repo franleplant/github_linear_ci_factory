@@ -5,6 +5,7 @@ use ::chat::alike::together;
 use ::chat::decisions::may_answer;
 use ::chat::model::{Decision, Outcome, Why};
 use ::chat::text::excerpt;
+use ::fleet::steer::SteerKind;
 use ::inbox::home::{Action, AgentNow, AgentWork, AllFinished, Desk, Finished, Need, NeedKind, SameQuestion};
 use ::pulls::model::Review;
 use ::pulls::{Pull, State};
@@ -12,6 +13,7 @@ use kernel::*;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use tickets::dates;
+use tickets::direction::{DirectionKind, DirectionOut, DirectionState};
 use tickets::model::{Block, Category, Ticket};
 use tickets::projects::Project;
 use workflows::deploy;
@@ -26,7 +28,7 @@ const MERGED: usize = 1000;
 pub fn desk() -> Desk {
     Desk {
         needs,
-        kinds: &["ticket", "pull", "decision", "deployment", "flag", "rule", "rule_proposal"],
+        kinds: &["ticket", "pull", "decision", "deployment", "flag", "rule", "rule_proposal", "direction", "steering"],
         doing,
         finished,
     }
@@ -42,7 +44,9 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     all.extend(conversations(v)?);
     all.extend(flags(v)?);
     all.extend(rules(v, &me)?);
+    all.extend(steering(v)?);
     all.extend(deployments(v, &me)?);
+    all.extend(directions(v, &me)?);
     all.extend(failures(v, &me)?);
     for p in v.by::<Pull>("author", &(&me, false), None, MOST)?.items {
         if p.needs_work && matches!(p.state, State::Open | State::Draft) {
@@ -160,6 +164,49 @@ fn flags(v: &View) -> Result<Vec<Need>, Fault> {
     Ok(open.into_iter().filter(|f| f.can_decide).map(need).collect())
 }
 
+/// What someone wants to do with all agent work in places that they manage.
+fn steering(v: &View) -> Result<Vec<Need>, Fault> {
+    let open = <::fleet::steer::List as Query>::run(v, ::fleet::steer::SteeringsIn::default())?.open;
+    let mut all = Vec::new();
+    for x in open {
+        let s = x.steering;
+        for place in x.can_answer {
+            let answer = |agree: bool, label: &str| {
+                let input = json!({ "steering": s.id, "place": place, "agree": agree });
+                Action { label: Some(label.into()), ..action("fleet.answer_steer", input) }
+            };
+            all.push(Need {
+                about: s.subject(),
+                title: Some(excerpt(&s.why, BEGINNING)),
+                kind: NeedKind::Request,
+                what: match s.kind {
+                    SteerKind::Pause => {
+                        "Someone wants to pause all agent work for something, and part of it is in a place you manage."
+                    }
+                    SteerKind::Stop => {
+                        "Someone wants to stop all agent work for something, and part of it is in a place you manage."
+                    }
+                    SteerKind::Priority => {
+                        "Someone wants to change the priority of agent work, and part of it is in a place you manage."
+                    }
+                }
+                .into(),
+                said: None,
+                work: 0,
+                part_of: Some(s.of.clone()).filter(|of| !of.starts_with("repo:")).into_iter().collect(),
+                same: vec![],
+                holds_up: vec![s.by.member.clone()],
+                urgent: s.kind != SteerKind::Priority,
+                due: None,
+                since: s.at,
+                actions: vec![answer(true, "Agree"), answer(false, "Not here")],
+                place: place.clone(),
+            });
+        }
+    }
+    Ok(all)
+}
+
 /// Proposed rules that they can agree to, and rules that nobody stands behind any more.
 fn rules(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
     let all = <rulebook::List as Query>::run(v, rulebook::RulesIn { place: None })?;
@@ -204,6 +251,41 @@ fn rules(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         });
     }
     Ok(needs)
+}
+
+/// Changes of direction that they can agree to, at least in part. They have to look at what each one
+/// means first, so there is no button for it here.
+fn directions(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    let need = |o: DirectionOut| {
+        let what = match (o.direction.state, o.direction.kind) {
+            (DirectionState::Partly, _) => "Part of this change of direction waits for you.",
+            (_, DirectionKind::NewGoal) => "Someone wants to change this goal. Nothing happens until you agree.",
+            (_, DirectionKind::Stop) => "Someone wants to stop work on this goal. Nothing happens until you agree.",
+            (_, DirectionKind::GoOn) => "Someone wants to take this goal up again. Nothing happens until you agree.",
+        };
+        Need {
+            about: o.direction.subject(),
+            title: Some(o.project),
+            part_of: vec![format!("project:{}", o.direction.project)],
+            place: o.direction.scope(),
+            kind: NeedKind::Decision,
+            what: if o.direction.by.member == me && o.direction.state == DirectionState::Open {
+                "You began to change the direction of this goal. Nothing happens until you agree to it."
+            } else {
+                what
+            }
+            .into(),
+            said: Some(excerpt(&o.direction.why, BEGINNING)),
+            work: o.tickets.iter().filter(|t| t.done.is_none() && !t.ticket.category.is_closed()).count() as u64,
+            holds_up: Some(o.direction.by.member).into_iter().filter(|m| m != me).collect(),
+            urgent: false,
+            due: None,
+            since: o.direction.at,
+            actions: vec![],
+            same: vec![],
+        }
+    };
+    Ok(tickets::direction::for_reader(v)?.into_iter().map(need).collect())
 }
 
 /// Conversations where something was said to them that they have not read. What is unread but was

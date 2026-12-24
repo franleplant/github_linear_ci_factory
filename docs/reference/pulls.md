@@ -28,9 +28,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
+| `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -38,6 +40,8 @@ It answers:
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
+| `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
+| `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back. |
@@ -72,9 +76,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
+| `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -82,6 +88,8 @@ It answers:
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
+| `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
+| `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back. |
@@ -141,9 +149,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
+| `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -151,6 +161,8 @@ It answers:
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
+| `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
+| `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back. |
@@ -183,9 +195,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
+| `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -193,6 +207,8 @@ It answers:
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
+| `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
+| `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back. |
@@ -223,9 +239,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
+| `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -233,6 +251,8 @@ It answers:
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
+| `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
+| `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back. |
@@ -353,9 +373,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
+| `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -363,6 +385,8 @@ It answers:
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
+| `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
+| `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back. |
@@ -498,14 +522,17 @@ It takes:
 | `closes` | list of text | Optional. Tickets that are done when this merges. |
 | `after` | list of number | Optional. Pull requests that have to merge first. |
 | `draft` | yes or no | Optional. Not ready for review yet. |
+| `unsure` | {tried, assumed, least_sure} | Optional. What you tried and gave up, assumed, and are least sure of. An agent has to say this before its pull request can be reviewed. Give empty lists if there is nothing to say. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
+| `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -513,6 +540,8 @@ It answers:
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
+| `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
+| `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back. |
@@ -521,7 +550,7 @@ It answers:
 ```sh
 TARTS=$(plumbline pulls create shop tarts "Sell tarts" --into cakes --description "They sell well elsewhere." --only pull.id)
 PULL=$(plumbline pulls create shop cakes "Sell cakes" --description "Customers ask for them every day." --only pull.id)
-PULL=$(PLUMBLINE_TOKEN=$SECRET plumbline pulls create shop tea "Tea pays for the new cups" --description "The cups cost more than we thought." --only pull.id)
+PULL=$(PLUMBLINE_TOKEN=$SECRET plumbline pulls create shop tea "Tea pays for the new cups" --description "The cups cost more than we thought." --unsure '{"assumed": ["Only tea gets dearer"], "least_sure": ["Whether people buy less then"]}' --only pull.id)
 ```
 
 ## Changed lines
@@ -584,9 +613,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
+| `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -594,6 +625,8 @@ It answers:
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
+| `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
+| `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back. |
@@ -625,9 +658,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
+| `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -635,6 +670,8 @@ It answers:
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
+| `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
+| `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back. |
@@ -735,7 +772,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {pull, repo_name, changes_requested, approvals} |  |
+| `items` | list of {pull, repo_name, changes_requested, approvals, stands} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -795,9 +832,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
+| `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -805,6 +844,8 @@ It answers:
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
+| `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
+| `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back. |
@@ -878,9 +919,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
+| `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -888,6 +931,8 @@ It answers:
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
+| `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
+| `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back. |
@@ -919,9 +964,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
+| `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -929,6 +976,8 @@ It answers:
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
+| `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
+| `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back. |
@@ -984,9 +1033,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
+| `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -994,6 +1045,8 @@ It answers:
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
+| `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
+| `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back. |
@@ -1066,9 +1119,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
+| `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -1076,6 +1131,8 @@ It answers:
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
+| `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
+| `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back. |
@@ -1176,9 +1233,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
+| `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -1186,6 +1245,8 @@ It answers:
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
+| `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
+| `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back. |
@@ -1193,6 +1254,55 @@ It answers:
 
 ```sh
 plumbline pulls revert $PULL "Nobody bought any cake."
+```
+
+## Say what you were unsure of
+
+Adds what you tried and gave up, what you assumed because nobody had said, and what you are least sure of. People see your assumptions first, and confirm or correct them.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_say_unsure` |
+| Command line | `plumbline pulls say-unsure` |
+| API | `POST /api/v1/ORGANIZATION/pulls.say_unsure` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `tried` | list of text | Optional. What was tried and given up, and why. |
+| `assumed` | list of text | Optional. What was assumed about what people want, where nobody had said. |
+| `least_sure` | list of text | Optional. What is most likely to be wrong, or was hardest to check. |
+| `remove` | list of number | Optional. Numbers of those you take back. Only your own, and only while nobody has answered them. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
+| `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
+| `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
+| `needs_queue` | yes or no | It merges through the queue. |
+| `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
+| `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `evidence` | list of text | The evidence on it now, by identifier. |
+| `may_set_aside` | list of number | Which of the reviews you may set aside. |
+| `description_is_old` | yes or no | The description was written for an earlier version. |
+| `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
+| `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
+| `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
+| `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
+| `reverted_by` | list of number | Pull requests that take this one back. |
+| `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
+
+```sh
+plumbline pulls say-unsure $PULL --assumed "Cakes are sold whole" --least-sure "How the price is rounded" --tried "A file for each cake, which nobody would keep in order"
 ```
 
 ## Set review aside
@@ -1217,9 +1327,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
+| `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -1227,6 +1339,8 @@ It answers:
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
+| `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
+| `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back. |
@@ -1298,6 +1412,57 @@ It answers:
 
 ```sh
 plumbline pulls set-unattended shop --id $POLICY --policy '{"pattern": "main", "mode": "on"}' --reason "It works"   # refused
+```
+
+## Settle assumption
+
+Says whether something the author assumed is right. The ticket then says so too, and a correction becomes one of its acceptance criteria and sends the pull request back to its author. Takes a person who can write to the ticket.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `pulls_settle_assumption` |
+| Command line | `plumbline pulls settle-assumption` |
+| API | `POST /api/v1/ORGANIZATION/pulls.settle_assumption` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `n` | number | Optional. The number of the assumption. |
+| `about` | {ticket, criterion} | Optional. Instead of a number: a criterion that no evidence addresses. Confirming says that it may stay open. |
+| `correction` | text | Optional. What holds instead. Leave it out if the assumption is right. |
+| `ticket` | text | Optional. The ticket that is to say so. Needed only if the pull request finishes several. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
+| `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
+| `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
+| `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
+| `needs_queue` | yes or no | It merges through the queue. |
+| `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
+| `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
+| `reviews` | list of {pull, repo, id, by, in_person, verdict, text, origin, version, head, evidence, at, answered, set_aside} | Reviews, oldest first. |
+| `evidence` | list of text | The evidence on it now, by identifier. |
+| `may_set_aside` | list of number | Which of the reviews you may set aside. |
+| `description_is_old` | yes or no | The description was written for an earlier version. |
+| `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
+| `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
+| `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
+| `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
+| `reverted_by` | list of number | Pull requests that take this one back. |
+| `version` | number | Pass as `expect` when changing it, to be refused if it changed in between. |
+
+```sh
+plumbline pulls settle-assumption $PULL --n 1 --correction "Cakes are sold by the slice"   # refused
 ```
 
 ## Settle conflicts
@@ -1501,9 +1666,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
+| `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -1511,6 +1678,8 @@ It answers:
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
+| `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
+| `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back. |
@@ -1601,9 +1770,11 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts} |  |
+| `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
+| `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
 | `method` | merge\|squash\|rebase | How its commits will be put on the branch. |
 | `approvals` | list of {review, by, not, asked_for_it} | Approvals, and whether they count. |
@@ -1611,6 +1782,8 @@ It answers:
 | `evidence` | list of text | The evidence on it now, by identifier. |
 | `may_set_aside` | list of number | Which of the reviews you may set aside. |
 | `description_is_old` | yes or no | The description was written for an earlier version. |
+| `unsure` | list of {pull, repo, n, kind, text, origin, by, at, about, settled} | What its author tried, assumed and is least sure of, and what people said about it. |
+| `unaddressed` | list of {ticket, criterion, text} | Criteria of its tickets that no evidence addresses, and that the author did not mention. |
 | `untrusted` | yes or no | The commits come from outside and nobody has accepted them. |
 | `access` | none\|read\|write\|manage | What you may do here: `read`, `write` or `manage`. |
 | `reverted_by` | list of number | Pull requests that take this one back. |

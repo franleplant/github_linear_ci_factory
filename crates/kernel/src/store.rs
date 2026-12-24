@@ -56,6 +56,8 @@ pub struct Commit {
 }
 
 pub type Decide<'a> = dyn FnMut(&dyn Snapshot) -> Result<Option<Commit>, StoreError> + 'a;
+/// Whether to go on.
+pub type Whether<'a> = dyn FnMut(&dyn Snapshot) -> Result<bool, StoreError> + 'a;
 pub type Look<'a> = dyn FnMut(&dyn Snapshot) -> Result<(), StoreError> + 'a;
 
 /// Is given the realm something was committed to, or nothing if it may have been any.
@@ -67,6 +69,10 @@ pub trait Store: Send + Sync {
     fn transact(&self, realm: &str, decide: &mut Decide) -> Result<(), StoreError>;
     /// Runs `look` against one unchanging state.
     fn read(&self, realm: &str, look: &mut Look) -> Result<(), StoreError>;
+    /// Removes the state and the log of a realm for good, if `whether` says so with nothing committed
+    /// in between. True if it did. The versions go on from where they were, so that nobody takes
+    /// what they know of it for what there is.
+    fn erase(&self, realm: &str, whether: &mut Whether) -> Result<bool, StoreError>;
     /// Every realm that has a log, in order, so that work goes on after a restart without anyone
     /// asking.
     fn realms(&self) -> Result<Vec<String>, StoreError>;
@@ -156,6 +162,15 @@ impl Store for MemStore {
             Some(state) => look(state),
             None => look(&Realm::default()),
         }
+    }
+    fn erase(&self, realm: &str, whether: &mut Whether) -> Result<bool, StoreError> {
+        let mut realms = self.lock();
+        let Some(state) = realms.get_mut(realm) else { return Ok(false) };
+        if !whether(state)? {
+            return Ok(false);
+        }
+        *state = Realm { version: state.version + 1, ..Realm::default() };
+        Ok(true)
     }
     fn realms(&self) -> Result<Vec<String>, StoreError> {
         Ok(self.lock().iter().filter(|(_, r)| !r.log.is_empty()).map(|(id, _)| id.clone()).collect())

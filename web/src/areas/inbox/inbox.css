@@ -35,6 +35,8 @@
 .inbox-ways label { display: grid; place-items: center; min-block-size: var(--row); cursor: pointer; }
 .inbox-ways input { inline-size: 18px; block-size: 18px; accent-color: var(--chalk); }
 .inbox-daily { max-inline-size: 480px; }
+.inbox-devices { list-style: none; margin: 0; margin-block-end: var(--s3); padding: 0; }
+.inbox-devices li { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-block-size: 44px; border-block-end: 1px solid var(--line); }
 @media (max-width: 720px) {
   .inbox-item { grid-template-columns: auto minmax(0, 1fr); }
   .inbox-item > .inbox-main, .inbox-item > .row-end { grid-column: 2; }

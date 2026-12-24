@@ -33,6 +33,8 @@ export type Kind = {
   written?: RegExp;
   /** What is shown of it where someone shares it, below its link, if that says more. */
   preview?: ComponentType<{ id: string }>;
+  /** What someone who has to act on it reads first. Now shows it below what they can do. */
+  brief?: ComponentType<{ id: string }>;
 };
 
 /** One line in an object's history of links: "Fixed by", and the pull request. */
@@ -131,6 +133,14 @@ export function Reference(p: { subject: string; plain?: boolean }) {
   );
 }
 
+/** What a run is about, by its name. What has neither a page nor a name people know is left out. */
+export function About(p: { subject: string; plain?: boolean }) {
+  const { kind, id } = useKind(p.subject);
+  if (kind) return <Reference {...p} />;
+  const branch = p.subject.startsWith("ref:") && id.split(/\/refs\/(?:heads|tags)\//)[1];
+  return branch ? <bdi className="mono small">{branch}</bdi> : null;
+}
+
 /** The name of a place or an object. Its address stays where it has none, or where the reader cannot see it. */
 function Name(p: { of: string }) {
   const team = useAll("access.teams", {}, p.of.startsWith("team:")).data?.items.find((x) => x.scope === p.of);
@@ -140,6 +150,17 @@ function Name(p: { of: string }) {
 /** A sentence of the server that says places by their address, such as `team:core`, with their names instead. */
 export function WithNames(p: { text: string }) {
   return p.text.split(/(\b[a-z]+:\w+)/).map((part, i) => (i % 2 === 0 ? part : <Name key={part} of={part} />));
+}
+
+/** What someone who has to act on an object reads first. Nothing for the kinds that have no such thing. */
+export function InShort(p: { subject: string }) {
+  const { kind, id } = useKind(p.subject);
+  if (!kind?.brief) return null;
+  return (
+    <Suspense fallback={null}>
+      <kind.brief id={id} />
+    </Suspense>
+  );
 }
 
 /** What there is to see of an object that someone shared, such as a recording to play (EV-24). */

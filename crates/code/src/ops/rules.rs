@@ -23,11 +23,18 @@ pub struct RulesOut {
 operation!(Rules: RulesIn => RulesOut, "code.rules", "Branch rules", "What has to be true before branches change: who can push, checks, approvals, evidence, and the merge queue.");
 impl Query for Rules {
     fn run(v: &View, i: RulesIn) -> Result<RulesOut, Fault> {
+        if i.repo == EVERY {
+            v.require(&Scope::org(), Level::Read)?;
+            let mut rules = crate::gate::for_every(v)?;
+            rules.retain(|r| i.branch.as_ref().is_none_or(|b| objects::names::matches(&r.rule.pattern, b)));
+            return Ok(RulesOut { rules, trials: Vec::new() });
+        }
         let repo = find(v, &i.repo)?;
         let rules = match &i.branch {
             Some(b) => crate::gate::rules_for(v, &repo, b)?,
             None => {
-                let mut all = v.list::<Rule>(&(&repo.id,), None, usize::MAX)?.items;
+                let mut all = crate::gate::for_every(v)?;
+                all.extend(v.list::<Rule>(&(&repo.id,), None, usize::MAX)?.items);
                 all.retain(|r| !r.removed);
                 all
             }
@@ -44,6 +51,8 @@ impl Query for Rules {
 operation!(SetRule: SetRuleIn => Rule, "code.set_rule", "Set branch rule", "Adds a rule for branches, or changes one, with a reason. All rules that cover a branch apply together. Only a person can do this. Anyone else can propose it with `rules.propose`.", DESTRUCTIVE, NEEDS_PERSON);
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct SetRuleIn {
+    /// The repository, or `*` for every one there is and will be. For that you have to manage the
+    /// organization. A repository can add rules of its own to it, and take nothing away.
     pub repo: String,
     /// The rule to change. A new one, if left out.
     #[serde(default)]
@@ -71,10 +80,39 @@ fn sensible(r: &BranchRule) -> Result<(), Fault> {
     }
     Ok(())
 }
+/// Where a rule holds: in one repository, or in all of them.
+struct Where {
+    id: String,
+    name: String,
+    scope: Scope,
+}
+impl Where {
+    fn one(r: Repo) -> Where {
+        Where { scope: r.scope(), id: r.id, name: r.name }
+    }
+    fn every() -> Where {
+        Where { id: EVERY.into(), name: "every repository".into(), scope: Scope::org() }
+    }
+    fn find(v: &View, which: &str) -> Result<Where, Fault> {
+        if which != EVERY {
+            return find(v, which).map(Where::one);
+        }
+        v.require(&Scope::org(), Level::Read)?;
+        Ok(Where::every())
+    }
+    fn to_change(tx: &Tx, which: &str) -> Result<Where, Fault> {
+        if which != EVERY {
+            return to_change(tx, which, Level::Manage).map(Where::one);
+        }
+        tx.require(&Scope::org(), Level::Manage)?;
+        Ok(Where::every())
+    }
+}
+
 /// Saves the next version of a rule and keeps it for good.
 fn save(
     tx: &mut Tx,
-    repo: &Repo,
+    repo: &Where,
     old: Option<Rule>,
     rule: BranchRule,
     reason: &str,
@@ -93,7 +131,7 @@ fn save(
         removed,
     };
     let id = rule_id(&r.id);
-    rulebook::saved(tx, rulebook::Saving { id, place: repo.scope(), version: r.version, reason, removed })?;
+    rulebook::saved(tx, rulebook::Saving { id, place: repo.scope.clone(), version: r.version, reason, removed })?;
     tx.put(&r)?;
     tx.put(&RuleVersion(r.clone()))?;
     let required = |b: &BranchRule| {
@@ -108,12 +146,12 @@ fn save(
         version: r.version,
         checks_removed: was.into_iter().filter(|c| !kept.contains(c)).collect(),
     };
-    tx.emit(&repo.scope(), &format!("branch_rule:{}", r.id), &e)?;
+    tx.emit(&repo.scope, &format!("branch_rule:{}", r.id), &e)?;
     Ok(r)
 }
 impl Command for SetRule {
     fn run(tx: &mut Tx, i: SetRuleIn) -> Result<Rule, Fault> {
-        let repo = to_change(tx, &i.repo, Level::Manage)?;
+        let repo = Where::to_change(tx, &i.repo)?;
         sensible(&i.rule)?;
         for c in &i.rule.reported {
             if tx.get::<Member>(&c.by)?.is_none() {
@@ -121,7 +159,8 @@ impl Command for SetRule {
             }
         }
         // A pattern may cover others as well, and then holds for those.
-        if objects::names::is_ref_name(&i.rule.pattern)
+        if repo.id != EVERY
+            && objects::names::is_ref_name(&i.rule.pattern)
             && let Some(host) = crate::mirror::decided_by(tx, &repo.id, &format!("{HEADS}{}", i.rule.pattern))?
         {
             return Err(Fault::conflict(format!(
@@ -133,7 +172,7 @@ impl Command for SetRule {
         save(tx, &repo, old, i.rule, &i.reason, false)
     }
 }
-fn current(tx: &View, repo: &Repo, id: String) -> Result<Rule, Fault> {
+fn current(tx: &View, repo: &Where, id: String) -> Result<Rule, Fault> {
     let found = tx.get::<Rule>(&(repo.id.clone(), id))?.filter(|r| !r.removed);
     found.ok_or_else(|| Fault::not_found("such rule"))
 }
@@ -155,7 +194,7 @@ pub struct RemoveRuleIn {
 operation!(RemoveRule: RemoveRuleIn => Removed, "code.remove_rule", "Remove branch rule", "Ends a rule, with a reason. The branches it covered can then change without it. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.", DESTRUCTIVE, NEEDS_PERSON);
 impl Command for RemoveRule {
     fn run(tx: &mut Tx, i: RemoveRuleIn) -> Result<Removed, Fault> {
-        let repo = to_change(tx, &i.repo, Level::Manage)?;
+        let repo = Where::to_change(tx, &i.repo)?;
         let old = current(tx, &repo, i.id)?;
         let rule = old.rule.clone();
         save(tx, &repo, Some(old), rule, &i.reason, true)?;
@@ -166,7 +205,7 @@ impl Command for RemoveRule {
 operation!(History: WhichRule => RulesOut, "code.rule_history", "Rule history", "Every version of a branch rule, oldest first, with who set it and when.");
 impl Query for History {
     fn run(v: &View, i: WhichRule) -> Result<RulesOut, Fault> {
-        let repo = find(v, &i.repo)?;
+        let repo = Where::find(v, &i.repo)?;
         let all = v.list::<RuleVersion>(&(&repo.id, &i.id), None, usize::MAX)?.items;
         if all.is_empty() {
             return Err(Fault::not_found("such rule"));
@@ -185,16 +224,16 @@ pub const RULES: rulebook::Kind =
 fn about(v: &View, op: &str, input: &Value) -> Result<rulebook::About, Fault> {
     if op == RemoveRule::NAME {
         let i: RemoveRuleIn = read(input)?;
-        let repo = find(v, &i.repo)?;
+        let repo = Where::find(v, &i.repo)?;
         let old = current(v, &repo, i.id)?;
         let reads = rulebook::Reads { says: vec!["This rule ends.".into()], ..reads(&repo, &old.rule) };
-        return Ok(rulebook::About { place: repo.scope(), rule: Some(rule_id(&old.id)), reads });
+        return Ok(rulebook::About { place: repo.scope.clone(), rule: Some(rule_id(&old.id)), reads });
     }
     let i: SetRuleIn = read(input)?;
     sensible(&i.rule)?;
-    let repo = find(v, &i.repo)?;
+    let repo = Where::find(v, &i.repo)?;
     let old = i.id.map(|id| current(v, &repo, id)).transpose()?;
-    Ok(rulebook::About { place: repo.scope(), rule: old.map(|o| rule_id(&o.id)), reads: reads(&repo, &i.rule) })
+    Ok(rulebook::About { place: repo.scope.clone(), rule: old.map(|o| rule_id(&o.id)), reads: reads(&repo, &i.rule) })
 }
 fn read<T: serde::de::DeserializeOwned>(input: &Value) -> Result<T, Fault> {
     serde_json::from_value(input.clone()).map_err(|e| Fault::invalid(format!("This is not a branch rule: {e}.")))
@@ -209,18 +248,23 @@ fn set(tx: &mut Tx, op: &str, input: Value) -> Result<String, Fault> {
     Ok(rule_id(&SetRule::run(tx, read(&input)?)?.id))
 }
 fn now(v: &View, r: &rulebook::Rule) -> Result<rulebook::Reads, Fault> {
-    let (Some(repo), Some((_, id))) = (r.place.0.strip_prefix("repo:"), r.id.split_once(':')) else {
-        return Ok(rulebook::Reads::default());
+    let Some((_, id)) = r.id.split_once(':') else { return Ok(rulebook::Reads::default()) };
+    let repo = match r.place.0.strip_prefix("repo:") {
+        Some(repo) => v.get::<Repo>(&repo.to_owned())?.map(Where::one),
+        None => Some(Where::every()),
     };
-    let Some(repo) = v.get::<Repo>(&repo.to_owned())? else { return Ok(rulebook::Reads::default()) };
+    let Some(repo) = repo else { return Ok(rulebook::Reads::default()) };
     let rule = v.get::<Rule>(&(repo.id.clone(), id.to_owned()))?;
     Ok(rule.map(|r| reads(&repo, &r.rule)).unwrap_or_default())
 }
-fn reads(repo: &Repo, r: &BranchRule) -> rulebook::Reads {
+fn reads(repo: &Where, r: &BranchRule) -> rulebook::Reads {
     rulebook::Reads {
-        title: format!("Branch {} of {}", r.pattern, repo.name),
+        title: match repo.id == EVERY {
+            true => format!("Branch {} in every repository", r.pattern),
+            false => format!("Branch {} of {}", r.pattern, repo.name),
+        },
         says: says(r),
-        address: format!("/code/{}/rules", repo.name),
+        address: if repo.id == EVERY { "/settings/policy".into() } else { format!("/code/{}/rules", repo.name) },
     }
 }
 /// What a rule asks for, one thing in each sentence, the most important first.

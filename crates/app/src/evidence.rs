@@ -8,6 +8,7 @@ use ::evidence::links::{
 use ::evidence::model::{Made, Said, Strength};
 use ::evidence::{standing, uses};
 use ::pulls::Pull;
+use ::pulls::doubts::{Criterion as Left, Unaddressed};
 use ::pulls::others::{About, Evidence as Shown, Unmet};
 use ::queue::model::Testing;
 use code::model::{ChangeKind, HEADS, Ref, Repo, Rule};
@@ -221,6 +222,16 @@ fn criteria(v: &View, on: &str) -> Result<Vec<Criterion>, Fault> {
         out.extend(v.get::<Ticket>(id)?.into_iter().flat_map(asks));
     }
     Ok(out)
+}
+/// Criteria of its tickets that nobody linked any check to, nor disputed (PR-19).
+pub fn unaddressed(v: &View, p: &Pull) -> Result<Vec<Unaddressed>, Fault> {
+    let mut found = Vec::new();
+    for c in criteria(v, &p.subject())? {
+        if !::evidence::claims::is_addressed(v, &p.repo, &c.ticket, &c.id)? {
+            found.push(Unaddressed { about: Left { ticket: c.ticket, criterion: c.id }, text: c.text });
+        }
+    }
+    Ok(found)
 }
 fn asks(t: Ticket) -> Vec<Criterion> {
     t.criteria.into_iter().map(|c| Criterion { ticket: t.id.clone(), id: c.id, text: c.text }).collect()
@@ -510,6 +521,19 @@ fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         let on = format!("pull:{}", e.data["pull"].as_u64().unwrap_or_default());
         return tx.as_system("what a merge relied on is kept, whoever merged", |tx| {
             ::evidence::ops::merged(tx, &on).map(|_| ())
+        });
+    }
+    if e.kind == "policy.changed" {
+        return tx.as_system("what policy asks of evidence holds in places its author may not see", |tx| {
+            let one = e.data["place"].as_str().and_then(|p| p.strip_prefix("repo:")).map(str::to_owned);
+            let all = match one {
+                Some(id) => tx.get::<Repo>(&id)?.into_iter().collect(),
+                None => tx.list::<Repo>(&(), None, usize::MAX)?.items,
+            };
+            for r in all.into_iter().filter(Repo::is_here) {
+                standing::changed(tx, &r.id, None)?;
+            }
+            Ok(())
         });
     }
     if e.kind != "branch.moved" {

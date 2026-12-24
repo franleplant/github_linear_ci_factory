@@ -3,15 +3,17 @@
 //!
 //! What is dealt with or cleared before it goes out does not go out any more.
 
+use crate::away::{AwayIn, AwayOut, Since};
 use crate::model::*;
 use jiff::Timestamp;
-use jiff::civil::Time;
+use jiff::civil::{Time, Weekday};
 use jiff::tz::TimeZone;
 use kernel::*;
 use rules::inbox as rule;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 /// Sends what is due by email. An effect, whose payload is a [`Letter`].
 pub const MAIL: &str = "inbox.mail";
@@ -24,6 +26,7 @@ const GATHER: u64 = 3 * 60_000;
 const FRESH: u64 = 10 * 60_000;
 /// The most that one email lists. It says how many more there are.
 const LISTED: usize = 100;
+const DAY: u64 = 24 * 60 * 60_000;
 const KINDS: [Kind; 5] = [Kind::Decision, Kind::Request, Kind::Mention, Kind::Outcome, Kind::News];
 const SOURCES: [Source; 3] = [Source::Person, Source::Agent, Source::Plumbline];
 
@@ -33,7 +36,8 @@ const SOURCES: [Source; 3] = [Source::Person, Source::Agent, Source::Plumbline];
 pub struct Routes {
     /// The inbox.
     pub app: bool,
-    /// A notification of the browser, while Plumbline is open in it.
+    /// A notification of the browser: of one where Plumbline is open, and of those in `inbox.devices`
+    /// also while it is closed.
     pub browser: bool,
     /// An email, a few minutes later unless it was dealt with by then.
     pub email: bool,
@@ -54,17 +58,24 @@ pub struct Choice {
     pub source: Source,
     pub routes: Routes,
 }
-/// When the daily summary goes out.
+/// When the summary goes out, and what is in it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SummaryTime {
     /// The hour of the day, from 0 to 23.
     pub hour: u8,
     /// The time zone, such as `America/Argentina/Buenos_Aires`.
     pub zone: String,
+    /// Once a week, on Mondays, instead of every day.
+    #[serde(default)]
+    pub weekly: bool,
+    /// It begins with what happened since the one before, as `home.away` shows it. It then goes out
+    /// even if nothing else is in it.
+    #[serde(default)]
+    pub away: bool,
 }
 impl Default for SummaryTime {
     fn default() -> Self {
-        SummaryTime { hour: 8, zone: "UTC".into() }
+        SummaryTime { hour: 8, zone: "UTC".into(), weekly: false, away: false }
     }
 }
 impl SummaryTime {
@@ -74,10 +85,11 @@ impl SummaryTime {
         let now = Timestamp::from_millisecond(i64::try_from(now).ok()?).ok()?;
         let hour = Time::new(i8::try_from(self.hour).ok()?, 0, 0, 0).ok()?;
         let mut day = zone.to_datetime(now).date();
-        // A clock can be moved past midnight, so today and tomorrow may both be over.
-        for _ in 0..3 {
+        // A clock can be moved past midnight, so today and tomorrow may both be over. A Monday is
+        // among the days after them.
+        for _ in 0..10 {
             let at = zone.to_ambiguous_timestamp(day.to_datetime(hour)).compatible().ok()?;
-            if at > now {
+            if at > now && (!self.weekly || day.weekday() == Weekday::Monday) {
                 return u64::try_from(at.as_millisecond()).ok();
             }
             day = day.tomorrow().ok()?;
@@ -87,7 +99,7 @@ impl SummaryTime {
 }
 
 /// What someone chose. Whoever has none chose nothing.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Chosen {
     pub member: String,
     /// Only what differs from what it is for everyone to begin with.
@@ -163,6 +175,9 @@ pub struct Going {
     pub summary: Option<u64>,
     /// When what no browser fetched is too old.
     pub stale: Option<u64>,
+    /// When the last summary went out.
+    #[serde(default)]
+    pub last: Option<u64>,
 }
 impl Record for Going {
     const TABLE: &'static str = "inbox_going";
@@ -175,7 +190,7 @@ impl Record for Going {
     }
 }
 fn going(v: &View, member: &str) -> Result<Going, Fault> {
-    let none = || Going { member: member.into(), email: None, summary: None, stale: None };
+    let none = || Going { member: member.into(), email: None, summary: None, stale: None, last: None };
     Ok(v.get::<Going>(&member.to_owned())?.unwrap_or_else(none))
 }
 fn timer(tx: &mut Tx, member: &str, due: u64) -> Result<u64, Fault> {
@@ -210,6 +225,9 @@ pub(crate) fn send(
     let due = now.saturating_add(GATHER).max(quiet_until);
     if email && g.email.is_none_or(|at| at > due) {
         g.email = Some(timer(tx, member, due)?);
+    }
+    if browser {
+        crate::device::alert(tx, &out)?;
     }
     if browser && g.stale.is_none() {
         g.stale = Some(timer(tx, member, now.saturating_add(FRESH))?);
@@ -252,6 +270,12 @@ pub struct Letter {
     pub lines: Vec<(String, Line)>,
     /// How many there are besides these.
     pub more: usize,
+    /// It covers a week instead of a day.
+    #[serde(default)]
+    pub weekly: bool,
+    /// It begins with what happened after this time.
+    #[serde(default)]
+    pub since: Option<u64>,
 }
 
 /// Sends what is due for a member.
@@ -265,6 +289,10 @@ pub fn go(tx: &mut Tx, which: &Value) -> Result<(), Fault> {
     }
     let c = chosen(tx, &member)?;
     let all = tx.list::<Out>(&(&member,), None, usize::MAX)?.items;
+    let period = if c.summary.weekly { 7 * DAY } else { DAY };
+    // Two days more than a period can be, for whoever just changed when it comes.
+    let last = g.last.filter(|l| now.saturating_sub(*l) <= period + 2 * DAY);
+    let since = (summary && c.summary.away).then(|| last.unwrap_or(now.saturating_sub(period)));
     for (is_summary, due) in [(false, email), (true, summary)] {
         let mut lines: Vec<_> = all
             .iter()
@@ -277,10 +305,18 @@ pub fn go(tx: &mut Tx, which: &Value) -> Result<(), Fault> {
             .map(|o| (o.about.clone(), o.line.clone()))
             .rev()
             .collect();
-        if !lines.is_empty() {
+        let since = since.filter(|_| is_summary);
+        if !lines.is_empty() || since.is_some() {
             let more = lines.len().saturating_sub(LISTED);
             lines.truncate(LISTED);
-            let letter = Letter { member: member.clone(), summary: is_summary, lines, more };
+            let letter = Letter {
+                member: member.clone(),
+                summary: is_summary,
+                lines,
+                more,
+                weekly: is_summary && c.summary.weekly,
+                since,
+            };
             tx.effect(MAIL, &Scope::member(&member), serde_json::to_value(letter)?, now)?;
         }
     }
@@ -307,6 +343,13 @@ pub fn go(tx: &mut Tx, which: &Value) -> Result<(), Fault> {
     if let Some(at) = next {
         g.stale = Some(timer(tx, &member, at)?);
     }
+    if summary {
+        g.last = Some(now);
+        let is_person = tx.get::<Member>(&member)?.is_some_and(|m| m.is_active_person());
+        if c.summary.away && is_person {
+            g.summary = c.summary.next(now).map(|at| timer(tx, &member, at)).transpose()?;
+        }
+    }
     tx.put(&g)
 }
 
@@ -326,6 +369,11 @@ pub struct Written {
     pub summary: bool,
     pub about: Vec<Paragraph>,
     pub more: usize,
+    pub weekly: bool,
+    /// What happened without them, if they want that and anything did.
+    pub away: Option<AwayOut>,
+    /// What everyone who is named in `away` is called.
+    pub names: BTreeMap<String, String>,
 }
 /// Writes an email with what its reader can read now. Nothing if there is nothing left to say
 /// (G8).
@@ -354,11 +402,22 @@ pub fn write(engine: &Engine, realm: &str, letter: &Value, now: u64) -> Result<O
                 None => what.push((line.what.clone(), 1)),
             }
         }
-        Ok((!about.is_empty()).then_some(Written {
+        let away = letter.since.map(|since| <Since as Query>::run(v, AwayIn { since: Some(since) }));
+        let away = away.transpose()?.filter(|a| !a.is_empty());
+        let mut names = BTreeMap::new();
+        for a in away.iter().flat_map(AwayOut::authors) {
+            if let Some(m) = v.get::<Member>(&a.member)? {
+                names.insert(m.id, m.name);
+            }
+        }
+        Ok((!about.is_empty() || away.is_some()).then_some(Written {
             account: member.account,
             summary: letter.summary,
             about,
             more: letter.more,
+            weekly: letter.weekly,
+            away,
+            names,
         }))
     })?;
     Ok(written)
@@ -424,11 +483,11 @@ pub struct ChooseIn {
     /// Whether taking part in something follows it from now on.
     #[serde(default)]
     pub follow_by_taking_part: Option<bool>,
-    /// When the daily summary goes out.
+    /// When the summary goes out, and what is in it.
     #[serde(default)]
     pub summary: Option<SummaryTime>,
 }
-operation!(Choose: ChooseIn => InboxSettings, "inbox.choose", "Change notification settings", "Chooses what reaches you in the app, in the browser, by email and in the daily summary, when that summary is sent, and whether taking part in something follows it.");
+operation!(Choose: ChooseIn => InboxSettings, "inbox.choose", "Change notification settings", "Chooses what reaches you in the app, in the browser, by email and in the summary, when that summary is sent and whether it begins with what happened while you were away, and whether taking part in something follows it.");
 impl Command for Choose {
     fn run(tx: &mut Tx, i: ChooseIn) -> Result<InboxSettings, Fault> {
         let me = me(tx)?;
@@ -454,13 +513,15 @@ impl Command for Choose {
                     "There is no time zone with this name. One is America/Argentina/Buenos_Aires.",
                 ));
             };
-            c.summary = at;
             // What is waiting already goes out at the new time.
+            let waits = tx.list::<Out>(&(&me,), None, usize::MAX)?.items.iter().any(|o| o.summary);
             let mut g = going(tx, &me)?;
-            if g.summary.is_some() {
-                g.summary = Some(timer(tx, &me, next)?);
-                tx.put(&g)?;
-            }
+            // The time was set only for what happened without them, which they no longer want.
+            let only_away = c.summary.away && !waits;
+            let goes = at.away || (g.summary.is_some() && !only_away);
+            g.summary = if goes { Some(timer(tx, &me, next)?) } else { None };
+            tx.put(&g)?;
+            c.summary = at;
         }
         tx.put(&c)?;
         tx.emit(&Scope::member(&me), &subject(&me), &SettingsChanged { member: me.clone() })?;
@@ -531,7 +592,7 @@ mod tests {
     /// The hour is that of the clock on the wall, also when the clocks change.
     #[test]
     fn a_summary_goes_out_at_the_same_hour_every_day() {
-        let s = |hour, zone: &str| SummaryTime { hour, zone: zone.into() };
+        let s = |hour, zone: &str| SummaryTime { hour, zone: zone.into(), ..SummaryTime::default() };
         let baires = s(8, "America/Argentina/Buenos_Aires");
         assert_eq!(baires.next(at("2026-12-23T10:59:59Z")), Some(at("2026-12-23T11:00:00Z")));
         assert_eq!(baires.next(at("2026-12-23T11:00:00Z")), Some(at("2026-12-24T11:00:00Z")));

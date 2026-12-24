@@ -6,6 +6,7 @@ import { type Refused, useAct, useActNow, useAll, useRead, useStart } from "../.
 import { type LinkKind, type Ops, type Project } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
 import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers } from "../../ui";
+import { Order } from "../moderation/parts";
 import { ConflictsOf } from "./Conflicts";
 import { promiseFacts } from "./Flagged";
 import { Exchange } from "./Outside";
@@ -13,8 +14,10 @@ import { AskForTickets } from "./Proposals";
 import { Suggestions } from "./Triage";
 import { TicketFields, cleared, fieldsOf } from "./fields";
 import { sentence } from "./history";
+import { Overlapping } from "./Overlaps";
 import { OwnValue, State, TicketRows, categories, cycleName, dayName, isClosed, priorities, useFlow } from "./state";
 import type { Detail, Ticket } from "./types";
+import "./tickets.css";
 
 const kinds: [LinkKind, string][] = [
   ["blocked_by", t("Waits on")],
@@ -475,6 +478,31 @@ function Actions(p: { detail: Detail; mine: number | undefined }) {
   );
 }
 
+/** What the work is and how far it is, for whoever is about to do it. What it holds up is said beside it. */
+export function TicketInShort(p: { id: string }) {
+  const d = useRead("tickets.get", { ticket: p.id }).data;
+  if (!d) return null;
+  const x = d.ticket;
+  return (
+    <>
+      {x.description && <Said text={x.description} />}
+      <LatestNote detail={d} mine={undefined} />
+      <Criteria ticket={x} pulls={d.pulls} />
+      {d.blocks.length > 0 && (
+        <Section title={t("Holds up")}>
+          <ul className="plain">
+            {d.blocks.map((b) => (
+              <li key={b.id}>
+                <Reference subject={`ticket:${b.id}`} />
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+    </>
+  );
+}
+
 export function One() {
   const { id = "" } = useParams();
   const go = useNavigate();
@@ -508,6 +536,7 @@ export function One() {
             side={
               <>
                 <Details detail={d} mine={mine} />
+                <Order on={`ticket:${d.ticket.id}`} by={d.ticket.created_by.member} mine={d.ticket.created_by.member === me.data?.id} hidden={d.ticket.hidden} />
                 <Side title={t("More")}>
                   <div className="stacked more-of">
                     {!isClosed(x.category) && <Link className="button" to={`/tickets/t/${x.id}/context`}><BookOpen aria-hidden="true" />{t("What an agent starts with")}</Link>}
@@ -561,6 +590,7 @@ export function One() {
             )}
             {x.description ? <Said text={x.description} /> : !d.compact && <p className="muted">{t("No description.")}</p>}
             {x.category === "not_started" && !d.ready && <WhyNot ticket={x} />}
+            <Overlapping about={`ticket:${x.id}`} />
             <Criteria ticket={x} pulls={d.pulls} />
             <EvidenceOf subject={`ticket:${x.id}`} />
             {d.from_outside && <Exchange ticket={x} from={d.from_outside} />}

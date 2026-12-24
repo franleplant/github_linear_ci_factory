@@ -92,7 +92,7 @@ pub enum Why {
 
 /// One thing that happened to the object of an item. The same thing happening again is counted,
 /// not added.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Line {
     /// One sentence, in Plumbline's words.
     pub what: String,
@@ -117,7 +117,7 @@ pub struct Line {
 }
 
 /// All that someone was told about one object (NAV-3).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Item {
     pub member: String,
     /// The object, such as `pull:12`.
@@ -256,4 +256,5 @@ events! {
     Changed "inbox.changed" "Something arrived in an inbox, came back, or was cleared." { member: String }
     FollowChanged "inbox.follow_changed" "Someone chose what they follow." { member: String }
     SettingsChanged "inbox.settings_changed" "Someone chose what reaches them, and how." { member: String }
+    DevicesChanged "inbox.devices_changed" "A browser that alerts someone was added or taken off." { member: String, device: String }
 }

@@ -378,11 +378,11 @@ pub struct Entry {
 pub fn entry(view: &View, account: &str) -> Result<Entry, Fault> {
     let member = member_of(view, account)?.filter(|m| m.active);
     let inside = member.as_ref().is_some_and(|m| !matches!(m.role, Role::Outsider | Role::Owner));
-    Ok(Entry {
-        provider_only: inside && settings(view)?.required,
-        has_public: !view.by::<kernel::Place>("public", &(), None, 1)?.items.is_empty(),
-        member,
-    })
+    let mut has_public = false;
+    for p in view.by::<kernel::Place>("public", &(), None, usize::MAX)?.items {
+        has_public |= view.seen(&p.scope)? == Visibility::Public;
+    }
+    Ok(Entry { provider_only: inside && settings(view)?.required, has_public, member })
 }
 /// Makes someone who is signed in known here as an outsider, so that what they write has a name.
 pub fn take_part(tx: &mut Tx, account: &str, name: &str) -> Result<Member, Fault> {

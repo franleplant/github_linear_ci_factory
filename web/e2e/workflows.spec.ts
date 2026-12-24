@@ -237,6 +237,54 @@ test("a machine, a secret and a budget are added, and nobody can read the secret
   await page.screenshot({ path: "../evidence-out/budgets.png" });
 });
 
+test("a step asks for a kind of machine, and hears at once if there is none", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  const repo = await Repository.create(owner, "lighthouse");
+  const place = `repo:${repo.id}`;
+  const arm = await Machine.attach(request, owner, "arm-1", place);
+  await arm.is("linux", "arm64", 8, 16);
+  const render = await Machine.attach(request, owner, "render-1", place, "graphics");
+  await render.is("linux", "x86_64", 16, 64);
+  const step = (id: string, name: string, machines: string) => `[[steps]]
+id = "${id}"
+name = "${name}"
+run = "make ${id}"
+machines = "${machines}"
+`;
+  const text = `name = "Build the lamp"
+on = [{ by_hand = true }]
+
+${step("board", "For the lamp itself", "linux-arm64")}
+${step("picture", "The picture on the box", "graphics")}
+${step("installer", "The program for Windows", "windows-x86_64")}`;
+  const { id: workflow } = await owner.use("workflows_save", { place, text });
+  await owner.use("workflows_turn_on", { workflow });
+
+  await signIn(page);
+  await open(page, `workflows/machines?in=${place}`);
+  await say(page, "Each machine says what it is: its system, its processor, and how large it is.");
+  await expect(page.getByText("linux-arm64")).toBeVisible();
+  await expect(page.getByText("16 processors, 64 GB")).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/kinds-of-machine.png" });
+
+  await open(page, `workflows/w/${workflow}/text`);
+  await asText(page);
+  await say(page, "A step names the kind it needs. That can be one of these, or a group of your own.");
+  await expect(page.getByText("windows-x86_64").first()).toBeVisible();
+  const { id: run } = await owner.use("workflows_start", { workflow });
+  await open(page, `workflows/run/${run}`);
+  for (const machine of [arm, render]) {
+    const took = await machine.take();
+    await machine.say(took, "done\n");
+    await look(page);
+    await machine.finish(took, true);
+  }
+  await expect(page.locator(".facts").getByText("Failed")).toBeVisible();
+  await say(page, "Nobody here has Windows. The step does not wait for a machine that will never come. It says so, and what there is.");
+  await expect(page.getByText(/No machine here is windows-x86_64\. There is .*linux-arm64.*Attach one/).first()).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/no-such-machine.png", fullPage: true });
+});
+
 const shop = (price: string) => `<!doctype html><html lang="en"><title>The shop</title><meta name="viewport" content="width=device-width">
 <style>body{font:18px system-ui;margin:0;background:#fbf6ee;color:#2b2118}header{padding:28px 48px;background:#2b2118;color:#fbf6ee;font-size:26px;font-weight:700}main{padding:48px;display:flex;gap:28px}section{background:#fff;padding:28px;border-radius:14px;width:220px;box-shadow:0 2px 12px #0001}b{display:block;font-size:22px;margin:8px 0}button{font:inherit;background:#c2532d;color:#fff;border:0;border-radius:8px;padding:10px 18px;margin-top:14px}</style>
 <header>The shop</header><main>${["Teapot", "Two cups", "Tray"].map((n) => `<section>${n}<b>${price}</b><button>Add to basket</button></section>`).join("")}</main></html>`;

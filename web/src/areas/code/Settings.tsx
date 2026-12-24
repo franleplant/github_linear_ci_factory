@@ -5,7 +5,7 @@ import { Link, useNavigate } from "react-router";
 import { useRead } from "../../api/client";
 import type { RepoView, VisibilityName } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { Act, By, FormButton, Loaded, Notice, Page, PlaceAccess, Row, Rows, SelectField, StatusMark, TextField, Time } from "../../ui";
+import { Act, By, FormButton, Loaded, Notice, Page, PlaceAccess, Row, Rows, Section, SelectField, StatusMark, SteerButton, Steered, TextField, Time } from "../../ui";
 import { Mirrors } from "./Mirrors";
 import { Transfer } from "./Transfer";
 import { RepoPage, Visibility } from "./parts";
@@ -185,6 +185,10 @@ export function Settings(p: { repo: RepoView }) {
             <dd className="mono">{repo.default_branch}</dd>
           </dl>
         </section>
+        <Section title={t("Agent work")} actions={<SteerButton of={`repo:${repo.id}`} />}>
+          <p className="muted">{t("Pause, stop or reprioritize everything that agents do in this repository.")}</p>
+          <Steered of={`repo:${repo.id}`} />
+        </Section>
         <PlaceAccess place={`repo:${repo.id}`} actions={manages && isActive && <ChangeVisibility key={repo.visibility} repo={repo} />} />
         <Mirrors repo={repo} />
         <Forks repo={repo} />

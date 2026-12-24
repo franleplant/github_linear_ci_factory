@@ -4,6 +4,7 @@
 use crate::definition::{CacheOf, Keep, Kind, Service, Size};
 use crate::engine::{Attempt, Doing, finish_step};
 use crate::expr;
+use crate::kinds::Is;
 use crate::model::*;
 use crate::ops::{Done, operation};
 use crate::results::Repeated;
@@ -21,6 +22,7 @@ pub(crate) fn register(r: Registry) -> Registry {
         .query::<List>()
         .command::<Remove>()
         .query::<Waiting>()
+        .command::<Report>()
         .command::<Take>()
         .command::<Renew>()
         .command::<Finish>()
@@ -62,6 +64,9 @@ pub struct Machine {
     pub name: String,
     /// The group that steps can ask for with `machines`.
     pub group: String,
+    /// What it said about itself. Absent until its runner program was started once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is: Option<Is>,
     pub added_by: Author,
     pub added_at: u64,
     /// When it last took, reported or asked for work.
@@ -107,7 +112,8 @@ pub struct AddIn {
     /// `org` to work for everyone, or a team or repository to work only for that.
     pub place: Scope,
     pub name: String,
-    /// The group that steps ask for with `machines`. Empty if left out, for steps that do not ask.
+    /// The group that steps ask for with `machines`, such as `gpu`. Empty if left out. Steps can always
+    /// ask for what the machine is, such as `linux-arm64`, without a group.
     #[serde(default)]
     pub group: String,
     /// SHA-256, in lower-case hexadecimal, of a random key of at least 32 bytes. Plumbline never sees the
@@ -129,6 +135,7 @@ impl Command for Add {
             place: i.place,
             name,
             group: i.group,
+            is: None,
             added_by: tx.actor().author(),
             added_at: tx.now(),
             seen_at: 0,
@@ -188,7 +195,38 @@ impl Command for Remove {
             None => Ok(()),
         })?;
         tx.emit(&m.place, &format!("machine:{}", m.id), &MachineRemoved { machine: m.id.clone() })?;
+        tx.as_system("steps that only it could do need not wait", |tx| crate::kinds::changed(tx, &m))?;
         Ok(Done {})
+    }
+}
+
+operation!(Report: ReportIn => Machine, "machines.report", "Say what a machine is", "For the runner program: that the machine is there, and what it is. Call it at the start, and every minute while there is no work.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "MachineReportIn")]
+pub struct ReportIn {
+    #[serde(flatten)]
+    pub machine: SignedIn,
+    /// Steps can then ask for it by its kind, such as `linux-arm64`, and it gets none that are too large
+    /// for it. Left out, it keeps what it said before.
+    #[serde(default)]
+    pub is: Option<Is>,
+}
+impl Command for Report {
+    fn run(tx: &mut Tx, i: ReportIn) -> Result<Machine, Fault> {
+        if i.is.as_ref().is_some_and(|is| !is.is_sound()) {
+            return Err(Fault::invalid(
+                "Name the system and the processor in small letters, such as linux and arm64, and say how many processors and MB of memory it has.",
+            ));
+        }
+        tx.as_system(WHY, |tx| {
+            let was = who(tx, &i.machine)?;
+            let m = Machine { seen_at: tx.now(), is: i.is.or(was.is.clone()), ..was.clone() };
+            tx.put(&m)?;
+            if was.is.is_some() && m.is != was.is {
+                crate::kinds::changed(tx, &was)?;
+            }
+            Ok(m)
+        })
     }
 }
 
@@ -209,23 +247,6 @@ pub(crate) fn who(v: &View, s: &SignedIn) -> Result<Machine, Fault> {
 }
 pub(crate) const WHY: &str = "a machine is let in by its key, and has no access of its own";
 
-/// The step this machine should do next: what asks for its group first, then what asks for none.
-fn next(v: &View, m: &Machine) -> Result<Option<StepRun>, Fault> {
-    // Reads only the one, because every idle machine asks all the time.
-    let first = |group: &str| {
-        let page = if m.place == Scope::org() {
-            v.by::<StepRun>("offered", &(group,), None, 1)?
-        } else {
-            v.by::<StepRun>("offered_at", &(group, &m.place.0), None, 1)?
-        };
-        Ok::<_, Fault>(page.items.into_iter().next())
-    };
-    match first(&m.group)? {
-        None if !m.group.is_empty() => first(""),
-        found => Ok(found),
-    }
-}
-
 operation!(Waiting: SignedIn => WaitingOut, "machines.waiting", "Is there work", "For the runner program: whether there is work this machine could take.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "MachineWaiting")]
@@ -234,7 +255,7 @@ pub struct WaitingOut {
 }
 impl Query for Waiting {
     fn run(v: &View, i: SignedIn) -> Result<WaitingOut, Fault> {
-        v.as_system(WHY, |v| Ok(WaitingOut { work: next(v, &who(v, &i)?)?.is_some() }))
+        v.as_system(WHY, |v| Ok(WaitingOut { work: crate::kinds::next(v, &who(v, &i)?)?.is_some() }))
     }
 }
 
@@ -376,7 +397,7 @@ impl Command for Take {
                 }
             }
             // A step whose values cannot be worked out fails here, and the next one is tried.
-            while let Some(s) = next(tx, &m)? {
+            while let Some(s) = crate::kinds::next(tx, &m)? {
                 let mut doing = Doing::load(tx, &s.run)?;
                 let at = doing.find(s.at, s.item).ok_or_else(|| Fault::Broken("an offered step is missing".into()))?;
                 let until = tx.now() + HOLD;
@@ -476,7 +497,8 @@ pub(crate) fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, Str
         cases: crate::results::to_repeat(v, &doing.run, s)?,
         secrets: d.secrets.clone(),
         prove: d.prove.clone(),
-        reach: doing.reach(),
+        // What policy no longer allows is out of reach at once, also for what was turned on before.
+        reach: v.policy(&doing.run.place)?.of(&doing.reach()),
         contents: doing.run.contents.clone(),
         only: d.reuse.clone(),
         until: s.until.unwrap_or(u64::MAX),

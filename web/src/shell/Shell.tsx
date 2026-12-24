@@ -5,6 +5,7 @@ import { type Refusal, org, rememberOrg, signOut, useLive, useRead } from "../ap
 import type { Member } from "../api/ops.gen";
 import { ConfirmPerson } from "../account/ConfirmPerson";
 import { Personal } from "../account/Personal";
+import { Trouble } from "../areas/status/Trouble";
 import { areas, start } from "../areas";
 import { Arrivals } from "../areas/inbox/notify";
 import { type Place, placeOf, places } from "../places";
@@ -155,6 +156,7 @@ function SignedIn(p: { me: Member }) {
             {t("Not connected. What you see may be out of date. It is tried again by itself.")}
           </p>
         )}
+        {live && <Trouble area={area.split("/")[1] ?? ""} />}
         <Inside place={here} className="inside-top" />
         <Standing key={area.split("/")[1]}>
           <Suspense fallback={<Waiting />}>

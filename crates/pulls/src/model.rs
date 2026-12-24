@@ -225,6 +225,17 @@ pub struct LeftQueue {
     pub at: u64,
 }
 
+/// What keeps a pull request from merging, in short, for lists (PR-1). `needed` on the pull request
+/// itself says all of it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct WaitsFor {
+    /// In plain words.
+    pub text: String,
+    pub waits: crate::ready::Waits,
+    /// How many more things it needs.
+    pub more: u32,
+}
+
 /// A person who manages the repository accepted what this change does to how changes are judged.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct RulesAccepted {
@@ -262,6 +273,9 @@ pub struct Pull {
     pub contributors: BTreeSet<Contributor>,
     /// The last commit when the description was written or confirmed.
     pub described: Oid,
+    /// Its author said what they were unsure of, or that there was nothing (PR-19).
+    #[serde(default)]
+    pub said_unsure: bool,
     /// Tickets it closes when it merges.
     pub closes: Vec<String>,
     /// Someone with write access stands behind those links.
@@ -279,6 +293,10 @@ pub struct Pull {
     pub by_hand: bool,
     /// Something it still needs waits on its author (TKT-24), as of the last look.
     pub needs_work: bool,
+    /// The first thing it still needs, as of the last look. Absent once it is queued or finished, or
+    /// if no rule holds it back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits_for: Option<WaitsFor>,
     pub rules_accepted: Option<RulesAccepted>,
     #[serde(default)]
     pub left_queue: Option<LeftQueue>,
@@ -290,6 +308,9 @@ pub struct Pull {
     pub landed: Option<Landed>,
     /// The merged pull request that this one takes back.
     pub reverts: Option<u64>,
+    /// Someone who manages the place hid what it says (ADM-13).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<kernel::moderation::Hidden>,
 }
 impl Pull {
     pub fn subject(&self) -> String {
@@ -322,6 +343,11 @@ impl Record for Pull {
     }
     fn scope(&self) -> Scope {
         Scope::repo(&self.repo)
+    }
+    fn veiled(&self) -> Option<(String, Self)> {
+        self.hidden.as_ref()?;
+        let gone = Pull { title: "Hidden pull request".into(), description: String::new(), ..self.clone() };
+        Some((self.author.member.clone(), gone))
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         let (finished, newest) = (self.state.is_finished(), u64::MAX - self.id);
@@ -512,6 +538,14 @@ events! {
     Created "pull.created" "A pull request was opened, perhaps as a draft." { pull: u64, repo: String, into: String, draft: bool }
     Updated "pull.updated" "A pull request has new commits." { pull: u64, repo: String, version: u64, head: Oid }
     Edited "pull.edited" "A pull request's title, description, links or target branch changed." { pull: u64, repo: String }
+    UnsureSaid "pull.unsure_said" "Someone said what they tried, assumed or were least sure of in a pull request." { pull: u64, repo: String }
+    AssumptionSettled "pull.assumption_settled" "A person confirmed or corrected something that a pull request assumed." {
+        pull: u64,
+        repo: String,
+        /// Its number on the pull request.
+        assumption: u64,
+        corrected: bool,
+    }
     Moved "pull.moved" "A pull request was marked ready or not ready, queued, taken out of the queue, closed, or reopened." {
         pull: u64,
         repo: String,

@@ -39,6 +39,9 @@ export function Away() {
       }
     >
       <Loaded read={read}>{(all) => <Parts all={all} />}</Loaded>
+      <p className="small">
+        <Link to="/inbox/settings">{t("Get this by email, every day or every Monday")}</Link>
+      </p>
     </Page>
   );
 }

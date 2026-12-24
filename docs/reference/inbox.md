@@ -3,6 +3,38 @@
 
 Everything that can be done with inbox. [The guide](../guide/inbox.md) explains how it fits together.
 
+## Alert me in this browser
+
+Alerts you in a browser or on a phone while Plumbline is closed, about what you chose for the browser in the notification settings. The browser gives the address and the keys. Adding the same one again renews it.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `inbox_add_device` |
+| Command line | `plumbline inbox add-device` |
+| API | `POST /api/v1/ORGANIZATION/inbox.add_device` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `name` | text | What to call it, such as `Phone`. |
+| `address` | text | The `endpoint` of the browser's push subscription. It starts with `https://`. |
+| `key` | text | Its key `p256dh`, in base64url. |
+| `secret` | text | Its secret `auth`, in base64url. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {id, name, added} | Added first, first. |
+| `public_key` | text | Optional. What a browser is given to accept alerts from here. Absent if this installation sends none. |
+
+```sh
+DEVICE=$(plumbline inbox add_device --name Phone --address https://push.example/send/k3f9 --key BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4 --secret BTBZMqHH6r4Tts7J_aSIgg --only items.0.id)
+```
+
 ## What just arrived
 
 What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once.
@@ -61,7 +93,7 @@ plumbline inbox bring-back ticket:$TICKET
 
 ## Change notification settings
 
-Chooses what reaches you in the app, in the browser, by email and in the daily summary, when that summary is sent, and whether taking part in something follows it.
+Chooses what reaches you in the app, in the browser, by email and in the summary, when that summary is sent and whether it begins with what happened while you were away, and whether taking part in something follows it.
 
 | Through | Call |
 |---|---|
@@ -76,7 +108,7 @@ It takes:
 | `routes` | list of {kind, source, routes} | Optional. The ways to change. Those left out stay as they are. |
 | `reset` | yes or no | Optional. Forget every way chosen before, and then change `routes`. |
 | `follow_by_taking_part` | yes or no | Optional. Whether taking part in something follows it from now on. |
-| `summary` | {hour, zone} | Optional. When the daily summary goes out. |
+| `summary` | {hour, zone, weekly, away} | Optional. When the summary goes out, and what is in it. |
 
 It answers:
 
@@ -84,13 +116,13 @@ It answers:
 |---|---|---|
 | `routes` | list of {kind, source, routes, chosen} | One for each kind and source. |
 | `follow_by_taking_part` | yes or no | Taking part in something follows it. |
-| `summary` | {hour, zone} |  |
+| `summary` | {hour, zone, weekly, away} |  |
 | `next_summary` | number | Optional. When the next summary goes out, in milliseconds since 1970. Absent if there is nothing in it yet. |
 
 ```sh
+plumbline inbox choose --summary '{"hour": 7, "zone": "Europe/Lisbon", "weekly": true, "away": true}'
 plumbline inbox choose --reset
 plumbline inbox choose --summary '{"hour": 7, "zone": "Europe/Lisbon"}'
-plumbline inbox choose --routes '[{"kind": "request", "source": "agent", "routes": {"app": true, "browser": false, "email": true, "summary": false}}]'
 ```
 
 ## Clear
@@ -142,6 +174,31 @@ It answers:
 
 ```sh
 plumbline inbox count
+```
+
+## Browsers that alert you
+
+The browsers and phones that alert you while Plumbline is closed, about what you chose for the browser in the notification settings.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `inbox_devices` |
+| Command line | `plumbline inbox devices` |
+| API | `POST /api/v1/ORGANIZATION/inbox.devices` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {id, name, added} | Added first, first. |
+| `public_key` | text | Optional. What a browser is given to accept alerts from here. Absent if this installation sends none. |
+
+```sh
+plumbline inbox devices
 ```
 
 ## Follow or mute
@@ -302,6 +359,35 @@ It answers:
 plumbline inbox put-off ticket:$TICKET 4102444800000
 ```
 
+## Stop alerts in a browser
+
+Stops the alerts in one of your browsers or phones, such as one you no longer have.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `inbox_remove_device` |
+| Command line | `plumbline inbox remove-device` |
+| API | `POST /api/v1/ORGANIZATION/inbox.remove_device` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `device` | text | From `inbox.devices`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {id, name, added} | Added first, first. |
+| `public_key` | text | Optional. What a browser is given to accept alerts from here. Absent if this installation sends none. |
+
+```sh
+plumbline inbox remove_device $DEVICE
+```
+
 ## Notification settings
 
 What reaches you in the app, in the browser, by email and in the daily summary, for each kind of thing and whoever caused it.
@@ -320,7 +406,7 @@ It answers:
 |---|---|---|
 | `routes` | list of {kind, source, routes, chosen} | One for each kind and source. |
 | `follow_by_taking_part` | yes or no | Taking part in something follows it. |
-| `summary` | {hour, zone} |  |
+| `summary` | {hour, zone, weekly, away} |  |
 | `next_summary` | number | Optional. When the next summary goes out, in milliseconds since 1970. Absent if there is nothing in it yet. |
 
 ```sh

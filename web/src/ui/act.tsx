@@ -133,7 +133,7 @@ export function Act<O extends OpName>(p: ActProps<O>) {
         className={p.compact ? "icon-button" : p.primary ? "button primary" : "button"}
         aria-disabled={act.isPending}
         aria-busy={act.isPending}
-        aria-label={p.compact ? name : undefined}
+        aria-label={p.compact ? [name, p.of].filter(Boolean).join(" ") : undefined}
         aria-keyshortcuts={keys}
         title={p.undo ? t("Can be undone for {n} seconds. Alt-click copies the MCP request.", { n: UNDO_SECONDS }) : t("Alt-click copies the MCP request.")}
         onClick={(e) => void click(e)}

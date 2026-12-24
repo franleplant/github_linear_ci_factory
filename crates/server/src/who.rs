@@ -67,6 +67,15 @@ pub fn place(e: &Engine, org: &str, actor: Actor, op: &str, now: u64) -> Result<
     }
 }
 
+/// Whether what is shown is good at all, before anything is done for it.
+pub fn is_known(e: &Engine, org: &str, h: &HeaderMap) -> bool {
+    match shown(h) {
+        Shown::Nothing => false,
+        Shown::Token(t) => e.sign_in(org, &t, "api", now()).is_ok_and(|a| !a.member.is_empty()),
+        Shown::Device(d) => session(e, &d).is_ok_and(|s| s.is_some()),
+    }
+}
+
 fn signed_out() -> Fault {
     Fault::refuse(RefusalCode::SignIn, "You are signed out. Sign in again.")
 }

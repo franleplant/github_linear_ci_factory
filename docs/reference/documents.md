@@ -322,7 +322,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -335,6 +335,7 @@ It answers:
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `home` | text | Optional. The status to go back to when a hold ends. |
 | `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
 plumbline documents make-ticket $DOC --quote "In December we open every day."

@@ -330,6 +330,100 @@ fn a_machine_works_only_for_its_place_and_its_group_and_shows_whether_it_answers
     assert_eq!(seen(), [false; 3]);
 }
 
+/// CI-22
+#[test]
+fn a_step_gets_the_kind_of_machine_it_asks_for_or_is_told_at_once_that_there_is_none() {
+    let o = Org::new();
+    let is = |system: &str, processor: &str, processors: u64, gigabytes: u64| json!({ "is": { "system": system, "processor": processor, "processors": processors, "memory": gigabytes * 1000 } });
+    let add = |name: &str, group: &str, what: Value| {
+        o.ok("machines.add", json!({ "place": "org", "name": name, "group": group, "hash": sha256_hex(b"key") }));
+        o.machine(name, "machines.report", what);
+    };
+    // A run with a step for each, that asks for a machine as it says.
+    let start = |asks: &[&str]| {
+        let step = |(i, a): (usize, &&str)| {
+            format!("[[steps]]\nid = 's{i}'\nneeds = []\nretries = 3\nrun = 'step {i}'\n{a}\n")
+        };
+        let steps: String = asks.iter().enumerate().map(step).collect();
+        let w = o.on(&format!("name = 'W'\non = [{{ by_hand = true }}]\n{steps}"));
+        let run = o.ok("workflows.start", json!({ "workflow": w }))["id"].clone();
+        o.settle();
+        run
+    };
+    let steps = |run: &Value| -> Vec<(String, String)> {
+        let r = o.ok("runs.get", json!({ "run": run }));
+        let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+        r["steps"].as_array().unwrap().iter().map(|s| (text(&s["state"]), text(&s["note"]))).collect()
+    };
+    let refused = |run: &Value, why: &str| {
+        for (state, note) in steps(run) {
+            assert!(state == "failed" && note.contains(why), "{state}: {note}, and not: {why}");
+        }
+    };
+    let does = |name: &str| -> Vec<String> {
+        let all = o.take(name);
+        for work in &all {
+            o.machine(name, "machines.finish", json!({ "attempt": work["attempt"], "ok": true }));
+        }
+        o.settle();
+        names(&all).into_iter().map(Into::into).collect()
+    };
+    let remove = |name: &str| {
+        let all = o.ok("machines.list", json!({}))["items"].clone();
+        let m = all.as_array().unwrap().iter().find(|m| m["machine"]["name"] == name).unwrap()["machine"]["id"].clone();
+        o.ok("machines.remove", json!({ "machine": m }));
+        o.settle();
+    };
+
+    // Nobody said what M is, so it gets what names nothing, of any size.
+    refused(&start(&["machines = 'linux-arm64'"]), "No machine here is linux-arm64. Attach one");
+    start(&["size = 'large'"]);
+    assert_eq!(does("M"), ["step 0"]);
+    remove("M");
+
+    // The first machine is waited for, but a Mac is not the usual machine.
+    let first = start(&[""]);
+    assert!(steps(&first)[0].1.contains("none is attached here yet"), "{:?}", steps(&first));
+    add("Mac", "", is("macos", "arm64", 8, 16));
+    assert_eq!(does("Mac"), [""; 0]);
+    refused(&start(&[""]), "No machine here runs Linux. There is macos-arm64.");
+    add("Arm", "", is("linux", "arm64", 4, 8));
+    assert_eq!(does("Arm"), ["step 0"]);
+
+    // Each gets what names it. What names nothing gets the same processor every time.
+    add("Usual", "gpu", is("linux", "x86_64", 8, 16));
+    start(&[
+        "machines = 'linux-arm64'",
+        "machines = 'macos-arm64'",
+        "machines = 'gpu'",
+        "",
+        "machines = 'linux-x86_64'",
+    ]);
+    assert_eq!(does("Mac"), ["step 1"]);
+    assert_eq!(does("Arm"), ["step 0"]);
+    assert_eq!(does("Usual"), ["step 2", "step 3", "step 4"]);
+    let kinds = "There is gpu, linux-arm64, linux-x86_64, macos-arm64.";
+    refused(&start(&["machines = 'windows-x86_64'"]), kinds);
+
+    // What is too large for a machine goes to a larger one, or is told so.
+    start(&["size = 'large'", "size = 'medium'\nmachines = 'linux-arm64'"]);
+    assert_eq!(does("Arm"), ["step 1"]);
+    assert_eq!(does("Usual"), ["step 0"]);
+    let too_large = "needs 8 processors and 16 GB. The largest has 4 processors and 8 GB.";
+    refused(&start(&["size = 'large'\nmachines = 'linux-arm64'"]), too_large);
+
+    // What waits is told when the last that could do it goes, and waits on if another can.
+    let (large, small) = (start(&["size = 'large'"]), start(&[""]));
+    remove("Usual");
+    refused(&large, too_large);
+    assert_eq!(does("Arm"), ["step 0"]);
+    let last = start(&["machines = 'linux-arm64'", ""]);
+    assert!(steps(&last).iter().all(|s| s.1 == "Waiting for a machine."), "{:?}", steps(&last));
+    remove("Arm");
+    refused(&last, "No machine here");
+    assert_eq!(steps(&small)[0].0, "succeeded");
+}
+
 /// WF-1: conditions read what the event is about, and only if the workflow's owner can.
 #[test]
 fn a_condition_reads_what_the_event_is_about() {

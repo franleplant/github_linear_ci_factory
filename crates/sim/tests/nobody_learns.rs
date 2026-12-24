@@ -215,6 +215,10 @@ impl Org {
                 met.wrong.entry("a worker breaks".into()).or_insert_with(|| format!("{e:?}"));
             }
         }
+        // The sample project's team is for everyone. What an owner moves there is not hidden any more,
+        // which this could not tell from a leak.
+        let _ =
+            self.ask(&self.insiders[0], "access.change_team", &json!({ "team": "sample", "visibility": "private" }));
     }
     fn position(&self) -> u64 {
         self.engine.look("r", Actor::nobody("system"), self.now, |v| v.position()).unwrap().0
@@ -337,6 +341,10 @@ fn history(seed: u64, met: &mut Met) {
         org.seen.learn_from(op.name, &Value::from(op.output.clone()), &r.output);
         // A connection that was private is opened to everyone, with the name it was given before.
         let opened = op.name == "connections.connect" && input["private"] == false;
+        // Everyone is told of an export with private conversations, and what it is for (ACC-13).
+        if op.name == "exports.start" && input["private"] == true {
+            continue;
+        }
         for i in 0..2 {
             let (no, yes) = org.places(before, &org.outsiders[i]);
             // Until it is posted, only whoever wrote it has it. Then whoever reads the conversation does.

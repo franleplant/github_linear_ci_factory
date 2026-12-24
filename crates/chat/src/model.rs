@@ -262,6 +262,9 @@ pub struct Message {
     pub progress: Option<MessageProgress>,
     #[serde(default)]
     pub pinned: bool,
+    /// Someone who manages the place hid what it says (ADM-13).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<kernel::moderation::Hidden>,
 }
 impl Message {
     pub fn author(&self) -> kernel::Author {
@@ -295,6 +298,19 @@ impl Record for Message {
     }
     fn origins(&self) -> Vec<&Origin> {
         vec![&self.origin]
+    }
+    fn veiled(&self) -> Option<(String, Self)> {
+        self.hidden.as_ref()?;
+        let gone = Message {
+            text: String::new(),
+            files: vec![],
+            objects: vec![],
+            became: vec![],
+            progress: None,
+            pinned: false,
+            ..self.clone()
+        };
+        Some((self.by.clone(), gone))
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         let mut all = vec![index("id", (&self.id,)), index("changed", (&self.conversation, self.changed))];
@@ -495,7 +511,7 @@ impl Record for Draft {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Scheduled {
     pub id: String,
     /// Whoever scheduled it, with the limits they had. What they may do is looked up again when it
@@ -833,6 +849,7 @@ events! {
     MessagePinned "message.pinned" "A message was pinned or unpinned." { message: String, conversation: String, pinned: bool }
     MessageBecame "message.became" "Something was made from a message, such as a ticket." { message: String, conversation: String, object: String }
     DiscussionShown "message.discussion_shown" "The discussion of an object is now followed in a channel." { message: String, conversation: String, object: String }
+    OrderChanged "chat.order" "You changed how your channels are arranged. Only you see this." { }
     ReadingChanged "chat.read" "You read a conversation, or changed whether you follow it. Only you see this." { conversation: String }
     DraftChanged "chat.draft" "A draft or scheduled message of yours changed. Only you see this." { conversation: String }
     PresenceChanged "member.presence" "Someone changed their status, working hours, or do not disturb." { member: String }

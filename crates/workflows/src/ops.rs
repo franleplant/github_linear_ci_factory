@@ -93,7 +93,7 @@ fn in_code(w: &Workflow) -> Result<(), Fault> {
 }
 /// Anyone who can write can stop or repeat what they started. Other people's runs need manage
 /// access (ACC-13).
-fn may_control(tx: &Tx, r: &Run) -> Result<(), Fault> {
+pub fn may_control(tx: &View, r: &Run) -> Result<(), Fault> {
     let mine = r.cause.author.as_ref().is_some_and(|a| a.member == tx.actor().member);
     tx.require(&r.place, if mine { Level::Write } else { Level::Manage })
 }
@@ -360,6 +360,17 @@ impl Command for TurnOn {
         // What it refers to may have changed since it was saved.
         sound(tx, &v.text)?;
         may_grant(tx, &w.place, &v.definition)?;
+        let policy = tx.policy(&w.place)?;
+        let allowed = policy.of(&v.definition.may.reach);
+        let kept: Vec<&str> =
+            v.definition.may.reach.iter().filter(|r| !allowed.contains(r)).map(String::as_str).collect();
+        if !kept.is_empty() {
+            return Err(Fault::refuse(
+                RefusalCode::Forbidden,
+                format!("Policy does not let workflows here reach {}. Take that out of may.reach, or ask an administrator to change the policy under Settings.", kept.join(", ")),
+            )
+            .with(json!({ "policy": "reach", "hosts": kept })));
+        }
         if w.status == Status::Draft {
             person::may_use_secrets(tx, &w.place, None, &v.definition)?;
         }
@@ -949,64 +960,69 @@ pub struct RepeatIn {
 impl Command for Repeat {
     fn run(tx: &mut Tx, i: RepeatIn) -> Result<Run, Fault> {
         let old = run(tx, &i.run)?;
-        may_control(tx, &old)?;
         if !old.state.is_final() {
+            may_control(tx, &old)?;
             return Err(Fault::conflict("This run has not ended yet."));
         }
-        if old.trial.is_some() {
-            return Err(Fault::conflict("This was a test. Test the workflow again instead."));
-        }
-        if old.within.is_some() {
-            return Err(Fault::conflict("This helped an agent with its work. Run again what it helped with instead."));
-        }
-        let w = workflow(tx, &old.workflow)?;
-        // A version that only a branch has was never turned on.
-        if w.status != Status::On && !old.edited {
-            return Err(Fault::conflict("This workflow is not on."));
-        }
-        let me = tx.actor().clone();
-        let cause = Cause {
-            repeats: Some(old.id.clone()),
-            author: Some(me.author()),
-            run: me.run.clone(),
-            ..old.cause.clone()
-        };
-        let parent = me.run.as_ref().map(|r| tx.get::<Run>(r)).transpose()?.flatten();
-        // What failed before has to pass now, and not only by chance (MQ-5).
-        let mut cases = crate::results::failed(tx, &old.id)?;
-        cases.extend(old.cases.iter().cloned());
-        cases.sort();
-        cases.dedup();
-        // From the start, the new run reads everything again, so what came from outside and was accepted
-        // since does not count against it (ACC-14). Results that it keeps do, and so do inputs, which
-        // say nothing about where they come from.
-        let again = !i.from_failed && old.inputs.is_empty() && old.cause.run.is_none();
-        let accepted = match tx.service::<Repositories>() {
-            Ok(r) if again => r.0.clone().was_accepted(tx, &old.cause.event)?,
-            _ => false,
-        };
-        let s = Start {
-            cases,
-            inputs: old.inputs.clone(),
-            contents: old.contents.clone(),
-            // Repeating does not get around a limit the first run had.
-            asked_by: old.asked_by.clone(),
-            audience: old.audience.clone(),
-            // What its steps read counts only where their results are kept.
-            untrusted: (old.began_untrusted && !accepted)
-                || (i.from_failed && (old.untrusted || tx.is_untrusted_run(&old.id)?))
-                || tx.in_untrusted_run(),
-            most: Some(old.limits.cost()),
-            edited: old.edited,
-            parent,
-            ..Start::new(cause)
-        };
-        let new = started(tx, &w, old.version, s)?;
-        if i.from_failed {
-            tx.as_system("the new run was allowed above", |tx| engine::keep_successes(tx, &old, &new))?;
-        }
-        Ok(new)
+        again(tx, &old, i.from_failed, None)
     }
+}
+/// Makes a run like another that has ended or was just stopped. An agent's task gets `more` at its end.
+pub fn again(tx: &mut Tx, old: &Run, from_failed: bool, more: Option<&str>) -> Result<Run, Fault> {
+    may_control(tx, old)?;
+    let mut inputs = old.inputs.clone();
+    if let (Some(more), Some(Value::String(task))) = (more, inputs.get_mut("task")) {
+        *task += &format!("\n\n{more}");
+    }
+    if old.trial.is_some() {
+        return Err(Fault::conflict("This was a test. Test the workflow again instead."));
+    }
+    if old.within.is_some() {
+        return Err(Fault::conflict("This helped an agent with its work. Run again what it helped with instead."));
+    }
+    let w = workflow(tx, &old.workflow)?;
+    // A version that only a branch has was never turned on.
+    if w.status != Status::On && !old.edited {
+        return Err(Fault::conflict("This workflow is not on."));
+    }
+    let me = tx.actor().clone();
+    let cause =
+        Cause { repeats: Some(old.id.clone()), author: Some(me.author()), run: me.run.clone(), ..old.cause.clone() };
+    let parent = me.run.as_ref().map(|r| tx.get::<Run>(r)).transpose()?.flatten();
+    // What failed before has to pass now, and not only by chance (MQ-5).
+    let mut cases = crate::results::failed(tx, &old.id)?;
+    cases.extend(old.cases.iter().cloned());
+    cases.sort();
+    cases.dedup();
+    // From the start, the new run reads everything again, so what came from outside and was accepted
+    // since does not count against it (ACC-14). Results that it keeps do, and so do inputs, which
+    // say nothing about where they come from.
+    let again = !from_failed && old.inputs.is_empty() && old.cause.run.is_none();
+    let accepted = match tx.service::<Repositories>() {
+        Ok(r) if again => r.0.clone().was_accepted(tx, &old.cause.event)?,
+        _ => false,
+    };
+    let s = Start {
+        cases,
+        inputs,
+        contents: old.contents.clone(),
+        // Repeating does not get around a limit the first run had.
+        asked_by: old.asked_by.clone(),
+        audience: old.audience.clone(),
+        // What its steps read counts only where their results are kept.
+        untrusted: (old.began_untrusted && !accepted)
+            || (from_failed && (old.untrusted || tx.is_untrusted_run(&old.id)?))
+            || tx.in_untrusted_run(),
+        most: Some(old.limits.cost()),
+        edited: old.edited,
+        parent,
+        ..Start::new(cause)
+    };
+    let new = started(tx, &w, old.version, s)?;
+    if from_failed {
+        tx.as_system("the new run was allowed above", |tx| engine::keep_successes(tx, old, &new))?;
+    }
+    Ok(new)
 }
 
 operation!(RecordStep: RecordIn => Run, "runs.record_step", "Say what happened", "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.", NEEDS_PERSON);
@@ -1140,7 +1156,16 @@ impl Command for SetBudget {
         }
         let limit = (i.dollars * 1e6).round() as u64;
         let period = (!i.budget.starts_with("run:")).then(|| i.days.unwrap_or(30) * 86_400_000);
-        let fresh = Money { id: i.budget.clone(), place, limit, spent: 0, aside: 0, period, since: tx.now() };
+        let fresh = Money {
+            id: i.budget.clone(),
+            place,
+            limit,
+            spent: 0,
+            aside: 0,
+            period,
+            since: tx.now(),
+            told: Told::Little,
+        };
         let old = tx.get::<Money>(&i.budget)?;
         let before = old.as_ref().map(|m| budget::Allowance { limit: m.limit, period: m.period });
         let by_agent = tx.as_system("whether an agent asks", |tx| tx.get::<Member>(&tx.actor().member.clone()))?;
@@ -1156,6 +1181,7 @@ impl Command for SetBudget {
         let mut m = old.map_or(fresh, |m| m.at(tx.now()));
         m.period = period;
         m.set(m.budget().with_limit(limit));
+        m.told = rules::budget::used(m.budget(), false).into();
         tx.put(&m)?;
         tx.emit(&m.place, &format!("budget:{}", m.id), &BudgetSet { budget: m.id.clone() })?;
         if more {

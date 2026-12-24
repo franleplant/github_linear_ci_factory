@@ -70,6 +70,14 @@ fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
     Ok(false)
 }
 
+impl crate::View<'_> {
+    /// Whether everything from before is in the index by now that this name of a [`Registry::put_again`]
+    /// is about. Until then, look for it in an older way.
+    pub fn is_put_again(&self, name: &str) -> Result<bool, Fault> {
+        let at = self.as_system("how far an index has come", |v| v.get::<PutAgain>(&name.to_owned()))?;
+        Ok(at.is_some_and(|p| p.after.is_none()))
+    }
+}
 impl Registry {
     /// Stores every record of a type once more, because it got another index. `name` says which
     /// change that was, such as `tickets by due day`, and is never used again. If only those in an

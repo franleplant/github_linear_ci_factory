@@ -419,6 +419,44 @@ fn a_task_of_a_retired_agent_stops_but_not_under_an_emergency_stop() {
     assert_eq!(state(), "cancelled");
 }
 
+/// FAC-34: tasks pause together, none begins meanwhile, and resuming leaves alone what someone else paused.
+#[test]
+fn all_tasks_of_a_team_pause_together_and_only_those_go_on() {
+    let o = Org::new().with_a_model();
+    let helper = o.agent(&o.owner, TOOLS).unwrap()["agent"]["id"].clone();
+    let task = json!({ "agent": helper, "task": "Look around.", "place": "team:core" });
+    let assign = || o.ok(&o.owner, "agents.assign", task.clone())["id"].clone();
+    let (by_hand, together) = (assign(), assign());
+    o.ok(&o.owner, "runs.pause", json!({ "run": by_hand }));
+    let input = json!({ "of": "team:core", "kind": "pause", "why": "Wait" });
+    let s = o.ok(&o.owner, "fleet.steer", input);
+    let pause = |run: &Value| o.ok(&o.owner, "runs.get", json!({ "run": run }))["run"]["pause"].clone();
+    assert_eq!((&pause(&by_hand)["cause"], &pause(&together)["cause"]), (&json!("person"), &json!("steered")));
+    assert_eq!(pause(&by_hand)["also"][0]["cause"], json!("steered"), "every cause is kept");
+    assert_eq!(pause(&together)["steering"], s["steering"]["id"]);
+    assert!(o.no(&o.owner, "agents.assign", task.clone()).contains("paused"));
+    assert!(o.no(&o.owner, "runs.resume", json!({ "run": together })).contains("is paused"));
+    o.ok(&o.owner, "fleet.resume", json!({ "steering": s["steering"]["id"] }));
+    let left = pause(&by_hand);
+    assert_eq!((&left["cause"], &left["also"], pause(&together)), (&json!("person"), &Value::Null, Value::Null));
+}
+
+/// G10: an event that comes while work is paused is kept with the reason, and can be replayed.
+#[test]
+fn an_event_during_a_pause_is_kept_with_the_reason() {
+    let o = Org::new().with_a_model();
+    o.agent(&o.owner, TOOLS).unwrap();
+    let workflow = o.workflow("", "");
+    let s = o.ok(&o.owner, "fleet.steer", json!({ "of": "team:core", "kind": "pause", "why": "Wait" }));
+    o.ok(&o.owner, "tickets.create", json!({ "team": "core", "title": "Broken" }));
+    o.settle();
+    let kept = o.ok(&o.owner, "workflows.history", json!({ "workflow": workflow }))["items"][0].clone();
+    assert!(kept["outcome"].to_string().contains("paused"), "{kept}");
+    assert_eq!(o.ok(&o.owner, "runs.list", json!({ "place": "team:core" }))["items"], json!([]));
+    o.ok(&o.owner, "fleet.resume", json!({ "steering": s["steering"]["id"] }));
+    o.ok(&o.owner, "workflows.replay", json!({ "considered": kept["id"] }));
+}
+
 #[test]
 fn what_an_agent_should_know_is_told_apart_from_what_it_should_do() {
     let o = Org::new().with_a_model();
@@ -1555,6 +1593,111 @@ fn without_an_answer_an_agent_does_what_it_said_it_would() {
     assert_eq!(heard.len(), 2);
     let Some(Turn::Results(all)) = heard[1].turns.last() else { panic!("{:?}", heard[1].turns) };
     assert!(all[0].failed && all[0].text.contains("an option that approves something cannot be taken"), "{all:?}");
+}
+
+/// PLAN-16: an agent at work is told what changed and stops, starts over, or goes on, and what stopped is
+/// taken up again where it was.
+#[test]
+fn agents_stop_start_over_and_go_on_when_the_direction_changes() {
+    let o = Org::new().with_a_model();
+    let agent = o.agent(&o.owner, TOOLS).unwrap()["agent"]["id"].as_str().unwrap().to_owned();
+    let boss = o.owner.clone();
+    let set = json!({ "name": "Prices", "teams": ["core"], "goal": "Abroad.", "state": "active" });
+    let p = o.ok(&boss, "projects.create", set)["id"].clone();
+    let new = json!({ "team": "core", "title": "Yen", "project": p, "unrelated": true });
+    let t = o.ok(&boss, "tickets.create", new)["id"].clone();
+    let claim = || vec![("use", json!({ "operation": "tickets.claim", "input": { "ticket": t } }))];
+    o.says(vec![claim(), finish(), claim(), finish()]);
+    let about = json!({ "agent": "Helper", "task": "Do it.", "about": format!("ticket:{}", t.as_str().unwrap()) });
+    let run = o.ok(&boss, "agents.assign", about)["id"].clone();
+    let ticket = || o.ok(&boss, "tickets.get", json!({ "ticket": t }))["ticket"].clone();
+    let state = |run: &Value| o.ok(&boss, "runs.get", json!({ "run": run }))["run"]["state"].clone();
+    let until_held = || {
+        while ticket()["category"] != "in_progress" {
+            assert!(o.next(), "it never took the ticket");
+        }
+    };
+    let change = |mut what: Value| {
+        what["project"] = p.clone();
+        let shown = o.ok(&boss, "directions.propose", what);
+        let input = json!({ "direction": shown["direction"]["id"], "seen": shown["seen"] });
+        (shown, o.as_person(&boss, "directions.agree", input).unwrap())
+    };
+    until_held();
+
+    let (shown, after) = change(json!({ "kind": "stop", "why": "No money." }));
+    let one = &shown["tickets"][0];
+    assert_eq!((&one["ticket"]["holder"], &one["runs"][0]["id"]), (&json!(agent), &run), "{shown}");
+    assert!(one["spent"].as_u64().unwrap() > 0 && one["runs"][0]["spent"] == one["spent"], "{shown}");
+    assert_eq!((state(&run), ticket()["category"].clone()), (json!("paused"), json!("backlog")));
+    assert_eq!(after["tickets"][0]["done"]["holder"], json!(agent));
+
+    let (_, after) = change(json!({ "kind": "go_on", "why": "Money came." }));
+    assert_eq!(after["tickets"][0]["done"]["runs"], json!([run]), "{after}");
+    assert_eq!((&ticket()["category"], &ticket()["hold"]["holder"]), (&json!("in_progress"), &json!(agent)));
+    assert_ne!(state(&run), "paused");
+
+    let over = json!({ "ticket": t, "fate": "rewrite", "title": "Euro", "work": "start_over" });
+    let (_, after) = change(json!({ "kind": "new_goal", "goal": "Europe.", "why": "Only there.", "tickets": [over] }));
+    let again = after["tickets"][0]["done"]["runs"][0].clone();
+    assert_ne!(again, run);
+    assert_eq!((state(&run), ticket()["title"].clone()), (json!("cancelled"), json!("Euro")));
+    o.settle();
+    assert_eq!(state(&again), "succeeded");
+    // Each time in words, and as something that a person said.
+    let heard: String = o.script.heard.lock().unwrap().iter().map(|a| format!("{:?}", a.turns)).collect();
+    for told in ["Why: Only there.", "It is now:\\nEurope.", "Start over from what it says now"] {
+        assert!(heard.contains(told), "{told} is not in {heard}");
+    }
+}
+
+/// TKT-25: an agent at work hears that someone else began on what seems to be the same.
+#[test]
+fn an_agent_at_work_is_told_of_work_that_overlaps_with_its_own() {
+    let o = Org::new().with_a_model();
+    o.agent(&o.owner, TOOLS).unwrap();
+    let make = || {
+        let new = json!({ "team": "core", "title": "Send receipts by email", "unrelated": true });
+        o.ok(&o.owner, "tickets.create", new)["id"].as_str().unwrap().to_owned()
+    };
+    let (t, other) = (make(), make());
+    let claim = vec![("use", json!({ "operation": "tickets.claim", "input": { "ticket": t } }))];
+    // It wanted to end when it was told, so it looks once more.
+    o.says(vec![claim, finish(), finish()]);
+    o.ok(&o.owner, "agents.assign", json!({ "agent": "Helper", "task": "Do it.", "about": format!("ticket:{t}") }));
+    while o.ok(&o.owner, "tickets.get", json!({ "ticket": t }))["ticket"]["category"] != "in_progress" {
+        assert!(o.next(), "it never took the ticket");
+    }
+    o.ok(&o.owner, "tickets.claim", json!({ "ticket": other }));
+    o.settle();
+    let heard: String = o.script.heard.lock().unwrap().iter().map(|a| format!("{:?}", a.turns)).collect();
+    assert!(heard.contains("Other work in progress seems to ask for the same thing as this."), "{heard}");
+}
+
+/// LIFE-4: a run that somebody had paused before work on the goal stopped stays theirs to continue.
+#[test]
+fn a_change_of_direction_continues_only_what_it_stopped() {
+    let o = Org::new().with_a_model();
+    o.agent(&o.owner, TOOLS).unwrap();
+    let boss = o.owner.clone();
+    let p =
+        o.ok(&boss, "projects.create", json!({ "name": "Prices", "teams": ["core"], "state": "active" }))["id"].clone();
+    let new = json!({ "team": "core", "title": "Yen", "project": p, "unrelated": true });
+    let t = o.ok(&boss, "tickets.create", new)["id"].as_str().unwrap().to_owned();
+    o.says(vec![finish()]);
+    let about = json!({ "agent": "Helper", "task": "Do it.", "about": format!("ticket:{t}") });
+    let run = o.ok(&boss, "agents.assign", about)["id"].clone();
+    while o.ok(&boss, "runs.get", json!({ "run": run }))["run"]["state"] != "running" {
+        assert!(o.next(), "it never began");
+    }
+    o.ok(&boss, "runs.pause", json!({ "run": run }));
+    for kind in ["stop", "go_on"] {
+        let shown = o.ok(&boss, "directions.propose", json!({ "project": p, "kind": kind, "why": "Money." }));
+        let input = json!({ "direction": shown["direction"]["id"], "seen": shown["seen"] });
+        let after = o.as_person(&boss, "directions.agree", input).unwrap();
+        assert_eq!(after["tickets"][0]["done"]["runs"], json!([]), "{kind}: {after}");
+        assert_eq!(o.ok(&boss, "runs.get", json!({ "run": run }))["run"]["state"], "paused");
+    }
 }
 
 #[test]

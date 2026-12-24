@@ -67,6 +67,9 @@ fn enter(tx: &mut Tx, p: &mut Pull, to: State, reason: Option<String>) -> Result
     if to.is_finished() || to == State::Draft {
         p.auto = None;
     }
+    if to.is_finished() || to == State::Queued {
+        p.waits_for = None;
+    }
     p.closed_at = to.is_finished().then(|| tx.now());
     save(tx, p)?;
     let e = Moved { pull: p.id, repo: p.repo.clone(), from, to, reason };
@@ -335,6 +338,11 @@ pub fn touched(tx: &mut Tx, id: u64) -> Result<(), Fault> {
     noted(tx, &p)?;
     let asking = Asking { unattended: auto.is_some(), ..Asking::default() };
     let s = ready::standing(tx, &p, &asking)?;
+    let waits_for = s.in_short();
+    if waits_for != p.waits_for {
+        p.waits_for = waits_for;
+        tx.put(&p)?;
+    }
     if s.needs_work() != p.needs_work {
         p.needs_work = s.needs_work();
         tx.put(&p)?;
@@ -407,6 +415,13 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
                 touch_soon(tx, &p)?;
             }
         }
+        // A rule for every repository changes what is needed everywhere.
+        "policy.changed" => {
+            tx.at("pulls.look", &Scope::org(), json!({}), tx.now())?;
+        }
+        "branch_rule.changed" if text("repo") == code::model::EVERY => {
+            tx.at("pulls.look", &Scope::org(), json!({}), tx.now())?;
+        }
         "branch_rule.changed" | "unattended_policy.changed" => {
             for p in tx.by::<Pull>("repo", &(text("repo"), false), None, usize::MAX)?.items {
                 touch_soon(tx, &p)?;
@@ -438,6 +453,8 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         "pull.created"
         | "pull.updated"
         | "pull.edited"
+        | "pull.unsure_said"
+        | "pull.assumption_settled"
         | "pull.moved"
         | "pull.retargeted"
         | "pull.reviewed"

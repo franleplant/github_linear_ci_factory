@@ -3,11 +3,12 @@
 //! changes anything by itself.
 
 use kernel::*;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Money and a model for one request.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Held {
     pub provider: String,
     pub model: String,
@@ -16,6 +17,9 @@ pub struct Held {
     /// In millionths of a dollar, and from which budgets.
     pub aside: u64,
     pub draws: Vec<String>,
+    /// Whoever asks.
+    #[serde(default)]
+    pub by: String,
 }
 /// Something a model may use.
 pub struct Tool {

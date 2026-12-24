@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-610 views and actions. 568 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+662 views and actions. 618 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -17,6 +17,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Change organization | access | `access_change_organization` | `plumbline access change-organization` |
 | Change team | access | `access_change_team` | `plumbline access change-team` |
 | New team | access, tickets | `access_create_team` | `plumbline access create-team` |
+| Delete organization | access | `access_delete_organization` | `plumbline access delete-organization` |
 | Why can they do this? | access | `access_explain` | `plumbline access explain` |
 | Follow a group | access | `access_follow_group` | `plumbline access follow-group` |
 | Give access | everywhere | `access_give` | `plumbline access give` |
@@ -24,7 +25,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | What is held up | access | `access_held_up` | `plumbline access held-up` |
 | Invitations | access | `access_invitations` | `plumbline access invitations` |
 | Invite | access | `access_invite` | `plumbline access invite` |
-| Who am I | access, agents, chat, code, everywhere, pulls, tickets, workflows | `access_me` | `plumbline access me` |
+| Who am I | access, agents, chat, code, everywhere, exports, pulls, tickets, workflows | `access_me` | `plumbline access me` |
 | Member | access, agents | `access_member` | `plumbline access member` |
 | Members | access, chat, everywhere | `access_members` | `plumbline access members` |
 | Organization | access, everywhere | `access_organization` | `plumbline access organization` |
@@ -67,6 +68,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Remove email address | account | `account_remove_email` | `plumbline account remove-email` |
 | Remove passkey | account | `account_remove_passkey` | `plumbline account remove-passkey` |
 | Remove password | account | `account_remove_password` | `plumbline account remove-password` |
+| Restore organization | account | `account_restore_organization` | `plumbline account restore-organization` |
 | Get a new recovery code | account | `account_set_recovery_code` | `plumbline account set-recovery-code` |
 | Sign out | account | `account_sign_out` | `plumbline account sign-out` |
 
@@ -122,6 +124,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Add emoji | chat | `chat_add_emoji` | `plumbline chat add-emoji` |
 | Add to channel | chat | `chat_add_members` | `plumbline chat add-members` |
 | Archive channel | chat | `chat_archive_channel` | `plumbline chat archive-channel` |
+| Arrange channels | chat | `chat_arrange_channels` | `plumbline chat arrange-channels` |
 | Catch up | chat | `chat_catch_up` | `plumbline chat catch-up` |
 | Changes in a conversation | chat | `chat_changes` | `plumbline chat changes` |
 | Channel details | chat | `chat_channel` | `plumbline chat channel` |
@@ -130,6 +133,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | New channel | chat | `chat_create_channel` | `plumbline chat create-channel` |
 | Delete message | chat | `chat_delete` | `plumbline chat delete` |
 | Delete group | chat | `chat_delete_group` | `plumbline chat delete-group` |
+| Delete section | chat | `chat_delete_section` | `plumbline chat delete-section` |
 | Leave a shared channel | chat | `chat_disconnect_channel` | `plumbline chat disconnect-channel` |
 | Drafts | chat | `chat_drafts` | `plumbline chat drafts` |
 | Edit message | chat | `chat_edit` | `plumbline chat edit` |
@@ -139,7 +143,9 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Message | chat | `chat_get` | `plumbline chat get` |
 | Groups | chat | `chat_groups` | `plumbline chat groups` |
 | Join channel | chat | `chat_join_channel` | `plumbline chat join-channel` |
+| Stay in channels | chat | `chat_keep_channels` | `plumbline chat keep-channels` |
 | Leave channel | chat | `chat_leave_channel` | `plumbline chat leave-channel` |
+| Leave channels | chat | `chat_leave_channels` | `plumbline chat leave-channels` |
 | Mentioned in | chat | `chat_linked` | `plumbline chat linked` |
 | Make a document | chat | `chat_make_document` | `plumbline chat make-document` |
 | Make a ticket | chat | `chat_make_ticket` | `plumbline chat make-ticket` |
@@ -147,6 +153,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Mark as unread | chat | `chat_mark_unread` | `plumbline chat mark-unread` |
 | Mentions | chat | `chat_mentions` | `plumbline chat mentions` |
 | Mute channel | chat | `chat_mute_channel` | `plumbline chat mute-channel` |
+| Mute channels | chat | `chat_mute_channels` | `plumbline chat mute-channels` |
 | New direct message | chat | `chat_open_direct` | `plumbline chat open-direct` |
 | Chat | chat | `chat_overview` | `plumbline chat overview` |
 | Pin | chat | `chat_pin` | `plumbline chat pin` |
@@ -160,6 +167,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | How long messages are kept | chat | `chat_retention` | `plumbline chat retention` |
 | Save draft | chat | `chat_save_draft` | `plumbline chat save-draft` |
 | Save group | chat | `chat_save_group` | `plumbline chat save-group` |
+| Save section | chat | `chat_save_section` | `plumbline chat save-section` |
 | Send later | chat | `chat_schedule` | `plumbline chat schedule` |
 | Scheduled | chat | `chat_scheduled` | `plumbline chat scheduled` |
 | Search messages | chat | `chat_search` | `plumbline chat search` |
@@ -243,7 +251,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Repository | code, everywhere, evidence, pulls, workflows | `code_repository` | `plumbline code repository` |
 | Restore repository | code | `code_restore` | `plumbline code restore` |
 | Rule history | Not on screen | `code_rule_history` | `plumbline code rule-history` |
-| Branch rules | code | `code_rules` | `plumbline code rules` |
+| Branch rules | code, settings | `code_rules` | `plumbline code rules` |
 | Search code | code | `code_search` | `plumbline code search` |
 | Credentials in code | code | `code_secrets` | `plumbline code secrets` |
 | Set mirror | code | `code_set_mirror` | `plumbline code set-mirror` |
@@ -316,6 +324,17 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Roll back deployment | workflows | `deployments_roll_back` | `plumbline deployments roll-back` |
 | Withdraw deployment | workflows | `deployments_withdraw` | `plumbline deployments withdraw` |
 
+## directions
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Agree to a change of direction | plans | `directions_agree` | `plumbline directions agree` |
+| Alter a change of direction | plans | `directions_alter` | `plumbline directions alter` |
+| Drop a change of direction | plans | `directions_drop` | `plumbline directions drop` |
+| Change of direction | plans | `directions_get` | `plumbline directions get` |
+| Changes of direction | plans | `directions_list` | `plumbline directions list` |
+| Change direction | plans | `directions_propose` | `plumbline directions propose` |
+
 ## docs
 
 | View or action | On screen | MCP | Command line |
@@ -387,6 +406,15 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | What agents told each other | agents | `exchanges_list` | `plumbline exchanges list` |
 | Retell an exchange in plain words | agents | `exchanges_retell` | `plumbline exchanges retell` |
 
+## exports
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Stop or delete export | exports | `exports_delete` | `plumbline exports delete` |
+| Export | exports | `exports_get` | `plumbline exports get` |
+| Exports | exports | `exports_list` | `plumbline exports list` |
+| Export | exports | `exports_start` | `plumbline exports start` |
+
 ## files
 
 | View or action | On screen | MCP | Command line |
@@ -411,9 +439,15 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| Agree to steering | everywhere | `fleet_answer_steer` | `plumbline fleet answer-steer` |
+| What it would cover | everywhere | `fleet_covers` | `plumbline fleet covers` |
 | Open work | agents | `fleet_open_work` | `plumbline fleet open-work` |
+| Resume agent work | everywhere | `fleet_resume` | `plumbline fleet resume` |
 | Retire agent | agents | `fleet_retire` | `plumbline fleet retire` |
 | All agents | agents | `fleet_roster` | `plumbline fleet roster` |
+| Steer agent work | everywhere | `fleet_steer` | `plumbline fleet steer` |
+| Steering | agents | `fleet_steering` | `plumbline fleet steering` |
+| Steered work | everywhere | `fleet_steerings` | `plumbline fleet steerings` |
 
 ## home
 
@@ -450,16 +484,19 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| Alert me in this browser | inbox | `inbox_add_device` | `plumbline inbox add-device` |
 | What just arrived | inbox | `inbox_arrived` | `plumbline inbox arrived` |
 | Bring back | inbox | `inbox_bring_back` | `plumbline inbox bring-back` |
 | Change notification settings | inbox | `inbox_choose` | `plumbline inbox choose` |
 | Clear | inbox | `inbox_clear` | `plumbline inbox clear` |
 | Count your inbox | inbox | `inbox_count` | `plumbline inbox count` |
+| Browsers that alert you | inbox | `inbox_devices` | `plumbline inbox devices` |
 | Follow or mute | everywhere | `inbox_follow` | `plumbline inbox follow` |
 | What you follow | inbox | `inbox_following` | `plumbline inbox following` |
 | Whether you follow it | everywhere | `inbox_follows` | `plumbline inbox follows` |
 | Inbox | inbox | `inbox_list` | `plumbline inbox list` |
 | Put off | inbox | `inbox_put_off` | `plumbline inbox put-off` |
+| Stop alerts in a browser | inbox | `inbox_remove_device` | `plumbline inbox remove-device` |
 | Notification settings | inbox | `inbox_settings` | `plumbline inbox settings` |
 
 ## initiatives
@@ -502,6 +539,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Preview is ready | Not on screen | `machines_ready` | `plumbline machines ready` |
 | Detach machine | workflows | `machines_remove` | `plumbline machines remove` |
 | Still working | Not on screen | `machines_renew` | `plumbline machines renew` |
+| Say what a machine is | Not on screen | `machines_report` | `plumbline machines report` |
 | Write to the log | Not on screen | `machines_say` | `plumbline machines say` |
 | Secrets for a step | Not on screen | `machines_secrets` | `plumbline machines secrets` |
 | Take work | Not on screen | `machines_take` | `plumbline machines take` |
@@ -518,6 +556,23 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Retire fact | tickets | `memory_retire` | `plumbline memory retire` |
 | Remember | tickets | `memory_save` | `plumbline memory save` |
 | Memory | tickets | `memory_search` | `plumbline memory search` |
+
+## moderation
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Block | moderation | `moderation_block` | `plumbline moderation block` |
+| Let everyone take part again | moderation | `moderation_end_limit` | `plumbline moderation end-limit` |
+| Who may take part | moderation | `moderation_get` | `plumbline moderation get` |
+| Hide | moderation | `moderation_hide` | `plumbline moderation hide` |
+| Limit who can take part | moderation | `moderation_limit` | `plumbline moderation limit` |
+| Lock conversation | moderation | `moderation_lock` | `plumbline moderation lock` |
+| Report | moderation | `moderation_report` | `plumbline moderation report` |
+| Reports | moderation | `moderation_reports` | `plumbline moderation reports` |
+| Close report | moderation | `moderation_settle` | `plumbline moderation settle` |
+| Show again | moderation | `moderation_show` | `plumbline moderation show` |
+| Unblock | moderation | `moderation_unblock` | `plumbline moderation unblock` |
+| Unlock conversation | moderation | `moderation_unlock` | `plumbline moderation unlock` |
 
 ## origin
 
@@ -540,6 +595,20 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Send again | outgoing | `outgoing_repeat` | `plumbline outgoing repeat` |
 | Send all that failed again | outgoing | `outgoing_repeat_failed` | `plumbline outgoing repeat-failed` |
 | Send a test | outgoing | `outgoing_try` | `plumbline outgoing try` |
+
+## overlaps
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Overlapping work | tickets | `overlaps_list` | `plumbline overlaps list` |
+| Settle an overlap | tickets | `overlaps_settle` | `plumbline overlaps settle` |
+
+## policy
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Policy | settings | `policy_get` | `plumbline policy get` |
+| Set policy | settings | `policy_set` | `plumbline policy set` |
 
 ## previews
 
@@ -630,9 +699,11 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Requests to agents | pulls | `pulls_requests` | `plumbline pulls requests` |
 | Resolve | pulls | `pulls_resolve_thread` | `plumbline pulls resolve-thread` |
 | Revert | pulls | `pulls_revert` | `plumbline pulls revert` |
+| Say what you were unsure of | pulls | `pulls_say_unsure` | `plumbline pulls say-unsure` |
 | Set review aside | pulls | `pulls_set_aside_review` | `plumbline pulls set-aside-review` |
 | Share reviews in a team | pulls | `pulls_set_team_reviews` | `plumbline pulls set-team-reviews` |
 | Set policy for merging without a person | code | `pulls_set_unattended` | `plumbline pulls set-unattended` |
+| Settle assumption | pulls | `pulls_settle_assumption` | `plumbline pulls settle-assumption` |
 | Settle conflicts | pulls | `pulls_settle_conflicts` | `plumbline pulls settle-conflicts` |
 | Stack | pulls | `pulls_stack` | `plumbline pulls stack` |
 | Suggest reviewers | pulls | `pulls_suggest_reviewers` | `plumbline pulls suggest-reviewers` |
@@ -729,6 +800,26 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Remove secret | workflows | `secrets_remove` | `plumbline secrets remove` |
 | Save secret | workflows | `secrets_set` | `plumbline secrets set` |
 
+## settings
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Settings | settings | `settings_list` | `plumbline settings list` |
+
+## start
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| First steps | start | `start_get` | `plumbline start get` |
+| Make sample project | start | `start_make_sample` | `plumbline start make-sample` |
+| Remove sample project | start | `start_remove_sample` | `plumbline start remove-sample` |
+
+## status
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Status | Not on screen | `status_get` | `plumbline status get` |
+
 ## targets
 
 | View or action | On screen | MCP | Command line |
@@ -816,6 +907,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| Costs | workflows | `usage_costs` | `plumbline usage costs` |
 | Usage | workflows | `usage_get` | `plumbline usage get` |
 
 ## views
@@ -887,6 +979,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Enter or set up a person's own sign-in: a password, passkey, or second factor.
 - See the value of a new access token. Whoever creates a token makes its secret, and Plumbline never has it.
 - Answer access review. Confirms that someone or something keeps its access, or ends it at once. Nobody confirms their own access, unless there is no one else.
+- Delete organization. Deletes the organization with everything in it. It stops at once for everyone. An owner can restore it for 30 days with `account.restore_organization`. Then all of it is erased for good. Export what you want to keep first. Only an owner can do this.
 - Let the provider manage members. Lets the identity provider add and remove members by itself, with SCIM, using a secret you give it.
 - Set when access is reviewed. Decides how often access is reviewed, what is reviewed, and whether what nobody confirms in time ends. The last owner never loses access that way.
 - Set up single sign-on. Lets members sign in through an identity provider, with OpenID Connect or SAML, and can require it.
@@ -904,18 +997,22 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Take over repository. Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.
 - Set a standing answer. Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. Changing one ends what it let runs do so far. An agent that works from outside has no run to hold, so its questions go to a person.
 - Approve deployment. Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.
+- Agree to a change of direction. Makes it happen, for everything that you may change yourself. The rest waits for someone who may. Agents at work are told, and go on, stop or start over as agreed. Refused if anything is not as you were shown, and says what.
 - Correct what a word means. Corrects how a retelling explains a word that agents made up. It stays when the exchange is retold again.
+- Export. Puts all data of the organization, or all that is your own, into one archive in open formats, to download. For the organization you have to be an administrator.
 - Accept a repaired version. After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. Any other version stays held.
 - Decide about a flag. Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.
 - Change what is watched for. Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.
 - Retire agent. Ends an agent for good. Its access and tokens end at once, its tasks are stopped, and its open work goes to whoever you name. What it did stays, and its name is not used again. Only a person can do it: whoever answers for the agent, or manages members.
 - Accept import. Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.
 - Keep in step. Keeps an import and the service it came from in step, in both directions, about once a minute: what changes there changes here, and what changes here is changed there with the key of the import. A field that changed on both sides waits for someone to decide. For GitHub, Linear and Jira.
+- Set policy. Says what is allowed at most, in the whole organization or in one repository or team. It holds at once, for what is there already too. A place cannot allow more than the organization does. Rules for branches everywhere are set with `code.set_rule`. Only a person can do this. Anyone else can propose it with `rules.propose`.
 - Accept commits from outside. Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.
 - Accept change to rules. Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.
 - Show to everyone. Puts a comment by a program or agent among those of people, with your name on it.
 - Remove policy for merging without a person. Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.
 - Set policy for merging without a person. Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can set it. Anyone else can propose it with `rules.propose`.
+- Settle assumption. Says whether something the author assumed is right. The ticket then says so too, and a correction becomes one of its acceptance criteria and sends the pull request back to its author. Takes a person who can write to the ticket.
 - Agree to a proposed rule. Makes a proposed rule count from now on, exactly as you read it. Refused if its text changed since, or the rule that it changes did.
 - Confirm a rule. Says that a rule should stay as it is, and that you stand behind it from now on. For rules whose person is gone, and those that were brought in without a reason.
 - Say what happened. For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.
@@ -933,6 +1030,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 | `/api/openapi.json` | The HTTP API in the form that tools for programmers read. | tools/list, which describes the same operations. |
 | `/files/{org}` | Takes a file of any size. | files_put for up to 2 MB. For more, this same address with the agent's access token. |
 | `/files/{org}/{file}` | Gives a file, or a part of it. | files_get for up to 2 MB. For more, this same address with the agent's access token. |
+| `/exports/{org}/{export}` | Gives an export as one archive, or a part of it. | This same address with the access token of whoever asked for the export. exports_get says when it is ready. |
 | `/raw/{org}/{repo}/{*path}` | Gives a file as it is in a repository. | code_file, or this same address with the agent's access token. |
 | `/hooks/{org}/{workflow}/{name}` | Another service starts a workflow with a web request it signs. | Start the workflow yourself with runs_start. This is for services that can only send web requests. |
 | `/connections/{org}/{connection}` | A connected service says that something happened there. It signs what it sends. | Only the service itself can sign it. An agent reads what arrived with connections_get. |

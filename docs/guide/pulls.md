@@ -50,6 +50,17 @@ plumbline pulls ready $PULL
 
 A draft is not offered to anyone for review.
 
+## Say what you were unsure of
+
+An agent has to say this before its pull request can be reviewed, and a person can. What it assumed about what people want is shown first, with the criteria of its tickets that no evidence addresses.
+
+```sh
+plumbline pulls say-unsure $PULL --assumed "Cakes are sold whole" --least-sure "How the price is rounded" --tried "A file for each cake, which nobody would keep in order"
+plumbline pulls settle-assumption $PULL --n 1 --correction "Cakes are sold by the slice"   # refused
+```
+
+A person confirms or corrects each assumption on screen, and the ticket then says so too. A correction becomes one of its acceptance criteria. The pull request waits on its author until there are new commits.
+
 ## See what is missing
 
 `get` answers what everyone asks first. Under `needed` is each thing that is still missing, whose move it is, and what settles it.

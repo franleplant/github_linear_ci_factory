@@ -408,3 +408,223 @@ fn a_goal_says_whether_it_moves_waits_for_a_person_or_is_stuck() {
     let got = o.ok("projects.get", json!({ "project": p }));
     assert_eq!((&got["now"]["stand"], &got["now"]["doubt"]), (&json!("finished"), &Value::Null));
 }
+
+/// A ticket as it was stored before there was an index by category.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+struct Older(tickets::model::Ticket);
+impl Record for Older {
+    const TABLE: &'static str = "ticket";
+    type Key = String;
+    fn key(&self) -> String {
+        self.0.key()
+    }
+    fn scope(&self) -> Scope {
+        self.0.scope()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        self.0.indexes().into_iter().filter(|(name, _)| *name != "tickets by category").collect()
+    }
+}
+
+/// A view of some categories reads only those, once the tickets from before the index are in it. It
+/// shows the same before, while, and after that happens.
+#[test]
+fn a_view_of_some_categories_shows_the_same_from_the_index_and_without_it() {
+    let o = Org::new();
+    for n in 0..130 {
+        let id = o.ticket(&format!("Ticket {n}"), json!({ "priority": n % 5 }));
+        match n % 6 {
+            0 => o.finish(&id),
+            1 => drop(o.ok("tickets.claim", json!({ "ticket": id }))),
+            2 => drop(o.ok("tickets.set_status", json!({ "ticket": id, "status": "backlog" }))),
+            3 => drop(o.ok("tickets.set_status", json!({ "ticket": id, "status": "triage" }))),
+            _ => {}
+        }
+    }
+    let some = [
+        json!(["triage"]),
+        json!(["backlog", "triage", "backlog"]),
+        json!(["in_progress", "not_started", "in_review"]),
+        json!(["done"]),
+        json!(["not_started", "done"]),
+        json!([]),
+    ];
+    let shown = || {
+        let looks =
+            some.iter().flat_map(|c| ["priority", "created"].map(|by| (c, by, 7)).into_iter().chain([(c, "due", 0)]));
+        let look = |(c, by, days)| json!({ "look": { "teams": ["core"], "filter": { "categories": c }, "sort": by, "closed_days": days }, "limit": 500 });
+        looks.map(|l| o.ok("views.show", look(l))).collect::<Vec<_>>()
+    };
+    let before = shown();
+    let count = |v: &Value| v["groups"].as_array().unwrap().iter().map(|g| g["count"].as_u64().unwrap()).sum::<u64>();
+    assert!(
+        count(&before[0]) > 15 && count(&before[3]) > count(&before[0]),
+        "{} {}",
+        count(&before[0]),
+        count(&before[3])
+    );
+    let older = |tx: &mut Tx| {
+        for t in tx.list::<tickets::model::Ticket>(&(), None, 1000)?.items {
+            tx.remove(&t)?;
+            tx.put(&Older(t))?;
+        }
+        Ok(Value::Null)
+    };
+    o.engine.system("r", "older", 10, older).unwrap();
+    assert!(shown() == before);
+    let mut steps = 0;
+    while o.engine.registry().workers["put_again"](&o.engine, "r", 10).unwrap() {
+        assert!(shown() == before, "after {steps} steps");
+        steps += 1;
+    }
+    assert!(steps > 1);
+    // From here on the index says it. What moves is where it belongs.
+    let id = ids(&before[0]["groups"][0]["tickets"])[0].clone();
+    o.ok("tickets.set_status", json!({ "ticket": id, "status": "not_started" }));
+    assert!(!ids(&shown()[0]["groups"][0]["tickets"]).contains(&id));
+}
+
+/// PLAN-16.
+#[test]
+fn a_goal_changes_only_as_a_person_was_shown_and_for_what_they_may_change() {
+    let o = Org::new();
+    o.ok("access.create_team", json!({ "handle": "sea", "name": "Sea" }));
+    let p = o.project("Prices", json!({ "teams": ["core", "sea"], "goal": "Show prices abroad.", "state": "active" }));
+    let (ana, bo) = (o.person("Ana"), o.person("Bo"));
+    for (who, team, level) in [(&ana, "core", "write"), (&bo, "sea", "manage")] {
+        o.ok("access.give", json!({ "place": format!("team:{team}"), "to": { "member": who.member }, "level": level }));
+    }
+    for who in [&ana, &bo] {
+        o.ok(
+            "access.give",
+            json!({ "place": format!("project:{p}"), "to": { "member": who.member }, "level": "write" }),
+        );
+    }
+    let person = |a: &Actor| Actor { in_person: true, ..a.clone() };
+    let set = json!({ "project": p });
+    let (old, kept, held) = (o.ticket("Yen", set.clone()), o.ticket("Euro", set.clone()), o.ticket("Dollar", set));
+    let sea = text(
+        &o.ok("tickets.create", json!({ "team": "sea", "title": "Ports", "project": p, "unrelated": true }))["id"],
+    );
+    o.at(&ana, "tickets.claim", json!({ "ticket": held })).unwrap();
+
+    let want = json!({
+        "project": p, "kind": "new_goal", "goal": "Show prices in Europe.", "why": "We only sell there.",
+        "tickets": [
+            { "ticket": old, "fate": "cancel" },
+            { "ticket": kept, "fate": "rewrite", "title": "Euro and krona", "criteria": ["Both are shown"] },
+            { "ticket": sea, "fate": "aside" },
+        ],
+        "new": [{ "title": "Pound" }],
+    });
+    let shown = o.at(&ana, "directions.propose", want.clone()).unwrap();
+    let id = shown["direction"]["id"].clone();
+    // The goal, the new ticket, and three of the four tickets. The fourth belongs to another team.
+    assert_eq!((&shown["yours"], &shown["others"], &shown["hidden"]), (&json!(5), &json!(1), &json!(0)), "{shown}");
+    // Nothing happened.
+    let goal = || text(&o.ok("projects.get", json!({ "project": p }))["project"]["goal"]);
+    assert_eq!((goal().as_str(), o.get(&old)["category"].as_str()), ("Show prices abroad.", Some("not_started")));
+
+    // Only a person agrees, and only to what is there.
+    let agree = |who: &Actor, seen: &Value| o.at(who, "directions.agree", json!({ "direction": id, "seen": seen }));
+    assert_eq!(agree(&ana, &shown["seen"]).unwrap_err().code, op::RefusalCode::NeedsPerson);
+    let ana = person(&ana);
+    o.at(&bo, "tickets.claim", json!({ "ticket": sea })).unwrap();
+    o.ok("tickets.update", json!({ "ticket": kept, "description": "With the sign." }));
+    let late = o.ticket("Franc", json!({ "project": p }));
+    let no = agree(&ana, &shown["seen"]).unwrap_err();
+    let subject = |t: &str| format!("ticket:{t}");
+    assert_eq!(
+        no.detail["changed"],
+        json!({ subject(&kept): ["words"], subject(&sea): ["status", "holder"], subject(&late): ["new"] })
+    );
+    assert_eq!(goal(), "Show prices abroad.");
+    // Whoever proposes can also be an agent. Editing what is to happen counts as a difference too.
+    let which = json!({ "direction": id });
+    let shown = o.at(&ana, "directions.get", which.clone()).unwrap();
+    o.at(&bo, "directions.alter", json!({ "direction": id, "why": "We sell only there." })).unwrap();
+    assert_eq!(
+        agree(&ana, &shown["seen"]).unwrap_err().detail["changed"],
+        json!({ format!("direction:{}", text(&id)): ["plan"] })
+    );
+
+    let shown = o.at(&ana, "directions.get", which.clone()).unwrap();
+    let after = agree(&ana, &shown["seen"]).unwrap();
+    assert_eq!(
+        (&after["direction"]["state"], &after["yours"], &after["others"]),
+        (&json!("partly"), &json!(0), &json!(1))
+    );
+    assert_eq!(goal(), "Show prices in Europe.");
+    assert_eq!(
+        (&o.get(&old)["category"], &o.get(&old)["reason"]),
+        (&json!("cancelled"), &json!("We sell only there."))
+    );
+    assert_eq!((&o.get(&kept)["title"], &o.get(&held)["category"]), (&json!("Euro and krona"), &json!("in_progress")));
+    let made = text(&after["direction"]["made"][0]);
+    assert_eq!((&o.get(&made)["title"], &o.get(&made)["project"]), (&json!("Pound"), &json!(p)));
+    // What Bo holds in the other team is as it was, and waits for Bo. Ana cannot agree to it again.
+    assert_eq!(o.get(&sea)["category"], "in_progress");
+    assert!(agree(&ana, &after["seen"]).unwrap_err().message.contains("waits for someone"));
+    let needs = o.at(&bo, "home.show", json!({})).unwrap()["needs"].to_string();
+    assert!(needs.contains("Part of this change of direction waits for you."), "{needs}");
+    let bo = person(&bo);
+    let shown = o.at(&bo, "directions.get", which.clone()).unwrap();
+    let after = agree(&bo, &shown["seen"]).unwrap();
+    assert_eq!((&after["direction"]["state"], &o.get(&sea)["category"]), (&json!("agreed"), &json!("backlog")));
+    assert!(agree(&bo, &after["seen"]).unwrap_err().message.contains("is over"));
+
+    // Every version of the goal is kept, with who changed it and why.
+    let told = o.ok("directions.list", json!({ "project": p }));
+    let goals: Vec<_> =
+        list(&told["goals"]).iter().map(|g| (g["goal"].clone(), g["by"]["member"].clone(), g["why"].clone())).collect();
+    assert_eq!(
+        goals,
+        [
+            (json!("Show prices in Europe."), json!(ana.member), json!("We sell only there.")),
+            (json!("Show prices abroad."), json!(o.owner), Value::Null),
+        ]
+    );
+    // Whoever begins on a ticket is told.
+    let begin = o.ok("tickets.context", json!({ "ticket": sea })).to_string();
+    assert!(begin.contains("The goal became: Show prices in Europe."), "{begin}");
+}
+
+/// PLAN-16: what cannot be seen is counted only where it is not private.
+#[test]
+fn a_change_of_direction_says_nothing_about_private_work() {
+    let o = Org::new();
+    o.ok("access.create_team", json!({ "handle": "quiet", "name": "Quiet" }));
+    let p = o.project("Prices", json!({ "teams": ["core", "quiet"], "state": "active" }));
+    let secret = text(
+        &o.ok("tickets.create", json!({ "team": "quiet", "title": "Secret", "project": p, "unrelated": true }))["id"],
+    );
+    o.ok("access.change_team", json!({ "team": "quiet", "visibility": "private" }));
+    let ana = Actor { in_person: true, ..o.person("Ana") };
+    o.ok("access.give", json!({ "place": format!("project:{p}"), "to": { "member": ana.member }, "level": "manage" }));
+    let shown = o.at(&ana, "directions.propose", json!({ "project": p, "kind": "stop", "why": "No money." })).unwrap();
+    assert_eq!(
+        (&shown["hidden"], &shown["others"], list(&shown["tickets"]).len()),
+        (&json!(0), &json!(0), 0),
+        "{shown}"
+    );
+    let id = shown["direction"]["id"].clone();
+    let after = o.at(&ana, "directions.agree", json!({ "direction": id, "seen": shown["seen"] })).unwrap();
+    assert_eq!(after["direction"]["state"], "agreed");
+    // Whoever can see it is told that it is left.
+    let boss = Actor { in_person: true, ..o.me() };
+    let shown = o.at(&boss, "directions.get", json!({ "direction": id })).unwrap();
+    assert_eq!((&shown["direction"]["state"], &shown["yours"]), (&json!("partly"), &json!(1)), "{shown}");
+    o.at(&boss, "directions.agree", json!({ "direction": id, "seen": shown["seen"] })).unwrap();
+    assert_eq!(o.get(&secret)["category"], "backlog");
+    assert_eq!(o.ok("projects.get", json!({ "project": p }))["project"]["state"], "paused");
+
+    // And it can be taken up again.
+    let shown =
+        o.at(&boss, "directions.propose", json!({ "project": p, "kind": "go_on", "why": "Money came." })).unwrap();
+    assert_eq!(shown["tickets"][0]["fate"], "back", "{shown}");
+    let id = shown["direction"]["id"].clone();
+    o.at(&boss, "directions.agree", json!({ "direction": id, "seen": shown["seen"] })).unwrap();
+    assert_eq!(o.get(&secret)["category"], "not_started");
+    assert_eq!(o.ok("projects.get", json!({ "project": p }))["project"]["state"], "active");
+}

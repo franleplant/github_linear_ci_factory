@@ -1,21 +1,34 @@
-//! What someone chose to get by email and in the daily summary (NAV-4), up to the mailbox.
+//! What someone chose to get by email and in the summary (NAV-4, NAV-13), up to the mailbox, and by
+//! alerts while Plumbline is closed (NAV-17), up to the push service.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods)]
 
 use access::account::model::Account;
 use files::store::Files;
+use identity::base64url;
 use kernel::op::ACCOUNTS;
 use kernel::store::MemStore;
 use kernel::{Actor, Engine, Member};
+use p256::ecdh::diffie_hellman;
+use p256::elliptic_curve::sec1::ToSec1Point;
+use p256::{PublicKey, SecretKey};
+use ring::aead::{AES_128_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
+use ring::hkdf::{HKDF_SHA256, KeyType, Salt};
 use serde_json::{Value, json};
 use server::front::Front;
 use server::mail::{self, Post};
 use server::now;
+use server::outgoing::Sender as Outgoing;
+use server::push::{self, Key};
 use sim::world;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpListener;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
 
 const MINUTE: u64 = 60_000;
+const DAY: u64 = 24 * 60 * MINUTE;
 
 /// Carries out what waits at a moment, and returns the letters in the folder, oldest first.
 fn letters(engine: &Engine, at: u64, folder: &Path) -> Vec<(String, String, String)> {
@@ -24,7 +37,7 @@ fn letters(engine: &Engine, at: u64, folder: &Path) -> Vec<(String, String, Stri
     for kind in engine.registry().timers.keys() {
         while engine.ring("r", kind, at).unwrap() {}
     }
-    while mail::work(engine, "r", &post).unwrap() {}
+    while mail::work_at(engine, "r", &post, &|| at).unwrap() {}
     let mut files: Vec<_> = std::fs::read_dir(folder).unwrap().map(|f| f.unwrap().path()).collect();
     files.sort();
     let read = |f: std::path::PathBuf| {
@@ -48,8 +61,7 @@ impl Org {
         let folder = std::env::temp_dir().join(format!("notice-mail-{name}-{}", std::process::id()));
         let front = Front::new("https://plumbline.example", &[[7; 32]]).unwrap();
         let engine = app::engine(Arc::new(MemStore::default()), Files::memory()).with(front);
-        // Two days ago, so that what waits has its time by the clock that the server sends by.
-        let start = now() - 48 * 60 * MINUTE;
+        let start = now();
         let boss = Actor::member(&world::found(&engine, "r").owner, "web");
         let mut o = Org { engine, folder, start, ana: boss.clone(), boss };
         let added = o.ask(&o.boss, start, "access.add_member", json!({ "name": "Ana", "kind": "person" }));
@@ -137,4 +149,182 @@ fn email_and_the_daily_summary_reach_the_mailbox_of_whoever_chose_them() {
     assert!(got[1].1 == "Your day in r" && got[1].2.contains("The door sticks"), "{got:?}");
     assert_eq!(o.letters(47 * 60 * MINUTE).len(), 2, "sent once");
     std::fs::remove_dir_all(&o.folder).unwrap();
+}
+
+/// NAV-13: the screen that tells what happened without them, as a letter.
+#[test]
+fn what_happened_without_someone_reaches_their_mailbox_every_day_or_every_monday() {
+    let o = Org::new("away");
+    let choose = |at: u64, weekly: bool, away: bool| {
+        let summary = json!({ "hour": 8, "zone": "UTC", "weekly": weekly, "away": away });
+        o.ask(&o.ana, o.start + at, "inbox.choose", json!({ "summary": summary }))
+    };
+    let ways = json!({ "app": true, "browser": false, "email": false, "summary": false });
+    let routes = json!([{ "kind": "request", "source": "person", "routes": ways }]);
+    o.ask(&o.ana, o.start, "inbox.choose", json!({ "routes": routes }));
+    let next = choose(0, false, true)["next_summary"].as_u64().unwrap();
+    assert!(next > o.start && next <= o.start + DAY, "it comes although nothing waits for it");
+    assert_eq!(o.letters(DAY), [], "nothing happened");
+
+    let t = json!({ "team": "core", "title": "Ask Ana\nabout it", "assignee": o.ana.member });
+    let t = o.ask(&o.boss, o.start + DAY, "tickets.create", t)["id"].as_str().unwrap().to_owned();
+    let got = o.letters(2 * DAY);
+    assert_eq!(got.len(), 1, "{got:?}");
+    let (to, subject, body) = &got[0];
+    assert_eq!((to.as_str(), subject.as_str()), ("ana@example.com", "Your day in r"));
+    assert!(body.starts_with("Waits for you now\n- Ask Ana about it: "), "{body}");
+    assert!(body.contains(&format!("https://plumbline.example/r/at/ticket:{t}")), "{body}");
+    assert!(body.contains("https://plumbline.example/r/home/away") && !body.contains("What reached you"), "{body}");
+    assert_eq!(o.letters(3 * DAY).len(), 2, "and the next day again");
+
+    // Every Monday: 1970 began on a Thursday, so Mondays are 4 days after its weeks begin.
+    let next = choose(3 * DAY, true, true)["next_summary"].as_u64().unwrap();
+    assert_eq!((next / DAY % 7, next % DAY), (4, 8 * 60 * MINUTE));
+    assert_eq!(o.letters(next - 1 - o.start).len(), 2);
+    let got = o.letters(next - o.start);
+    assert!(got.len() == 3 && got[2].1 == "Your week in r", "{got:?}");
+    let after = next - o.start + 7 * DAY;
+    assert_eq!((o.letters(after - 1).len(), o.letters(after).len()), (3, 4));
+
+    assert!(choose(after, true, false)["next_summary"].is_null());
+    assert_eq!(o.letters(after + 8 * DAY).len(), 4, "they no longer want it");
+    std::fs::remove_dir_all(&o.folder).unwrap();
+}
+
+/// A push service with one phone. It keeps what it is sent, opened with the phone's keys.
+struct Phone {
+    address: String,
+    key: SecretKey,
+    got: Receiver<(String, Value)>,
+    /// What it answers.
+    status: Sender<u16>,
+}
+const SECRET: [u8; 16] = [9; 16];
+impl Phone {
+    fn new() -> Self {
+        let key = SecretKey::from_slice(&[5; 32]).unwrap();
+        let service = TcpListener::bind("localhost:0").unwrap();
+        let address = format!("http://localhost:{}/send/ana", service.local_addr().unwrap().port());
+        let ((sent, got), (status, says), own) = (channel(), channel(), key.clone());
+        std::thread::spawn(move || {
+            for (stream, status) in service.incoming().zip(says) {
+                let mut stream = BufReader::new(stream.unwrap());
+                let (mut head, mut line) = (String::new(), String::new());
+                while stream.read_line(&mut line).unwrap() > 2 {
+                    head += &line.to_lowercase();
+                    line.clear();
+                }
+                let long = head.split("content-length: ").nth(1).unwrap().lines().next().unwrap().trim();
+                let mut body = vec![0; long.parse().unwrap()];
+                stream.read_exact(&mut body).unwrap();
+                let answer = format!("HTTP/1.1 {status} X\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
+                // Kept before it answers, since a test looks as soon as there is an answer.
+                sent.send((head, opened(&own, &body))).unwrap();
+                stream.get_mut().write_all(answer.as_bytes()).unwrap();
+            }
+        });
+        Phone { address, key, got, status }
+    }
+    fn added(&self) -> Value {
+        let key = base64url(self.key.public_key().to_sec1_point(false).as_bytes());
+        json!({ "name": "Phone", "address": self.address, "key": key, "secret": base64url(&SECRET) })
+    }
+}
+/// Opens a sealed alert as a browser does (RFC 8291).
+fn opened(own: &SecretKey, body: &[u8]) -> Value {
+    struct Long(usize);
+    impl KeyType for Long {
+        fn len(&self) -> usize {
+            self.0
+        }
+    }
+    let derive = |salt: &[u8], secret: &[u8], info: &[u8], long: usize| {
+        let mut out = vec![0; long];
+        Salt::new(HKDF_SHA256, salt).extract(secret).expand(&[info], Long(long)).unwrap().fill(&mut out).unwrap();
+        out
+    };
+    let (salt, theirs, sealed) = (&body[..16], &body[21..86], &body[86..]);
+    let point = PublicKey::from_sec1_bytes(theirs).unwrap();
+    let shared = diffie_hellman(own.to_nonzero_scalar(), point.as_affine());
+    let mine = own.public_key().to_sec1_point(false);
+    let info = [b"WebPush: info\0", mine.as_bytes(), theirs].concat();
+    let first = derive(&SECRET, shared.raw_secret_bytes(), &info, 32);
+    let key = derive(salt, &first, b"Content-Encoding: aes128gcm\0", 16);
+    let nonce = derive(salt, &first, b"Content-Encoding: nonce\0", 12);
+    let mut text = sealed.to_vec();
+    let key = LessSafeKey::new(UnboundKey::new(&AES_128_GCM, &key).unwrap());
+    let nonce = Nonce::try_assume_unique_for_key(&nonce).unwrap();
+    let text = key.open_in_place(nonce, Aad::empty(), &mut text).unwrap();
+    serde_json::from_slice(text.strip_suffix(&[2]).unwrap()).unwrap()
+}
+
+#[test]
+fn a_phone_is_alerted_of_what_its_owner_chose_and_can_answer_from_there() {
+    let key = Key::new(&[[7; 32]]).unwrap();
+    let mut o = Org::new("alerts");
+    o.engine = o.engine.with(key.public()).with(key);
+    // An alert is no news after ten minutes.
+    let at = now();
+    let (phone, by) = (Phone::new(), Outgoing::new(true));
+    let send = || {
+        while world::follow(&o.engine, "r", at).unwrap() {}
+        while push::next(&o.engine, "r", &by, &|| at + MINUTE).unwrap() {}
+    };
+    let ways = |browser: bool| json!({ "app": true, "browser": browser, "email": false, "summary": false });
+    let routes: Vec<Value> = ["request", "decision"]
+        .iter()
+        .map(|k| json!({ "kind": k, "source": "person", "routes": ways(true) }))
+        .collect();
+    o.ask(&o.ana, at, "inbox.choose", json!({ "routes": routes }));
+    let all = o.ask(&o.ana, at, "inbox.add_device", phone.added());
+    assert!(all["items"][0]["name"] == "Phone" && all["public_key"].as_str().unwrap().len() == 87, "{all}");
+    assert!(!all.to_string().contains("/send/ana"), "its address is a secret");
+
+    let give = |title: &str| {
+        let t = json!({ "team": "core", "title": title, "assignee": o.ana.member, "unrelated": true });
+        o.ask(&o.boss, at, "tickets.create", t)["id"].as_str().unwrap().to_owned()
+    };
+    phone.status.send(201).unwrap();
+    let door = give("The door sticks");
+    send();
+    let (head, alert) = phone.got.try_recv().unwrap();
+    assert!(head.starts_with("post /send/ana ") && head.contains("authorization: vapid t="), "{head}");
+    assert!(head.contains("urgency: high") && !head.contains("door"), "{head}");
+    assert_eq!((&alert["org"], &alert["title"]), (&json!("r"), &json!("The door sticks")));
+    assert_eq!((&alert["about"], &alert["answers"]), (&json!(format!("ticket:{door}")), &json!([])));
+
+    // A decision with two options is answered from there, one with three is opened.
+    for options in [2, 3] {
+        phone.status.send(201).unwrap();
+        let options: Vec<Value> = ["Yes", "No", "Later"][..options].iter().map(|l| json!({ "label": l })).collect();
+        let d = json!({ "conversation": format!("ticket:{door}"), "question": format!("Oil it {}?", options.len()), "options": options, "ask": [o.ana.member] });
+        let d = o.ask(&o.boss, at, "decisions.ask", d)["id"].as_str().unwrap().to_owned();
+        send();
+        let answers = phone.got.try_recv().unwrap().1["answers"].clone();
+        if options.len() == 3 {
+            assert_eq!(answers, json!([]));
+            continue;
+        }
+        assert_eq!((&answers[0]["label"], &answers[1]["label"]), (&json!("Yes"), &json!("No")));
+        o.ask(&o.ana, at, answers[0]["op"].as_str().unwrap(), answers[0]["input"].clone());
+        assert_eq!(o.ask(&o.ana, at, "decisions.get", json!({ "decision": d }))["decision"]["chosen"], 0);
+    }
+
+    // What is taken back before it is sent is not sent.
+    let gone = give("Not hers after all");
+    while world::follow(&o.engine, "r", at).unwrap() {}
+    o.ask(&o.boss, at, "tickets.update", json!({ "ticket": gone, "assignee": o.boss.member }));
+    send();
+    assert!(phone.got.try_recv().is_err());
+
+    // The browser is gone, and is not sent anything more.
+    phone.status.send(410).unwrap();
+    give("The lamp flickers");
+    send();
+    assert_eq!(phone.got.try_recv().unwrap().1["title"], "The lamp flickers");
+    assert_eq!(o.ask(&o.ana, at, "inbox.devices", json!({}))["items"], json!([]));
+    give("The floor creaks");
+    send();
+    assert!(phone.got.try_recv().is_err());
+    std::fs::remove_dir_all(&o.folder).ok();
 }

@@ -29,9 +29,13 @@ create table if not exists release (
   version int[] primary key,
   since timestamptz not null default now()
 );
--- History is never rewritten, not even by a mistake in Plumbline (G13).
+-- History is never rewritten, not even by a mistake in Plumbline (G13). It only goes as a whole, with
+-- the organization it is about, and whoever erases that says so in the same transaction.
 create or replace function log_is_final() returns trigger language plpgsql as $$
 begin
+  if tg_op = 'DELETE' and current_setting('plumbline.erases', true) = 'an organization' then
+    return null;
+  end if;
   raise exception 'log records cannot be changed or removed';
 end $$;
 create or replace trigger log_is_final before update or delete or truncate on log

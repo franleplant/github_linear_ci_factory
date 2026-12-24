@@ -6,9 +6,10 @@ import { Link, useParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { Category, DelayCause, Forecast, Health, Ops, ProjectState } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { By, Day, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Reference, RefusalText, Said, Section, SelectField, Share, Side, StatusMark, TextField, Time, Who } from "../../ui";
+import { By, Day, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Reference, RefusalText, Said, Section, SelectField, Share, Side, StatusMark, SteerButton, Steered, TextField, Time, Who } from "../../ui";
 import { TicketRows, dayName, isClosed } from "../tickets/state";
 import { DocumentRows, NewDocument } from "../documents/Documents";
+import { ChangeDirection, EarlierGoals, OpenDirections } from "./Direction";
 import { ProjectFields, cleared, fieldsOf } from "./fields";
 import { Doubted, HowItStands, Late, Standing, healths, isOver, likely, states } from "./state";
 
@@ -205,9 +206,13 @@ export function OneProject() {
               </>
             }
             actions={
+              <>
+                <ChangeDirection key={x.state} project={x} />
+                <SteerButton of={`project:${id}`} />
                 <FormButton op="projects.edit" icon={<Pencil aria-hidden="true" />} editing={`project:${id}`} submit={t("Save")} input={(form) => ({ project: id, clear: cleared(form), ...fieldsOf(form) })}>
                   <ProjectFields project={x} />
                 </FormButton>
+              </>
             }
             side={
               <Side title={t("Details")}>
@@ -216,6 +221,8 @@ export function OneProject() {
               </Side>
             }
           >
+            <Steered of={`project:${id}`} />
+            <OpenDirections project={id} />
             {x.goal && <Said text={x.goal} />}
             <Section title={t("How it stands")}>
               <HowItStands now={d.now} over={isOver(x)} />
@@ -226,6 +233,7 @@ export function OneProject() {
             {!isOver(x) && <Outlook detail={d} />}
             <Milestones detail={d} />
             <Updates detail={d} />
+            <EarlierGoals project={id} />
             <Papers project={id} />
             {open.length > 0 && (
               <Section title={t("Open tickets")}>

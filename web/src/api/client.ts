@@ -55,6 +55,8 @@ export async function upload(file: File): Promise<Ops["files.put"]["output"]> {
 }
 /** Where an image, a video or a download comes from. */
 export const fileUrl = (id: string): string => `/files/${org()}/${id}`;
+/** Where the archive of an export comes from. */
+export const exportUrl = (id: string): string => `/exports/${org()}/${id}`;
 /** Where a running copy of a change is shown. It has an address of its own, to which this leads. */
 export const previewUrl = (id: string): string => `/enter/${org()}/${id}`;
 /** A connection to a terminal: bytes both ways, and its size as text. */
@@ -436,6 +438,19 @@ export function useReadsOnScreen(): { op: OpName; input: unknown }[] {
     .findAll({ type: "active" })
     .map((q) => ({ op: q.queryKey[0] as OpName, input: q.queryKey[1] }))
     .filter((q) => q.op in ops);
+}
+
+/**
+ * How the service is, asked every minute, because nothing that happens in it says so (ADM-12).
+ * While it cannot say, `data` is what it said last.
+ */
+export function useStatus() {
+  return useQuery<Ops["status.get"]["output"], Refused>({
+    queryKey: ["status"],
+    queryFn: () => call("status.get", {}),
+    refetchInterval: (q) => (q.state.data?.all_working && !q.state.error ? 60_000 : 15_000),
+    staleTime: 10_000,
+  });
 }
 
 /**
