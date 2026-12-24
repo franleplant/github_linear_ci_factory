@@ -76,7 +76,8 @@ pub(crate) fn copy(tx: &mut Tx, from: &Repo, to: &Repo) -> Result<(), Fault> {
         if !tx.is_trusted(&from.scope(), &r.origin)? {
             origin.untrusted = origin.untrusted.or(r.origin.untrusted).or(Some(Untrusted::Author));
         }
-        new.push(Ref { repo: to.id.clone(), moved_by: by.clone(), moved_at: now, origin, ..r });
+        let id = Some(tx.new_id());
+        new.push(Ref { repo: to.id.clone(), moved_by: by.clone(), moved_at: now, origin, id, ..r });
     }
     tx.as_system("whoever can read code can have a copy of it", |tx| {
         for p in packs {

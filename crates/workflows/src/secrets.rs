@@ -352,5 +352,6 @@ pub fn hidden(v: &View, doing: &Doing, i: usize, text: &str) -> Result<String, F
             all.push(open(v, &s)?);
         }
     }
-    if all.is_empty() { Ok(text.to_owned()) } else { Hider::text(&all, text).map_err(Fault::Broken) }
+    let text = crate::proofs::hidden(v, doing.step(i)?, text.to_owned());
+    if all.is_empty() { Ok(text) } else { Hider::text(&all, &text).map_err(Fault::Broken) }
 }

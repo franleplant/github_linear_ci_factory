@@ -8,7 +8,7 @@
 use crate::live::Live;
 use crate::pages::{Asking, Pages};
 use crate::who::{who, who_runs};
-use crate::{Clock, auth, catalog, describe, follow, mcp, oauth, scim, sso};
+use crate::{Clock, auth, catalog, describe, follow, mcp, oauth, proofs, scim, sso};
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -176,6 +176,18 @@ pub fn doors() -> Vec<Door> {
             "Tells a program how to ask for access.",
             "The same: programs read it by themselves.",
             oauth::server,
+        ),
+        Door::new(
+            "/proofs/{organization}/.well-known/openid-configuration",
+            "Tells another service how to check who a step of a workflow is.",
+            "The same: such services read it by themselves. workflows_proofs says what to enter there.",
+            proofs::about,
+        ),
+        Door::new(
+            "/proofs/{organization}/keys",
+            "The public keys with which another service checks who a step of a workflow is.",
+            "The same: such services read it by themselves.",
+            proofs::keys,
         ),
         Door::new(
             "/oauth/{org}/authorize",

@@ -153,6 +153,7 @@ export const said: Record<string, string | null> = {
   "secret.removed": t("{who} removed it"),
   "secret.set": t("{who} set it"),
   "secret.used": null,
+  "proof.given": null,
   "signing_key.added": t("{who} added a signing key"),
   "signing_key.removed": t("{who} removed a signing key"),
   "step.agent": null,

@@ -24,7 +24,8 @@ pub fn found(tx: &mut Tx, organization: &str, owner: &str, how: Founder) -> Resu
     if !tx.list::<Member>(&(), None, 1)?.items.is_empty() {
         return Err(Fault::conflict("This organization already has an owner."));
     }
-    tx.put(&Organization { name: named(organization)?, trusts_members: false })?;
+    let id = tx.new_id();
+    tx.put(&Organization { id, name: named(organization)?, trusts_members: false })?;
     let mut m = Member::new(tx.new_id(), named(owner)?, MemberKind::Person, Role::Owner);
     match how {
         Founder::Account(a) => m.account = Some(a),
