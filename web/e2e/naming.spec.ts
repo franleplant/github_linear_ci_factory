@@ -54,6 +54,11 @@ test("a document and a message offer tickets by their words and people by their 
   await signIn(page);
   await open(page, "docs");
   await expect(page.getByRole("listitem").filter({ hasText: "How we pour" })).toContainText("Casting");
+  // On a slow connection the contents are there before the text.
+  await page.route(/\/Editor-[^/]*\.js$/, async (route) => {
+    await new Promise((done) => setTimeout(done, 1500));
+    await route.continue();
+  });
   await open(page, `docs/d/${doc.id}`);
   const text = page.getByRole("textbox", { name: "Text of the document" });
   // A long text says what is in it, and leads there.

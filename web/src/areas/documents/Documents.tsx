@@ -8,7 +8,7 @@ import { plural, t } from "../../text";
 import { Act, Anchored, By, Dialog, Form, FormButton, Loaded, Notice, ObjectPage, Page, RefusalText, Row, Rows, Said, Section, SelectField, Side, Tabs, Tag, TextField, Time, WithNames } from "../../ui";
 import { useTeams } from "../plans/fields";
 import { useMe } from "../tickets/state";
-import type { Chosen } from "./Editor";
+import type { Chosen, Jump } from "./Editor";
 import { headingsOf } from "./headings";
 import "./documents.css";
 
@@ -217,7 +217,7 @@ function OneDocument() {
   const [open, setOpen] = useState<string>();
   const [about, setAbout] = useState<Chosen | "all">();
   const [ticket, setTicket] = useState<Chosen>();
-  const jump = useRef<((nth: number) => void) | undefined>(undefined);
+  const jump = useRef<Jump>({});
   const teams = useTeams();
   const show = (comment: string) => {
     setOpen(comment);
@@ -262,7 +262,10 @@ function OneDocument() {
             }
             side={
               <>
-                <Contents text={x.text} go={(nth) => jump.current?.(nth)} />
+                <Contents text={x.text} go={(nth) => {
+                    if (jump.current.go) jump.current.go(nth);
+                    else jump.current.wanted = nth;
+                  }} />
                 <Comments detail={d} me={me} open={open} onOpen={show} onNew={() => setAbout("all")} />
               </>
             }

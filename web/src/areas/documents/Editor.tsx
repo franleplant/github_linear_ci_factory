@@ -117,12 +117,14 @@ function State(p: { saving: Saving }) {
   return <StatusMark mark="done" tone="good">{t("Saved")}</StatusMark>;
 }
 
+/** What brings the reader to a heading, by its number, and one that was chosen before the text was there. */
+export type Jump = { go?: ((nth: number) => void) | undefined; wanted?: number | undefined };
+
 export default function Editor(p: {
   detail: Ops["documents.get"]["output"];
   me: string | undefined;
   open: string | undefined;
-  /** Is given what brings the reader to a heading, by its number. */
-  jump: { current: ((nth: number) => void) | undefined };
+  jump: { current: Jump };
   onOpen: (comment: string) => void;
   onComment: (chosen: Chosen) => void;
   onTicket: (chosen: Chosen) => void;
@@ -204,12 +206,14 @@ export default function Editor(p: {
       view.dispatch({ changes, effects, annotations: [fromOthers.of(true)] });
     };
     at.current = { view, session };
-    p.jump.current = (nth) => {
+    const go = (nth: number) => {
       const h = headingsOf(view.state.doc.toString())[nth];
       if (!h) return;
       view.dispatch({ selection: { anchor: h.at }, effects: EditorView.scrollIntoView(h.at, { y: "start", yMargin: 64 }) });
       view.focus();
     };
+    if (p.jump.current.wanted !== undefined) go(p.jump.current.wanted);
+    p.jump.current = { go };
     const leaving = (e: BeforeUnloadEvent) => {
       if (session.copy.waits) e.preventDefault();
     };
@@ -221,7 +225,7 @@ export default function Editor(p: {
       session.onSaving = undefined;
       view.destroy();
       at.current = undefined;
-      p.jump.current = undefined;
+      p.jump.current = {};
     };
   }, [doc.id]);
   // What was typed and could not be saved stays on screen, to be copied.
