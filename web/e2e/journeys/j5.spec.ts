@@ -63,7 +63,9 @@ act = { op = "chat.post", input = { conversation = "channel:${channel}", text = 
     await say(page, "Nora leads the help desk. She never built a workflow, and she has not read how. She only knows what she wants.");
     await page.getByRole("link", { name: "New workflow" }).first().click();
     const describe = page.getByRole("region", { name: "Describe it" });
-    await page.getByLabel("Where it belongs").selectOption("Help desk");
+    await page.getByRole("button", { name: /^Belongs to/ }).click();
+    await page.getByRole("menuitem", { name: "Help desk" }).click();
+    await expect(page.getByText("Belongs to Help desk")).toBeVisible();
     await describe.getByLabel("Say what it should do").fill(WISH);
     const model = page.getByLabel("Model that writes it");
     if (await model.count()) await model.selectOption("help-large");
@@ -88,7 +90,7 @@ act = { op = "chat.post", input = { conversation = "channel:${channel}", text = 
     await expect(page.getByText("No mistakes")).toBeVisible();
     await expect(drawing.getByRole("button", { name: /^Tell the help desk/ })).toContainText("Comes after ask");
     await say(page, "The last step waits for the answer now. The drawing shows that by itself.");
-    await page.getByRole("button", { name: "Create workflow" }).click();
+    await page.getByRole("button", { name: "Save workflow" }).click();
     await expect(page.getByRole("button", { name: "Turn on" })).toBeVisible();
 
     await say(page, "It is saved, and does nothing yet. First she wants to see what it would do.");

@@ -35,6 +35,7 @@
 .segments button { min-block-size: var(--control); padding-inline: var(--s3); border: 0; background: none; cursor: pointer; outline-offset: -2px; }
 .segments button + button { border-inline-start: 1px solid var(--line); }
 .segments button[aria-pressed="true"] { background: var(--text); color: var(--on-text); }
+.field.narrow { max-inline-size: 340px; }
 .narrow-by { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s3); padding-block-end: var(--s4); border-block-end: 1px solid var(--line); }
 .board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(256px, 1fr); gap: var(--s4); overflow-x: auto; padding-block-end: var(--s3); outline-offset: -2px; }
 .column { display: grid; align-content: start; gap: var(--s3); padding: var(--s2); border-radius: var(--radius-large); background: var(--sunk); min-block-size: 40vh; min-inline-size: 0; }
