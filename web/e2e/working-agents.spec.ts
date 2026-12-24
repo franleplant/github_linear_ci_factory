@@ -42,7 +42,7 @@ test("a person connects a model, describes an agent, and watches it work on a ne
     await page.getByLabel("API key").fill("a-key-that-is-sealed");
     await page.getByLabel("Model, as the service calls it").fill("sorter-large");
     await page.getByRole("button", { name: "Connect", exact: true }).click();
-    await expect(page.getByRole("region", { name: "Our own models" })).toContainText("Connected");
+    await expect(page.getByRole("region", { name: "Our own models" })).toContainText("Works");
     await say(page, "The key is sealed. Nobody can read it back, not even Sam.");
 
     await page.getByRole("link", { name: "Agents", exact: true }).last().click();
