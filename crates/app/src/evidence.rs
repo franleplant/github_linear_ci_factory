@@ -3,7 +3,7 @@
 use ::evidence::format::{Exit, Format};
 use ::evidence::intake::Produced;
 use ::evidence::links::{
-    Affected, Behind, Change, Counting, Criterion, Demand, Does, Links, Marked, Repository, Stage,
+    Affected, Behind, Change, Counting, Criterion, Demand, Does, Links, Marked, Repository, Since, Stage,
 };
 use ::evidence::model::{Made, Said, Strength};
 use ::evidence::{standing, uses};
@@ -34,6 +34,7 @@ pub fn links() -> Links {
         change,
         open,
         behind,
+        since,
         addressing: |v, ticket| {
             let all = v.by::<tickets::model::Pull>("closes", &(ticket,), None, usize::MAX)?.items;
             let all = all.into_iter().filter(|p| p.counts && p.state != tickets::model::PullState::Closed);
@@ -142,6 +143,17 @@ fn of(v: &View, p: &Pull, about: About) -> Result<Change, Fault> {
         producers,
         open: !p.state.is_finished(),
     })
+}
+fn since(v: &View, c: &Change) -> Result<Since, Fault> {
+    let Some(p) = pull(&c.subject).map(|id| v.get::<Pull>(&id)).transpose()?.flatten() else {
+        return Ok(Since::Waiting(vec![]));
+    };
+    let Some(l) = &p.landed else {
+        let above = ::pulls::stack::above(v, &p)?.into_iter().filter(|a| !a.state.is_finished());
+        return Ok(Since::Waiting(above.map(|a| a.subject()).collect()));
+    };
+    let repo = code::ops::find(v, &p.repo)?;
+    Ok(tip(v, &repo, &p.into)?.map_or(Since::Unknown, |tip| Since::Merged { landed: l.commit, tip }))
 }
 /// Each of these can bring pull requests that the reader has no access to. Those stay out.
 fn behind(v: &View, of: &str) -> Result<Option<Behind>, Fault> {
@@ -506,6 +518,7 @@ fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         if let Some(to) = commit("to") {
             uses::main_moved(tx, &id, commit("from"), to)?;
         }
+        ::evidence::usual::main_moved(tx, &id)?;
         standing::main_moved(tx, &id)
     })
 }

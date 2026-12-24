@@ -7,6 +7,7 @@ import { org } from "../api/client";
 import { t } from "../text";
 import { useCommand } from "./commands";
 import { Trace, canTrace } from "./trace";
+import { Wish, hasWish } from "./wish";
 import { Follow, canFollow } from "./follow";
 import { Waiting } from "./states";
 import { type Connection, Reference, addressOf, useAreas } from "./things";
@@ -127,6 +128,7 @@ export function ObjectPage(p: {
   // Nobody says or types a long one, so it is only a link.
   const own = p.subject.slice(kind.length + 1);
   const id = p.id ?? (own.length <= 8 ? own : undefined);
+  const Asked = useAreas().find((a) => a.asked)?.asked;
   const Discussion = useAreas().find((a) => a.discusses?.includes(kind))?.discussion;
   const copy = () => void copyLink(p.subject);
   const { title, gone } = useGone();
@@ -168,6 +170,11 @@ export function ObjectPage(p: {
       {!p.sticky && p.tabs}
       <div className="columns" data-alone={p.wide}>
         <div className="main">
+          {Asked && (Discussion || kind === "pull") && (
+            <Suspense fallback={null}>
+              <Asked subject={p.subject} />
+            </Suspense>
+          )}
           {p.children}
           {Discussion && !p.quiet && (
             <Section title={t("Discussion")}>
@@ -181,6 +188,7 @@ export function ObjectPage(p: {
         {!p.wide && (
           <aside aria-label={t("Details")}>
             {p.side}
+            {hasWish(p.subject) && <Wish subject={p.subject} />}
             {canTrace(p.subject) && <Trace subject={p.subject} />}
             <Connected subject={p.subject} />
           </aside>

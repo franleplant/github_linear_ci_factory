@@ -12,7 +12,7 @@ use crate::in_code::Repositories;
 use crate::model::*;
 use crate::trial::{self, Instead, Trial};
 use crate::trouble;
-use kernel::access::{ForRun, Token};
+use kernel::access::{ForRun, Subject, Token};
 use kernel::{Actor, Author, Event, Fault, Level, Member, Scope, Tx, View};
 use rules::budget;
 use rules::runs::{self, Admit, RunFacts, RunMove, StepFacts, StepMove};
@@ -249,6 +249,14 @@ fn made_by(workflow: &str, number: u64, trial: bool) -> impl Iterator<Item = (St
 /// At the end of what a run is about, when its version is one that only a branch has.
 pub const EDITED: &str = "#edited";
 
+/// Who answers for what is started: for the workflow, or for an agent that asked another one from outside.
+fn answers_for(v: &View, w: &Workflow, cause: &Cause) -> Result<Option<Subject>, Fault> {
+    let asked = cause.author.as_ref().filter(|a| w.of_agent.is_some() && cause.run.is_none() && !a.member.is_empty());
+    let who = asked.map_or(&w.owner, |a| &a.member);
+    let m = v.as_system("only who answers for it", |v| v.get::<Member>(who))?;
+    Ok(m.and_then(|m| if m.is_agent() { m.sponsor } else { Some(Subject::Member(m.id)) }))
+}
+
 /// Makes a run and puts it in line, or gives the reason it was not (G10).
 pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<Run, (Reason, String)>, Fault> {
     const HOUR: u64 = 3_600_000;
@@ -333,6 +341,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         let dollars = most as f64 / 1e6;
         limits.dollars = Some(dollars);
     }
+    let answers = answers_for(tx, w, &s.cause)?;
     let run = Run {
         id: id.clone(),
         workflow: w.id.clone(),
@@ -349,6 +358,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         output: Value::Null,
         depth,
         asked_by: s.asked_by,
+        answers,
         audience: s.audience,
         within: s.within,
         under: s.under,
