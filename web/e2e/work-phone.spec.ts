@@ -200,8 +200,8 @@ test("a person comments on one line from a phone, and approves and merges the ch
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await shot(page, "approved");
   await page.getByRole("button", { name: "Merge", exact: true }).tap();
-  // It is final, so it says that first.
-  await expect(page.getByRole("alertdialog")).toContainText("What will happen:");
+  // It is final, so it says first how to take it back.
+  await expect(page.getByRole("alertdialog")).toContainText("To take it back later, press Revert");
   await shot(page, "merge");
   await page.getByRole("alertdialog").getByRole("button", { name: "Merge" }).tap();
   await expect(page.locator(".facts").getByText("Merged").first()).toBeVisible();

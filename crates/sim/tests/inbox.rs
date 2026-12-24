@@ -1267,7 +1267,11 @@ fn a_change_that_waits_for_a_person_whom_nobody_asked_is_not_lost() {
         one.map(|n| n["what"].as_str().unwrap().to_owned()).unwrap_or_default()
     };
     let free = pull("free");
-    assert!(!what(&o.boss, free).contains("nobody was asked"), "it waits for nobody");
+    assert!(!what(&o.boss, free).contains("Nothing is missing"), "its agent goes on with it");
+    // An hour later nobody has merged it, and nothing says that anybody will.
+    o.now.set(o.now.get() + 3_600_000);
+    assert_eq!(what(&o.boss, free), "Nothing is missing any more. It merges once a person merges it.");
+    assert_eq!(what(&ada, free), "", "she does not answer for the agent");
     o.ok(
         &o.boss,
         "code.set_rule",

@@ -445,12 +445,12 @@ limits = "Four changes. Only the first 50 changes are measured for their size, a
 
 [[claim]]
 supports = ["NAV-2"]
-claim = "A change of an agent that waits for a person whom nobody asked is on Now for whoever answers for that agent, until someone is asked."
+claim = "A change of an agent that waits for a person whom nobody asked is on Now for whoever answers for that agent, until someone is asked. So is one that could merge and that its agent has left alone."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/inbox.rs"
 check = "a_change_that_waits_for_a_person_whom_nobody_asked_is_not_lost"
-limits = "One story with a rule that asks for an approval. Changes of people are not told this way."
+limits = "One story with a rule that asks for an approval, and an agent that works elsewhere, which counts as gone after an hour. That a hosted agent counts as gone when its run is over is not tried here. Changes of people are not told this way."
 
 [[claim]]
 supports = ["NAV-14"]
@@ -478,3 +478,12 @@ covers = "code"
 file = "crates/sim/tests/inbox.rs"
 check = "the_same_question_from_several_is_one_and_one_answer_settles_it"
 limits = "One team, and questions with the same words. That the screen chooses that answer first is not checked."
+
+[[claim]]
+supports = ["FAC-21", "NAV-2"]
+claim = "What an agent does in a run, the ticket that this run made and the agent holds, and the question the run asked are one piece of work in the list of who works on what."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/wish.rs"
+check = "a_ticket_that_a_run_made_and_its_agent_holds_is_one_line_with_the_run"
+limits = "One run with one ticket and one question, with a stand-in for the model. If a run made several, only the first is put together with it."

@@ -43,7 +43,7 @@ function Bar(p: { team: string; tickets: Brief[]; onClear: () => void }) {
       <Menu
         label={t("Change assignee")}
         button={t("Assignee")}
-        choices={[{ name: t("Nobody"), run: () => set({ clear: ["assignee"] }) }, ...members.map((m) => ({ name: m.name, run: () => set({ assignee: m.id }) }))]}
+        choices={[{ name: t("Nobody"), run: () => set({ clear: ["assignee"] }) }, ...members.map((m) => ({ name: m.name, ...(m.kind === "agent" ? { note: t("Agent") } : {}), run: () => set({ assignee: m.id }) }))]}
       />
       {cycles.length > 0 && (
         <Menu label={t("Change cycle")} button={t("Cycle")} choices={[{ name: t("None"), run: () => set({ clear: ["cycle"] }) }, ...cycles.map((c) => ({ name: cycleName(c.id), run: () => set({ cycle: c.id }) }))]} />

@@ -14,8 +14,11 @@ export function sentence(h: Happened, ticket: string): ReactNode | undefined {
   switch (h.event.kind) {
     case "ticket.created":
       return rich("{who} added it", { who: by });
-    case "ticket.changed":
-      return rich("{who} edited the {fields}", { who: by, fields: list((d.fields as string[]).map(fieldName)) });
+    case "ticket.changed": {
+      // To whom it was assigned has an event of its own.
+      const fields = (d.fields as string[]).filter((f) => f !== "assignee");
+      return fields.length > 0 ? rich("{who} edited the {fields}", { who: by, fields: list(fields.map(fieldName)) }) : undefined;
+    }
     case "ticket.assigned":
       return d.member ? rich("{who} assigned it to {member}", { who: by, member: <Who id={String(d.member)} /> }) : rich("{who} assigned it to nobody", { who: by });
     case "ticket.moved": {
@@ -46,7 +49,7 @@ export function sentence(h: Happened, ticket: string): ReactNode | undefined {
     case "ticket.unlinked":
       return rich("{who} removed the link with {other}", { who: by, other: link });
     case "ticket.ready":
-      return t("What it waited on has finished");
+      return t("Nothing holds it up any more");
     default:
       return t(events[h.event.kind] ?? h.event.kind);
   }

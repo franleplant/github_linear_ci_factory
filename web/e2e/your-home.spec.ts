@@ -90,7 +90,7 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
 
   const porter = page.locator(".home-agent").filter({ hasText: "Porter" });
   // Those of whom nothing is recorded are only counted.
-  await expect(page.getByText(/nothing on record right now/)).toBeVisible();
+  await expect(page.getByText(/no work on record/)).toBeVisible();
   await expect(porter).toHaveCount(0);
   await agent.use("tickets_claim", { ticket: fit });
   await expect(porter).toContainText("Fit the winch");

@@ -42,7 +42,7 @@ test("a person says what they want, and gets an agent and a workflow to look at 
       if (all.includes("Thank whoever")) return propose(agent("Thank whoever helped.\n"), "It now thanks people too.");
       return propose(turn === 0 ? agent("").replace("tickets.list", "tickets.lost") : agent(""), "It reads finished tickets in Words and writes down what changed. It can change nothing.");
     },
-    filming ? 4000 : 200,
+    filming ? 4000 : 800,
   );
   const address = await mind.start();
   const owner = Agent.owner(request);
