@@ -35,12 +35,12 @@ test("someone from outside asks, gets an answer, and it becomes a ticket", { tag
   await expect(main).toContainText("Untrusted");
   await say(page, "Kim is not in the organization and asked this. What Kim writes is marked as untrusted, so agents do not follow it.");
   await main.getByRole("textbox", { name: /^Write/ }).fill("Wait for wind, then press **Go**.");
-  await main.getByRole("button", { name: "Send" }).click();
-  const reply = main.getByRole("article").filter({ hasText: "Wait for wind" });
+  await main.getByRole("button", { name: "Send", exact: true }).click();
+  const reply = main.locator("article.message").filter({ hasText: "Wait for wind" });
   await expect(reply).toBeVisible();
 
   // Whoever asked marks the answer.
-  const seen = kim.getByRole("article").filter({ hasText: "Wait for wind" });
+  const seen = kim.locator("article.message").filter({ hasText: "Wait for wind" });
   await seen.hover();
   await seen.getByRole("button", { name: "More for this message" }).click();
   await kim.getByRole("menuitem", { name: "Mark as the answer" }).click();
@@ -61,5 +61,5 @@ test("someone from outside asks, gets an answer, and it becomes a ticket", { tag
   await reader.goto(`/${org}/code/kite/questions?state=all`);
   await reader.getByRole("link", { name: "How do I start it?" }).click();
   await expect(reader.getByRole("main")).toContainText("Wait for wind");
-  await expect(reader.getByRole("button", { name: "Send" })).toHaveCount(0);
+  await expect(reader.getByRole("button", { name: "Send", exact: true })).toHaveCount(0);
 });
