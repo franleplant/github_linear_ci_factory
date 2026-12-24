@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-736 views and actions. 692 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+739 views and actions. 695 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -1043,9 +1043,12 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| Allow secret in workbenches | workflows | `workbenches_allow_secret` | `plumbline workbenches allow-secret` |
 | Workbenches | workflows | `workbenches_list` | `plumbline workbenches list` |
 | Open workbench | workflows | `workbenches_open` | `plumbline workbenches open` |
 | Remove workbench | workflows | `workbenches_remove` | `plumbline workbenches remove` |
+| Secrets in workbenches | workflows | `workbenches_secrets` | `plumbline workbenches secrets` |
+| Take secret away | workflows | `workbenches_take_secret` | `plumbline workbenches take-secret` |
 
 ## workflows
 
@@ -1135,6 +1138,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Say what happened. For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.
 - Publish advisory. Says in public what is affected, how badly, and which version fixes it, now or in the moment in which the fix merges. Everyone who can read the repository can read it, and repositories that use the package are told, also those whose people cannot read this one. Only a person who manages the repository can do this.
 - Withdraw advisory. Says that an advisory was a mistake, with the reason. It stays readable, and no repository is told to change anything because of it any more. Only a person who manages the repository can do this.
+- Allow secret in workbenches. Lets one person have a secret in their workbenches in a repository. They will be able to read its value, and so will every program that runs there. Takes a person who manages the repository and the secret, signed in themselves.
 - Accept workflow. Accepts a change to a workflow that waits, and until then the earlier version runs. Where nothing waits, it accepts the version in force as it stands: the agents and people who made it no longer limit it, and what you may do at this moment does.
 - Confirm what a policy reserves for a person.
 

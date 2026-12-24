@@ -2784,6 +2784,16 @@ Someone said in their own words what they want done.
 | `suggestion` | text |  |
 
 
+## secret.entrusted
+
+Someone may have a secret in their workbenches, and read it.
+
+| Field | Value | |
+|---|---|---|
+| `secret` | text |  |
+| `member` | text |  |
+
+
 ## secret.removed
 
 A secret was removed.
@@ -2800,6 +2810,16 @@ A secret was added, or its value or limits were changed.
 | Field | Value | |
 |---|---|---|
 | `secret` | text |  |
+
+
+## secret.taken
+
+Someone gets a secret in their workbenches no more.
+
+| Field | Value | |
+|---|---|---|
+| `secret` | text |  |
+| `member` | text |  |
 
 
 ## secret.used

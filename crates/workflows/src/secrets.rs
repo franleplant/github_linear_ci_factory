@@ -239,6 +239,7 @@ fn remove(tx: &mut Tx, s: &Secret) -> Result<(), Fault> {
         Some(v) => tx.remove(&v),
         None => Ok(()),
     })?;
+    tx.as_system("nobody has it in a workbench any more", |tx| crate::entrusted::gone(tx, &s.id))?;
     tx.emit(&s.place, &subject(s), &SecretRemoved { secret: s.id.clone() })?;
     Ok(())
 }
@@ -272,6 +273,9 @@ fn branch(run: &Run) -> Option<&str> {
 /// The secrets a step is to be given, or in words why it cannot have them.
 pub fn allowed(v: &View, doing: &Doing, i: usize) -> Result<Result<Vec<Secret>, String>, Fault> {
     let run = &doing.run;
+    if let Some(all) = crate::entrusted::of_run(v, run)? {
+        return Ok(Ok(all));
+    }
     let untrusted = run.untrusted || v.is_untrusted_run(&run.id)?;
     let mut all = Vec::new();
     for name in &doing.step(i)?.secrets {
@@ -345,6 +349,9 @@ fn open(v: &View, s: &Secret) -> Result<String, Fault> {
 /// Hides in some text the secrets that a step names, whether or not it was given them.
 pub fn hidden(v: &View, doing: &Doing, i: usize, text: &str) -> Result<String, Fault> {
     let mut all = Vec::new();
+    for s in crate::entrusted::of_run(v, &doing.run)?.unwrap_or_default() {
+        all.push(open(v, &s)?);
+    }
     let target = crate::deploy::may_use(v, &doing.run)?;
     for name in &doing.step(i)?.secrets {
         let own = target.as_ref().map(|t| v.get::<Secret>(&key(&t.place, Some(&t.name), name))).transpose()?.flatten();

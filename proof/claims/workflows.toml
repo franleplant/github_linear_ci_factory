@@ -1623,7 +1623,7 @@ limits = "Five chosen actions of the owner of the organization. The general rule
 
 [[claim]]
 supports = ["CI-20", "CI-2"]
-claim = "In a real container, a workbench has its branch and its dependencies. After closing and opening it again, the branch, commits, tag, stash and changed and new files that were not pushed are back, also when others pushed meanwhile. They can also be taken out and gone on with in another copy. Its own branch is pushed with git push, and another one is refused. Settings of the repository cannot make the machine run something while it keeps them."
+claim = "In a real container, a workbench has its branch and its dependencies. After closing and opening it again, the branch, commits, tag, stash and changed and new files that were not pushed are back, also when others pushed meanwhile. They can also be taken out and gone on with in another copy. Its own branch is pushed with git push, and another one is refused. Settings of the repository cannot make the machine run something while it keeps them. A secret that was allowed is in it as an environment variable, and not in the log."
 level = "tested"
 covers = "code"
 file = "crates/runner/tests/steps.rs"
@@ -1638,6 +1638,15 @@ covers = "code"
 file = "crates/runner/tests/steps.rs"
 check = "an_editor_connects_to_a_workbench"
 limits = "One example with OpenSSH on Linux on x86-64, named with `scripts/check.sh runner`. No editor was tried, only what editors use. The command line program was not tried on macOS or Windows for this, and not for longer than its access token lasts. While an editor is connected the workbench counts as used, also when nobody touches it."
+
+[[claim]]
+supports = ["CI-20", "G14"]
+claim = "A workbench is given a secret only if a person who manages the repository and the secret allowed it for the person who opened it, after being told that they can read it. That ends when it is taken away, when the secret is removed, and when what workbenches there are like changes. A branch with something from outside that nobody accepted gets none."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workbenches.rs"
+check = "a_workbench_has_a_secret_only_if_it_was_allowed_for_that_person"
+limits = "Chosen examples with a simulated machine. A workbench that is open keeps a secret until it stops, and nothing makes a person forget one. Others who can change the branch can change programs that run there with it."
 
 [[claim]]
 supports = ["CI-20"]
