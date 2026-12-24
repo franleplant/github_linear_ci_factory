@@ -68,10 +68,15 @@ test("a person settles a kind of question in advance, within limits, and is aske
   await cards.nth(3).getByRole("link", { name: "Standing answers" }).click();
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: "Cancel ticket" })).toBeVisible();
-  await expect(main).toContainText("1 time");
+  await expect(main).toContainText("Nobody misses the second of two");
   await say(page, "All of them are in one list, with how often each was used.");
   await look(page);
   await page.screenshot({ path: "../evidence-out/standing-list.png" });
+  await main.getByRole("link", { name: "1 time" }).click();
+  await expect(main).toContainText("Cancel the second “Wash the windows”?");
+  await expect(main).not.toContainText("Mend the lamp");
+  await say(page, "And every question that it settled can be looked up.");
+  await main.getByRole("link", { name: "Standing answers", exact: true }).first().click();
   await main.getByRole("button", { name: "End it" }).click();
   await page.getByRole("dialog").getByLabel("Why").fill("I want to see these again");
   await page.getByRole("dialog").getByRole("button", { name: "End it" }).click();

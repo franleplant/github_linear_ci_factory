@@ -41,7 +41,7 @@ TWICE=$(plumbline tickets create core "Choose a color for the logo" --only id)
 plumbline decisions ask ticket:$TWICE "Cancel this duplicate?" '[{"label": "Leave it"}, {"label": "Cancel it", "does": {"operation": "tickets.cancel", "inputs": [{"ticket": "'$TWICE'", "reason": "Twice"}]}}]'
 plumbline decisions standing
 plumbline decisions list --standing $STANDING
-plumbline decisions end-standing $STANDING "I want to look at these again"
+plumbline decisions end-standing $STANDING "I want to look at these again"   # refused, until a person confirms it
 ```
 
 The question is answered at once, says whose standing answer it was, and nobody is told. The run that asked may do no more of it than you allowed, however it goes about it. Anything beyond that goes to a person, and so does a question that a person asks again.

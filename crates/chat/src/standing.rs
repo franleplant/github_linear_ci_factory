@@ -464,6 +464,8 @@ pub struct StandingOut {
     pub set_by_member: Writer,
     /// What the places are called, in the same order.
     pub place_names: Vec<String>,
+    /// Why it was set, in their words.
+    pub reason: Option<String>,
     /// Its time is over, so it settles nothing any more.
     pub over: bool,
     /// How many questions it settled, and when the last one.
@@ -482,6 +484,7 @@ impl<O: Objects> Query for List<O> {
             all.push(StandingOut {
                 set_by_member: author(v, &a.set_by)?,
                 place_names: names(v, &a.places)?,
+                reason: v.get::<rulebook::Rule>(&a.rule())?.and_then(|r| r.last()?.reason.clone()),
                 over: a.until <= v.now(),
                 times: uses.as_ref().map_or(0, |u| u.times),
                 last: uses.map(|u| u.last),

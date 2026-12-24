@@ -739,7 +739,7 @@ limits = "One agent with a scripted model."
 
 
 [[claim]]
-supports = ["LIFE-6", "NAV-14"]
+supports = ["LIFE-6"]
 claim = "In the browser, a person says yes three times, settles the next ones in advance, sees who settled what, is asked about more than that, asks again, and ends it."
 level = "demonstrated"
 covers = "code"

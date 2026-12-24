@@ -137,6 +137,7 @@ fn a_standing_answer_settles_what_it_covers_and_nothing_else() {
 
     let all = o.ok(&ada, "decisions.standing", json!({}));
     assert_eq!((&all[0]["times"], &all[0]["over"]), (&json!(1), &json!(false)), "{all}");
+    assert_eq!(all[0]["reason"], "Duplicates are always fine to cancel.");
     let used = o.ok(&ada, "decisions.list", json!({ "standing": s["id"] }));
     assert_eq!(used["items"].as_array().unwrap().len(), 1);
     assert_eq!(used["items"][0]["settled_by"]["name"], "Ada");

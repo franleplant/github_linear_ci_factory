@@ -1,5 +1,5 @@
 // Questions that a person has settled in advance, within limits (NAV-14).
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { titleOf, useRead } from "../../api/client";
 import type { DecisionOut, DecisionWould, Ops, StandingOffer, StandingOut } from "../../api/ops.gen";
@@ -99,11 +99,12 @@ function One(p: { of: StandingOut }) {
           [t("At most, for each run"), plural(x.most, { one: "{n} thing", other: "{n} things" })],
           [t("Until"), shortDate(x.until)],
           [t("Whose answer"), <bdi key="w">{x.set_by_member.name}</bdi>],
+          ...(x.reason ? [[t("Why"), <bdi key="y">{x.reason}</bdi>] as [string, ReactNode]] : []),
           [
             t("Used"),
             x.last ? (
               <span key="u">
-                {plural(x.times, { one: "{n} time", other: "{n} times" })}, {rich("last {time}", { time: <Time key="t" at={x.last} /> })}
+                <Link to={`/chat/decisions?view=closed&standing=${id}`}>{plural(x.times, { one: "{n} time", other: "{n} times" })}</Link>, {rich("last {time}", { time: <Time key="t" at={x.last} /> })}
               </span>
             ) : (
               t("Not yet")
