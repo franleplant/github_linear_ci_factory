@@ -131,3 +131,14 @@
 @media (pointer: coarse) { .viewed, :is(.change-list, .change-jump) a, .change-jump > summary { min-block-size: 44px; } }
 .pulls-seen ul { display: grid; gap: var(--s1); margin: var(--s1) 0 0; padding: 0; list-style: none; }
 .pulls-seen > summary { cursor: pointer; }
+
+/* What the author was unsure of. Assumptions stand out, because someone has to say whether they are right. */
+.pulls-unsure { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); margin-block-start: var(--s4); }
+.pulls-unsure h3 { display: flex; align-items: center; gap: var(--s2); font-size: var(--small); font-weight: 500; }
+.pulls-assumed { list-style: none; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
+.pulls-assumed > li { padding-block-end: var(--s3); border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
+.pulls-assumed > li, .pulls-assumed > li > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
+.pulls-assumed > li > div { flex: 1 1 auto; }
+.pulls-assumed p { flex: 1 1 20rem; }
+.pulls-assumed p:has(> s), .pulls-assumed p:has(> s) + p { flex-basis: 100%; }
+.pulls-assumed .actions { margin-inline-start: auto; }

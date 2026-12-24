@@ -394,7 +394,7 @@ fn home_puts_whoever_is_held_up_first_and_forgets_what_is_done() {
     }
     // An agent asks her team for a review.
     let head = o.push(&repo, &bot, "fix", Some(main), &[("a", "2")]);
-    let input = json!({ "repo": repo, "branch": "fix", "title": "A fix", "description": "Why." });
+    let input = json!({ "repo": repo, "branch": "fix", "title": "A fix", "description": "Why.", "unsure": {} });
     let p = o.ok(&bot, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
     o.ok(&bot, "pulls.ask_review", json!({ "pull": p, "who": [{ "team": "web" }] }));
 
@@ -509,7 +509,8 @@ fn everyone_sees_what_an_agent_is_doing_and_whom_it_waits_for() {
 
     // Its pull request takes the place of the ticket, and waits for whoever has not reviewed it yet.
     o.push(&repo, &bot, "fix", Some(main), &[("a", "2")]);
-    let input = json!({ "repo": repo, "branch": "fix", "title": "A fix", "description": "Why.", "closes": [t] });
+    let input =
+        json!({ "unsure": {}, "repo": repo, "branch": "fix", "title": "A fix", "description": "Why.", "closes": [t] });
     let p = o.ok(&bot, "pulls.create", input)["pull"].clone();
     o.ok(&bot, "pulls.ask_review", json!({ "pull": p["id"], "who": [{ "member": ada.member }] }));
     let all = of(&ada)["agents"][0]["work"].clone();
@@ -541,7 +542,7 @@ fn what_landed_since_the_last_visit_is_shown_until_the_next() {
     let land = |who: &Actor, name: &str, follower: Option<&Actor>| -> String {
         o.now.set(o.now.get() + 1);
         let head = o.push(&repo, who, name, Some(main), &[("a", "1"), (name, "2")]);
-        let input = json!({ "repo": repo, "branch": name, "title": name, "description": "Why." });
+        let input = json!({ "repo": repo, "branch": name, "title": name, "description": "Why.", "unsure": {} });
         let p = o.ok(who, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
         if let Some(f) = follower {
             o.ok(f, "inbox.follow", json!({ "subject": format!("pull:{p}"), "choice": "follow" }));
@@ -1328,7 +1329,7 @@ fn whoever_was_away_sees_what_happened_without_them() {
     let answer = |who: &Actor, d: &str| o.ok(who, "decisions.answer", json!({ "decision": d, "option": 1 }));
     let merge = |by: &Actor, writes: &Actor, branch: &str| {
         let head = o.push(&repo, writes, branch, Some(main), &[(branch, "2")]);
-        let input = json!({ "repo": repo, "branch": branch, "title": branch, "description": "Why." });
+        let input = json!({ "unsure": {}, "repo": repo, "branch": branch, "title": branch, "description": "Why." });
         let p = o.ok(writes, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
         if by.member == ada.member {
             o.ok(by, "pulls.approve", json!({ "pull": p, "head": head, "text": "Good." }));

@@ -39,6 +39,22 @@
 .code-choose { display: flex; gap: var(--s1); }
 .code-choose [aria-current="true"] { border-color: var(--text); background: var(--chosen); }
 .tags { display: inline-flex; gap: var(--s1); }
+.repo-rows > .row { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 3fr) 128px minmax(0, 4fr); column-gap: var(--s4); padding-block: var(--s2); }
+.repo-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); min-inline-size: 0; }
+.repo-name > .row-main { flex: 0 1 auto; min-inline-size: 0; }
+.repo-name > .meta { flex-basis: 100%; }
+.repo-checks { min-inline-size: 0; overflow-wrap: anywhere; }
+.repo-pulls > a { position: relative; }
+.repo-last { display: flex; justify-content: space-between; gap: var(--s2); min-inline-size: 0; }
+.repo-last > bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.repo-last > time { flex: none; }
+@media (width < 900px) {
+  .repo-rows > .row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; }
+  .repo-rows > .row > .repo-name, .repo-rows > .row > .repo-last { grid-column: 1 / -1; }
+  .repo-rows > .row > :is(.repo-checks, .repo-pulls, .repo-last) { margin: 0; padding: 0; }
+  .repo-rows > .row > span:empty { display: none; }
+  .repo-pulls > a { display: inline-flex; align-items: center; min-block-size: 24px; }
+}
 .map { inline-size: 100%; border-collapse: collapse; }
 .map th { padding: var(--s2); text-align: start; font-size: var(--small); font-weight: 500; color: var(--muted); border-block-end: 1px solid var(--line); }
 .map td { padding: var(--s3) var(--s2); vertical-align: top; border-block-end: 1px solid var(--line); }
@@ -58,6 +74,7 @@
 .map-claim { min-inline-size: 0; overflow-wrap: anywhere; }
 .rules { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
 .rules > section { min-inline-size: 0; }
+.unwritten { display: grid; gap: var(--s2); max-inline-size: 72ch; }
 .owned { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 .owned > * { margin: 0; padding-block: var(--s2); padding-inline-end: var(--s2); border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
 .owners { display: inline-flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }

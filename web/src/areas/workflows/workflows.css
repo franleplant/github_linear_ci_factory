@@ -283,6 +283,15 @@
   gap: var(--s2);
 }
 
+/* What to enter at another service. */
+.workflows-trust { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); padding: 0 var(--s5) var(--s5); }
+.workflows-trust section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
+.workflows-trust header { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.workflows-trust pre { overflow-x: auto; margin: 0; padding: var(--s3); background: var(--sunk); border-radius: var(--radius); }
+.workflows-values > summary { cursor: pointer; }
+.workflows-values[open] > summary { margin-block-end: var(--s3); }
+.workflows-values > .field + .field { margin-block-start: var(--s4); }
+
 /* What a person should look at in a run, and what its agents reported. */
 .workflows-flags { list-style: none; padding: 0; display: grid; gap: var(--s4); }
 :is(.workflows-flags, .workflows-report) h3 { font-size: var(--body); font-weight: 500; margin-block-end: var(--s1); }

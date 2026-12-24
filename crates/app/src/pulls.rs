@@ -4,8 +4,9 @@
 
 use crate::objects::Product;
 use ::find::think::{For, Ready};
+use ::pulls::doubts::Answer;
 use ::pulls::model::{Review, Verdict};
-use ::pulls::others::{Chat, Others, Wait};
+use ::pulls::others::{Chat, InShort, Others, Wait};
 use ::pulls::{Pull, State};
 use agents::quality::Became;
 use chat::model::Message;
@@ -17,12 +18,16 @@ use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
 use tickets::links::On;
 use tickets::model::{Pull as Known, PullState, Ticket};
+use tickets::ops::{Fields, UpdateIn};
 use workflows::model::{Cause, Run, StartedBy};
 
 pub fn others() -> Others {
     Others {
         waits,
         flagged,
+        stands,
+        unaddressed: crate::evidence::unaddressed,
+        answered,
         started_by,
         evidence: crate::evidence::lacks,
         noted: |tx, p| ::evidence::position::note(tx, &p.subject()),
@@ -40,6 +45,52 @@ fn post(tx: &mut Tx, to: &str, text: &str, part: Option<String>) -> Result<::pul
 fn change(tx: &mut Tx, message: &str, text: &str) -> Result<(), Fault> {
     let i = chat::messages::EditIn { message: message.into(), text: Some(text.into()), progress: None, reaches: None };
     chat::messages::Edit::<Product>::run(tx, i).map(|_| ())
+}
+
+/// How its evidence stands, from what is kept, so that lists do not judge it again.
+fn stands(v: &View, p: &Pull) -> Result<Option<InShort>, Fault> {
+    let kept = ::evidence::position::of(v, &p.subject())?;
+    Ok(kept.map(|k| InShort { good: k.good && k.disputed == 0, summary: k.summary }))
+}
+
+const SETTLED: &str = "## Settled along the way";
+/// The line of a ticket's description that says that an assumption is right.
+fn confirmed(a: &Answer) -> String {
+    let what = a.assumption.split_whitespace().collect::<Vec<_>>().join(" ");
+    match a.criterion {
+        Some(_) => format!("- Pull request {} may leave this open: {what}", a.pull),
+        None => format!("- {what}"),
+    }
+}
+/// Has a ticket say what a person said about an assumption (PR-19). What was confirmed joins its
+/// description. A correction is what is wanted, so it becomes a criterion that evidence has to meet.
+fn answered(tx: &mut Tx, a: &Answer) -> Result<(), Fault> {
+    let t = tx.get::<Ticket>(&a.ticket.to_owned())?.ok_or_else(|| Fault::not_found("such ticket"))?;
+    let (line, mut description) = (confirmed(a), t.description.clone());
+    let mut criteria: Vec<String> = t.criteria.iter().map(|c| c.text.clone()).collect();
+    match a.instead_of {
+        Some(None) => {
+            let without: Vec<&str> = description.lines().filter(|l| *l != line).collect();
+            description = without.join("\n").trim_end_matches(SETTLED).trim_end().to_owned();
+        }
+        Some(Some(old)) if a.criterion.is_none() => criteria.retain(|c| c != old),
+        _ => {}
+    }
+    match (a.correction, a.criterion) {
+        (None, _) if description.lines().any(|l| l == line) => {}
+        (None, _) if description.contains(SETTLED) => description = description.trim_end().to_owned() + "\n" + &line,
+        (None, _) => description = format!("{}\n\n{SETTLED}\n\n{line}", description.trim_end()).trim().to_owned(),
+        (Some(new), Some(id)) => {
+            if let Some(at) = t.criteria.iter().position(|c| c.id == id) {
+                criteria[at] = new.to_owned();
+            }
+        }
+        (Some(new), None) if criteria.iter().any(|c| c == new) => {}
+        (Some(new), None) => criteria.push(new.to_owned()),
+    }
+    let set = Fields { description: Some(description), criteria: Some(criteria), ..Fields::default() };
+    let i = UpdateIn { ticket: t.id, title: None, set, clear: vec![] };
+    tickets::ops::update(tx, i).map(drop)
 }
 
 /// The run that started another on purpose. One that starts because of an event was not chosen by
@@ -96,6 +147,11 @@ fn about(v: &View, subject: &str) -> Result<Option<Included>, Fault> {
         by: p.author,
         tickets: p.closes.iter().map(|t| format!("ticket:{t}")).collect(),
     }))
+}
+
+/// How many are open, for the list of repositories.
+pub fn proposed() -> code::ops::repos::Proposed {
+    code::ops::repos::Proposed(|v, repo| Ok(v.by::<Pull>("into", &(&repo.id,), None, 100)?.items.len()))
 }
 
 /// What the map of a repository says beside its code.

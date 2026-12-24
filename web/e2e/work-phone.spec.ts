@@ -133,7 +133,7 @@ test("a person reviews a change from a phone: what shows that it works, its code
   const noa = await member(browser, "Noa Levi");
   await made.boss.use("access_give", { place: `repo:${made.shop.repo}`, to: { member: noa.id }, level: "manage" });
   const first = made.shop.push("first", "refund-a-part", "Give back a part of an order");
-  const { pull } = await made.shop.ada.use("pulls_create", { repo: made.shop.repo, branch: "refund-a-part", title: "Give back a part of an order", description: "Customers often return one thing out of several." });
+  const { pull } = await made.shop.ada.use("pulls_create", { unsure: {}, repo: made.shop.repo, branch: "refund-a-part", title: "Give back a part of an order", description: "Customers often return one thing out of several." });
   await claims(made, `pull:${pull.id}`);
   await made.shop.submit("first", first);
 
@@ -174,7 +174,7 @@ test("a person comments on one line from a phone, and approves and merges the ch
   await asSam(request, "code_set_rule", { repo, rule: { pattern: "main", push: "nobody", approvals: 1, review: { threads: true } }, reason: "Someone else looks at every change." });
   code.git("checkout", "-q", "-b", "dearer-tea");
   code.push("Tea costs more", { "prices.txt": "tea 350\ncoffee 420\n" });
-  const { pull } = await ola.use("pulls_create", { repo, branch: "dearer-tea", title: "Tea costs more", description: "The new harvest is dearer." });
+  const { pull } = await ola.use("pulls_create", { repo, branch: "dearer-tea", title: "Tea costs more", description: "The new harvest is dearer.", unsure: {} });
 
   await page.context().addCookies(noa.cookies);
   await open(page, `pulls/${pull.id}/code`);

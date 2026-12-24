@@ -5,6 +5,7 @@ mod asks;
 mod away;
 mod bridges;
 mod checks;
+mod direction;
 mod evidence;
 mod exchanges;
 mod find;
@@ -48,6 +49,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(Ssh(None))
         .with(pulls::merged())
         .with(pulls::around())
+        .with(pulls::proposed())
         .with(Repositories(Arc::new(checks::Trust)))
         .with(workflows::person::Required(checks::is_required))
         .with(workflows::authors::AgentLimits(agents::ops::limits))
@@ -68,6 +70,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         ]))
         .with(exchanges::areas())
         .with(home::desk())
+        .with(direction::workers())
         .with(reviews::sources())
         .with(away::away())
         .with(import::targets())

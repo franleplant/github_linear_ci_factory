@@ -1,4 +1,5 @@
 // By which way each sort of thing reaches someone (NAV-4).
+import { Link } from "react-router";
 import { RotateCcw } from "lucide-react";
 import { Fragment, useEffect, useId, useState } from "react";
 import { useAct, useRead } from "../../api/client";
@@ -14,7 +15,7 @@ const ways = (): [keyof NoticeRoutes, string][] => [
   ["app", t("Inbox")],
   ["browser", t("Browser")],
   ["email", t("Email")],
-  ["summary", t("Daily summary")],
+  ["summary", t("Summary")],
 ];
 
 function Browser() {
@@ -115,9 +116,16 @@ function Daily(p: { settings: InboxSettings }) {
   const zones = [...new Set([here, summary.zone, "UTC", ...Intl.supportedValuesOf("timeZone")])];
   const hour = (h: number) => moment(h * 3_600_000, { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
   return (
-    <Section title={t("Daily summary")}>
-      <p className="muted">{t("One email a day with what is still open by then. No email if there is nothing.")}</p>
+    <Section title={t("Summary by email")}>
+      <p className="muted">{t("One email with what is still open by then. No email if there is nothing.")}</p>
       <div className="side-by-side inbox-daily">
+        <div className="field">
+          <label htmlFor={`${id}-day`}>{t("Comes")}</label>
+          <select id={`${id}-day`} value={summary.weekly ? "week" : "day"} onChange={(e) => act.mutate({ summary: { ...summary, weekly: e.target.value === "week" } })}>
+            <option value="day">{t("Every day")}</option>
+            <option value="week">{t("Every Monday")}</option>
+          </select>
+        </div>
         <div className="field">
           <label htmlFor={`${id}-hour`}>{t("Sent at")}</label>
           <select id={`${id}-hour`} value={summary.hour} onChange={(e) => act.mutate({ summary: { ...summary, hour: Number(e.target.value) } })}>
@@ -138,6 +146,13 @@ function Daily(p: { settings: InboxSettings }) {
             ))}
           </select>
         </div>
+      </div>
+      <div className="check">
+        <input id={`${id}-away`} type="checkbox" checked={summary.away ?? false} disabled={act.isPending} onChange={(e) => act.mutate({ summary: { ...summary, away: e.target.checked } })} />
+        <label htmlFor={`${id}-away`}>{t("Begin with what happened without me")}</label>
+        <p className="hint">
+          {t("What was decided, merged, deployed, flagged and spent since the summary before, and how my goals moved.")} <Link to="/home/away">{t("See it now")}</Link>
+        </p>
       </div>
       {next && <p className="muted small">{t("The next one goes out on {time}.", { time: fullTime(next) })}</p>}
       <RefusalText error={act.error} />

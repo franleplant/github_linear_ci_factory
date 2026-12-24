@@ -324,7 +324,8 @@ function Detail(p: { of: Import; tab: string }) {
           {...(f.subject ? { to: `/at/${f.subject}` } : {})}
           meta={
             <>
-              <span className="mono muted">{f.key}</span>
+              {/* People know a ticket or a pull request by its key. A message's is only a number. */}
+              {(f.what === "ticket" || f.what === "pull") && <span className="mono muted">{f.key}</span>}
               {f.by && <span className="muted">{f.by}</span>}
               <Time at={f.at} />
             </>

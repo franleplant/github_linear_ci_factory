@@ -1,0 +1,168 @@
+// What the author tried, assumed and is least sure of (PR-19). Assumptions come first, because a
+// person can settle them, and the longer they stay open the more is built on them.
+import { HelpCircle } from "lucide-react";
+import type { ReactNode } from "react";
+import type { AuthorDoubt } from "../../api/ops.gen";
+import { plural, rich, t } from "../../text";
+import { Act, Anchored, By, FormButton, Reference, SelectField, StatusMark, TextField, useMembers } from "../../ui";
+import { isFinished } from "./state";
+import type { Detail } from "./types";
+
+const lines = (form: FormData, name: string) => String(form.get(name)).split("\n").map((x) => x.trim()).filter(Boolean);
+
+type Named = { n: number } | { about: { ticket: string; criterion: string } };
+
+/** Confirm it or say what holds instead. Where several tickets are finished, which of them is to say so. */
+function Settle(p: { detail: Detail; what: Named; text: string; again?: "right" | "wrong"; children?: ReactNode }) {
+  const { pull: x, access } = p.detail;
+  const open = "about" in p.what;
+  if (isFinished(x) || access === "read") return null;
+  const several = !open && !p.again && x.closes.length > 1;
+  const ticket = several && <SelectField name="ticket" label={t("The ticket that is to say so")} options={x.closes.map((c) => ({ value: c, name: `#${c}` }))} />;
+  const chosen = (form: FormData) => (several ? { ticket: String(form.get("ticket")) } : {});
+  const right = p.again ? t("It was right after all") : open ? t("It may stay open") : t("That is right");
+  return (
+    <div className="actions">
+      {p.again !== "right" &&
+        (several ? (
+          <FormButton op="pulls.settle_assumption" label={right} input={(form) => ({ pull: x.id, ...p.what, ...chosen(form) })}>
+            {ticket}
+          </FormButton>
+        ) : (
+          <Act op="pulls.settle_assumption" label={right} input={{ pull: x.id, ...p.what }} />
+        ))}
+      {p.again !== "wrong" && (
+        <FormButton
+          op="pulls.settle_assumption"
+          label={open ? t("It has to be shown") : t("Correct it")}
+          submit={t("Send back to the author")}
+          input={(form) => ({ pull: x.id, ...p.what, ...chosen(form), correction: String(form.get("correction")) })}
+        >
+          <TextField name="correction" label={t("What holds instead")} hint={t("The ticket then asks for this, and evidence has to show it.")} required autoFocus rows={3} {...(open ? { defaultValue: p.text } : {})} />
+          {ticket}
+        </FormButton>
+      )}
+    </div>
+  );
+}
+
+function Settled(p: { detail: Detail; doubt: AuthorDoubt }) {
+  const { doubt: d, detail } = p;
+  const s = d.settled;
+  if (!s) return null;
+  const wrong = s.correction != null;
+  const waits = wrong && s.head === detail.pull.head && !isFinished(detail.pull);
+  return (
+    <Anchored subject={`pull:${detail.pull.id}`} part={`assumption-${d.n}`} label={t("assumption")}>
+      <p dir="auto">{wrong ? <s>{d.text}</s> : d.text}</p>
+      {wrong && <p dir="auto">{s.correction}</p>}
+      <p className="pulls-byline small">
+        <StatusMark mark={wrong ? (waits ? "paused" : "done") : "done"} {...(waits ? { tone: "wait" as const } : { tone: "good" as const })}>
+          {wrong ? (waits ? t("Corrected, and waits on its author") : t("Corrected, and new commits came since")) : d.about ? t("May stay open") : t("Right")}
+        </StatusMark>
+        <By of={s.by} />
+        {s.ticket && <Reference subject={`ticket:${s.ticket}`} plain />}
+      </p>
+      <Settle detail={detail} what={{ n: d.n }} text={d.text} again={wrong ? "wrong" : "right"} />
+    </Anchored>
+  );
+}
+
+export function Unsure(p: { detail: Detail }) {
+  const { pull: x, unsure, unaddressed } = p.detail;
+  const agent = useMembers().get(x.author.member)?.kind === "agent";
+  const assumed = unsure.filter((d) => d.kind === "assumed");
+  const open = assumed.filter((d) => !d.settled);
+  // A correction that waits is what to look at. The rest is settled and folds away.
+  const waits = (d: AuthorDoubt) => d.settled?.correction != null && d.settled.head === x.head && !isFinished(x);
+  const settled = assumed.filter((d) => d.settled && !waits(d));
+  const least = unsure.filter((d) => d.kind === "least_sure");
+  const tried = unsure.filter((d) => d.kind === "tried");
+  if (unsure.length === 0 && unaddressed.length === 0)
+    return agent && !x.said_unsure && x.reverts == null ? <p className="muted small">{t("Its author has not said what it was unsure of.")}</p> : null;
+  return (
+    <div className="pulls-unsure">
+      {(open.length > 0 || unaddressed.length > 0 || assumed.some(waits)) && (
+        <section aria-label={t("Assumptions")}>
+          <h3>
+            <HelpCircle aria-hidden="true" /> {t("Assumed, because nobody had said")}
+          </h3>
+          <ul className="pulls-assumed">
+            {assumed.filter(waits).map((d) => (
+              <li key={d.n}>
+                <Settled detail={p.detail} doubt={d} />
+              </li>
+            ))}
+            {open.map((d) => (
+              <li key={d.n}>
+                <Anchored subject={`pull:${x.id}`} part={`assumption-${d.n}`} label={t("assumption")}>
+                  <p dir="auto">{d.text}</p>
+                  {d.by.member !== x.author.member && (
+                    <p className="muted small">
+                      <By of={d.by} />
+                    </p>
+                  )}
+                  <Settle detail={p.detail} what={{ n: d.n }} text={d.text} />
+                </Anchored>
+              </li>
+            ))}
+            {unaddressed.map((u) => (
+              <li key={`${u.ticket}-${u.criterion}`}>
+                <p>{rich("No evidence says whether this holds: {what}", { what: <bdi key="what">{u.text}</bdi> })}</p>
+                <Settle detail={p.detail} what={{ about: { ticket: u.ticket, criterion: u.criterion } }} text={u.text} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {least.length > 0 && (
+        <section aria-label={t("Least sure of")}>
+          <h3>{t("Least sure of")}</h3>
+          <ul>
+            {least.map((d) => (
+              <li key={d.n} dir="auto">
+                {d.text}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {tried.length > 0 && (
+        <details>
+          <summary>{plural(tried.length, { one: "Tried {n} other way and gave it up", other: "Tried {n} other ways and gave them up" })}</summary>
+          <ul>
+            {tried.map((d) => (
+              <li key={d.n} dir="auto">
+                {d.text}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {settled.length > 0 && (
+        <details>
+          <summary>{plural(settled.length, { one: "{n} assumption is settled", other: "{n} assumptions are settled" })}</summary>
+          <ul className="pulls-assumed">
+            {settled.map((d) => (
+              <li key={d.n}>
+                <Settled detail={p.detail} doubt={d} />
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+/** For its author, and for whoever can write here. */
+export function SayUnsure(p: { pull: number }) {
+  const hint = t("One on each line.");
+  return (
+    <FormButton op="pulls.say_unsure" submit={t("Save")} input={(form) => ({ pull: p.pull, assumed: lines(form, "assumed"), least_sure: lines(form, "least_sure"), tried: lines(form, "tried") })}>
+      <TextField name="assumed" label={t("What you assumed, because nobody had said")} hint={hint} autoFocus rows={3} />
+      <TextField name="least_sure" label={t("What you are least sure of")} hint={hint} rows={3} />
+      <TextField name="tried" label={t("What you tried and gave up, and why")} hint={hint} rows={3} />
+    </FormButton>
+  );
+}

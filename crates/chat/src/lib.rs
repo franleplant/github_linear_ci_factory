@@ -95,7 +95,7 @@ pub fn register<O: Objects>(r: Registry) -> Registry {
         .query::<standing::List<O>>()
         .command::<standing::Set<O>>()
         .command::<standing::End>()
-        .guard(standing::holds)
+        .guard(standing::holds::<O>)
         .reaction(standing::on_access)
         .timer(people::SEND, people::on_send::<O>)
         .timer(people::EXPIRE, people::on_expire)

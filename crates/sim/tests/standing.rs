@@ -106,7 +106,12 @@ fn a_standing_answer_settles_what_it_covers_and_nothing_else() {
     assert_eq!(state(&d), "open");
     let touches = &d["would"][0]["touches"];
     assert!(touches.to_string().contains(&format!("ticket:{}", core[0])), "{touches}");
-    assert_eq!(o.ok(&ada, "tickets.get", json!({ "ticket": core[0] }))["ticket"]["closed"], Value::Null, "only tried");
+    let closed = || o.ok(&ada, "tickets.get", json!({ "ticket": core[0] }))["ticket"]["closed_at"].clone();
+    assert_eq!(closed(), Value::Null, "only tried");
+    let does = json!({ "ticket": core[0], "reason": "Twice." });
+    o.ok(&bot, "tickets.cancel", does);
+    assert!(closed().is_u64());
+    o.ok(&ada, "tickets.reopen", json!({ "ticket": core[0], "reason": "It was needed." }));
 
     let s = o.set(&ada, json!({})).unwrap();
     let n = |run: &str| o.in_run(run);
@@ -141,6 +146,11 @@ fn a_standing_answer_settles_what_it_covers_and_nothing_else() {
     let used = o.ok(&ada, "decisions.list", json!({ "standing": s["id"] }));
     assert_eq!(used["items"].as_array().unwrap().len(), 1);
     assert_eq!(used["items"][0]["settled_by"]["name"], "Ada");
+    // Ada sees it when she comes back, although nobody asked her (NAV-13).
+    let away = o.ok(&ada, "home.away", json!({ "since": 1_000_000 }));
+    let line = &away["decided"]["lines"][0];
+    assert!(line["what"].as_str().unwrap().contains("standing answer") && line["by"]["member"] == o.ada, "{away}");
+    assert_eq!(line["about"], format!("decision:{}", used["items"][0]["decision"]["id"].as_str().unwrap()));
 
     // After its time, people are asked again.
     o.now.set(o.now.get() + 31 * DAY);
@@ -171,7 +181,94 @@ fn a_run_is_held_to_the_answer_it_was_given() {
     // A person allows exactly that much more.
     o.ok(&ada, "decisions.answer", json!({ "decision": more["id"], "option": 1 }));
     cancel(&bot, &core[2]).unwrap();
-    assert!(cancel(&bot, &core[4]).unwrap_err().contains("at most 3 things"));
+    assert!(cancel(&bot, &core[4]).unwrap_err().contains("at most 2 things"));
+    // Nothing could hold someone who has no run, such as an agent that works from outside.
+    assert_eq!(state(&o.ask(&Actor::member(&o.bot, "mcp"), &core[4..5], json!({}))), "open");
+}
+
+/// NAV-14: the limits of several answers never mix, and neither does what a person agrees to.
+#[test]
+fn what_a_run_was_let_do_never_adds_up() {
+    let o = Org::new();
+    let (ada, bot) = (o.me(&o.ada), o.in_run("a"));
+    let (core, ops, docs) = (o.tickets("core", 4), o.tickets("ops", 3), o.tickets("ops", 2));
+    let cancel = |who: &Actor, t: &str| o.tried(who, "tickets.cancel", json!({ "ticket": t, "reason": "Twice." }));
+    o.set(&ada, json!({ "most": 3 })).unwrap();
+    o.set(&ada, json!({ "places": ["team:ops"], "most": 1 })).unwrap();
+    assert_eq!(state(&o.ask(&bot, &core[..1], json!({}))), "answered");
+    assert_eq!(state(&o.ask(&bot, &ops[..1], json!({}))), "answered");
+    for t in [&core[0], &core[1], &ops[0]] {
+        cancel(&bot, t).unwrap();
+    }
+    assert!(cancel(&bot, &ops[1]).unwrap_err().contains("goes beyond"), "that size is for another place");
+    // Ada agrees to one more there, and to exactly that one.
+    let d = o.ask(&bot, &docs[..1], json!({}));
+    assert_eq!(state(&d), "open");
+    o.ok(&ada, "decisions.answer", json!({ "decision": d["id"], "option": 1 }));
+    assert!(cancel(&bot, &ops[1]).is_err());
+    cancel(&bot, &docs[0]).unwrap();
+    // It counts for nothing in what the standing answer still allows.
+    cancel(&bot, &core[2]).unwrap();
+    assert!(cancel(&bot, &core[3]).is_err());
+
+    // The same for what is made: so many, there.
+    let make = |team: &str| o.tried(&bot, "tickets.create", json!({ "team": team, "title": "New" }));
+    let ask = |team: &str, n: usize| {
+        let inputs = vec![json!({ "team": team, "title": "New" }); n];
+        let does = json!({ "operation": "tickets.create", "inputs": inputs });
+        let q = json!([{ "label": "No" }, { "label": "Yes", "does": does }]);
+        o.ask(&bot, &core[3..], json!({ "options": q }))
+    };
+    o.set(&ada, json!({ "operation": "tickets.create", "most": 1 })).unwrap();
+    assert_eq!(state(&ask("core", 1)), "answered");
+    let two = ask("ops", 2);
+    o.ok(&ada, "decisions.answer", json!({ "decision": two["id"], "option": 1 }));
+    let made = id(&make("ops").unwrap());
+    make("core").unwrap();
+    make("ops").unwrap();
+    assert!(make("ops").is_err() && make("core").is_err());
+    o.ok(&bot, "tickets.update", json!({ "ticket": made, "title": "Newer" }));
+}
+
+/// NAV-14: one that ended, changed or is over covers nothing that was not done yet.
+#[test]
+fn an_answer_that_ended_lets_no_run_go_on() {
+    let o = Org::new();
+    let ada = o.me(&o.ada);
+    let core = o.tickets("core", 8);
+    let cancel = |who: &Actor, t: &str| o.tried(who, "tickets.cancel", json!({ "ticket": t, "reason": "Twice." }));
+    let most = json!({ "most": 3 });
+    let s = o.set(&ada, most.clone()).unwrap();
+    let begin = |run: &str, n: usize| {
+        let bot = o.in_run(run);
+        assert_eq!(state(&o.ask(&bot, &core[n..n + 1], json!({}))), "answered");
+        cancel(&bot, &core[n]).unwrap();
+        bot
+    };
+    let ended = |bot: &Actor, n: usize| {
+        let why = cancel(bot, &core[n]).unwrap_err();
+        assert!(why.contains("has ended or was changed"), "{why}");
+    };
+    // Changed, also to a wider one. If it still covers the question, asking again is enough.
+    let bot = begin("a", 0);
+    let wider = o.set(&ada, json!({ "id": s["id"], "most": 4 })).unwrap();
+    ended(&bot, 1);
+    assert_eq!(state(&o.ask(&bot, &core[1..2], json!({}))), "answered");
+    cancel(&bot, &core[1]).unwrap();
+    // Ended by hand.
+    o.ok(&ada, "decisions.end_standing", json!({ "id": wider["id"], "reason": "Enough." }));
+    ended(&bot, 2);
+    assert_eq!(state(&o.ask(&bot, &core[2..3], json!({}))), "open");
+    // Its time is over.
+    o.set(&ada, most.clone()).unwrap();
+    let bot = begin("b", 3);
+    o.now.set(o.now.get() + 31 * DAY);
+    ended(&bot, 4);
+    // Whoever set it could no longer say so.
+    o.set(&ada, json!({ "most": 3, "until": o.now.get() + DAY })).unwrap();
+    let bot = begin("c", 5);
+    o.give(&o.ada, "core", "read");
+    ended(&bot, 6);
 }
 
 /// LIFE-6: what a person asks again goes to a person, and so does everything that follows from it.
@@ -179,18 +276,22 @@ fn a_run_is_held_to_the_answer_it_was_given() {
 fn what_a_person_asks_again_goes_to_a_person() {
     let o = Org::new();
     let (ada, bot) = (o.me(&o.ada), o.in_run("a"));
-    let core = o.tickets("core", 1);
+    let core = o.tickets("core", 2);
     o.set(&ada, json!({})).unwrap();
-    let first = o.ask(&bot, &core, json!({}));
+    let first = o.ask(&bot, &core[..1], json!({}));
     assert_eq!(state(&first), "answered");
     let late = o.tried(&ada, "decisions.answer", json!({ "decision": first["id"], "option": 0 })).unwrap_err();
     assert!(late.contains("standing answer already settled"), "{late}");
-    let again = o.ask(&ada, &core, json!({ "instead_of": first["id"] }));
+    let again = o.ask(&ada, &core[..1], json!({ "instead_of": first["id"] }));
     assert_eq!(state(&again), "open");
-    let by_bot = o.ask(&o.in_run("b"), &core, json!({ "instead_of": again["id"] }));
+    let by_bot = o.ask(&o.in_run("b"), &core[..1], json!({ "instead_of": again["id"] }));
     assert_eq!(state(&by_bot), "open");
-    // An agent that asks again by itself changes nothing about that.
-    assert_eq!(state(&o.ask(&o.in_run("c"), &core, json!({ "instead_of": first["id"] }))), "answered");
+    // It is about the thing, so leaving out what it was asked instead of does not help.
+    assert_eq!(state(&o.ask(&o.in_run("c"), &core[..1], json!({}))), "open");
+    // An agent that asks again by itself changes nothing.
+    let second = o.ask(&bot, &core[1..], json!({}));
+    let by_bot = o.ask(&o.in_run("d"), &core[1..], json!({ "instead_of": second["id"] }));
+    assert_eq!((state(&second), state(&by_bot)), ("answered", "answered"));
 }
 
 /// NAV-14, FAC-28: only a person who could answer sets one, and it ends when they no longer could.
@@ -224,7 +325,7 @@ fn only_a_person_who_may_answer_sets_one_and_it_ends_with_that() {
         json!({ "op": "decisions.set_standing", "input": input, "reason": "I ask this daily." }),
     );
     assert_eq!(p["reads"]["title"], "Standing answer: Cancel ticket", "{p}");
-    assert_eq!(state(&o.ask(&o.in_run("b"), &core, json!({}))), "open");
+    assert_eq!(state(&o.ask(&o.in_run("b"), &core[..1], json!({}))), "open");
     o.ok(&ada, "rules.agree", json!({ "proposal": p["id"], "version": 1 }));
     assert_eq!(state(&o.ask(&o.in_run("c"), &core, json!({}))), "answered");
 

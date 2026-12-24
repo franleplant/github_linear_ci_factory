@@ -60,6 +60,9 @@ pub trait Objects: 'static {
     fn welcome(tx: &mut Tx, account: &str, name: &str) -> Result<Member, Fault>;
     /// Ends the membership of a guest who was brought in like that. Called as the system.
     fn part(tx: &mut Tx, guest: Member) -> Result<(), Fault>;
+    /// The run that led to this one, over however many helpers and runs that started others. It is the
+    /// run itself if nothing did. Called without access checks, and nothing about it is shown.
+    fn first_run(v: &View, run: &str) -> Result<String, Fault>;
     /// Creates a ticket as the actor, and returns the object.
     fn make_ticket(tx: &mut Tx, team: &str, title: &str, description: &str) -> Result<String, Fault>;
     /// Creates a document as the actor, and returns the object.

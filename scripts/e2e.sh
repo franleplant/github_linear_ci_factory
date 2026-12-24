@@ -12,6 +12,9 @@ if [ "${JOURNEYS:-}" = 1 ]; then
   set -- --project=journeys "$@"
 fi
 cargo build -q --release "${programs[@]}"
+# Where the programs are, also for the scripts that run them.
+BUILT=$(realpath "${CARGO_TARGET_DIR:-target}")/release
+export BUILT
 scripts/packages.sh
 (cd web && npm run -s build)
 # Below the ports that systems hand out by themselves, so that it is free.
@@ -33,7 +36,7 @@ if [ "${JOURNEYS:-}" = 1 ]; then
   trust=(env "SSL_CERT_FILE=$files/ca.pem")
 fi
 # The stand-in for a model provider and the receiver of outgoing web requests are on this machine too.
-REACH_INSIDE=127.0.0.1,localhost ALLOW_PRIVATE_ADDRESSES=1 ${trust[@]+"${trust[@]}"} target/release/server serve --listen "127.0.0.1:${E2E_URL##*:}" --web web/dist --files "$files" --copies "$files/copies" --ssh "127.0.0.1:$((${E2E_URL##*:} + 9000))" --ssh-name "localhost:$((${E2E_URL##*:} + 9000))" &
+REACH_INSIDE=127.0.0.1,localhost ALLOW_PRIVATE_ADDRESSES=1 ${trust[@]+"${trust[@]}"} "$BUILT/server" serve --listen "127.0.0.1:${E2E_URL##*:}" --web web/dist --files "$files" --copies "$files/copies" --ssh "127.0.0.1:$((${E2E_URL##*:} + 9000))" --ssh-name "localhost:$((${E2E_URL##*:} + 9000))" &
 server=$!
 trap 'kill $server; rm -rf "$files"' EXIT
 for _ in $(seq 50); do curl -sf "$E2E_URL/api/catalog" >/dev/null && break; sleep 0.1; done
