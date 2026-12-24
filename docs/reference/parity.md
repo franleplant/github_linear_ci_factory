@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-672 views and actions. 628 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+682 views and actions. 638 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -25,7 +25,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | What is held up | access | `access_held_up` | `plumbline access held-up` |
 | Invitations | access | `access_invitations` | `plumbline access invitations` |
 | Invite | access | `access_invite` | `plumbline access invite` |
-| Who am I | access, agents, chat, code, everywhere, exports, pulls, tickets, workflows | `access_me` | `plumbline access me` |
+| Who am I | access, agents, chat, code, everywhere, exports, plans, pulls, tickets, workflows | `access_me` | `plumbline access me` |
 | Member | access, agents | `access_member` | `plumbline access member` |
 | Members | access, chat, everywhere | `access_members` | `plumbline access members` |
 | Organization | access, everywhere | `access_organization` | `plumbline access organization` |
@@ -287,6 +287,21 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Connections | agents | `connections_list` | `plumbline connections list` |
 | Receive from a service | Not on screen | `connections_receive` | `plumbline connections receive` |
 | Services to connect | agents | `connections_services` | `plumbline connections services` |
+
+## customers
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Record a request | plans | `customers_ask` | `plumbline customers ask` |
+| Customer | plans | `customers_get` | `plumbline customers get` |
+| Let a workflow write to customers | plans | `customers_let_send` | `plumbline customers let-send` |
+| Customers | plans | `customers_list` | `plumbline customers list` |
+| Remove customer | plans | `customers_remove` | `plumbline customers remove` |
+| Remove request | plans | `customers_remove_request` | `plumbline customers remove-request` |
+| Save customer | plans | `customers_save` | `plumbline customers save` |
+| Workflows that write to customers | plans | `customers_senders` | `plumbline customers senders` |
+| Tell customer | plans | `customers_tell` | `plumbline customers tell` |
+| Who wants it | plans | `customers_wanting` | `plumbline customers wanting` |
 
 ## cycles
 
@@ -966,7 +981,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | What it considered | workflows | `workflows_history` | `plumbline workflows history` |
 | Workflows in code | workflows | `workflows_in_code` | `plumbline workflows in-code` |
 | How workflows are written | workflows | `workflows_language` | `plumbline workflows language` |
-| Workflows | agents, everywhere, workflows | `workflows_list` | `plumbline workflows list` |
+| Workflows | agents, everywhere, plans, workflows | `workflows_list` | `plumbline workflows list` |
 | Past events for a test | workflows | `workflows_past` | `plumbline workflows past` |
 | Pause workflow | workflows | `workflows_pause` | `plumbline workflows pause` |
 | What fails now | workflows | `workflows_problems` | `plumbline workflows problems` |
@@ -1010,6 +1025,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Remove branch rule. Ends a rule, with a reason. The branches it covered can then change without it. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.
 - Set branch rule. Adds a rule for branches, or changes one, with a reason. All rules that cover a branch apply together. Only a person can do this. Anyone else can propose it with `rules.propose`.
 - Take over repository. Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.
+- Let a workflow write to customers. Allows a workflow to send messages to customers without a person looking at each, or no longer. Everything it sends is on the customer's page.
 - Set a standing answer. Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. Changing one ends what it let runs do so far. An agent that works from outside has no run to hold, so its questions go to a person.
 - Approve deployment. Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.
 - Agree to a change of direction. Makes it happen, for everything that you may change yourself. The rest waits for someone who may. Agents at work are told, and go on, stop or start over as agreed. Refused if anything is not as you were shown, and says what.
