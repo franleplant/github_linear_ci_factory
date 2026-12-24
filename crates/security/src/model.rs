@@ -1,0 +1,90 @@
+use kernel::record::index;
+use kernel::{Author, EventType, Origin, Record, Registry, Scope};
+use packages::advisory::Severity;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+/// A vulnerability that someone reported in private.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "SecurityReport")]
+pub struct Report {
+    pub id: String,
+    /// The repository it is about, by identifier.
+    pub repo: String,
+    pub title: String,
+    /// Markdown: what goes wrong, how to see it, and what someone could do with it.
+    pub description: String,
+    /// Reports count as written outside, whoever wrote them, until a person accepts them (ACC-14).
+    pub origin: Origin,
+    pub by: Author,
+    /// Milliseconds since 1970.
+    pub at: u64,
+    /// How bad it is, as far as anyone has said.
+    pub severity: Option<Severity>,
+    /// Members who were let in, apart from the reporter and those who manage the repository.
+    pub people: Vec<String>,
+    pub closed: Option<Closed>,
+    /// The name to thank in the advisory. The reporter decides, and nobody is named without it.
+    pub credit: Option<String>,
+}
+/// Why nothing more happens with a report.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "SecurityReportClosed")]
+pub struct Closed {
+    pub by: Author,
+    pub at: u64,
+    pub reason: String,
+}
+impl Report {
+    pub fn place(id: &str) -> Scope {
+        Scope(format!("vulnerability:{id}"))
+    }
+    pub fn subject(&self) -> String {
+        format!("vulnerability:{}", self.id)
+    }
+}
+impl Record for Report {
+    const TABLE: &'static str = "security_report";
+    type Key = String;
+    fn key(&self) -> String {
+        self.id.clone()
+    }
+    fn scope(&self) -> Scope {
+        Self::place(&self.id)
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        let (closed, newest) = (self.closed.is_some(), u64::MAX - self.at);
+        vec![
+            index("all", (closed, newest)),
+            index("repo", (&self.repo, closed, newest)),
+            index("by", (&self.repo, closed, &self.by.member)),
+        ]
+    }
+    fn origins(&self) -> Vec<&Origin> {
+        vec![&self.origin]
+    }
+}
+
+macro_rules! events {
+    ($($name:ident $kind:literal $about:literal { $($f:ident: $t:ty),* })+) => {
+        $(
+            #[derive(Serialize, JsonSchema)]
+            pub struct $name { $(pub $f: $t),* }
+            impl EventType for $name {
+                const KIND: &'static str = $kind;
+                const ABOUT: &'static str = $about;
+                const AUDITED: bool = true;
+            }
+        )+
+        pub(crate) fn register_events(r: Registry) -> Registry {
+            r$(.event::<$name>())+
+        }
+    };
+}
+events! {
+    Reported "security.reported" "Someone reported a vulnerability in private." { report: String }
+    ReportChanged "security.report_changed" "The text, the severity or the thanks of a private report changed." { report: String }
+    PeopleChanged "security.people_changed" "Someone can see a private report now, or no longer." { report: String, member: String, let_in: bool }
+    ReportClosed "security.report_closed" "A private report was closed without a fix." { report: String }
+    ReportReopened "security.report_reopened" "A closed private report was opened again." { report: String }
+}

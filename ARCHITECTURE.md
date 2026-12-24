@@ -48,6 +48,7 @@ What this costs: one organization's changes are not parallel. Reads are. Command
 | `crates/signatures` | Reads and makes commit signatures with SSH and GPG keys. | nothing |
 | `crates/secrets` | Recognises credentials by their form. | kernel |
 | `crates/packages` | Reads lock files, compares versions, and says which advisories are about which. | nothing |
+| `crates/security` | Private reports of vulnerabilities, and who can see them. | kernel, code, packages |
 | `crates/symbols` | Finds what a file defines, what it asks for from elsewhere, and where a name is used, in seven languages. | nothing |
 | `crates/outline` | Tells the parts of a repository, what each uses of the others, and what they say about themselves. | `symbols` |
 | `crates/search` | The index for code search, and its query language. | objects |

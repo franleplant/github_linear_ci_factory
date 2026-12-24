@@ -5,6 +5,7 @@ import type { Ops, RepoView } from "../../api/ops.gen";
 import { rich, t } from "../../text";
 import { By, FormButton, Loaded, Notice, Row, Rows, StatusMark, TextField, Time } from "../../ui";
 import { RepoPage, short } from "./parts";
+import { Reports } from "./Reports";
 import { Vulnerabilities } from "./Vulnerabilities";
 import * as links from "./links";
 
@@ -46,6 +47,7 @@ export function Security(p: { repo: RepoView }) {
   return (
     <RepoPage repo={repo} at="security">
       <div className="rules">
+        <Reports repo={repo} />
         <Vulnerabilities repo={repo} writes={writes} />
         <section>
           <header>
