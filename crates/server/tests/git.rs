@@ -2376,7 +2376,7 @@ fn contents_go_once_nothing_needs_them() {
             .unwrap();
         n
     };
-    let later = server::now() + 3_600_000;
+    let (began, later) = (server::now(), server::now() + 3_600_000);
 
     // Many pushes, a file in a release, and a large file.
     let a = s.local("a");
@@ -2398,7 +2398,7 @@ fn contents_go_once_nothing_needs_them() {
     // The small packs were put together, so nothing needs them. But they were kept only now.
     let (all, unused) = (kept(), left());
     assert!(unused >= 50, "{unused} of {all}");
-    assert_eq!(clear(server::now() - 60_000), 0);
+    assert_eq!(clear(began - 60_000), 0);
     assert_eq!(clear(later), unused);
     assert_eq!((kept(), left()), (all - unused, 0));
     let again = |into: &str| {

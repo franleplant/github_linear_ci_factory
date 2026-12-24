@@ -3,7 +3,7 @@
 
 use ::pulls::model::Version;
 use ::queue::model::{Case, Failure, LetGo, Test, Testing};
-use ::queue::others::{Ended, Others, Repeat};
+use ::queue::others::{Ended, Gives, Others, Repeat};
 use ::queue::same::with_earlier;
 use kernel::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -12,7 +12,7 @@ use workflows::model::{Cause, Check, Contents, FailedCase, Money, Run, RunEnded,
 use workflows::results;
 
 pub fn others() -> Others {
-    Others { ended, again, stop, cost, covers, repeated, runs, busy }
+    Others { ended, again, stop, cost, covers, repeated, runs, busy, gives }
 }
 pub fn connect(r: Registry) -> Registry {
     r.reaction(remember)
@@ -91,6 +91,22 @@ fn runs(v: &View, repo: &str, commit: &str) -> Result<Vec<String>, Fault> {
 }
 fn busy(v: &View, repo: &str, commit: &str) -> Result<bool, Fault> {
     Ok(ours(v, repo, commit)?.iter().any(|r| !r.state.is_final()))
+}
+fn gives(v: &View, repo: &str, commit: &str, check: &str) -> Result<Gives, Fault> {
+    use workflows::given;
+    // One that has begun goes on, even if its workflow was turned off since.
+    for r in ours(v, repo, commit)? {
+        let d = engine::version(v, &r.workflow, r.version)?.definition;
+        if d.steps.iter().any(|s| s.check.as_deref() == Some(check)) {
+            return Ok(Gives::Ready);
+        }
+    }
+    Ok(match given::gives(v, repo, &[check.to_owned()])?[..] {
+        [given::Gives::Off] => Gives::Off,
+        [given::Gives::NotForQueue] => Gives::NotForQueue,
+        [given::Gives::Ready] => Gives::Ready,
+        _ => Gives::Nothing,
+    })
 }
 
 /// The pull requests that a run was about.

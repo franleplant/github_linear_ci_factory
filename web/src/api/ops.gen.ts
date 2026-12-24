@@ -500,6 +500,34 @@ export type Auto = {
   /** Nobody asked, and this policy covers it. */
   under?: UnderPolicy | null;
 };
+/** One thing that happened, or how one thing stands. */
+export type AwayLine = {
+  /** What it opens, such as `pull:12`. */
+  about: string;
+  title: string;
+  /** In one sentence of Plumbline's own. */
+  what: string;
+  /** The answer that was given, in the words of whoever asked. */
+  answer?: string | null;
+  /** Whoever did it. Absent if nobody did. */
+  by?: Author | null;
+  /** Milliseconds since 1970. */
+  at: number;
+};
+export type AwayPart = {
+  lines: (AwayLine)[];
+  /** How many more there are. */
+  more: number;
+  /** There can be even more, because not everything from so long ago was looked at. */
+  at_least?: boolean;
+};
+export type AwaySpent = {
+  /** In millionths of a dollar. */
+  cost: number;
+  runs: number;
+  /** Since the beginning of this day, in milliseconds since 1970, because it is added up by day. */
+  since: number;
+};
 export type Became = "merged" | "open" | "reverted" | "abandoned";
 /** The same thing before the change and after it (EV-14). */
 export type BeforeAfter = {
@@ -886,6 +914,7 @@ export type CheckAssumption = {
   what: string;
 };
 export type CheckEnded = "passed" | "failed" | "undecided";
+export type CheckGiven = "ready" | "nothing" | "off" | "not_for_queue";
 /** The only files a check could read, and what was in them (EV-9). */
 export type CheckInputs = {
   paths: (string)[];
@@ -2488,6 +2517,16 @@ export type FromOutside = {
   email?: string | null;
   said: (Exchange)[];
 };
+/** How a goal moved. */
+export type GoalMoved = {
+  /** Such as `project:x7k2`. */
+  about: string;
+  title: string;
+  /** Tickets that were finished meanwhile, those that were added, and those still open now. */
+  done: number;
+  added: number;
+  open: number;
+};
 export type GoalStand = "empty" | "not_begun" | "moves" | "waits_for_person" | "stuck" | "finished";
 /** Access given to a member or a team. */
 export type Grant = {
@@ -3832,6 +3871,10 @@ export type Offered = {
 };
 /** A Git object identifier: 40 hexadecimal digits. */
 export type Oid = string;
+export type OneCheckGiven = {
+  check: string;
+  gives: CheckGiven;
+};
 /** Where one piece of content came from. Made by [`crate::Tx::origin`], and kept beside the content. */
 export type Origin = {
   /** Identifies the exact content, which is what someone accepts. */
@@ -4017,6 +4060,13 @@ export type Place = {
   scope: Scope;
   name: string;
   visibility: VisibilityName;
+};
+export type PlaceChange = {
+  place: Scope;
+  /** Who can do more there. */
+  gain: (ReachChange)[];
+  /** Who can do less there. */
+  lose: (ReachChange)[];
 };
 export type PollChoice = {
   label: string;
@@ -4408,6 +4458,8 @@ export type QueueCheckCount = {
   check: string;
   times: number;
 };
+/** How far the workflows of a repository are with a check that a branch asks for. */
+export type QueueCheckGiven = "ready" | "nothing" | "off" | "not_for_queue";
 export type QueueCheckShown = {
   name: string;
   verdict: QueueVerdict;
@@ -4415,6 +4467,8 @@ export type QueueCheckShown = {
   unreliable: boolean;
   /** How many times it failed on exactly these contents in earlier tests. */
   failed_before: number;
+  /** Why nothing will say how it went, if no workflow gives this check here. The entry leaves when the time for its test is over. */
+  missing?: QueueCheckGiven | null;
 };
 export type QueueDay = {
   /** Milliseconds since 1970. */
@@ -4687,6 +4741,12 @@ export type QueuedPull = {
   head: Oid;
   /** Stands for what the pull request itself changes. It stays the same when the branch moves on, and when a new commit changes nothing. */
   own: string;
+};
+/** What someone can do at a place, before and after. */
+export type ReachChange = {
+  member: string;
+  before: LevelName;
+  after: LevelName;
 };
 export type Reacted = {
   emoji: string;
@@ -5780,7 +5840,7 @@ export type Taken = {
   from: Subject;
   /** What they had. */
   had: LevelName;
-  /** They were taken out of this team, and so lost what it can reach. */
+  /** They, or their team, were taken out of this team, and so lost what it can reach. */
   out_of_team: boolean;
   /** Without a member if no member did it, such as when the identity provider takes someone out. */
   by: Author;
@@ -7082,6 +7142,24 @@ export interface Ops {
   taken: (Taken)[];
   can_manage: boolean;
 } };
+  /** Puts a team inside another one, so that everyone in it also has what the other was given, or takes it out again. The answer says who gains and who loses access to what. Ask for a preview to see that first. */
+  "access.place_team": { input: {
+  /** The handle of the team to place, such as `payments`. */
+  team: string;
+  /** The handle of the team it goes inside of. Leave it out to take the team out of the one it is inside of now. */
+  inside?: string | null;
+  /** Why, if it leaves a team. Those who lose access are shown it. An agent has to say. */
+  why?: string | null;
+}; output: {
+  team: string;
+  inside?: string | null;
+  /** Where people's and agents' access changes. The first 200 changes. */
+  changes: (PlaceChange)[];
+  /** Whether there are more changes than those. */
+  more: boolean;
+  /** At how many more places access changes that you cannot see. */
+  unseen: number;
+} };
   /** Takes a member out of a team, or lets you leave it. What they were given directly stays. */
   "access.remove_from_team": { input: {
   team: string;
@@ -7208,8 +7286,12 @@ export interface Ops {
   team: string;
 }; output: {
   place: Place;
-  /** Who is in it, by member identifier. */
+  /** Who is in it, by member identifier. Not those of the teams inside it. */
   members: (string)[];
+  /** The team it is inside of, whose access it also has. */
+  inside?: string | null;
+  /** The teams directly inside it, which have its access too. */
+  teams: (string)[];
   /** What the team was given elsewhere, where you can see it. */
   access: (Grant)[];
   can_manage: boolean;
@@ -8600,6 +8682,14 @@ export interface Ops {
   at: number;
   /** Why it could not be sent at that time. Schedule it again or cancel it. */
   refused?: string | null;
+} };
+  /** Whether a workflow gives the checks that a branch's rules ask for, by name. If none does, nothing that needs the check can merge. Checks that another service reports are not looked at, because it says so only when it does. */
+  "checks.given": { input: {
+  repo: string;
+  /** The names, at most 100. */
+  checks: (string)[];
+}; output: {
+  checks: (OneCheckGiven)[];
 } };
   /** Every check on one exact version of a repository, with all of its results. */
   "checks.list": { input: {
@@ -11603,6 +11693,26 @@ export interface Ops {
   /** What nobody watches for, in words. */
   not_watched: (string)[];
   can_change: boolean;
+} };
+  /** What happened in what you follow or answer for, on one screen: what waits for you now, what was decided without you, how goals moved, what merged or was deployed with no person involved, flags, and what was spent. All of it is from the record, and each part says how much it leaves out. */
+  "home.away": { input: {
+  /** Milliseconds since 1970. Your last visit, if left out. */
+  since?: number | null;
+}; output: {
+  since: number;
+  /** What waits for you now, whenever it began. */
+  waits: AwayPart;
+  /** What was decided without you, and by whom or by which default. */
+  decided: AwayPart;
+  /** The goals you lead or follow, those that moved most first. */
+  goals: (GoalMoved)[];
+  more_goals: number;
+  /** What merged or was deployed with no person involved. */
+  alone: AwayPart;
+  /** Flags on work of agents that you may see, those still open first. */
+  flags: AwayPart;
+  /** What the runs that you can see took. */
+  spent: AwaySpent;
 } };
   /** How many things need you now. Quicker than reading them all. */
   "home.count": { input: Record<string, never>; output: {
@@ -18537,6 +18647,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.picture": { title: "Picture", about: "A member's picture.", query: true, destructive: false, needs: ["member"], fields: {"member":"text"} },
   "access.pictures": { title: "Pictures", about: "Which members have a picture. Get one with access.picture.", query: true, destructive: false, needs: [], fields: {} },
   "access.place": { title: "Who has access", about: "Who was given access to a team, repository or channel, and who can read it without that. Owners and administrators manage every place except private channels.", query: true, destructive: false, needs: ["place"], fields: {"place":"text"} },
+  "access.place_team": { title: "Put team inside another", about: "Puts a team inside another one, so that everyone in it also has what the other was given, or takes it out again. The answer says who gains and who loses access to what. Ask for a preview to see that first.", query: false, destructive: true, needs: ["team"], fields: {"team":"text","inside":"text","why":"text"} },
   "access.remove_from_team": { title: "Remove from team", about: "Takes a member out of a team, or lets you leave it. What they were given directly stays.", query: false, destructive: true, needs: ["team","member"], fields: {"team":"text","member":"text","why":"text"} },
   "access.remove_member": { title: "Remove from organization", about: "Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause, and what they made stays.", query: false, destructive: true, needs: ["member"], fields: {"member":"text","why":"text"} },
   "access.revoke_token": { title: "Revoke access token", about: "Stops an access token, and any made with it, from working at once. Administrators can revoke anyone's.", query: false, destructive: true, needs: ["client"], fields: {"client":"text"} },
@@ -18649,6 +18760,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "chat.stop_sharing": { title: "Stop sharing", about: "Ends the sharing of a channel with another organization, or takes back the offer. Its members lose access at once. What they wrote stays.", query: false, destructive: true, needs: ["share"], fields: {"share":"text"} },
   "chat.unread": { title: "Unread", about: "Everything you have not read, in one place, by conversation.", query: true, destructive: false, needs: [], fields: {"threads_only":"flag"} },
   "chat.unschedule": { title: "Do not send", about: "Takes back a message that waits for its time. You get its text back.", query: false, destructive: false, needs: ["id"], fields: {"id":"text"} },
+  "checks.given": { title: "Who gives a check", about: "Whether a workflow gives the checks that a branch's rules ask for, by name. If none does, nothing that needs the check can merge. Checks that another service reports are not looked at, because it says so only when it does.", query: true, destructive: false, needs: ["repo","checks"], fields: {"repo":"text","checks":"texts"} },
   "checks.list": { title: "Checks", about: "Every check on one exact version of a repository, with all of its results.", query: true, destructive: false, needs: ["repo","commit"], fields: {"repo":"text","commit":"text"} },
   "checks.report": { title: "Report a check", about: "For another service: says how its check went on one exact version. It is always shown as reported, and is required for a branch only if the branch's rules name it and you.", query: false, destructive: false, needs: ["repo","commit","name","state"], fields: {"repo":"text","commit":"text","name":"text","state":"text","link":"text"} },
   "code.about_path": { title: "Who owns a file", about: "Who owns a file, and which parts of it are critical and why, by what the same version of the repository says.", query: true, destructive: false, needs: ["repo","path"], fields: {"repo":"text","at":"text","path":"text"} },
@@ -18808,6 +18920,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "flags.list": { title: "Flags on the work of agents", about: "What agents did that a person should look at, the latest first. A flag is a reason to look, and does not say that something is wrong.", query: true, destructive: false, needs: [], fields: {"run":"text","decided":"flag"} },
   "flags.watch": { title: "Change what is watched for", about: "Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.", query: false, destructive: false, needs: ["policy","reason"], fields: {"policy":"json","reason":"text"} },
   "flags.watched": { title: "What is watched for", about: "Which behavior of agents is flagged and which is not, how often each kind of flag was harmless, and who turned any of them off.", query: true, destructive: false, needs: [], fields: {} },
+  "home.away": { title: "Since you were away", about: "What happened in what you follow or answer for, on one screen: what waits for you now, what was decided without you, how goals moved, what merged or was deployed with no person involved, flags, and what was spent. All of it is from the record, and each part says how much it leaves out.", query: true, destructive: false, needs: [], fields: {"since":"json"} },
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
   "home.look": { title: "Look at what needs you", about: "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown.", query: false, destructive: false, needs: [], fields: {} },
   "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what landed since your last visit.", query: true, destructive: false, needs: [], fields: {} },
@@ -19334,7 +19447,9 @@ export const events: Record<string, string> = {
   "team.created": "A team was created.",
   "team.joined": "A member was added to a team.",
   "team.left": "A member left a team or was taken out of it.",
+  "team.placed": "A team was put inside another, and has what that one was given.",
   "team.reviews_changed": "A team changed how it shares reviews among its members.",
+  "team.taken_out": "A team was taken out of the one it was inside of.",
   "team.workflow_changed": "Someone changed how a team works.",
   "template.removed": "A ticket template was removed.",
   "template.saved": "A ticket template was saved.",

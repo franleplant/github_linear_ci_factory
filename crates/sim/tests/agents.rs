@@ -1133,6 +1133,11 @@ fn an_agent_that_keeps_trying_what_it_was_refused_is_flagged_over_all_its_runs()
         })
         .collect();
     let f = &o.flags(&ana, json!({}))[0];
+    let away = |who: &str| -> Vec<Value> {
+        let all = o.ok(who, "home.away", json!({ "since": 1 }))["flags"]["lines"].clone();
+        all.as_array().unwrap().iter().map(|l| l["what"].clone()).collect()
+    };
+    assert_eq!((away(&ana), away(&cy)), (vec![json!("Nobody has looked at this yet.")], vec![]));
     let set = |all: &[Value]| all.iter().map(Value::to_string).collect::<std::collections::BTreeSet<_>>();
     assert_eq!((&f["kind"], set(f["runs"].as_array().unwrap())), (&json!("insisted"), set(&runs)), "{f}");
     let seen = f["seen"].as_array().unwrap();
@@ -1161,6 +1166,7 @@ fn an_agent_that_keeps_trying_what_it_was_refused_is_flagged_over_all_its_runs()
     o.as_person(&o.owner, "flags.watch", strict).unwrap();
     assert!(o.as_person(&ana, "flags.decide", decide("Fine.")).unwrap_err().contains("does not answer"));
     let f = o.as_person(&o.owner, "flags.decide", decide("It wanted a team to sort them in.")).unwrap();
+    assert_eq!(away(&ana), [json!("Someone looked, and nothing was wrong.")]);
     assert_eq!((&f["decisions"][0]["by"]["member"], &f["holds"]), (&json!(o.owner), &json!(false)));
     // It can be judged again, and what was decided before stays.
     let again = json!({ "flag": f["id"], "harmless": false, "reason": "It was not." });
