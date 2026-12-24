@@ -28,7 +28,8 @@ win32job.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 app.workspace = true
 files.workspace = true
-tokio.workspace = true
+russh.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
 
 [dev-dependencies]
 server.workspace = true

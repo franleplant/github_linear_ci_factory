@@ -158,6 +158,6 @@ impl Server for Http {
         // Of letters and digits, all of it.
         let which = of(a).map(|(k, v)| format!("{k}={v}")).join("&");
         let path = format!("/machines/{}/line?{which}", self.org);
-        Some((Way { url, authorization, ca: self.ca.clone(), through: self.through.clone() }, path))
+        Some((Way { url, authorization, ca: self.ca.clone(), through: self.through.clone(), ..Way::default() }, path))
     }
 }

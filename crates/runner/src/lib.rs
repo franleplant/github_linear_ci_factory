@@ -23,6 +23,8 @@ pub mod folder;
 pub mod hands;
 #[cfg(target_os = "linux")]
 pub mod image;
+#[cfg(target_os = "linux")]
+pub mod inside;
 pub mod job;
 #[cfg(target_os = "linux")]
 pub mod limits;
@@ -36,6 +38,10 @@ pub mod proofs;
 pub mod proxy;
 #[cfg(target_os = "linux")]
 pub mod sandbox;
+#[cfg(target_os = "linux")]
+pub mod sftp;
+#[cfg(target_os = "linux")]
+pub mod ssh;
 #[cfg(target_os = "linux")]
 pub mod workbench;
 
