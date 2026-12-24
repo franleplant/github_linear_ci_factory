@@ -6,6 +6,7 @@ use crate::now;
 use access::account::model::{Account, Session};
 use access::sso;
 use axum::http::HeaderMap;
+use kernel::access::Here;
 use kernel::op::{ACCOUNTS, RefusalCode};
 use kernel::{Actor, Engine, Fault, Member};
 use serde_json::json;
@@ -82,6 +83,21 @@ fn of_account(e: &Engine, s: &Session) -> Result<Actor, Fault> {
     Ok(Actor { in_person, device: Some(s.id()), ..Actor::member(&s.account, "web") })
 }
 
+/// Keeps when a person was last here, for whoever reviews access (ACC-16). To the hour, so that
+/// reading does not write each time.
+fn was_here(e: &Engine, org: &str, member: &str) {
+    const OFTEN: u64 = 60 * 60 * 1000;
+    let (id, at) = (member.to_owned(), now());
+    let last = e.look(org, Actor::nobody("system"), at, |v| v.as_system("only to renew it", |v| v.get::<Here>(&id)));
+    if last.is_ok_and(|(h, _)| h.is_none_or(|h| h.at + OFTEN <= at)) {
+        // Knowing it is not worth refusing the request for.
+        let _ = e.system(org, "member.here", at, move |tx| {
+            tx.put(&Here { member: id, at: tx.now() })?;
+            Ok(serde_json::Value::Null)
+        });
+    }
+}
+
 fn in_organization(e: &Shared, org: &str, shown: Shown, route: &'static str, acts: bool) -> Result<Actor, Fault> {
     if org == ACCOUNTS {
         return Err(Fault::not_found("such organization"));
@@ -112,7 +128,10 @@ fn in_organization(e: &Shared, org: &str, shown: Shown, route: &'static str, act
         return through("This organization asks you to sign in through its identity provider.".into());
     }
     let member = match entry.member {
-        Some(m) => m.id,
+        Some(m) => {
+            was_here(e, org, &m.id);
+            m.id
+        }
         // Someone from outside takes part under their name in what is public.
         None if acts && entry.has_public => {
             let name = look(e, |v| v.get::<Member>(&s.account))?.map(|m| m.name).unwrap_or_default();

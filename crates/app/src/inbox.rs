@@ -49,12 +49,13 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
         "workflow" => v.get::<Workflow>(&id)?.map(|w| w.name),
         "run" => v.get::<Run>(&id)?.map(|r| r.name),
         "steering" => v.get::<::fleet::steer::Steering>(&id)?.map(|s| excerpt(&s.why, 120)),
-        "flag" => v.get::<Flag>(&id)?.map(|f| f.kind.title().into()),
+        "flag" => agents::flags::called(v, &id)?,
         "rule" => v.get::<Rule>(&id)?.map(|r| rulebook::rule_out(v, r)).transpose()?.flatten().map(|r| r.reads.title),
         "rule_proposal" => {
             v.get::<Proposal>(&id)?.map(|p| rulebook::proposal_out(v, p)).transpose()?.map(|p| p.reads.title)
         }
         "member" => v.get::<Member>(&id)?.map(|m| m.name),
+        "access_review" => v.get::<::access::reviews::Review>(&id)?.map(|_| "Access review".into()),
         "deployment" => v.get::<Deployment>(&id)?.map(|d| format!("{} to {}", d.name, d.target)),
         "repo" => {
             let (id, path) = id.split_once('#').map_or((id.as_str(), None), |(r, p)| (r, Some(p)));
@@ -103,6 +104,7 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "run" | "workflow" | "test" | "queue" | "agent" | "flag" => automation(tx, h),
         "deployment" => deployment(tx, h),
         "claim" => evidence_wanted(tx, h),
+        "access_review" => access_review(tx, h),
         _ => Ok(()),
     }
 }
@@ -176,6 +178,28 @@ fn steering(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             };
             tell(tx, h, &text(h, "member"), Why::Yours, &notice(h, Kind::Outcome, what))
         }
+        _ => Ok(()),
+    }
+}
+
+/// Whoever a review of access was put to, until they answered for all of it (ACC-16).
+fn access_review(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let e = &h.event;
+    let review = text(h, "review");
+    match e.kind.as_str() {
+        "access_review.started" => {
+            let what = "Access is being reviewed. Keep or end what was put to you.";
+            let n = asks(h, Kind::Request, what, "answer");
+            let to = ::access::reviews::waits_for(tx, &review)?;
+            to.iter().try_for_each(|m| tell(tx, h, m, Why::Asked, &n))
+        }
+        "access_review.answered" => {
+            let left = ::access::reviews::waits_for(tx, &review)?;
+            let mut told = tx.by::<Item>("about", &(&e.subject,), None, usize::MAX)?.items;
+            told.retain(|i| !left.contains(&i.member));
+            told.iter().try_for_each(|i| settled(tx, &e.subject, Some(&i.member), |w| w == "answer"))
+        }
+        "access_review.over" => settled(tx, &e.subject, None, |w| w == "answer"),
         _ => Ok(()),
     }
 }

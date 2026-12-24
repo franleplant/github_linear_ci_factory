@@ -121,6 +121,7 @@ It answers:
 | `contents` | {repo, commit} | Optional. The contents its checks speak about. |
 | `inputs` | JSON |  |
 | `output` | JSON | Optional. What it gives back to a run that started it. |
+| `partly` | yes or no | Optional. It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without. |
 | `depth` | number | How many runs led to this one. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
 | `answers` | {member}\|{team} | Optional. Who answered for its workflow when it started, or for the agent outside Plumbline that asked for it. It stays so when someone takes over, so a run always leads back to the same (G17). |

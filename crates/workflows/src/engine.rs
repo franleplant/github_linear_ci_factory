@@ -363,6 +363,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         contents: s.contents,
         inputs: s.inputs,
         output: Value::Null,
+        partly: false,
         depth,
         asked_by: s.asked_by,
         answers,
@@ -1518,6 +1519,11 @@ impl Doing {
                     Err(why) => failed.push(why),
                 }
                 self.run.note = String::new();
+                self.run.partly = self.steps.iter().any(|s| {
+                    s.kind == Kind::Agent
+                        && s.items.is_none()
+                        && (s.state == StepState::Failed || s.output["outcome"] == "partly")
+                });
             }
             if !failed.is_empty() {
                 self.run.note = format!("Failed: {}.", failed.join(", "));

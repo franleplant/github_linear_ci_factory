@@ -82,6 +82,9 @@ pub struct Need {
     pub kind: NeedKind,
     /// What it needs from you, in one sentence.
     pub what: String,
+    /// What it belongs to: its tickets, and the goals that those serve, such as `project:x7k2`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub part_of: Vec<String>,
     /// The beginning of what someone wrote to you, where that is what needs you.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub said: Option<String>,
@@ -104,7 +107,7 @@ pub struct Need {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub same: Vec<SameQuestion>,
 }
-/// Something an agent of yours is doing.
+/// Something an agent is doing.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "AgentDoing")]
 pub struct AgentWork {
@@ -114,10 +117,22 @@ pub struct AgentWork {
     pub what: String,
     /// It does not go on by itself at the moment.
     pub stuck: bool,
+    /// The members whom it waits for.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waits_for: Vec<String>,
+    /// The question it asked and has no answer to, such as `decision:x7k2`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asked: Option<String>,
+    /// The step of its plan it is at, in its own words.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+    /// The goal it serves, such as `project:x7k2`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<String>,
     /// Milliseconds since 1970.
     pub since: u64,
 }
-/// An agent that you, or a team of yours, answer for.
+/// An agent, and what it is doing.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct AgentNow {
     pub agent: String,
@@ -185,8 +200,8 @@ pub struct Desk {
     pub needs: fn(&View, &[String]) -> Result<Vec<Need>, Fault>,
     /// The kinds of objects that `needs` says everything about.
     pub kinds: &'static [&'static str],
-    /// What an agent is doing, as far as whoever asks can see it.
-    pub doing: fn(&View, &str) -> Result<Vec<AgentWork>, Fault>,
+    /// What each of these agents is doing, as far as whoever asks can see it.
+    pub doing: fn(&View, Vec<String>) -> Result<Vec<AgentNow>, Fault>,
     /// What was finished after a time, as far as whoever asks can see it, the latest first.
     pub finished: fn(&View, u64) -> Result<AllFinished, Fault>,
 }
@@ -201,11 +216,7 @@ impl Query for Show {
         let more = all.len().saturating_sub(MOST);
         let needs = all.into_iter().take(MOST).collect();
 
-        let mut agents = Vec::new();
-        for agent in theirs(v, &me, &teams)? {
-            agents.push(AgentNow { work: (desk.doing)(v, &agent)?, agent });
-        }
-        agents.sort_by_key(|a| (!a.work.iter().any(|w| w.stuck), a.work.is_empty(), a.agent.clone()));
+        let mut agents = now(v, theirs(v, &me, &teams)?)?;
         let last_visit = v.get::<Visit>(&me)?.map_or(v.now().saturating_sub(DAY), |s| s.since);
         let theirs: BTreeSet<&str> = agents.iter().map(|a| a.agent.as_str()).collect();
         let finished = (desk.finished)(v, last_visit)?;
@@ -231,6 +242,42 @@ impl Query for Show {
         let more_agents = agents.len().saturating_sub(MOST);
         agents.truncate(MOST);
         Ok(Home { needs, more, agents, more_agents, landed, more_landed, last_visit })
+    }
+}
+
+/// What these agents are doing, those that are stuck first and those that do nothing last.
+fn now(v: &View, agents: Vec<String>) -> Result<Vec<AgentNow>, Fault> {
+    let mut all = (v.service::<Desk>()?.doing)(v, agents)?;
+    all.sort_by_key(|a| (!a.work.iter().any(|w| w.stuck), a.work.is_empty(), a.agent.clone()));
+    Ok(all)
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct AgentsIn {
+    /// Only this one.
+    #[serde(default)]
+    pub agent: Option<String>,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct AgentsAtWork {
+    /// Those that do something, those that are stuck first.
+    pub agents: Vec<AgentNow>,
+    /// How many other agents there are. Nothing that you can see says what they do.
+    pub others: usize,
+}
+operation!(AtWork: AgentsIn => AgentsAtWork, "home.agents", "Who works on what", "What every agent is doing now, and what it waits for: its tickets, its pull requests, the questions it asked, and the runs it works in. Also of agents that Plumbline does not run itself.");
+impl Query for AtWork {
+    fn run(v: &View, i: AgentsIn) -> Result<AgentsAtWork, Fault> {
+        v.require(&Scope::org(), Level::Read)?;
+        let all = match i.agent {
+            Some(id) => vec![v.get::<Member>(&id)?.ok_or_else(|| Fault::not_found("such agent"))?],
+            None => v.list::<Member>(&(), None, usize::MAX)?.items,
+        };
+        let ids = all.into_iter().filter(|m| m.active && m.is_agent()).map(|m| m.id).collect();
+        let mut agents = now(v, ids)?;
+        let known = agents.len();
+        agents.retain(|a| !a.work.is_empty());
+        Ok(AgentsAtWork { others: known - agents.len(), agents })
     }
 }
 
@@ -335,6 +382,7 @@ fn asked(v: &View, me: &str, said: &[&str], needs: &mut Vec<Need>) -> Result<(),
                     place: l.place,
                     kind,
                     what: l.what,
+                    part_of: vec![],
                     said: None,
                     holds_up: l.by.map(|b| b.member).into_iter().filter(|m| m != me).collect(),
                     work: 0,

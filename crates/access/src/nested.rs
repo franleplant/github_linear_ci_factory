@@ -112,7 +112,8 @@ impl Command for PlaceTeam {
             forget_of(tx, &to, &as_team)?;
             tx.emit(&to, &subject, &TeamPlaced { team: i.team.clone(), inside })?;
         }
-        compare(tx, i, &before, &after)
+        let (changes, more, unseen) = compare(tx, &before, &after)?;
+        Ok(TeamMoved { team: i.team, inside: i.inside, changes, more, unseen })
     }
 }
 
@@ -136,7 +137,7 @@ fn would_circle(v: &View, team: &String, between: &[String]) -> Result<Fault, Fa
 }
 
 /// Those in the team, and the agents that they or the team answer for, who never have more than them.
-fn affected(v: &View, team: &str, people: Vec<String>) -> Result<BTreeSet<String>, Fault> {
+pub(crate) fn affected(v: &View, team: &str, people: Vec<String>) -> Result<BTreeSet<String>, Fault> {
     v.as_system("whose access changes, and what is shown of it is filtered", |v| {
         let mut all: BTreeSet<String> = people.iter().cloned().collect();
         let teams = v.teams_inside(team)?;
@@ -148,7 +149,7 @@ fn affected(v: &View, team: &str, people: Vec<String>) -> Result<BTreeSet<String
     })
 }
 /// Every place that a team was given something in, by itself or through those around it.
-fn reached(v: &View, team: &str) -> Result<BTreeSet<Scope>, Fault> {
+pub(crate) fn reached(v: &View, team: &str) -> Result<BTreeSet<Scope>, Fault> {
     v.as_system("where access changes, and what is shown of it is filtered", |v| {
         let mut all = BTreeSet::new();
         for t in v.teams_around(team)? {
@@ -157,8 +158,8 @@ fn reached(v: &View, team: &str) -> Result<BTreeSet<Scope>, Fault> {
         Ok(all)
     })
 }
-type Levels = BTreeMap<Scope, BTreeMap<String, Level>>;
-fn levels(v: &View, who: &BTreeSet<String>, places: &BTreeSet<Scope>) -> Result<Levels, Fault> {
+pub(crate) type Levels = BTreeMap<Scope, BTreeMap<String, Level>>;
+pub(crate) fn levels(v: &View, who: &BTreeSet<String>, places: &BTreeSet<Scope>) -> Result<Levels, Fault> {
     let mut all = Levels::new();
     for p in places {
         let mut there = BTreeMap::new();
@@ -169,9 +170,11 @@ fn levels(v: &View, who: &BTreeSet<String>, places: &BTreeSet<Scope>) -> Result<
     }
     Ok(all)
 }
-fn compare(v: &View, i: PlaceTeamIn, before: &Levels, after: &Levels) -> Result<TeamMoved, Fault> {
+/// What changed where, whether that was too much to list, and at how many places that the actor
+/// cannot see.
+pub(crate) fn compare(v: &View, before: &Levels, after: &Levels) -> Result<(Vec<PlaceChange>, bool, usize), Fault> {
     const MOST: usize = 200;
-    let mut out = TeamMoved { team: i.team, inside: i.inside, changes: vec![], more: false, unseen: 0 };
+    let (mut changes, mut more, mut unseen) = (Vec::new(), false, 0);
     let mut left = MOST;
     for (place, was) in before {
         let mut change = PlaceChange { place: place.clone(), gain: vec![], lose: vec![] };
@@ -184,17 +187,17 @@ fn compare(v: &View, i: PlaceTeamIn, before: &Levels, after: &Levels) -> Result<
                 break;
             }
             if left == 0 {
-                out.more = true;
+                more = true;
                 break;
             }
             left -= 1;
             let one = ReachChange { member: member.clone(), before: b.into(), after: a.into() };
             if a > b { change.gain.push(one) } else { change.lose.push(one) }
         }
-        out.unseen += usize::from(any && !is_seen);
+        unseen += usize::from(any && !is_seen);
         if !change.gain.is_empty() || !change.lose.is_empty() {
-            out.changes.push(change);
+            changes.push(change);
         }
     }
-    Ok(out)
+    Ok((changes, more, unseen))
 }

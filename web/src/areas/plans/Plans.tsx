@@ -4,7 +4,7 @@ import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { Movement, Ops } from "../../api/ops.gen";
 import { dayAt, plural, rich, t } from "../../text";
-import { By, CheckField, FormButton, Loaded, Menu, Notice, ObjectPage, Page, Row, Rows, Said, Section, SelectField, Share, SteerButton, Steered, Tabs, TextField, Timeline, Who } from "../../ui";
+import { By, CheckField, FormButton, Loaded, Menu, Notice, ObjectPage, Page, Rows, Said, Section, SelectField, Share, SteerButton, Steered, Tabs, TextField, Timeline, Who } from "../../ui";
 import { dayName } from "../tickets/state";
 import { Cycles, OneCycle, SetUpCycles } from "./Cycles";
 import { OneProject } from "./Project";
@@ -77,23 +77,23 @@ function Workers(p: { now: Movement }) {
 
 function ProjectRows(p: { label: string; projects: Short[] }) {
   return (
-    <Rows label={p.label}>
+    <Rows label={p.label} className="project-rows">
       {p.projects.map((s) => (
-        <Row
-          key={s.project.id}
-          to={`/plans/p/${s.project.id}`}
-          title={s.project.name}
-          meta={
-            <span className="project-meta">
-              <Doubted now={s.now} />
-              <Late late={s.likely_late} />
-              {s.now.workers.length > 0 && <Workers now={s.now} />}
-              {s.forecast ? likely(s.forecast) : s.project.target ? t("Target {day}", { day: dayName(s.project.target) }) : t("No date")}
-              <Share percent={s.percent} label={t("{n} percent of {tickets}", { n: s.percent, tickets: plural(s.tickets, { one: "1 ticket", other: "{n} tickets" }) })} />
-            </span>
-          }
-          status={<Standing now={s.now} over={isOver(s.project)} />}
-        />
+        <li key={s.project.id} className="row">
+          <span className="project-title">
+            <Link className="row-main" to={`/plans/p/${s.project.id}`}>
+              <span className="name" dir="auto">
+                {s.project.name}
+              </span>
+            </Link>
+            <Doubted now={s.now} />
+            <Late late={s.likely_late} />
+          </span>
+          <Standing now={s.now} over={isOver(s.project)} />
+          <span className="meta project-workers">{s.now.workers.length > 0 && <Workers now={s.now} />}</span>
+          <Share percent={s.percent} label={t("{n} percent of {tickets}", { n: s.percent, tickets: plural(s.tickets, { one: "1 ticket", other: "{n} tickets" }) })} />
+          <span className="meta project-date">{s.forecast ? likely(s.forecast) : s.project.target ? t("Target {day}", { day: dayName(s.project.target) }) : t("No date")}</span>
+        </li>
       ))}
     </Rows>
   );

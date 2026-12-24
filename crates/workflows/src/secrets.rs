@@ -243,6 +243,14 @@ fn remove(tx: &mut Tx, s: &Secret) -> Result<(), Fault> {
     Ok(())
 }
 
+/// Removes a secret that nobody confirmed any more. Runs as the system.
+pub fn remove_by_id(tx: &mut Tx, id: &str) -> Result<(), Fault> {
+    match tx.list::<Secret>(&(), None, usize::MAX)?.items.into_iter().find(|s| s.id == id) {
+        Some(s) => remove(tx, &s),
+        None => Ok(()),
+    }
+}
+
 /// The secret of this name for workflows of a place: its own, or else the organization's.
 pub fn find(v: &View, place: &Scope, name: &str) -> Result<Option<Secret>, Fault> {
     if let Some(s) = v.get::<Secret>(&(place.0.clone(), name.to_owned()))? {
@@ -344,5 +352,6 @@ pub fn hidden(v: &View, doing: &Doing, i: usize, text: &str) -> Result<String, F
             all.push(open(v, &s)?);
         }
     }
-    if all.is_empty() { Ok(text.to_owned()) } else { Hider::text(&all, text).map_err(Fault::Broken) }
+    let text = crate::proofs::hidden(v, doing.step(i)?, text.to_owned());
+    if all.is_empty() { Ok(text) } else { Hider::text(&all, &text).map_err(Fault::Broken) }
 }

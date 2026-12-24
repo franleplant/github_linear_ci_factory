@@ -44,6 +44,7 @@ events! {
     TeamChanged "team.changed" "A team's name or visibility changed." { team: String, visibility: names::VisibilityName }
     TeamJoined "team.joined" "A member was added to a team." { team: String, member: String }
     TeamLeft "team.left" "A member left a team or was taken out of it." { team: String, member: String }
+    TeamFollowsGroup "team.follows_group" "A team began to follow a group of the identity provider, or stopped." { team: String, group: Option<String> }
     TeamPlaced "team.placed" "A team was put inside another, and has what that one was given." { team: String, inside: String }
     TeamTakenOut "team.taken_out" "A team was taken out of the one it was inside of." { team: String, out_of: String }
     AccessGiven "access.given" "A member or team was given a new access level to a place, higher or lower." { to: Subject, level: names::LevelName }
@@ -52,6 +53,10 @@ events! {
     InvitationAccepted "invitation.accepted" "Someone accepted an invitation." { invitation: String, member: String }
     TokenAdded "token.added" "A member created an access token." { client: String }
     TokenRevoked "token.revoked" "An access token was revoked." { client: String }
+    ReviewRulesChanged "organization.access_review_changed" "When access is reviewed changed, or what follows if nobody confirms it." { every_days: u32, ends: bool }
+    ReviewStarted "access_review.started" "A review of who and what has access started." { review: String }
+    ReviewAnswered "access_review.answered" "Someone confirmed access in a review, or ended it." { review: String, thing: String, kept: bool }
+    ReviewOver "access_review.over" "A review of access is over." { review: String, unanswered: u64, lapsed: u64 }
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]

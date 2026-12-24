@@ -1,6 +1,6 @@
 // The page of one ticket.
-import { CopyPlus, GitBranch, Link2, Pencil, X } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { BookOpen, CopyPlus, GitBranch, Link2, Pencil, X } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { type Refused, useAct, useActNow, useAll, useRead, useStart } from "../../api/client";
 import { type LinkKind, type Ops, type Project } from "../../api/ops.gen";
@@ -254,16 +254,22 @@ function useOthers(kind: LinkKind, ticket: Ticket, wanted: boolean): { value: st
 function AddLink(p: { ticket: Ticket }) {
   const [kind, setKind] = useState<LinkKind>("blocked_by");
   const link = useAct("tickets.link");
-  // The lists are long, and most who read a ticket add no link. They are read when someone comes near.
+  // Most who read a ticket add no link. The lists are long, so they are read once someone wants to.
   const [wanted, setWanted] = useState(false);
   const others = useOthers(kind, p.ticket, wanted);
-  const here = useRef<HTMLDivElement>(null);
-  useCommand({ id: "add-link", name: t("Add a link"), keys: "l", icon: <Link2 aria-hidden="true" />, run: () => here.current?.querySelector("select")?.focus() });
+  useCommand({ id: "add-link", name: t("Add a link"), keys: "l", icon: <Link2 aria-hidden="true" />, run: () => setWanted(true) });
+  if (!wanted)
+    return (
+      <button type="button" className="button" onClick={() => setWanted(true)}>
+        <Link2 aria-hidden="true" />
+        {t("Add a link")}
+      </button>
+    );
   return (
-    <div className="add-link" ref={here} onFocusCapture={() => setWanted(true)} onPointerEnter={() => setWanted(true)}>
+    <div className="add-link">
       <label className="field">
         <span className="label">{t("Link")}</span>
-        <select value={kind} onChange={(e) => setKind(e.target.value as LinkKind)}>
+        <select autoFocus value={kind} onChange={(e) => setKind(e.target.value as LinkKind)}>
           {kinds.map(([value, name]) => (
             <option key={value} value={value}>
               {name}
@@ -502,14 +508,10 @@ export function One() {
             side={
               <>
                 <Details detail={d} mine={mine} />
-                {!isClosed(x.category) && (
-                  <Side title={t("Add a link")}>
-                    <AddLink ticket={x} />
-                  </Side>
-                )}
                 <Side title={t("More")}>
                   <div className="stacked more-of">
-                    {!isClosed(x.category) && <Link className="button" to={`/tickets/t/${x.id}/context`}>{t("What an agent starts with")}</Link>}
+                    {!isClosed(x.category) && <Link className="button" to={`/tickets/t/${x.id}/context`}><BookOpen aria-hidden="true" />{t("What an agent starts with")}</Link>}
+                    {!isClosed(x.category) && <AddLink ticket={x} />}
                     {!isClosed(x.category) && <CopyBranch ticket={x} />}
                     {!isClosed(x.category) && <AskForTickets team={x.team} ticket={x} />}
                     <FormButton
