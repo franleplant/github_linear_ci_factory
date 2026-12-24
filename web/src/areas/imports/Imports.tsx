@@ -1,9 +1,9 @@
 // Bringing in what the organization has in other services: read it, look at it, then import it (ADM-4, ADM-6).
-import { Paperclip, Pause, Play, Plus, RefreshCw } from "lucide-react";
+import { ArrowLeftRight, Paperclip, Pause, Play, Plus, RefreshCw } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { Refused, upload, useRead } from "../../api/client";
-import type { Import, ImportedPerson, ImportedWhat, OpName, Ops } from "../../api/ops.gen";
+import type { Import, ImportAsks, ImportSource, ImportedPerson, ImportedWhat, OpName, Ops } from "../../api/ops.gen";
 import { plural, t } from "../../text";
 import { Act,
   Facts,
@@ -25,12 +25,25 @@ import { Act,
   TextField,
   Time,
   Who,
-  useSubjects, useTeams } from "../../ui";
-import { ImportState } from "./state";
+  useSubjects,
+  useTeams,
+} from "../../ui";
+import { ImportState, inStep } from "./state";
 import "./imports.css";
 
-const whats: Record<ImportedWhat, string> = { ticket: t("Tickets"), comment: t("Comments"), link: t("Links between tickets") };
-const busy = (i: Pick<Import, "state">): boolean => i.state === "reading" || i.state === "writing";
+const whats: Record<ImportedWhat, string> = {
+  channel: t("Channels"),
+  repository: t("Repositories"),
+  project: t("Projects"),
+  cycle: t("Cycles"),
+  ticket: t("Tickets"),
+  pull: t("Pull requests"),
+  release: t("Releases"),
+  comment: t("Comments and messages"),
+  review: t("Reviews"),
+  link: t("Links between tickets"),
+};
+const busy = (i: Pick<Import, "state" | "step" | "since">): boolean => i.since == null && (i.state === "reading" || i.state === "writing");
 
 /** One file, sent as soon as it is chosen. The form gets its identifier. */
 function FileField(p: { label: string; hint?: string; accept: string[] }) {
@@ -65,6 +78,31 @@ function FileField(p: { label: string; hint?: string; accept: string[] }) {
   );
 }
 
+const given = (form: FormData, name: string): string | null => String(form.get(name) ?? "").trim() || null;
+
+/** What the other service calls a thing is between backticks. */
+const named = (text: string): ReactNode[] => text.split("`").map((x, n) => (n % 2 ? <code key={n}>{x}</code> : x));
+
+/** One thing that a service needs before it can be read. */
+function Asked(p: { what: ImportAsks; of: ImportSource }) {
+  switch (p.what) {
+    case "file":
+      return <FileField label={t("File")} hint={t(p.of.how)} accept={p.of.files} />;
+    case "address":
+      return p.of.from === "jira" ? (
+        <TextField name="address" label={t("Address")} placeholder={t("https://shop.atlassian.net")} required />
+      ) : (
+        <TextField name="address" label={t("Address")} hint={t("Only if it runs on your own servers.")} placeholder={t("https://git.shop.example")} />
+      );
+    case "user":
+      return <TextField name="user" label={t("Email address of the account there")} type="email" required />;
+    case "key":
+      return <TextField name="key" label={t("Key")} hint={named(t(p.of.how))} type="password" autoComplete="off" required />;
+    case "within":
+      return <TextField name="within" label={t("Only these")} hint={t(p.of.within)} required={p.of.brings.includes("repository")} />;
+  }
+}
+
 function NewImport() {
   const go = useNavigate();
   const teams = useTeams();
@@ -80,17 +118,21 @@ function NewImport() {
       label={t("New import")}
       input={(form) => ({
         from: String(form.get("from")) as Ops["imports.start"]["input"]["from"],
-        team: String(form.get("team")),
-        file: String(form.get("file") ?? "") || null,
-        name: String(form.get("name") ?? "").trim() || null,
+        team: given(form, "team"),
+        file: given(form, "file"),
+        address: given(form, "address"),
+        user: given(form, "user"),
+        key: given(form, "key"),
+        within: (given(form, "within") ?? "").split(/[\s,]+/).filter(Boolean),
+        name: given(form, "name"),
       })}
       onDone={(i) => void go(`/imports/${i.id}`)}
     >
       <p className="muted">{t("This only reads. You see what it found before anything is written.")}</p>
       <SelectField name="from" label={t("From")} options={all.map((s) => ({ value: s.from, name: s.name }))} onChange={setChosen} />
-      {source && source.files.length > 0 && <FileField key={source.from} label={t("File")} hint={t(source.how)} accept={source.files} />}
-      <SelectField name="team" label={t("Into the team")} options={[...teams].map(([value, name]) => ({ value, name }))} />
-      <TextField name="name" label={t("Name")} hint={t("The name of the file, if you leave this empty.")} maxLength={200} />
+      {source?.asks.map((a) => <Asked key={`${source.from} ${a}`} what={a} of={source} />)}
+      {source?.brings.includes("ticket") && <SelectField name="team" label={t("Into the team")} options={[...teams].map(([value, name]) => ({ value, name }))} />}
+      <TextField name="name" label={t("Name")} hint={t("The name of the file or the service, if you leave this empty.")} maxLength={200} />
     </FormButton>
   );
 }
@@ -104,7 +146,7 @@ function All() {
         empty={(r) =>
           r.items.length === 0 && (
             <Notice title={t("Nothing was imported yet")}>
-              <p>{t("Bring in tickets from another service, with who wrote them and when. You look at everything first, and can repeat it later to pick up what changed.")}</p>
+              <p>{t("Bring in repositories, tickets and channels from another service, with who wrote what and when. You look at everything first, and can repeat it later to pick up what changed.")}</p>
             </Notice>
           )
         }
@@ -257,7 +299,7 @@ function Detail(p: { of: Import; tab: string }) {
         {(c) => (
           <li key={`${c.key} ${c.field}`} className="import-missed">
             <span>
-              <Reference subject={c.subject} /> <span className="muted">{c.field}</span>
+              <Reference subject={c.subject} /> <span className="mono muted">{c.label}</span> <span className="muted">{c.field}</span>
             </span>
             <Facts
               facts={[
@@ -279,7 +321,7 @@ function Detail(p: { of: Import; tab: string }) {
         <Row
           key={f.key}
           title={f.title}
-          {...(f.subject?.startsWith("ticket:") ? { to: `/tickets/${f.subject.slice(7)}` } : {})}
+          {...(f.subject ? { to: `/at/${f.subject}` } : {})}
           meta={
             <>
               <span className="mono muted">{f.key}</span>
@@ -301,25 +343,60 @@ function Actions(p: { of: Import }) {
       {i.state === "ready" && <Act op="imports.begin" input={{ ...input, twice: i.elsewhere != null && i.round === 1 }} icon={Play} primary />}
       {i.state === "stopped" && <Act op="imports.begin" input={input} label={t("Go on")} icon={Play} primary />}
       {busy(i) && <Act op="imports.stop" input={input} label={t("Stop")} icon={Pause} />}
+      {i.state === "done" && !i.step && (i.from === "github" || i.from === "linear" || i.from === "jira") && <Act op="imports.keep_in_step" input={{ ...input, on: true }} icon={ArrowLeftRight} />}
+      {i.step && <Act op="imports.keep_in_step" input={{ ...input, on: false }} label={t("End keeping in step")} done={t("The two are no longer kept in step")} />}
       {!busy(i) && i.state !== "ready" && (
         <FormButton
           op="imports.repeat"
           icon={<RefreshCw aria-hidden="true" />}
           label={t("Repeat")}
           submit={t("Read again")}
-          input={(form) => ({ ...input, file: String(form.get("file") ?? "") || null })}
+          input={(form) => ({ ...input, file: given(form, "file"), key: given(form, "key") })}
         >
           <p className="muted">{t("Brings in what is new or changed there. Nothing is added twice, and what was changed here stays.")}</p>
-          <FileField label={t("New export")} hint={t("Without one, the last file is read again.")} accept={[".jsonl"]} />
+          {i.address ? (
+            <TextField name="key" label={t("New key")} hint={t("Without one, the last key is used again.")} type="password" autoComplete="off" />
+          ) : (
+            <FileField label={t("New export")} hint={t("Without one, the last file is read again.")} accept={i.from === "slack" ? [".zip"] : [".jsonl"]} />
+          )}
         </FormButton>
       )}
     </>
   );
 }
 
+/** How both sides are kept the same, and what is in the way if they are not. */
+function InStep(p: { of: Import }) {
+  const s = p.of.step;
+  if (!s || !inStep(p.of)) return null;
+  return (
+    <Section title={t("In step")}>
+      <p>{t("What changes in one place changes in the other within about a minute. What changed in both places waits under Conflicts.")}</p>
+      {s.problem && (
+        <div className="notice boxed" role="status">
+          <strong>{t("It does not work at the moment")}</strong>
+          <p>{t(s.problem)}</p>
+          {s.next_at && (
+            <p className="muted">
+              {t("It is tried again:")} <Time at={s.next_at} />
+            </p>
+          )}
+        </div>
+      )}
+      <Facts
+        facts={[
+          [t("Turned on by"), <Who key="by" id={s.by.member} client={s.by.client} />],
+          [t("Since"), <Time key="at" at={s.at} />],
+          [t("Last looked"), s.looked_at ? <Time key="looked" at={s.looked_at} /> : t("Not yet")],
+        ]}
+      />
+    </Section>
+  );
+}
+
 function Acceptance(p: { of: Import }) {
   const i = p.of;
-  if (i.state !== "done") return null;
+  if (i.state !== "done" && !inStep(i)) return null;
   const a = i.accepted;
   if (a && a.round === i.round)
     return (
@@ -345,7 +422,7 @@ function Acceptance(p: { of: Import }) {
 
 function One() {
   const { id = "", tab = "" } = useParams();
-  const read = useRead("imports.get", { import: id }, true, (i) => busy(i) || i.accepted?.going === true);
+  const read = useRead("imports.get", { import: id }, true, (i) => busy(i) || i.accepted?.going === true || i.step != null);
   const conflicts = useRead("imports.conflicts", { import: id });
   return (
     <Loaded read={read}>
@@ -360,9 +437,9 @@ function One() {
             <Side title={t("Details")}>
               <Facts
                 facts={[
-                  [t("Into"), <Reference key="team" subject={`team:${i.team}`} />],
+                  ...(i.team ? [[t("Into"), <Reference key="team" subject={`team:${i.team}`} />] as [string, ReactNode]] : []),
                   [t("Started by"), <Who key="by" id={i.by.member} client={i.by.client} />],
-                  [t("Times read"), String(i.round)],
+                  ...(i.step ? [] : [[t("Times read"), String(i.round)] as [string, ReactNode]]),
                 ]}
               />
             </Side>
@@ -388,7 +465,8 @@ function One() {
               <progress max={i.total} value={i.written} aria-label={t("Imported so far")} /> <span className="tabular muted">{t("{n} of {all}", { n: i.written, all: i.total })}</span>
             </p>
           )}
-          <Counts of={i} />
+          {!inStep(i) && <Counts of={i} />}
+          <InStep of={i} />
           <Acceptance of={i} />
           <Section title={t("Look closer")}>
             <Tabs
@@ -401,7 +479,7 @@ function One() {
                 { to: `/imports/${i.id}/conflicts`, name: t("Conflicts"), count: conflicts.data?.items.length },
               ]}
             />
-            <Detail key={`${tab}:${i.round}:${i.state}`} of={i} tab={tab} />
+            <Detail key={inStep(i) ? tab : `${tab}:${i.round}:${i.state}`} of={i} tab={tab} />
           </Section>
         </ObjectPage>
       )}

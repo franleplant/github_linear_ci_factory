@@ -4,7 +4,7 @@ import { Link, useParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { ProposalOut, RuleOut, RuleReads } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
-import { Act, By, Facts, FormButton, Loaded, Page, Reference, Row, Rows, Said, Section, StatusMark, TextField, Time, Who } from "../../ui";
+import { Act, By, Facts, FormButton, Loaded, Page, Reference, Rows, Said, Section, StatusMark, TextField, Time, Who } from "../../ui";
 import { AreaPage } from "./Agents";
 
 const page = (id: string) => `/agents/rule/${encodeURIComponent(id)}`;
@@ -90,34 +90,36 @@ export function RulesInShort() {
   );
 }
 
+/** One line: what it is about, what it asks for, why, and which person agreed. */
 function RuleRow(p: { of: RuleOut }) {
   const x = p.of;
   const last = x.steps.at(-1);
   const asked = (x.questions ?? []).filter((q) => !q.answer).length;
+  const [first, ...more] = x.reads.says;
   return (
-    <Row
-      to={page(x.id)}
-      title={fromServer(x.reads.title)}
-      meta={
-        <>
-          {(x.stopped ?? []).length > 0 && <>{plural(x.stopped.length, { one: "Stopped {n} change", other: "Stopped {n} changes" })} · </>}
-          <span dir="auto">{last?.reason ?? t("No reason given")}</span>
-          {last && (
-            <>
-              {" · "}
-              <Who id={last.agreed_by} /> <Time at={last.at} />
-            </>
-          )}
-        </>
-      }
-      status={
-        x.to_confirm ? (
+    <li className="row">
+      <Link className="row-main" to={page(x.id)}>
+        <span className="name" dir="auto">
+          {fromServer(x.reads.title)}
+        </span>
+      </Link>
+      <span className="rule-asks">
+        <span>{first && fromServer(first)}</span> {more.length > 0 && <span className="muted">{plural(more.length, { one: "and {n} more", other: "and {n} more" })}</span>}
+      </span>
+      <span className="rule-why muted" dir="auto">
+        {last?.reason ?? t("No reason given")}
+      </span>
+      <span className="rule-state">
+        {x.to_confirm ? (
           <StatusMark mark="warn" tone="wait">{t("Somebody has to confirm it")}</StatusMark>
         ) : (
           asked > 0 && <StatusMark mark="empty" tone="wait">{plural(asked, { one: "{n} question", other: "{n} questions" })}</StatusMark>
-        )
-      }
-    />
+        )}
+        {asked === 0 && !x.to_confirm && x.stopped.length > 0 && <span className="muted">{plural(x.stopped.length, { one: "Stopped {n}", other: "Stopped {n}" })}</span>}
+      </span>
+      <span className="rule-who">{last && <Who id={last.agreed_by} />}</span>
+      <span className="rule-age muted">{last && <Time at={last.at} style="age" />}</span>
+    </li>
   );
 }
 
@@ -128,9 +130,9 @@ export function RuleList() {
       <Loaded read={read}>
         {(x) => (
           <>
+            <p className="muted">{t("A rule counts once a person has agreed to exactly its text. What an agent says in a message, in its memory or in a file is never a rule.")}</p>
             {x.proposed.length > 0 && (
               <Section title={t("Proposed")}>
-                <p className="muted">{t("These bind nobody until a person agrees.")}</p>
                 {x.proposed.map((one) => (
                   <ProposedRule key={one.id} of={one} />
                 ))}
@@ -140,13 +142,12 @@ export function RuleList() {
               {x.rules.length === 0 ? (
                 <p className="muted">{t("Nobody has set a rule that you can see.")}</p>
               ) : (
-                <Rows label={t("In force")}>
+                <Rows label={t("In force")} className="rule-rows">
                   {x.rules.map((one) => (
                     <RuleRow key={one.id} of={one} />
                   ))}
                 </Rows>
               )}
-              <p className="muted">{t("What an agent says in a message, in its memory or in a file is never a rule.")}</p>
             </Section>
           </>
         )}
@@ -160,41 +161,49 @@ function What(p: { about: string }) {
   const branch = /^ref:[^/]+\/refs\/(?:heads|tags)\/(.+)$/.exec(p.about)?.[1];
   return branch ? <span dir="auto">{t("Change to {branch}", { branch })}</span> : <Reference subject={p.about} />;
 }
+/** What can be done about a rule, beside its title. */
+function RuleActions(p: { of: RuleOut }) {
+  const x = p.of;
+  return (
+    <>
+      <FormButton op="rules.question" label={t("Question it")} submit={t("Ask")} input={(form) => ({ rule: x.id, text: String(form.get("text")) })}>
+        <TextField name="text" label={t("What is unclear or wrong about it?")} hint={t("It goes to whoever can change the rule. The rule counts meanwhile.")} rows={3} required autoFocus />
+      </FormButton>
+      {x.can_change && (
+        <Link className="button" to={x.reads.address}>
+          {t("Change it")}
+        </Link>
+      )}
+      {x.can_change && x.to_confirm && (
+        <FormButton op="rules.confirm" primary label={t("Keep it")} submit={t("Keep it")} input={(form) => ({ rule: x.id, reason: String(form.get("reason")) })}>
+          <TextField name="reason" label={t("Why")} hint={t("Whoever this stops reads it, so that they can tell what it is for.")} rows={2} defaultValue={x.steps.at(-1)?.reason ?? ""} required autoFocus />
+        </FormButton>
+      )}
+    </>
+  );
+}
 
 function Standing(p: { of: RuleOut }) {
   const x = p.of;
   const last = x.steps.at(-1);
   return (
     <>
-      <ul className="rule-says">
-        {x.reads.says.map((s) => (
-          <li key={s}>{fromServer(s)}</li>
-        ))}
-      </ul>
+      <Section title={t("What it asks for")}>
+        <ul className="rule-says rule-text">
+          {x.reads.says.map((s) => (
+            <li key={s}>{fromServer(s)}</li>
+          ))}
+        </ul>
+      </Section>
       {last && (
         <Facts
           facts={[
             [t("Why"), last.reason ? <Said key="why" text={last.reason} /> : t("No reason given")],
             [t("Proposed by"), <By key="by" of={last.proposed_by} />],
-            [t("Agreed by"), <span key="agreed"><Who id={last.agreed_by} /> <Time at={last.at} /></span>],
+            [t("Agreed by"), <span key="agreed" className="rule-agreed"><Who id={last.agreed_by} /> <Time at={last.at} /></span>],
           ]}
         />
       )}
-      <span className="actions">
-        {x.can_change && (
-          <Link className="button" to={x.reads.address}>
-            {t("Change it")}
-          </Link>
-        )}
-        {x.can_change && x.to_confirm && (
-          <FormButton op="rules.confirm" primary label={t("Keep it")} submit={t("Keep it")} input={(form) => ({ rule: x.id, reason: String(form.get("reason")) })}>
-            <TextField name="reason" label={t("Why")} hint={t("Whoever this stops reads it, so that they can tell what it is for.")} rows={2} defaultValue={last?.reason ?? ""} required autoFocus />
-          </FormButton>
-        )}
-        <FormButton op="rules.question" label={t("Question it")} submit={t("Ask")} input={(form) => ({ rule: x.id, text: String(form.get("text")) })}>
-          <TextField name="text" label={t("What is unclear or wrong about it?")} hint={t("It goes to whoever can change the rule. The rule counts meanwhile.")} rows={3} required autoFocus />
-        </FormButton>
-      </span>
       {(x.questions ?? []).length > 0 && (
         <Section title={t("Questions")}>
           <ol className="record">
@@ -263,7 +272,7 @@ export function OneRule() {
   return (
     <Loaded read={read}>
       {(x) => (
-        <Page title={fromServer((x.rule?.reads ?? x.proposal?.reads)?.title ?? "")} crumbs={[{ name: t("Agents"), to: "/agents/all" }, { name: t("Rules"), to: "/agents/rules" }]}>
+        <Page title={fromServer((x.rule?.reads ?? x.proposal?.reads)?.title ?? "")} crumbs={[{ name: t("Agents"), to: "/agents/all" }, { name: t("Rules"), to: "/agents/rules" }]} actions={x.rule && <RuleActions of={x.rule} />}>
           {x.rule && <Standing of={x.rule} />}
           {x.proposal && <ProposedRule of={x.proposal} />}
         </Page>

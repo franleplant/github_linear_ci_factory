@@ -2,9 +2,10 @@
 // editor below takes it like something typed: nothing is saved until the person saves it (FAC-1, WF-4).
 import { Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import type { Scope } from "../../api/ops.gen";
-import { fromServer, t } from "../../text";
+import { fromServer, rich, t } from "../../text";
 import { Form, RefusalText, SelectField, TextField } from "../../ui";
 import { dollars } from "./parts";
 
@@ -24,13 +25,17 @@ export function Describe(p: Props) {
   const [taken, setTaken] = useState<{ draft: string; before: string }>();
   const read = useRead("agents.get_draft", { draft: draft ?? "" }, draft !== undefined);
   const now = read.data?.id === draft ? read.data : undefined;
-  const models = (useRead("providers.list", {}).data?.items ?? []).flatMap((x) => x.models);
+  const providers = useRead("providers.list", {}).data?.items;
+  const models = (providers ?? []).flatMap((x) => x.models);
   const { isNew, onText, text } = p;
   useEffect(() => {
     if (now?.state !== "ready" || taken?.draft === now.id) return;
     setTaken({ draft: now.id, before: isNew ? "" : text });
     onText(now.text);
   }, [now, taken, isNew, text, onText]);
+  // Without a model nobody writes it, so there is nothing to fill in yet.
+  if (providers?.length === 0 && draft === undefined)
+    return <p className="muted">{rich("A model can write this from a sentence of yours. {connect} first.", { connect: <Link key="to" to="/agents/models">{t("Connect a model")}</Link> })}</p>;
   const writing = draft !== undefined && !read.error && (!now || now.state === "writing");
   return (
     <section className="describe" aria-label={t("Describe it")}>
@@ -47,7 +52,7 @@ export function Describe(p: Props) {
           input={(f) => ({ what: p.what, ...(p.place ? { place: p.place } : {}), ...(isNew ? {} : { text }), wish: String(f.get("wish")), ...(f.get("model") ? { model: String(f.get("model")) } : {}) })}
           onDone={(d) => setDraft(d.id)}
         >
-          <TextField name="wish" rows={3} required maxLength={4000} label={isNew ? t("Say what it should do") : t("Say what should change")} hint={p.what === "workflow" ? t("In your own words: what starts it, what should happen, and who should hear about it.") : t("In your own words: what its work is, where, and what it should leave alone.")} />
+          <TextField name="wish" rows={2} required maxLength={4000} label={isNew ? t("Say what it should do") : t("Say what should change")} hint={p.what === "workflow" ? t("In your own words: what starts it, what should happen, and who should hear about it.") : t("In your own words: what its work is, where, and what it should leave alone.")} />
           {models.length > 1 && <SelectField name="model" label={t("Model that writes it")} options={models.map((m) => ({ value: m.name, name: m.title || m.name }))} />}
         </Form>
       )}

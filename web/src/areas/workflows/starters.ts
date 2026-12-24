@@ -2,9 +2,18 @@
 import { t } from "../../text";
 
 export type Starter = { name: string; about: string; text: string };
+/** The first is what a new workflow begins as. */
 export const starters: Starter[] = [
   {
     name: t("Empty"),
+    about: t("Nothing yet. Add what starts it, and then its steps."),
+    text: `name = ""
+on = []
+steps = []
+`,
+  },
+  {
+    name: t("Say hello"),
     about: t("Starts by hand and says hello."),
     text: `name = "Hello"
 about = "Says hello"

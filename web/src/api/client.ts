@@ -18,7 +18,7 @@ export class Refused extends Error {
 
 const offline = (): Refusal => ({ code: "offline", message: t("Plumbline cannot be reached. Check your connection. It is tried again by itself.") });
 
-const translated = (r: Refusal): Refusal => ({ ...r, message: fromServer(r.message) });
+const translated = (r: Refusal): Refusal => ({ ...r, message: plainly(r.message) });
 
 async function send(path: string, body: unknown, headers: Record<string, string> = {}): Promise<unknown> {
   let response: Response;
@@ -468,6 +468,8 @@ export async function issuer(): Promise<string> {
 /** The same request for an agent (MCP-4). */
 export const asMcp = (op: OpName, input: unknown): string => mcp(op, input as object);
 export const titleOf = (op: OpName): string => t(ops[op].title);
+/** A sentence from the server, for people. It names operations as agents do, and people know them by the words on buttons. */
+export const plainly = (sentence: string): string => fromServer(sentence).replace(/\b[a-z]+\.[a-z_]+\b/g, (name) => (name in ops ? t("“{name}”", { name: titleOf(name as OpName) }) : name));
 
 /**
  * `useRead` for what is kept up to date in parts, such as a conversation, of which only what

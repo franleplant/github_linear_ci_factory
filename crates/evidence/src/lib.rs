@@ -37,6 +37,7 @@ pub mod owed;
 pub mod page;
 pub mod pictures;
 pub mod policy;
+pub mod position;
 pub mod source;
 pub mod standing;
 pub mod statement;

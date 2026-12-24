@@ -120,7 +120,7 @@ function Lane(p: { lane: FlowLane }) {
     <article className="lane" aria-label={lane.place_name ? t("Work of {name} in {place}", { name: lane.name, place: lane.place_name }) : t("Work of {name}", { name: lane.name })}>
       <header>
         <h2>
-          <Link to={lane.agent ? `/agents/a/${lane.agent}` : `/agents/w/${lane.workflow}`}>
+          <Link to={lane.agent ? `/agents/a/${lane.agent}` : `/workflows/w/${lane.workflow}`}>
             <bdi>{lane.name}</bdi>
           </Link>
         </h2>
@@ -192,7 +192,7 @@ export function Flow() {
       at="/agents"
       actions={
         <>
-          <Link to="/agents/w/new" className="button">
+          <Link to="/workflows/new" className="button">
             <Plus aria-hidden="true" />
             {t("New workflow")}
           </Link>

@@ -41,6 +41,7 @@ test("a team brings its tickets, and goes on using both for a while", { tag: "@f
   await goTo(page, "Imports");
   await page.getByRole("button", { name: "New import" }).click();
   const form = page.getByRole("dialog");
+  await form.getByLabel("From").selectOption({ label: "Beads" });
   await form.getByLabel("File", { exact: true }).setInputFiles(file("bakery.jsonl", before));
   await expect(form.getByText("bakery.jsonl")).toBeVisible();
   await form.getByLabel("Into the team").selectOption({ label: "Bakery" });

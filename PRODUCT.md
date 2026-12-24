@@ -151,7 +151,7 @@ These are promises to users that hold at all times, including during failures, r
 | **G14** | A secret is never given to a step that does not name it, or to a run that has executed or read untrusted content, whoever started it, unless that exact content was accepted as described in ACC-14. Where a secret's value, plain or in a common encoding, appears in logs, text artifacts, transcripts, or agent context, it is hidden. This does not cover a trusted step that deliberately disguises a secret it was given. |
 | **G15** | Everything that can be done on screen can be done through MCP with the same rules and the same result, except the listed exceptions in MCP-3 and the record of which route was used. |
 | **G16** | A run never spends beyond its budget. The largest possible cost of each model request or command is set aside before it starts, and it does not start if the budget cannot cover it. The cost of cleanup steps is set aside when the run starts. |
-| **G17** | Every run traces back, through every agent and workflow that passed the work on, to a person's own request or to a workflow or standing request with an accountable owner. No run exists without such a chain. |
+| **G17** | Every run traces back, through every agent and workflow that passed the work on, to a person's own request or to a workflow or standing request with an accountable owner. Where an outside agent (FAC-4) asked and nothing earlier is known, the chain ends at that agent and its sponsor, and is marked so. No run exists without such a chain. |
 
 ## 7. Requirements by area
 
@@ -233,7 +233,7 @@ Every requirement is required. There are no optional or later items. Identifiers
   - A run that has read untrusted content (ACC-14) cannot add, change, or turn on a workflow or agent without such a person.
   - An agent can start a workflow that may do more than itself only where that workflow offers it (FAC-26).
   - Everything spent by the workflows and agents that an agent added, directly or through others, counts together against that agent's own budget.
-  - When an agent that still counts for a workflow or agent is paused, stopped, or removed, that workflow or agent pauses too. It continues when the agent does, or when such a person takes it over. The agent's page lists what it added and changed.
+  - When an agent that still counts for a workflow or agent is paused, stopped, or removed for a cause of its own, that workflow or agent pauses too, and so does whatever a paused agent in turn counts for. A cause of its own is any cause except that another agent was paused, so agents that changed themselves or each other never keep each other paused. It continues when that cause is gone, or when such a person takes it over, unless another cause remains. The agent's page lists what it added and changed.
   - A person gains nothing by changing one either, wherever it is kept. When someone changes a workflow, agent, or component, and anything that uses it may do what they may not, the change waits until a person who may do all of it accepts it. Where no one person may, several can accept it together, each for what they may do. Until then the earlier version stays in force (G8).
     - A change that does not have to wait counts as accepted by the person who made it, for what they may do at that moment. So access that the owner gains later reaches the workflow only once someone who has it accepts. These limits add up, and it clears no agent or person before it. Only accepting the workflow or agent as it stands, on purpose, replaces them.
     - A person's change to a component limits everything that uses that version of it in the same way, from the moment they use it.
@@ -585,7 +585,7 @@ Checks, deployments, and agent automations are all workflows. This section cover
   - A flag says what happened, in order, with a link to each action, and why that is unusual. It is a reason to look, not a finding of fault. It goes to the sponsors of the agents involved and to administrators, and shows each of them only what they may read.
   - Policy can hold the results of flagged work, so that they are not merged, deployed, or sent outside. A flag raised while a pull request is queued then takes it out of the queue. One raised after merging offers a revert (PR-16).
   - Only a person can close a flag, as harmless or as a problem, with a reason: a sponsor of an agent involved, or someone with manage access. Policy can require someone other than a sponsor. No agent can remove, close, or hide one. Only a person can change the outcome later, and the record of each step stays.
-  - Held results are released once no flag holds them, as in LIFE-10. A problem is repaired when a person accepts a new version, and only that version is released.
+  - Held results are released once no flag holds them, as in LIFE-10. A problem is repaired when a person accepts a new version, and only versions accepted this way are released.
   - The page lists what is watched for and what is not, how often each kind of flag was closed as harmless, and who turned any kind off. Work by outside agents (FAC-4) and by clients acting for a person (ACC-11) is only partly recorded, and is listed as such. No flags does not mean that nothing is wrong, and the page says so.
 - **FAC-31 An agent of one's own.** Each person can have an agent that works for them across Plumbline, so that directing many agents can be one conversation.
   - It takes a request in plain words, hands the parts to other agents or workflows, follows them, and comes back with the result or with a question it could not settle. The person can always see whom it asked for what.
@@ -714,7 +714,7 @@ Checks, deployments, and agent automations are all workflows. This section cover
 - **NAV-15 Whose wish this is.** From any piece of agent work, one view shows whose request it serves (G17): the person's own words, or the workflow and its owner, then each agent that passed it on and how the request changed on the way.
   - Work whose chain ends in a goal or request that was closed or changed is listed, so that it can be stopped or redirected (PLAN-16).
   - Where the viewer may not read a step, the view says so and still names who is accountable, unless that is itself private.
-  - Agent work that leads to no request, ticket, or goal is marked wherever it is listed, and is among what Now and NAV-13 point out. G17 rules this out for runs, and outside agents can still do it.
+  - Agent work that leads to no request, ticket, or goal is marked wherever it is listed, and is among what Now and NAV-13 point out. G17 rules this out for runs, except those whose chain ends at an outside agent, which are marked in the same way. Outside agents can also do such work themselves.
 - **NAV-16 Save and remind.** A person can save any object or message for later, with a note, and ask to be reminded of it at a time or when something happens to it, such as a pull request merging. Reminders arrive in the inbox. A saved item that is gone or no longer readable says so and shows nothing of it.
 - **NAV-17 Alerts on a phone.** The web app can alert a person on a phone or computer while it is closed, for what they chose in NAV-4. Decisions with few options can be answered from the alert where the device allows it, except approvals under FAC-9 and anything that needs the person's own confirmation (ACC-11), which open the app.
   - Setting it up takes a few taps and ends with a test alert. Where a device does not allow alerts, the settings say so and offer email instead.
@@ -820,7 +820,7 @@ These tables are complete: a move that is not listed is refused. "System" means 
   | Queued | Running | Capacity is free and WF-11 allows it |
   | Running | Waiting, and back | Every remaining step is waiting on a decision, time, or event |
   | Queued, running, waiting | Paused | Paused by a person, a budget limit, the emergency stop (FAC-17), the loss of its sponsor or owner (ACC-5), or a pause, stop, or removal of an agent that still counts for its workflow (CODE-18) |
-  | Paused | Queued | Resumed, with the cause of the pause gone |
+  | Paused | Queued | Resumed, with every cause of the pause gone |
   | Cancelling | Paused | Emergency stop |
   | Queued or paused, with a step started | Cancelling | Stopped by a person, a newer run, or the limit in WF-11, or it was cancelling before the pause. Not during an emergency stop |
   | Paused | Cancelled | Cancelled by a person during an emergency stop, with no cleanup |
@@ -884,26 +884,28 @@ These tables are complete: a move that is not listed is refused. "System" means 
   | (new) | Active | Added within what whoever adds it may do | Manage |
   | Waiting | Active | Accepted | Person with manage |
   | Waiting | Retired | Refused, or taken back | Person with manage, whoever added it |
-  | Active | Paused | Paused by hand, out of budget, its sponsor left (ACC-5), or an agent that still counts for it was paused, stopped, or retired (CODE-18) | Sponsor, manage, system |
-  | Paused | Active | Resumed or taken over, with the cause of the pause gone | Sponsor, manage, system |
+  | Active | Paused | Paused by hand, out of budget, its sponsor left (ACC-5), or an agent that still counts for it was paused, stopped, or retired for a cause of its own (CODE-18) | Sponsor, manage, system |
+  | Paused | Paused | Another cause was added, or one of several ended | The same |
+  | Paused | Active | The last cause ended, by resuming, by taking over, or by itself | Sponsor, manage, system |
   | Active, paused | Retired | Retired, or it was a personal agent and its person left (FAC-31) | Person: sponsor or manage. System for a personal agent |
 
-  An agent that a person paused, or that lost freedom under FAC-35, is resumed only by a person. The system resumes only what it paused itself.
+  Every cause of a pause is recorded and shown, also when the agent is already paused, and the agent resumes only when none is left. A cause set by a person ends only when a person ends it. A cause set by the system ends by itself when it no longer holds, such as when a budget renews. An agent that lost freedom under FAC-35 gets it back only from a person.
 
   Retired is final. During an emergency stop, retiring waits until the stop is lifted, or a person cancels the runs without cleanup (FAC-17). Otherwise its runs are cancelled with cleanup, its leases and credentials end, and its name is not used again. While an agent is paused its runs are paused. The emergency stop pauses runs (LIFE-4) and leaves the agent as it is.
 - **LIFE-9 Rule (FAC-28).**
 
   | From | To | What moves it | Who |
   |---|---|---|---|
-  | (new) | Proposed | Proposed, as a new rule or a change to one | Read |
+  | (new) | Proposed | Proposed, as a new rule, a change to one, or the removal of one | Read |
   | (new) | In force | Set directly | Person who may set it |
   | Proposed | In force | Agreed to, as exactly the text that was shown | Person who may set it |
+  | Proposed | Carried out | A proposal to remove a rule was agreed to, and that rule ended | Person who may set it |
   | Proposed | Declined | Refused, with a reason | Person who may set it |
-  | Proposed | Dropped | Taken back, or the rule it would change has changed since | Whoever proposed it, system |
+  | Proposed | Dropped | Taken back, or the rule it would change or remove has changed or ended since | Whoever proposed it, system |
   | In force | Replaced | A changed version of it came into force | System |
   | In force | Ended | Removed, its end date came, or it is a standing answer whose author may no longer answer | Person who may set it, system |
 
-  Declined, dropped, replaced, and ended are final. Bringing back an earlier version sets it again as a new one.
+  Carried out, declined, dropped, replaced, and ended are final. Bringing back an earlier version sets it again as a new one.
 - **LIFE-10 Flag (FAC-30).**
 
   | From | To | What moves it | Who |
@@ -912,9 +914,11 @@ These tables are complete: a move that is not listed is refused. "System" means 
   | Open | Harmless | Closed with a reason | Person: a sponsor of an agent involved unless policy says otherwise, or manage |
   | Open | Problem | Closed with a reason | The same |
   | Harmless | Problem, and back | Judged again, with a reason | The same |
-  | Problem | Repaired, and back | A new version was accepted, or the change was reverted. Back if that turns out not to have repaired it | The same |
+  | Problem | Repaired | A version later than every one judged a problem under this flag was accepted, or the change was reverted | The same |
+  | Repaired | Repaired | A further version was accepted | The same |
+  | Repaired | Problem | The repair turned out not to be one, with a reason | The same |
 
-  Where policy holds results, they are held while any flag on them is open or a problem, and released only when no flag holds them. Repaired releases only the accepted new version. The earlier one stays held for good. A flag that goes back to problem holds again what has not left yet, and lists what has. If the same work does something watched for again after its flag was closed, a new flag is opened and linked to it.
+  Where policy holds results, they are held while any flag on them is open or a problem, and released only when no flag holds them. Judging a problem names the latest version it covers, and covers every earlier one too. Repaired releases only versions that were accepted. A version judged a problem stays held unless a person later judges that flag harmless, whatever other flags say. A flag that goes back to problem holds again what has not left yet, and lists what has. If the same work does something watched for again after its flag was closed, a new flag is opened and linked to it.
 
 ## 8. Outside the product
 

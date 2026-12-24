@@ -53,6 +53,7 @@ test("a workflow is written with help, runs live, fails, and is run again from t
   await goTo(page, "Workflows");
   await open(page, "workflows/all?in=team:storefront");
   await page.getByRole("link", { name: "New workflow" }).click();
+  await page.getByRole("button", { name: "Say hello" }).click();
   await asText(page);
   const text = page.getByRole("textbox", { name: "The workflow as text" });
   await expect(page.getByText("No mistakes found")).toBeVisible();
@@ -720,7 +721,7 @@ test("a workflow is changed as a drawing, and its text keeps its comments", { ta
   await page.getByRole("button", { name: "Add a step after Check the water" }).click();
   await page.getByRole("menuitem", { name: /^Question/ }).click();
   // The step stays open while what is wrong with it is found, however slowly someone types.
-  await expect(page.getByLabel("What this workflow means").getByText("1 mistake")).toBeVisible();
+  await expect(page.locator(".write-bar").getByText("1 mistake")).toBeVisible();
   await page.getByRole("textbox", { name: "Name" }).fill("Ask the master");
   await page.getByRole("textbox", { name: "Question", exact: true }).fill("Is the lock clear?");
   await expect(page.getByText("No mistakes found")).toBeVisible();
@@ -745,8 +746,17 @@ test("a workflow is changed as a drawing, and its text keeps its comments", { ta
   await expect(page.getByRole("button", { name: /^Open both gates/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Ask the master/ })).toHaveCount(0);
   await say(page, "It goes the other way as well.");
+  // The new version is known here before the answer to saving it, and it is nobody else's.
+  let warned = -1;
+  await page.route("**/workflows.save", async (route) => {
+    const response = await route.fetch();
+    await page.waitForTimeout(1000);
+    warned = await page.getByText("Someone else saved another version").count();
+    await route.fulfill({ response });
+  });
   await page.getByRole("button", { name: "Save workflow" }).click();
   await expect(page.getByText("Saved as version 2")).toBeVisible();
+  expect(warned).toBe(0);
   expect((await owner.use("workflows_get", { workflow: w.id })).version.text).toContain("Open both gates");
 });
 
