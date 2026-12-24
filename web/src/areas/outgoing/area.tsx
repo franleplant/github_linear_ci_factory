@@ -8,7 +8,7 @@ export const outgoing: Area = {
   path: "outgoing",
   name: t("Outgoing requests"),
   icon: Send,
-  key: "o",
+  key: "r",
   page: screen(() => import("./Outgoing").then((m) => m.Outgoing)),
   kinds: [
     {

@@ -288,7 +288,7 @@ test("a person opens a pull request, and the team shares out who reviews it", { 
   await page.getByRole("button", { name: "Share reviews in a team" }).click();
   await page.getByRole("combobox", { name: "When the team is asked for a review" }).selectOption("1");
   await shot(page, "team-form");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
   await say(page, "From now on, each review goes to whoever has the fewest waiting.");
   await expect(page.getByText("Each review goes to 1 member")).toBeVisible();
   await shot(page, "team");
@@ -360,6 +360,44 @@ test("a branch that nobody proposed yet is offered, and its commit gives the tit
   // It has one now, so it is not offered again.
   await open(page, "pulls/new?repo=tea-corner");
   await expect(page.getByText("Which branch has the change?")).toBeVisible();
+});
+
+test("a repository says what every pull request has to tell, and the form asks for it", { tag: "@film" }, async ({ page, request }) => {
+  const { own, repo, boss } = await shop(request, "brass-band", {
+    ".forge/pull-requests/music.md": "# Change to the music\nFor anything that the audience hears.\n\n## What changes (required)\nIn plain words, for someone who does not read notes.\n\n## How to undo it\n",
+    ".forge/pull-requests/texts.md": "# Only texts\n\n## Who read it (required)\n",
+  });
+  await boss.use("access_give", { place: `repo:${repo}`, to: { member: ana.id }, level: "write" });
+  own.git("checkout", "-q", "-b", "slower-march", "main");
+  own.commit("Play the march slower", { "README.md": "# Shop\n\nAt 96 beats.\n" });
+  own.git("push", "-q", "origin", "slower-march");
+  await open(page, "code/brass-band/rules");
+  const said = page.locator("section").filter({ has: page.getByRole("heading", { name: "What pull requests say" }) });
+  await said.scrollIntoViewIfNeeded();
+  await expect(said.getByText("Has to be filled in")).toHaveCount(2);
+  await say(page, "This repository says what every pull request has to tell, for people and agents alike. It is a file next to the code.");
+  await shot(page, "templates");
+  await look(page);
+  await open(page, "pulls/new?repo=brass-band&branch=slower-march");
+  await say(page, "Ana proposes a change, and the form asks for exactly those parts.");
+  await expect(page.getByRole("textbox", { name: "How to undo it" })).toBeVisible();
+  await page.getByRole("combobox", { name: "What kind of change it is" }).selectOption({ label: "Only texts" });
+  await expect(page.getByRole("textbox", { name: "Who read it" })).toBeVisible();
+  await page.getByRole("combobox", { name: "What kind of change it is" }).selectOption({ label: "Change to the music" });
+  // Nothing is sent as long as a part is empty.
+  await page.getByRole("button", { name: "Open pull request" }).click();
+  await expect(page.getByRole("textbox", { name: "What changes" })).toBeFocused();
+  await page.getByRole("textbox", { name: "What changes" }).fill("The march is played at 96 beats, because the parade kept falling behind.");
+  await page.getByRole("textbox", { name: "How to undo it" }).fill("Take this change back. Nothing else depends on it.");
+  await shot(page, "template-filled");
+  await look(page);
+  await page.getByRole("button", { name: "Open pull request" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Play the march slower" })).toBeVisible();
+  await tab(page, "Conversation").click();
+  await expect(page.getByRole("heading", { name: "How to undo it" })).toBeVisible();
+  await say(page, "Whoever judges it finds each part under its heading.");
+  await shot(page, "template-shown");
+  await look(page);
 });
 
 test("critical code comes first with its reason, and its owners are asked", { tag: "@film" }, async ({ page, request }) => {

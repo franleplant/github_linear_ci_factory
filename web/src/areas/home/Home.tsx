@@ -7,7 +7,7 @@ import { Link, Navigate, Route, Routes, useNavigate, useSearchParams } from "rea
 import { useAll, useRead, useStart } from "../../api/client";
 import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops, SameQuestion } from "../../api/ops.gen";
 import { fromServer, plural, rich, t } from "../../text";
-import { Act, By, Day, InShort, Keys, Loaded, Notice, Page, Preview, Reference, Rows, Said, Section, Shows, StatusMark, Tag, Time, Who, WishMark, useBrief, useCommand, useGlance, useKind, useMembers, useNames } from "../../ui";
+import { Act, By, Day, InShort, Keys, Loaded, Notice, Page, Preview, Reference, Rows, Said, Section, Shows, StatusMark, Tag, Time, Who, WishMark, Written, useBrief, useCommand, useGlance, useKind, useMembers, useNames } from "../../ui";
 import { Away } from "./Away";
 import { Line } from "./Line";
 import "./home.css";
@@ -224,7 +224,9 @@ function NeedOpen(p: { need: Need }) {
         )}
         {need.due && (
           <Tag>
-            {t("Due")} <Day day={need.due} />
+            <span>
+              {t("Due")} <Day day={need.due} />
+            </span>
           </Tag>
         )}
       </p>
@@ -246,6 +248,9 @@ function NeedOpen(p: { need: Need }) {
           <Said text={need.said} />
         </blockquote>
       )}
+      {/* What is agreed to is read before it is agreed to. */}
+      {chooses && <InShort subject={need.about} />}
+      {need.about.startsWith("decision:") && <Written question={need.about} />}
       {chooses ? (
         <Options need={need} />
       ) : (
@@ -268,7 +273,7 @@ function NeedOpen(p: { need: Need }) {
           </dd>
         </dl>
       )}
-      <InShort subject={need.about} />
+      {!chooses && <InShort subject={need.about} />}
     </article>
   );
 }

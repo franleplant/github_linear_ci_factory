@@ -7,7 +7,7 @@
 use crate::definition::millionths;
 use crate::ops::{self, Agent};
 use crate::work::{Entry, How, Outcome, Part, Phase, Session};
-use crate::{event, operation, own};
+use crate::{definition, draft, event, operation, own};
 use kernel::op::RefusalCode;
 use kernel::record::index;
 use kernel::*;
@@ -47,6 +47,9 @@ struct Rehearsal {
     run: String,
     agent: String,
     version: u64,
+    /// What it is, if it was only proposed (FAC-24).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    text: Option<String>,
 }
 impl Record for Rehearsal {
     const TABLE: &'static str = "agent_rehearsal";
@@ -61,9 +64,14 @@ impl Record for Rehearsal {
 /// What the agent is in this run, if that is not simply the version in force.
 pub(crate) fn rehearsed(v: &View, run: &str) -> Result<Option<Agent>, Fault> {
     match v.get::<Rehearsal>(&run.to_owned())? {
+        Some(Rehearsal { text: Some(text), agent, version, .. }) => as_proposed(&agent, version, &text).map(Some),
         Some(r) => ops::at_version(v, &r.agent, r.version),
         None => Ok(None),
     }
+}
+fn as_proposed(agent: &str, version: u64, text: &str) -> Result<Agent, Fault> {
+    let d = definition::read(text).map_err(|p| Fault::invalid(format!("The proposal has mistakes. {}", p.message)))?;
+    Ok(Agent { id: agent.to_owned(), version, definition: d })
 }
 /// The same access for reading, and none for anything else. For programs on a machine, whose
 /// changes cannot be rehearsed.
@@ -87,6 +95,36 @@ pub struct Comparison {
     pub by: kernel::Author,
     pub at: u64,
     pub tasks: Vec<Pair>,
+    /// The second version was only proposed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposed: Option<Proposed>,
+}
+/// A change to an agent that was proposed because of what went wrong (FAC-24).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ProposedImprovement")]
+pub struct Proposed {
+    pub text: String,
+    /// What the model says about it.
+    pub about: String,
+    /// The runs that went wrong. Only those who can read them all see the proposal.
+    pub goes_by: Vec<String>,
+    /// The version that it became, once a person put it in force.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub applied: Option<u64>,
+}
+/// Whether the actor can read everything that these runs read.
+pub(crate) fn may_read(v: &View, runs: &[String]) -> Result<bool, Fault> {
+    for r in runs {
+        if v.get::<Run>(r)?.is_none() || !v.may_know_run(r)? {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+/// Whether one of the two is still at work on it.
+pub(crate) fn is_open(v: &View, t: &Pair) -> Result<bool, Fault> {
+    let open = |id: &String| Ok::<_, Fault>(v.get::<Run>(id)?.is_some_and(|r| r.ended_at.is_none()));
+    v.as_system("only whether the comparison is over", |_| Ok(open(&t.first)? || open(&t.second)?))
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "ComparisonPair")]
@@ -133,7 +171,12 @@ pub struct CompareIn {
     pub agent: String,
     /// The versions to compare.
     pub first: u64,
-    pub second: u64,
+    /// Leave it out if you give `draft`.
+    #[serde(default)]
+    pub second: Option<u64>,
+    /// A draft of yours from `agents.improve`, to compare with the version that it would change.
+    #[serde(default)]
+    pub draft: Option<String>,
     /// Runs whose tasks they do again. The agent's latest ones, if left out.
     #[serde(default)]
     pub tasks: Option<Vec<String>>,
@@ -154,13 +197,23 @@ impl Command for Compare {
             ));
         }
         let (m, _) = own::known(tx, &i.agent)?.map_err(Fault::conflict)?;
-        if i.first == i.second {
-            return Err(Fault::invalid("Choose two different versions."));
-        }
-        let mut agents = Vec::new();
-        for number in [i.first, i.second] {
-            agents.push(ops::at_version(tx, &m.id, number)?.ok_or_else(|| Fault::not_found("such version"))?);
-        }
+        let version = |n| ops::at_version(tx, &m.id, n)?.ok_or_else(|| Fault::not_found("such version"));
+        let (second, proposed) = match (i.second, &i.draft) {
+            (Some(n), None) if n == i.first => return Err(Fault::invalid("Choose two different versions.")),
+            (Some(n), None) => (version(n)?, None),
+            (None, Some(d)) => {
+                let (text, about, of) = draft::ready(tx, d)?.ok_or_else(|| Fault::not_found("such proposal"))?;
+                if (&of.agent, of.version) != (&m.id, i.first) {
+                    return Err(Fault::invalid("This proposal changes another agent, or another version of it."));
+                }
+                let new = as_proposed(&m.id, i.first + 1, &text)?;
+                // As in saving it: a rehearsal reads what the text asks for.
+                ops::may_have(tx, &new.definition)?;
+                (new, Some(Proposed { text, about, goes_by: of.runs, applied: None }))
+            }
+            _ => return Err(Fault::invalid("Give a second version, or a draft.")),
+        };
+        let agents = [version(i.first)?, second];
         let past = match i.tasks {
             Some(runs) => chosen(tx, &m.id, &runs)?,
             None => latest(tx, &m.id, i.most.unwrap_or(USUAL).clamp(1, rule::MOST))?,
@@ -192,7 +245,8 @@ impl Command for Compare {
                 let new = tx.as_system("they may have work done there, as was just checked", |tx| {
                     let new = own::rehearse(tx, &m, a, &run.place, &task, start)?;
                     if let Ok(new) = &new {
-                        tx.put(&Rehearsal { run: new.id.clone(), agent: m.id.clone(), version: a.version })?;
+                        let text = proposed.as_ref().filter(|_| a.version != i.first).map(|p| p.text.clone());
+                        tx.put(&Rehearsal { run: new.id.clone(), agent: m.id.clone(), version: a.version, text })?;
                         // The task may say what the run before had read.
                         tx.has_read_all(&new.id, &run.id)?;
                     }
@@ -207,10 +261,11 @@ impl Command for Compare {
             id: tx.new_id(),
             agent: m.id.clone(),
             first: i.first,
-            second: i.second,
+            second: agents[1].version,
             by: me.author(),
             at: tx.now(),
             tasks,
+            proposed,
         };
         tx.as_system("who may compare was checked for each task", |tx| {
             tx.put(&c)?;
@@ -238,7 +293,7 @@ fn task_of(v: &View, agent: &str, s: &Session) -> Result<Option<(Run, String)>, 
         _ => None,
     })
 }
-fn latest(v: &View, agent: &str, most: usize) -> Result<Vec<(Run, String)>, Fault> {
+pub(crate) fn latest(v: &View, agent: &str, most: usize) -> Result<Vec<(Run, String)>, Fault> {
     let all =
         v.as_system("only of runs that they may see, below", |v| v.by::<Session>("agent", &(agent,), None, BACK))?;
     let mut out = Vec::new();
@@ -369,6 +424,11 @@ pub struct ComparisonOut {
     pub cost: Measure,
     pub time: Measure,
     pub tasks: Vec<ComparedTask>,
+    /// What the second version would be, if it was only proposed. Absent if you cannot read all that
+    /// it goes by.
+    pub proposed: Option<Proposed>,
+    /// Whether you could put it in force now.
+    pub can_apply: bool,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct WhichComparison {
@@ -378,7 +438,17 @@ operation!(Get: WhichComparison => ComparisonOut, "agents.comparison", "Comparis
 impl Query for Get {
     fn run(v: &View, i: WhichComparison) -> Result<ComparisonOut, Fault> {
         let c = v.get::<Comparison>(&i.comparison)?.ok_or_else(|| Fault::not_found("such comparison"))?;
+        let proposed = match c.proposed.clone() {
+            Some(p) if may_read(v, &p.goes_by)? => Some(p),
+            _ => None,
+        };
         let (mut open, mut hidden) = (0, 0);
+        let mut can_apply = proposed.as_ref().is_some_and(|p| p.applied.is_none())
+            && v.get::<Agent>(&c.agent)?.is_some_and(|a| a.version == c.first)
+            && ops::may_change(v, &ops::member(v, &c.agent)?)?;
+        for t in &c.tasks {
+            can_apply = can_apply && !is_open(v, t)?;
+        }
         let mut tasks = Vec::new();
         for t in c.tasks {
             match (attempted(v, &t.first)?, attempted(v, &t.second)?) {
@@ -436,6 +506,8 @@ impl Query for Get {
             cost: cost.into(),
             time: time.into(),
             tasks,
+            proposed,
+            can_apply,
         })
     }
 }
@@ -530,6 +602,7 @@ impl Command for Judge {
             let e = Judged { comparison: c.id.clone(), agent: c.agent.clone() };
             tx.emit(&Scope::org(), &format!("comparison:{}", c.id), &e)
         })?;
-        Ok(c)
+        // Not everyone who may judge can read what a proposal goes by.
+        Ok(Comparison { proposed: None, ..c })
     }
 }

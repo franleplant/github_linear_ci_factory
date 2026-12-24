@@ -6,11 +6,14 @@
 //! right person. What each kind of rule is, and how it reads in plain words, comes from [`Kinds`],
 //! which `crates/app` fills in.
 
+#[macro_use]
 mod model;
 mod ops;
+mod stops;
 
 pub use model::*;
 pub use ops::*;
+pub use stops::*;
 
 use kernel::*;
 use serde_json::Value;
@@ -29,6 +32,8 @@ pub fn register(r: Registry) -> Registry {
         .event::<RuleProposed>()
         .event::<ProposalClosed>()
         .event::<RuleQuestioned>()
+        .event::<RuleStopped>()
+        .refusal(stops::is_of_a_rule, stops::keep)
 }
 
 /// What a text would set, and where.
@@ -38,6 +43,9 @@ pub struct About {
     pub rule: Option<String>,
     pub reads: Reads,
 }
+/// The rule about what is flagged, of which an organization has one.
+pub const FLAGS: &str = "flag_policy:org";
+
 /// One kind of rule.
 #[derive(Clone, Copy)]
 pub struct Kind {

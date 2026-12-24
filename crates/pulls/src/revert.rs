@@ -81,6 +81,7 @@ impl Command for Revert {
             after: vec![],
             draft: false,
             unsure: None,
+            template: None,
         };
         let new = open(tx, new, Some(p.id))?;
         show(tx, new)

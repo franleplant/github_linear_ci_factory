@@ -59,6 +59,16 @@ export class Machine {
     if (!answer.ok()) throw new Error(await answer.text());
   }
 
+  /** Says that it still works, and gives whether a workbench has to stop. */
+  async renew(attempt: Attempt, used = false): Promise<boolean> {
+    return (await this.owner.use("machines_renew", { ...this.me, attempt, used })).close;
+  }
+  /** Sends what a workbench has that is not pushed. */
+  async unpushed(attempt: Attempt, contents: string): Promise<void> {
+    const answer = await this.request.post(`/machines/${org}/files`, { headers: { authorization: `Machine ${this.machine}:${this.key}` }, params: { ...attempt, unpushed: 1 }, data: contents });
+    if (!answer.ok()) throw new Error(await answer.text());
+  }
+
   /** Holds a line for each visitor who may come, and says that they can. */
   private async open(attempt: Attempt, meet: (line: WebSocket) => (data: string | ArrayBuffer) => void): Promise<void> {
     const params = new URLSearchParams(Object.entries(attempt).map(([k, v]) => [k, String(v)]));

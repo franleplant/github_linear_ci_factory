@@ -35,6 +35,15 @@ On screen, files with these words come after everything else. In a program, look
 
 Something new is found within a minute, and nearly always at once.
 
+## See what is already written
+
+Beside a question that waits for you stands what documents, tickets, messages and goals say about it, if both you and whoever asked can read it. It is found by its words, so read it before you rely on it.
+
+```sh
+Q=$(plumbline decisions ask ticket:$CRANE "May the crane lift in strong wind?" '[{"label": "Yes"}, {"label": "No"}]' --only id)
+plumbline search known decision:$Q
+```
+
 ## Ask a question
 
 Ask in your own words. A model looks for the answer in what you can read, and each statement comes with its sources. What has no source is left out. If the sources do not answer the question, that is the answer.

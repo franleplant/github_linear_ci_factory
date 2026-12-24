@@ -1,3 +1,4 @@
+use crate::stops::{self, Stop};
 use crate::*;
 use ::rules::rulebook::{self as rule, Agreeing, Not};
 use kernel::op::RefusalCode;
@@ -5,7 +6,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-const MOST: usize = 500;
+pub(crate) const MOST: usize = 500;
 
 macro_rules! operation {
     ($name:ident: $in:ty => $out:ty, $op:literal, $title:literal, $about:literal $(, $extra:ident)*) => {
@@ -33,6 +34,8 @@ pub struct RuleOut {
     pub can_change: bool,
     /// What was asked about it, the latest last.
     pub questions: Vec<Question>,
+    /// Whom it stopped from what, as far as you may see that, the latest first.
+    pub stopped: Vec<Stop>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ProposalOut {
@@ -58,6 +61,7 @@ pub fn rule_out(v: &View, r: Rule) -> Result<Option<RuleOut>, Fault> {
         to_confirm: last.reason.is_none() || !is_here,
         can_change: v.level(&r.place)? >= Level::Manage,
         questions: v.list::<Question>(&(&r.id,), None, MOST)?.items,
+        stopped: stops::of(v, &r.id)?,
         rule: r,
     }))
 }
@@ -269,6 +273,7 @@ impl Command for Agree {
             reads: Reads::default(),
             to_confirm: false,
             can_change: true,
+            stopped: Vec::new(),
             questions: vec![],
             rule: r.clone(),
         };

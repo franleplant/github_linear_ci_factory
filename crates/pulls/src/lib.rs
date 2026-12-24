@@ -38,6 +38,7 @@ pub mod ready;
 pub mod revert;
 pub mod reviewers;
 pub mod stack;
+pub mod templates;
 pub mod unattended;
 pub mod viewed;
 
@@ -59,6 +60,7 @@ pub fn register(r: Registry) -> Registry {
         files::register,
         unattended::register,
         doubts::register,
+        templates::register,
     ];
     let r = parts.into_iter().fold(model::register_events(r).event::<arrive::Imported>(), |r, part| part(r));
     r.reaction(life::react).timer("pulls.look", life::look_now)

@@ -109,6 +109,17 @@ A passkey, password or email address was removed from an account.
 | `what` | text |  |
 
 
+## agent.changed_by_agent
+
+An agent added another one, or changed what it is. Whoever answers for it is told.
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `by` | text |  |
+| `new` | yes or no |  |
+
+
 ## agent.compared
 
 Two versions of an agent began to do the same past tasks, to compare them.
@@ -138,9 +149,27 @@ A person said which version did a task better.
 | `agent` | text |  |
 
 
+## agent.let_go
+
+A cause for which an agent was paused ended. It works again if that was the last one.
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+
+
 ## agent.memory_changed
 
 Something that an agent remembers was added, changed or removed.
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+
+
+## agent.paused
+
+Someone paused an agent, or another cause for which it is paused was added.
 
 | Field | Value | |
 |---|---|---|
@@ -178,6 +207,16 @@ Someone told a working agent something, or changed what it may spend.
 | `item` | number |  |
 
 
+## agent.taken_over
+
+A person took over an agent that an agent had added or changed.
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `by` | text |  |
+
+
 ## agent.worked
 
 An agent went a step further in a run.
@@ -188,6 +227,46 @@ An agent went a step further in a run.
 | `at` | number |  |
 | `item` | number |  |
 | `entry` | number |  |
+
+
+## approval.answered
+
+A person approved or refused one action, or the request lapsed.
+
+| Field | Value | |
+|---|---|---|
+| `approval` | text |  |
+| `state` | refused\|waiting\|approved\|used\|lapsed |  |
+
+
+## approval.asked
+
+Something needs a person's approval before it is done.
+
+| Field | Value | |
+|---|---|---|
+| `approval` | text |  |
+| `operation` | text |  |
+| `run` | text | Optional. |
+
+
+## approval.policy_set
+
+A person changed which actions need an approval.
+
+| Field | Value | |
+|---|---|---|
+| `place` | text |  |
+| `version` | number |  |
+
+
+## approval.used
+
+An approved action was done. The approval does not count again.
+
+| Field | Value | |
+|---|---|---|
+| `approval` | text |  |
 
 
 ## branch.deleted
@@ -490,6 +569,18 @@ Someone took back that a check matches a claim.
 |---|---|---|
 | `repo` | text |  |
 | `claim` | text |  |
+
+
+## claim.not_shown
+
+Someone who worked on a change said that nothing shows a claim there, or took that back. Without a claim, it is about the recording from before and after.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `on` | text |  |
+| `claim` | text | Optional. |
+| `taken_back` | yes or no |  |
 
 
 ## claim.report_accepted
@@ -1624,19 +1715,19 @@ What an organization or one of its places allows at most was changed.
 
 ## preview.changed
 
-A preview of a change, or a terminal in a step, was started, opened or closed.
+A preview of a change, a terminal in a step, or a workbench was started, opened or closed.
 
 | Field | Value | |
 |---|---|---|
 | `door` | text |  |
-| `kind` | preview\|terminal |  |
+| `kind` | preview\|terminal\|workbench |  |
 | `about` | text |  |
-| `state` | open\|closed\|starting |  |
+| `state` | open\|closed\|starting\|stopping |  |
 
 
 ## preview.entered
 
-Someone went into a preview or a terminal.
+Someone went into a preview, a terminal or a workbench.
 
 | Field | Value | |
 |---|---|---|
@@ -2594,6 +2685,17 @@ Someone asked about a rule, or was answered.
 | `rule` | text |  |
 | `question` | text |  |
 | `answered` | yes or no |  |
+
+
+## rule.stopped
+
+A rule stopped someone from doing something.
+
+| Field | Value | |
+|---|---|---|
+| `rule` | text |  |
+| `about` | text |  |
+| `by` | text |  |
 
 
 ## run.changed
@@ -3581,6 +3683,15 @@ Something that takes a while was started.
 | Field | Value | |
 |---|---|---|
 | `work` | text |  |
+
+
+## workbench.removed
+
+A workbench was removed, with what was not pushed from it.
+
+| Field | Value | |
+|---|---|---|
+| `workbench` | text |  |
 
 
 ## workflow.accepted

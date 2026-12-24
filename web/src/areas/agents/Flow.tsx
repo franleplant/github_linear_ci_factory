@@ -4,12 +4,14 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FlowDay, FlowItem, FlowLane, FlowStage, Ops } from "../../api/ops.gen";
-import { About, Act, By, Dialog, FormButton, Loaded, Menu, Notice, RunMark, SelectField, Time, Who, useMembers, usePlaces, useRunFlags } from "../../ui";
+import { About, Act, By, Dialog, FormButton, Loaded, Menu, Notice, RunMark, Section, SelectField, Time, Who, useMembers, usePlaces, useRunFlags } from "../../ui";
 import { duration, fromServer, fullTime, number, plural, shortDate, t } from "../../text";
 import { AreaPage } from "./Agents";
 import { WhoDoesWhat } from "./AtWork";
+import { LatestBetween } from "./Between";
 import { OpenFlags } from "./Flags";
 import { dollars } from "./parts";
+import { RulesInShort } from "./Rules";
 import { RunInPlace } from "./Work";
 
 type FlowOut = Ops["agents.flow"]["output"];
@@ -179,7 +181,7 @@ function StopAgents(p: { everywhere: boolean; stops: FlowOut["stops"] }) {
 }
 
 export function Flow() {
-  const [days, setDays] = useState(7);
+  const [days, setDays] = useState(1);
   const { run } = useParams();
   const go = useNavigate();
   const read = useRead("agents.flow", { days });
@@ -211,16 +213,18 @@ export function Flow() {
           <div className="flow">
             <Stopped flow={flow} />
             <OpenFlags />
+            <LatestBetween />
+            <RulesInShort />
             <WhoDoesWhat />
             {flow.lanes.length === 0 ? (
               <Notice title={t("No work has gone through a workflow yet")}>
                 <p>{t("A workflow starts work by itself when something happens, such as a new ticket. Once one is on, everything it does is on this page while it happens.")}</p>
               </Notice>
             ) : (
-              <>
+              <Section title={t("Who works on what")}>
                 <div className="overview">
                   <Numbers flow={flow} />
-                  <Days days={flow.days} />
+                  {days > 1 && <Days days={flow.days} />}
                 </div>
                 {flow.cut && <p className="small muted">{t("There is more than can be counted here, so these numbers are too low. Choose a shorter period.")}</p>}
                 <div className="lanes">
@@ -235,7 +239,7 @@ export function Flow() {
                     <Lane key={l.workflow} lane={l} />
                   ))}
                 </div>
-              </>
+              </Section>
             )}
           </div>
         )}

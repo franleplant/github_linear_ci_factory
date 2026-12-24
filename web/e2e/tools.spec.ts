@@ -37,7 +37,7 @@ test("an agent breaks a goal into tickets, and nothing is created until a person
   await third.getByRole("textbox", { name: "Title" }).fill("Show euros on receipts");
   await third.getByRole("combobox", { name: "Waits on" }).press("ArrowDown");
   await page.getByRole("option", { name: /Ticket 1/ }).click();
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.locator("form").getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("heading", { name: "Show euros on receipts" })).toBeVisible();
   await page.screenshot({ path: "../evidence-out/proposal.png", fullPage: true });
 

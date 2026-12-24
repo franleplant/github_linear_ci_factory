@@ -9,8 +9,8 @@ use kernel::{Actor, Level, Scope};
 use proptest::prelude::*;
 use serde_json::json;
 use sim::{
-    access, code, deployments, doors, evidence, exchanges, find, inbox, leaks, memories, pulls, queue, rulebook, runs,
-    tickets, trust, world,
+    access, added, approvals, code, deployments, doors, evidence, exchanges, find, inbox, leaks, memories, pulls,
+    queue, rulebook, runs, tickets, trust, world,
 };
 use std::sync::Arc;
 
@@ -203,6 +203,42 @@ fn only_rules_that_a_person_agreed_to_count() {
     }
 }
 
+/// CODE-18: an agent does no more than every agent that added it, directly or through others, may do now
+/// and could do then, until a person takes it over.
+#[test]
+fn an_agent_does_no_more_than_whoever_added_it() {
+    let (done, enough) = histories(200, |seed| added::run(seed, 40));
+    let sum = |f: fn(&added::Tally) -> usize| done.iter().map(f).sum::<usize>();
+    println!("{} added by agents, {} held back", sum(|t| t.added), sum(|t| t.held_back));
+    if enough {
+        for (what, n) in [
+            ("added through others", sum(|t| t.deep)),
+            ("held back", sum(|t| t.held_back)),
+            ("taken over", sum(|t| t.taken_over)),
+        ] {
+            assert!(n > 20, "only {n} were {what}");
+        }
+    }
+}
+
+/// FAC-9: what needs an approval is done once, as a person approved it, and only while nothing that it
+/// touches has changed.
+#[test]
+fn an_action_that_needs_approval_happens_only_as_approved() {
+    let (done, enough) = histories(200, |seed| approvals::run(seed, 80));
+    let sum = |f: fn(&approvals::Tally) -> usize| done.iter().map(f).sum::<usize>();
+    println!("{} asked, {} answered, {} done", sum(|t| t.asked), sum(|t| t.answered), sum(|t| t.done));
+    if enough {
+        for (what, n) in [
+            ("done with an approval", sum(|t| t.done)),
+            ("refused again", sum(|t| t.refused)),
+            ("too late or about something that changed", sum(|t| t.late)),
+        ] {
+            assert!(n > 20, "only {n} were {what}");
+        }
+    }
+}
+
 /// FAC-29: what agents told each other is grouped and counted as a separately written model has it,
 /// and nobody is shown a message, or a retelling of one, that they cannot read where it was written.
 #[test]
@@ -292,7 +328,8 @@ fn runs_keep_their_promises_through_failures() {
 
 #[test]
 fn branches_move_only_as_their_rules_allow_through_failures() {
-    let (done, many) = histories(600, |seed| code::run(seed, 80));
+    // With 600, about 300 branches move under a rule with a check, which is as few as are asked for below.
+    let (done, many) = histories(800, |seed| code::run(seed, 80));
     let mut total = code::Tally::default();
     for t in done {
         total.moved += t.moved;

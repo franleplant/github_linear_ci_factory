@@ -1,4 +1,4 @@
-import { Bot, Flag, Scale, SlidersHorizontal, Workflow } from "lucide-react";
+import { Bot, Flag, Hand, Scale, SlidersHorizontal, Workflow } from "lucide-react";
 import { lazy } from "react";
 import { call, callAll } from "../../api/client";
 import { fromServer, t } from "../../text";
@@ -30,6 +30,7 @@ export const agents: Area = {
       },
     },
     { kind: "flag", name: t("Odd behavior"), icon: Flag, to: (id) => `/agents/flag/${id}`, preview: lazy(() => import("./Flags").then((m) => ({ default: m.FlagInShort }))), look: async (id) => ({ title: (await call("flags.get", { flag: id })).title }) },
+    { kind: "approval", name: t("Approval"), icon: Hand, to: (id) => `/agents/approval/${id}`, brief: lazy(() => import("./Approvals").then((m) => ({ default: m.ApprovalInShort }))), look: async (id) => ({ title: fromServer((await call("approvals.get", { approval: id })).title) }) },
     {
       kind: "steering",
       name: t("Steered agent work"),

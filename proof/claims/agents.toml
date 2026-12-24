@@ -545,11 +545,29 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/rulebook.rs"
 check = "a_rule_can_be_questioned_and_stays_when_its_person_leaves"
-limits = "One rule, one question. A refusal does not name the rule and its reason yet."
+limits = "One rule, one question."
 
 [[claim]]
 supports = ["FAC-28"]
-claim = "A person reads what a proposed rule would change, sees its text change under them, agrees to what is on screen, and answers a question about it."
+claim = "A push or merge that a branch rule stops says which rule it was, the reason that was given for it and who can change it, and the rule lists what it stopped to those who can read the place, without counting previews."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/rulebook.rs"
+check = "a_refusal_names_the_rule_its_reason_and_who_can_change_it_and_the_rule_says_what_it_stopped"
+limits = "One branch rule and one history. Entering the merge queue and flags use the same function but are not tried here. Code owners, critical markings, rules that come with the product and holds are not named yet. If the store fails while a stop is written down, that stop is missing from the list."
+
+[[claim]]
+supports = ["FAC-28"]
+claim = "What a rule for the whole organization stopped is listed only for those who can read the place where it stopped someone."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/rulebook.rs"
+check = "what_a_rule_for_everyone_stopped_is_shown_only_to_those_who_can_read_where_that_was"
+limits = "One rule, one private repository and two members. The stop is written down by the test and not by a refused merge."
+
+[[claim]]
+supports = ["FAC-28"]
+claim = "A person reads what a proposed rule would change, sees its text change under them, agrees to what is on screen, and answers a question about it. Whoever the rule stops reads its reason on the pull request, and the rule lists what it stopped."
 level = "demonstrated"
 covers = "code"
 file = "web/e2e/working-rules.spec.ts"
@@ -612,22 +630,212 @@ limits = "Three agents, a stand-in model that follows a script, in Chrome."
 completes = true
 
 [[claim]]
-supports = ["FAC-11"]
-claim = "A run that succeeded says when an agent in it did only a part of its work, and so does the count of what ended."
+supports = ["FAC-9"]
+claim = "What needs an approval is done only with one that a person who manages the place gave themselves, for exactly this action on things as they were shown, and in time."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/approval.rs"
+check = "what_needs_approval_is_done_only_as_a_person_approved_it"
+limits = "The decision alone. That every action is compared with what was approved in the right way is shown by the simulation."
+
+[[claim]]
+supports = ["FAC-9"]
+claim = "An approval that was used, refused or has lapsed never counts again."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/approval.rs"
+check = "an_approval_counts_once"
+limits = "The decision alone, for one request."
+
+[[claim]]
+supports = ["FAC-9"]
+claim = "Whatever agents try, people answer and change, and however rules and time change, an action that needs an approval happens as a separately written model says: once, for one agent, while nothing it touches has changed, and within a day."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "an_action_that_needs_approval_happens_only_as_approved"
+limits = "200 random histories of 80 steps with two agents, two tickets and one operation, with a store that fails. Requests come one at a time."
+
+[[claim]]
+supports = ["FAC-9"]
+claim = "Before a person approves it, the action changes nothing, and the request names what it would be given and what would happen. The agent, someone who does not manage the place, and a program for its owner cannot approve it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/approvals.rs"
+check = "an_action_that_needs_approval_is_done_once_exactly_as_a_person_approved_it"
+limits = "One operation on tickets. Consequences in other areas are not listed in the request, only what the action does itself. Approvals for deployments are set on the target and not here. What an agent does with an outside service or on its machine cannot be named yet."
+
+[[claim]]
+supports = ["FAC-9"]
+claim = "Only the question that Plumbline asked counts as an answer, not another one that the agent asked in the same place, and what a person refused stays refused for that run."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/approvals.rs"
+check = "a_refusal_stands_and_only_the_question_that_was_asked_counts"
+limits = "One agent, one trick. In another run the agent can ask again."
+
+[[claim]]
+supports = ["FAC-9"]
+claim = "What a person does on screen needs no approval, what a program does for them does, and a preview says so without asking anybody."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/approvals.rs"
+check = "a_person_on_screen_needs_no_approval_and_their_program_does"
+limits = "One operation. Someone who takes over a person's browser counts as that person."
+
+[[claim]]
+supports = ["FAC-9"]
+claim = "An agent of Plumbline waits for the answer. What it wanted is done as soon as it is approved, it hears why it was refused, and stopping its run takes the question back."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
-check = "a_run_says_when_its_agent_did_only_a_part"
-limits = "It is what the agent says about itself. A run that started another one does not take over how that went."
+check = "an_agent_waits_for_an_approval_and_goes_on_by_itself"
+limits = "A stand-in model that follows a script, one action at a time. A step of a workflow that is not an agent fails instead of waiting, and can be run again after the approval."
 
 [[claim]]
-supports = ["FAC-11", "FAC-30"]
-claim = "In lists, a run is not shown as a success when only a part was done or a flag on it is open. Its page opens with the flags and with what the agent reported, and a person can decide about a flag from Now."
+supports = ["FAC-9"]
+claim = "A person sets which actions wait, sees exactly what an agent wants to do and what would happen, and approves it. Then it happens, once."
 level = "demonstrated"
 covers = "code"
-file = "web/e2e/working-outcome.spec.ts"
-check = "a run says when only a part of the work was done, and when what its agent says is not on record"
-limits = "A stand-in model, one agent, in Chrome."
+file = "web/e2e/working-approvals.spec.ts"
+check = "a person approves exactly one action of an agent, after reading what it would do"
+limits = "One action of an outside agent, in Chrome."
+
+[[claim]]
+supports = ["CODE-18", "ACC-12"]
+claim = "An agent that an agent added, directly or through others, does no more than each of them may, spends from their budgets too, and pauses with them together with its work under way. That ends when a person who manages the organization takes it over, exactly as they read it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_that_an_agent_added_is_held_to_it_until_a_person_takes_it_over"
+limits = "One chain of three agents with a scripted model. What an agent adds in a place that is made later is held back until a person takes it over. An agent that a person changes is not limited to what that person could do, because it already never does more than its sponsor."
+
+[[claim]]
+supports = ["LIFE-8", "CODE-18"]
+claim = "An agent can be paused for several causes at once, each kept with who did it and why. Its work and all that it added wait, and go on only when no cause is left."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_paused_agent_waits_with_all_it_added_until_no_cause_is_left"
+limits = "Two people, one other cause and one agent that was added, with a scripted model. A budget that is spent pauses the runs of an agent and not the agent."
+
+[[claim]]
+supports = ["LIFE-8"]
+claim = "What a person paused stays paused, in every order of six steps by people, agents and the system, until a person ends it."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/agents.rs"
+check = "what_a_person_paused_only_a_person_lets_go"
+limits = "The rule for one cause. That everything that ends a pause asks it is by reading: there is one place in the kernel that does."
+
+[[claim]]
+supports = ["CODE-18", "ACC-12"]
+claim = "However agents add each other, and however a person changes, removes and takes over any of them, each does exactly what a separately written model allows: no more than all that count for it may do now and could do when they added it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "an_agent_does_no_more_than_whoever_added_it"
+limits = "200 random histories of 40 steps with up to eight agents, one team and one operation, with a store that fails. Agents that change an agent somebody else added are tested by one example only."
+
+[[claim]]
+supports = ["FAC-28"]
+claim = "A pull request also names the rule, with its reason, for a check that the branch itself asks for."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/rulebook.rs"
+check = "a_pull_request_says_which_rule_asks_for_a_check"
+limits = "One rule and one check. If two rules ask for exactly the same, only the first is named."
+
+[[claim]]
+supports = ["FAC-24"]
+claim = "A model proposes a change to an agent from its tasks that went wrong. The proposal does past tasks beside the version in force, and only a person who may change the agent puts exactly that text in force, once, after the comparison is over."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_improvement_is_proposed_from_failures_compared_and_applied_only_by_a_person"
+limits = "A scripted model and three tasks. Whether a real model proposes something useful is what the comparison is for. Changes to workflows are not proposed yet. That a proposal is hidden from those who cannot read the tasks it goes by has no test."
+
+[[claim]]
+supports = ["FAC-12"]
+claim = "An agent that changed code and says that it is done is told which acceptance criteria nothing shows, and whether a recording from before and after is missing. It then shows them or says why it could not. What it leaves out all the same is written into the outcome of its work by Plumbline."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_shows_each_criterion_or_says_that_it_could_not"
+limits = "One agent with a scripted model and one pull request. An agent is told twice, and then its work ends with what is missing on record. Code that is pushed without a pull request, or for no ticket, has no criteria to answer for."
+
+[[claim]]
+supports = ["FAC-12"]
+claim = "An acceptance criterion is owed until a check that ran on this version of the change passed, or someone who worked on the change said why nothing shows it. A recording from before and after is owed when files that decide how something looks changed."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "what_a_change_still_has_to_show_is_known"
+limits = "Whether something visible changed goes by the endings of file names, such as .css and .tsx, so a change to what a page says that is made elsewhere is missed. Whether the check really shows the criterion is for a reviewer to accept."
+
+[[claim]]
+supports = ["FAC-4", "MCP-1"]
+claim = "An agent that runs elsewhere joins through MCP, takes a ticket, proposes a change and hands in evidence as a member with a sponsor. Nothing it does passes for work that Plumbline ran, and its evidence is marked as reported."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/mcp.rs"
+check = "an_agent_that_runs_elsewhere_works_as_a_member_with_a_sponsor"
+limits = "The messages are the ones an MCP client sends, but no real editor or terminal agent is connected here."
+
+[[claim]]
+supports = ["FAC-5"]
+completes = true
+claim = "An agent that works on code is given the guidance files of the repository, and its run shows which file it followed, at which version."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "an_agent_works_on_code_and_pushes_it"
+limits = "One file, AGENTS.md, in one repository, with a stand-in model. That a real model does what the file says is not shown."
+
+[[claim]]
+supports = ["FAC-27"]
+claim = "A person who can read what a run read can let it tell others one exact text, once. The request is shown only to people who can read the source, and other words need another approval."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_reader_of_the_source_approves_the_exact_text_that_others_may_read"
+limits = "One agent and one ticket. An agent has to ask for it. It is not offered if the run read several private places that no single one covers, or if the input holds something that may be a secret. If the text refers to something else, such as a file, that thing is named and not shown."
+
+[[claim]]
+supports = ["FAC-2"]
+claim = "Trying a provider says whether its key, address and model work, and what is wrong if they do not. What a try costs counts toward the organization's budget, and the money set aside is given back when nobody waits for the answer."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_provider_is_tried_and_says_what_is_wrong_with_it"
+limits = "Against a stand-in model. It asks for one short action, so it does not say whether a model is good enough for an agent's work."
+
+[[claim]]
+supports = ["FAC-2"]
+claim = "The same conversation, with actions and their results, goes the same way over both protocols, and a wrong key, a busy service, a refusal and an answer that was cut off are told apart."
+level = "tested"
+covers = "code"
+file = "crates/practice/tests/protocols.rs"
+check = "a_conversation_goes_the_same_way_over_both_protocols"
+limits = "Against the practice model on the same machine, written by the same people as the program that asks it. scripts/check.sh model asks a real provider when there is a key, and nobody has run it with one yet."
+
+[[claim]]
+supports = ["CODE-18", "LIFE-8"]
+claim = "A person finds what an agent added on its page, pauses it with a reason that the agent is told, lets it go on, and takes over what it added once it is gone."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-added.spec.ts"
+check = "a person sees that an agent added another, that it pauses with it, and takes it over"
+limits = "One agent that works elsewhere and one that it added, in Chrome. Neither has a run under way."
+
+[[claim]]
+supports = ["FAC-24"]
+claim = "A person has a model propose a change to an agent from what went wrong, reads the change, tries it beside the version in force, and puts it in force."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-improving.spec.ts"
+check = "a model proposes a change to an agent from what went wrong, and a person puts it in force after trying it"
+limits = "One agent with few past tasks and a stand-in for the model, in Chrome. Workflows are not covered."
 
 [[claim]]
 supports = ["FAC-36", "FAC-21"]
@@ -711,22 +919,22 @@ check = "a_task_of_a_retired_agent_stops_but_not_under_an_emergency_stop"
 limits = "One task that had not started a step. What a cleanup does is tested with workflows."
 
 [[claim]]
-supports = ["FAC-2"]
-claim = "Trying a provider says whether its key, address and model work, and what is wrong if they do not. What a try costs counts toward the organization's budget, and the money set aside is given back when nobody waits for the answer."
+supports = ["FAC-11"]
+claim = "A run that succeeded says when an agent in it did only a part of its work, and so does the count of what ended."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
-check = "a_provider_is_tried_and_says_what_is_wrong_with_it"
-limits = "Against a stand-in model. It asks for one short action, so it does not say whether a model is good enough for an agent's work."
+check = "a_run_says_when_its_agent_did_only_a_part"
+limits = "It is what the agent says about itself. A run that started another one does not take over how that went."
 
 [[claim]]
-supports = ["FAC-2"]
-claim = "The same conversation, with actions and their results, goes the same way over both protocols, and a wrong key, a busy service, a refusal and an answer that was cut off are told apart."
-level = "tested"
+supports = ["FAC-11", "FAC-30"]
+claim = "In lists, a run is not shown as a success when only a part was done or a flag on it is open. Its page opens with the flags and with what the agent reported, and a person can decide about a flag from Now."
+level = "demonstrated"
 covers = "code"
-file = "crates/practice/tests/protocols.rs"
-check = "a_conversation_goes_the_same_way_over_both_protocols"
-limits = "Against the practice model on the same machine, written by the same people as the program that asks it. scripts/check.sh model asks a real provider when there is a key, and nobody has run it with one yet."
+file = "web/e2e/working-outcome.spec.ts"
+check = "a run says when only a part of the work was done, and when what its agent says is not on record"
+limits = "A stand-in model, one agent, in Chrome."
 
 [[claim]]
 supports = ["QUAL-14"]

@@ -286,3 +286,48 @@ plumbline pulls remove-unattended shop $POLICY "Not needed"   # refused
 ```
 
 Only a person can set or end a policy, so a program [proposes](rules.md) it. With `"mode": "on"` it merges. It counts only while that person manages the repository.
+
+## Say what the repository asks for
+
+A repository can say what every pull request has to tell, with a file in `.forge/pull-requests` on the branch that changes go to. Each heading is a part of the description, and one marked `(required)` has to be filled in, by people and agents alike.
+
+```markdown product.md
+# Change to the shop
+For anything that customers notice.
+
+## What changes (required)
+In plain words.
+
+## How to undo it
+```
+
+```toml
+# scones.toml
+coffee = 12
+tea = 9
+scone = 8
+```
+
+```markdown scones.md
+## What changes
+The shop sells scones for 8.
+```
+
+```sh
+git checkout main
+git pull origin main
+mkdir -p .forge/pull-requests
+cp ../product.md .forge/pull-requests/product.md
+git add .forge
+git commit -m "Say what a change has to tell"
+git push origin main
+plumbline pulls templates shop
+git checkout -b scones
+cp ../scones.toml prices.toml
+git commit -a -m "Sell scones"
+git push origin scones
+plumbline pulls create shop scones "Sell scones" --description "They are nice."   # refused
+plumbline pulls create shop scones "Sell scones" --description - < scones.md
+```
+
+A refusal names the headings that are missing. A repository with several files lets whoever opens a pull request choose, with `--template` and the name of the file without its ending. A draft can leave parts out until it is ready, and a pull request that takes back another is never asked. A repository that only has `.github/pull_request_template.md` shows its parts too, and none has to be filled in unless it says `(required)`.

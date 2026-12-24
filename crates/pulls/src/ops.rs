@@ -7,6 +7,7 @@ use crate::life::{self, act, save};
 use crate::model::*;
 use crate::others::{About, InShort, others};
 use crate::ready::{self, Asking, Counted, Item};
+use crate::templates;
 use code::map::How;
 use code::model::Method;
 use kernel::tx::{Happened, Page};
@@ -110,6 +111,8 @@ pub struct Detail {
     pub hidden_links: u32,
     /// What is still needed before it can merge. Empty when nothing is, or when it is finished.
     pub needed: Vec<Item>,
+    /// Why the rules are there that ask for some of it, and who can change them.
+    pub behind: Vec<rulebook::Behind>,
     /// Whether it can merge, and how its evidence stands, in one line. That nothing is needed means
     /// only that the rules are met.
     pub verdict: String,
@@ -151,11 +154,14 @@ pub fn show(v: &View, p: Pull) -> Result<Detail, Fault> {
     let decide = |r: &&Review| r.set_aside.is_none() && r.verdict != Verdict::Comment && !p.state.is_finished();
     let decide: Vec<&Review> = reviews.iter().filter(decide).collect();
     let stands = (others(v)?.stands)(v, &p)?;
+    let verdict = s.verdict(&p, stands.as_ref());
+    let needed = if p.state.is_finished() { vec![] } else { ready::visible(v, s.items)? };
     Ok(Detail {
-        verdict: s.verdict(&p, stands.as_ref()),
+        verdict,
         stands,
+        behind: rulebook::behind(v, &ready::rules_of(&needed))?,
+        needed,
         may_set_aside: count::may_set_aside(v, &p, &decide)?,
-        needed: if p.state.is_finished() { vec![] } else { ready::visible(v, s.items)? },
         needs_queue: s.needs_queue,
         method: s.method,
         approvals: s.approvals,
@@ -202,6 +208,10 @@ pub struct CreateIn {
     /// its pull request can be reviewed. Give empty lists if there is nothing to say.
     #[serde(default)]
     pub unsure: Option<Unsure>,
+    /// Which of the repository's templates the description follows, if it has several. See
+    /// pulls.templates.
+    #[serde(default)]
+    pub template: Option<String>,
 }
 impl Command for Create {
     fn run(tx: &mut Tx, i: CreateIn) -> Result<Detail, Fault> {
@@ -231,6 +241,10 @@ pub(crate) fn open(tx: &mut Tx, i: CreateIn, reverts: Option<u64>) -> Result<Pul
     }
     alone(tx, &Branch { repo: from.id.clone(), branch: i.branch.clone() }, &repo.id, &into)?;
     let after = i.after;
+    let template = match i.template {
+        Some(t) => templates::choose(&templates::read(tx, &repo, &into)?, Some(&t))?.map(|t| t.name),
+        None => None,
+    };
     let origin = tx.origin(&repo.scope(), &[&title, &i.description], None)?;
     let write = tx.level(&repo.scope())? >= Level::Write;
     let who = tx.actor().clone();
@@ -253,6 +267,7 @@ pub(crate) fn open(tx: &mut Tx, i: CreateIn, reverts: Option<u64>) -> Result<Pul
             contributors: Default::default(),
             described: head,
             said_unsure: i.unsure.is_some(),
+            template,
             closes,
             links_count: write,
             after: vec![],
@@ -280,6 +295,7 @@ pub(crate) fn open(tx: &mut Tx, i: CreateIn, reverts: Option<u64>) -> Result<Pul
     let mut p = p;
     p.after = waits(tx, &p, after)?;
     if !i.draft {
+        templates::filled(tx, &p)?;
         doubts::has_to_say(tx, &p)?;
     }
     doubts::add(tx, &p, i.unsure.unwrap_or_default())?;
@@ -563,6 +579,9 @@ pub struct EditIn {
     /// Pull requests that have to merge first.
     #[serde(default)]
     pub after: Option<Vec<u64>>,
+    /// Another of the repository's templates for the description.
+    #[serde(default)]
+    pub template: Option<String>,
 }
 impl Command for Edit {
     fn run(tx: &mut Tx, i: EditIn) -> Result<Detail, Fault> {
@@ -570,6 +589,10 @@ impl Command for Edit {
         if p.state == State::Merged && (i.into.is_some() || i.closes.is_some() || i.after.is_some()) {
             return Err(Fault::conflict("This is merged, so only its title and description can still change."));
         }
+        // A template that came later asks for nothing until someone writes the description again.
+        let asks = i.template.is_some()
+            || i.description.as_ref().is_some_and(|d| *d != p.description)
+            || i.into.as_ref().is_some_and(|b| *b != p.into);
         if let Some(t) = &i.title {
             p.title = title(t)?;
         }
@@ -609,6 +632,13 @@ impl Command for Edit {
                 change::refresh(tx, &mut p)
             })?;
         }
+        if let Some(t) = i.template {
+            let all = templates::read(tx, &change::repo(tx, &p.repo)?, &p.into)?;
+            p.template = templates::choose(&all, Some(&t))?.map(|t| t.name);
+        }
+        if asks && p.state != State::Draft && !p.state.is_finished() {
+            templates::filled(tx, &p)?;
+        }
         save(tx, &mut p)?;
         tx.emit(&p.scope(), &p.subject(), &Edited { pull: p.id, repo: p.repo.clone() })?;
         show(tx, p)
@@ -624,6 +654,9 @@ operation!(Ready: Which => Detail, "pulls.ready", "Mark ready", "Says that a dra
 impl Command for Ready {
     fn run(tx: &mut Tx, i: Which) -> Result<Detail, Fault> {
         let p = get(tx, i.pull)?;
+        if p.state == State::Draft {
+            templates::filled(tx, &p)?;
+        }
         if p.is_author(&tx.actor().member) {
             doubts::has_to_say(tx, &p)?;
         }
@@ -650,6 +683,7 @@ impl Command for Reopen {
         let mut p = get(tx, i.pull)?;
         if p.state == State::Closed {
             alone(tx, &p.from, &p.repo, &p.into)?;
+            templates::filled(tx, &p)?;
         }
         act(tx, &mut p, Cause::Reopened { as_draft: false }, None)?;
         let head = life::head_of(tx, &p)?.filter(|h| *h != p.head);

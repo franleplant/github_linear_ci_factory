@@ -409,6 +409,66 @@ needs = []
   program.close();
 });
 
+test("somebody works on a branch in a workbench, and goes on with it later", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  const repo = await Repository.create(owner, "bakery");
+  const machine = await Machine.attach(request, owner, "workbench", `repo:${repo.id}`);
+  repo.push("Say what the bakery needs", { "requirements.txt": "flask\n", "prices.txt": "bread 3\n" });
+  const prompt = "\u001b[32m/work\u001b[0m # ";
+  const files = new Map([["git status --short", ""], ["cat prices.txt", "bread 3\r\n"]]);
+  const answer = (c: string) => {
+    if (c.startsWith("echo rolls")) files.set("git status --short", " M prices.txt\r\n").set("cat prices.txt", "bread 3\r\nrolls 1\r\n");
+    return (files.get(c) ?? "") + prompt;
+  };
+  const kept = "What you do not push is kept when this stops, but not files that Git ignores.\r\n";
+
+  await signIn(page);
+  await open(page, "code/bakery");
+  await say(page, "Sam wants to change something, and has nothing installed for it.");
+  await page.getByRole("button", { name: "Open workbench" }).click();
+  await expect(page.getByRole("heading", { name: "Workbench on main" })).toBeVisible();
+  await say(page, "A machine gets the branch and what the repository needs.");
+  const work = await machine.take();
+  await machine.terminal(work, `Getting ready.\r\nSuccessfully installed flask-3.1.0\r\n${kept}${prompt}`, answer);
+  const screen = page.getByRole("textbox", { name: "Terminal of main" });
+  await expect(page.getByText("Successfully installed flask").first()).toBeVisible();
+  const type = async (line: string) => {
+    await screen.pressSequentially(line, { delay: 40 });
+    await screen.press("Enter");
+  };
+  await say(page, "It is ready to work in, in the browser.");
+  await type("echo rolls 1 >> prices.txt");
+  await type("git status --short");
+  await expect(page.getByText("M prices.txt").first()).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/workbench.png", fullPage: true });
+  await look(page);
+
+  await say(page, "Nothing is pushed yet. Sam closes it anyway.");
+  await machine.unpushed(work, "a bundle");
+  await page.getByRole("button", { name: "Close workbench" }).click();
+  await expect(page.getByText("It is stopping.")).toBeVisible();
+  expect(await machine.renew(work)).toBe(true);
+  await machine.finish(work, true);
+  await expect(page.getByText("Closed by Sam.")).toBeVisible();
+  await expect(page.getByText("What was not pushed is kept until")).toBeVisible();
+  await say(page, "The machine is given back, and what was not pushed is kept for 14 days.");
+  await page.screenshot({ path: "../evidence-out/workbench-closed.png", fullPage: true });
+
+  await open(page, "workflows/workbenches");
+  await say(page, "All workbenches are in one list.");
+  await look(page);
+  await page.getByRole("link", { name: "main" }).first().click();
+  await page.getByRole("button", { name: "Open it again" }).click();
+  const more = await machine.take(work);
+  await machine.terminal(more, `Getting ready.\r\n${kept}${prompt}`, answer);
+  await expect(screen).toBeVisible();
+  await expect(page.getByText("Getting ready.").first()).toBeVisible();
+  await type("cat prices.txt");
+  await expect(page.getByText("rolls 1").first()).toBeVisible();
+  await say(page, "Opened again, it goes on where Sam stopped.");
+  await look(page);
+});
+
 const greeter = `name = "Answer new tickets"
 about = "Looks into a ticket and opens a follow-up"
 may = { write = ["team:service"], reach = ["status.example.com"] }

@@ -60,6 +60,21 @@ fn actor_of(w: &Workflow, d: &Definition, run: &Run, held: &Held) -> Actor {
         when_untrusted.insert("code.receive".into());
     }
     caps.extend(held.caps.iter().cloned());
+    // A workbench acts as whoever opened it, with little of what they may do.
+    if let (Some(b), Some(who)) = (&run.behind, &run.asked_by)
+        && b.kind == doors::DoorKind::Workbench
+    {
+        caps.push(crate::workbenches::caps(&w.place));
+        return Actor {
+            owner: Some(w.owner.clone()),
+            helps: held.agents.to_vec(),
+            caps,
+            run: Some(run.id.clone()),
+            untrusted: run.untrusted,
+            when_untrusted: Some(BTreeSet::new()),
+            ..Actor::member(who, "run")
+        };
+    }
     helps.extend(held.agents.iter().filter(|a| !helps.contains(a)).cloned().collect::<Vec<_>>());
     Actor {
         asked_by: run.asked_by.clone(),
@@ -80,10 +95,14 @@ pub fn version(v: &View, workflow: &str, number: u64) -> Result<Version, Fault> 
 pub fn stopped(v: &View, place: &Scope) -> Result<bool, Fault> {
     Ok(v.get::<Stop>(&place.0)?.is_some() || v.get::<Stop>(&Scope::org().0)?.is_some())
 }
-/// Whether someone is accountable for what `owner` owns: they are a member, and an agent has a sponsor.
-fn owner_is_here(v: &View, owner: &str) -> Result<bool, Fault> {
-    let Some(m) = v.get::<Member>(&owner.to_owned())?.filter(|m| m.active) else { return Ok(false) };
-    Ok(!v.is_paused(&m)?)
+/// Why what `owner` owns cannot go on: they are not a member, an agent has no sponsor, or an agent that
+/// added it is paused or gone.
+fn owner_is_missing(v: &View, owner: &str) -> Result<Option<PauseCause>, Fault> {
+    let Some(m) = v.get::<Member>(&owner.to_owned())?.filter(|m| m.active) else { return Ok(Some(PauseCause::Owner)) };
+    if !v.is_paused(&m)? {
+        return Ok(None);
+    }
+    Ok(Some(if v.held_by(&m)?.is_some() { PauseCause::Author } else { PauseCause::Owner }))
 }
 /// Pauses what is under way for whoever is no longer here (ACC-5). It loses their access by itself,
 /// but a command on a machine asks for none and would go on. It continues once they answer for it again.
@@ -95,10 +114,14 @@ pub fn on_people(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     }
     for r in tx.by::<Run>("open", &(), None, usize::MAX)?.items {
         let Some(w) = tx.get::<Workflow>(&r.workflow)? else { continue };
-        if owner_is_here(tx, &w.owner)? {
-            over(tx, &r, PauseCause::Owner)?;
-        } else if r.state != RunState::Queued {
-            pause(tx, &r.id, PauseCause::Owner, None)?;
+        let missing = owner_is_missing(tx, &w.owner)?;
+        // The new cause comes first, so that the run does not go on in between.
+        if let Some(cause) = missing.filter(|_| r.state != RunState::Queued) {
+            pause(tx, &r.id, cause, None)?;
+        }
+        let Some(r) = tx.get::<Run>(&r.id)? else { continue };
+        for cause in [PauseCause::Owner, PauseCause::Author].into_iter().filter(|c| missing != Some(*c)) {
+            over(tx, &r, cause)?;
         }
     }
     Ok(())
@@ -172,8 +195,18 @@ pub fn left_in(v: &View, draws: &[String]) -> Result<u64, Fault> {
 /// Sets money aside for something inside a step, such as one request to a model (G16). Answers
 /// with the budgets it came from, or with the one that cannot cover it.
 pub fn reserve(tx: &mut Tx, run: &Run, more: &[String], most: u64) -> Result<Result<Vec<String>, String>, Fault> {
-    let draws: Vec<String> = run.draws.iter().chain(more).cloned().collect();
+    let draws = once(run.draws.iter().chain(more));
     Ok(set_aside(tx, &draws, most)?.map(|()| draws))
+}
+/// Each budget once, so that nothing counts twice against one.
+fn once<'a>(all: impl Iterator<Item = &'a String>) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    for b in all {
+        if !found.contains(b) {
+            found.push(b.clone());
+        }
+    }
+    found
 }
 /// Takes back what [`reserve`] set aside, less what it came to, which is added to the step.
 pub fn spend(tx: &mut Tx, a: &Attempt, agent: &str, draws: &[String], most: u64, cost: u64) -> Result<(), Fault> {
@@ -334,7 +367,10 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         },
     };
     let about = s.deploys.as_ref().map_or(about, |p| format!("deployment:{}", p.deployment));
-    let about = s.behind.as_ref().map_or(about, |b| format!("preview:{}", b.door));
+    let about = s.behind.as_ref().map_or(about, |b| match b.kind {
+        doors::DoorKind::Workbench => format!("workbench:{}", b.door),
+        _ => format!("preview:{}", b.door),
+    });
     if has_agent && let Some(why) = steered(tx, &w.place, &about, None)? {
         return Ok(Err((Reason::Paused, why)));
     }
@@ -368,7 +404,8 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     if w.place != Scope::org() {
         draws.push(Scope::org().0);
     }
-    for b in s.draws {
+    // What an agent added spends from its budget, and from that of whoever added it (CODE-18).
+    for b in authors::budgets(tx, &made)?.into_iter().chain(s.draws) {
         if (b.starts_with("run:") || b.starts_with("agent:")) && !draws.contains(&b) {
             draws.push(b);
         }
@@ -378,6 +415,10 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         #[allow(clippy::cast_precision_loss)]
         let dollars = most as f64 / 1e6;
         limits.dollars = Some(dollars);
+    }
+    if let Some(b) = &s.behind {
+        // The door ends it, in an orderly way, after what its workflow says about doors.
+        limits.minutes = Some(doors::load(tx, &b.door)?.lasts());
     }
     let answers = answers_for(tx, w, &s.cause)?;
     let run = Run {
@@ -532,7 +573,7 @@ fn fresh(run: &Run, at: u64, item: u64, step: &Step, each: Option<Value>) -> Ste
         deployment: None,
         door: None,
         size: None,
-        also_pays: None,
+        also_pays: Vec::new(),
         rest: None,
         aside: 0,
         cost: 0,
@@ -1241,7 +1282,7 @@ impl Doing {
         tx: &mut Tx,
         i: usize,
         least: Size,
-        budget: String,
+        budgets: Vec<String>,
     ) -> Result<Result<(), Unoffered>, Fault> {
         if self.steps[i].offered.is_some() {
             return Ok(Ok(()));
@@ -1253,7 +1294,7 @@ impl Doing {
         };
         let left = self.steps[i].until.unwrap_or(u64::MAX).saturating_sub(tx.now()).min(self.step(i)?.millis());
         let most = budget::cost(left, size.per_minute());
-        self.steps[i].also_pays = Some(budget);
+        self.steps[i].also_pays = budgets;
         if let Err(short) = set_aside(tx, &self.payers(i), most)? {
             return Ok(Err(Unoffered::Short(short)));
         }
@@ -1273,7 +1314,7 @@ impl Doing {
 
     /// The budgets that a step's machine is paid from.
     fn payers(&self, i: usize) -> Vec<String> {
-        self.run.draws.iter().chain(&self.steps[i].also_pays).cloned().collect()
+        once(self.run.draws.iter().chain(&self.steps[i].also_pays))
     }
     /// Takes back what was set aside for the attempt, less what it cost.
     fn pay(&mut self, tx: &mut Tx, i: usize) -> Result<(), Fault> {
@@ -1287,7 +1328,7 @@ impl Doing {
         };
         self.steps[i].cost += cost;
         // The machine of an agent is paid from the agent's budget too.
-        let agent = self.steps[i].also_pays.as_deref().and_then(|b| b.strip_prefix("agent:")).unwrap_or_default();
+        let agent = self.steps[i].also_pays.first().and_then(|b| b.strip_prefix("agent:")).unwrap_or_default();
         let on = Spent { agent: agent.into(), ..Spent::by_run(tx, &self.run, What::Machine)? };
         settle(tx, &self.payers(i), most, cost, &on)
     }
@@ -1423,8 +1464,8 @@ impl Doing {
         if self.would(tx, RunMove::Start)?.is_none() {
             return Ok(());
         }
-        if !owner_is_here(tx, &self.workflow.owner)? {
-            self.pause(tx, PauseCause::Owner, None)?;
+        if let Some(cause) = owner_is_missing(tx, &self.workflow.owner)? {
+            self.pause(tx, cause, None)?;
             return Ok(());
         }
         if self.holds(tx, PauseCause::Author)? {
@@ -1452,12 +1493,15 @@ impl Doing {
             // Whether a budget can cover the next step shows when that is tried.
             PauseCause::Person | PauseCause::Budget => false,
             PauseCause::Emergency => self.emergency(tx)?,
-            PauseCause::Owner => !owner_is_here(tx, &self.workflow.owner)?,
+            PauseCause::Owner => owner_is_missing(tx, &self.workflow.owner)? == Some(PauseCause::Owner),
             PauseCause::Parent => match &self.run.cause.run {
                 Some(r) => tx.get::<Run>(r)?.is_some_and(|r| r.state == RunState::Paused),
                 None => false,
             },
             PauseCause::Author => {
+                if owner_is_missing(tx, &self.workflow.owner)? == Some(PauseCause::Author) {
+                    return Ok(true);
+                }
                 for (workflow, number) in self.under() {
                     if authors::away(tx, &workflow, number)?.is_some() {
                         return Ok(true);
@@ -2064,6 +2108,9 @@ impl Doing {
                 }
                 Err(why) => Ok(Err(why)),
             };
+        }
+        if step.workbench.is_some() {
+            return Ok(Err("Nothing starts a workbench. People open it, on the page of the repository.".into()));
         }
         if step.call.is_some() {
             tx.effect(CALL, &self.run.place, serde_json::to_value(&me)?, tx.now())?;

@@ -1,5 +1,5 @@
 // The page of one pull request. What shows that it is right comes first, and its code later.
-import { Pencil, Undo2 } from "lucide-react";
+import { MessageSquare, Pencil, Undo2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { plainly, useRead } from "../../api/client";
@@ -23,6 +23,22 @@ import type { Detail } from "./types";
 export const crumbs = [{ name: t("Pull requests"), to: "/pulls" }];
 
 const writes = (d: Detail): boolean => d.access === "write" || d.access === "manage";
+
+/** The rule that asks for something, if a person set one (FAC-28). */
+function behindOf(d: Detail, n: Detail["needed"][number]) {
+  const id = n.what === "flagged" ? "flag_policy:org" : `branch_rule:${n.rule ?? ""}`;
+  return d.behind.find((b) => b.rule === id);
+}
+
+function Why(p: { of: Detail["behind"][number] | undefined }) {
+  if (!p.of) return null;
+  return (
+    <p className="muted">
+      {p.of.reason && <>{rich("Why: {reason}", { reason: <bdi>{p.of.reason}</bdi> })} </>}
+      <Link to={`/agents/rule/${encodeURIComponent(p.of.rule)}`}>{t("Open the rule")}</Link>
+    </p>
+  );
+}
 
 /** What something that is needed is about: another object, a part of this page, or a file or check. */
 function About(p: { it: string; pull: number }) {
@@ -55,6 +71,7 @@ export function Needs(p: { detail: Detail; me: string | undefined }) {
                   {n.about.length > 5 && <li className="muted">{t("and {n} more", { n: n.about.length - 5 })}</li>}
                 </ul>
               )}
+              <Why of={behindOf(p.detail, n)} />
               <p className="muted">
                 {n.who && n.who.length > 0
                   ? rich("Waits on {who}", { who: n.who.slice(0, 3).map((w, k) => ("member" in w ? <Who key={k} id={w.member} /> : <Reference key={k} subject={`team:${w.team}`} />)) })
@@ -142,7 +159,7 @@ function MoreActions(p: { detail: Detail; me: string | undefined }) {
       <div className="stacked more-of">
         {mine && <EditPull detail={d} />}
         {open && (
-          <FormButton op="pulls.remark" input={(form) => ({ pull: x.id, head: x.head, text: String(form.get("text")) })}>
+          <FormButton op="pulls.remark" icon={<MessageSquare aria-hidden="true" />} input={(form) => ({ pull: x.id, head: x.head, text: String(form.get("text")) })}>
             <TextField name="text" label={t("What you think of it")} required autoFocus rows={5} />
           </FormButton>
         )}

@@ -108,10 +108,17 @@ impl Command for Push {
         let none = moves.iter().all(|m| m.refused.is_some());
         match first {
             Some(r) if none || i.all_or_nothing => {
-                let facts = json!({ "moves": moves, "because": r.detail });
+                let mut facts = json!({ "moves": moves, "because": r.detail });
+                rulebook::join(&mut facts, moves.iter().filter_map(|m| m.refused.as_ref()));
                 Err(Fault::refuse(r.code, r.message).with(facts))
             }
-            _ => Ok(PushOut { moves }),
+            _ => {
+                let who = tx.actor().author();
+                tx.as_system("what a rule stopped is kept on the rule", |tx| {
+                    moves.iter().filter_map(|m| m.refused.as_ref()).try_for_each(|r| rulebook::keep(tx, &who, r))
+                })?;
+                Ok(PushOut { moves })
+            }
         }
     }
 }

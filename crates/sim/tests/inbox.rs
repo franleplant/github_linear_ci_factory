@@ -499,6 +499,17 @@ fn everyone_sees_what_an_agent_is_doing_and_whom_it_waits_for() {
     o.ok(&bot, "tickets.note", note);
     assert_eq!(work(&ada)["quiet_since"], Value::Null);
 
+    // A guest of the team sees who works there, and a guest from elsewhere hears of nobody.
+    let [gus, fay] = ["Gus", "Fay"].map(|n| o.add(n, "person"));
+    for g in [&gus, &fay] {
+        o.ok(&o.boss, "access.set_role", json!({ "member": g.member, "role": "guest" }));
+    }
+    o.give("team:den", &gus, "read");
+    assert_eq!((&work(&gus)["about"], &work(&gus)["goal"]), (&json!(format!("ticket:{t}")), &Value::Null));
+    assert_eq!((&of(&fay)["agents"], &of(&fay)["others"]), (&json!([]), &json!(0)));
+    let settings = o.ok(&gus, "settings.list", json!({}))["groups"].clone();
+    assert!(settings.as_array().unwrap().iter().all(|g| g["of"] == "person"), "{settings}");
+
     // Whoever may see none of it is told of nobody at work (G8).
     let hidden = of(&eve);
     assert_eq!((&hidden["agents"], &hidden["others"]), (&json!([]), &json!(2)), "{hidden}");
@@ -1452,6 +1463,8 @@ fn whoever_was_away_sees_what_happened_without_them() {
     let input = json!({ "repo": repo, "branch": "asked", "title": "asked", "description": "Why.", "unsure": {}, "closes": [left] });
     let head = o.push(&repo, &bot, "asked", Some(main), &[("asked", "2")]);
     let p = o.ok(&bot, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
+    // With a claim, how large it is decides whether it deserves a look, so the change itself is read.
+    o.ok(&bot, "evidence.add_claim", json!({ "on": format!("pull:{p}"), "text": "It answers faster." }));
     o.ok(&bot, "pulls.merge", json!({ "pull": p, "head": head }));
     let all = away(&o.boss);
     let said = |n: usize| all["alone"]["lines"][n]["what"].as_str().unwrap().to_owned();
@@ -1459,7 +1472,27 @@ fn whoever_was_away_sees_what_happened_without_them() {
         [&all["alone"]["lines"][0]["about"], &all["alone"]["lines"][1]["about"]],
         [&json!(alone), &json!(format!("pull:{p}"))]
     );
-    assert!(said(0).starts_with("Nobody asked for this") && !said(1).starts_with("Nobody"), "{all}");
+    assert!(said(0).starts_with("Nobody asked for this") && said(1) == "It merged with no person involved.", "{all}");
+
+    // Those that claim something are measured, and a large one is said to be large.
+    let long = "line\n".repeat(1200);
+    let claims = |branch: &str, text: &str| {
+        let head = o.push(&repo, &bot, branch, Some(main), &[(branch, text)]);
+        let input = json!({ "repo": repo, "branch": branch, "title": branch, "description": "Why.", "unsure": {}, "closes": [left] });
+        let p = o.ok(&bot, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
+        let about = format!("pull:{p}");
+        o.ok(&bot, "evidence.add_claim", json!({ "on": about, "text": "The lamp is lit at six." }));
+        o.ok(&bot, "pulls.merge", json!({ "pull": p, "head": head }));
+        about
+    };
+    let (small, large) = (claims("small", "2"), claims("large", &long));
+    let whole = o.ok(&o.boss, "home.away", json!({ "since": since, "whole": "alone" }));
+    let says = |about: &str| {
+        let all = whole["alone"]["lines"].as_array().unwrap();
+        all.iter().find(|l| l["about"] == about).unwrap()["what"].as_str().unwrap().to_owned()
+    };
+    assert_eq!(says(&small), "It merged with no person involved.");
+    assert_eq!(says(&large), "It is a large change, and merged with no person involved.");
 
     // Nobody hears of what they cannot read, and what an agent did concerns whoever answers for it.
     let none = away(&eve);

@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use evidence::format::Format;
+use evidence::format::{Exit, Format};
 use kernel::store::MemStore;
 use kernel::{Actor, Fault};
 use objects::Oid;
@@ -1185,6 +1185,67 @@ fn an_agent_does_not_accept_matches_of_one_it_added_or_changed() {
         l.ran(&Ran::new(last, Format::Kani, PASS));
         assert_eq!(says(&mut l, &c).2, holds);
     }
+}
+
+/// FAC-12: each criterion of a ticket is owed until a check that ran on this version shows it, or
+/// someone who worked on the change says why nothing does. A recording is owed only for looks.
+#[test]
+fn what_a_change_still_has_to_show_is_known() {
+    const LOOK: (&str, &str) = ("src/shop.css", "a { color: red }\n");
+    let mut l = Lab::new(Arc::new(MemStore::default()));
+    let (boss, ada, ben) = (l.boss.clone(), l.ada.clone(), l.ben.clone());
+    let set = json!({ "team": "core", "title": "Cap it", "criteria": ["Never more than 100", "It is fast"] });
+    let t = l.ask(&boss, "tickets.create", set).unwrap();
+    let id = t["id"].as_str().unwrap().to_owned();
+    let ids: Vec<String> = (0..2).map(|n| format!("{id}-{}", t["criteria"][n]["id"].as_str().unwrap())).collect();
+    let main = l.push(&boss, "main", &[], &[("README.md", "Shop\n")]);
+    let files = [("README.md", "Shop\n"), ("src/cap.rs", CODE), ("src/proofs.rs", PROOF)];
+    let head = l.push(&ada, "pr-1", &[main], &files);
+    let owed = |l: &mut Lab| {
+        let all = l.system(|tx| {
+            let o = evidence::owed::of(tx, "pull:1")?;
+            let claims: Vec<String> = o.claims.into_iter().map(|c| c.1).collect();
+            Ok(json!([claims, o.before_and_after]))
+        });
+        all.unwrap()
+    };
+    assert_eq!(owed(&mut l), json!([[], false]), "it is for no ticket yet");
+    l.ask(&ada, "pulls.edit", json!({ "pull": 1, "closes": [id] })).unwrap();
+    assert_eq!(owed(&mut l), json!([ids, false]));
+
+    // A link to a check that never ran shows nothing, and neither does one that failed.
+    link(&mut l, &ada, &ids[0], CHECK);
+    assert_eq!(owed(&mut l), json!([ids, false]));
+    l.ran(&Ran { exit: Exit::Failure, ..Ran::new(head, Format::Kani, FAIL) });
+    assert_eq!(owed(&mut l), json!([ids, false]));
+
+    // On the next version it passes. That one also changes how something looks.
+    let files = [files[0], files[1], files[2], LOOK];
+    let next = l.push(&ada, "pr-1", &[head], &files);
+    l.ran(&Ran::new(next, Format::Kani, PASS));
+    assert_eq!(owed(&mut l), json!([[ids[1]], true]));
+
+    // Someone who only comments cannot answer for the change, and a reason is needed.
+    let say = |claim: Value, why: &str| json!({ "on": "pull:1", "claim": claim, "why": why });
+    let zoe = l.member("Zoe", "person", "read");
+    assert!(l.ask(&zoe, "evidence.not_shown", say(json!(ids[1]), "No.")).is_err());
+    assert!(refused(l.ask(&ada, "evidence.not_shown", say(json!(ids[1]), " "))).contains("Say why"));
+    l.ask(&ada, "evidence.not_shown", say(json!(ids[1]), "There is no benchmark yet.")).unwrap();
+    l.ask(&ada, "evidence.not_shown", say(Value::Null, "No browser here.")).unwrap();
+    assert_eq!(owed(&mut l), json!([[], false]));
+
+    // Everyone sees it, and it supports nothing.
+    let s = standing(&mut l, &ids[1]);
+    assert_eq!(
+        (&s["not_shown"]["why"], &s["standing"]["supported"]),
+        (&json!("There is no benchmark yet."), &json!(false))
+    );
+    assert_eq!(l.view(&ben, "pull:1")["no_scenes"]["why"], "No browser here.");
+    // Taken back, it is owed again.
+    l.ask(&ada, "evidence.not_shown", json!({ "on": "pull:1", "claim": ids[1], "undo": true })).unwrap();
+    assert_eq!(owed(&mut l), json!([[ids[1]], false]));
+    l.ask(&ada, "pulls.close", json!({ "pull": 1 })).unwrap();
+    assert_eq!(owed(&mut l), json!([[], false]), "nobody waits for it");
 }
 
 /// EV-5: the recording that a claim rests on comes before others, whatever they are called.

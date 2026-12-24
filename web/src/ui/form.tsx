@@ -19,11 +19,11 @@ type FieldProps = {
   autoFocus?: boolean;
 };
 
-function Labelled(p: { label: ReactNode; hint?: ReactNode; id: string; required?: boolean | undefined; children: ReactNode }) {
+function Labelled(p: { label: ReactNode; hint?: ReactNode; id: string; required?: boolean | undefined; search?: boolean; children: ReactNode }) {
   return (
     <div className="field">
       <label htmlFor={p.id}>
-        {p.label} {!p.required && <span className="muted">{t("optional")}</span>}
+        {p.label} {!p.required && !p.search && <span className="muted">{t("optional")}</span>}
       </label>
       {p.hint && (
         <p className="hint" id={`${p.id}-hint`}>
@@ -59,7 +59,7 @@ export function TextField(
     "aria-describedby": p.hint ? `${id}-hint` : undefined,
   };
   return (
-    <Labelled label={p.label} hint={p.hint} id={id} required={p.required}>
+    <Labelled label={p.label} hint={p.hint} id={id} required={p.required} search={p.type === "search"}>
       {p.rows ? <textarea {...shared} rows={p.rows} /> : <input {...shared} type={p.type ?? "text"} pattern={p.pattern} max={p.type === "date" ? LAST_DAY : undefined} step={p.fractions ? "any" : undefined} />}
     </Labelled>
   );

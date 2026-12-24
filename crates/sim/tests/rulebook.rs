@@ -130,3 +130,120 @@ fn a_rule_can_be_questioned_and_stays_when_its_person_leaves() {
     assert_eq!((&r["to_confirm"], &last["agreed_by"]), (&json!(false), &json!(boss.member)));
     assert_eq!((&last["reason"], &last["proposed_by"]["member"]), (&json!("Two mistakes got in"), &json!(cleo.member)));
 }
+
+#[test]
+fn a_refusal_names_the_rule_its_reason_and_who_can_change_it_and_the_rule_says_what_it_stopped() {
+    let mut l = Lab::new(Arc::new(MemStore::default()));
+    let (boss, repo) = (l.boss.clone(), l.repo.clone());
+    let main = l.push(&boss, "main", &[], &[("a", "1")]);
+    let ada = person(&l.ada);
+    let before = l.push(&ada, "early", &[main], &[("a", "2")]);
+    let set = |reason: &str, id: &Value, approvals: u32| {
+        let rule = json!({ "pattern": "main", "approvals": approvals, "linear": true });
+        json!({ "repo": repo, "id": id, "rule": rule, "reason": reason })
+    };
+    let id = l.ask(&boss, "code.set_rule", set("Two mistakes got in", &Value::Null, 1)).unwrap()["id"].clone();
+    let rule = format!("branch_rule:{}", id.as_str().unwrap());
+    let stopped = |l: &mut Lab, who: &Actor| {
+        let r = l.ask(who, "rules.get", json!({ "rule": rule })).unwrap()["rule"]["stopped"].clone();
+        let one = |s: &Value| (s["about"].clone(), s["by"]["member"].clone(), s["times"].clone());
+        r.as_array().unwrap().iter().map(one).collect::<Vec<_>>()
+    };
+
+    // A push, a merge, and asking to merge through a queue that there is not.
+    let moves = json!([{ "name": "refs/heads/main", "from": main, "to": before }]);
+    let push = json!({ "repo": repo, "moves": moves, "all_or_nothing": true });
+    let refused = |e: Result<Value, Fault>| match e {
+        Err(Fault::Refused(r)) => r,
+        other => panic!("{other:?}"),
+    };
+    let e = refused(l.ask(&ada, "code.push", push.clone()));
+    let says = format!(
+        "The reason given for this rule (Branch main of shop) is: Two mistakes got in. Owner can change it. Ask about it under Agents, Rules, or with rules.question and {rule}."
+    );
+    assert!(e.message.ends_with(&says), "{}", e.message);
+    assert_eq!(
+        (&e.detail["rules"][0]["agreed_by"], &e.detail["rules"][0]["can_change"]),
+        (&json!(boss.member), &json!([boss.member]))
+    );
+    let head = l.push(&ada, "pr-1", &[main], &[("a", "3")]);
+    let merge = json!({ "pull": 1, "head": head });
+    let e = refused(l.ask(&ada, "pulls.merge", merge.clone()));
+    assert!(e.message.contains("Needs 1 more approval") && e.message.ends_with(&says), "{}", e.message);
+    assert!(e.detail["needed"].is_array());
+    refused(l.ask(&ada, "pulls.merge", merge));
+    // The page of the pull request says it before anyone tries.
+    let p = l.ask(&ada, "pulls.get", json!({ "pull": 1 })).unwrap();
+    assert_eq!((&p["behind"][0]["rule"], &p["behind"][0]["reason"]), (&json!(rule), &json!("Two mistakes got in")));
+
+    // What it stopped is on the rule, for those who can see where that was. It counts what was tried,
+    // and not what was only looked at.
+    let on_main = json!(format!("ref:{repo}/refs/heads/main"));
+    let expected = vec![(json!("pull:1"), json!(ada.member), json!(2)), (on_main.clone(), json!(ada.member), json!(1))];
+    let ben = l.ben.clone();
+    assert_eq!(stopped(&mut l, &ben), expected);
+    let preview = kernel::Request {
+        actor: ada.clone(),
+        op: "code.push".into(),
+        input: push,
+        key: None,
+        expect: None,
+        preview: true,
+    };
+    assert!(l.engine.run(sim::lab::REALM, preview, l.now).is_err());
+    assert_eq!(stopped(&mut l, &ben), expected);
+
+    // Two branches in one push: one goes through, and the other is stopped and counted.
+    let both = json!([
+        { "name": "refs/heads/main", "from": main, "to": before },
+        { "name": "refs/heads/late", "from": null, "to": before },
+    ]);
+    let half = l.ask(&ada, "code.push", json!({ "repo": repo, "moves": both, "all_or_nothing": false })).unwrap();
+    assert!(half["moves"][0]["refused"].is_object() && half["moves"][1]["refused"].is_null(), "{half}");
+    assert_eq!(stopped(&mut l, &ben)[0], (on_main, json!(ada.member), json!(2)));
+
+    // Something that no rule asks for names none.
+    let e = refused(l.ask(&ada, "code.push", json!({ "repo": repo, "moves": [{ "name": "refs/heads/early", "from": main, "to": main }], "all_or_nothing": true })));
+    assert!(e.detail["rules"].is_null(), "{e:?}");
+}
+
+#[test]
+fn what_a_rule_for_everyone_stopped_is_shown_only_to_those_who_can_read_where_that_was() {
+    let mut l = Lab::new(Arc::new(MemStore::default()));
+    let (boss, ada, ben) = (l.boss.clone(), l.ada.clone(), l.ben.clone());
+    let policy = json!({ "policy": { "hold": true, "other_than_sponsor": false, "off": [] }, "reason": "To be sure" });
+    l.ask(&boss, "flags.watch", policy).unwrap();
+    let vault = l.ask(&boss, "code.create", json!({ "name": "vault", "visibility": "private" })).unwrap()["id"].clone();
+    let (vault, by) = (kernel::Scope(format!("repo:{}", vault.as_str().unwrap())), ada.author());
+    l.system(move |tx| {
+        let rules = [rulebook::FLAGS.to_owned()];
+        let e = rulebook::because(tx, Fault::conflict("This waits."), &rules, "pull:7", &vault)?;
+        let Fault::Refused(r) = e else { panic!("{e:?}") };
+        assert!(r.message.contains("To be sure"), "{}", r.message);
+        rulebook::keep(tx, &by, &r)?;
+        Ok(Value::Null)
+    })
+    .unwrap();
+    let mut stopped = |who: &Actor| {
+        let r = l.ask(who, "rules.get", json!({ "rule": rulebook::FLAGS })).unwrap();
+        r["rule"]["stopped"].as_array().unwrap().len()
+    };
+    assert_eq!((stopped(&boss), stopped(&ben)), (1, 0));
+}
+
+/// Also for what the branch itself asks for, and not only the pull request.
+#[test]
+fn a_pull_request_says_which_rule_asks_for_a_check() {
+    let mut l = Lab::new(Arc::new(MemStore::default()));
+    let (boss, repo) = (l.boss.clone(), l.repo.clone());
+    let main = l.push(&boss, "main", &[], &[("a", "1")]);
+    let i = json!({ "repo": repo, "rule": { "pattern": "main", "checks": ["test"] }, "reason": "The till broke" });
+    let id = l.ask(&boss, "code.set_rule", i).unwrap()["id"].clone();
+    let ada = person(&l.ada);
+    l.push(&ada, "pr-1", &[main], &[("a", "2")]);
+    let p = l.ask(&ada, "pulls.get", json!({ "pull": 1 })).unwrap();
+    let needed = p["needed"].as_array().unwrap();
+    let check = needed.iter().find(|n| n["what"] == "check_waiting").unwrap_or_else(|| panic!("{needed:?}"));
+    assert_eq!(check["rule"], id);
+    assert_eq!(p["behind"][0]["reason"], "The till broke");
+}

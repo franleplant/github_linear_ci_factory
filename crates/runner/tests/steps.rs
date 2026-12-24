@@ -768,6 +768,117 @@ run = "echo left behind > found; exit 3"
     assert!(s.log(&behind, 0).contains("north-42"));
 }
 
+/// CI-20: a branch opens in a running environment, and what was not pushed is there the next time.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn a_workbench_goes_on_with_what_was_not_pushed() {
+    let s = Site::new("workbench");
+    let code = s.push("shop", &[("price.txt", "12 euros\n"), (".gitignore", "ignored\n")]);
+    let place = format!("repo:{}", code["repo"].as_str().unwrap());
+    let text = format!(
+        "name = 'Places'\n[[steps]]\nid = 'w'\nimage = '{GIT}'\nsetup = 'echo set up > /tmp/is'\nworkbench = {{}}\n"
+    );
+    s.must("workflows.save", json!({ "place": place, "text": text, "on": true }));
+    let open = || {
+        let d = s.must("workbenches.open", json!({ "repo": code["repo"], "branch": "main" }));
+        reaches(&s, &d, "open");
+        d
+    };
+    let close = |d: &Value| {
+        s.must("previews.close", json!({ "preview": d["id"] }));
+        assert_eq!(reaches(&s, d, "closed")["note"], "Closed by Owner.");
+    };
+
+    let d = open();
+    let said = types(
+        &s,
+        &d,
+        &[
+            ("cat /tmp/is; echo \"on $(git branch --show-current), [$CI]\"\r", "set up\r\non main, []"),
+            ("git push -q origin main:other; echo pushed $?\r", "pushed 1"),
+            ("echo stashed > price.txt; git stash -q; git switch -qc fix; echo 13 euros > price.txt\r", ""),
+            ("git commit -qam Dearer; git tag mine; echo 14 euros > price.txt; echo new > new; echo x > ignored\r", ""),
+            // What keeps the work must not do what the repository's own settings say.
+            (
+                "echo 'echo ran >> /work/ran' > /tmp/x; git config core.fsmonitor 'sh /tmp/x'; echo do$((1+1))ne\r",
+                "do2ne",
+            ),
+            ("exit\r", "This is a new shell"),
+        ],
+    );
+    assert!(said.contains("not files that Git ignores"), "{said}");
+    close(&d);
+    let log = s.log(&d["run"], 0);
+    assert!(log.contains("is not in this log") && !log.contains("euros"), "{log}");
+
+    // Somebody else goes on meanwhile.
+    s.push("shop", &[("other.txt", "theirs\n")]);
+    let d = open();
+    let said = types(
+        &s,
+        &d,
+        &[
+            (
+                "export GIT_PAGER=cat; echo $(git status --short --branch); git log --format='%an: %s' -2\r",
+                "## fix M price.txt ?? new\r\nOwner: Dearer\r\nAda: Change",
+            ),
+            (
+                "echo $(cat price.txt new) $(git tag) $(git stash list | wc -l) $(ls) $(git show origin/main:other.txt)\r",
+                "14 euros new mine 1 new price.txt theirs",
+            ),
+            (
+                "git stash drop -q; git checkout -qf main; git clean -fdq; git branch -qD fix; git tag -d mine; echo a$((3+4))\r",
+                "a7",
+            ),
+        ],
+    );
+    assert!(!said.contains("Getting ready ended"), "{said}");
+    close(&d);
+
+    // Nothing is left to keep, so the branch is as the server has it.
+    let d = open();
+    types(&s, &d, &[("cat other.txt; echo \"[$(git status --short)]\"\r", "theirs\r\n[]")]);
+}
+/// Waits until a preview, terminal or workbench is in this state.
+fn reaches(s: &Site, d: &Value, state: &str) -> Value {
+    let end = Instant::now() + Duration::from_secs(60);
+    loop {
+        let d = s.must("previews.get", json!({ "preview": d["id"] }));
+        if d["state"] == state {
+            return d;
+        }
+        assert!(Instant::now() < end && (state == "closed" || d["state"] != "closed"), "{d}\n{}", s.log(&d["run"], 0));
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+/// Types each line in the terminal and waits for what it should show. Gives all that was shown.
+fn types(s: &Site, d: &Value, lines: &[(&str, &str)]) -> String {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::{Message, client::IntoClientRequest};
+    let origin = format!("http://localhost:{}", s.at.rsplit(':').next().unwrap());
+    let mut r = format!("ws://{}/terminal/acme/{}", s.at, d["id"].as_str().unwrap()).into_client_request().unwrap();
+    r.headers_mut().insert("authorization", "Bearer boss".parse().unwrap());
+    r.headers_mut().insert("origin", origin.parse().unwrap());
+    s.runtime.block_on(async {
+        let t = tokio::net::TcpStream::connect(&s.at).await.unwrap();
+        let (mut t, _) = tokio_tungstenite::client_async(r, t).await.unwrap();
+        t.send(Message::Text(r#"{"columns":250,"rows":50}"#.into())).await.unwrap();
+        let mut seen = String::new();
+        for (typed, want) in lines {
+            let from = seen.len();
+            t.send(Message::Binary(typed.as_bytes().to_vec().into())).await.unwrap();
+            while !seen[from..].contains(want) {
+                match tokio::time::timeout(Duration::from_secs(15), t.next()).await {
+                    Ok(Some(Ok(Message::Binary(b)))) => seen += &String::from_utf8_lossy(&b),
+                    Ok(Some(Ok(_))) => {}
+                    other => panic!("{want:?} is missing, {other:?}, in {seen}"),
+                }
+            }
+        }
+        seen
+    })
+}
+
 /// CI-17: a shell ignores Ctrl-C for what it starts in the background, and nohup hangups. That is
 /// for the runner, and not for what people do in its terminals.
 #[test]
@@ -1035,7 +1146,7 @@ fn an_agent_works_on_code_and_pushes_it() {
         ],
         vec![
             run("test -e /tmp/prepared && git add src && git commit -qm Change && git push -q origin HEAD:refs/heads/fix && git log -1 --format='by %an'"),
-            run("(while true; do date +%s%N > /tmp/tick; sleep 0.1; done) > /dev/null 2>&1 &"),
+            run("(while true; do date +%s%N > /tmp/next; mv /tmp/next /tmp/tick; sleep 0.1; done) > /dev/null 2>&1 &"),
             run("echo token $FORGE_TOKEN; exit 4"),
             ("run", json!({ "command": "sleep 60 & sleep 61", "seconds": 1 })),
         ],
@@ -1088,6 +1199,9 @@ task = "Change it."
     assert!(said[13].1 && log.contains("Blocked a connection to example.com"), "{said:?}\n{log}");
     let branch = s.must("code.branches", json!({ "repo": "shop" })).to_string();
     assert!(branch.contains("fix"), "{branch}");
+    // The run shows which guidance it followed (FAC-5).
+    let work = s.must("agents.work", json!({ "run": id, "at": 0 }));
+    assert_eq!(work["work"]["guidance"][0]["path"], "AGENTS.md", "{work}");
     let files = s.must("runs.files", json!({ "run": id })).to_string();
     assert!(files.contains("out/new.txt"), "{files}");
 }

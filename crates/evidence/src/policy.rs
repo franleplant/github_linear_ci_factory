@@ -194,7 +194,7 @@ pub fn asked(
                 )
             });
         }
-        if d.before_and_after && !has_before_and_after(pool) {
+        if d.before_and_after && !has_before_and_after(pool, false) {
             let what = "a recording or picture of the same steps before and after the change";
             only_match = false;
             missing = Some(match missing {
@@ -207,10 +207,10 @@ pub fn asked(
     out
 }
 /// Whether something of ours, or of a source that is trusted, shows this version beside the one
-/// before.
-fn has_before_and_after(pool: &Pool) -> bool {
+/// before. With `reported`, whoever sent it in.
+pub(crate) fn has_before_and_after(pool: &Pool, reported: bool) -> bool {
     let mut scenes: BTreeMap<&str, (bool, bool)> = BTreeMap::new();
-    let ours = |l: &&standing::Loaded| l.batch.ours() || pool.policy.trusts(&l.batch);
+    let ours = |l: &&standing::Loaded| reported || l.batch.ours() || pool.policy.trusts(&l.batch);
     for (b, l) in pool.batches.iter().enumerate().filter(|(_, l)| ours(l)) {
         let passed = |i: &&Item| i.ended == crate::format::Ended::Passed;
         let items = l.report.items.iter().enumerate().filter(|(n, i)| passed(i) && pool.is_current(b, *n));

@@ -69,7 +69,10 @@ const MEANS_SOMETHING_ELSE: &[(&str, &str)] = &[
     ("StandingOut.set_by", "As above."),
     ("DecisionSettled.set_by", "As above."),
     ("RuleStep.agreed_by", "As above."),
+    ("RuleBehind.agreed_by", "As above."),
+    ("ApprovalAnswer.by", "As above."),
     ("ImportAccepted.by", "As above."),
+    ("AgentTree.held_by", "The agent that is paused or gone, which did nothing here."),
     ("LastLook.by", "Only a person can, on screen."),
     ("FoundItem.by", "What the other service calls them."),
 ];

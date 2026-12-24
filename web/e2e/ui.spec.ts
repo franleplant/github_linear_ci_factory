@@ -176,12 +176,12 @@ test("two edit one ticket at once, and nobody's change disappears", { tag: "@fil
   await expect(alert).toContainText("Someone else changed this too");
   await expect(alert).toContainText("I am adding it.");
   await expect(alert.getByRole("button", { name: /Use theirs/ })).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Save", exact: true })).toBeDisabled();
   await page.screenshot({ path: "../evidence-out/two-edits.png" });
   await say(page, "Sam sees both, and chooses. Nothing is overwritten in silence.");
   await alert.getByRole("button", { name: /Use theirs/ }).click();
   await expect(description).toHaveValue("The index is missing. I am adding it.");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Speed up the search page" })).toBeVisible();
   expect(await now()).toMatchObject({ title: "Speed up the search page", description: "The index is missing. I am adding it." });
 
@@ -203,7 +203,7 @@ test("a change the page had not heard of is not overwritten by saving", async ({
   await page.getByRole("button", { name: "Edit", exact: true }).click();
   await page.getByRole("textbox", { name: "Title" }).fill("Speed up every search");
   await ada.use("tickets_update", { ticket, description: "Added the index." });
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
   expect(await now()).toMatchObject({ title: "Speed up every search", description: "Added the index." });
 
@@ -216,14 +216,14 @@ test("a change the page had not heard of is not overwritten by saving", async ({
     await new Promise((done) => setTimeout(done, 1_000));
     await r.fallback();
   });
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
   await expect(alert).toContainText("Theirs");
   expect((await now()).description).toBe("Theirs");
   await alert.getByRole("button", { name: /Keep mine/ }).click();
   // Nothing is saved until the person says so again.
   await page.waitForTimeout(1_500);
   expect((await now()).description).toBe("Theirs");
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
   expect((await now()).description).toBe("Mine");
 });

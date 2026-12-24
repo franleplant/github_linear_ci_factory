@@ -6,6 +6,7 @@
 
 pub mod access;
 pub mod agents;
+pub mod approval;
 pub mod ask;
 pub mod authors;
 pub mod branch;
@@ -47,6 +48,7 @@ pub mod tickets;
 pub mod trust;
 pub mod unattended;
 pub mod wish;
+pub mod workbenches;
 
 // What people say to each other, and what they decide.
 pub mod chat;

@@ -66,6 +66,14 @@ impl Query for Me {
     }
 }
 
+/// The agents here that whoever asks may know of.
+pub fn agents(view: &View) -> Result<Vec<String>, Fault> {
+    let circle = circle(view)?;
+    let all = view.as_system("filtered below", |v| v.list::<Member>(&(), None, usize::MAX))?.items;
+    let known = |m: &Member| circle.as_ref().is_none_or(|c| c.contains(&m.id));
+    Ok(all.into_iter().filter(|m| m.active && m.is_agent() && known(m)).map(|m| m.id).collect())
+}
+
 /// The members someone may know of, or `None` for all. Members see each other. A guest sees those
 /// who can write where the guest was invited. Anyone sees those who can write to something public.
 fn circle(view: &View) -> Result<Option<BTreeSet<String>>, Fault> {
@@ -295,11 +303,20 @@ impl Command for AddMember {
         m.created_by = actor.as_ref().map(|a| a.id.clone());
         check_role(tx, actor.as_ref(), None, role)?;
         if m.is_agent() {
+            if tx.in_untrusted_run() {
+                return Err(Fault::refuse(
+                    op::RefusalCode::Forbidden,
+                    "This run has read something from outside that nobody accepted, so it cannot add an agent.",
+                ));
+            }
             is_new_name(tx, &m.name)?;
             m.sponsor = Some(i.sponsor.unwrap_or_else(|| Subject::Member(tx.actor().member.clone())));
             check_sponsor(tx, &m)?;
         }
         tx.put(&m)?;
+        if m.is_agent() {
+            tx.changed_agent(&m.id)?;
+        }
         if !i.about.is_empty() {
             let about = about(i.about)?;
             let origin = tx.origin(&Scope::org(), &[&about], None)?;

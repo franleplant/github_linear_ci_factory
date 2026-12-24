@@ -41,6 +41,7 @@ export const WorkflowMark = (p: { status: WorkflowStatus }) => show(workflowStat
 const doorStates: Record<DoorState, Look> = {
   starting: { mark: "half", name: t("Getting ready"), tone: "active" },
   open: { mark: "done", name: t("Open"), tone: "good" },
+  stopping: { mark: "half", name: t("Stopping"), tone: "wait" },
   closed: { mark: "empty", name: t("Closed") },
 };
 export const DoorMark = (p: { door: Pick<Door, "state"> }) => show(doorStates[p.door.state]);
