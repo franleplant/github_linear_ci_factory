@@ -239,8 +239,8 @@ It answers:
 | `visibility` | public\|organization\|private\|sealed |  |
 
 ```sh
-plumbline access create-team "Payments" payments --visibility private
 plumbline access create-team "Refunds" refunds
+plumbline access create-team "Payments" payments --visibility private
 ```
 
 ## Why can they do this?
@@ -605,6 +605,44 @@ It answers:
 plumbline access place team:payments
 ```
 
+## Put team inside another
+
+Puts a team inside another one, so that everyone in it also has what the other was given, or takes it out again. The answer says who gains and who loses access to what. Ask for a preview to see that first.
+
+Has consequences that are hard to undo. Preview it first.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `access_place_team` |
+| Command line | `plumbline access place-team` |
+| API | `POST /api/v1/ORGANIZATION/access.place_team` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `team` | text | The handle of the team to place, such as `payments`. |
+| `inside` | text | Optional. The handle of the team it goes inside of. Leave it out to take the team out of the one it is inside of now. |
+| `why` | text | Optional. Why, if it leaves a team. Those who lose access are shown it. An agent has to say. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `inside` | text | Optional. |
+| `changes` | list of {place, gain, lose} | Where people's and agents' access changes. The first 200 changes. |
+| `more` | yes or no | Whether there are more changes than those. |
+| `unseen` | number | At how many more places access changes that you cannot see. |
+
+```sh
+plumbline access place-team refunds --why 'They work on their own now'
+plumbline access place-team payments --inside refunds   # refused
+plumbline access place-team refunds --inside payments
+```
+
 ## Remove from team
 
 Takes a member out of a team, or lets you leave it. What they were given directly stays.
@@ -903,7 +941,9 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `place` | {scope, name, visibility} |  |
-| `members` | list of text | Who is in it, by member identifier. |
+| `members` | list of text | Who is in it, by member identifier. Not those of the teams inside it. |
+| `inside` | text | Optional. The team it is inside of, whose access it also has. |
+| `teams` | list of text | The teams directly inside it, which have its access too. |
 | `access` | list of {scope, subject, level} | What the team was given elsewhere, where you can see it. |
 | `can_manage` | yes or no |  |
 

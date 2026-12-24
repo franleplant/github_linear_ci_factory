@@ -31,10 +31,21 @@ struct Model {
     members: BTreeMap<String, M>,
     /// Team and member.
     within: BTreeSet<(String, String)>,
+    /// A team, and the one it is inside of.
+    outer: BTreeMap<String, String>,
     /// Place, `m…` or `t…`, and an index into `LEVELS`.
     given: BTreeMap<(String, String), usize>,
 }
 impl Model {
+    /// A team and those it is inside of.
+    fn around(&self, team: &str) -> Vec<String> {
+        let next = |t: &String| self.outer.get(t).cloned();
+        std::iter::successors(Some(team.to_owned()), next).collect()
+    }
+    /// Whether they are in a team or in one inside it.
+    fn is_in(&self, team: &str, id: &str) -> bool {
+        self.within.iter().any(|(t, x)| x == id && self.around(t).iter().any(|t| t == team))
+    }
     fn person(&self, id: &str) -> bool {
         self.members.get(id).is_some_and(|m| m.active && !m.agent)
     }
@@ -44,7 +55,7 @@ impl Model {
             && match m.sponsor.as_deref() {
                 None => true,
                 Some(s) if s.starts_with('m') => !self.person(&s[1..]),
-                Some(s) => !self.within.iter().any(|(t, x)| *t == s[1..] && self.person(x)),
+                Some(s) => !self.members.keys().any(|x| self.is_in(&s[1..], x) && self.person(x)),
             }
     }
     /// Without anyone's limits.
@@ -63,7 +74,7 @@ impl Model {
         let own = |id: &str| {
             let m = &self.members[id];
             let mut holders = vec![format!("m{id}")];
-            holders.extend(self.within.iter().filter(|(_, x)| x == id).map(|(t, _)| format!("t{t}")));
+            holders.extend(TEAMS.iter().filter(|t| self.is_in(t.0, id)).map(|t| format!("t{}", t.0)));
             self.alone(if m.active { m.role } else { 0 }, &holders, place)
         };
         if self.paused(id) {
@@ -71,7 +82,10 @@ impl Model {
         }
         own(id).min(match m.sponsor.as_deref() {
             Some(s) if s.starts_with('m') => own(&s[1..]),
-            Some(s) => self.alone(2, &[s.to_owned()], place),
+            Some(s) => {
+                let all: Vec<String> = self.around(&s[1..]).iter().map(|t| format!("t{t}")).collect();
+                self.alone(2, &all, place)
+            }
             None => 3,
         })
     }
@@ -117,6 +131,8 @@ pub struct Tally {
     pub paused: usize,
     pub taken_over: usize,
     pub kept_the_last_owner: usize,
+    pub placed: usize,
+    pub circles: usize,
 }
 
 const REALM: &str = "access";
@@ -163,7 +179,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
         let ids: Vec<String> = m.members.keys().cloned().collect();
         let pick = |rng: &mut Rng| ids[rng.below(ids.len())].clone();
         let (mut by, mut who, other) = (pick(&mut rng), pick(&mut rng), pick(&mut rng));
-        let mut what = rng.below(12);
+        let mut what = rng.below(14);
         // Go looking for the rare cases.
         if rng.one_in(3)
             && let Some(p) = ids.iter().find(|id| m.members[*id].active && m.paused(id))
@@ -202,7 +218,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 let level = rng.below(4);
                 let to_team = rng.one_in(3);
                 let to = if to_team { format!("t{place}") } else { format!("m{who}") };
-                let itself = if to_team { ids.iter().any(|x| is_in(&place, x, &m) && m.own(&by, x)) } else { own };
+                let itself = if to_team { ids.iter().any(|x| m.is_in(&place, x) && m.own(&by, x)) } else { own };
                 let key = (team.clone(), to.clone());
                 let guest = !to_team && m.members[&who].role == 1 && level == 3;
                 raising = by_agent && itself && !guest && level > m.given.get(&key).copied().unwrap_or(0);
@@ -257,7 +273,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 } else {
                     format!("m{by}")
                 };
-                let mine = |s: &str, m: &Model| s[1..] == by || (s.starts_with('t') && is_in(&s[1..], &by, m));
+                let mine = |s: &str, m: &Model| s[1..] == by || (s.starts_with('t') && m.is_in(&s[1..], &by));
                 let old = m.members[&who].sponsor.clone();
                 let is_sponsor = old.as_deref().is_some_and(|s| mine(s, &m));
                 let may = if by_agent {
@@ -275,6 +291,28 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 }
                 let s = if to_team { json!({ "team": team }) } else { json!({ "member": new[1..] }) };
                 ("access.set_sponsor", json!({ "agent": who, "sponsor": s }), fits)
+            }
+            11 | 12 => {
+                let into = (!rng.one_in(4)).then(|| place.clone());
+                let old = m.outer.get(&team).cloned();
+                let itself = ids.iter().any(|x| m.is_in(&team, x) && m.own(&by, x));
+                let sees = m.level(&by, &team) > 0;
+                let may_enter = into.as_ref().is_none_or(|t| m.level(&by, t) == 3);
+                raising = by_agent && itself && into.is_some() && into != old && sees && may_enter;
+                let stays_out = old.is_none() && into.is_some();
+                let may_leave = stays_out || manages || old.as_ref().is_some_and(|t| m.level(&by, t) == 3);
+                let circle = into.as_ref().is_some_and(|t| m.around(t).contains(&team));
+                let may = sees && may_enter && may_leave && !raising;
+                let fits = may && !circle;
+                tally.circles += usize::from(may && can_act && circle);
+                tally.placed += usize::from(fits && can_act && into.is_some() && into != old);
+                if fits {
+                    match &into {
+                        Some(t) => drop(m.outer.insert(team.clone(), t.clone())),
+                        None => drop(m.outer.remove(&team)),
+                    }
+                }
+                ("access.place_team", json!({ "team": team, "inside": into, "why": WHY }), fits)
             }
             // Rarely, or nobody is left to act.
             _ if rng.one_in(3) => {
