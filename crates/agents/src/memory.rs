@@ -89,10 +89,7 @@ fn was_among(v: &View, left: &BTreeSet<String>, id: &str) -> Result<bool, Fault>
     }
     Ok(match &m.sponsor {
         Some(Subject::Member(s)) if m.is_agent() => left.contains(s),
-        Some(Subject::Team(t)) if m.is_agent() => {
-            let team = v.list::<kernel::access::TeamMember>(&(t,), None, usize::MAX)?.items;
-            team.iter().all(|x| left.contains(&x.member))
-        }
+        Some(Subject::Team(t)) if m.is_agent() => v.everyone_in(t)?.iter().all(|x| left.contains(x)),
         _ => !m.is_agent(),
     })
 }

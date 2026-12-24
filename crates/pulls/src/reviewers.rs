@@ -6,7 +6,6 @@ use crate::model::*;
 use crate::ops::Which;
 use code::owners;
 use code::packs::fault;
-use kernel::access::TeamMember;
 use kernel::*;
 use objects::Source;
 use schemars::JsonSchema;
@@ -88,9 +87,7 @@ fn owned(v: &View, p: &Pull) -> Result<(Files, BTreeMap<Subject, Files>), Fault>
 fn members(v: &View, who: &Subject) -> Result<Vec<String>, Fault> {
     Ok(match who {
         Subject::Member(m) => vec![m.clone()],
-        Subject::Team(t) => {
-            v.list::<TeamMember>(&(t,), None, usize::MAX)?.items.into_iter().map(|m| m.member).collect()
-        }
+        Subject::Team(t) => v.everyone_in(t)?.into_iter().collect(),
     })
 }
 /// Adds a request for review. A team that shares its reviews hands it to some of its members.
@@ -229,12 +226,12 @@ impl Command for Share {
 pub(crate) fn chosen(v: &View, p: &Pull, team: &str) -> Result<Option<Vec<String>>, Fault> {
     let Some(s) = v.get::<Sharing>(&team.to_owned())?.filter(|s| s.each > 0) else { return Ok(None) };
     let mut all = Vec::new();
-    for m in v.list::<TeamMember>(&(team,), None, usize::MAX)?.items {
-        let asked = p.reviewers.iter().any(|a| a.who == Subject::Member(m.member.clone()));
-        if !s.skip.contains(&m.member) && !asked && could(v, p, &m.member)?.is_some_and(|m| !m.is_agent()) {
+    for m in v.everyone_in(team)? {
+        let asked = p.reviewers.iter().any(|a| a.who == Subject::Member(m.clone()));
+        if !s.skip.contains(&m) && !asked && could(v, p, &m)?.is_some_and(|m| !m.is_agent()) {
             // Between equals, a different one for each pull request.
-            let turn = kernel::log::sha256_hex(format!("{}/{}", p.id, m.member).as_bytes());
-            all.push((load(v, &m.member)?, turn, m.member));
+            let turn = kernel::log::sha256_hex(format!("{}/{}", p.id, m).as_bytes());
+            all.push((load(v, &m)?, turn, m));
         }
     }
     all.sort();

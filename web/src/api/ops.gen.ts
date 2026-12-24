@@ -4038,6 +4038,13 @@ export type Place = {
   name: string;
   visibility: VisibilityName;
 };
+export type PlaceChange = {
+  place: Scope;
+  /** Who can do more there. */
+  gain: (ReachChange)[];
+  /** Who can do less there. */
+  lose: (ReachChange)[];
+};
 export type PollChoice = {
   label: string;
   /** What happens if it is chosen. */
@@ -4711,6 +4718,12 @@ export type QueuedPull = {
   head: Oid;
   /** Stands for what the pull request itself changes. It stays the same when the branch moves on, and when a new commit changes nothing. */
   own: string;
+};
+/** What someone can do at a place, before and after. */
+export type ReachChange = {
+  member: string;
+  before: LevelName;
+  after: LevelName;
 };
 export type Reacted = {
   emoji: string;
@@ -5857,7 +5870,7 @@ export type Taken = {
   from: Subject;
   /** What they had. */
   had: LevelName;
-  /** They were taken out of this team, and so lost what it can reach. */
+  /** They, or their team, were taken out of this team, and so lost what it can reach. */
   out_of_team: boolean;
   /** Without a member if no member did it, such as when the identity provider takes someone out. */
   by: Author;
@@ -7159,6 +7172,24 @@ export interface Ops {
   taken: (Taken)[];
   can_manage: boolean;
 } };
+  /** Puts a team inside another one, so that everyone in it also has what the other was given, or takes it out again. The answer says who gains and who loses access to what. Ask for a preview to see that first. */
+  "access.place_team": { input: {
+  /** The handle of the team to place, such as `payments`. */
+  team: string;
+  /** The handle of the team it goes inside of. Leave it out to take the team out of the one it is inside of now. */
+  inside?: string | null;
+  /** Why, if it leaves a team. Those who lose access are shown it. An agent has to say. */
+  why?: string | null;
+}; output: {
+  team: string;
+  inside?: string | null;
+  /** Where people's and agents' access changes. The first 200 changes. */
+  changes: (PlaceChange)[];
+  /** Whether there are more changes than those. */
+  more: boolean;
+  /** At how many more places access changes that you cannot see. */
+  unseen: number;
+} };
   /** Takes a member out of a team, or lets you leave it. What they were given directly stays. */
   "access.remove_from_team": { input: {
   team: string;
@@ -7285,8 +7316,12 @@ export interface Ops {
   team: string;
 }; output: {
   place: Place;
-  /** Who is in it, by member identifier. */
+  /** Who is in it, by member identifier. Not those of the teams inside it. */
   members: (string)[];
+  /** The team it is inside of, whose access it also has. */
+  inside?: string | null;
+  /** The teams directly inside it, which have its access too. */
+  teams: (string)[];
   /** What the team was given elsewhere, where you can see it. */
   access: (Grant)[];
   can_manage: boolean;
@@ -18658,6 +18693,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.picture": { title: "Picture", about: "A member's picture.", query: true, destructive: false, needs: ["member"], fields: {"member":"text"} },
   "access.pictures": { title: "Pictures", about: "Which members have a picture. Get one with access.picture.", query: true, destructive: false, needs: [], fields: {} },
   "access.place": { title: "Who has access", about: "Who was given access to a team, repository or channel, and who can read it without that. Owners and administrators manage every place except private channels.", query: true, destructive: false, needs: ["place"], fields: {"place":"text"} },
+  "access.place_team": { title: "Put team inside another", about: "Puts a team inside another one, so that everyone in it also has what the other was given, or takes it out again. The answer says who gains and who loses access to what. Ask for a preview to see that first.", query: false, destructive: true, needs: ["team"], fields: {"team":"text","inside":"text","why":"text"} },
   "access.remove_from_team": { title: "Remove from team", about: "Takes a member out of a team, or lets you leave it. What they were given directly stays.", query: false, destructive: true, needs: ["team","member"], fields: {"team":"text","member":"text","why":"text"} },
   "access.remove_member": { title: "Remove from organization", about: "Takes someone out of the organization, or lets you leave it. Their access and tokens end at once, their agents pause, and what they made stays.", query: false, destructive: true, needs: ["member"], fields: {"member":"text","why":"text"} },
   "access.revoke_token": { title: "Revoke access token", about: "Stops an access token, and any made with it, from working at once. Administrators can revoke anyone's.", query: false, destructive: true, needs: ["client"], fields: {"client":"text"} },
@@ -19459,7 +19495,9 @@ export const events: Record<string, string> = {
   "team.created": "A team was created.",
   "team.joined": "A member was added to a team.",
   "team.left": "A member left a team or was taken out of it.",
+  "team.placed": "A team was put inside another, and has what that one was given.",
   "team.reviews_changed": "A team changed how it shares reviews among its members.",
+  "team.taken_out": "A team was taken out of the one it was inside of.",
   "team.workflow_changed": "Someone changed how a team works.",
   "template.removed": "A ticket template was removed.",
   "template.saved": "A ticket template was saved.",
