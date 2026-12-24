@@ -71,6 +71,12 @@ plumbline queue freeze web $UNTIL "Nothing changes during the sale"
 plumbline queue thaw web
 ```
 
+An agent that manages the repository can do both too. What it stops goes on by itself after a day at most, and no agent can stop the same queue again within a day of that. A person can make a pause longer by pausing again while it lasts, let agents pause again before that day is over, and change how long an agent's pause can last in the settings.
+
+```sh
+plumbline queue let-agents-pause web   # refused, as a person has to confirm it
+```
+
 ## Take one out
 
 ```sh

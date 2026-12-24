@@ -136,7 +136,7 @@ function MoreActions(p: { detail: Detail; me: string | undefined }) {
   const waivable = d.needed.some((n) => n.what === "approvals" || n.what === "evidence");
   return (
     <Side title={t("More")}>
-      <div className="stacked pull-more">
+      <div className="stacked more-of">
         {mine && <EditPull detail={d} />}
         {open && (
           <FormButton op="pulls.remark" input={(form) => ({ pull: x.id, head: x.head, text: String(form.get("text")) })}>

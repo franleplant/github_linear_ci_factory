@@ -45,6 +45,7 @@ pub struct Criterion {
 }
 /// One thing the author was unsure of.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "AuthorDoubt")]
 pub struct Doubt {
     pub pull: u64,
     pub repo: String,

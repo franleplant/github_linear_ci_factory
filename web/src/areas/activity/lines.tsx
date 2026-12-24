@@ -19,9 +19,14 @@ export const claimed = (changes: Change[]): Map<string, string> =>
     return c.kind === "claim.added" && d.on ? [[String(d.claim), String(d.on)]] : [];
   }));
 
+/** The agents among the members in these changes, known by what only happens to agents. */
+export const agentsIn = (changes: Change[]): Set<string> =>
+  new Set(changes.flatMap((c) => (c.kind.startsWith("agent.") && (c.data as Data).agent ? [String((c.data as Data).agent)] : [])));
+
 /** The thing people know it by. A message is part of a conversation, and a push is part of a repository. */
-export function about(c: Change, claims: Map<string, string>): string {
+export function about(c: Change, claims: Map<string, string>, agents: Set<string>): string {
   const d = c.data as Data;
+  if (c.subject.startsWith("member:") && agents.has(c.subject.slice("member:".length))) return c.subject.replace("member:", "agent:");
   if (c.kind.startsWith("claim.")) return claims.get(String(d.claim)) ?? c.subject;
   if (c.kind.startsWith("message.") && d.conversation) return String(d.conversation).replace(/^thread:/, "message:");
   if (/^(branch|tag)\./.test(c.kind)) return `repo:${d.repo}`;

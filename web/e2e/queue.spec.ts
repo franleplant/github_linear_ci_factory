@@ -358,6 +358,49 @@ test("what a machine can show is shown again for what lands, and what a person r
   s.code.remove();
 });
 
+test("an agent holds the queue up for a day at most, and only a person makes that longer", { tag: "@film" }, async ({ page, request }) => {
+  const s = await start(request, "chandlery", { most: 1, least: 1, wait_minutes: 0 });
+  const p = await s.propose("rope", "Sell rope", { "pages/rope.sh": "echo rope\n" });
+  const agent = await Agent.at(request, "Night watch", `repo:${s.code.id}`);
+  await s.boss.use("access_give", { place: `repo:${s.code.id}`, to: { member: agent.id }, level: "manage" });
+  const hours = (n: number) => Date.now() + n * 3_600_000;
+  const pause = (n: number) => agent.use("queue_pause", { repo: s.code.id, until: hours(n), reason: "Two tests failed for no reason I can find" });
+
+  await signIn(page);
+  await open(page, s.queue);
+  await say(page, "An agent looks after this queue at night. It may pause it, but not for long.");
+  await expect(pause(30)).rejects.toThrow("24 hours from now");
+  await pause(3);
+  await s.boss.use("queue_add", { pull: p.id, head: p.head });
+  const paused = page.getByRole("status").filter({ hasText: "This queue is paused" });
+  await expect(paused).toContainText("Night watch");
+  await expect(paused).toContainText("Only a person can make it longer.");
+  await say(page, "It asked for 30 hours and was refused. It got 3. Everyone sees who paused it, why, and until when.");
+  await page.screenshot({ path: "../evidence-out/queue-paused-by-agent.png" });
+  await expect(pause(10)).rejects.toThrow();
+  await say(page, "It cannot make its own pause longer. Sam can, and then stands behind it.");
+  await page.getByRole("button", { name: "Extend pause" }).click();
+  await page.getByRole("dialog").getByRole("textbox", { name: "Reason" }).fill("I want to see those tests myself in the morning");
+  await page.getByRole("dialog").getByRole("button", { name: "Extend pause" }).click();
+  await expect(paused).toContainText("I want to see those tests myself");
+  await expect(paused).not.toContainText("Night watch");
+  await say(page, "Now it is Sam's pause, with Sam's reason.");
+  await page.getByRole("button", { name: "Resume merge queue" }).click();
+  await expect(paused).toBeHidden();
+  await expect(page.getByText("No agent can do so again until")).toBeVisible();
+  await expect(pause(1)).rejects.toThrow("less than a day ago");
+  await say(page, "The queue goes on. For a day no agent can stop it again, unless a person lets them.");
+  await page.screenshot({ path: "../evidence-out/queue-agents-wait.png" });
+  await page.getByRole("button", { name: "Let agents pause again" }).click();
+  await expect(page.getByText("No agent can do so again until")).toBeHidden();
+  await pause(1);
+  await expect(paused).toContainText("Night watch");
+  await say(page, "Sam lets them, once. How long an agent's pause can last is in the queue's settings, which only a person changes.");
+  await agent.use("queue_resume", { repo: s.code.id });
+  expect(await s.machine.work()).toBe(true);
+  s.code.remove();
+});
+
 test("the page of a pull request says that the queue took it out, and why", async ({ page, request }) => {
   const s = await start(request, "newsstand", { most: 1, least: 1, wait_minutes: 0, retries: 0 });
   const p = await s.propose("broken", "Show the stock", { "pages/stock.sh": "exit 1\n" });
