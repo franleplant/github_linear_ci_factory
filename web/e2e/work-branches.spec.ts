@@ -37,8 +37,8 @@ test("a person sees which branches are done, and deletes all of them at once", {
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(group("Done (2)")).toBeVisible();
 
-  await page.getByRole("button", { name: "Delete them by themselves from now on" }).click();
-  await expect(page.getByRole("button", { name: "Delete them by themselves from now on" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Delete them by themselves" }).click();
+  await expect(page.getByRole("button", { name: "Delete them by themselves" })).toHaveCount(0);
   await owner.use("pulls_merge", { pull: figs.id, head: figs.head });
   await expect.poll(async () => (await tips()).map((x) => x.name)).not.toContain("figs");
   await expect(group("Done (2)")).toBeVisible();
