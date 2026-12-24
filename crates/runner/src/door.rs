@@ -8,8 +8,9 @@ use crate::log::Written;
 use crate::programs::Running;
 use crate::proxy::{self, BACK};
 use crate::sandbox::Pod;
+use crate::ssh::Site;
 use crate::{Result, Trouble, While};
-use network::lines::{Frame, Line, Refused, Way, connect};
+use network::lines::{FOR_EDITORS, Frame, Line, Refused, Way, connect};
 use rustix::pty::{OpenptFlags, grantpt, ioctl_tiocgptpeer, openpt, unlockpt};
 use rustix::termios::{Winsize, tcsetwinsize};
 use serde::Deserialize;
@@ -151,20 +152,26 @@ struct Resize {
     columns: u16,
     rows: u16,
 }
-fn sized(columns: u16, rows: u16) -> Winsize {
+pub fn sized(columns: u16, rows: u16) -> Winsize {
     Winsize { ws_col: columns.clamp(2, 1000), ws_row: rows.clamp(2, 1000), ws_xpixel: 0, ws_ypixel: 0 }
 }
 
+/// Our side of a new terminal, and the one at which a program is started.
+pub fn open_terminal(size: Winsize) -> Result<(OwnedFd, OwnedFd)> {
+    let doing = "Opening a terminal";
+    let flags = OpenptFlags::RDWR | OpenptFlags::NOCTTY | OpenptFlags::CLOEXEC;
+    let ours = openpt(flags).while_(doing)?;
+    grantpt(&ours).while_(doing)?;
+    unlockpt(&ours).while_(doing)?;
+    let theirs = ioctl_tiocgptpeer(&ours, flags).while_(doing)?;
+    tcsetwinsize(&ours, size).while_(doing)?;
+    Ok((ours, theirs))
+}
 impl Terminal {
     /// Gives also the side at which a program is started.
     pub fn new(signs: Arc<Signs>) -> Result<(Terminal, OwnedFd)> {
         let doing = "Opening a terminal";
-        let ours = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY | OpenptFlags::CLOEXEC).while_(doing)?;
-        grantpt(&ours).while_(doing)?;
-        unlockpt(&ours).while_(doing)?;
-        let flags = OpenptFlags::RDWR | OpenptFlags::NOCTTY | OpenptFlags::CLOEXEC;
-        let theirs = ioctl_tiocgptpeer(&ours, flags).while_(doing)?;
-        tcsetwinsize(&ours, sized(80, 24)).while_(doing)?;
+        let (ours, theirs) = open_terminal(sized(80, 24))?;
         let (keys, typed) = sync_channel::<Vec<u8>>(64);
         let mut to = File::from(ours.try_clone().while_(doing)?);
         // Waits while the program inside does not read, and ends with the terminal.
@@ -197,9 +204,25 @@ impl Terminal {
             shown.lock().unwrap_or_else(PoisonError::into_inner).now.clear();
         })
     }
-    pub fn open(&self, s: &dyn Server, a: &Attempt, go_on: &dyn Fn() -> bool) -> Result<Open> {
+    /// Lets people in to this terminal, and with `site` also their editors.
+    pub fn open(&self, s: &dyn Server, a: &Attempt, site: Option<Site>, go_on: &dyn Fn() -> bool) -> Result<Open> {
         let (ours, shown, keys, signs) = (self.ours.clone(), self.shown.clone(), self.keys.clone(), self.signs.clone());
-        Open::new(s, a, go_on, move |line| visit(line, ours.clone(), shown.clone(), keys.clone(), signs.clone()))
+        let site = site.map(Arc::new);
+        Open::new(s, a, go_on, move |mut line| {
+            let site = site.clone();
+            let (ours, shown, keys, signs) = (ours.clone(), shown.clone(), keys.clone(), signs.clone());
+            async move {
+                if let Some(site) = site {
+                    // The server says first what they come for.
+                    match line.receive.recv().await {
+                        Some(Frame::Text(t)) if t == FOR_EDITORS => return site.meet(line).await,
+                        Some(_) => {}
+                        None => return,
+                    }
+                }
+                visit(line, ours, shown, keys, signs).await;
+            }
+        })
     }
 }
 async fn visit(

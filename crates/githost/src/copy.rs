@@ -4,6 +4,7 @@ use crate::git::{git, output};
 use crate::receive::Packed;
 use crate::{Host, Result, Trouble};
 use code::Repo;
+use code::gate::Guard;
 use code::model::{Pack, Ref};
 use files::store::Files;
 use kernel::{Actor, Fault, View};
@@ -34,6 +35,8 @@ pub struct Repository<'a> {
     pub repo: Repo,
     /// Every branch and tag, as of when it was opened.
     pub refs: Vec<Ref>,
+    /// Names, or the beginnings of them, that this actor is not offered.
+    pub(crate) hidden: Vec<String>,
     pub(crate) at: PathBuf,
 }
 
@@ -50,14 +53,25 @@ impl Host {
         let mut state = lock(&state);
         let id = repo.id.clone();
         let look = move |v: &View| {
+            let clean = (v.service::<Guard>()?.stays_clean)(v)?;
             v.as_system("whoever asked for this may read the repository, and the copy is for everyone", |v| {
                 let packs = v.list::<Pack>(&(&id,), None, usize::MAX)?.items;
                 let refs = v.list::<Ref>(&(&id,), None, usize::MAX)?.items;
                 let repo = v.get::<Repo>(&id)?.ok_or_else(|| Fault::not_found("such repository"))?;
-                Ok((repo, packs, refs, v.service::<Files>()?.clone()))
+                let mut hidden = Vec::new();
+                if clean {
+                    // Those of pull requests are many, and any of them can be from outside.
+                    hidden.push("refs/pull".to_owned());
+                    for r in &refs {
+                        if !v.is_trusted(&repo.scope(), r.origin())? {
+                            hidden.push(r.name().to_owned());
+                        }
+                    }
+                }
+                Ok((repo, packs, refs, hidden, v.service::<Files>()?.clone()))
             })
         };
-        let ((repo, packs, refs, files), _) = self.engine.look(realm, actor.clone(), now, look)?;
+        let ((repo, packs, refs, hidden, files), _) = self.engine.look(realm, actor.clone(), now, look)?;
         if !at.join("objects/pack").exists() {
             *state = State::default();
             fs::create_dir_all(at.join("objects/pack"))?;
@@ -93,7 +107,7 @@ impl Host {
             replace(&at.join("HEAD"), &head)?;
             state.head = head;
         }
-        Ok(Repository { host: self, realm: realm.into(), actor, repo, refs, at })
+        Ok(Repository { host: self, realm: realm.into(), actor, repo, refs, hidden, at })
     }
 }
 

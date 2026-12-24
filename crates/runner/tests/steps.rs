@@ -8,8 +8,10 @@ mod common;
 
 use agents::talk::Turn;
 use common::*;
+use kernel::Actor;
 use kernel::log::sha256_hex;
 use serde_json::{Value, json};
+use sim::world;
 use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -811,6 +813,25 @@ fn a_workbench_goes_on_with_what_was_not_pushed() {
     let log = s.log(&d["run"], 0);
     assert!(log.contains("is not in this log") && !log.contains("euros"), "{log}");
 
+    // It can be taken out, and gone on with somewhere else.
+    let asked = format!("http://{}/unpushed/acme/{}", s.at, d["id"].as_str().unwrap());
+    let copy = s.folder.join("copy");
+    std::fs::create_dir_all(&copy).unwrap();
+    let sh = |script: &str| {
+        let o = Command::new("sh").args(["-ec", script]).current_dir(&copy).output().unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        String::from_utf8(o.stdout).unwrap()
+    };
+    let address = format!("http://x:boss@{}/git/acme/{}", s.at, code["repo"].as_str().unwrap());
+    let there = sh(&format!(
+        "curl -sf --noproxy '*' -H 'authorization: Bearer boss' -o main.bundle {asked}
+        export GIT_CONFIG_NOSYSTEM=1 HOME=$PWD no_proxy='*'; git clone -q {address} shop; cd shop
+        git fetch -q ../main.bundle refs/unpushed; git restore --source FETCH_HEAD --staged --worktree :/
+        git status --short; cat price.txt; git fetch -q ../main.bundle 'refs/heads/*:refs/remotes/workbench/*'
+        git log -1 --format='%s' workbench/fix"
+    ));
+    assert_eq!(there, "A  new\nM  price.txt\n14 euros\nDearer\n");
+
     // Somebody else goes on meanwhile.
     s.push("shop", &[("other.txt", "theirs\n")]);
     let d = open();
@@ -835,9 +856,166 @@ fn a_workbench_goes_on_with_what_was_not_pushed() {
     assert!(!said.contains("Getting ready ended"), "{said}");
     close(&d);
 
-    // Nothing is left to keep, so the branch is as the server has it.
+    // Nothing is left to keep, so the branch is as the server has it. A branch from outside is not
+    // offered here, and its own is pushed like anywhere else.
+    let outside = Actor { run: Some("1".into()), untrusted: true, ..s.boss.clone() };
+    let moves = json!([{ "name": "refs/heads/evil", "from": null, "to": code["commit"] }]);
+    let input = json!({ "repo": code["repo"], "moves": moves });
+    world::ask(&s.engine, "acme", &outside, "code.push", input, None, server::now()).unwrap();
     let d = open();
-    types(&s, &d, &[("cat other.txt; echo \"[$(git status --short)]\"\r", "theirs\r\n[]")]);
+    types(
+        &s,
+        &d,
+        &[
+            ("cat other.txt; echo \"[$(git status --short)]\"\r", "theirs\r\n[]"),
+            ("git fetch -q; echo \"<$(git branch -r)>\"\r", "<  origin/main>"),
+            ("git push origin main:other\r", "can push only to its own branch, main"),
+            ("echo mine > mine.txt; git add .; git commit -qm Mine; git push -q; echo pushed $?\r", "pushed 0"),
+            ("echo $(git status --short --branch)\r", "## main...origin/main\r"),
+        ],
+    );
+    close(&d);
+    let file = s.must("code.file", json!({ "repo": code["repo"], "path": "mine.txt" }));
+    assert!(file.to_string().contains("mine"), "{file}");
+}
+/// CI-20: people connect their own editor, with the SSH client that they have. What it does here is what
+/// editors do: commands, files, a terminal, and ports.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn an_editor_connects_to_a_workbench() {
+    let s = Site::new("editor");
+    let code = s.push("shop", &[("price.txt", "12 euros\n")]);
+    let place = format!("repo:{}", code["repo"].as_str().unwrap());
+    let text = format!(
+        "name = 'Places'\n[[steps]]\nid = 'w'\nimage = '{GIT}'\nsetup = 'echo set up > /tmp/is'\n\
+         env = {{ OURS = 'a b' }}\nworkbench = {{}}\n"
+    );
+    s.must("workflows.save", json!({ "place": place, "text": text, "on": true }));
+    let d = s.must("workbenches.open", json!({ "repo": code["repo"], "branch": "main" }));
+    reaches(&s, &d, "open");
+
+    let programs = Path::new(env!("CARGO_BIN_EXE_runner")).parent().unwrap();
+    assert!(programs.join("plumbline").exists(), "Build it first: cargo build -p cli");
+    let path = format!("{}:{}", programs.display(), std::env::var("PATH").unwrap());
+    let config = s.folder.join("ssh");
+    let setup = Command::new(programs.join("plumbline")).args(["connect", "--setup"]).output().unwrap();
+    std::fs::write(&config, setup.stdout).unwrap();
+    let host = format!("{}.workbench", d["id"].as_str().unwrap());
+    let with = |token: &str, program: &str| {
+        let mut c = Command::new("timeout");
+        c.args(["20", program, "-F"])
+            .arg(&config)
+            .env("PATH", &path)
+            .env("NO_PROXY", "127.0.0.1")
+            .current_dir(&s.folder);
+        c.env("PLUMBLINE_URL", format!("http://{}", s.at)).env("PLUMBLINE_ORG", "acme").env("PLUMBLINE_TOKEN", token);
+        c
+    };
+    // What it was given, its code, and what it said at each of its two outputs.
+    let said = |c: &mut Command, input: &[(&str, u64)]| {
+        use std::io::Write;
+        use std::process::Stdio;
+        let mut p = c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+        let mut to = p.stdin.take().unwrap();
+        for (text, seconds) in input {
+            std::thread::sleep(Duration::from_secs(*seconds));
+            to.write_all(text.as_bytes()).unwrap();
+        }
+        drop(to);
+        let o = p.wait_with_output().unwrap();
+        let text = |b: Vec<u8>| String::from_utf8_lossy(&b).into_owned();
+        (o.status.code().unwrap(), text(o.stdout), text(o.stderr))
+    };
+    let run = |command: &str, input: &str| said(with("boss", "ssh").args([&host, command]), &[(input, 0)]);
+
+    // Commands, as if they were started in the workbench's terminal.
+    let r = run("cat; echo \"$OURS, $(cat /tmp/is), $(pwd), $0\"; echo wrong >&2; exit 3", "typed\n");
+    assert_eq!(r, (3, "typed\na b, set up, /work, bash\n".into(), "wrong\n".into()));
+    // With no more rights than those have, and in the same places.
+    let rights = "grep -E '^(Uid|Gid|Groups|CapPrm|CapEff|NoNewPrivs|Seccomp):'";
+    let places = "for n in mnt pid net ipc uts cgroup user; do readlink /proc/$P/ns/$n; done";
+    let of = |p: &str| {
+        run(&format!("P={p}; {rights} /proc/$P/status; {places}; tr '\\0' '\\n' < /proc/$P/environ | sort"), "").1
+    };
+    let (ours, first) = (of("$$"), of("2"));
+    let lines = |t: &str| {
+        t.lines().filter(|l| !l.starts_with("SHLVL=") && !l.starts_with("_=")).map(String::from).collect::<Vec<_>>()
+    };
+    assert!(ours.contains("CapEff") && ours.contains("mnt:[") && ours.contains("OURS=a b"), "{ours}");
+    assert_eq!(lines(&ours), lines(&first));
+    let (_, seen, _) = run("ps -e 2>/dev/null | wc -l; ls /proc | grep -c '^[0-9]'; ls /home /root/.ssh 2>&1", "");
+    assert!(!seen.contains("runner"), "{seen}");
+    // What stays in the background neither holds up its command nor ends with it.
+    let began = Instant::now();
+    assert_eq!(run("sleep 300 & echo $!", "").0, 0);
+    assert!(began.elapsed() < Duration::from_secs(20));
+    assert_eq!(run("grep -l sleep /proc/[0-9]*/comm | wc -l", "").1, "1\n");
+
+    // A terminal, which knows its size, can be interrupted, and gives the code of its shell.
+    let typed =
+        [("echo \"[$TERM $-]\"; stty size\n", 0), ("sleep 300; echo went on\n", 1), ("\u{3}", 1), ("exit 5\n", 1)];
+    let (code_of, shown, _) = said(with("boss", "ssh").args(["-tt", &host]), &typed);
+    assert_eq!(code_of, 5, "{shown}");
+    for want in ["himBH", "24 80", "^C"] {
+        assert!(shown.contains(want), "{want}: {shown}");
+    }
+
+    // Files, by scp and by hand.
+    let big: Vec<u8> = (0..3_000_000_u32).map(|n| (n.wrapping_mul(2_654_435_761) >> 13).to_le_bytes()[0]).collect();
+    std::fs::write(s.folder.join("big"), &big).unwrap();
+    assert_eq!(said(with("boss", "scp").args(["-p", "big", &format!("{host}:up")]), &[]).0, 0);
+    assert_eq!(run("sha256sum < up", "").1, format!("{}  -\n", sha256_hex(&big)));
+    assert_eq!(said(with("boss", "scp").args([&format!("{host}:/work/up"), "down"]), &[]).0, 0);
+    assert!(std::fs::read(s.folder.join("down")).unwrap() == big);
+    let by_hand = "pwd\nmkdir new\nput big new/a\nrename new/a new/b\nln -s b new/c\nchmod 700 new/b\nls -l new\nls new/\n\
+                   get new/c back\nrm new/b\nrm new/c\nrmdir new\nls /nothing\n";
+    let (_, listed, wrong) = said(with("boss", "sftp").args(["-b", "-", &host]), &[(by_hand, 0)]);
+    for want in ["/work", "-rwx------", "lrwxrwxrwx"] {
+        assert!(listed.contains(want), "{want}: {listed}{wrong}");
+    }
+    assert!(wrong.contains("not found"), "{wrong}");
+    assert!(std::fs::read(s.folder.join("back")).unwrap() == big);
+    assert_eq!(run("ls", "").1, "price.txt\nup\n");
+
+    // A port of a program in the workbench, and nothing that is not in it.
+    let serve = "perl -MIO::Socket::INET -e '$l = IO::Socket::INET->new(Listen => 1, LocalAddr => \"127.0.0.1:7000\"); \
+                 $c = $l->accept; print $c scalar(<$c>) . \"seen\\n\";'";
+    let asks = "i=0; until [ $i = 50 ]; do grep -q ':1B58 ' /proc/net/tcp && break; sleep .1; i=$((i+1)); done";
+    std::thread::scope(|t| {
+        t.spawn(|| run(serve, ""));
+        run(asks, "");
+        let r = said(with("boss", "ssh").args(["-W", "localhost:7000", &host]), &[("hello\n", 0)]);
+        assert_eq!((r.0, r.1.as_str()), (0, "hello\nseen\n"), "{}", r.2);
+    });
+    for elsewhere in ["example.com:80", &s.at] {
+        let elsewhere = elsewhere.replace("127.0.0.1", "0.0.0.0");
+        let r = said(with("boss", "ssh").args(["-W", &elsewhere, &host]), &[]);
+        assert!(r.0 != 0 && r.2.contains("forwarding failed"), "{r:?}");
+    }
+
+    // Somebody else does not get in, and learns why.
+    let (code_of, _, why) = said(with("nobody", "ssh").args([&host, "true"]), &[]);
+    assert!(code_of == 255 && why.contains("access token is not valid"), "{why}");
+    let other = s
+        .must("access.add_member", json!({ "name": "Other", "kind": "agent", "sponsor": { "member": s.boss.member } }))
+        ["id"]
+        .clone();
+    s.must("access.give", json!({ "place": place, "to": { "member": other }, "level": "manage" }));
+    s.must("access.add_token", json!({ "name": "o", "hash": sha256_hex(b"other"), "member": other }));
+    let (code_of, _, why) = said(with("other", "ssh").args([&host, "true"]), &[]);
+    assert!(code_of == 255 && why.contains("Only whoever opened it"), "{why}");
+    // Closing it ends every connection, and nothing that was done is in the log.
+    std::thread::scope(|t| {
+        let waits = t.spawn(|| run("sleep 100", ""));
+        std::thread::sleep(Duration::from_secs(1));
+        s.must("previews.close", json!({ "preview": d["id"] }));
+        reaches(&s, &d, "closed");
+        assert_ne!(waits.join().unwrap().0, 0);
+    });
+    let log = s.log(&d["run"], 0);
+    assert!(!log.contains("price") && !log.contains("typed"), "{log}");
+    let (code_of, _, why) = run("true", "");
+    assert!(code_of == 255 && why.contains("This workbench is closed"), "{why}");
 }
 /// Waits until a preview, terminal or workbench is in this state.
 fn reaches(s: &Site, d: &Value, state: &str) -> Value {

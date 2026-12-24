@@ -1,11 +1,11 @@
 // Places to work: a running environment on a branch, with a terminal, for whoever opened it (CI-20).
-import { Laptop } from "lucide-react";
+import { Download, Laptop } from "lucide-react";
 import { type ReactNode, Suspense, lazy } from "react";
 import { useNavigate, useParams } from "react-router";
-import { useAll, useRead } from "../../api/client";
+import { unpushedUrl, useAll, useRead } from "../../api/client";
 import type { Door } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { Act, By, Facts, Loaded, Notice, ObjectPage, Reference, Row, Rows, Section, Side, Time } from "../../ui";
+import { Act, By, CodeSnippet, Facts, Loaded, Notice, ObjectPage, Reference, Row, Rows, Section, Side, Time } from "../../ui";
 import { Log } from "./Log";
 import { Commit, PlaceName, Told, Untrusted, useWhere } from "./common";
 import { DoorMark } from "./marks";
@@ -65,6 +65,26 @@ export function Workbenches() {
         </Rows>
       )}
     </Loaded>
+  );
+}
+
+/** How to get in with an editor on one's own computer. The settings are the same for every workbench. */
+function OwnEditor(p: { id: string }) {
+  const host = `${p.id}.workbench`;
+  return (
+    <Section title={t("Use your own editor")}>
+      <p>{t("It gets in over SSH, as you. Do this once on your computer, where the command line program is signed in:")}</p>
+      <CodeSnippet language="sh" text="plumbline connect --setup >> ~/.ssh/config" />
+      <p>
+        <a className="button" href={`vscode://vscode-remote/ssh-remote+${host}/work`}>
+          <Laptop aria-hidden="true" />
+          {t("Open in VS Code")}
+        </a>
+      </p>
+      <p>{t("Any other editor or program that speaks SSH uses this name. The files are in /work.")}</p>
+      <CodeSnippet language="sh" text={`ssh ${host}`} />
+      <p className="muted small">{t("While an editor is connected, the workbench counts as used. Close the editor when you stop working.")}</p>
+    </Section>
   );
 }
 
@@ -133,6 +153,13 @@ export function OneWorkbench() {
                 <Suspense fallback={<p className="muted">{t("Connecting to the machine.")}</p>}>
                   <Terminal key={d.run} id={d.id} name={branch} alone />
                 </Suspense>
+                {w && (
+                  <p className="small">
+                    {w.untrusted
+                      ? t("Something from outside that nobody accepted is on this branch, and programs in a workbench can do what you do. So nothing can be pushed from here. You can take it out below, look at it, and push it yourself.")
+                      : t("Push to {branch} with git push. No other branch can be pushed from here.", { branch })}
+                  </p>
+                )}
                 {w && d.until && (
                   <p className="muted small">
                     {rich("It stops when nobody uses it for {minutes}, and {when} at the latest. What you did not push is then kept for {days}, except files that Git ignores.", {
@@ -143,6 +170,20 @@ export function OneWorkbench() {
                   </p>
                 )}
               </>
+            )}
+            {d.state === "open" && mine && <OwnEditor id={d.id} />}
+            {mine && w?.saved_at != null && (
+              <Section title={t("Take out what is not pushed")}>
+                <p>{t("You can go on with it on your own computer. The file has your commits, and your files as they were when they were last kept.")}</p>
+                <p>
+                  <a className="button" href={unpushedUrl(d.id)} download>
+                    <Download aria-hidden="true" />
+                    {t("Download it")}
+                  </a>
+                </p>
+                <p>{t("In a copy of the repository, this puts the files there for you to look at, commit and push:")}</p>
+                <CodeSnippet language="sh" text={`git fetch origin\ngit fetch ~/Downloads/${branch.replaceAll("/", "-")}.bundle refs/unpushed\ngit restore --source FETCH_HEAD --staged --worktree :/`} />
+              </Section>
             )}
             {d.state !== "open" && d.run && (
               <Section title={t("How it was made ready")}>
