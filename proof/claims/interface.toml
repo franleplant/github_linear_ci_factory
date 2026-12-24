@@ -90,6 +90,7 @@ covers = "code"
 file = "web/e2e/every-view.spec.ts"
 check = "every view says so when it is loading, offline, broken or closed to the reader"
 limits = "One page of each kind. Failures are given by the check in place of the server. Does not judge the design of the states."
+completes = true
 
 [[claim]]
 supports = ["QUAL-8", "QUAL-12"]
@@ -152,7 +153,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/ui.spec.ts"
 check = "what a page offers to an agent works as copied"
-limits = "One read and one action. No command line form yet."
+limits = "One read and one action. The form for the command line is shown by `whatever is on screen can be copied as a call, and the call gives the same`."
 
 [[claim]]
 supports = ["G11", "QUAL-8"]
@@ -234,6 +235,7 @@ covers = "code"
 file = "web/e2e/work-links.spec.ts"
 check = "a ticket, its pull request, its run and its discussion are one step from each other"
 limits = "One run by a push. The same shortcut and place for an action in all areas is checked elsewhere, by names only."
+completes = true
 
 [[claim]]
 supports = ["NAV-12"]

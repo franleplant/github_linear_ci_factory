@@ -41,7 +41,7 @@ fn bare(all: &Value, v: &Value, within: &str, seen: &mut BTreeSet<String>, found
 }
 
 /// Fields that are called alike and do not say who did something, or for which no program can stand in.
-const MEANS_SOMETHING_ELSE: [(&str, &str); 25] = [
+const MEANS_SOMETHING_ELSE: [(&str, &str); 27] = [
     ("ActivityChange.asked_by", "The person an agent works for. Who did it, and through what, is beside it."),
     ("Actor.asked_by", "As above."),
     ("Actor.approved_by", "The person who approved it in Plumbline, in person."),
@@ -66,7 +66,9 @@ const MEANS_SOMETHING_ELSE: [(&str, &str); 25] = [
     ("RuleStep.agreed_by", "As above."),
     ("RuleBehind.agreed_by", "As above."),
     ("ApprovalAnswer.by", "As above."),
+    ("ImportAccepted.by", "As above."),
     ("AgentTree.held_by", "The agent that is paused or gone, which did nothing here."),
+    ("FoundItem.by", "What the other service calls them."),
 ];
 
 #[test]

@@ -3,7 +3,7 @@
 use crate::op::{Fault, RefusalCode};
 use crate::record::{Record, index, primary};
 use crate::trust::Origin;
-use crate::tx::{State, View, untrusted_run};
+use crate::tx::{State, View, made_in_run, untrusted_run};
 use rules::access as rule;
 use rules::access::{Level, Standing};
 use schemars::JsonSchema;
@@ -798,8 +798,13 @@ pub(crate) fn decide(state: &State, actor: &Actor, scope: &Scope) -> Result<Deci
         let level = if unseen.is_some() { Level::None } else { Level::Manage };
         limit(Standing { level, inside: true }, Step { reason: Reason::Audience, level, through: unseen.flatten() });
     }
+    let made = match &actor.run {
+        Some(run) if !actor.caps.is_empty() => state.get_raw(&made_in_run(run, scope))?.is_some(),
+        _ => false,
+    };
     for c in &actor.caps {
-        let level = c.at(scope);
+        // Nobody could list a place that the run made itself.
+        let level = if made { Level::Manage } else { c.at(scope) };
         limit(Standing { level, inside: true }, Step { reason: Reason::Limit, level, through: None });
     }
     standing.level = rule::narrowed(standing.level, &limits);

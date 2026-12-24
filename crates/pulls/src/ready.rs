@@ -387,7 +387,14 @@ pub fn standing(v: &View, p: &Pull, asking: &Asking) -> Result<Standing, Fault> 
             met.extend(a.map(|a| Met { rule: None, what: Condition::ContentAccepted { by: a.by }, waived: false }));
         } else if !(asking.unattended && allowed()) {
             merge.untrusted = Some(why);
-            let text = "The commits come from someone without write access. A person who has it needs to read and accept them.";
+            let text = match why {
+                kernel::trust::Untrusted::Run => {
+                    "The commits come from a run that had read something from outside. A person with write access needs to read and accept them."
+                }
+                _ => {
+                    "The commits come from someone without write access. A person who has it needs to read and accept them."
+                }
+            };
             items.push(
                 item(What::Untrusted, Waits::Writer, text)
                     .by("pulls.accept_content", json!({ "pull": p.id, "head": p.head })),

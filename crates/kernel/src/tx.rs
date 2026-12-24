@@ -300,6 +300,11 @@ pub(crate) fn untrusted_run(run: &str) -> Vec<u8> {
     encode(&("untrusted run", run))
 }
 
+/// Where it is kept that a run made a place.
+pub(crate) fn made_in_run(run: &str, place: &Scope) -> Vec<u8> {
+    encode(&("made in run", run, &place.0))
+}
+
 /// An event with when, by whom and where in the log it happened.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct Happened {
@@ -868,6 +873,17 @@ impl<'a> Tx<'a> {
         crate::stored::note(r, &value);
         self.state.put_raw(key, Some(value));
         self.forget_levels::<R>();
+        Ok(())
+    }
+    /// Saves a place that did not exist before. A run can use what it made, although its workflow
+    /// could not name it beforehand. Its other limits stay: the members behind it, the operations it
+    /// may use, and what it may tell whom.
+    pub fn put_new_place(&mut self, place: &Place) -> Result<(), Fault> {
+        self.put(place)?;
+        if let Some(run) = self.actor().run.clone() {
+            self.state.put_raw(made_in_run(&run, &place.scope), Some(b"true".to_vec()));
+            self.view.decided.borrow_mut().clear();
+        }
         Ok(())
     }
     pub fn remove<R: Record>(&mut self, r: &R) -> Result<(), Fault> {

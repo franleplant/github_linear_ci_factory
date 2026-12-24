@@ -45,6 +45,9 @@ pub struct CodeFile {
 pub trait Code: Send + Sync {
     /// Whether this exact version can be relied on (ACC-14).
     fn is_trusted(&self, v: &View, repo: &str, commit: &str) -> Result<bool, Fault>;
+    /// Whether an event that counted as from outside was only about a version of code, and that very
+    /// version can be relied on by now, because someone accepted it (ACC-14).
+    fn was_accepted(&self, v: &View, event: &serde_json::Value) -> Result<bool, Fault>;
     /// Stands for the names and contents of all files that fit one of these patterns. None if they
     /// cannot be compared.
     fn fingerprint(&self, v: &View, repo: &str, commit: &str, patterns: &[String]) -> Result<Option<String>, Fault>;

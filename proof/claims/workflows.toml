@@ -142,7 +142,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/simulation.rs"
 check = "runs_keep_their_promises_through_failures"
-limits = "300 seeds of 80 steps, two servers and up to three machines that can die. Machines are simulated, and no real command runs. Costs are reported by the simulated machines. Model requests are not metered one by one yet."
+limits = "300 seeds of 80 steps, two servers and up to three machines that can die. Machines are simulated, and no real command runs. Costs are reported by the simulated machines. Requests to a model are not in it. They are counted one by one in crates/models."
 
 [[claim]]
 supports = ["WF-11", "WF-15"]
@@ -286,7 +286,7 @@ level = "tested"
 covers = "code"
 file = "crates/runner/tests/steps.rs"
 check = "a_step_gets_the_code_and_later_steps_get_what_it_made"
-limits = "One small image. Screens for logs and files are not built yet."
+limits = "One small image. Logs and files are read through operations and not on screen."
 
 [[claim]]
 supports = ["G14"]
@@ -396,7 +396,7 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/git.rs"
 check = "results_are_used_again_tried_again_and_explained"
-limits = "Explanations go by signs of common tools, and are marked as suggestions. The merge queue does not pass cases on yet."
+limits = "Explanations go by signs of common tools, and are marked as suggestions. That the merge queue passes on what failed is shown in crates/sim/tests/queue.rs."
 
 [[claim]]
 supports = ["CI-4", "ACC-14"]
@@ -1217,7 +1217,7 @@ level = "tested"
 covers = "code"
 file = "crates/server/tests/git.rs"
 check = "a_deployment_goes_out_in_parts_and_back_if_it_is_not_healthy"
-limits = "One pull request with one ticket. Links to evidence are shown by claims of their own. At most a few hundred commits are looked at, so a very large deployment can leave out the oldest."
+limits = "One pull request with one ticket. The evidence of a deployment is shown by `a run and what it deployed show their evidence, and the next change says what it may affect`. At most a few hundred commits are looked at, so a very large deployment can leave out the oldest."
 
 [[claim]]
 supports = ["WF-2", "ACC-14"]

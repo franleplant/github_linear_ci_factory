@@ -113,7 +113,7 @@ level = "checked_within_limits"
 covers = "code"
 file = "crates/rules/src/reads.rs"
 check = "only_the_two_exceptions_pass"
-limits = "The rule only. There is no screen yet for allowing a workflow to publish, and none for approving one text."
+limits = "The rule only. Allowing a workflow to publish has a screen, shown by a film of its own. Nobody can approve one text."
 
 [[claim]]
 supports = ["FAC-13", "FAC-27"]
@@ -275,7 +275,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "a_workflow_publishes_only_where_a_manager_of_the_source_allowed_it"
-limits = "One history with teams and tickets. There is no way yet for a person to approve one exact text."
+limits = "One history with teams and tickets. A person cannot approve one exact text, only a workflow that publishes."
 
 [[claim]]
 supports = ["FAC-17", "FAC-27"]
@@ -419,7 +419,7 @@ level = "proved"
 covers = "code"
 file = "crates/rules/src/flags.rs"
 check = "nothing_goes_out_before_a_person_looked"
-limits = "The rule by itself. That every way out asks it is tested, for merging, the merge queue and connected services. There are no deployments yet."
+limits = "The rule by itself. That every way out asks it is tested, for merging, the merge queue and connected services. Deployments do not ask it."
 
 [[claim]]
 supports = ["FAC-30"]
