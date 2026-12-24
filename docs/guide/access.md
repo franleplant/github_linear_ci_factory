@@ -68,7 +68,11 @@ If the identity provider tells Plumbline about its groups, a team can follow one
 plumbline access groups --team payments
 ```
 
-With the `id` of a group from there, `access follow-group` links it. Without one, it stops following, and everyone in the team stays.
+To link one, add `--group` with its `id` from there. Without it, the team stops following, and everyone in it stays.
+
+```sh
+plumbline access follow-group payments
+```
 
 ## Invite people
 
@@ -179,7 +183,8 @@ A review puts everything that gives access to the people who manage it: people, 
 An administrator starts one, or sets how often one starts by itself. If the rule says so, what nobody confirms in time ends. The last owner never loses access that way.
 
 ```sh
-plumbline access start-review --days 14
+REVIEW=$(plumbline access start-review --days 14 --only id)
+plumbline access review $REVIEW
 plumbline access reviews
 plumbline access review-rules
 ```
@@ -188,6 +193,7 @@ Setting the rule and answering are decisions of a person, so they are confirmed 
 
 ```sh
 plumbline access set-review-rules --every-days 90 --ends --reason "Our auditor asks for it"   # refused
+plumbline access answer-review $REVIEW "[\"member:$ADA\"]" --keep --why "Fixes bugs every week"   # refused
 ```
 
 ## What is held up
