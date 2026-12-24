@@ -258,3 +258,81 @@ covers = "code"
 file = "crates/rules/src/hold.rs"
 check = "nothing_under_a_hold_is_lost"
 limits = "The decision about one record. That every save and removal asks for it follows from where it is called, in the kernel, and is tested."
+
+[[claim]]
+supports = ["ADM-1", "ADM-2"]
+claim = "In the browser, a policy of the organization holds in every repository, and the list of settings says where a value comes from."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/settings.spec.ts"
+check = "a policy holds in every repository, and settings say where a value comes from"
+limits = "One organization, one repository and one person."
+completes = true
+
+[[claim]]
+supports = ["ADM-3"]
+claim = "In the browser, one page adds up what runs cost, by team, repository, workflow, agent and person."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/seen-runs.spec.ts"
+check = "evidence is made again with one press, workflows that start each other are stopped, and the page of costs adds it up"
+limits = "A few runs with made-up prices. Storage is measured once a day, which this does not wait for."
+completes = true
+
+[[claim]]
+supports = ["ADM-8"]
+claim = "In the browser, an organization is exported and downloaded, and other programs read what is in it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/exports.spec.ts"
+check = "an organization is exported, and other programs read it"
+limits = "One small organization, exported by its owner."
+completes = true
+
+[[claim]]
+supports = ["ADM-12"]
+claim = "In the browser, a part that does not work is named on the page that needs it, with a link to the status of everything, and not on other pages."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/status.spec.ts"
+check = "a part that does not work says so on the pages that need it"
+limits = "The answer about the state is changed on its way to the browser. No part is really stopped."
+completes = true
+
+[[claim]]
+supports = ["ADM-13"]
+claim = "In the browser, something that was reported is hidden, and whoever wrote it is blocked."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/moderation.spec.ts"
+check = "something reported is hidden, and whoever wrote it is blocked"
+limits = "One reported message, one person who manages the place."
+completes = true
+
+[[claim]]
+supports = ["ADM-14"]
+claim = "In the browser, an owner begins a hold on someone, says later that it is still needed, and ends it. What was deleted meanwhile stays deleted for others."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/holds.spec.ts"
+check = "an owner keeps what someone wrote, and ends it when the case is over"
+limits = "One hold on one person, with one message."
+completes = true
+
+[[claim]]
+supports = ["ACC-13"]
+claim = "In the browser, an owner deletes an organization by typing its name, and restores it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/closing.spec.ts"
+check = "an owner deletes an organization, and restores it"
+limits = "One empty organization, restored at once and not after days."
+
+[[claim]]
+supports = ["NAV-10"]
+claim = "In the browser, a new organization makes the sample project, reads the evidence of an agent's change, merges it, and removes the sample."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/first-steps.spec.ts"
+check = "a new organization has a sample project that works, and merges its first change"
+limits = "The script knows where to press. How long a new person takes was not measured, nor a first change by an agent with a real model."

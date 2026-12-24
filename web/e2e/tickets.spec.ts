@@ -1,5 +1,5 @@
 import { expect, look, say, test } from "./film";
-import { Agent, open, signIn, goTo } from "./product";
+import { Agent, open, signIn } from "./product";
 
 test("a person plans work, and an agent claims and finishes it over MCP while they watch", { tag: "@film" }, async ({ page, request }) => {
   await signIn(page);
@@ -36,7 +36,7 @@ test("a person plans work, and an agent claims and finishes it over MCP while th
   await page.getByRole("button", { name: "Claim" }).click();
   await expect(page.getByRole("alert")).toContainText("waits on other work");
   await say(page, "Refused, with the reason. The Ready list shows only what can start now.");
-  await goTo(page, "Tickets");
+  await open(page, "tickets/core/open");
   await expect(page.locator(".row")).toHaveCount(2);
   await page.getByRole("navigation", { name: "Which tickets" }).getByRole("link", { name: "Ready" }).click();
   await expect(page.locator(".row")).toHaveCount(1);

@@ -6,7 +6,7 @@ import type { Ops, QuestionLine, QuestionState, RepoView } from "../../api/ops.g
 import { plural, rich, t } from "../../text";
 import { Act, CheckField, FormButton, Loaded, Notice, ObjectPage, Reference, Row, Rows, Said, Section, SelectField, StatusMark, Tabs, Tag, TextField, Time } from "../../ui";
 import * as links from "./links";
-import { Order } from "../moderation/parts";
+import { ModerateAside, Order } from "../moderation/parts";
 import { RepoPage } from "./parts";
 
 export function QuestionMark(p: { state: QuestionState; kind: "question" | "discussion" }) {
@@ -191,6 +191,7 @@ export function OneQuestion() {
                 </Section>
               )}
               {signedIn && <Order on={`topic:${q.id}`} by={q.by.member} mine={q.is_yours} hidden={q.hidden} />}
+              {signedIn && <ModerateAside on={`topic:${q.id}`} by={q.by.member} mine={q.is_yours} hidden={q.hidden} />}
             </>
           }
         >

@@ -516,20 +516,6 @@ pub fn settings() -> Settings {
         ),
         s(
             Of::Repository,
-            "questions",
-            "Questions from everyone",
-            "Whether anyone who is signed in can ask questions here, while the code is public.",
-            "discussion forum community support ask",
-            &["questions.set_place"],
-            |v, at| {
-                let place = v.get::<chat::questions::QuestionPlace>(&at.scope.0)?;
-                let open = place.as_ref().is_some_and(|p| p.open);
-                Ok(Some(Now::own(place.is_some(), if open { "Taken" } else { "Not taken" })))
-            },
-            |at| repo(at, "questions"),
-        ),
-        s(
-            Of::Repository,
             "unattended",
             "Merging without a person",
             "Which changes merge by themselves, within which limits.",
