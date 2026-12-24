@@ -68,7 +68,10 @@ pub fn whoever_carried_it(answer: &Value) -> Value {
     fn without(v: Value) -> Value {
         match v {
             Value::Object(o) => {
-                o.into_iter().filter(|(k, _)| !DIFFERS.contains(&k.as_str())).map(|(k, v)| (k, without(v))).collect()
+                // Whoever wrote in a browser waits for an answer. A program that wrote for them does not.
+                let of_talk = o.get("kind").is_some_and(|k| k == "conversation");
+                let differs = |k: &str| DIFFERS.contains(&k) || (of_talk && k == "holds_up");
+                o.into_iter().filter(|(k, _)| !differs(k)).map(|(k, v)| (k, without(v))).collect()
             }
             Value::Array(a) => a.into_iter().map(without).collect(),
             Value::String(s) => Value::String(who_took_it(s)),
@@ -229,6 +232,11 @@ impl Side {
         let document = made.iter().find(|(op, _)| *op == "documents.create").unwrap().1["id"].clone();
         let comment = json!({ "document": document, "text": "Why in this order?" });
         made.push(("documents.comment", self.must("documents.comment", comment).await));
+        // And what only few inputs would make.
+        let picture = json!({ "name": "wave", "base64": "iVBORw0KGgo=" });
+        made.push(("chat.add_emoji", self.must("chat.add_emoji", picture).await));
+        let service = json!({ "service": "gitlab", "name": "Elsewhere", "key": "glpat-0123456789" });
+        made.push(("connections.connect", self.must("connections.connect", service).await));
         for (op, answer) in made {
             seen.learn_from(op, &Value::from(self.engine.registry().ops[op].output.clone()), &answer);
         }
