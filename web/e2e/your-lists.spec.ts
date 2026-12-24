@@ -19,3 +19,29 @@ test("a list is read to its end, and not only its first page", async ({ page, re
   await page.getByRole("menuitem", { name: "Zelkova" }).click();
   await expect(page.getByText("Belongs to Zelkova")).toBeVisible();
 });
+
+test("the command menu finds what is on no first page", async ({ page, request }) => {
+  // What is written is found within a minute.
+  test.setTimeout(90_000);
+  const boss = Agent.owner(request);
+  await boss.use("access_create_team", { name: "Aspen", handle: "aspen" }).catch(() => undefined);
+  const ticket = await boss.use("tickets_create", { team: "aspen", title: "Oil the weathercock" });
+  await signIn(page);
+  // As if thousands of tickets were newer than this one.
+  await page.route(`**/api/v1/${org}/tickets.list`, async (route) => {
+    const answer = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...answer, output: { ...answer.output, items: [] } } });
+  });
+  await open(page, "");
+  await expect(async () => expect((await boss.use("search_find", { text: "weathercock" })).items).toHaveLength(1)).toPass({ timeout: 60_000 });
+  await page.locator("#main h1").first().waitFor();
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: "Find, do or ask" }).fill("weathercock");
+  await page.getByRole("option", { name: /^Oil the weathercock/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/tickets/t/${ticket.id}$`));
+  // Teams are found too, by reading all of them.
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox", { name: "Find, do or ask" }).fill("aspen");
+  await page.getByRole("option", { name: "Aspen", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Aspen", exact: true })).toBeVisible();
+});

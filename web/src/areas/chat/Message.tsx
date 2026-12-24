@@ -4,7 +4,7 @@ import { Button, Dialog as Box, DialogTrigger, Popover } from "react-aria-compon
 import { Link, useNavigate } from "react-router";
 import { Refused, fileUrl, useAll, useStart } from "../../api/client";
 import type { Card, OpName, Ops, MessageShown } from "../../api/ops.gen";
-import { clock, plural, rich, t } from "../../text";
+import { clock, number, plural, rich, t } from "../../text";
 import { Asked, Avatar, type Choice, Dialog, Emoji, Form, Menu, Preview, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, toast, useEmoji, useKinds } from "../../ui";
 import { AskDecision, DecisionCard } from "./Decision";
 import { EMOJI, QUICK } from "./emoji";
@@ -138,7 +138,7 @@ function Files(p: { m: MessageShown }) {
 }
 function size(bytes: number): string {
   const [n, unit] = bytes < 1000 ? [bytes, "byte"] : bytes < 1e6 ? [bytes / 1000, "kilobyte"] : [bytes / 1e6, "megabyte"];
-  return new Intl.NumberFormat(undefined, { style: "unit", unit, maximumFractionDigits: n < 10 ? 1 : 0 }).format(n);
+  return number(n, { style: "unit", unit, maximumFractionDigits: n < 10 ? 1 : 0 });
 }
 
 function Reactions(p: { m: MessageShown }) {

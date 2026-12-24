@@ -3,7 +3,7 @@ import type { Page } from "@playwright/test";
 import { expect, test } from "./film";
 import { Mind } from "./mind";
 import { member } from "./person";
-import { Agent, inPerson, open, signIn } from "./product";
+import { Agent, asSam, inPerson, open, signIn } from "./product";
 import { Repository } from "./repository";
 import { claims, shop } from "./shop";
 import { Machine } from "./stand-in";
@@ -159,6 +159,54 @@ test("a person reviews a change from a phone: what shows that it works, its code
   await shot(page, "answer");
   await page.getByRole("dialog").getByRole("button", { name: "Request changes" }).tap();
   await expect.poll(async () => JSON.stringify(await made.boss.use("pulls_get", { pull: pull.id }))).toContain("Two clerks can give back too much.");
+});
+
+test("a person comments on one line from a phone, and approves and merges the change", async ({ page, request, browser }) => {
+  const boss = Agent.owner(request);
+  await boss.use("access_create_team", { name: "Garden", handle: "garden" }).catch(() => undefined);
+  const ola = await Agent.join(request, "Ola", "garden");
+  const noa = await member(browser, "Noa Berg");
+  const code = await Repository.create(boss, "phone-merge");
+  const repo = code.id;
+  code.push("The first prices", { "prices.txt": "tea 300\ncoffee 420\n" });
+  await boss.use("access_give", { place: `repo:${repo}`, to: { member: ola.id }, level: "write" });
+  await boss.use("access_give", { place: `repo:${repo}`, to: { member: noa.id }, level: "write" });
+  await asSam(request, "code_set_rule", { repo, rule: { pattern: "main", push: "nobody", approvals: 1, review: { threads: true } }, reason: "Someone else looks at every change." });
+  code.git("checkout", "-q", "-b", "dearer-tea");
+  code.push("Tea costs more", { "prices.txt": "tea 350\ncoffee 420\n" });
+  const { pull } = await ola.use("pulls_create", { repo, branch: "dearer-tea", title: "Tea costs more", description: "The new harvest is dearer." });
+
+  await page.context().addCookies(noa.cookies);
+  await open(page, `pulls/${pull.id}/code`);
+  const file = page.locator('details[id="file-prices.txt"]');
+  // The first one is the line as it was, and the other the line as it is now.
+  await file.getByRole("button", { name: "Line 1", exact: true }).last().tap();
+  await file.getByRole("textbox", { name: "Comment" }).fill("Do the shops know?");
+  await expect(file.getByText("For more lines, use Comment on lines.")).toBeVisible();
+  await shot(page, "line");
+  await fits(page, "a comment on a line");
+  await file.getByRole("button", { name: "Comment", exact: true }).tap();
+  const said = file.getByRole("article", { name: "Comment" });
+  await expect(said).toContainText("Do the shops know?");
+  const { threads } = await ola.use("pulls_threads", { pull: pull.id });
+  expect(threads[0].on).toMatchObject({ path: "prices.txt", side: "after", from: 1, to: 1 });
+  await ola.use("chat_post", { conversation: `thread:${threads[0].id}`, text: "Since Monday." });
+  await expect(said).toContainText("Since Monday.");
+  await said.getByRole("button", { name: "Resolve" }).tap();
+  await expect(said.getByRole("button", { name: "Resolve" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Approve" }).first().tap();
+  await page.getByRole("dialog").getByRole("button", { name: "Approve" }).tap();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await shot(page, "approved");
+  await page.getByRole("button", { name: "Merge", exact: true }).tap();
+  // It is final, so it says that first.
+  await expect(page.getByRole("alertdialog")).toContainText("What will happen:");
+  await shot(page, "merge");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Merge" }).tap();
+  await expect(page.locator(".facts").getByText("Merged").first()).toBeVisible();
+  await expect.poll(async () => (await boss.use("pulls_get", { pull: pull.id })).pull.state).toBe("merged");
+  await fits(page, "the merged change");
 });
 
 test("a person steers and stops an agent at work from a phone", async ({ page, request }) => {
