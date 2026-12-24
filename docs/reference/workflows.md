@@ -507,6 +507,7 @@ It answers:
 
 ```sh
 plumbline workflows proofs $PUBLISH
+plumbline workflows proofs $PUBLISH --only issuer
 ```
 
 ## Propose checks
