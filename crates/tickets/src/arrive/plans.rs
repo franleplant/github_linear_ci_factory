@@ -70,9 +70,15 @@ pub fn save_project(tx: &mut Tx, id: Option<&str>, b: &Beginning, a: ArrivingPro
                 created_at: b.at,
                 changed_at: b.at,
                 ended_at: None,
+                state_by: None,
+                state_at: None,
             }
         }
     };
+    if p.state != a.state {
+        // It was said elsewhere, and who said it there does not come along.
+        (p.state_by, p.state_at) = (None, None);
+    }
     let day = |d: Option<String>| d.filter(|d| dates::parse(d).is_ok());
     if name != p.name && old.is_some() {
         projects::rename_place(tx, &p.scope(), &name)?;
