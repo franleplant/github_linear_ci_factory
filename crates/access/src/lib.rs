@@ -4,6 +4,7 @@
 pub mod account;
 pub mod audit;
 pub mod explain;
+pub mod groups;
 pub mod held_up;
 pub mod invitations;
 pub mod members;
@@ -39,6 +40,9 @@ pub fn register(r: Registry) -> Registry {
         .command::<teams::ChangeTeam>()
         .command::<teams::AddToTeam>()
         .command::<nested::PlaceTeam>()
+        .query::<groups::Groups>()
+        .command::<groups::FollowGroup>()
+        .reaction(groups::on_member)
         .command::<teams::RemoveFromTeam>()
         .query::<teams::WhoHasAccess>()
         .command::<teams::GiveAccess>()
@@ -75,6 +79,7 @@ pub fn register(r: Registry) -> Registry {
         .event::<model::TeamJoined>()
         .event::<model::TeamLeft>()
         .event::<model::TeamPlaced>()
+        .event::<model::TeamFollowsGroup>()
         .event::<model::TeamTakenOut>()
         .event::<model::AccessGiven>()
         .event::<model::Invited>()

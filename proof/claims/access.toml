@@ -693,3 +693,40 @@ file = "web/e2e/who.spec.ts"
 check = "whoever manages access confirms or ends it in a review, and an auditor gets all of it"
 limits = "One review by one administrator. The time running out is not waited for here."
 completes = true
+
+[[claim]]
+supports = ["ACC-15", "ACC-1"]
+claim = "The people in a team that follows a group are those the identity provider says are in it, however it says so, and also after it lets someone go and takes them back. Agents stay, and only they are added here."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/accounts.rs"
+check = "a_team_follows_a_group_of_the_provider"
+limits = "Requests written the way Entra and Okta document them. No commercial provider was tried. Groups inside groups are not taken over."
+
+[[claim]]
+supports = ["ACC-15"]
+claim = "Only whoever manages a team links it to a group. They are told who joins and leaves and who gains and loses access to what, also that something changes where they cannot see."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/groups.rs"
+check = "whoever_links_a_group_manages_the_team_and_sees_who_gains_and_loses"
+limits = "One story with two teams and three people."
+
+[[claim]]
+supports = ["ACC-15", "ACC-12"]
+claim = "An agent that manages a team cannot link a group to it if a person would lose manage access somewhere."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/groups.rs"
+check = "an_agent_links_no_group_that_takes_a_team_from_the_person_who_manages_it"
+limits = "One story."
+
+[[claim]]
+supports = ["ACC-15"]
+claim = "On a team's page, someone who manages it links a group after seeing who joins, who leaves and who gains access, and the page says from then on that people are changed at the provider."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/who.spec.ts"
+check = "a team follows a group of the identity provider, and says so"
+limits = "The provider's requests are made by the script. No commercial one was tried."
+completes = true

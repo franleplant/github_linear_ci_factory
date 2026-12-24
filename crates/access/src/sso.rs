@@ -3,6 +3,7 @@
 //! `account::ways::provider`.
 
 use crate::account::across::member_of;
+use crate::groups;
 use crate::members;
 use crate::model::*;
 use crate::teams::forget;
@@ -209,6 +210,9 @@ impl Command for SetProvisioning {
             return Err(Fault::invalid("The hash is not a SHA-256 in lower-case hexadecimal."));
         }
         let on = i.hash.is_some();
+        if !on {
+            groups::provider_stops(tx)?;
+        }
         tx.put(&SingleSignOn { provisioning: i.hash, ..settings(tx)? })?;
         tx.emit(&Scope::org(), "organization", &ProvisioningChanged { on })?;
         Ok(Nothing {})
@@ -257,6 +261,7 @@ pub fn let_in(tx: &mut Tx, account: &str, name: &str, subject: &str, email: Opti
         if let Some(p) = tx.get::<Provisioned>(&m.id)? {
             tx.remove(&p)?;
             tx.put(&Provisioned { member: o.id.clone(), ..p })?;
+            groups::renamed(tx, &m.id, Some(&o.id))?;
         }
         m = Member { role: m.role, name: m.name, ..o };
     }
@@ -354,6 +359,7 @@ const PROVIDER: &str = "The identity provider took them out.";
 pub fn delete_user(tx: &mut Tx, id: &str) -> Result<(), Fault> {
     let p = tx.get::<Provisioned>(&id.to_owned())?.ok_or_else(|| Fault::not_found("such user"))?;
     tx.remove(&p)?;
+    groups::renamed(tx, id, None)?;
     match tx.get::<Member>(&p.member)?.filter(|m| m.active) {
         Some(m) => members::remove(tx, m, Some(PROVIDER.into())).map(|_| ()),
         None => Ok(()),

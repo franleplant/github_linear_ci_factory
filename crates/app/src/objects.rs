@@ -35,6 +35,7 @@ fn run_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
     let tone = match r.state {
         RunState::Queued | RunState::Waiting | RunState::Paused => Tone::Waiting,
         RunState::Running | RunState::Cancelling => Tone::Active,
+        RunState::Succeeded if r.partly => Tone::Active,
         RunState::Succeeded => Tone::Done,
         RunState::Failed | RunState::Cancelled => Tone::Off,
     };
@@ -42,7 +43,12 @@ fn run_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
         object: run_subject(&r.id),
         kind: "Run".into(),
         title: r.name,
-        state: crate::bridges::state_name(r.state).into(),
+        state: if r.partly && r.state == RunState::Succeeded {
+            "Partly done"
+        } else {
+            crate::bridges::state_name(r.state)
+        }
+        .into(),
         tone,
         path: format!("/at/run:{}", r.id),
         actions: Vec::new(),
@@ -188,6 +194,14 @@ fn evidence_card(object: &str, kind: &str, page: &str, g: Glance) -> Card {
 }
 
 impl Objects for Product {
+    fn first_run(v: &View, run: &str) -> Result<String, Fault> {
+        let mut first = run.to_owned();
+        // Runs lead to others only so many times (WF-13), so this ends.
+        while let Some(before) = v.get::<Run>(&first)?.and_then(|r| r.cause.run) {
+            first = before;
+        }
+        Ok(first)
+    }
     const MAY_STAND: &'static [&'static str] = &[
         "tickets.cancel",
         "tickets.create",

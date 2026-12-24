@@ -171,7 +171,7 @@ fn flags(v: &View, _: &Reader, since: u64) -> Result<All, Fault> {
             }
             lines.push(AwayLine {
                 about: format!("flag:{}", f.flag.id),
-                title: f.flag.kind.title().into(),
+                title: f.title,
                 what: match last {
                     None => "Nobody has looked at this yet.",
                     Some(d) if d.harmless => "Someone looked, and nothing was wrong.",

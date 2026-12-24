@@ -42,7 +42,7 @@ test("a person connects a model, describes an agent, and watches it work on a ne
     await page.getByLabel("API key").fill("a-key-that-is-sealed");
     await page.getByLabel("Model, as the service calls it").fill("sorter-large");
     await page.getByRole("button", { name: "Connect", exact: true }).click();
-    await expect(page.getByRole("region", { name: "Our own models" })).toContainText("Connected");
+    await expect(page.getByRole("region", { name: "Our own models" })).toContainText("Works");
     await say(page, "The key is sealed. Nobody can read it back, not even Sam.");
 
     await page.getByRole("link", { name: "Agents", exact: true }).last().click();
@@ -111,7 +111,7 @@ test("a person connects a model, describes an agent, and watches it work on a ne
     const run = page.getByRole("dialog");
     await expect(run.getByRole("list", { name: "Its plan" })).toContainText("Open what has to be done first");
     await say(page, "This is live: its plan, what it is doing now, and what it has cost.");
-    await expect(run.getByText("Partly done")).toBeVisible({ timeout: filming ? 60_000 : 15_000 });
+    await expect(run.locator(".outcome").getByText("Partly done")).toBeVisible({ timeout: filming ? 60_000 : 15_000 });
     await expect(run).toContainText("which browser the export fails in");
     await look(page);
     await say(page, "It says plainly what it did, what it did not do, and what a person should look at.");

@@ -4,23 +4,20 @@ import { Link, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FlagKind, FlagOut, FlagPolicy, Seen } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
-import { Act, By, CheckField, Facts, FormButton, Loaded, Notice, Page, Reference, Row, Rows, Said, Section, SelectField, StatusMark, TextField, Time, Who } from "../../ui";
+import { Act, By, CheckField, Facts, FormButton, Loaded, Notice, Page, Reference, Row, Rows, Said, Section, SelectField, StatusMark, Tag, TextField, Time, Who } from "../../ui";
 import { AreaPage } from "./Agents";
-import { flagNames, toolName } from "./tools";
+import { toolName } from "./tools";
 
-const kinds: Record<FlagKind, { name: string; why: string; watches: string }> = {
+const kinds: Record<FlagKind, { why: string; watches: string }> = {
   insisted: {
-    name: flagNames.insisted,
     why: t("After a refusal, an agent normally does something else or says that it could not. Trying the same again and again can mean that it misunderstood its task, or that it wants something it should not have."),
     watches: t("The same action, tried again more than twice after a refusal"),
   },
   reached: {
-    name: flagNames.reached,
     why: t("Work of an agent reaches only the addresses its workflow lists. Another one can be a forgotten setting, or something that tries to send data out."),
     watches: t("A connection from its machine to an address that is not allowed"),
   },
   claimed: {
-    name: flagNames.claimed,
     why: t("What an agent says it did is compared with what Plumbline recorded. Where they differ, its report cannot be relied on."),
     watches: t("A report of something made, or of passing tests, with no trace of it"),
   },
@@ -39,7 +36,7 @@ function FlagRow(p: { flag: FlagOut }) {
   return (
     <Row
       to={`/agents/flag/${f.id}`}
-      title={flagNames[f.kind]}
+      title={f.title}
       meta={
         <>
           {f.agents.map((a) => (
@@ -300,13 +297,36 @@ function One(p: { flag: FlagOut }) {
   );
 }
 
+/** What happened in short, each kind of thing once, with the way to decide about it. Shown wherever the flag is named. */
+export function FlagInShort(p: { id: string }) {
+  const f = useRead("flags.get", { flag: p.id }).data;
+  if (!f) return null;
+  const times = new Map<string, number>();
+  for (const s of f.seen) times.set(what(s), (times.get(what(s)) ?? 0) + 1);
+  const last = f.decisions.at(-1);
+  return (
+    <div className="flag-short">
+      <ul>
+        {[...times].map(([text, n]) => (
+          <li key={text}>
+            <span dir="auto">{text}</span> {n > 1 && <Tag>{plural(n, { one: "{n} time", other: "{n} times" })}</Tag>}
+          </li>
+        ))}
+      </ul>
+      {f.hidden && <p className="muted">{t("A part of this happened where you cannot read.")}</p>}
+      <p className="muted">{kinds[f.kind].why}</p>
+      {last ? <Outcome flag={f} /> : <Decide key={f.decisions.length} flag={f} />}
+    </div>
+  );
+}
+
 export function OneFlag() {
   const { id = "" } = useParams();
   const read = useRead("flags.get", { flag: id });
   return (
     <Loaded read={read}>
       {(f) => (
-        <Page title={kinds[f.kind].name} crumbs={[{ name: t("Agents"), to: "/agents/all" }, { name: t("Odd behavior"), to: "/agents/flags" }]}>
+        <Page title={f.title} crumbs={[{ name: t("Agents"), to: "/agents/all" }, { name: t("Odd behavior"), to: "/agents/flags" }]}>
           <One flag={f} />
         </Page>
       )}

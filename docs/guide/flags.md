@@ -20,6 +20,12 @@ plumbline flags get FLAG   # refused, as there is no such flag yet
 
 A flag names every run involved, and each action in it leads to its place in the record. If you cannot read a part, it says that a part is hidden.
 
+A run can succeed and still have a flag. Before you rely on what a run says, ask about it:
+
+```sh
+plumbline flags on-runs '["RUN"]'   # with the runs that `plumbline runs list` names
+```
+
 ## Decide
 
 Read what happened, then say whether it was harmless or a problem, and why. You can decide again later. Every decision stays on record.
