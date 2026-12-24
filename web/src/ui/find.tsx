@@ -2,11 +2,25 @@
 import { X } from "lucide-react";
 import { useDeferredValue, useId, useState } from "react";
 import { ComboBox, Input, ListBox, ListBoxItem, Popover } from "react-aria-components";
-import { useRead } from "../api/client";
+import { call, useRead } from "../api/client";
+import type { Member } from "../api/ops.gen";
 import { t } from "../text";
 import { useGlance, useKind, useKinds } from "./things";
 
 type Choice = { id: string; title: string };
+
+/** What a person names in the middle of a text, after a `#`. */
+export const NAMED_IN_TEXT = ["ticket", "pull", "project", "document"];
+/** How a text names a thing, so that readers see its title and state. */
+export const asWritten = (subject: string): string => (subject.startsWith("ticket:") ? `#${subject.slice("ticket:".length)}` : subject);
+/** Things whose words begin like this, and how a text names them. */
+export async function namedLike(text: string): Promise<{ write: string; title: string; subject: string }[]> {
+  const { items } = await call("search.find", { text, kinds: NAMED_IN_TEXT, limit: 8 });
+  return items.map((f) => ({ write: asWritten(f.subject), title: f.title, subject: f.subject }));
+}
+const handle = (name: string): string => name.trim().toLowerCase().replaceAll(" ", "-");
+/** How a text names someone. Two can have the same name. Then only the identifier says which one. */
+export const mention = (m: Member, all: Member[]): string => (all.some((o) => o !== m && handle(o.name) === handle(m.name)) ? `@member:${m.id}` : `@${handle(m.name)}`);
 
 /** What was typed or pasted, as the name of a thing: `#k3f9a`, `project:p4x2`, or the address of its page. */
 function named(text: string, kind: string | undefined): string {

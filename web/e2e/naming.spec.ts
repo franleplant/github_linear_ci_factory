@@ -41,3 +41,45 @@ test("what a customer asked for is linked by the words of a ticket, or by its pa
   const kept = await owner.use("customers_get", { customer: customer.id });
   expect(kept.requests[0].about).toEqual([`ticket:${crane.id}`]);
 });
+
+test("a document and a message offer tickets by their words and people by their names", async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  await owner.use("access_create_team", { handle: "foundry", name: "Foundry" });
+  const cupola = await owner.use("tickets_create", { team: "foundry", title: "Reline the cupola furnace", unrelated: true });
+  const smith = await Agent.join(request, "Tapper", "foundry");
+  expect(smith).toBeTruthy();
+  const part = (name: string) => `## ${name}\n\n${"The iron is poured before it cools, and never after.\n\n".repeat(12)}`;
+  const doc = await owner.use("documents_create", { title: "How we pour", team: "foundry", text: `# Pouring\n\n${part("Melting")}${part("Moulds")}${part("Cooling")}` });
+
+  await signIn(page);
+  await open(page, "docs");
+  await expect(page.getByRole("listitem").filter({ hasText: "How we pour" })).toContainText("Foundry");
+  await open(page, `docs/d/${doc.id}`);
+  const text = page.getByRole("textbox", { name: "Text of the document" });
+  // A long text says what is in it, and leads there.
+  await page.getByRole("navigation", { name: "Contents" }).getByRole("button", { name: "Cooling" }).click();
+  const heading = text.locator(".h2", { hasText: "Cooling" });
+  await expect(heading).toBeInViewport();
+  await expect(text).toBeFocused();
+  await expect(page.getByRole("navigation", { name: "Contents" })).toBeInViewport();
+  await page.keyboard.press("End");
+  await page.keyboard.type("\n\nFirst #cupola", { delay: 30 });
+  await expect(page.getByRole("option", { name: /Reline the cupola furnace/ })).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/naming-document.png" });
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("is for @tapp", { delay: 30 });
+  await page.getByRole("option", { name: /Tapper/ }).click();
+  await expect(page.locator(".saving")).toHaveText("Saved");
+  await expect.poll(async () => (await owner.use("documents_get", { document: doc.id })).document.text).toContain(`First #${cupola.id} is for @tapper `);
+
+  const channel = await owner.use("chat_create_channel", { name: "foundry-talk", members: [] });
+  await open(page, `chat/c/${channel.id}`);
+  const box = page.getByRole("textbox", { name: "Write to foundry-talk" });
+  await box.pressSequentially("Who takes #cupola");
+  await page.getByRole("option", { name: /Reline the cupola furnace/ }).waitFor();
+  await page.screenshot({ path: "../evidence-out/naming-message.png" });
+  await box.press("Enter");
+  await expect(box).toHaveValue(`Who takes #${cupola.id} `);
+  await box.press("Enter");
+  await expect(page.getByRole("link", { name: /Reline the cupola furnace/ }).first()).toBeVisible();
+});

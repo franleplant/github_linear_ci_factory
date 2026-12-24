@@ -356,3 +356,21 @@ covers = "code"
 file = "web/e2e/reading.spec.ts"
 check = "files of one name are told apart, and things of one name are one line when they are found"
 limits = "One change with three files, and three tickets of one name on one page of results, in Chrome. Things of one name on different pages of results are separate lines."
+
+[[claim]]
+supports = ["NAV-5", "PLAN-17"]
+claim = "What a customer asked for is linked to a ticket by typing a word of its title and choosing it, or by pasting the address of its page. What was chosen can be left out again."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/naming.spec.ts"
+check = "what a customer asked for is linked by the words of a ticket, or by its pasted address"
+limits = "One customer and two tickets, in Chrome. A new pull request, a failing test and the question who can do what use the same field, and only the last has a script of its own."
+
+[[claim]]
+supports = ["PLAN-11", "CHAT-3"]
+claim = "While someone writes a document or a message, a # with a word offers tickets with that word, and in a document an @ offers people. A long document lists its headings beside it, and leads to the one that is chosen."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/naming.spec.ts"
+check = "a document and a message offer tickets by their words and people by their names"
+limits = "One document, one channel and one ticket, in Chrome. Descriptions of tickets and pull requests are plain text fields that offer nothing yet."

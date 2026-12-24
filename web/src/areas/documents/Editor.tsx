@@ -1,4 +1,5 @@
 // The text of a document: written by several people at once, and shown as it reads (PLAN-11).
+import { type Completion, type CompletionContext, type CompletionResult, autocompletion, completionKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdown, markdownKeymap, markdownLanguage } from "@codemirror/lang-markdown";
 import { Annotation, type ChangeSpec, Compartment, EditorSelection, EditorState } from "@codemirror/state";
@@ -6,10 +7,12 @@ import { EditorView, drawSelection, keymap, placeholder } from "@codemirror/view
 import { Bold, Code, Heading, Italic, Link2, List, ListChecks, ListOrdered, MessageSquare, SquarePlus } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { callAll } from "../../api/client";
 import type { Ops } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Reference, RefusalText, Said, StatusMark, Who, WhoByName, references, useKinds } from "../../ui";
+import { Reference, RefusalText, Said, StatusMark, Who, WhoByName, mention, namedLike, references, useKinds } from "../../ui";
 import { toServer } from "./copy";
+import { headingsOf } from "./headings";
 import { Holes, dropPen, look, marked, movePen, pens, setMarks } from "./look";
 import { type Saving, Session } from "./session";
 
@@ -23,8 +26,29 @@ const mode = new Compartment();
 const allowed = (writes: boolean) => [
   EditorView.editable.of(writes),
   EditorState.readOnly.of(!writes),
-  placeholder(writes ? t("Write here. Several people can write at once. # begins a heading, - a list, and #k3f9a links to a ticket.") : t("Nothing is written here yet.")),
+  placeholder(writes ? t("Write here. Several people can write at once. # begins a heading, - a list, @ names someone, and # with a word finds a ticket, pull request or document to link.") : t("Nothing is written here yet.")),
 ];
+
+/** Offers people after an @, and tickets and other things by their words after a #. */
+async function offer(c: CompletionContext): Promise<CompletionResult | null> {
+  const typed = c.matchBefore(/(?:^|[\s(])[@#][\p{L}\p{N}_-]*$/u);
+  if (!typed) return null;
+  const at = typed.text.search(/[@#]/);
+  const word = typed.text.slice(at + 1);
+  const from = typed.from + at;
+  // Titles need not contain what is typed as one piece, so it is asked again after every letter.
+  if (typed.text[at] === "@") {
+    const people = (await callAll("access.members", {})).filter((m) => m.active);
+    const options: Completion[] = people
+      .filter((m) => m.name.toLowerCase().includes(word.toLowerCase()))
+      .slice(0, 8)
+      .map((m) => ({ label: m.name, apply: `${mention(m, people)} `, ...(m.kind === "agent" ? { detail: t("Agent") } : {}) }));
+    return { from, options, filter: false };
+  }
+  if (word.length < 2 || !/\p{L}/u.test(word)) return null;
+  const found = await namedLike(word);
+  return { from, options: found.map((f) => ({ label: f.title, detail: f.write, apply: `${f.write} ` })), filter: false };
+}
 
 /** Puts marks around the selection, or takes them away. */
 function around(view: EditorView, mark: string): void {
@@ -97,6 +121,8 @@ export default function Editor(p: {
   detail: Ops["documents.get"]["output"];
   me: string | undefined;
   open: string | undefined;
+  /** Is given what brings the reader to a heading, by its number. */
+  jump: { current: ((nth: number) => void) | undefined };
   onOpen: (comment: string) => void;
   onComment: (chosen: Chosen) => void;
   onTicket: (chosen: Chosen) => void;
@@ -126,7 +152,8 @@ export default function Editor(p: {
           history(),
           drawSelection(),
           keys,
-          keymap.of([...markdownKeymap, ...defaultKeymap, ...historyKeymap]),
+          autocompletion({ override: [offer], icons: false }),
+          keymap.of([...completionKeymap, ...markdownKeymap, ...defaultKeymap, ...historyKeymap]),
           markdown({ base: markdownLanguage, addKeymap: false }),
           look({
             holes,
@@ -177,6 +204,12 @@ export default function Editor(p: {
       view.dispatch({ changes, effects, annotations: [fromOthers.of(true)] });
     };
     at.current = { view, session };
+    p.jump.current = (nth) => {
+      const h = headingsOf(view.state.doc.toString())[nth];
+      if (!h) return;
+      view.dispatch({ selection: { anchor: h.at }, effects: EditorView.scrollIntoView(h.at, { y: "start", yMargin: 64 }) });
+      view.focus();
+    };
     const leaving = (e: BeforeUnloadEvent) => {
       if (session.copy.waits) e.preventDefault();
     };
@@ -188,6 +221,7 @@ export default function Editor(p: {
       session.onSaving = undefined;
       view.destroy();
       at.current = undefined;
+      p.jump.current = undefined;
     };
   }, [doc.id]);
   // What was typed and could not be saved stays on screen, to be copied.
