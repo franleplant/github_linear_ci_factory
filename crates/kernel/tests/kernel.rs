@@ -740,3 +740,50 @@ fn work_that_is_left_is_done_and_the_line_goes_on() {
     let all = |v: &View| v.as_system("a test", |v| v.list::<Note>(&(), None, usize::MAX));
     assert_eq!(w.engine.look("r", Actor::nobody("test"), 1, all).unwrap().0.items.len(), 1601);
 }
+
+fn note(id: &str, text: &str) -> Note {
+    Note { id: id.into(), text: text.into() }
+}
+/// QUAL-1: what is known to be new is not looked for in the database, and that changes no answer.
+#[test]
+fn what_is_new_is_found_once_it_is_saved() {
+    let e = Engine::new(Registry::default(), Arc::new(MemStore::default()));
+    e.system("r", "make", 1, |tx| {
+        let id = tx.new_id();
+        assert!(tx.get::<Note>(&id)?.is_none());
+        tx.put(&note(&id, "first"))?;
+        assert_eq!(tx.get::<Note>(&id)?.unwrap().text, "first");
+        tx.is_free::<Note>(&"red 1".to_owned());
+        tx.put(&note("red 1", "red"))?;
+        // Saved again in the same command, its old place in the index goes.
+        tx.put(&note("red 1", "still red"))?;
+        assert_eq!(tx.by::<Note>("color", &("red",), None, 10)?.items.len(), 1);
+        // Said too late, it changes nothing.
+        tx.is_new("red 1");
+        assert_eq!(tx.get::<Note>(&"red 1".to_owned())?.unwrap().text, "still red");
+        Ok(json!(id))
+    })
+    .map(|r| {
+        let id = r.output.as_str().unwrap().to_owned();
+        let found =
+            e.look("r", Actor::nobody("test"), 2, |v| v.as_system("to see it", |v| v.get::<Note>(&id))).unwrap().0;
+        assert_eq!(found.unwrap().text, "first");
+    })
+    .unwrap();
+}
+/// Whoever says wrongly that something is new is caught wherever tests run it.
+#[test]
+fn what_is_wrongly_called_new_is_noticed() {
+    let e = Engine::new(Registry::default(), Arc::new(MemStore::default()));
+    e.system("r", "make", 1, |tx| tx.put(&note("a", "")).map(|()| Value::Null)).unwrap();
+    let free = e.system("r", "wrong", 2, |tx| {
+        tx.is_free::<Note>(&"a".to_owned());
+        Ok(Value::Null)
+    });
+    assert!(matches!(free, Err(Fault::Broken(_))), "{free:?}");
+    let new = e.system("r", "wrong", 3, |tx| {
+        tx.is_new("a");
+        tx.get::<Note>(&"a".to_owned()).map(|_| Value::Null)
+    });
+    assert!(matches!(new, Err(Fault::Broken(_))), "{new:?}");
+}
