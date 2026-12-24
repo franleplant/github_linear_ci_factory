@@ -100,6 +100,14 @@ plumbline deployments put-first $URGENT "It repairs the checkout."
 plumbline deployments withdraw $URGENT
 ```
 
+## Say what counts as production
+
+When a deployment to production fails, that is the first thing on [Now](home.md) for whoever manages the place. A target named `production` counts as that. For another one that people depend on, say so in its policy, with the rest of it:
+
+```sh
+plumbline targets set team:core shop --policy '{"production": true}'
+```
+
 ## Approve one
 
 If the target asks for approvals, the deployment waits for them. Only a person can approve, and only the exact version that they looked at:

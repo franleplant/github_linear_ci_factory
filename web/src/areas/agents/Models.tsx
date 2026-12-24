@@ -1,10 +1,10 @@
 // Where agents get the models they think with (FAC-2).
 import { Plug } from "lucide-react";
 import { useState } from "react";
-import { useRead } from "../../api/client";
+import { useRead, useStart } from "../../api/client";
 import type { Model, Ops } from "../../api/ops.gen";
 import { number, t } from "../../text";
-import { Act, By, FormButton, Loaded, Notice, StatusMark, TextField } from "../../ui";
+import { Act, By, FormButton, Loaded, Notice, StatusMark, TextField, Time, toast } from "../../ui";
 import { AreaPage } from "./Agents";
 import { dollars } from "./parts";
 
@@ -43,15 +43,23 @@ function ModelTable(p: { models: Model[] }) {
   );
 }
 
+/** Asks it one question right after connecting, so that a wrong key shows here and not in an agent's work. */
+function useTry() {
+  const start = useStart();
+  return (x: Provider) => void start("providers.try", { provider: x.id }).catch((e: Error) => toast({ text: e.message, problem: true }));
+}
+
 const keyHint = t("Make one in the Claude Console, at platform.claude.com, under API keys. It is stored sealed, sent only to the Claude API, and never shown again.");
 
 function ConnectClaude(p: { primary?: boolean; provider?: Provider }) {
+  const tryIt = useTry();
   return (
     <FormButton
       op="providers.connect"
       label={p.provider ? t("Replace the key") : t("Connect Claude")}
       submit={p.provider ? t("Save") : t("Connect")}
       {...(p.primary ? { primary: true } : {})}
+      onDone={tryIt}
       input={(form) => ({ kind: "anthropic", key: String(form.get("key")), ...(p.provider ? { provider: p.provider.id } : {}) })}
     >
       <TextField name="key" type="password" label={t("API key")} hint={keyHint} required autoFocus mono />
@@ -62,12 +70,14 @@ function ConnectClaude(p: { primary?: boolean; provider?: Provider }) {
 /** A model of your own, or of another company, behind the chat completions protocol. */
 function ConnectOther(p: { provider?: Provider }) {
   const m = p.provider?.models[0];
+  const tryIt = useTry();
   const [paid, setPaid] = useState(Boolean(m?.costs?.input || m?.costs?.output));
   return (
     <FormButton
       op="providers.connect"
       label={p.provider ? t("Edit") : t("Connect another model")}
       submit={p.provider ? t("Save") : t("Connect")}
+      onDone={tryIt}
       input={(form) => {
         const n = (name: string) => Number(form.get(name) || 0);
         const key = String(form.get("key") ?? "").trim();
@@ -119,6 +129,14 @@ function ConnectOther(p: { provider?: Provider }) {
   );
 }
 
+/** Whether it answers, as far as anyone knows. */
+function Standing(p: { provider: Provider }) {
+  const { trouble, tried } = p.provider;
+  if (tried?.state === "asked") return <StatusMark mark="half" tone="active">{t("Trying it")}</StatusMark>;
+  if (trouble) return <StatusMark mark="failed" tone="bad">{t("Did not answer the last time")}</StatusMark>;
+  return <StatusMark mark="done" tone="good">{tried ? t("Works") : t("Connected")}</StatusMark>;
+}
+
 export function Models() {
   const read = useRead("providers.list", {});
   const me = useRead("access.me", {}).data;
@@ -144,15 +162,16 @@ export function Models() {
         }
       >
         {(x) =>
-          x.items.map((p) => (
+          x.items.map((p, n) => (
             <section key={p.id} className="provider" aria-label={t("Provider {name}", { name: p.name })}>
               <header>
                 <h2>
                   <bdi>{p.name}</bdi>
                 </h2>
-                {p.trouble ? <StatusMark mark="failed" tone="bad">{t("Did not answer the last time")}</StatusMark> : <StatusMark mark="done" tone="good">{t("Connected")}</StatusMark>}
+                <Standing provider={p} />
                 {can && (
                   <div className="actions">
+                    {p.tried?.state !== "asked" && <Act op="providers.try" input={{ provider: p.id }} label={t("Try it")} />}
                     {p.kind === "anthropic" ? <ConnectClaude provider={p} /> : <ConnectOther provider={p} />}
                     <Act op="providers.disconnect" input={{ provider: p.id }} label={t("Disconnect")} />
                   </div>
@@ -162,6 +181,12 @@ export function Models() {
               <p className="small muted">
                 <span className="mono">{p.address}</span> · {t("connected by")} <By of={p.connected_by} />
               </p>
+              {p.tried && p.tried.state !== "asked" && (
+                <p className="small muted">
+                  {t("Last tried with {model}, for {cost}", { model: p.tried.model, cost: dollars(p.tried.cost) })} · <Time at={p.tried.at} />
+                </p>
+              )}
+              {x.items.length > 1 && n === 0 && <p className="small muted">{t("Agents that name no model use the first one here.")}</p>}
               <ModelTable models={p.models} />
               <p className="small muted">{t("This provider receives everything that agents using its models read and write.")}</p>
             </section>

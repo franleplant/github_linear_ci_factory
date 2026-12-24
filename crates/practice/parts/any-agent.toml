@@ -1,0 +1,5 @@
+about = "Any other agent: it says that it has nothing prepared, and changes nothing."
+try = "Mention any agent and ask it something."
+tools = ["finish"]
+[[says]]
+uses = [["finish", { outcome = "partly", summary = "I got your message, and everything up to here works. I am a practice model with prepared answers, and have none for this. Connect a real model under Agents, Models, and I can think about it.", not_done = ["The task itself. It needs a real model."], tests = "not_run" }]]

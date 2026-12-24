@@ -57,7 +57,7 @@ It answers:
 | `place` | text |  |
 | `name` | text |  |
 | `url` | text | Optional. Where it can be seen. |
-| `policy` | {branches, approvals, approvers, own, keep_older} |  |
+| `policy` | {branches, approvals, approvers, own, keep_older, production} |  |
 | `live` | text | Optional. The deployment that is running there. |
 | `busy` | text | Optional. The one that has the target to itself now. |
 | `note` | text | Optional. In words, if what runs there is not certain. |
@@ -83,7 +83,7 @@ It takes:
 | `place` | text | `org`, or the team or repository whose workflows deploy to it. |
 | `name` | text | In small letters, such as `production`. |
 | `url` | text | Optional. |
-| `policy` | {branches, approvals, approvers, own, keep_older} | Optional. |
+| `policy` | {branches, approvals, approvers, own, keep_older, production} | Optional. |
 
 It answers:
 
@@ -92,7 +92,7 @@ It answers:
 | `place` | text |  |
 | `name` | text |  |
 | `url` | text | Optional. Where it can be seen. |
-| `policy` | {branches, approvals, approvers, own, keep_older} |  |
+| `policy` | {branches, approvals, approvers, own, keep_older, production} |  |
 | `live` | text | Optional. The deployment that is running there. |
 | `busy` | text | Optional. The one that has the target to itself now. |
 | `note` | text | Optional. In words, if what runs there is not certain. |
@@ -100,5 +100,5 @@ It answers:
 ```sh
 plumbline targets set team:core staging --url https://staging.example.com
 plumbline targets set team:core production
-plumbline targets set team:core production --policy '{"approvals": 1, "branches": ["main"]}'
+plumbline targets set team:core shop --policy '{"production": true}'
 ```

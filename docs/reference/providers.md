@@ -39,6 +39,7 @@ It answers:
 | `connected_by` | {member, client, run} |  |
 | `since` | number | The position in the log at which it was connected. Earlier ones are preferred. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it answers again. |
+| `tried` | {state, model, at, cost, aside} | Optional. How it went when someone last tried it with `providers.try`, since its settings changed. |
 
 ```sh
 plumbline providers connect compatible --provider $OWN --name "House models"
@@ -79,6 +80,7 @@ It answers:
 | `connected_by` | {member, client, run} |  |
 | `since` | number | The position in the log at which it was connected. Earlier ones are preferred. |
 | `trouble` | text | Optional. The last thing that went wrong with it, in words, until it answers again. |
+| `tried` | {state, model, at, cost, aside} | Optional. How it went when someone last tried it with `providers.try`, since its settings changed. |
 
 ```sh
 plumbline providers disconnect $OWN
@@ -102,9 +104,47 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, name, kind, address, models, has_key, connected_by, since, trouble} |  |
+| `items` | list of {id, name, kind, address, models, has_key, connected_by, since, trouble, tried} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
 plumbline providers list
+```
+
+## Try model provider
+
+Asks a connected model one short question, to find out whether its key, address and name are right and whether it can use tools, as agents have to. It costs a small part of a cent at most providers. Read how it went with providers.list, in `tried` and `trouble`.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `providers_try` |
+| Command line | `plumbline providers try` |
+| API | `POST /api/v1/ORGANIZATION/providers.try` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `provider` | text |  |
+| `model` | text | Optional. Which of its models to ask. The first if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `name` | text |  |
+| `kind` | anthropic\|compatible |  |
+| `address` | text | Where it is reached. |
+| `models` | list of {name, title, context, output, costs, long, sees} |  |
+| `has_key` | yes or no |  |
+| `connected_by` | {member, client, run} |  |
+| `since` | number | The position in the log at which it was connected. Earlier ones are preferred. |
+| `trouble` | text | Optional. The last thing that went wrong with it, in words, until it answers again. |
+| `tried` | {state, model, at, cost, aside} | Optional. How it went when someone last tried it with `providers.try`, since its settings changed. |
+
+```sh
+plumbline providers try $OWN
 ```
