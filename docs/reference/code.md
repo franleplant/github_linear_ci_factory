@@ -182,6 +182,7 @@ It answers:
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
+| `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
 ```sh
 plumbline code archive my-website
@@ -521,6 +522,7 @@ It answers:
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
+| `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
 ```sh
 plumbline code create web --description "The shop's website" --visibility private
@@ -1006,6 +1008,7 @@ It answers:
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
+| `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
 ```sh
 plumbline code edit-repository web --name website --description "What visitors see"
@@ -1211,6 +1214,7 @@ It answers:
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
+| `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
 ```sh
 plumbline code fork website --name my-website
@@ -1816,7 +1820,7 @@ plumbline code remove-rule web $RULE "Nobody needs it any more"   # refused
 
 ## Repositories
 
-The repositories you can read, by name.
+The repositories you can read, by name, and if you ask for it how each is doing.
 
 Changes nothing.
 
@@ -1833,15 +1837,17 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `after` | text | Optional. |
+| `doing` | yes or no | Optional. Also say how each is doing: its last change, which checks fail, and how many pull requests are open. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, name, description, default_branch, state, created_by, created_at, visibility, access, empty, forked_from, moved_to} |  |
+| `items` | list of {id, name, description, default_branch, state, created_by, created_at, visibility, access, empty, forked_from, moved_to, doing} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
+plumbline code repositories --doing
 plumbline code repositories
 ```
 
@@ -1881,6 +1887,7 @@ It answers:
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
+| `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
 ```sh
 plumbline code repository web
@@ -1922,6 +1929,7 @@ It answers:
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
+| `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
 ```sh
 plumbline code restore $WEB
@@ -2372,6 +2380,7 @@ It answers:
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
+| `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
 ```sh
 plumbline code unarchive my-website

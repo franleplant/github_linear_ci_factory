@@ -130,14 +130,33 @@ proptest! {
         let i = at.index(data.len());
         data[i] = to;
         data.truncate(data.len() - cut.index(data.len()) / 4);
-        if let Ok(s) = Segment::open(data) {
-            let _ = s.docs();
-            let _ = s.defining("abc");
-            let _ = s.some(&(0..s.count().min(9)).collect::<Vec<_>>());
-            let _ = merge(&[&s, &s], |_, _| true);
-            for n in s.matching(Query::read("abc").unwrap().plan()).unwrap_or_default() {
-                let _ = s.doc(n);
-            }
+        read_all(data);
+    }
+}
+
+/// Reads a part of the index in every way there is, whatever comes of it.
+fn read_all(data: Vec<u8>) {
+    let Ok(s) = Segment::open(data) else { return };
+    let _ = s.docs();
+    let _ = s.defining("abc");
+    let _ = s.some(&(0..s.count().min(9)).collect::<Vec<_>>());
+    let _ = merge(&[&s, &s], |_, _| true);
+    for n in s.matching(Query::read("abc").unwrap().plan()).unwrap_or_default() {
+        let _ = s.doc(n);
+    }
+}
+
+/// A length can say more than all memory there is.
+#[test]
+fn a_damaged_length_never_asks_for_more_than_is_there() {
+    let mut b = Builder::default();
+    b.add("a", id("abc"), Some(b"abc abcd"), vec![Named { name: "abc".into(), about: vec![] }]);
+    let whole = b.finish();
+    for at in 0..=whole.len() - 8 {
+        for says in [1 << 50, u64::MAX / 2, u64::MAX - 7, u64::MAX] {
+            let mut data = whole.clone();
+            data[at..at + 8].copy_from_slice(&u64::to_le_bytes(says));
+            read_all(data);
         }
     }
 }
