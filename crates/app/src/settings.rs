@@ -645,6 +645,7 @@ mod tests {
         "chat.set_shared_members",
         "chat.set_status",
         "pulls.set_aside_review",
+        "security.set_credit",
         "tests.set_aside",
         "tickets.set_status",
     ];
