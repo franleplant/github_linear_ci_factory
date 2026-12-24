@@ -677,6 +677,24 @@ A cycle of a team began.
 | `cycle` | text |  |
 
 
+## dashboard.removed
+
+A page of numbers was removed.
+
+| Field | Value | |
+|---|---|---|
+| `dashboard` | text |  |
+
+
+## dashboard.saved
+
+A page of numbers was made or changed.
+
+| Field | Value | |
+|---|---|---|
+| `dashboard` | text |  |
+
+
 ## decision.answered
 
 A decision was made by choosing an option.
@@ -2646,6 +2664,27 @@ A step of a run was given a secret.
 | `secret` | text |  |
 | `run` | text |  |
 | `step` | text |  |
+
+
+## security.fix_merged
+
+The fix of a reported vulnerability was merged, so everyone who can read the repository sees it.
+
+| Field | Value | |
+|---|---|---|
+| `report` | text |  |
+| `branch` | text |  |
+| `commit` | text |  |
+
+
+## security.fix_started
+
+A private copy of the repository was made, in which a reported vulnerability is fixed.
+
+| Field | Value | |
+|---|---|---|
+| `report` | text |  |
+| `repo` | text |  |
 
 
 ## security.people_changed

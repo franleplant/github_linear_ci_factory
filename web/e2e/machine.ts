@@ -49,33 +49,39 @@ export class Code {
     return code;
   }
 
-  private commit(files: Files, message: string): void {
+  private address(secret: string): string {
+    return git(this.at, "remote", "get-url", "origin").replace(`:${token}@`, `:${secret}@`);
+  }
+  private commit(files: Files, message: string, email = "sam@example.com"): void {
     for (const [name, text] of Object.entries(files)) {
       mkdirSync(dirname(join(this.at, name)), { recursive: true });
       writeFileSync(join(this.at, name), text);
     }
     git(this.at, "add", "-A");
-    git(this.at, "commit", "-q", "-m", message);
+    git(this.at, "commit", "-q", "--author", `${email.split("@")[0]} <${email}>`, "-m", message);
   }
-  /** Pushes a commit to a branch, which starts from `from` if it is new. */
-  push(branch: string, files: Files, message: string, from = "origin/main"): string {
+  /** Pushes a commit to a branch, which starts from `from` if it is new. `by` is who wrote it, or else the owner. */
+  push(branch: string, files: Files, message: string, from = "origin/main", by?: { token: string; email: string }): string {
     const known = git(this.at, "branch", "--list", branch) !== "";
     git(this.at, "checkout", "-q", ...(known ? [branch] : ["-b", branch, from]));
-    this.commit(files, message);
-    git(this.at, "push", "-q", "origin", branch);
+    this.commit(files, message, by?.email);
+    git(this.at, "push", "-q", by ? this.address(by.token) : "origin", branch);
     return git(this.at, "rev-parse", "HEAD");
   }
   /**
    * Runs a command on a commit, as a machine would, and says whether it passed. `cases` are lines
    * for the file CASES, as the runner writes it, and `keep` are files wanted afterwards.
    */
-  run(commit: string, command: string, cases = "", keep: string[] = []): { ok: boolean; said: string; kept: Files } {
+  run(commit: string | undefined, command: string, cases = "", keep: string[] = []): { ok: boolean; said: string; kept: Files } {
     const at = mkdtempSync(join(tmpdir(), "run-"));
     const kept = (): Files => Object.fromEntries(keep.filter((k) => existsSync(join(at, "code", k))).map((k) => [k, readFileSync(join(at, "code", k), "utf8")]));
     try {
       writeFileSync(join(at, "cases"), cases);
-      git(this.at, "fetch", "-q", "origin", commit);
-      git(this.at, "worktree", "add", "-q", "--detach", join(at, "code"), commit);
+      // What a workflow runs without a commit starts in an empty folder.
+      if (commit) {
+        git(this.at, "fetch", "-q", "origin", commit);
+        git(this.at, "worktree", "add", "-q", "--detach", join(at, "code"), commit);
+      } else mkdirSync(join(at, "code"));
       const said = execFileSync("sh", ["-c", command], { cwd: join(at, "code"), env: { ...process.env, CASES: join(at, "cases") }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
       return { ok: true, said, kept: kept() };
     } catch (e) {
@@ -142,7 +148,7 @@ export class Machine {
       }
       const keep = (work.keep ?? []).map((k: { path: string }) => k.path);
       const cases = (work.cases ?? []).map((c: { test: string; seed?: string }) => `${c.test}\t${c.seed ?? ""}\n`).join("");
-      const { ok, said, kept } = options.fails ? { ok: false, said: "The network went away.", kept: {} } : this.code.run(work.contents.commit, work.command, cases, keep);
+      const { ok, said, kept } = options.fails ? { ok: false, said: "The network went away.", kept: {} } : this.code.run(work.contents?.commit, work.command, cases, keep);
       for (const [name, text] of Object.entries(kept)) await this.send(work.attempt, keep.indexOf(name), name, text);
       const note = ok ? "" : said.trim().slice(-200);
       await this.boss.use("machines_finish", { ...this.me, attempt: work.attempt, ok, note, by_command: true });

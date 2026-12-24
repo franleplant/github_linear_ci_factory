@@ -48,7 +48,7 @@ What this costs: one organization's changes are not parallel. Reads are. Command
 | `crates/signatures` | Reads and makes commit signatures with SSH and GPG keys. | nothing |
 | `crates/secrets` | Recognises credentials by their form. | kernel |
 | `crates/packages` | Reads lock files, compares versions, and says which advisories are about which. | nothing |
-| `crates/security` | Private reports of vulnerabilities, and who can see them. | kernel, code, packages |
+| `crates/security` | Private reports of vulnerabilities, and who can see them and the private copies in which they are fixed. | kernel, code, packages |
 | `crates/symbols` | Finds what a file defines, what it asks for from elsewhere, and where a name is used, in seven languages. | nothing |
 | `crates/outline` | Tells the parts of a repository, what each uses of the others, and what they say about themselves. | `symbols` |
 | `crates/search` | The index for code search, and its query language. | objects |
@@ -142,7 +142,7 @@ Files that decide how changes are judged are read from the branch being changed:
 
 **Outgoing web requests.** `crates/outgoing` is a follower that makes one delivery for each address of each event, so none is forgotten and no command waits for it. It is sent from the outbox, with the authority of whoever set the address up, checked again when it is sent. The signing key of each address is derived from a key that the file store keeps for the server.
 
-**Merge queue.** The queue builds the exact commit that would land, tests it, and moves the branch to that commit and no other. The one function in `rules` that allows a protected branch to move takes the commit, the policy, and the passed checks for that commit. "Branch moved" and "pull request merged" are one commit in the log, so G1 and G2 are invariants of a single step.
+**Merge queue.** The queue builds the exact commit that would land, tests it, and moves the branch to that commit and no other. The one function in `rules` that allows a protected branch to move takes the commit, the policy, and the passed checks for that commit. "Branch moved" and "pull request merged" are one commit in the log, so G1 and G2 are invariants of a single step. The fix of a vulnerability is made in a private copy of a repository (`code::fix`), which follows the original's branches and has its rules and a queue of its own. An entry in the original's queue stands for that queue and gives it its turn, so the one gate still sees every move, and a fix lands in both in one commit.
 
 **Evidence.** Adapters turn a tool's output into one format with a strength decided by the kind of check and its result, never by the author (EV-8). Strength, headline, freshness, and support are functions in `rules`. Evidence names the commit and inputs it was produced from.
 

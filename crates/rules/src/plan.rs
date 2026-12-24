@@ -107,9 +107,13 @@ pub struct Facts {
     pub done: u64,
     /// Open tickets that someone works on, without waiting for an answer or a review.
     pub working: u64,
+    /// Open tickets that someone holds, who gave no sign of life for hours.
+    pub silent: u64,
+    /// Open tickets on which all work of agents is paused.
+    pub paused: u64,
     /// Open tickets that wait for an answer or a review.
     pub waiting: u64,
-    /// When one was last begun, handed on or finished.
+    /// When one was last begun, handed on or finished, or the holder of a silent one was last heard.
     pub last_move: Option<u64>,
 }
 impl Facts {
@@ -120,6 +124,8 @@ impl Facts {
             open: self.open.saturating_add(other.open),
             done: self.done.saturating_add(other.done),
             working: self.working.saturating_add(other.working),
+            silent: self.silent.saturating_add(other.silent),
+            paused: self.paused.saturating_add(other.paused),
             waiting: self.waiting.saturating_add(other.waiting),
             last_move: self.last_move.max(other.last_move),
         }
@@ -131,11 +137,19 @@ pub enum Stand {
     NotBegun,
     Moves,
     Waits,
+    Paused,
     Stuck,
     Finished,
 }
 /// Between two tickets, nobody holds one for a while. Only after a day is that being stuck.
 pub const QUIET: u64 = 24 * 3_600_000;
+/// Someone who holds one says something now and then. If nobody who holds one does for this long,
+/// and nothing else happened, the goal is stuck although its tickets are taken.
+pub const SILENT: u64 = 2 * 3_600_000;
+/// How long nothing has to happen before a goal is stuck.
+const fn patience(f: Facts) -> u64 {
+    if f.silent > 0 { SILENT } else { QUIET }
+}
 /// Whether a goal moves, waits for a person, or is stuck.
 pub fn stand(f: Facts, now: u64) -> Stand {
     match f {
@@ -143,8 +157,9 @@ pub fn stand(f: Facts, now: u64) -> Stand {
         Facts { open: 0, .. } => Stand::Finished,
         Facts { working: 1.., .. } => Stand::Moves,
         Facts { waiting: 1.., .. } => Stand::Waits,
+        Facts { paused: 1.., .. } => Stand::Paused,
         Facts { last_move: None, .. } => Stand::NotBegun,
-        Facts { last_move: Some(at), .. } if now.saturating_sub(at) < QUIET => Stand::Moves,
+        Facts { last_move: Some(at), .. } if now.saturating_sub(at) < patience(f) => Stand::Moves,
         _ => Stand::Stuck,
     }
 }
@@ -217,20 +232,23 @@ mod proofs {
     }
 
     fn facts() -> Facts {
-        let (open, done, working, waiting, last_move) = kani::any();
+        let (open, done, working, waiting, silent, paused, last_move) = kani::any();
         kani::assume(working <= open && waiting <= open - working);
-        Facts { open, done, working, waiting, last_move }
+        kani::assume(silent <= open - working - waiting && paused <= open - working - waiting - silent);
+        Facts { open, done, working, waiting, silent, paused, last_move }
     }
     /// PLAN-7: a goal is stuck only when work is left, nobody works on it, nobody was asked for
-    /// anything, and nothing moved for a day. It waits for a person only when one was asked.
+    /// anything, no work is paused, and nothing moved for a day, or for two hours where those who hold
+    /// its tickets are silent. It waits for a person only when one was asked.
     #[kani::proof]
     fn a_goal_is_stuck_only_when_nothing_and_nobody_moves_it() {
         let (f, now) = (facts(), kani::any());
         let s = stand(f, now);
         let idle = f.open > 0 && f.working == 0;
-        let quiet = f.last_move.is_some_and(|at| at <= now && now - at >= QUIET);
-        assert!((s == Stand::Stuck) == (idle && f.waiting == 0 && quiet));
+        let quiet = f.last_move.is_some_and(|at| at <= now && now - at >= if f.silent > 0 { SILENT } else { QUIET });
+        assert!((s == Stand::Stuck) == (idle && f.waiting == 0 && f.paused == 0 && quiet));
         assert!((s == Stand::Waits) == (idle && f.waiting > 0));
+        assert!((s == Stand::Paused) == (idle && f.waiting == 0 && f.paused > 0));
         assert!((s == Stand::Finished) == (f.open == 0 && f.done > 0));
         assert!(f.working == 0 || s == Stand::Moves);
     }

@@ -772,12 +772,12 @@ completes = true
 
 [[claim]]
 supports = ["CODE-20", "G8"]
-claim = "Whatever happens to access, a private report is seen by whoever wrote it, by those who manage its repository, and by those let in, and by nobody else: neither the report, nor that it is listed, nor its conversation."
+claim = "Whatever happens to access, a private report is seen by whoever wrote it, by those who manage its repository, and by those let in, and by nobody else: neither the report, nor that it is listed, nor its conversation. The same people see the private copy in which it is fixed, and whoever only reported it sees that while the repository is public."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/security.rs"
 check = "only_the_reporter_the_managers_and_those_let_in_see_a_report"
-limits = "Random histories of up to 5 reports with 8 people, in one repository. Access through teams is not in them."
+limits = "Random histories of up to 5 reports with 8 people, in one repository that is public or private. Access through teams is not in them."
 
 [[claim]]
 supports = ["CODE-20", "ACC-14"]
@@ -786,7 +786,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/security.rs"
 check = "someone_from_outside_reports_and_answers_and_decides_nothing_else"
-limits = "One history. The fix, its merge and the advisory are not built yet."
+limits = "One history. The advisory is not built yet."
 
 [[claim]]
 supports = ["CODE-20", "G8"]
@@ -796,3 +796,39 @@ covers = "model"
 file = "crates/rules/src/access.rs"
 check = "someone_let_in_from_outside_reads_and_answers_and_no_more"
 limits = "All cases of the rule. That the product asks the rule is tested, not proved."
+
+[[claim]]
+supports = ["CODE-20", "MQ-3", "G1", "G8"]
+claim = "The fix of a vulnerability waits in the merge queue with all else. Whoever was not let in sees one entry that says nothing, not even who queued it, and no answer or event tells them more. It is tested alone when it is first, and the branch moves to exactly the commit that was tested, in the same commit of the log as the one in the private copy."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/fixes.rs"
+check = "a_fix_lands_as_tested_and_nobody_else_learns_of_it_before"
+limits = "One history with three pull requests. Every question is asked 12 times with inputs that name the hidden things, and an answer counts as telling if it has a word from the fix or the identifier of the report or the copy. How long the queue takes says something too."
+
+[[claim]]
+supports = ["CODE-20", "G1", "G3"]
+claim = "A private copy is no way around the rules. The branches that it shares with the repository move only through the queue, approvals and queueing count only from those who can write in the repository, and it can be neither opened to others nor copied."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/fixes.rs"
+check = "the_copy_is_no_way_around_the_rules"
+limits = "One history with four people. Rules on trial do not count in the copy."
+
+[[claim]]
+supports = ["CODE-20", "CODE-17"]
+claim = "The checks of a repository run on a fix in its private copy, on the machines of the repository. What gives no check does not run there, because it could tell others."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/fixes.rs"
+check = "the_same_checks_run_in_the_copy_on_the_same_machines"
+limits = "Two workflows kept in the repository. A check that needs a secret of the repository cannot pass there, and neither can one that another service reports or that is defined on screen. What a check itself sends elsewhere is not looked at."
+
+[[claim]]
+supports = ["CODE-20"]
+claim = "On screen, someone starts the fix from the report, proposes it in the private copy and queues it. A colleague sees a private entry in the queue and nothing else, and reads the fix once it has merged."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/code.spec.ts"
+check = "a vulnerability is fixed in private, and the queue says only that something is there"
+limits = "One repository without checks, whose queue is paused so that there is time to look."

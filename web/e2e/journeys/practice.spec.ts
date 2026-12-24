@@ -31,6 +31,12 @@ test("the demo works without a key, and says at once whether a key is right", { 
   const made = JSON.parse(execFileSync("python3", args, { cwd: top, encoding: "utf8" }).trim().split("\n").at(-1) ?? "") as { repo: string; channel: string; provider: string; agents: Record<string, string> };
   const runner = await Runner.start(boss, "org");
   const connected = [made.provider];
+  // Another journey may have a Builder already, and then this one is called Builder 2.
+  const named = (name: string) => {
+    const found = Object.entries(made.agents).find(([n]) => n.replace(/ \d+$/, "") === name)?.[1];
+    if (!found) throw new Error(`The demo has no ${name}, only ${Object.keys(made.agents).join(", ")}`);
+    return found;
+  };
   try {
     await signIn(page);
     await open(page, "agents/models");
@@ -93,9 +99,9 @@ test("the demo works without a key, and says at once whether a key is right", { 
     if (filming) return;
     const { items } = await boss.use("tickets_list", { team: "tea" });
     const idOf = (title: string) => items.find((t: { title: string }) => t.title === title).id as string;
-    await boss.use("tickets_update", { ticket: idOf("Say how many teas are in the cart"), assignee: made.agents.Builder });
-    await boss.use("tickets_update", { ticket: idOf("Let customers pay by card"), assignee: made.agents.Builder });
-    const goal = await boss.use("proposals_ask", { team: "tea", goal: "Customers can order a gift.", writer: made.agents.Planner });
+    await boss.use("tickets_update", { ticket: idOf("Say how many teas are in the cart"), assignee: named("Builder") });
+    await boss.use("tickets_update", { ticket: idOf("Let customers pay by card"), assignee: named("Builder") });
+    const goal = await boss.use("proposals_ask", { team: "tea", goal: "Customers can order a gift.", writer: named("Planner") });
     await expect.poll(async () => (await boss.use("proposals_get", { proposal: goal.id })).changes.length, { timeout: 60_000 }).toBe(5);
     const pulls = async () => (await boss.use("pulls_list", { repo: made.repo })).items.map((x: { pull: { title: string } }) => x.pull.title);
     await expect.poll(pulls, { timeout: 240_000 }).toContain("Say how many teas are in the cart");

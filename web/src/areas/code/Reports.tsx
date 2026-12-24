@@ -1,7 +1,7 @@
 // Vulnerabilities reported in private: the list on the Security page of a repository, and the page
 // of one report (CODE-20). Only those who may see a report get anything of it from the server.
-import { ShieldAlert } from "lucide-react";
-import { useParams } from "react-router";
+import { LockKeyhole, ShieldAlert } from "lucide-react";
+import { Link, useParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { RepoView, SecurityReportView, Severity } from "../../api/ops.gen";
 import { rich, t } from "../../text";
@@ -18,7 +18,8 @@ function Badness(p: { now?: Severity | null | undefined }) {
 const severityOf = (form: FormData) => ({ severity: (String(form.get("severity")) || null) as Severity | null });
 
 function State(p: { report: SecurityReportView }) {
-  const { closed, severity } = p.report;
+  const { closed, fixed = [], severity } = p.report;
+  if (fixed.length) return <StatusMark mark="done" tone="good">{t("Fixed")}</StatusMark>;
   if (closed) return <StatusMark mark="crossed">{t("Closed")}</StatusMark>;
   const [word, tone] = severity ? how[severity] : [t("Open"), "wait" as const];
   return <StatusMark mark="warn" {...(tone ? { tone } : {})}>{word}</StatusMark>;
@@ -90,6 +91,67 @@ function People(p: { report: SecurityReportView }) {
   );
 }
 
+/** Where it is fixed. Everything about that is on the pages of the private copy. */
+function Fix(p: { report: SecurityReportView }) {
+  const { report } = p;
+  const { fix_name: name, fixed = [] } = report;
+  const pulls = useAll("pulls.list", { repo: report.fix ?? "" }, Boolean(report.fix && name));
+  if (!name && !fixed.length && (report.closed || !report.can_fix)) return null;
+  const all = pulls.data?.items ?? [];
+  const start = (
+    <Act op="security.start_fix" input={{ report: report.id }} icon={LockKeyhole} primary={!report.fix} />
+  );
+  return (
+    <Section title={t("Fix")} actions={!report.fix && report.can_fix && !report.closed && start}>
+      {fixed.map((f) => (
+        <p key={f.branch}>
+          {rich("Merged into {branch} as {commit} {when}. Everyone who can read {repository} can read it.", {
+            branch: <bdi key="b" className="mono">{f.branch}</bdi>,
+            commit: (
+              <Link key="c" className="mono" to={links.commit(report.repo_name, f.commit)}>
+                {f.commit.slice(0, 8)}
+              </Link>
+            ),
+            when: <Time key="t" at={f.at} />,
+            repository: <bdi key="r">{report.repo_name}</bdi>,
+          })}
+        </p>
+      ))}
+      {!report.fix && <p className="muted">{t("A fix is made in a private copy of the repository. Its branches, pull requests and checks are seen only by those who see this report.")}</p>}
+      {name && !fixed.length && (
+        <p className="muted">
+          {rich("Made in {copy}, which only those who see this report can see. The same rules hold there. It becomes visible to everyone who can read {repository} once it merges.", {
+            copy: (
+              <Link key="c" to={links.home(name)}>
+                <bdi>{name}</bdi>
+              </Link>
+            ),
+            repository: <bdi key="r">{report.repo_name}</bdi>,
+          })}
+        </p>
+      )}
+      {name && all.length > 0 && (
+        <Rows label={t("Pull requests for the fix")}>
+          {all.map((x) => (
+            <Row key={x.pull.id} title={x.pull.title} to={`/pulls/${x.pull.id}`} meta={<By of={x.pull.author} />} />
+          ))}
+        </Rows>
+      )}
+      {name && !all.length && !fixed.length && pulls.data && report.can_fix && (
+        <p>
+          {rich("Push a branch there, or edit a file, and {open}.", {
+            open: (
+              <Link key="o" to={`/pulls/new?${new URLSearchParams({ repo: name })}`}>
+                {t("open a pull request")}
+              </Link>
+            ),
+          })}
+        </p>
+      )}
+    </Section>
+  );
+}
+
 function Thanks(p: { report: SecurityReportView }) {
   const { report } = p;
   return (
@@ -126,7 +188,7 @@ function One(p: { report: SecurityReportView }) {
               <TextField name="description" label={t("How to see it, and what someone could do with it")} required rows={7} defaultValue={report.description} />
               <Badness now={report.severity} />
             </FormButton>
-            {report.can_manage &&
+            {report.can_manage && !report.fixed?.length &&
               (report.closed ? (
                 <Act op="security.reopen_report" input={{ report: report.id }} label={t("Open again")} />
               ) : (
@@ -156,6 +218,7 @@ function One(p: { report: SecurityReportView }) {
         </p>
       )}
       <Said text={report.description} />
+      <Fix report={report} />
     </ObjectPage>
   );
 }
