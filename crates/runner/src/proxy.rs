@@ -376,7 +376,10 @@ mod tests {
         std::thread::spawn(move || one(ours, &reach, &|_| true, &|_| ()));
         write!(&step, "GET http://{HERE}:{port}/health HTTP/1.1\r\nHost: {HERE}:{port}\r\n\r\n").unwrap();
         let (asked, _) = head(&mut inside.accept().unwrap().0).unwrap();
-        assert!(asked.starts_with("GET /health ") && asked.contains(&format!("\r\nHost: localhost:{port}\r\n")), "{asked}");
+        assert!(
+            asked.starts_with("GET /health ") && asked.contains(&format!("\r\nHost: localhost:{port}\r\n")),
+            "{asked}"
+        );
     }
 
     #[test]

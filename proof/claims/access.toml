@@ -299,13 +299,23 @@ limits = "The passkey is made by software the browser has for tests. Mail is rea
 completes = true
 
 [[claim]]
-supports = ["ACC-1", "ACC-3"]
+supports = ["ACC-1", "ACC-3", "ADM-11"]
 claim = "A person signs up with a passkey, creates two organizations and moves between them, and a colleague joins one by invitation and sees nothing of the other."
 level = "demonstrated"
 covers = "code"
 file = "web/e2e/accounts.spec.ts"
 check = "a person signs up with a passkey, creates an organization, and a colleague joins by invitation"
 limits = "The passkey is made by software the browser has for tests. Mail is read from a folder and not sent."
+
+[[claim]]
+supports = ["ADM-11", "ACC-1"]
+completes = true
+claim = "The owner of one organization, whatever operation they ask and whatever they name in it, is told nothing of another organization in the same installation and changes nothing there."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/nobody_learns.rs"
+check = "an_organization_learns_and_changes_nothing_of_another_in_the_same_installation"
+limits = "25 random histories, with every operation. Taking over a repository and joining a shared channel are left out, because one organization gives these to another on purpose, and claims of their own cover them. What Git, the package registries, and downloads answer is not asked here. That one organization can slow down another on the same machine is not measured."
 
 [[claim]]
 supports = ["ACC-9", "ACC-10"]
@@ -577,7 +587,7 @@ check = "a_provider_cannot_remove_the_last_owner"
 limits = "The three ways that SCIM has to say it, over the real routes, with a provider written for the test."
 
 [[claim]]
-supports = ["ACC-13", "QUAL-4"]
+supports = ["ACC-13", "ADM-11", "QUAL-4"]
 claim = "Erasing an organization removes its state and log for every server that shares the database, and nothing of any other organization."
 level = "tested"
 covers = "code"

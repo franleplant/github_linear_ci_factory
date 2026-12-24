@@ -113,7 +113,7 @@ export function useGlance(subject: string) {
 }
 
 /** A link to an object by its name, with its title and state. Says so if the reader cannot see it. Until that is known, it is marked as loading. */
-export function Reference(p: { subject: string; plain?: boolean }) {
+export function Reference(p: { subject: string; part?: string; plain?: boolean }) {
   const { kind, id } = useKind(p.subject);
   const { data, isError, isPending } = useGlance(p.subject);
   if (!kind) return <span className="mono">{p.subject}</span>;
@@ -127,7 +127,7 @@ export function Reference(p: { subject: string; plain?: boolean }) {
       </span>
     );
   return (
-    <Link className="reference" to={kind.to(id)} data-state={isPending ? "loading" : undefined}>
+    <Link className="reference" to={kind.to(id) + (p.part ? `#${p.part}` : "")} data-state={isPending ? "loading" : undefined}>
       <kind.icon aria-label={kind.name} />
       <span dir="auto">{data?.title ?? id}</span>
       {!p.plain && data?.status}

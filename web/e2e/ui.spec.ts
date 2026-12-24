@@ -69,6 +69,11 @@ test("a permanent address leads to its object, also through signing in", async (
   const other = await boss.use("tickets_create", { team: "core", title: "Mentions it", description: `See ${new URL(page.url()).origin}/${org}/at/ticket:${ticket.id}` });
   await open(page, `at/ticket:${other.id}`);
   await expect(page.locator(".said .reference")).toContainText("Has an address");
+  // Also one that leads to a part of it, such as a comment, and it still leads there.
+  const third = await boss.use("tickets_create", { team: "core", title: "Mentions a part", description: `See ${new URL(page.url()).origin}/${org}/at/ticket:${ticket.id}#some-part` });
+  await open(page, `at/ticket:${third.id}`);
+  await expect(page.locator(".said .reference")).toContainText("Has an address");
+  await expect(page.locator(".said .reference")).toHaveAttribute("href", /#some-part$/);
 
   for (const path of ["at/ticket:zzzzz", "at/nothing:1", "no-such-page"]) {
     await open(page, path);

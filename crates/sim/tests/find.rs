@@ -283,3 +283,81 @@ fn claims_with_their_checks_and_releases_are_found() {
     o.ok("code.delete_release", json!({ "repo": repo, "release": release }));
     is(&ada, "ten tons", &[]);
 }
+
+#[test]
+fn what_has_a_name_is_found_by_it_and_only_by_those_who_can_read_it() {
+    let o = Org::new();
+    let ada = o.add("Ada");
+    let made = |op: &str, input: Value| o.ok(op, input)["id"].as_str().unwrap().to_owned();
+    // All of it is in a private team or repository.
+    o.ok("access.create_team", json!({ "name": "Hush", "handle": "hush", "visibility": "private" }));
+    let project = made("projects.create", json!({ "name": "Tent", "goal": "Shade", "teams": ["hush"] }));
+    let repo = made("code.create", json!({ "name": "marquee", "visibility": "private" }));
+    let p = Pushing { repo: &repo, branch: "main", from: None, parents: &[], files: &[("a", "1")] };
+    world::push(&o.engine, &o.files, "r", &o.boss, &p, 10).unwrap();
+    o.ok("queue.set", json!({ "repo": repo, "most": 3, "reason": "Few changes." }));
+    let direction = o.ok(
+        "directions.propose",
+        json!({ "project": project, "kind": "new_goal", "goal": "Waterproof", "why": "It rains." }),
+    )["direction"]["id"]
+        .clone();
+    let first = json!([{ "create": { "title": "Order rope" } }]);
+    let tickets = json!([{ "show": { "of": "tickets", "look": { "teams": ["hush"] } } }]);
+    let all = [
+        ("proposal", "pegs", made("proposals.ask", json!({ "team": "hush", "goal": "Hammer in the pegs" }))),
+        (
+            "template",
+            "pitching",
+            made("templates.save", json!({ "team": "hush", "name": "Pitching", "changes": first })),
+        ),
+        (
+            "schedule",
+            "canvas",
+            made("recurring.save", json!({ "team": "hush", "title": "Air the canvas", "rhythm": { "days": 3 } })),
+        ),
+        (
+            "view",
+            "guylines",
+            made("views.save", json!({ "name": "Guylines", "look": { "teams": ["hush"] }, "share_with": "hush" })),
+        ),
+        (
+            "dashboard",
+            "weather",
+            made("dashboards.save", json!({ "name": "Weather", "share_with": "team:hush", "tiles": tickets })),
+        ),
+        (
+            "outgoing_address",
+            "campsite",
+            made(
+                "outgoing.create",
+                json!({ "name": "Campsite", "url": "https://example.com/camp", "place": "team:hush" }),
+            ),
+        ),
+        ("customer", "scouts", made("customers.save", json!({ "name": "Scouts" }))),
+        (
+            "vulnerability",
+            "zipper",
+            made(
+                "security.report",
+                json!({ "repo": repo, "title": "The zipper opens", "description": "From outside." }),
+            ),
+        ),
+        ("direction", "waterproof", direction.as_str().unwrap().to_owned()),
+        ("queue", "marquee main", format!("{repo}/main")),
+    ];
+    o.read();
+    for (kind, text, id) in all {
+        let hits =
+            |who: &Actor| o.at(who, "search.find", json!({ "text": text, "kinds": [kind] })).unwrap()["items"].clone();
+        let hers = hits(&o.boss);
+        assert_eq!(hers.as_array().unwrap().len(), 1, "{kind}: {hers}");
+        assert_eq!(hers[0]["subject"], format!("{kind}:{id}"));
+        assert_eq!(hits(&ada), json!([]), "{kind}");
+    }
+
+    // A question about a public repository is for everyone.
+    o.ok("code.create", json!({ "name": "kite", "visibility": "public" }));
+    o.ok("questions.set_place", json!({ "repo": "kite", "open": true }));
+    o.ok("questions.ask", json!({ "repo": "kite", "title": "How long is the string?", "text": "Mine is short." }));
+    assert_eq!(o.found(&ada, json!({ "text": "string", "kinds": ["topic"] })), ["How long is the string?"]);
+}

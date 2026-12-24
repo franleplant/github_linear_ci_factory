@@ -5,7 +5,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./film";
-import { open, org, signIn, signInToEmpty } from "./product";
+import { Agent, open, org, signIn, signInToEmpty } from "./product";
 import { Keys, signUp } from "./person";
 import { fits, settle, shape, views } from "./views";
 
@@ -144,8 +144,9 @@ test("everything that a view offers on a wide screen, it offers on a phone", asy
   await phone.close();
 });
 
-test("every object has a permanent address, which opens its page", async ({ page }) => {
-  const kinds = new Set<string>();
+test("every object has a permanent address, which opens its page, is a link in text, and is found in the menu", async ({ page, request }) => {
+  // One of each kind, with its title.
+  const kinds = new Map<string, { subject: string; title: string }>();
   for (const { path } of await views(page)) {
     await open(page, path);
     await settle(page);
@@ -156,15 +157,37 @@ test("every object has a permanent address, which opens its page", async ({ page
     const address = await page.evaluate(() => navigator.clipboard.readText());
     const kind = /\/at\/([a-z_]+):/.exec(address)?.[1];
     expect(kind, path).toBeDefined();
-    kinds.add(kind ?? "");
+    if (kind && !kinds.has(kind)) kinds.set(kind, { subject: decodeURIComponent(address.split(/\/at\/|#/)[1] ?? ""), title });
     await page.goto(address);
     await settle(page);
     await expect.soft(page.locator("#main h1").first(), `${address}, copied on ${path}`).toHaveText(title);
   }
   if (process.env.VIEWS) return;
   // Without this, an empty Plumbline would pass.
-  for (const kind of ["agent", "claim", "commit", "deployment", "document", "evidence", "member"]) expect([...kinds]).toContain(kind);
-  expect(kinds.size, [...kinds].join(", ")).toBeGreaterThan(10);
+  for (const kind of ["agent", "claim", "commit", "deployment", "document", "evidence", "member"]) expect([...kinds.keys()]).toContain(kind);
+  expect(kinds.size, [...kinds.keys()].join(", ")).toBeGreaterThan(10);
+
+  // Written into text by its name, each becomes a link that says what it is.
+  const all = [...kinds.values()];
+  const description = all.map((x) => `- see ${x.subject} here`).join("\n");
+  const ticket = await Agent.owner(request).use("tickets_create", { team: "core", title: "One of everything", description });
+  await open(page, `at/ticket:${ticket.id}`);
+  const lines = page.locator(".said li");
+  await expect(lines).toHaveCount(all.length);
+  for (const [i, { subject }] of all.entries()) {
+    const link = lines.nth(i).locator("a.reference");
+    await expect.soft(link, `${subject} in text`).toBeVisible();
+    await expect.soft(link, `${subject} in text`).not.toHaveText(subject.slice(subject.indexOf(":") + 1));
+  }
+  // The menu goes to each by its name.
+  for (const { subject, title } of all) {
+    await open(page, "tickets");
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("combobox", { name: "Find, do or ask" }).fill(subject);
+    await page.locator(`.command-menu [data-subject="${subject}"]`).click();
+    await settle(page);
+    await expect.soft(page.locator("#main h1").first(), `${subject} from the menu`).toHaveText(title);
+  }
 });
 
 test("every view can be used with the keyboard alone, and shows where it is", async ({ page }) => {
