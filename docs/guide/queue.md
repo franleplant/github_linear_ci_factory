@@ -48,6 +48,8 @@ plumbline queue entry --pull $PULL
 
 `why` says why an entry is where it is, and `expected` when it should merge.
 
+An entry can be private: the fix of a vulnerability that nobody is told of yet. It has its place in line and says nothing else about itself. Someone who manages the repository can take it out like any other.
+
 ## When something is urgent
 
 See what it would cost the others before you do it. A reason is kept for everyone to read.

@@ -61,7 +61,8 @@ impl Org {
         let folder = std::env::temp_dir().join(format!("notice-mail-{name}-{}", std::process::id()));
         let front = Front::new("https://plumbline.example", &[[7; 32]]).unwrap();
         let engine = app::engine(Arc::new(MemStore::default()), Files::memory()).with(front);
-        let start = now();
+        // Always at ten, because the summary comes at eight.
+        let start = now() / DAY * DAY + 10 * 60 * MINUTE;
         let boss = Actor::member(&world::found(&engine, "r").owner, "web");
         let mut o = Org { engine, folder, start, ana: boss.clone(), boss };
         let added = o.ask(&o.boss, start, "access.add_member", json!({ "name": "Ana", "kind": "person" }));
@@ -284,6 +285,19 @@ fn a_phone_is_alerted_of_what_its_owner_chose_and_can_answer_from_there() {
         let t = json!({ "team": "core", "title": title, "assignee": o.ana.member, "unrelated": true });
         o.ask(&o.boss, at, "tickets.create", t)["id"].as_str().unwrap().to_owned()
     };
+    // First a test, and then alerts that hide what they are about until she wants to see that.
+    let device = all["items"][0]["id"].clone();
+    phone.status.send(201).unwrap();
+    assert_eq!(o.ask(&o.ana, at, "inbox.test_alert", json!({ "device": device }))["name"], "Phone");
+    send();
+    assert_eq!(phone.got.try_recv().unwrap().1["what"], "Alerts from Plumbline arrive here.");
+    phone.status.send(201).unwrap();
+    give("Hidden from the bus");
+    send();
+    let alert = phone.got.try_recv().unwrap().1;
+    assert!(!alert.to_string().contains("bus") && alert["title"].is_string(), "{alert}");
+    o.ask(&o.ana, at, "inbox.show_in_alerts", json!({ "device": device, "whole": true }));
+
     phone.status.send(201).unwrap();
     let door = give("The door sticks");
     send();

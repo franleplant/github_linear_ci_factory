@@ -963,7 +963,7 @@ limits = "A choice, a number, a yes or no and a member. Text and dates use the s
 
 [[claim]]
 supports = ["PLAN-7", "PLAN-8"]
-claim = "A goal is called stuck only when work is left, nobody works on it, nobody was asked for anything, and nothing moved for a day. It waits for a person only when one was asked."
+claim = "A goal is called stuck only when work is left, nobody works on it, nobody was asked for anything, no work of agents is paused, and nothing moved for a day, or for two hours where those who hold its tickets are silent. It waits for a person only when one was asked."
 level = "checked_within_limits"
 covers = "code"
 file = "crates/rules/src/plan.rs"
@@ -981,12 +981,12 @@ limits = "The rule, for everything that can be typed. Words in an update are not
 
 [[claim]]
 supports = ["PLAN-7", "PLAN-8"]
-claim = "A project, its line in the list and its larger goal say the same about whether it moves, waits for a person or is stuck, and who works on it, and say so when what was typed disagrees."
+claim = "A project, its line in the list and its larger goal say the same about whether it moves, waits for a person, is paused or is stuck, who works on it, and who was not heard from, and say so when what was typed disagrees."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/planning.rs"
 check = "a_goal_says_whether_it_moves_waits_for_a_person_or_is_stuck"
-limits = "One goal with one project and two tickets. A review counts as waiting for a person, also when an agent was asked for it. A question that does not name its ticket is not seen."
+limits = "One goal with one project and two tickets. A review counts as waiting for a person, also when an agent was asked for it. A question that does not name its ticket is not seen. Silence is known only of holds that run out, because each sign of life renews those."
 
 [[claim]]
 supports = ["PLAN-7"]
@@ -1160,4 +1160,32 @@ covers = "code"
 file = "web/e2e/work-with-customers.spec.ts"
 check = "a customer's wish is counted, and they hear when it is there"
 limits = "One customer and one ticket, in Chromium. The email is caught by a test server."
+completes = true
+
+[[claim]]
+supports = ["PLAN-18"]
+claim = "A shared dashboard shows each reader only what they may read. A tile about a place they cannot see says nothing of it, and a number that may leave something out says so. Only whoever made it, or someone who manages the place, can change it, and a change keeps what they could not see."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/dashboards.rs"
+check = "a_shared_dashboard_shows_nobody_more_than_they_may_read"
+limits = "Three people, two teams and one project. Whoever does not manage the organization is told that numbers about everything count only what they can see, also when there is nothing more, because anything else would say that a private place exists."
+
+[[claim]]
+supports = ["PLAN-18"]
+claim = "What a tile says about runs and cost is the same as the page about usage says."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/dashboards.rs"
+check = "a_tile_says_the_same_as_the_page_behind_it"
+limits = "Two workflows on one day, without cost. Tiles about evidence and merge queues are tried where there are none yet. They ask the same operations as their pages."
+
+[[claim]]
+supports = ["PLAN-18"]
+claim = "Someone puts tickets, finished work, runs and queues on one page, shares it, opens what is behind a number, and shows the page on a wall screen, where it changes by itself."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-with-dashboards.spec.ts"
+check = "chosen numbers are on one page, and on a wall screen"
+limits = "Four tiles in one team, in Chromium at one size."
 completes = true

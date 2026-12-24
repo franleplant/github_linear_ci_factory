@@ -79,7 +79,7 @@ pub struct PausedHold {
     pub left: Option<u64>,
 }
 /// How long nothing has to be heard from a holder before that is said.
-const QUIET: u64 = 2 * 3_600_000;
+const QUIET: u64 = rules::plan::SILENT;
 impl Hold {
     /// When the holder last gave a sign of life, if that is hours ago and the hold still lasts. Known
     /// only for a hold that runs out, because every sign of life makes that last its whole length again.

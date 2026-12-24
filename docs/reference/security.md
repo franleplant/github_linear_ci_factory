@@ -36,8 +36,12 @@ It answers:
 | `severity` | unknown\|low\|medium\|high\|notice\|critical | Optional. How bad it is, as far as anyone has said. |
 | `people` | list of text | Members who were let in, apart from the reporter and those who manage the repository. |
 | `closed` | {by, at, reason} | Optional. |
+| `fix` | text | Optional. The private copy of the repository in which it is fixed, by identifier. |
+| `fixed` | list of {branch, commit, at} | Optional. Where the fix was merged. It is public from then on. |
 | `credit` | text | Optional. The name to thank in the advisory. The reporter decides, and nobody is named without it. |
 | `repo_name` | text | The name of the repository. |
+| `fix_name` | text | Optional. The name of the private copy in which it is fixed, if you can see that. |
+| `can_fix` | yes or no | You can start the fix, or work on it. |
 | `can_manage` | yes or no | You manage the repository, so you decide what happens with this. |
 | `yours` | yes or no | You wrote it, so you decide whether you are thanked. |
 
@@ -80,8 +84,12 @@ It answers:
 | `severity` | unknown\|low\|medium\|high\|notice\|critical | Optional. How bad it is, as far as anyone has said. |
 | `people` | list of text | Members who were let in, apart from the reporter and those who manage the repository. |
 | `closed` | {by, at, reason} | Optional. |
+| `fix` | text | Optional. The private copy of the repository in which it is fixed, by identifier. |
+| `fixed` | list of {branch, commit, at} | Optional. Where the fix was merged. It is public from then on. |
 | `credit` | text | Optional. The name to thank in the advisory. The reporter decides, and nobody is named without it. |
 | `repo_name` | text | The name of the repository. |
+| `fix_name` | text | Optional. The name of the private copy in which it is fixed, if you can see that. |
+| `can_fix` | yes or no | You can start the fix, or work on it. |
 | `can_manage` | yes or no | You manage the repository, so you decide what happens with this. |
 | `yours` | yes or no | You wrote it, so you decide whether you are thanked. |
 
@@ -123,8 +131,12 @@ It answers:
 | `severity` | unknown\|low\|medium\|high\|notice\|critical | Optional. How bad it is, as far as anyone has said. |
 | `people` | list of text | Members who were let in, apart from the reporter and those who manage the repository. |
 | `closed` | {by, at, reason} | Optional. |
+| `fix` | text | Optional. The private copy of the repository in which it is fixed, by identifier. |
+| `fixed` | list of {branch, commit, at} | Optional. Where the fix was merged. It is public from then on. |
 | `credit` | text | Optional. The name to thank in the advisory. The reporter decides, and nobody is named without it. |
 | `repo_name` | text | The name of the repository. |
+| `fix_name` | text | Optional. The name of the private copy in which it is fixed, if you can see that. |
+| `can_fix` | yes or no | You can start the fix, or work on it. |
 | `can_manage` | yes or no | You manage the repository, so you decide what happens with this. |
 | `yours` | yes or no | You wrote it, so you decide whether you are thanked. |
 
@@ -166,8 +178,12 @@ It answers:
 | `severity` | unknown\|low\|medium\|high\|notice\|critical | Optional. How bad it is, as far as anyone has said. |
 | `people` | list of text | Members who were let in, apart from the reporter and those who manage the repository. |
 | `closed` | {by, at, reason} | Optional. |
+| `fix` | text | Optional. The private copy of the repository in which it is fixed, by identifier. |
+| `fixed` | list of {branch, commit, at} | Optional. Where the fix was merged. It is public from then on. |
 | `credit` | text | Optional. The name to thank in the advisory. The reporter decides, and nobody is named without it. |
 | `repo_name` | text | The name of the repository. |
+| `fix_name` | text | Optional. The name of the private copy in which it is fixed, if you can see that. |
+| `can_fix` | yes or no | You can start the fix, or work on it. |
 | `can_manage` | yes or no | You manage the repository, so you decide what happens with this. |
 | `yours` | yes or no | You wrote it, so you decide whether you are thanked. |
 
@@ -207,8 +223,12 @@ It answers:
 | `severity` | unknown\|low\|medium\|high\|notice\|critical | Optional. How bad it is, as far as anyone has said. |
 | `people` | list of text | Members who were let in, apart from the reporter and those who manage the repository. |
 | `closed` | {by, at, reason} | Optional. |
+| `fix` | text | Optional. The private copy of the repository in which it is fixed, by identifier. |
+| `fixed` | list of {branch, commit, at} | Optional. Where the fix was merged. It is public from then on. |
 | `credit` | text | Optional. The name to thank in the advisory. The reporter decides, and nobody is named without it. |
 | `repo_name` | text | The name of the repository. |
+| `fix_name` | text | Optional. The name of the private copy in which it is fixed, if you can see that. |
+| `can_fix` | yes or no | You can start the fix, or work on it. |
 | `can_manage` | yes or no | You manage the repository, so you decide what happens with this. |
 | `yours` | yes or no | You wrote it, so you decide whether you are thanked. |
 
@@ -251,8 +271,12 @@ It answers:
 | `severity` | unknown\|low\|medium\|high\|notice\|critical | Optional. How bad it is, as far as anyone has said. |
 | `people` | list of text | Members who were let in, apart from the reporter and those who manage the repository. |
 | `closed` | {by, at, reason} | Optional. |
+| `fix` | text | Optional. The private copy of the repository in which it is fixed, by identifier. |
+| `fixed` | list of {branch, commit, at} | Optional. Where the fix was merged. It is public from then on. |
 | `credit` | text | Optional. The name to thank in the advisory. The reporter decides, and nobody is named without it. |
 | `repo_name` | text | The name of the repository. |
+| `fix_name` | text | Optional. The name of the private copy in which it is fixed, if you can see that. |
+| `can_fix` | yes or no | You can start the fix, or work on it. |
 | `can_manage` | yes or no | You manage the repository, so you decide what happens with this. |
 | `yours` | yes or no | You wrote it, so you decide whether you are thanked. |
 
@@ -286,7 +310,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, repo, title, description, origin, by, at, severity, people, closed, credit, repo_name, can_manage, yours} |  |
+| `items` | list of {id, repo, title, description, origin, by, at, severity, people, closed, fix, fixed, credit, repo_name, fix_name, can_fix, can_manage, yours} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -326,11 +350,60 @@ It answers:
 | `severity` | unknown\|low\|medium\|high\|notice\|critical | Optional. How bad it is, as far as anyone has said. |
 | `people` | list of text | Members who were let in, apart from the reporter and those who manage the repository. |
 | `closed` | {by, at, reason} | Optional. |
+| `fix` | text | Optional. The private copy of the repository in which it is fixed, by identifier. |
+| `fixed` | list of {branch, commit, at} | Optional. Where the fix was merged. It is public from then on. |
 | `credit` | text | Optional. The name to thank in the advisory. The reporter decides, and nobody is named without it. |
 | `repo_name` | text | The name of the repository. |
+| `fix_name` | text | Optional. The name of the private copy in which it is fixed, if you can see that. |
+| `can_fix` | yes or no | You can start the fix, or work on it. |
 | `can_manage` | yes or no | You manage the repository, so you decide what happens with this. |
 | `yours` | yes or no | You wrote it, so you decide whether you are thanked. |
 
 ```sh
 plumbline security set-credit $REPORT --name "Sam of Example"
+```
+
+## Start the fix
+
+Makes a private copy of the repository to fix a vulnerability in. Only those who see the report see it, with its branches, pull requests and checks. The rules of the repository hold there too. What merges in the copy merges in the repository at the same moment, and everyone who can read that can read the fix from then on.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `security_start_fix` |
+| Command line | `plumbline security start-fix` |
+| API | `POST /api/v1/ORGANIZATION/security.start_fix` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `report` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `repo` | text | The repository it is about, by identifier. |
+| `title` | text |  |
+| `description` | text | Markdown: what goes wrong, how to see it, and what someone could do with it. |
+| `origin` | {hash, untrusted} | Reports count as written outside, whoever wrote them, until a person accepts them. |
+| `by` | {member, client, run} |  |
+| `at` | number | Milliseconds since 1970. |
+| `severity` | unknown\|low\|medium\|high\|notice\|critical | Optional. How bad it is, as far as anyone has said. |
+| `people` | list of text | Members who were let in, apart from the reporter and those who manage the repository. |
+| `closed` | {by, at, reason} | Optional. |
+| `fix` | text | Optional. The private copy of the repository in which it is fixed, by identifier. |
+| `fixed` | list of {branch, commit, at} | Optional. Where the fix was merged. It is public from then on. |
+| `credit` | text | Optional. The name to thank in the advisory. The reporter decides, and nobody is named without it. |
+| `repo_name` | text | The name of the repository. |
+| `fix_name` | text | Optional. The name of the private copy in which it is fixed, if you can see that. |
+| `can_fix` | yes or no | You can start the fix, or work on it. |
+| `can_manage` | yes or no | You manage the repository, so you decide what happens with this. |
+| `yours` | yes or no | You wrote it, so you decide whether you are thanked. |
+
+```sh
+FIX=$(plumbline security start-fix $REPORT --only fix)
 ```

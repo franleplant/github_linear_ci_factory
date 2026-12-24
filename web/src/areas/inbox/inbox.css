@@ -37,7 +37,8 @@
 .inbox-settings > section { grid-template-columns: minmax(0, 1fr); }
 .inbox-daily { max-inline-size: 480px; }
 .inbox-devices { list-style: none; margin: 0; margin-block-end: var(--s3); padding: 0; }
-.inbox-devices li { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-block-size: 44px; border-block-end: 1px solid var(--line); }
+.inbox-devices li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); min-block-size: 44px; border-block-end: 1px solid var(--line); }
+.inbox-devices li > span:first-child { flex: 1 1 16rem; }
 @media (max-width: 720px) {
   .inbox-item { grid-template-columns: auto minmax(0, 1fr); }
   .inbox-item > .inbox-main, .inbox-item > .row-end { grid-column: 2; }

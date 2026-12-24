@@ -277,7 +277,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/inbox.rs"
 check = "whoever_was_away_sees_what_happened_without_them"
-limits = "One story. Deployments without a person, and what was spent, are not in it. Decisions among the latest 1000 that were asked are looked at, and the part says so when there are more."
+limits = "One story. Decisions among the latest 1000 that were asked are looked at, and the part says so when there are more."
 
 [[claim]]
 supports = ["NAV-13", "FAC-30"]
@@ -296,6 +296,7 @@ covers = "code"
 file = "web/e2e/your-absence.spec.ts"
 check = "whoever comes back sees on one screen what happened without them"
 limits = "One story in one browser. No words are written by a model."
+completes = true
 
 [[claim]]
 supports = ["NAV-13", "NAV-4"]
@@ -305,6 +306,15 @@ covers = "code"
 file = "crates/server/tests/notice_mail.rs"
 check = "what_happened_without_someone_reaches_their_mailbox_every_day_or_every_monday"
 limits = "One story with tickets, in one time zone, with letters written to a folder instead of a mail server. Only what waits is in its letters."
+
+[[claim]]
+supports = ["NAV-13"]
+claim = "Whoever answers for a place sees what was deployed there with no person involved while they were away, and what all runs since then cost."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "whoever_was_away_sees_what_was_deployed_without_a_person_and_what_was_spent"
+limits = "Two deployments, of which a person started one. Costs are added up by day, so they begin with the day on which the person left."
 
 [[claim]]
 supports = ["NAV-13", "NAV-14"]
@@ -323,6 +333,15 @@ covers = "code"
 file = "crates/server/tests/notice_mail.rs"
 check = "a_phone_is_alerted_of_what_its_owner_chose_and_can_answer_from_there"
 limits = "One story with a stand-in for the push service. No real phone, and none of the services of Google, Mozilla, Apple and Microsoft, was tried."
+
+[[claim]]
+supports = ["NAV-17", "G8"]
+claim = "An alert says whose doing it is and what kind of thing happened. It shows what it is about only on a device where the person chose that. A test shows whether alerts arrive."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/notice_mail.rs"
+check = "a_phone_is_alerted_of_what_its_owner_chose_and_can_answer_from_there"
+limits = "One story. A name that gives something away, such as that of an agent, is shown."
 
 [[claim]]
 supports = ["NAV-17"]
@@ -398,12 +417,12 @@ limits = "One agent with four questions. At most the newest 1000 are counted, an
 
 [[claim]]
 supports = ["NAV-16", "G8"]
-claim = "A saved ticket, pull request or message reminds whoever saved it at the time they chose, when someone else does something to it, or when it is over, once each. One that they can no longer read shows only their own note, and does not remind them."
+claim = "A saved ticket, message, pull request, project or decision reminds whoever saved it at the time they chose, when someone else does something to it, or when it is over, once each. One that they can no longer read shows only their own note, and does not remind them."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/inbox.rs"
 check = "what_was_saved_comes_back_at_its_time_or_when_something_happens_to_it"
-limits = "One story with two tickets and a message. Things of other kinds go the same way and were not tried."
+limits = "One story with one or two of each. Things of other kinds go the same way and were not tried."
 
 [[claim]]
 supports = ["NAV-16"]
@@ -413,6 +432,7 @@ covers = "code"
 file = "web/e2e/your-saved.spec.ts"
 check = "something is saved with a note, and comes back when it is over"
 limits = "One story in one browser."
+completes = true
 
 [[claim]]
 supports = ["NAV-13", "NAV-15"]

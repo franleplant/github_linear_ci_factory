@@ -143,7 +143,7 @@ pub(crate) fn find(v: &View, look: &Look) -> Result<(Vec<Ticket>, bool), Fault> 
     }
     Ok((out, false))
 }
-fn sort(all: &mut [Ticket], by: SortBy, reverse: bool) {
+pub(crate) fn sort(all: &mut [Ticket], by: SortBy, reverse: bool) {
     match by {
         SortBy::Priority => all.sort_by_key(|t| (t.priority, t.created_seq)),
         SortBy::Created => all.sort_by_key(|t| Reverse(t.created_seq)),
@@ -359,7 +359,7 @@ crate::events! {
     ViewRemoved "view.removed" "A view of tickets was removed." { view: String }
     ViewPinned "view.pinned" "Someone pinned or unpinned a view." { view: String, pinned: bool }
 }
-fn load(v: &View, id: &str) -> Result<SavedView, Fault> {
+pub(crate) fn load(v: &View, id: &str) -> Result<SavedView, Fault> {
     v.get::<SavedView>(&id.to_owned())?.ok_or_else(|| Fault::not_found("such view"))
 }
 fn subject(id: &str) -> String {

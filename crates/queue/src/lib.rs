@@ -10,6 +10,7 @@
 
 pub mod build;
 pub mod cause;
+mod hidden;
 pub mod line;
 pub mod model;
 pub mod ops;
