@@ -1,16 +1,17 @@
 import type { ReactNode } from "react";
 import { Navigate, Route, Routes, useParams } from "react-router";
 import { t } from "../../text";
-import { Page, Tabs } from "../../ui";
+import { Nowhere, Page, Tabs } from "../../ui";
 import { BetweenList, OneExchange } from "./Between";
 import { EditAgent, NewAgent } from "./Editor";
 import { FlagList, OneFlag } from "./Flags";
 import { Flow } from "./Flow";
-import { AgentList, OneAgent } from "./List";
+import { OneAgent } from "./List";
 import { Models } from "./Models";
 import { OneComparison } from "./Compare";
 import { Connections, OneConnection } from "./Connections";
 import { Ready } from "./Ready";
+import { AgentList } from "./Roster";
 import { OneRule, RuleList } from "./Rules";
 import "./agents.css";
 
@@ -61,6 +62,7 @@ export function Agents() {
       <Route path="connections" element={<Connections />} />
       <Route path="connections/:id" element={<OneConnection />} />
       <Route path="models" element={<Models />} />
+      <Route path="*" element={<Nowhere />} />
     </Routes>
   );
 }

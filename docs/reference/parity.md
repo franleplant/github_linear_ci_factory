@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-597 views and actions. 555 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+605 views and actions. 562 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -12,6 +12,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Add member | access | `access_add_member` | `plumbline access add-member` |
 | Add to team | access, everywhere | `access_add_to_team` | `plumbline access add-to-team` |
 | Create access token | access | `access_add_token` | `plumbline access add-token` |
+| Answer access review | access | `access_answer_review` | `plumbline access answer-review` |
 | Audit log | access | `access_audit` | `plumbline access audit` |
 | Change organization | access | `access_change_organization` | `plumbline access change-organization` |
 | Change team | access | `access_change_team` | `plumbline access change-team` |
@@ -22,7 +23,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Invitations | access | `access_invitations` | `plumbline access invitations` |
 | Invite | access | `access_invite` | `plumbline access invite` |
 | Who am I | access, agents, chat, code, everywhere, pulls, tickets, workflows | `access_me` | `plumbline access me` |
-| Member | access | `access_member` | `plumbline access member` |
+| Member | access, agents | `access_member` | `plumbline access member` |
 | Members | access, chat, everywhere | `access_members` | `plumbline access members` |
 | Organization | access, everywhere | `access_organization` | `plumbline access organization` |
 | Picture | everywhere | `access_picture` | `plumbline access picture` |
@@ -31,13 +32,18 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Put team inside another | access, everywhere | `access_place_team` | `plumbline access place-team` |
 | Remove from team | access, everywhere | `access_remove_from_team` | `plumbline access remove-from-team` |
 | Remove from organization | access | `access_remove_member` | `plumbline access remove-member` |
+| Access review | access | `access_review` | `plumbline access review` |
+| When access is reviewed | access | `access_review_rules` | `plumbline access review-rules` |
+| Access reviews | access | `access_reviews` | `plumbline access reviews` |
 | Revoke access token | access | `access_revoke_token` | `plumbline access revoke-token` |
 | Edit profile | access | `access_set_profile` | `plumbline access set-profile` |
 | Let the provider manage members | access | `access_set_provisioning` | `plumbline access set-provisioning` |
+| Set when access is reviewed | access | `access_set_review_rules` | `plumbline access set-review-rules` |
 | Change role | access | `access_set_role` | `plumbline access set-role` |
 | Set up single sign-on | access | `access_set_single_sign_on` | `plumbline access set-single-sign-on` |
 | Become sponsor | access | `access_set_sponsor` | `plumbline access set-sponsor` |
 | Single sign-on | access | `access_single_sign_on` | `plumbline access single-sign-on` |
+| Review access now | access | `access_start_review` | `plumbline access start-review` |
 | Team | access | `access_team` | `plumbline access team` |
 | Teams | access, agents, chat, everywhere, evidence, home, outgoing, plans, programs, pulls, tickets, workflows | `access_teams` | `plumbline access teams` |
 | Access tokens | access | `access_tokens` | `plumbline access tokens` |
@@ -397,6 +403,14 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Change what is watched for | agents | `flags_watch` | `plumbline flags watch` |
 | What is watched for | agents | `flags_watched` | `plumbline flags watched` |
 
+## fleet
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Open work | agents | `fleet_open_work` | `plumbline fleet open-work` |
+| Retire agent | agents | `fleet_retire` | `plumbline fleet retire` |
+| All agents | agents | `fleet_roster` | `plumbline fleet roster` |
+
 ## home
 
 | View or action | On screen | MCP | Command line |
@@ -404,7 +418,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Since you were away | home | `home_away` | `plumbline home away` |
 | How much needs you | home | `home_count` | `plumbline home count` |
 | Look at what needs you | home | `home_look` | `plumbline home look` |
-| Now | home | `home_show` | `plumbline home show` |
+| Now | chat, home | `home_show` | `plumbline home show` |
 
 ## imports
 
@@ -611,11 +625,9 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Requests to agents | pulls | `pulls_requests` | `plumbline pulls requests` |
 | Resolve | pulls | `pulls_resolve_thread` | `plumbline pulls resolve-thread` |
 | Revert | pulls | `pulls_revert` | `plumbline pulls revert` |
-| Say what you were unsure of | pulls | `pulls_say_unsure` | `plumbline pulls say-unsure` |
 | Set review aside | pulls | `pulls_set_aside_review` | `plumbline pulls set-aside-review` |
 | Share reviews in a team | pulls | `pulls_set_team_reviews` | `plumbline pulls set-team-reviews` |
 | Set policy for merging without a person | code | `pulls_set_unattended` | `plumbline pulls set-unattended` |
-| Settle assumption | pulls | `pulls_settle_assumption` | `plumbline pulls settle-assumption` |
 | Settle conflicts | pulls | `pulls_settle_conflicts` | `plumbline pulls settle-conflicts` |
 | Stack | pulls | `pulls_stack` | `plumbline pulls stack` |
 | Suggest reviewers | pulls | `pulls_suggest_reviewers` | `plumbline pulls suggest-reviewers` |
@@ -846,6 +858,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Past events for a test | workflows | `workflows_past` | `plumbline workflows past` |
 | Pause workflow | workflows | `workflows_pause` | `plumbline workflows pause` |
 | What fails now | workflows | `workflows_problems` | `plumbline workflows problems` |
+| What it can prove | Not on screen | `workflows_proofs` | `plumbline workflows proofs` |
 | Propose checks | workflows | `workflows_propose` | `plumbline workflows propose` |
 | Allowed publishing | everywhere | `workflows_publishing` | `plumbline workflows publishing` |
 | Receive a web request | Not on screen | `workflows_receive` | `plumbline workflows receive` |
@@ -868,7 +881,9 @@ An agent cannot do these. It is told what is needed and given a link for the per
 
 - Enter or set up a person's own sign-in: a password, passkey, or second factor.
 - See the value of a new access token. Whoever creates a token makes its secret, and Plumbline never has it.
+- Answer access review. Confirms that someone or something keeps its access, or ends it at once. Nobody confirms their own access, unless there is no one else.
 - Let the provider manage members. Lets the identity provider add and remove members by itself, with SCIM, using a secret you give it.
+- Set when access is reviewed. Decides how often access is reviewed, what is reviewed, and whether what nobody confirms in time ends. The last owner never loses access that way.
 - Set up single sign-on. Lets members sign in through an identity provider, with OpenID Connect or SAML, and can require it.
 - Delete your account. Takes you out of every organization and deletes your account. What you wrote and made stays, under a neutral name.
 - Remove email address. Takes an address off your account. One has to stay, for getting the account back.
@@ -888,6 +903,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Accept a repaired version. After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. Any other version stays held.
 - Decide about a flag. Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.
 - Change what is watched for. Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.
+- Retire agent. Ends an agent for good. Its access and tokens end at once, its tasks are stopped, and its open work goes to whoever you name. What it did stays, and its name is not used again. Only a person can do it: whoever answers for the agent, or manages members.
 - Accept import. Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.
 - Keep in step. Keeps an import and the service it came from in step, in both directions, about once a minute: what changes there changes here, and what changes here is changed there with the key of the import. A field that changed on both sides waits for someone to decide. For GitHub, Linear and Jira.
 - Accept commits from outside. Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.
@@ -895,7 +911,6 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Show to everyone. Puts a comment by a program or agent among those of people, with your name on it.
 - Remove policy for merging without a person. Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.
 - Set policy for merging without a person. Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can set it. Anyone else can propose it with `rules.propose`.
-- Settle assumption. Says whether something the author assumed is right. The ticket then says so too, and a correction becomes one of its acceptance criteria and sends the pull request back to its author. Takes a person who can write to the ticket.
 - Agree to a proposed rule. Makes a proposed rule count from now on, exactly as you read it. Refused if its text changed since, or the rule that it changes did.
 - Confirm a rule. Says that a rule should stay as it is, and that you stand behind it from now on. For rules whose person is gone, and those that were brought in without a reason.
 - Say what happened. For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.
@@ -920,6 +935,8 @@ An agent cannot do these. It is told what is needed and given a link for the per
 | `/machines/{org}/files/{file}` | A machine gets a file or cache that its step uses. | Only a machine that holds the step can use it, with its own key. An agent reads what was kept from the run. |
 | `/.well-known/oauth-protected-resource/mcp/{org}` | Tells a program where to ask for access. | The same: programs read it by themselves. |
 | `/.well-known/oauth-authorization-server/oauth/{org}` | Tells a program how to ask for access. | The same: programs read it by themselves. |
+| `/proofs/{organization}/.well-known/openid-configuration` | Tells another service how to check who a step of a workflow is. | The same: such services read it by themselves. workflows_proofs says what to enter there. |
+| `/proofs/{organization}/keys` | The public keys with which another service checks who a step of a workflow is. | The same: such services read it by themselves. |
 | `/oauth/{org}/authorize` | Takes a person to the page where they decide about a program. | programs_review and programs_approve do what that page does. |
 | `/oauth/{org}/token` | Gives a connected program its next access token. | The same: programs use it by themselves. |
 | `/oauth/{org}/register` | Registers a program that has no page about itself. | The same: programs use it by themselves. |

@@ -384,7 +384,7 @@ plumbline machines say $MACHINE $KEY "$ATTEMPT" 0 "Compiling"
 
 ## Secrets for a step
 
-For the runner program: the values of the secrets of a step it holds. They are never kept in an answer to a command.
+For the runner program: the values of the secrets of a step it holds, and proofs of who it is. They are never kept in an answer to a command.
 
 Changes nothing.
 
@@ -403,12 +403,14 @@ It takes:
 | `machine` | text |  |
 | `key` | text | The key its hash was given for. |
 | `attempt` | {run, at, item, attempt} |  |
+| `renew` | yes or no | Optional. Only new proofs, for a step that is under way and was given the rest before. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
 | `values` | JSON |  |
+| `proofs` | JSON | Optional. Proofs of who the step is, by the environment variable that says in which file it finds each. Ask again every few minutes, because each lasts 10. |
 
 ```sh
 plumbline machines secrets $MACHINE $KEY "$ATTEMPT"
@@ -439,7 +441,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `work` | {attempt, workflow, name, kind, command, setup, env, image, size, services, keep, take, cache, split, door, cases, secrets, reach, contents, only, until, hold_until} | Optional. |
+| `work` | {attempt, workflow, name, kind, command, setup, env, image, size, services, keep, take, cache, split, door, cases, secrets, prove, reach, contents, only, until, hold_until} | Optional. |
 
 ```sh
 ATTEMPT=$(plumbline machines take $MACHINE $KEY --only work.attempt)

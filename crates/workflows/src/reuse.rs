@@ -58,11 +58,14 @@ fn key(v: &View, doing: &Doing, i: usize) -> Result<Option<String>, Fault> {
         .filter(|a| work.take.values().any(|f| *f == a.file))
         .map(in_run)
         .collect();
-    let all = json!({
+    let mut all = json!({
         "files": files, "given": given, "command": work.command, "setup": work.setup, "env": work.env, "image": work.image,
         "size": work.size, "services": work.services, "keep": work.keep, "split": work.split,
         "secrets": work.secrets, "reach": work.reach, "each": doing.steps[i].each,
     });
+    if !work.prove.is_empty() {
+        all["prove"] = json!(work.prove);
+    }
     Ok(Some(sha256_hex(all.to_string().as_bytes())))
 }
 fn in_run(a: Artifact) -> (String, String) {

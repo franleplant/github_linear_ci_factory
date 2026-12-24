@@ -19,3 +19,14 @@
 }
 .held-up { list-style: none; padding: 0; display: grid; gap: var(--s1); }
 .reach { display: grid; gap: var(--s3); max-block-size: 40vh; overflow: auto; }
+.review { list-style: none; padding: 0; border-block-start: 1px solid var(--line); }
+.review-entry { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s3); padding-block: var(--s3); border-block-end: 1px solid var(--line); }
+.review-entry > :first-child:not(input) { grid-column: 1 / 3; }
+.review-entry > input { margin-block-start: var(--s1); }
+.review-what { display: grid; gap: var(--s1); }
+.review-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
+.review-end { display: flex; flex-wrap: wrap; justify-content: end; align-items: start; align-content: start; gap: var(--s2); max-inline-size: 32ch; }
+@media (max-width: 720px) {
+  .review-entry { grid-template-columns: auto minmax(0, 1fr); }
+  .review-end { grid-column: 1 / -1; justify-content: start; max-inline-size: none; }
+}
