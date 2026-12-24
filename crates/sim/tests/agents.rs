@@ -1626,11 +1626,7 @@ fn an_agent_at_work_is_told_of_work_that_overlaps_with_its_own() {
     let claim = vec![("use", json!({ "operation": "tickets.claim", "input": { "ticket": t } }))];
     // It wanted to end when it was told, so it looks once more.
     o.says(vec![claim, finish(), finish()]);
-    o.ok(
-        &o.owner,
-        "agents.assign",
-        json!({ "agent": "Helper", "task": "Do it.", "about": format!("ticket:{t}") }),
-    );
+    o.ok(&o.owner, "agents.assign", json!({ "agent": "Helper", "task": "Do it.", "about": format!("ticket:{t}") }));
     while o.ok(&o.owner, "tickets.get", json!({ "ticket": t }))["ticket"]["category"] != "in_progress" {
         assert!(o.next(), "it never took the ticket");
     }
