@@ -34,13 +34,12 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   await say(page, "The storm flag is urgent, but it holds nobody up, so it comes after.");
   await page.screenshot({ path: "../evidence-out/home.png" });
   // J goes through all of the lists as one.
+  const at = page.locator("main ul.rows a.row-main:focus");
   await page.keyboard.press("j");
-  await expect(page.locator("main ul.rows > li").first().locator("a.row-main")).toBeFocused();
-  await page.keyboard.press("j");
-  const second = page.locator("main ul.rows > li").nth(1).locator("a.row-main");
-  await expect(second).toBeFocused();
-  await expect(open.getByRole("heading")).toHaveText((await second.textContent()) ?? "");
+  await expect(at).not.toHaveText("Choose a winch for the jetty");
+  await expect(open.getByRole("heading")).toHaveText((await at.textContent()) ?? "");
   await page.keyboard.press("k");
+  await expect(open.getByRole("heading")).toHaveText("Choose a winch for the jetty");
 
   await say(page, "Sam chooses a winch, takes the ticket and finishes it, all from here.");
   await open.getByRole("button", { name: "Claim" }).click();

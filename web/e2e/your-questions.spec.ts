@@ -26,7 +26,7 @@ test("the same question from several agents is answered once, and one can be lef
   for (const consequence of Object.values(said)) await expect(open).toContainText(consequence);
   await say(page, "Three agents have the same question, so Sam sees it once, with what each of them would do.");
   await page.screenshot({ path: "../evidence-out/home-same-question.png" });
-  await open.getByRole("checkbox", { name: "Answer Tongs with this" }).uncheck();
+  await open.getByRole("checkbox", { name: /^Answer Tongs/ }).uncheck();
   await say(page, "Sam does not want the church gate melted, and leaves that one out.");
   await open.getByRole("button", { name: /Melt it/ }).click();
   await expect(row).toContainText("Only you were asked to decide this.");

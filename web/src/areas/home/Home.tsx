@@ -165,7 +165,7 @@ function Askers(p: { same: SameQuestion[]; option: number; says: boolean; apart:
             <span>
               <Who id={s.by} />{" "}
               {s.affects.map((a) => (
-                <Reference key={a} subject={a} />
+                <Reference key={a} subject={a} plain />
               ))}
               {p.says && s.then[p.option] && (
                 <span className="muted" dir="auto">
@@ -259,13 +259,12 @@ function NeedOpen(p: { need: Need }) {
           <Open about={need.about} {...(review ? { label: t("Review") } : {})} primary={review || need.actions.length === 0} />
         </div>
       )}
-      {(need.holds_up.length > 0 || need.work > 0) && (
+      {((need.holds_up.length > 0 && !need.same) || need.work > 0) && (
         <dl className="home-holds">
           <dt>{t("Waiting for you")}</dt>
           <dd>
-            {need.holds_up.map((m) => (
-              <Who key={m} id={m} />
-            ))}
+            {/* Those who ask the same are listed above. */}
+            {!need.same && need.holds_up.map((m) => <Who key={m} id={m} />)}
             {need.work > 0 && <span>{plural(need.work, { one: "{n} ticket waits for it", other: "{n} tickets wait for it" })}</span>}
           </dd>
         </dl>
