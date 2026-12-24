@@ -13,6 +13,19 @@ test("colours become our own, and other terminal commands disappear", () => {
   assert.equal(plain("cut off\u001b[31"), "cut off");
 });
 
+test("a terminal link ends with a bell or with escape and backslash, and neither loses text", () => {
+  // A program, such as cargo with colours on, may end a hyperlink with ESC backslash instead of a bell.
+  assert.equal(
+    plain("Finished \u001b]8;;https://example.com\u0007dev profile\u0007 target(s) in 3.1s"),
+    "Finished dev profile target(s) in 3.1s",
+  );
+  assert.equal(
+    plain("Finished \u001b]8;;https://example.com\u001b\\dev profile\u001b]8;;\u001b\\ target(s) in 3.1s"),
+    "Finished dev profile target(s) in 3.1s",
+  );
+  assert.equal(plain("\u001b]8;;https://example.com\u001b\\text\u001b]8;;\u001b\\"), "text");
+});
+
 test("no text is lost, whatever the codes", () => {
   // Every arrangement of up to five of these pieces.
   const some = ["a", "\u001b[32m", "\u001b[0m", "b c", "\u001b[1;2;38;2;1;2;3m"];
