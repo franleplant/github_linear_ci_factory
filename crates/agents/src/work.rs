@@ -1189,7 +1189,11 @@ fn act(tx: &mut Tx, mut s: Session) -> Result<(), Fault> {
             other => match hands::wants(&s.hands, &what) {
                 None => done(format!("There is no tool called {other}."), true),
                 Some(Err(why)) => done(why, true),
-                Some(Ok(wants)) => return on_machine(tx, s, Some(wants)),
+                Some(Ok(wants)) => match in_workbench(tx, &mut s, &wants)? {
+                    None => return on_machine(tx, s, Some(wants)),
+                    Some(Ok(())) => return save(tx, &s),
+                    Some(Err(why)) => done(why, true),
+                },
             },
         };
     }
@@ -1259,6 +1263,16 @@ pub(crate) struct Heard {
     pub stop: bool,
 }
 
+/// Has something done in the workbench that it opened in this run, if it has one (CI-20).
+fn in_workbench(tx: &mut Tx, s: &mut Session, what: &What) -> Result<Option<Result<(), String>>, Fault> {
+    let Some(lent) = hands::lent(tx, s)?.filter(|_| s.errand.is_none()) else { return Ok(None) };
+    let asked = workflows::lodging::ask(tx, &s.attempt(), &lent, what)?;
+    if let Some(Ok(n)) = asked {
+        s.errand = Some(n);
+        s.commands += u64::from(matches!(what, What::Run { .. }));
+    }
+    Ok(asked.map(|a| a.map(|_| ())))
+}
 /// Has something done on its machine. What came of it is heard by [`on_back`].
 /// Without anything named, that is all the work of its program.
 fn on_machine(tx: &mut Tx, mut s: Session, what: Option<What>) -> Result<(), Fault> {

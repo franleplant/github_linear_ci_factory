@@ -122,6 +122,9 @@ impl Step<'_> {
         let (env, folders) = self.prepare(c, room, &image, &caches, secrets)?;
         let given = (env, folders);
         let ended = match (w.kind, &mut keeping) {
+            (_, Some(k)) if w.door.as_ref().is_some_and(|d| d.agent) => {
+                self.agents_workbench(c, &pod, room, &image, given, k).map(Some)
+            }
             (_, Some(k)) => self.workbench(c, &pod, room, &image, given, k).map(Some),
             (Kind::Command, None) => {
                 let command = w.command.as_deref().unwrap_or_default();

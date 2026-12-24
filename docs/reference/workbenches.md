@@ -65,7 +65,7 @@ plumbline workbenches list --mine
 
 ## Open workbench
 
-Opens a running environment on a branch for you, with the repository's dependencies ready and a terminal. If you had one on that branch, it goes on with what you had not pushed.
+Opens a running environment on a branch for you, with the repository's dependencies ready and a terminal. If you had one on that branch, it goes on with what you had not pushed. If you are an agent, your tools for commands and files work in it from then on, in /work, until you close it with previews.close or your run ends.
 
 Not settled yet: it can still change without notice.
 
@@ -115,7 +115,7 @@ It answers:
 | `each` | JSON | Optional. What the item of the step stood for. |
 | `taken_from` | text | Optional. The agent at work whose machine this is. It waits until the person hands the machine back. |
 | `attempt` | number | Optional. Which attempt of its step it is at. |
-| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted, secrets} | Optional. |
+| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted, secrets, left} | Optional. |
 
 ```sh
 plumbline workbenches open $REPO --branch main

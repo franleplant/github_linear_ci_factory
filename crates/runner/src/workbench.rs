@@ -6,8 +6,9 @@
 //! now, and whose message says what they were.
 
 use crate::boxed::{Containers, Given};
-use crate::client::again;
+use crate::client::{again, call};
 use crate::door::Terminal;
+use crate::hands::{Hands, Next};
 use crate::image::Image;
 use crate::inside::Entrance;
 use crate::job::Step;
@@ -16,12 +17,14 @@ use crate::proxy::BACK;
 use crate::sandbox::{At, Pod, Program};
 use crate::ssh::Site;
 use crate::{Result, Trouble, While, folder};
+use serde_json::json;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Read;
 use std::path::Path;
 use std::process::ExitStatus;
 use std::time::{Duration, Instant};
+use workflows::ops::Done;
 use workflows::runners::LetIn;
 
 /// How often it is looked at what is not pushed.
@@ -388,6 +391,57 @@ impl Step<'_> {
             self.keep_unpushed(room, k)?;
         }
         ended.map(|()| ExitStatus::default())
+    }
+}
+
+impl Step<'_> {
+    /// Does what the agent wants that opened the workbench, until it has to stop.
+    pub fn agents_workbench(
+        &self,
+        c: &Containers,
+        pod: &Pod,
+        room: &Path,
+        image: &Image,
+        (env, folders): Given,
+        k: &mut Keeping,
+    ) -> Result<ExitStatus> {
+        let hands = Hands { step: self, c, pod, room, visit: Default::default(), browser: Default::default() };
+        let mut at_work = hands.begin(image, env, folders)?;
+        // It can go on without them, as a person can, and hears about it with the first thing it wants.
+        let mut news = match hands.set_up(&mut at_work)? {
+            Some(came) if came.failed => {
+                format!("(Getting the workbench ready failed:\n{}\nWhat you wanted:)\n", came.text)
+            }
+            _ => String::new(),
+        };
+        call::<Done>(self.s, "machines.ready", &json!({ "attempt": self.w.attempt }), self.go_on)?;
+        self.note("The workbench is ready for the agent");
+        let (mut idle, mut next) = (Instant::now(), Instant::now() + LOOK);
+        while !self.signs.has_to_close() {
+            match hands.next(&mut at_work, &news)? {
+                Next::Did => {
+                    self.signs.is_used();
+                    idle = Instant::now();
+                    news.clear();
+                }
+                Next::Nothing => hands.wait(idle),
+                Next::Done => break,
+            }
+            if Instant::now() >= next {
+                let began = Instant::now();
+                match self.keep_unpushed(room, k) {
+                    Err(Trouble::Failed(why) | Trouble::Command(why)) if news.is_empty() => {
+                        news = format!("(What you did not push is not kept at the moment. {why})\n");
+                    }
+                    Err(Trouble::Stopped) => return Err(Trouble::Stopped),
+                    _ => {}
+                }
+                next = Instant::now() + LOOK.max(began.elapsed() * 10);
+            }
+        }
+        drop(at_work);
+        self.keep_unpushed(room, k)?;
+        Ok(ExitStatus::default())
     }
 }
 

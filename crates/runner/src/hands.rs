@@ -95,9 +95,49 @@ struct Inside<'a> {
     folders: Vec<(PathBuf, String)>,
 }
 
+/// What commands are told to, and the container that they run in.
+pub struct AtWork<'a> {
+    tell: File,
+    inside: Running,
+    theirs: Inside<'a>,
+}
+/// What came of looking whether anything is wanted.
+pub enum Next {
+    Did,
+    Nothing,
+    /// The agent is done.
+    Done,
+}
+
 impl Hands<'_> {
     /// Works for the agent until it is done.
     pub fn work(&self, image: &Image, env: Vec<(String, String)>, folders: Vec<(PathBuf, String)>) -> Result<()> {
+        let mut at_work = self.begin(image, env, folders)?;
+        if self.set_up(&mut at_work)?.is_some_and(|done| done.failed) {
+            return Err(Trouble::Failed("Setting up the environment failed. Its last lines say why.".into()));
+        }
+        self.step.note("The machine is ready for the agent");
+        let mut idle = Instant::now();
+        loop {
+            match self.next(&mut at_work, "")? {
+                Next::Done => return Ok(()),
+                Next::Did => idle = Instant::now(),
+                Next::Nothing => self.wait(idle),
+            }
+        }
+    }
+    /// An agent mostly thinks for some seconds, and sometimes for minutes.
+    pub fn wait(&self, idle: Instant) {
+        let pause = if idle.elapsed() < Duration::from_secs(20) { 150 } else { 600 };
+        std::thread::sleep(Duration::from_millis(pause));
+    }
+    /// Starts what waits for commands in the container.
+    pub fn begin<'i>(
+        &self,
+        image: &'i Image,
+        env: Vec<(String, String)>,
+        folders: Vec<(PathBuf, String)>,
+    ) -> Result<AtWork<'i>> {
         let doing = "Preparing the agent's machine";
         let ours = self.room.join("ours");
         let root = self.step.here.users.root();
@@ -113,62 +153,53 @@ impl Hands<'_> {
         folder::own(&next, root).while_(doing)?;
         // Opened before anything in the container can put something else in its place, and both ways,
         // so that this never waits for the other side.
-        let mut tell = OpenOptions::new().read(true).write(true).open(&next).while_(doing)?;
+        let tell = OpenOptions::new().read(true).write(true).open(&next).while_(doing)?;
         let output = File::create(self.room.join("loop")).while_(doing)?;
         let command = vec!["sh".into(), format!("{OURS}/loop")];
         let theirs = self.for_people(image, &env, &folders)?;
-        let mut inside = self.pod.start(
+        let inside = self.pod.start(
             "agent",
             image,
             &Program { command, at: WORK.into(), env, folders, output: At::File(&output) },
         )?;
-        if let Some(s) = &self.step.w.setup {
-            // The agent's own commands count from 1.
-            let done = self.run(&mut tell, &mut inside, &theirs, 0, &format!("set -e\n{s}"), HOUR)?;
-            if done.failed {
-                return Err(Trouble::Failed("Setting up the environment failed. Its last lines say why.".into()));
-            }
+        Ok(AtWork { tell, inside, theirs })
+    }
+    /// Gets the environment ready as the step says. The agent's own commands count from 1.
+    pub fn set_up(&self, w: &mut AtWork) -> Result<Option<Came>> {
+        let setup = self.step.w.setup.as_ref();
+        setup.map(|s| self.run(w, 0, &format!("set -e\n{s}"), HOUR)).transpose()
+    }
+    /// Does the next thing that is wanted, if there is one. `before` is said ahead of what came of it.
+    pub fn next(&self, w: &mut AtWork, before: &str) -> Result<Next> {
+        if !(self.step.go_on)() {
+            return Err(Trouble::Stopped);
         }
-        self.step.note("The machine is ready for the agent");
-
-        let mut idle = Instant::now();
-        loop {
-            if !(self.step.go_on)() {
-                return Err(Trouble::Stopped);
-            }
-            if inside.ended() {
-                let said = fs::read_to_string(self.room.join("loop")).unwrap_or_default();
-                let said = said.lines().last().unwrap_or("the image may have no shell");
-                return Err(Trouble::Failed(format!("The agent's machine ended by itself: {said}.")));
-            }
-            let next = self.next(&theirs)?;
-            if next.done {
-                return Ok(());
-            }
-            let Some(Numbered { number, what }) = next.errand else {
-                // An agent mostly thinks for some seconds, and sometimes for minutes.
-                let pause = if idle.elapsed() < Duration::from_secs(20) { 150 } else { 600 };
-                std::thread::sleep(Duration::from_millis(pause));
-                continue;
-            };
-            let came = match self.errand(&mut tell, &mut inside, &theirs, number, &what) {
-                Ok(c) => c,
-                Err(Trouble::Stopped) => return Err(Trouble::Stopped),
-                Err(Trouble::Failed(text) | Trouble::Command(text)) => Came { text, failed: true, picture: None },
-            };
-            let text = Hider::text(&self.step.hide(), &came.text)?;
-            let input = json!({
-                "attempt": self.step.w.attempt, "number": number, "text": text, "failed": came.failed,
-                "picture": came.picture,
-            });
-            call::<DidOut>(self.step.s, "machines.errand_done", &input, self.step.go_on)
-                .map_err(|_| Trouble::Stopped)?;
-            idle = Instant::now();
+        if w.inside.ended() {
+            let said = fs::read_to_string(self.room.join("loop")).unwrap_or_default();
+            let said = said.lines().last().unwrap_or("the image may have no shell");
+            return Err(Trouble::Failed(format!("The agent's machine ended by itself: {said}.")));
         }
+        let next = self.look(&w.theirs)?;
+        if next.done {
+            return Ok(Next::Done);
+        }
+        let Some(Numbered { number, what }) = next.errand else { return Ok(Next::Nothing) };
+        let came = match self.errand(w, number, &what) {
+            Ok(c) => c,
+            Err(Trouble::Stopped) => return Err(Trouble::Stopped),
+            Err(Trouble::Failed(text) | Trouble::Command(text)) => Came { text, failed: true, picture: None },
+        };
+        let text = Hider::text(&self.step.hide(), &format!("{before}{}", came.text))?;
+        let input = json!({
+            "attempt": self.step.w.attempt, "number": number, "text": text, "failed": came.failed,
+            "picture": came.picture,
+        });
+        call::<DidOut>(self.step.s, "machines.errand_done", &input, self.step.go_on).map_err(|_| Trouble::Stopped)?;
+        Ok(Next::Did)
     }
 
     /// Asks what is wanted next, and lets a person in or out.
-    fn next(&self, theirs: &Inside) -> Result<NextOut> {
+    fn look(&self, theirs: &Inside) -> Result<NextOut> {
         let asked = json!({ "attempt": self.step.w.attempt });
         // Refused only when the step is no longer this machine's.
         let next: NextOut =
@@ -237,11 +268,11 @@ impl Hands<'_> {
         Ok(Visit { open, shell, reader, since: Instant::now() })
     }
 
-    fn errand(&self, tell: &mut File, inside: &mut Running, theirs: &Inside, number: u64, what: &What) -> Result<Came> {
+    fn errand(&self, w: &mut AtWork, number: u64, what: &What) -> Result<Came> {
         let work = self.room.join("work");
         let good = |text: String| Ok(Came { text, failed: false, picture: None });
         match what {
-            What::Run { command, seconds } => self.run(tell, inside, theirs, number, command, *seconds),
+            What::Run { command, seconds } => self.run(w, number, command, *seconds),
             What::Read { path, from, lines } => read(&work, path, *from, *lines),
             What::Search { text, files } => good(search(&work, text, files)?),
             What::Write { path, text } => {
@@ -275,7 +306,7 @@ impl Hands<'_> {
                      \"$FORGE_URL/mcp/$FORGE_ORG\" \"$FORGE_TOKEN\" >\"$MCP_FILE\")\n{command}",
                     model.replace('\'', ""),
                 );
-                self.run(tell, inside, theirs, number, &start, *seconds)
+                self.run(w, number, &start, *seconds)
             }
             What::Edit { path, old, new, all } => {
                 let was = text_of(&work, path)?;
@@ -334,15 +365,8 @@ impl Hands<'_> {
         Ok(new)
     }
 
-    fn run(
-        &self,
-        tell: &mut File,
-        inside: &mut Running,
-        theirs: &Inside,
-        number: u64,
-        command: &str,
-        seconds: u64,
-    ) -> Result<Came> {
+    fn run(&self, w: &mut AtWork, number: u64, command: &str, seconds: u64) -> Result<Came> {
+        let AtWork { tell, inside, theirs } = w;
         let doing = "Starting the command";
         let ours = self.room.join("ours");
         // A number that was used before on this machine would find what that one left.
@@ -367,8 +391,12 @@ impl Hands<'_> {
             }
             // Someone may want to be here before this has ended.
             if self.visit.borrow().looked.is_none_or(|l| l.elapsed() > LOOK) {
-                self.next(theirs)?;
+                self.look(theirs)?;
             }
+            if self.step.w.door.as_ref().is_some_and(|d| d.agent) && self.step.signs.has_to_close() {
+                return Err("The workbench was closed while this ran.".to_owned().into());
+            }
+            self.step.signs.is_used();
             let why = if Instant::now() > until {
                 Some(format!(
                     "It still ran after {seconds} seconds and was ended. Start what goes on running with & at the end, and its output sent to a file."

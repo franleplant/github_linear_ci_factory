@@ -54,7 +54,7 @@ It answers:
 | `each` | JSON | Optional. What the item of the step stood for. |
 | `taken_from` | text | Optional. The agent at work whose machine this is. It waits until the person hands the machine back. |
 | `attempt` | number | Optional. Which attempt of its step it is at. |
-| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted, secrets} | Optional. |
+| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted, secrets, left} | Optional. |
 
 ```sh
 plumbline previews close $TERMINAL
@@ -113,7 +113,7 @@ It answers:
 | `each` | JSON | Optional. What the item of the step stood for. |
 | `taken_from` | text | Optional. The agent at work whose machine this is. It waits until the person hands the machine back. |
 | `attempt` | number | Optional. Which attempt of its step it is at. |
-| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted, secrets} | Optional. |
+| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted, secrets, left} | Optional. |
 
 ```sh
 plumbline previews enter $PREVIEW
@@ -172,7 +172,7 @@ It answers:
 | `each` | JSON | Optional. What the item of the step stood for. |
 | `taken_from` | text | Optional. The agent at work whose machine this is. It waits until the person hands the machine back. |
 | `attempt` | number | Optional. Which attempt of its step it is at. |
-| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted, secrets} | Optional. |
+| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted, secrets, left} | Optional. |
 
 ```sh
 plumbline previews get $PREVIEW
@@ -264,7 +264,7 @@ It answers:
 | `each` | JSON | Optional. What the item of the step stood for. |
 | `taken_from` | text | Optional. The agent at work whose machine this is. It waits until the person hands the machine back. |
 | `attempt` | number | Optional. Which attempt of its step it is at. |
-| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted, secrets} | Optional. |
+| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted, secrets, left} | Optional. |
 
 ```sh
 plumbline previews start-again $PREVIEW

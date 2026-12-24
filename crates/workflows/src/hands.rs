@@ -158,6 +158,9 @@ pub(crate) struct Desk {
     /// The door through which a person is at this machine (FAC-7).
     #[serde(default)]
     pub taken: Option<String>,
+    /// In a workbench that an agent opened: the attempt in the agent's run that wants this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wanted_by: Option<Attempt>,
 }
 impl Record for Desk {
     const TABLE: &'static str = "run_desk";
@@ -216,6 +219,7 @@ pub fn ask(tx: &mut Tx, a: &Attempt, lent: Lent, what: What) -> Result<Asked, Fa
         had_one: old.as_ref().is_some_and(|d| d.had_one || d.done_here > 0),
         closing: None,
         taken: old.and_then(|d| d.taken),
+        wanted_by: None,
     };
     // The agent hears it at once, and can go on without a machine.
     if d.came.is_some() {
@@ -232,11 +236,16 @@ pub fn is_taken(v: &View, a: &Attempt) -> Result<bool, Fault> {
 }
 /// What came of an errand.
 pub fn came(v: &View, a: &Attempt, number: u64) -> Result<Option<Came>, Fault> {
-    let d = v.get::<Desk>(&(a.run.clone(), a.at, a.item))?;
-    Ok(d.filter(|d| d.number == number).and_then(|d| d.came))
+    let d = v.get::<Desk>(&(a.run.clone(), a.at, a.item))?.filter(|d| d.number == number);
+    match d.and_then(|d| d.came) {
+        Some(c) => Ok(Some(c)),
+        None => crate::lodging::came(v, a, number),
+    }
 }
-fn tell(tx: &mut Tx, a: &Attempt, d: &Desk) -> Result<(), Fault> {
+/// Says to whoever wants it that something came of an errand.
+pub(crate) fn tell(tx: &mut Tx, a: &Attempt, d: &Desk) -> Result<(), Fault> {
     tx.put(d)?;
+    let a = d.wanted_by.as_ref().unwrap_or(a);
     let place = tx.get::<Run>(&a.run)?.map_or_else(|| d.scope(), |r| r.place);
     let Attempt { run, at, item, attempt } = a.clone();
     tx.emit(&place, &run_subject(&a.run), &Errand { run, at, item, attempt, number: d.number })
@@ -282,7 +291,9 @@ pub struct Numbered {
 impl Query for Next {
     fn run(v: &View, i: NextIn) -> Result<NextOut, Fault> {
         v.as_system(WHY, |v| {
-            let (_, d) = held(v, &i.machine, &i.attempt)?;
+            let Some((_, d)) = held(v, &i.machine, &i.attempt)? else {
+                return Ok(NextOut { errand: None, done: false, taken: false });
+            };
             let (done, taken) = (d.closing.is_some(), d.taken.is_some());
             let errand = d.came.is_none().then_some(Numbered { number: d.number, what: d.what });
             // What the agent asked for before somebody took over waits for them.
@@ -292,9 +303,9 @@ impl Query for Next {
 }
 /// Refuses unless this machine works on that step for an agent. Call it as the system.
 pub fn holds(v: &View, m: &SignedIn, a: &Attempt) -> Result<(), Fault> {
-    held(v, m, a).map(drop)
+    held(v, m, a)?.map(drop).ok_or_else(|| Fault::conflict("Nothing is wanted in this step."))
 }
-fn held(v: &View, m: &SignedIn, a: &Attempt) -> Result<(Doing, Desk), Fault> {
+fn held(v: &View, m: &SignedIn, a: &Attempt) -> Result<Option<(Doing, Desk)>, Fault> {
     let m = who(v, m)?;
     let over = || Fault::conflict("This step is no longer yours.");
     let doing = Doing::named(v, a)?;
@@ -302,8 +313,13 @@ fn held(v: &View, m: &SignedIn, a: &Attempt) -> Result<(Doing, Desk), Fault> {
     if s.hold.as_ref().is_none_or(|h| h.runner != m.id) {
         return Err(over());
     }
+    // In a workbench, nothing is wanted until its agent asks for something.
+    if crate::lodging::is_behind(&doing.run) {
+        let d = v.get::<Desk>(&(a.run.clone(), a.at, a.item))?;
+        return Ok(d.map(|d| (doing, d)));
+    }
     let d = desk(v, s)?.ok_or_else(over)?;
-    Ok((doing, d))
+    Ok(Some((doing, d)))
 }
 
 operation!(Did: DidIn => DidOut, "machines.errand_done", "Errand done", "For the runner program: what came of something an agent wanted done.");
@@ -332,7 +348,9 @@ pub const PICTURE: usize = 5_000_000;
 impl Command for Did {
     fn run(tx: &mut Tx, i: DidIn) -> Result<DidOut, Fault> {
         tx.as_system(WHY, |tx| {
-            let (doing, mut d) = held(tx, &i.machine, &i.attempt)?;
+            let Some((doing, mut d)) = held(tx, &i.machine, &i.attempt)? else {
+                return Ok(DidOut { counted: false });
+            };
             if i.text.len() > TEXT || i.picture.as_ref().is_some_and(|p| p.data.len() > PICTURE) {
                 return Err(Fault::invalid("This is more than can be shown to an agent. Send less of it."));
             }
@@ -345,6 +363,9 @@ impl Command for Did {
                 text += "\n(This is a new machine. Whatever was on the one before and was not pushed is gone.)";
             }
             d.done_here += 1;
+            if let Some(a) = &d.wanted_by {
+                crate::lodging::learns(tx, &a.run, &i.attempt.run)?;
+            }
             d.came = Some(Came { text, failed: i.failed, picture: i.picture });
             tell(tx, &i.attempt, &d)?;
             Ok(DidOut { counted: true })

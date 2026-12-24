@@ -132,6 +132,9 @@ impl Record for Door {
             if self.state != DoorState::Closed {
                 all.push(index("branch", (&c.repo, b, self.created_seq)));
             }
+            if let Some(run) = &self.opened_by.run {
+                all.push(index("in", (run, &self.opened_by.member)));
+            }
             return all;
         }
         let mut all = vec![
@@ -470,7 +473,11 @@ impl Command for Close {
         let who = tx.get::<Member>(&tx.actor().member)?.map_or_else(|| "someone".into(), |m| m.name);
         let done = if d.taken_from.is_some() { "Handed back" } else { "Closed" };
         let why = format!("{done} by {who}.");
+        let by_its_agent = tx.actor().run.is_some() && tx.actor().member == d.opened_by.member;
         tx.as_system("allowed above", |tx| {
+            if d.kind == DoorKind::Workbench && by_its_agent {
+                return crate::lodging::leave(tx, d, &why);
+            }
             if d.kind == DoorKind::Workbench { workbenches::stop(tx, d, &why) } else { close(tx, d, &why) }
         })
     }

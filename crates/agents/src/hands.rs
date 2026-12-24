@@ -161,6 +161,12 @@ pub(crate) fn about(d: &Definition, doing: &Doing) -> String {
                 Before you say that something works, run it. Give evidence for each thing that was asked for, and say \
                 which you could not check. ";
     }
+    if d.caps().allows("workbenches.open") {
+        out += "To work on a branch of a repository with its history and its dependencies ready, open a workbench there \
+                with the operation workbenches.open. Your tools for commands and files then work in it, in /work, until \
+                you close it with previews.close, and then on this machine again. What you do not push from there is \
+                kept for some days, and is there when you open it again. ";
+    }
     out
 }
 
