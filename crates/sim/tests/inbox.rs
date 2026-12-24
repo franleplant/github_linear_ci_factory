@@ -1452,6 +1452,8 @@ fn whoever_was_away_sees_what_happened_without_them() {
     let input = json!({ "repo": repo, "branch": "asked", "title": "asked", "description": "Why.", "unsure": {}, "closes": [left] });
     let head = o.push(&repo, &bot, "asked", Some(main), &[("asked", "2")]);
     let p = o.ok(&bot, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
+    // With a claim, how large it is decides whether it deserves a look, so the change itself is read.
+    o.ok(&bot, "evidence.add_claim", json!({ "on": format!("pull:{p}"), "text": "It answers faster." }));
     o.ok(&bot, "pulls.merge", json!({ "pull": p, "head": head }));
     let all = away(&o.boss);
     let said = |n: usize| all["alone"]["lines"][n]["what"].as_str().unwrap().to_owned();
@@ -1459,7 +1461,7 @@ fn whoever_was_away_sees_what_happened_without_them() {
         [&all["alone"]["lines"][0]["about"], &all["alone"]["lines"][1]["about"]],
         [&json!(alone), &json!(format!("pull:{p}"))]
     );
-    assert!(said(0).starts_with("Nobody asked for this") && !said(1).starts_with("Nobody"), "{all}");
+    assert!(said(0).starts_with("Nobody asked for this") && said(1) == "It merged with no person involved.", "{all}");
 
     // Those that claim something are measured, and a large one is said to be large.
     let long = "line\n".repeat(1200);

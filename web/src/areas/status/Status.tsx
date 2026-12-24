@@ -23,13 +23,13 @@ export function Status() {
       <Loaded read={read}>
         {(s) => (
           <Section title={s.all_working ? t("Everything works") : t("Some parts do not work")}>
-            <ul className="plain-list" aria-label={t("Parts of the service")}>
+            <ul className="service-parts" aria-label={t("Parts of the service")}>
               {s.parts.map((p) => (
                 <li key={p.name}>
                   <StatusMark mark={states[p.state].mark} tone={states[p.state].tone}>
                     {fromServer(p.name)}
-                  </StatusMark>{" "}
-                  <span className="muted">
+                  </StatusMark>
+                  <span className="muted small">
                     {p.state === "working" ? (
                       states.working.name
                     ) : (

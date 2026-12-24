@@ -41,6 +41,8 @@ const customerOf = (form: FormData) => ({ name: text(form, "name"), email: text(
 
 export function NewCustomer() {
   const go = useNavigate();
+  // Whoever was not let in cannot add one either.
+  if (useAll("customers.list", {}).error?.refusal.code === "not_found") return null;
   return (
     <FormButton op="customers.save" primary label={t("New customer")} icon={<Plus aria-hidden="true" />} submit={t("Add customer")} input={customerOf} onDone={(c) => void go(`/plans/customers/${c.id}`)}>
       <CustomerFields />
@@ -280,6 +282,12 @@ function Senders() {
 
 export function Customers() {
   const read = useAll("customers.list", {});
+  if (read.error?.refusal.code === "not_found")
+    return (
+      <Notice title={t("You were not let in here")}>
+        <p>{t("Customers are kept apart, because not everyone should see their names. An administrator can let you in. Tickets still say how many customers want them.")}</p>
+      </Notice>
+    );
   return (
     <Loaded read={read}>
       {(all) => (
