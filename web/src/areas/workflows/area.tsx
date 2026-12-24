@@ -1,8 +1,7 @@
 import { Blocks, Eye, ListChecks, Play, Rocket, SquareTerminal, Workflow } from "lucide-react";
-import { lazy } from "react";
 import { call } from "../../api/client";
 import { t } from "../../text";
-import type { Area } from "../../ui";
+import { type Area, screen } from "../../ui";
 import { CheckMark, DeploymentMark, DoorMark, RunMark, WorkflowMark, percentOut } from "./marks";
 
 const fits = (text: string, ...parts: string[]): boolean =>
@@ -22,7 +21,7 @@ export const workflows: Area = {
   name: t("Workflows"),
   icon: Workflow,
   key: "w",
-  page: lazy(() => import("./Workflows").then((m) => ({ default: m.Workflows }))),
+  page: screen(() => import("./Workflows").then((m) => m.Workflows)),
   kinds: [
     {
       kind: "workflow",

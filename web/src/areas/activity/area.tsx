@@ -1,9 +1,8 @@
 import { Activity as Pulse, Hourglass } from "lucide-react";
-import { lazy } from "react";
 import { call, titleOf } from "../../api/client";
 import type { OpName } from "../../api/ops.gen";
 import { t } from "../../text";
-import type { Area } from "../../ui";
+import { type Area, screen } from "../../ui";
 import { WorkState } from "./Work";
 
 export const activity: Area = {
@@ -11,7 +10,7 @@ export const activity: Area = {
   name: t("Activity"),
   icon: Pulse,
   key: "a",
-  page: lazy(() => import("./Activity").then((m) => ({ default: m.Activity }))),
+  page: screen(() => import("./Activity").then((m) => m.Activity)),
   kinds: [
     {
       kind: "work",

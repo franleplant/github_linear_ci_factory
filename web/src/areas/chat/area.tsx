@@ -2,7 +2,7 @@ import { Hash, MessageSquare, Vote } from "lucide-react";
 import { lazy } from "react";
 import { call, callAll } from "../../api/client";
 import { t } from "../../text";
-import type { Area } from "../../ui";
+import { type Area, screen } from "../../ui";
 import { DecisionState } from "./Decision";
 import { excerpt } from "./parts";
 
@@ -11,7 +11,7 @@ export const chat: Area = {
   name: t("Chat"),
   icon: MessageSquare,
   key: "c",
-  page: lazy(() => import("./Chat").then((m) => ({ default: m.Chat }))),
+  page: screen(() => import("./Chat").then((m) => m.Chat)),
   discussion: lazy(() => import("./Conversation").then((m) => ({ default: m.Discussion }))),
   asked: lazy(() => import("./Asked").then((m) => ({ default: m.AskedAbout }))),
   // The same as in `crates/app/src/objects.rs`, which says who can read each.

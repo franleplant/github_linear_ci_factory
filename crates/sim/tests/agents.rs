@@ -1413,6 +1413,52 @@ fn an_agent_asks_a_person_and_goes_on_with_what_they_decide() {
     assert_eq!(state(&run), "succeeded");
 }
 
+/// NAV-14: an agent that says what it would do gets an answer that was given in advance at once. What it
+/// says is tried with its own access, so it learns nothing about where it may not go.
+#[test]
+fn an_agent_is_answered_at_once_where_a_person_settled_it_before() {
+    let o = Org::new().with_a_model();
+    o.agent(&o.owner, "tools = ['tickets.cancel']\nmay = { write = ['team:core'] }").unwrap();
+    o.ok(&o.owner, "access.create_team", json!({ "handle": "far", "name": "Far" }));
+    let ticket = |team: &str| o.ok(&o.owner, "tickets.create", json!({ "team": team, "title": "Twice" }))["id"].clone();
+    let (one, two, far) = (ticket("core"), ticket("core"), ticket("far"));
+    let cancel = |t: &Value| json!({ "ticket": t, "reason": "Twice." });
+    let ask = |t: &Value| {
+        let does = json!({ "operation": "tickets.cancel", "inputs": [cancel(t)] });
+        let options = json!([{ "label": "Leave it", "consequence": "Two stay." }, { "label": "Cancel it", "consequence": "One stays.", "does": does }]);
+        ("ask", json!({ "question": "Cancel this one?", "options": options, "recommended": 1 }))
+    };
+    let standing = json!({ "operation": "tickets.cancel", "places": ["team:core", "team:far"], "most": 1, "until": 86_400_000, "reason": "Fine." });
+    let owner = Actor { in_person: true, ..Actor::member(&o.owner, "web") };
+    world::ask(&o.engine, "r", &owner, "decisions.set_standing", standing, None, 10).unwrap();
+    let act = |t: &Value| ("use", json!({ "operation": "tickets.cancel", "input": cancel(t) }));
+    o.says(vec![vec![ask(&one)], vec![act(&one)], vec![act(&two)], vec![ask(&far)]]);
+    let run = o.ok(&o.owner, "agents.assign", json!({ "agent": "Helper", "task": "Tidy.", "place": "team:core" }));
+    o.settle();
+    let heard = o.script.heard.lock().unwrap();
+    let told: Vec<(String, bool)> = heard
+        .last()
+        .unwrap()
+        .turns
+        .iter()
+        .filter_map(|t| match t {
+            Turn::Results(all) => Some((all[0].text.clone(), all[0].failed)),
+            _ => None,
+        })
+        .collect();
+    assert!(told[0].0.ends_with("The answer is: Cancel it.") && !told[0].1, "{told:?}");
+    assert!(!told[1].1, "{told:?}");
+    assert!(told[2].1 && told[2].0.contains("goes beyond"), "{told:?}");
+    drop(heard);
+    let state = |t: &Value| o.ok(&o.owner, "tickets.get", json!({ "ticket": t })).to_string();
+    assert!(state(&one).contains("cancelled") || state(&one).contains("canceled"), "{}", state(&one));
+    // It may not work there, so a person is asked, and nothing says what is there.
+    let open = o.ok(&o.owner, "decisions.list", json!({ "mine": true }))["items"].clone();
+    assert_eq!(open.as_array().unwrap().len(), 1, "{open}");
+    assert_eq!(open[0]["decision"]["would"][0]["touches"], Value::Null, "{open}");
+    assert_eq!(open[0]["decision"]["run"], run["id"]);
+}
+
 /// FAC-8: what happens when nobody answers is what the agent said, and never a yes.
 #[test]
 fn without_an_answer_an_agent_does_what_it_said_it_would() {

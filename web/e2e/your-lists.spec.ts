@@ -45,3 +45,56 @@ test("the command menu finds what is on no first page", async ({ page, request }
   await page.getByRole("option", { name: "Aspen", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Aspen", exact: true })).toBeVisible();
 });
+
+test("names come at once in a large organization, and anyone in it is found", async ({ page, request }) => {
+  const boss = Agent.owner(request);
+  const real = (await boss.use("access_members", { limit: 10_000 })).items as { id: string; name: string }[];
+  // Before everyone who is really here, so that they are not among the first 200.
+  const many = Array.from({ length: 300 }, (_, n) => ({ ...real[0], id: `0000000${String(n).padStart(5, "0")}`, name: `Stranger ${n}` }));
+  const asked: unknown[] = [];
+  await page.route(`**/api/v1/${org}/access.members`, (route) => {
+    const input = route.request().postDataJSON() as { after?: string; limit?: number };
+    asked.push(input);
+    const all = [...many, ...real];
+    const from = Number(input.after ?? 0);
+    const to = from + (input.limit ?? 200);
+    return route.fulfill({ json: { seq: 1, events: [], repeated: false, current: null, output: { items: all.slice(from, to), next: to < all.length ? String(to) : null } } });
+  });
+  await signIn(page);
+  await open(page, "members");
+  await expect(page.getByRole("link", { name: "Stranger 299" })).toBeVisible();
+  const { name } = real.at(-1) as { name: string };
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("combobox", { name: "Find, do or ask" }).fill(name);
+  await expect(page.getByRole("option", { name, exact: true }).first()).toBeVisible();
+  // One question for all of them, on every screen. A second kind would be a second list of everyone.
+  expect(new Set(asked.map((a) => JSON.stringify(a)))).toEqual(new Set(['{"limit":10000}']));
+});
+
+test("a screen whose code is here is shown without a waiting state", async ({ page }) => {
+  await signIn(page);
+  // Who someone is takes longer than the code of the screen, as it does over most connections.
+  await page.route(`**/api/v1/${org}/access.me`, async (route) => {
+    await new Promise((r) => setTimeout(r, 500));
+    await route.fallback();
+  });
+  // Every waiting state in the place of a whole screen, however short. React would keep it for 300 ms.
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    Object.assign(window, { seen });
+    const look = () => {
+      if (document.querySelector("#main > .waiting")) seen.push(location.pathname);
+    };
+    new MutationObserver(look).observe(document, { childList: true, subtree: true });
+  });
+  // These show their frame while their content is on its way, so only code can be waited for in its place.
+  for (const place of ["chat", "members"]) {
+    await open(page, place);
+    await expect(page.locator("main h1").first()).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([]);
+  }
+  // Pointing at a link is enough for the code behind it to come.
+  const code = page.waitForResponse(/assets\/Agents-.*\.js/);
+  await page.getByRole("navigation", { name: "Main screens" }).first().getByRole("link", { name: "Agents" }).hover();
+  await code;
+});

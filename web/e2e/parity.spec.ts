@@ -59,12 +59,12 @@ test("whatever is on screen can be copied as a call, and the call gives the same
   await page.getByRole("button", { name: "Copy request Members" }).click();
   await page.screenshot({ path: "../evidence-out/show-the-calls.png" });
   const command = await page.evaluate(() => navigator.clipboard.readText());
-  expect(command).toBe("plumbline access members");
+  expect(command).toBe("plumbline access members --limit 10000");
   expect(terminal(command)).toContain("Sam");
 
   await say(page, "And as a request over MCP, for an agent.");
   await page.getByText("MCP", { exact: true }).click();
   await page.getByRole("button", { name: "Copy request Members" }).click();
   const request = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
-  expect(request.params).toEqual({ name: "access_members", arguments: {} });
+  expect(request.params).toEqual({ name: "access_members", arguments: { limit: 10_000 } });
 });

@@ -201,6 +201,7 @@ impl Model {
         let is_agent = SPONSOR[by].is_some();
         self.may_write(by)
             && !p.contributors.contains(&by)
+            && SPONSOR[by].is_none_or(|s| !p.contributors.contains(&s))
             && (!is_agent || r.agents == 1 || (r.agents == 2 && touched.iter().all(|i| *i < 2)))
             && (r.same_sponsor || !is_agent || !p.contributors.iter().any(|c| team(*c) == team(by)))
             && (!r.not_by_askers || is_agent || !p.contributors.iter().any(|c| SPONSOR[*c] == Some(by)))
@@ -228,14 +229,16 @@ impl Model {
         let team = |who: usize| SPONSOR[who].unwrap_or(who);
         let mut all: Vec<&Review> = latest(p).into_iter().filter(|r| r.verdict == Verdict::Approve).collect();
         all.sort_by_key(|x| (SPONSOR[x.by].is_some(), x.id));
-        let mut stand_behind = BTreeSet::new();
+        let (mut stand_behind, mut counted) = (BTreeSet::new(), BTreeSet::new());
         let mut good = 0;
         for a in &all {
             let ok = self.counts(p, r, a.by, &touched)
                 && (r.keep || a.head == p.head())
+                && SPONSOR[a.by].is_none_or(|s| !counted.contains(&s))
                 && (r.same_sponsor || !stand_behind.contains(&team(a.by)));
             if ok {
                 stand_behind.insert(team(a.by));
+                counted.insert(a.by);
                 good += 1;
             }
         }

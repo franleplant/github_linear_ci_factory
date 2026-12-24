@@ -201,6 +201,46 @@ fn evidence_card(object: &str, kind: &str, page: &str, g: Glance) -> Card {
 }
 
 impl Objects for Product {
+    const MAY_STAND: &'static [&'static str] = &[
+        "tickets.cancel",
+        "tickets.create",
+        "tickets.update",
+        "tickets.move",
+        "tickets.set_status",
+        "tickets.link",
+        "tickets.unlink",
+        "tickets.reopen",
+        "tickets.release",
+        "tickets.put_off",
+        "tickets.finish",
+        "documents.create",
+        "documents.edit",
+        "documents.archive",
+        "documents.restore",
+        "projects.edit",
+        "projects.post_update",
+        "initiatives.edit",
+        "pulls.create",
+        "pulls.edit",
+        "pulls.close",
+        "pulls.reopen",
+        "pulls.ready",
+        "pulls.unready",
+        "pulls.comment",
+        "pulls.ask_review",
+        "pulls.revert",
+        "pulls.resolve_thread",
+        "queue.add",
+        "queue.remove",
+        "runs.rerun",
+        "runs.cancel",
+        "runs.pause",
+        "workflows.start",
+        "tests.assign",
+        "chat.post",
+        "chat.create_channel",
+        "chat.archive_channel",
+    ];
     const KINDS: &'static [&'static str] = &[
         "ticket",
         "run",
@@ -353,6 +393,16 @@ impl Objects for Product {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A standing answer never approves, accepts, gives access or spends what a person has to agree to.
+    #[test]
+    fn standing_answers_are_only_for_everyday_work() {
+        let r = crate::registry();
+        for name in Product::MAY_STAND {
+            let op = r.ops.get(name).unwrap_or_else(|| panic!("there is no {name}"));
+            assert!(!op.is_query() && !op.destructive && !op.needs_person && !op.personal, "{name}");
+        }
+    }
 
     #[test]
     fn addresses_and_short_names_are_recognised() {

@@ -1,7 +1,6 @@
 import { Inbox as Icon } from "lucide-react";
-import { lazy } from "react";
 import { t } from "../../text";
-import type { Area } from "../../ui";
+import { type Area, screen } from "../../ui";
 import { Badge } from "./Badge";
 
 export const inbox: Area = {
@@ -9,6 +8,6 @@ export const inbox: Area = {
   name: t("Inbox"),
   icon: Icon,
   key: "i",
-  page: lazy(() => import("./Pages").then((m) => ({ default: m.Pages }))),
+  page: screen(() => import("./Pages").then((m) => m.Pages)),
   badge: Badge,
 };

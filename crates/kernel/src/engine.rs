@@ -79,6 +79,16 @@ pub struct Written {
     pub keys: Option<Vec<Vec<u8>>>,
 }
 
+/// Someone who follows what happens, for [`Engine::tell`].
+#[derive(Clone, Debug)]
+pub struct Listener {
+    pub actor: Actor,
+    /// The last position they know of.
+    pub after: u64,
+    /// The newest event that they can see is enough, because it is only a sign to look again.
+    pub only_newest: bool,
+}
+
 /// What [`Engine::tell`] found.
 #[derive(Clone, Debug)]
 pub struct Told {
@@ -167,6 +177,26 @@ fn noticing(tx: &mut Tx, told: &Noted, f: impl FnOnce(&mut Tx) -> Result<Value, 
         *lock(told) = learned;
     }
     output
+}
+
+/// Carries out a command and has what it did looked at: whether something forbids it, and only then
+/// whether a person has to approve it.
+fn guarded(
+    tx: &mut Tx,
+    op: &'static str,
+    input: Value,
+    f: impl FnOnce(&mut Tx, Value) -> Result<Value, Fault>,
+) -> Result<Value, Fault> {
+    let from = tx.events.len();
+    let output = f(tx, input.clone())?;
+    let did = tx.events[from..].to_vec();
+    for g in tx.registry().guards.clone() {
+        tx.as_system("whether something forbids it, whoever did it", |tx| g(tx, op, &did))?;
+    }
+    for c in tx.registry().checks.clone() {
+        tx.as_system("what a command did is checked for others", |tx| c(tx, op, &input))?;
+    }
+    Ok(output)
 }
 
 impl Engine {
@@ -309,10 +339,7 @@ impl Engine {
             }
             tx.as_system("keeping track of who asked for this", before)?;
             let output = noticing(tx, &told, |tx| match run {
-                Run::Command(f) => {
-                    let output = f(tx, input.clone())?;
-                    checked(tx, name, &input).map(|()| output)
-                }
+                Run::Command(f) => guarded(tx, name, input, f),
                 Run::Query(f) => f(tx, input),
             })?;
             tx.as_system("keeping track of who asked for this", |tx| after(tx, &output))?;
@@ -529,12 +556,12 @@ impl Engine {
         Ok(self.store.realms()?)
     }
 
-    /// What happened, for several people at once: each with the last position they know of, who see
-    /// what they can see now. One read of the log serves all of them.
-    pub fn tell(&self, realm: &str, who: &[(Actor, u64)], limit: usize, now: u64) -> Result<Told, Fault> {
+    /// What happened, for several people at once, who see what they can see now. One read of the log
+    /// serves all of them.
+    pub fn tell(&self, realm: &str, who: &[Listener], limit: usize, now: u64) -> Result<Told, Fault> {
         let mut told = Err(Fault::Broken("the store did not read".into()));
         let mut learned = Vec::new();
-        let from = who.iter().map(|(_, after)| *after).min().unwrap_or(0);
+        let from = who.iter().map(|l| l.after).min().unwrap_or(0);
         self.store.read(realm, &mut |snapshot| {
             let state = State::new(realm, snapshot, &self.services);
             told = (|| {
@@ -545,17 +572,22 @@ impl Engine {
                 let access_changed = records.iter().any(|r| about_access(&r.op));
                 let happened: Vec<Happened> = records.into_iter().flat_map(Happened::all).collect();
                 let mut shown = Vec::new();
-                for (actor, after) in who {
-                    let view = View::new(&state, &self.registry, actor.clone(), now)?;
+                for l in who {
+                    let view = View::new(&state, &self.registry, l.actor.clone(), now)?;
                     let before = view.in_untrusted_run();
                     let mut theirs = Vec::new();
-                    for (n, h) in happened.iter().enumerate() {
-                        if h.seq > *after && view.shows(&h.event.scope)? {
+                    // From the newest, which is all that some want.
+                    for (n, h) in happened.iter().enumerate().rev().take_while(|(_, h)| h.seq > l.after) {
+                        if view.shows(&h.event.scope)? {
                             theirs.push(n);
+                            if l.only_newest {
+                                break;
+                            }
                         }
                     }
+                    theirs.reverse();
                     shown.push(theirs);
-                    learned.push((actor, Learned::from(&view, before)));
+                    learned.push((&l.actor, Learned::from(&view, before)));
                 }
                 Ok(Told { happened, shown, at, more, access_changed })
             })();
@@ -705,10 +737,7 @@ impl Engine {
                 }
             }
             tx.prepared = prepared;
-            noticing(tx, told, |tx| {
-                let output = f(tx, input.clone())?;
-                checked(tx, op.name, &input).map(|()| output)
-            })
+            noticing(tx, told, |tx| guarded(tx, op.name, input, f))
         })
         .and_then(|reply| {
             if let (Some(k), false) = (done_key, preview) {
@@ -776,14 +805,6 @@ impl Engine {
         log.push(record);
         Ok(Reply { seq, output, events, repeated: false })
     }
-}
-
-/// What looks at every command, such as whether a person has to approve it.
-fn checked(tx: &mut Tx, name: &'static str, input: &Value) -> Result<(), Fault> {
-    let checks = tx.registry().checks.clone();
-    checks
-        .into_iter()
-        .try_for_each(|c| tx.as_system("what a command did is checked for others", |tx| c(tx, name, input)))
 }
 
 /// The same request, however whoever sent it ordered its fields.

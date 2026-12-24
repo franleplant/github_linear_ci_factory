@@ -662,6 +662,7 @@ A decision was made by choosing an option.
 | `option` | number |  |
 | `run` | text | Optional. |
 | `step` | text | Optional. |
+| `standing` | text | Optional. |
 
 
 ## decision.asked

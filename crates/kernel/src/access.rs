@@ -136,6 +136,16 @@ pub fn makers(v: &View, member: &str) -> Result<BTreeSet<String>, Fault> {
     Ok(all)
 }
 
+/// The person who sponsors an agent. An agent is never independent of them (PR-6). No one for a
+/// person, or where a team is the sponsor. Read it as the system.
+pub fn person_behind(v: &View, member: &str) -> Result<Option<String>, Fault> {
+    let m = v.get::<Member>(&member.to_owned())?.filter(Member::is_agent);
+    Ok(m.and_then(|m| m.sponsor).and_then(|s| match s {
+        Subject::Member(person) => Some(person),
+        Subject::Team(_) => None,
+    }))
+}
+
 /// What holds for a whole organization. There is one.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Organization {
