@@ -213,6 +213,9 @@ impl Objects for Product {
         }
         Ok(first)
     }
+    fn workflow(v: &View, run: &str) -> Result<Option<String>, Fault> {
+        Ok(v.get::<Run>(&run.to_owned())?.map(|r| r.workflow))
+    }
     const MAY_STAND: &'static [&'static str] = &[
         "tickets.cancel",
         "tickets.create",

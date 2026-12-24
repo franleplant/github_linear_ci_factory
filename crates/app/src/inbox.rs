@@ -689,6 +689,7 @@ fn decision(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         }
         let n = asks(h, Kind::Decision, "You were asked to decide this.", "answer");
         for to in &d.ask {
+            let to = &::chat::holding::who_has(tx, &d, to)?;
             let quiet = message_by_id(tx, &d.message)?
                 .map(|m| tx.get::<Alert>(&(to.clone(), m.conversation, m.n)))
                 .transpose()?
@@ -696,6 +697,34 @@ fn decision(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             tell_quietly(tx, h, to, Why::Asked, &n, quiet.map_or(0, |a| a.deliver_at))?;
         }
         return Ok(());
+    }
+    let (from, to) = (text(h, "from"), text(h, "to"));
+    match h.event.kind.as_str() {
+        "decision.handed" => {
+            if from.is_empty() {
+                // It moved on, and whoever had it before no longer has to.
+                settled(tx, &h.event.subject, None, |w| w == "answer")?;
+            } else {
+                settled(tx, &h.event.subject, Some(&from), |w| w == "answer")?;
+            }
+            if !::chat::holding::waits_for(tx, &d)?.contains(&to) {
+                return Ok(());
+            }
+            let what = if from.is_empty() {
+                "Nobody took this question in time, so it is your turn to decide it."
+            } else {
+                "This question was handed to you to decide."
+            };
+            return tell(tx, h, &to, Why::Asked, &asks(h, Kind::Decision, what, "answer"));
+        }
+        "decision.taken" => {
+            // The others need not think of it any more.
+            for m in d.ask.iter().chain(&d.told).filter(|m| d.taken.as_ref().is_some_and(|t| t != *m)) {
+                settled(tx, &h.event.subject, Some(m), |w| w == "answer")?;
+            }
+            return Ok(());
+        }
+        _ => {}
     }
     over(tx, &h.event.subject)?;
     let what = match h.event.kind.as_str() {
