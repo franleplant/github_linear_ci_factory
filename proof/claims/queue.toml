@@ -329,12 +329,12 @@ completes = true
 
 [[claim]]
 supports = ["MQ-10"]
-claim = "A pause or freeze that an agent sets always ends by itself, within the longest time allowed."
+claim = "A pause or freeze that an agent sets always ends by itself, within the longest time allowed, and a person never has to wait or give an end."
 level = "checked_within_limits"
 covers = "code"
 file = "crates/rules/src/queue.rs"
 check = "what_an_agent_halts_goes_on_by_itself"
-limits = "All inputs of the rule. An agent can set another when one has ended. Something a person's own program or a workflow sets counts as set by that person."
+limits = "All inputs of the rule. That the longest time is a day unless a person changed it is in the story below. Something a person's own program or a workflow sets counts as set by that person."
 
 [[claim]]
 supports = ["MQ-10"]
@@ -344,6 +344,24 @@ covers = "code"
 file = "crates/sim/tests/queue.rs"
 check = "what_an_agent_pauses_goes_on_by_itself"
 limits = "One history written by hand. The simulation has no pauses with an end."
+
+[[claim]]
+supports = ["MQ-10", "FAC-28"]
+claim = "When an agent stopped a queue, no agent stops it again until the time between them has passed since that ended."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/queue.rs"
+check = "agents_leave_a_queue_alone_between_their_halts"
+limits = "All inputs of the rule, for two in a row with no person between them. That the queue remembers when the earlier one ended is shown by the story below."
+
+[[claim]]
+supports = ["MQ-10", "FAC-28"]
+claim = "An agent stops a queue for a day at most, unless a person set another limit. Only a person makes that longer, or lets an agent stop it again within a day, also when it was ended early."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/queue.rs"
+check = "only_a_person_lets_an_agent_stop_the_queue_for_longer"
+limits = "One history written by hand, on one branch. Each branch has a queue of its own, so an agent can stop several. A new limit does not shorten a pause that already holds. An agent that manages the repository can end a pause that a person set."
 
 [[claim]]
 supports = ["MQ-2"]
@@ -435,3 +453,12 @@ covers = "code"
 file = "crates/rules/src/queue.rs"
 check = "a_test_is_put_down_to_whoever_brought_it"
 limits = "Five versions that stand on each other. That a version had a test or not is taken from what its runs reported."
+
+[[claim]]
+supports = ["MQ-10", "FAC-28"]
+claim = "The queue page says that an agent paused it, why and until when. A person makes the pause longer or lets agents pause again there, and the agent is refused when it tries either."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/queue.spec.ts"
+check = "an agent holds the queue up for a day at most, and only a person makes that longer"
+limits = "One queue and one pause. A freeze works the same way and is not shown."
