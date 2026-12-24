@@ -74,13 +74,13 @@ function useUnasked(): { first: WishAstray; more: number }[] {
   }
   return [...each.values()];
 }
-function UnaskedRow(p: { of: { first: WishAstray; more: number } }) {
+function UnaskedRow(p: { of: { first: WishAstray; more: number }; among?: boolean }) {
   const { first, more } = p.of;
   const { kind, id } = useKind(first.about);
   return (
     <Row
       to={kind?.to(id) ?? "/agents/flags"}
-      title={t("Nobody asked for this: {title}", { title: first.title })}
+      title={p.among ? t("Nobody asked for this: {title}", { title: first.title }) : <bdi>{first.title}</bdi>}
       meta={
         <>
           <Who id={first.by} /> {first.merged && <>· {t("Merged without a person")} </>}
@@ -135,7 +135,7 @@ export function OpenFlags() {
           <ObstacleRow key={x.words} of={x} />
         ))}
         {unasked.slice(0, 5).map((x) => (
-          <UnaskedRow key={x.first.about} of={x} />
+          <UnaskedRow key={x.first.about} of={x} among />
         ))}
       </Rows>
     </Section>
@@ -163,7 +163,7 @@ export function FlagList() {
       {!decided && <Troubles />}
       {!decided && unasked.length > 0 && (
         <Section title={t("Nobody asked for this")}>
-          <p className="muted">{t("As far as the record shows, no person, ticket or goal is behind this work. Open it to say that you want it, or to stop it.")}</p>
+          <p className="muted">{t("As far as the record shows, no person, ticket or goal is behind this work. Open it to say that you want it, or to stop it or take it back.")}</p>
           <Rows label={t("Nobody asked for this")}>
             {unasked.map((x) => (
               <UnaskedRow key={x.first.about} of={x} />
