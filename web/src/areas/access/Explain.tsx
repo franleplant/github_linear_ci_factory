@@ -37,6 +37,9 @@ const reasons: Record<Step["reason"], string> = {
   audience: t("Not more than everyone who reads the answer may see"),
   owner: t("Not more than who answers for the workflow"),
   limit: t("Limited by the token or run"),
+  blocked: t("Blocked by someone who manages it, so they only read"),
+  policy: t("Not more than policy lets agents do"),
+  closing: t("The organization is being deleted"),
 };
 
 /** "Can they do this, and why?" (ACC-7) */

@@ -118,7 +118,7 @@ function SubjectsField(p: { into: string; label: string; hint: string; now: Subj
 const chosenIn = (form: FormData, into: string): Subject[] => form.getAll(into).map((x) => subjectFrom(String(x)));
 
 /** What a rule that only reports would have refused since it was last changed. */
-function OnTrial({ repo, trial }: { repo: RepoView; trial: RuleTrial | undefined }) {
+function OnTrial({ repo, trial }: { repo: Whose; trial: RuleTrial | undefined }) {
   if (!trial) return <p className="hint">{t("It would have refused nothing so far.")}</p>;
   return (
     <div className="so-far">
@@ -185,10 +185,14 @@ function asked(r: Rule): BranchRule {
   return rule;
 }
 
+type Whose = Pick<RepoView, "id" | "name" | "default_branch">;
+/** All repositories of the organization, there now or later. */
+export const every: Whose = { id: "*", name: "*", default_branch: "main" };
+
 /** Says which of these checks no workflow gives. A rule can come before its workflow, so nothing is refused. */
-function NobodyGives(p: { repo: RepoView; checks: string[]; queue: boolean }) {
+function NobodyGives(p: { repo: Whose; checks: string[]; queue: boolean }) {
   const asked = p.checks.slice(0, 100);
-  const given = useRead("checks.given", { repo: p.repo.id, checks: asked }, asked.length > 0).data?.checks ?? [];
+  const given = useRead("checks.given", { repo: p.repo.id, checks: asked }, asked.length > 0 && p.repo.id !== every.id).data?.checks ?? [];
   const missing = given.filter((c) => asked.includes(c.check) && (c.gives === "nothing" || c.gives === "off" || (p.queue && c.gives === "not_for_queue")));
   if (asked.length === 0 || missing.length === 0) return null;
   const says = (c: OneCheckGiven) =>
@@ -211,7 +215,7 @@ function NobodyGives(p: { repo: RepoView; checks: string[]; queue: boolean }) {
   );
 }
 
-function RuleForm(p: { repo: RepoView; rule?: Rule }) {
+export function RuleForm(p: { repo: Whose; rule?: Rule }) {
   const r = p.rule;
   const evidence = r?.evidence?.[0];
   const review = r?.review;
@@ -312,10 +316,47 @@ function RuleForm(p: { repo: RepoView; rule?: Rule }) {
   );
 }
 
+/** One rule, with what it asks for. */
+export function OneRule(p: { rule: Rule; repo: Whose; manages: boolean; trial?: RuleTrial | undefined }) {
+  const { rule: x, repo } = p;
+  const say = useSentences();
+  return (
+    <section>
+      <header>
+        <h2>
+          <span className="mono">{x.pattern}</span> {x.report_only && <Tag tone="wait">{t("Only reports")}</Tag>}
+          {x.repo !== repo.id && <Tag>{t("From the organization")}</Tag>}
+        </h2>
+        {p.manages && (
+          <span className="actions">
+            <RuleForm repo={repo} rule={x} />
+            <FormButton op="code.remove_rule" label={t("Remove")} submit={t("Remove")} input={(form) => ({ repo: repo.id, id: x.id, reason: String(form.get("reason")) })}>
+              <TextField name="reason" label={t("Why is it not needed any more?")} rows={2} required autoFocus />
+            </FormButton>
+          </span>
+        )}
+      </header>
+      <ul>
+        {say(x).map((line) => (
+          <li key={line}>
+            <StatusMark mark={x.report_only ? "dashed" : "done"}>{line}</StatusMark>
+          </li>
+        ))}
+      </ul>
+      <NobodyGives repo={repo} checks={x.checks ?? []} queue={x.queue ?? false} />
+      {x.report_only &&
+        (repo.id === every.id ? (
+          <p className="hint">{t("What it would have refused is listed with the rules of each repository.")}</p>
+        ) : (
+          <OnTrial repo={repo} trial={p.trial} />
+        ))}
+    </section>
+  );
+}
+
 export function Rules(p: { repo: RepoView }) {
   const { repo } = p;
   const read = useRead("code.rules", { repo: repo.id });
-  const say = useSentences();
   const manages = repo.access === "manage";
   return (
     <RepoPage repo={repo} at="rules" actions={manages && <RuleForm repo={repo} />}>
@@ -332,30 +373,7 @@ export function Rules(p: { repo: RepoView }) {
         {(r) => (
           <div className="rules">
             {r.rules.map((x) => (
-              <section key={x.id}>
-                <header>
-                  <h2>
-                    <span className="mono">{x.pattern}</span> {x.report_only && <Tag tone="wait">{t("Only reports")}</Tag>}
-                  </h2>
-                  {manages && (
-                    <span className="actions">
-                      <RuleForm repo={repo} rule={x} />
-                      <FormButton op="code.remove_rule" label={t("Remove")} submit={t("Remove")} input={(form) => ({ repo: repo.id, id: x.id, reason: String(form.get("reason")) })}>
-                        <TextField name="reason" label={t("Why is it not needed any more?")} rows={2} required autoFocus />
-                      </FormButton>
-                    </span>
-                  )}
-                </header>
-                <ul>
-                  {say(x).map((line) => (
-                    <li key={line}>
-                      <StatusMark mark={x.report_only ? "dashed" : "done"}>{line}</StatusMark>
-                    </li>
-                  ))}
-                </ul>
-                <NobodyGives repo={repo} checks={x.checks ?? []} queue={x.queue ?? false} />
-                {x.report_only && <OnTrial repo={repo} trial={r.trials?.find((y) => y.rule === x.id)} />}
-              </section>
+              <OneRule key={x.id} rule={x} repo={repo} manages={manages && x.repo === repo.id} trial={r.trials?.find((y) => y.rule === x.id)} />
             ))}
           </div>
         )}

@@ -16,7 +16,7 @@ use agents::work::Session;
 use kernel::access::Grant;
 use kernel::*;
 use std::collections::BTreeSet;
-use tickets::model::{Category, Ticket};
+use tickets::model::{Category, Moved, Note, Ticket};
 use workflows::engine;
 use workflows::model::{Run, StepRun, StepState, Workflow};
 
@@ -34,13 +34,20 @@ pub fn areas() -> Areas {
 fn known(v: &View, m: &Member, from: u64) -> Result<Known, Fault> {
     let agent = v.get::<Agent>(&m.id)?;
     let mut last: Vec<Last> = Vec::new();
-    let mut work: Vec<Work> = home::held(v, &m.id)?
-        .0
+    let held = home::held(v, &m.id)?.0;
+    for t in held.iter().filter_map(|w| w.about.strip_prefix("ticket:")) {
+        // Taking it, moving it, and saying where it stands.
+        let moved = v.list::<Moved>(&(t,), None, usize::MAX)?.items.into_iter().filter(|x| x.by == m.id).map(|x| x.at);
+        let noted = v.list::<Note>(&(t,), None, MOST)?.items.into_iter().filter(|n| n.author.member == m.id);
+        let at = moved.chain(noted.map(|n| n.at)).max();
+        last.extend(at.map(|at| Last { at, about: format!("ticket:{t}") }));
+    }
+    let mut work: Vec<Work> = held
         .into_iter()
         // A ticket that it holds goes on. Its pull request waits for someone, or for a change that
         // it would make as part of a ticket or a task.
         .map(|w| Work {
-            goes_on: w.about.starts_with("ticket:") && !w.stuck,
+            goes_on: w.about.starts_with("ticket:") && !w.stuck && w.what != home::PAUSED,
             about: w.about,
             title: w.title,
             what: w.what,
@@ -65,6 +72,7 @@ fn known(v: &View, m: &Member, from: u64) -> Result<Known, Fault> {
         }
     }
     for t in v.by::<Ticket>("assignee", &(&m.id, true), None, MOST)?.items {
+        last.extend(t.closed_at.map(|at| Last { at, about: format!("ticket:{}", t.id) }));
         record.tickets += u64::from(t.category == Category::Done && t.closed_at.is_some_and(|at| at >= from));
     }
     if let Some(m) = v.by::<Message>("by", &(&m.id,), None, 1)?.items.pop() {

@@ -52,10 +52,11 @@ fn thing(v: &View, subject: &str) -> Result<Option<Thing>, Fault> {
     let Some((kind, id)) = subject.split_once(':') else { return Ok(None) };
     let id = id.to_owned();
     Ok(match kind {
-        "ticket" => v.get::<Ticket>(&id)?.map(|t| ticket(v, t)).transpose()?,
+        // What was hidden is found by nobody (ADM-13).
+        "ticket" => v.get::<Ticket>(&id)?.filter(|t| t.hidden.is_none()).map(|t| ticket(v, t)).transpose()?,
         "pull" => {
             let p = id.parse().ok().map(|id| v.get::<Pull>(&id)).transpose()?.flatten();
-            p.map(|p| pull(v, p)).transpose()?
+            p.filter(|p| p.hidden.is_none()).map(|p| pull(v, p)).transpose()?
         }
         "message" => spot::message_by_id(v, &id)?.map(|m| message(v, m)).transpose()?.flatten(),
         "decision" => v.get::<Decision>(&id)?.map(|d| decision(d.at(v.now()))),
@@ -175,7 +176,11 @@ const TITLE: usize = 120;
 /// Nothing for what only stands for something else, such as the question of a decision, and for
 /// what is past the time that messages are kept.
 fn message(v: &View, m: Message) -> Result<Option<Thing>, Fault> {
-    let is_itself = m.deleted_by.is_none() && m.decision.is_none() && m.repeats.is_none() && m.shows.is_none();
+    let is_itself = m.hidden.is_none()
+        && m.deleted_by.is_none()
+        && m.decision.is_none()
+        && m.repeats.is_none()
+        && m.shows.is_none();
     if !is_itself || m.text.trim().is_empty() || !spot::is_kept(v, &m)? {
         return Ok(None);
     }

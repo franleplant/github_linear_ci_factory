@@ -290,6 +290,38 @@ plumbline access create-team "Refunds" refunds
 plumbline access create-team "Payments" payments --visibility private
 ```
 
+## Delete organization
+
+Deletes the organization with everything in it. It stops at once for everyone. An owner can restore it for 30 days with `account.restore_organization`. Then all of it is erased for good. Export what you want to keep first. Only an owner can do this.
+
+Has consequences that are hard to undo. Preview it first.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `access_delete_organization` |
+| Command line | `plumbline access delete-organization` |
+| API | `POST /api/v1/ORGANIZATION/access.delete_organization` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `name` | text | The organization's name, written out, so that this is not done by accident. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `restorable_until` | number | Until then an owner can restore it. |
+
+```sh
+plumbline access delete-organization "The name of your organization"   # refused
+```
+
 ## Why can they do this?
 
 Says whether a member can do something to an object, and which rule decides it. For yourself, or for anyone where you have manage access.

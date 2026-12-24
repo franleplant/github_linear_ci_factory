@@ -1,6 +1,7 @@
 //! Who may do what (G8, G9).
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Level {
     None,
     Read,
@@ -19,6 +20,7 @@ pub enum Role {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Visibility {
     /// Readable by anyone, member or not.
     Public,

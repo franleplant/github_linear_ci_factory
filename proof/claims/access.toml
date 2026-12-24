@@ -314,7 +314,7 @@ level = "demonstrated"
 covers = "code"
 file = "web/e2e/accounts.spec.ts"
 check = "a person signs a lost laptop out, and gets the account back after losing everything"
-limits = "Waiting instead of giving the code is shown by tests of the server only, because it takes days. The last owner of an organization has to hand it to another person before deleting their account, because an organization cannot be deleted yet."
+limits = "Waiting instead of giving the code is shown by tests of the server only, because it takes days. The last owner of an organization has to hand it to another person, or delete it, before deleting their account."
 completes = true
 
 [[claim]]
@@ -548,6 +548,24 @@ covers = "code"
 file = "crates/sim/tests/who_did_it.rs"
 check = "every_answer_that_says_who_did_something_can_say_through_which_program"
 limits = "Goes by the names of fields, such as `by` and `set_by`, and by the types that operations declare. 22 fields that mean something else are listed with the reason. Whether an operation fills it in, and whether a screen shows it, are other claims."
+
+[[claim]]
+supports = ["ACC-13"]
+claim = "Once an owner deletes an organization, nobody can read or change anything in it and nothing in it goes on by itself. Any owner can restore it as it was for 30 days, and after that nothing of it is left and its handle is not used again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/closing.rs"
+check = "a_deleted_organization_stops_can_be_restored_and_is_erased"
+limits = "Random courses with two organizations and a store that fails now and then. Files go later, once no other organization needs the same contents. Backups are not looked at, and copies that others made while it was open stay with them."
+
+[[claim]]
+supports = ["ACC-13", "QUAL-4"]
+claim = "Erasing an organization removes its state and log for every server that shares the database, and nothing of any other organization."
+level = "tested"
+covers = "code"
+file = "crates/store-pg/tests/postgres.rs"
+check = "keeps_the_store_contract"
+limits = "One database, without a standby."
 
 [[claim]]
 supports = ["ACC-12"]

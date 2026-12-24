@@ -4,9 +4,12 @@
 
 use super::model::*;
 use super::ops::finish_deletion;
+use crate::closing;
 use crate::invitations::{Joining, accept};
 use crate::members::{self, Founder};
-use crate::model::{InvitationAccepted, MemberAdded, MemberRemoved, OrganizationChanged};
+use crate::model::{InvitationAccepted, MemberAdded, MemberRemoved};
+use crate::model::{OrganizationChanged, OrganizationClosed, OrganizationRestored};
+use kernel::closing::Closing;
 use kernel::engine::Engine;
 use kernel::op::ACCOUNTS;
 use kernel::*;
@@ -15,6 +18,7 @@ use serde_json::{Value, json};
 
 pub const CREATE: &str = "organization.create";
 pub const JOIN: &str = "organization.join";
+pub const RESTORE: &str = "organization.restore";
 const COPY: &str = "membership.copy";
 const DELETE: &str = "account.delete";
 /// Longer than any of it takes.
@@ -23,6 +27,7 @@ const HOLD: u64 = MINUTE;
 pub fn register(r: Registry) -> Registry {
     r.effect(CREATE, answered)
         .effect(JOIN, answered)
+        .effect(RESTORE, answered)
         .effect(COPY, |_, _, _| Ok(()))
         .effect(DELETE, |tx, payload, result| {
             let list = |v: &Value| serde_json::from_value::<Vec<String>>(v.clone()).unwrap_or_default();
@@ -36,6 +41,7 @@ pub fn register(r: Registry) -> Registry {
         .timer("account.forget", forget)
         .reaction(copy)
         .worker("accounts", work)
+        .worker("erasing", closing::work)
 }
 pub(super) fn delete(tx: &mut Tx, account: &str) -> Result<(), Fault> {
     // A moment later if it has to look again.
@@ -54,7 +60,7 @@ fn copy(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
                 None => return Ok(()),
             }
         }
-        OrganizationChanged::KIND => json!({}),
+        OrganizationChanged::KIND | OrganizationClosed::KIND | OrganizationRestored::KIND => json!({}),
         _ => return Ok(()),
     };
     let now = tx.now();
@@ -101,7 +107,7 @@ fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
         carry(engine, realm, e.payload["account"].as_str(), now)?;
         return engine.finish_effect(realm, &e, Value::Null, now).map(|_| true);
     }
-    for kind in [CREATE, JOIN] {
+    for kind in [CREATE, JOIN, RESTORE] {
         if let Some(e) = engine.take_effect(realm, kind, "accounts", HOLD, now)? {
             let a: Asked = serde_json::from_value(e.payload.clone())?;
             let org = a.org.clone();
@@ -146,9 +152,14 @@ fn ask(engine: &Engine, kind: &str, a: Asked, now: u64) -> Result<String, Fault>
         return Ok(account);
     }
     // Asking a log that does not exist would begin it.
-    let none = || Fault::not_found("open invitation for you");
+    let none = || Fault::not_found(if kind == RESTORE { "such organization" } else { "open invitation for you" });
     if org == ACCOUNTS || !engine.realms()?.contains(&org) {
         return Err(none());
+    }
+    if kind == RESTORE {
+        let who = a.account.clone();
+        engine.system(&org, "org.restore", now, move |tx| closing::restore(tx, &who).map(|()| Value::Null))?;
+        return Ok(account);
     }
     let who = a.account.clone();
     let emails = engine
@@ -174,16 +185,20 @@ fn ask(engine: &Engine, kind: &str, a: Asked, now: u64) -> Result<String, Fault>
 
 /// Copies what an organization's log says now, with how far it had come.
 fn carry(engine: &Engine, org: &str, account: Option<&str>, now: u64) -> Result<(), Fault> {
-    let ((name, member), at) = engine.look(org, Actor::nobody("system"), now, |v| {
+    let ((name, member, closing), at) = engine.look(org, Actor::nobody("system"), now, |v| {
         v.as_system("only the person is shown it", |v| {
             let name = v.list::<Organization>(&(), None, 1)?.items.into_iter().next().map(|o| o.name);
-            Ok((name, account.map(|a| member_of(v, a)).transpose()?.flatten()))
+            let closing = v.get::<Closing>(&())?.map(|c| c.until);
+            Ok((name, account.map(|a| member_of(v, a)).transpose()?.flatten(), closing))
         })
     })?;
     let (org, account) = (org.to_owned(), account.map(str::to_owned));
     engine.system(ACCOUNTS, "membership.copied", now, move |tx| {
+        if closing::is_gone(tx, &org)? {
+            return Ok(Value::Null);
+        }
         if tx.get::<Listed>(&org)?.is_none_or(|l| l.at < at) {
-            tx.put(&Listed { org: org.clone(), name: name.unwrap_or_else(|| org.clone()), at })?;
+            tx.put(&Listed { org: org.clone(), name: name.unwrap_or_else(|| org.clone()), at, closing })?;
         }
         if let (Some(account), Some(m)) = (account, member)
             // Not for someone who is gone.
@@ -210,7 +225,8 @@ fn leave_all(engine: &Engine, account: &str, now: u64) -> Result<Value, Fault> {
         let look = |v: &View| {
             v.as_system("whether they can leave", |v| {
                 let Some(m) = member_of(v, account)? else { return Ok(None) };
-                Ok(Some(members::is_needed_owner(v, &m)))
+                // One that is being deleted needs nobody any more.
+                Ok(Some(members::is_needed_owner(v, &m) && v.get::<Closing>(&())?.is_none()))
             })
         };
         match engine.look(&org, Actor::nobody("system"), now, look)?.0 {

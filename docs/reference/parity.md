@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-636 views and actions. 593 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+662 views and actions. 618 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -17,6 +17,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Change organization | access | `access_change_organization` | `plumbline access change-organization` |
 | Change team | access | `access_change_team` | `plumbline access change-team` |
 | New team | access, tickets | `access_create_team` | `plumbline access create-team` |
+| Delete organization | access | `access_delete_organization` | `plumbline access delete-organization` |
 | Why can they do this? | access | `access_explain` | `plumbline access explain` |
 | Follow a group | access | `access_follow_group` | `plumbline access follow-group` |
 | Give access | everywhere | `access_give` | `plumbline access give` |
@@ -24,7 +25,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | What is held up | access | `access_held_up` | `plumbline access held-up` |
 | Invitations | access | `access_invitations` | `plumbline access invitations` |
 | Invite | access | `access_invite` | `plumbline access invite` |
-| Who am I | access, agents, chat, code, everywhere, pulls, tickets, workflows | `access_me` | `plumbline access me` |
+| Who am I | access, agents, chat, code, everywhere, exports, pulls, tickets, workflows | `access_me` | `plumbline access me` |
 | Member | access, agents | `access_member` | `plumbline access member` |
 | Members | access, chat, everywhere | `access_members` | `plumbline access members` |
 | Organization | access, everywhere | `access_organization` | `plumbline access organization` |
@@ -67,6 +68,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Remove email address | account | `account_remove_email` | `plumbline account remove-email` |
 | Remove passkey | account | `account_remove_passkey` | `plumbline account remove-passkey` |
 | Remove password | account | `account_remove_password` | `plumbline account remove-password` |
+| Restore organization | account | `account_restore_organization` | `plumbline account restore-organization` |
 | Get a new recovery code | account | `account_set_recovery_code` | `plumbline account set-recovery-code` |
 | Sign out | account | `account_sign_out` | `plumbline account sign-out` |
 
@@ -249,7 +251,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Repository | code, everywhere, evidence, pulls, workflows | `code_repository` | `plumbline code repository` |
 | Restore repository | code | `code_restore` | `plumbline code restore` |
 | Rule history | Not on screen | `code_rule_history` | `plumbline code rule-history` |
-| Branch rules | code | `code_rules` | `plumbline code rules` |
+| Branch rules | code, settings | `code_rules` | `plumbline code rules` |
 | Search code | code | `code_search` | `plumbline code search` |
 | Credentials in code | code | `code_secrets` | `plumbline code secrets` |
 | Set mirror | code | `code_set_mirror` | `plumbline code set-mirror` |
@@ -404,6 +406,15 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | What agents told each other | agents | `exchanges_list` | `plumbline exchanges list` |
 | Retell an exchange in plain words | agents | `exchanges_retell` | `plumbline exchanges retell` |
 
+## exports
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Stop or delete export | exports | `exports_delete` | `plumbline exports delete` |
+| Export | exports | `exports_get` | `plumbline exports get` |
+| Exports | exports | `exports_list` | `plumbline exports list` |
+| Export | exports | `exports_start` | `plumbline exports start` |
+
 ## files
 
 | View or action | On screen | MCP | Command line |
@@ -546,6 +557,23 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Remember | tickets | `memory_save` | `plumbline memory save` |
 | Memory | tickets | `memory_search` | `plumbline memory search` |
 
+## moderation
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Block | moderation | `moderation_block` | `plumbline moderation block` |
+| Let everyone take part again | moderation | `moderation_end_limit` | `plumbline moderation end-limit` |
+| Who may take part | moderation | `moderation_get` | `plumbline moderation get` |
+| Hide | moderation | `moderation_hide` | `plumbline moderation hide` |
+| Limit who can take part | moderation | `moderation_limit` | `plumbline moderation limit` |
+| Lock conversation | moderation | `moderation_lock` | `plumbline moderation lock` |
+| Report | moderation | `moderation_report` | `plumbline moderation report` |
+| Reports | moderation | `moderation_reports` | `plumbline moderation reports` |
+| Close report | moderation | `moderation_settle` | `plumbline moderation settle` |
+| Show again | moderation | `moderation_show` | `plumbline moderation show` |
+| Unblock | moderation | `moderation_unblock` | `plumbline moderation unblock` |
+| Unlock conversation | moderation | `moderation_unlock` | `plumbline moderation unlock` |
+
 ## origin
 
 | View or action | On screen | MCP | Command line |
@@ -574,6 +602,13 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | Overlapping work | tickets | `overlaps_list` | `plumbline overlaps list` |
 | Settle an overlap | tickets | `overlaps_settle` | `plumbline overlaps settle` |
+
+## policy
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Policy | settings | `policy_get` | `plumbline policy get` |
+| Set policy | settings | `policy_set` | `plumbline policy set` |
 
 ## previews
 
@@ -765,6 +800,26 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Remove secret | workflows | `secrets_remove` | `plumbline secrets remove` |
 | Save secret | workflows | `secrets_set` | `plumbline secrets set` |
 
+## settings
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Settings | settings | `settings_list` | `plumbline settings list` |
+
+## start
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| First steps | start | `start_get` | `plumbline start get` |
+| Make sample project | start | `start_make_sample` | `plumbline start make-sample` |
+| Remove sample project | start | `start_remove_sample` | `plumbline start remove-sample` |
+
+## status
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Status | Not on screen | `status_get` | `plumbline status get` |
+
 ## targets
 
 | View or action | On screen | MCP | Command line |
@@ -852,6 +907,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| Costs | workflows | `usage_costs` | `plumbline usage costs` |
 | Usage | workflows | `usage_get` | `plumbline usage get` |
 
 ## views
@@ -923,6 +979,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Enter or set up a person's own sign-in: a password, passkey, or second factor.
 - See the value of a new access token. Whoever creates a token makes its secret, and Plumbline never has it.
 - Answer access review. Confirms that someone or something keeps its access, or ends it at once. Nobody confirms their own access, unless there is no one else.
+- Delete organization. Deletes the organization with everything in it. It stops at once for everyone. An owner can restore it for 30 days with `account.restore_organization`. Then all of it is erased for good. Export what you want to keep first. Only an owner can do this.
 - Let the provider manage members. Lets the identity provider add and remove members by itself, with SCIM, using a secret you give it.
 - Set when access is reviewed. Decides how often access is reviewed, what is reviewed, and whether what nobody confirms in time ends. The last owner never loses access that way.
 - Set up single sign-on. Lets members sign in through an identity provider, with OpenID Connect or SAML, and can require it.
@@ -942,12 +999,14 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Approve deployment. Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.
 - Agree to a change of direction. Makes it happen, for everything that you may change yourself. The rest waits for someone who may. Agents at work are told, and go on, stop or start over as agreed. Refused if anything is not as you were shown, and says what.
 - Correct what a word means. Corrects how a retelling explains a word that agents made up. It stays when the exchange is retold again.
+- Export. Puts all data of the organization, or all that is your own, into one archive in open formats, to download. For the organization you have to be an administrator.
 - Accept a repaired version. After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. Any other version stays held.
 - Decide about a flag. Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.
 - Change what is watched for. Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.
 - Retire agent. Ends an agent for good. Its access and tokens end at once, its tasks are stopped, and its open work goes to whoever you name. What it did stays, and its name is not used again. Only a person can do it: whoever answers for the agent, or manages members.
 - Accept import. Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.
 - Keep in step. Keeps an import and the service it came from in step, in both directions, about once a minute: what changes there changes here, and what changes here is changed there with the key of the import. A field that changed on both sides waits for someone to decide. For GitHub, Linear and Jira.
+- Set policy. Says what is allowed at most, in the whole organization or in one repository or team. It holds at once, for what is there already too. A place cannot allow more than the organization does. Rules for branches everywhere are set with `code.set_rule`. Only a person can do this. Anyone else can propose it with `rules.propose`.
 - Accept commits from outside. Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.
 - Accept change to rules. Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.
 - Show to everyone. Puts a comment by a program or agent among those of people, with your name on it.
@@ -971,6 +1030,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 | `/api/openapi.json` | The HTTP API in the form that tools for programmers read. | tools/list, which describes the same operations. |
 | `/files/{org}` | Takes a file of any size. | files_put for up to 2 MB. For more, this same address with the agent's access token. |
 | `/files/{org}/{file}` | Gives a file, or a part of it. | files_get for up to 2 MB. For more, this same address with the agent's access token. |
+| `/exports/{org}/{export}` | Gives an export as one archive, or a part of it. | This same address with the access token of whoever asked for the export. exports_get says when it is ready. |
 | `/raw/{org}/{repo}/{*path}` | Gives a file as it is in a repository. | code_file, or this same address with the agent's access token. |
 | `/hooks/{org}/{workflow}/{name}` | Another service starts a workflow with a web request it signs. | Start the workflow yourself with runs_start. This is for services that can only send web requests. |
 | `/connections/{org}/{connection}` | A connected service says that something happened there. It signs what it sends. | Only the service itself can sign it. An agent reads what arrived with connections_get. |

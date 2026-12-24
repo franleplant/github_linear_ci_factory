@@ -1081,7 +1081,11 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
             Ok(())
         }
         "branch_rule.changed" => {
-            for l in tx.list::<Line>(&(text("repo"),), None, usize::MAX)?.items {
+            let lines = match text("repo").as_str() {
+                code::model::EVERY => tx.list::<Line>(&(), None, usize::MAX)?,
+                repo => tx.list::<Line>(&(repo,), None, usize::MAX)?,
+            };
+            for l in lines.items {
                 look_soon(tx, &l.repo, &l.branch)?;
             }
             Ok(())
