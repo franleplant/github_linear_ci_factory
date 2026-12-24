@@ -202,6 +202,12 @@ function isCurrent(q: Query): boolean {
   return last !== undefined && last.round === roundOf(q) - 1 && [...last.hashes].every((h) => current.has(h));
 }
 
+/**
+ * Whether another part of the page shows it already. While this page follows what happens, it is read
+ * again for that one, so the same name in a hundred rows is not asked for a hundred times.
+ */
+export const isShownToo = (q: Query): boolean => page !== undefined && q.state.data !== undefined && !q.state.isInvalidated && q.getObserversCount() > 1;
+
 /** Asks, and has the server keep the answer current. */
 async function follow(client: QueryClient, key: QueryKey, op: OpName, input: unknown): Promise<Reply> {
   const [hash, to, on] = [hashKey(key), page, connection];
@@ -270,7 +276,7 @@ const reading = <O extends OpName>(op: O, input: Ops[O]["input"], enabled: boole
   networkMode: "always" as const,
   // Another part of the page that shows it too has no need to ask, while the server says when it is
   // another one. Coming back to the page still asks, because the connection may have gone silent.
-  staleTime: (q: unknown) => (isCurrent(q as Query) ? Number.POSITIVE_INFINITY : 0),
+  staleTime: (q: unknown) => (isCurrent(q as Query) || isShownToo(q as Query) ? Number.POSITIVE_INFINITY : 0),
   refetchOnWindowFocus: "always" as const,
   refetchOnReconnect: "always" as const,
   meta: { read: true },

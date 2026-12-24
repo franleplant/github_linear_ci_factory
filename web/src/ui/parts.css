@@ -250,7 +250,7 @@ summary { min-block-size: 24px; align-content: center; cursor: pointer; }
 .object aside .status > svg { position: relative; inset-block-start: 2px; }
 .fact-list dt { color: var(--muted); }
 .fact-list dd { min-inline-size: 0; overflow-wrap: anywhere; }
-.fact-list .status { white-space: normal; }
+.fact-list .status, .service-parts .status, .model-check .status { white-space: normal; }
 
 .code { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); font: 400 var(--small)/20px var(--mono); font-variant-ligatures: none; }
 .code-block { content-visibility: auto; min-inline-size: max-content; }
@@ -356,7 +356,7 @@ img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit
 }
 
 /* Small layouts that several areas use. */
-.service-parts { list-style: none; padding: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--s2) var(--s6); }
+.service-parts { list-style: none; padding: 0; display: grid; grid-template-columns: fit-content(65%) minmax(0, 1fr); gap: var(--s2) var(--s6); }
 .service-parts > li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; }
 .side-by-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: var(--s4); }
 .inline-choice { display: inline-flex; align-items: center; column-gap: 6px; min-block-size: 24px; max-inline-size: 100%; padding-inline: 6px; padding-block: 0; margin-inline-start: -7px; border: 1px solid transparent; border-radius: var(--radius); background: none; cursor: pointer; text-align: start; }

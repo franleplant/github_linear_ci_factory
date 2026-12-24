@@ -2,11 +2,11 @@
 //
 // Every object is named as events name it: `ticket:k3f9`. That name is also its permanent
 // address, `/at/ticket:k3f9`, which keeps working if an area moves its pages.
-import { useQuery } from "@tanstack/react-query";
+import { type Query, useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
 import { type ComponentType, Suspense, createContext, type ReactNode, useContext } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router";
-import { type Refused, useAll } from "../api/client";
+import { type Refused, isShownToo, useAll } from "../api/client";
 import type { Happened } from "../api/ops.gen";
 import { t } from "../text";
 import type { Screen } from "./screen";
@@ -108,7 +108,7 @@ export function useGlance(subject: string) {
     queryFn: () => (kind ? kind.look(id) : Promise.reject(new Error(subject))),
     enabled: kind !== undefined,
     retry: false,
-    staleTime: 5000,
+    staleTime: (q) => (isShownToo(q as unknown as Query) ? Number.POSITIVE_INFINITY : 5000),
   });
 }
 
