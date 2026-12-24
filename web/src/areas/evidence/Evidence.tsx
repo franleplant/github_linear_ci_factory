@@ -382,7 +382,7 @@ function Version(p: { repo: string; commit: string; said: EvidenceBatch[] }) {
   const bad = (b: EvidenceBatch): number => (b.failed ? 0 : b.undecided ? 1 : 2);
   const [newest] = p.said;
   return (
-    <section className="grouped version">
+    <section className="grouped evidence-version">
       <header>
         <h2>
           <Reference subject={`commit:${p.repo}/${p.commit}`} />
