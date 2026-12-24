@@ -3,7 +3,7 @@
 use crate::{Kind, Language, Mention, Symbol};
 use tree_sitter::{Node, Parser, Tree};
 
-fn parse(l: Language, text: &str) -> Option<Tree> {
+pub fn parse(l: Language, text: &str) -> Option<Tree> {
     let grammar = match l {
         Language::Rust => tree_sitter_rust::LANGUAGE,
         Language::TypeScript => tree_sitter_typescript::LANGUAGE_TYPESCRIPT,
@@ -132,7 +132,7 @@ fn receiver(n: Node, text: &str) -> Option<String> {
     Some(plain(&text[one.byte_range()]))
 }
 
-const fn row(n: usize) -> u32 {
+pub const fn row(n: usize) -> u32 {
     n as u32 + 1
 }
 
@@ -194,7 +194,7 @@ pub fn mentions(l: Language, text: &str, name: &str) -> Vec<Mention> {
 
 /// Every node, each before what is inside it. Code can be nested deeper than a program's own
 /// calls, so this keeps no trail of them.
-fn walk(tree: &Tree, mut see: impl FnMut(Node, usize)) {
+pub fn walk(tree: &Tree, mut see: impl FnMut(Node, usize)) {
     let mut c = tree.walk();
     let mut depth = 0;
     loop {

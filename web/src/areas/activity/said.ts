@@ -142,6 +142,7 @@ export const said: Record<string, string | null> = {
   "repository.mirror_stopped": t("{who} stopped keeping it in step with another Git host"),
   "repository.moved": t("Another organization took it over"),
   "repository.packages_changed": null,
+  "repository.part_described": t("{who} said what a part of it does"),
   "repository.restored": t("{who} brought it back"),
   "repository.secret_allowed": t("{who} allowed a credential to be in it"),
   "repository.secret_found": t("A credential was found in its history"),

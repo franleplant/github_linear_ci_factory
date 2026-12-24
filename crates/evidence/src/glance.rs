@@ -1,7 +1,7 @@
 //! Evidence and claims in one line, for where people talk about them (EV-24).
 
 use crate::format::Ended;
-use crate::model::{Batch, Claim, Point};
+use crate::model::{Basis, Batch, Claim, Point};
 use kernel::{Fault, Record, Scope, View};
 
 pub struct Glance {
@@ -32,13 +32,39 @@ pub fn result(v: &View, id: &str) -> Result<Option<Glance>, Fault> {
 /// name of their own.
 pub fn claim(v: &View, id: &str) -> Result<Option<Glance>, Fault> {
     let Some(c) = v.by::<Claim>("id", &(id,), None, 1)?.items.into_iter().next() else { return Ok(None) };
+    let (state, good) = stands(v, &c)?;
+    Ok(Some(Glance { scope: c.scope(), title: c.text, state, good }))
+}
+fn stands(v: &View, c: &Claim) -> Result<(&'static str, Option<bool>), Fault> {
     let last = v.list::<Point>(&(&c.repo, &c.id), None, 1)?.items.into_iter().next().map(|p| p.standing);
-    let (state, good) = match last {
+    Ok(match last {
         Some(s) if s.failing => ("Failing", Some(false)),
         Some(s) if s.supported => (s.strength.word(), Some(true)),
         Some(_) => ("Asserted", None),
         // It was made for a change, which says how it stands there.
         None => ("Not on the main branch yet", None),
-    };
-    Ok(Some(Glance { scope: c.scope(), title: c.text, state, good }))
+    })
+}
+
+/// Something the repository says always holds, as it stood when that was last worked out.
+pub struct Always {
+    pub id: String,
+    pub text: String,
+    pub paths: Vec<String>,
+    pub state: &'static str,
+    pub good: Option<bool>,
+}
+/// Everything that a repository says always holds, without what was withdrawn.
+pub fn always(v: &View, repo: &str) -> Result<Vec<Always>, Fault> {
+    let mut out = Vec::new();
+    for c in v.list::<Claim>(&(repo,), None, usize::MAX)?.items {
+        let Basis::Repository { paths } = &c.from else { continue };
+        if crate::claims::state(v, repo, &c.id)?.withdrawn.is_some() {
+            continue;
+        }
+        let paths = paths.clone();
+        let (state, good) = stands(v, &c)?;
+        out.push(Always { id: c.id, text: c.text, paths, state, good });
+    }
+    Ok(out)
 }

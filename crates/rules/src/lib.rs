@@ -15,6 +15,7 @@ pub mod deploy;
 pub mod direction;
 pub mod evidence;
 pub mod flags;
+pub mod fleet;
 pub mod graph;
 pub mod home;
 pub mod inbox;

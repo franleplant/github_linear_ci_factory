@@ -179,6 +179,7 @@ dependencies = [
  "exchanges",
  "files",
  "find",
+ "fleet",
  "import",
  "inbox",
  "kernel",
@@ -795,6 +796,7 @@ dependencies = [
  "files",
  "kernel",
  "objects",
+ "outline",
  "packages",
  "rulebook",
  "rules",
@@ -1536,6 +1538,7 @@ dependencies = [
  "files",
  "kernel",
  "objects",
+ "outline",
  "roxmltree",
  "rulebook",
  "rules",
@@ -1639,6 +1642,17 @@ dependencies = [
  "crc32fast",
  "miniz_oxide",
  "zlib-rs",
+]
+
+[[package]]
+name = "fleet"
+version = "0.1.0"
+dependencies = [
+ "access",
+ "kernel",
+ "rules",
+ "schemars",
+ "serde",
 ]
 
 [[package]]
@@ -2784,6 +2798,15 @@ dependencies = [
  "serde",
  "serde_json",
  "work",
+]
+
+[[package]]
+name = "outline"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+ "serde_json",
+ "symbols",
 ]
 
 [[package]]
