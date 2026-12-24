@@ -506,7 +506,11 @@ pub fn run(seed: u64, steps: usize) -> Tally {
         };
         let sessions = hidden::<Session>(&sim.servers[0], sim.now);
         let working = sessions.iter().any(|s| s.phase != Phase::Ended && running(&s.run));
-        sim.now += if sim.rng.one_in(if working { 60 } else { 5 }) { 61 * MINUTE } else { 30_000 };
+        // Where all that is left is paused or waits, only time ends it, and a pause can last three days.
+        let still = |r: &Value| r["state"] == "paused" || r["state"] == "waiting";
+        let still = open["items"].as_array().unwrap().iter().all(still);
+        let seldom = if working { 60 } else { 5 };
+        sim.now += if sim.rng.one_in(if still { 2 } else { seldom }) { 61 * MINUTE } else { 30_000 };
     }
     assert!(
         settled,

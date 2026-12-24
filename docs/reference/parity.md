@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-585 views and actions. 543 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+584 views and actions. 542 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -225,7 +225,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Releases | code | `code_releases` | `plumbline code releases` |
 | Remove key | code | `code_remove_key` | `plumbline code remove-key` |
 | Remove branch rule | code | `code_remove_rule` | `plumbline code remove-rule` |
-| Repositories | agents, code, everywhere, evidence, pulls, workflows | `code_repositories` | `plumbline code repositories` |
+| Repositories | agents, code, everywhere, pulls, workflows | `code_repositories` | `plumbline code repositories` |
 | Repository | code, everywhere, evidence, pulls, workflows | `code_repository` | `plumbline code repository` |
 | Restore repository | code | `code_restore` | `plumbline code restore` |
 | Rule history | Not on screen | `code_rule_history` | `plumbline code rule-history` |
@@ -343,6 +343,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Link check to claim | evidence | `evidence_link` | `plumbline evidence link` |
 | Evidence of a repository | evidence | `evidence_list` | `plumbline evidence list` |
 | Open ticket for failing case | evidence | `evidence_open_ticket` | `plumbline evidence open-ticket` |
+| Evidence overview | evidence | `evidence_overview` | `plumbline evidence overview` |
 | Add or remove critical code | evidence | `evidence_pick_code` | `plumbline evidence pick-code` |
 | Pictures of a recording | Not on screen | `evidence_pictures` | `plumbline evidence pictures` |
 | Evidence settings | evidence | `evidence_policy` | `plumbline evidence policy` |
@@ -561,9 +562,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Connect model provider | agents | `providers_connect` | `plumbline providers connect` |
 | Disconnect model provider | agents | `providers_disconnect` | `plumbline providers disconnect` |
 | Model providers | agents | `providers_list` | `plumbline providers list` |
-| Choose what uses models | agents | `providers_set_use` | `plumbline providers set-use` |
 | Try model provider | agents | `providers_try` | `plumbline providers try` |
-| What uses models | agents | `providers_uses` | `plumbline providers uses` |
 
 ## pulls
 
