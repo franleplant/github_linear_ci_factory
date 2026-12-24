@@ -243,9 +243,10 @@ function sent(client: QueryClient, data: string): void {
   }
 }
 
-/** The input is of no type here, or TypeScript compares it with the inputs of all operations at once. */
-const reading = <O extends OpName>(op: O, input: unknown, enabled: boolean) => ({
-  queryKey: [op, input] as QueryKey,
+/** All inputs together are too many for the type of a pair with one of them, so here they are only something. */
+const keyOf = (op: OpName, input: unknown): QueryKey => [op, input];
+const reading = <O extends OpName>(op: O, input: Ops[O]["input"], enabled: boolean) => ({
+  queryKey: keyOf(op, input),
   queryFn: async ({ client, queryKey }: { client: QueryClient; queryKey: QueryKey }) => (await read(client, queryKey)) as Ops[O]["output"],
   retry: (_: number, e: Error) => again(e),
   retryDelay: (n: number) => Math.min(500 * 2 ** n, 5000),
@@ -578,7 +579,7 @@ export const plainly = (sentence: string): string => fromServer(sentence).replac
  */
 export function useGathered<O extends OpName, T>(op: O, input: Ops[O]["input"], gather: () => Promise<T>, enabled = true) {
   return useQuery<T, Refused>({
-    queryKey: [op, input as unknown] as QueryKey,
+    queryKey: keyOf(op, input),
     queryFn: gather,
     retry: (_, e) => again(e),
     retryDelay: (n) => Math.min(500 * 2 ** n, 5000),

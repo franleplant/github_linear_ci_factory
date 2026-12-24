@@ -190,6 +190,10 @@ fn on_its_page(server: &Server, op: &str, words: &[String]) {
         ("workflows.turn_on", [w]) => json!({ "workflow": w }),
         ("workflows.accept", [w, version]) => json!({ "workflow": w, "version": version.parse::<u64>().unwrap() }),
         ("runs.record_step", [run, at, _]) => json!({ "run": run, "at": at.parse::<u64>().unwrap(), "done": true }),
+        ("decisions.set_standing", [operation, places, most, until, reason]) => json!({
+            "operation": operation, "places": serde_json::from_str::<serde_json::Value>(places).unwrap(), "reason": reason,
+            "most": most.parse::<u64>().unwrap(), "until": until.parse::<u64>().unwrap(),
+        }),
         _ => panic!("say here how {op} is done on a page"),
     };
     server.in_person(op, input).unwrap();
