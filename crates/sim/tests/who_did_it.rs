@@ -62,7 +62,6 @@ const MEANS_SOMETHING_ELSE: &[(&str, &str)] = &[
     ("Check.reported_by", "The outside service."),
     ("OutsideCheck.by", "The member whose reports count."),
     ("QueueStep.by", "The entry that overtook."),
-    ("PausedHold.by", "The pause that stopped the clock."),
     ("FlagAccepted.by", "Only a person can, in person."),
     ("MergeCondition.by", "As above."),
     ("StandingAnswer.set_by", "As above."),
@@ -71,7 +70,6 @@ const MEANS_SOMETHING_ELSE: &[(&str, &str)] = &[
     ("RuleStep.agreed_by", "As above."),
     ("ImportAccepted.by", "As above."),
     ("LastLook.by", "Only a person can, on screen."),
-    ("PausedHold.by", "The pause, not a member."),
     ("FoundItem.by", "What the other service calls them."),
 ];
 
