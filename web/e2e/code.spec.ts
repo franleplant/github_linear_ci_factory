@@ -1051,12 +1051,12 @@ test("a map says what each part does, and which part changes while no person loo
 test("the list of repositories says what fails, what waits and what changed last in each", async ({ page, request }) => {
   const boss = Agent.owner(request);
   const { id } = await boss.use("code_create", { name: "winery", description: "Counts the bottles in the cellar" });
-  await boss.use("code_create", { name: "orchard", description: "Knows when the pears are ripe" });
+  await boss.use("code_create", { name: "pearyard", description: "Knows when the pears are ripe" });
   await boss.use("code_create", { name: "meadow" });
   const project = new Project("winery");
   const commit = project.commit("Count what is on the shelves", { "count.txt": "12\n" });
   project.git("push", "-q", "origin", "main");
-  new Project("orchard").commit("Look at the pears every day", { "pears.txt": "green\n" });
+  new Project("pearyard").commit("Look at the pears every day", { "pears.txt": "green\n" });
   project.git("checkout", "-q", "-b", "cellar");
   project.commit("Count the cellar too", { "count.txt": "40\n" });
   project.git("push", "-q", "origin", "cellar");
