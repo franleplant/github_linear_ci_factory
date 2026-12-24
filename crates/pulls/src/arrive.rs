@@ -132,6 +132,7 @@ pub fn save(tx: &mut Tx, id: Option<u64>, b: &Beginning, a: Arriving) -> Result<
             contributors: [Contributor { member: b.by.member.clone(), run: None, asked_by: None }].into(),
             described: head,
             said_unsure: false,
+            template: None,
             closes: vec![],
             links_count: false,
             after: vec![],
