@@ -13,8 +13,8 @@ FROM rust:1.97-bookworm AS programs
 WORKDIR /source
 COPY . .
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/source/target \
-    cargo build --release --locked -p server -p runner \
-    && mkdir /programs && cp target/release/server target/release/runner /programs/
+    cargo build --release --locked -p server -p runner -p practice \
+    && mkdir /programs && cp target/release/server target/release/runner target/release/practice /programs/
 
 FROM ubuntu:26.04 AS server
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl ffmpeg git && rm -rf /var/lib/apt/lists/*
@@ -40,4 +40,12 @@ COPY --from=programs /programs/runner /usr/local/bin/plumbline-runner
 WORKDIR /var/lib/plumbline-runner
 VOLUME /var/lib/plumbline-runner
 ENTRYPOINT ["plumbline-runner"]
+CMD ["--help"]
+
+# Only for scripts/demo.py: a stand-in for a model, with prepared answers.
+FROM ubuntu:26.04 AS practice
+COPY --from=programs /programs/practice /usr/local/bin/practice
+USER 10001
+EXPOSE 9100
+ENTRYPOINT ["practice"]
 CMD ["--help"]
