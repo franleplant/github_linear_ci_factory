@@ -18,7 +18,7 @@ export function Visibility(p: { repo: RepoView }) {
   return <Tag>{words[p.repo.visibility]}</Tag>;
 }
 
-export function RepoPage(p: { repo: RepoView; at: "files" | "map" | "commits" | "branches" | "releases" | "dependencies" | "rules" | "security" | "settings"; version?: string | undefined; /** The file or folder on the page. */ path?: string; actions?: ReactNode; children: ReactNode }) {
+export function RepoPage(p: { repo: RepoView; at: "files" | "map" | "commits" | "branches" | "releases" | "questions" | "dependencies" | "rules" | "security" | "settings"; version?: string | undefined; /** The file or folder on the page. */ path?: string; actions?: ReactNode; children: ReactNode }) {
   const { name } = p.repo;
   const tabs = [
     { key: "files", to: links.files(name, "", p.version), name: t("Files") },
@@ -26,6 +26,8 @@ export function RepoPage(p: { repo: RepoView; at: "files" | "map" | "commits" | 
     { key: "commits", to: links.view("commits", name, "", p.version), name: t("Commits") },
     { key: "branches", to: `${links.home(name)}/branches`, name: t("Branches") },
     { key: "releases", to: links.releases(name), name: t("Releases") },
+    // Only a public repository can take questions from everyone.
+    ...(p.repo.visibility === "public" || p.at === "questions" ? [{ key: "questions", to: links.questions(name), name: t("Questions") }] : []),
     { key: "dependencies", to: `${links.home(name)}/dependencies`, name: t("Dependencies") },
     { key: "workflows", to: links.workflows(p.repo.id), name: t("Workflows") },
     { key: "rules", to: `${links.home(name)}/rules`, name: t("Rules") },

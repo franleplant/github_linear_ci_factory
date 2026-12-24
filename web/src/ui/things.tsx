@@ -121,7 +121,9 @@ export function Reference(p: { subject: string; plain?: boolean }) {
     return (
       <span className="reference" title={t("It does not exist, or you do not have access to it.")}>
         <kind.icon aria-hidden="true" />
-        <span className="mono muted">{id}</span>
+        <span className="muted">
+          {kind.name} <span className="mono">{id}</span>
+        </span>
       </span>
     );
   return (

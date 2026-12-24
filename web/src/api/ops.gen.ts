@@ -13,6 +13,8 @@ export type About = {
   /** Whether you follow this thread or discussion. */
   follows: boolean;
   can_write: boolean;
+  /** Why you cannot write here although you otherwise could: it is locked, you were blocked, or only some take part for now. */
+  held?: string | null;
   can_manage: boolean;
   /** Messages go after this many days. */
   keep_days?: number | null;
@@ -5123,6 +5125,44 @@ export type QualityWeek = {
   until: number;
   quality: Quality;
 };
+export type QuestionAnswer = {
+  message: string;
+  marked_by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+};
+export type QuestionClosed = {
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  reason: string;
+};
+export type QuestionKind = "question" | "discussion";
+export type QuestionLine = {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+  state: QuestionState;
+  asked_by: Writer;
+  replies: number;
+  /** When something was last said, in milliseconds since 1970. */
+  last_at: number;
+};
+export type QuestionState = "open" | "answered" | "closed";
 export type QueueCauseCount = {
   cause: QueueRemovalCause;
   times: number;
@@ -17489,6 +17529,232 @@ export interface Ops {
   by_hand: boolean;
   policies: (UnattendedJudged)[];
 } };
+  /** Asks a question about a public repository, or starts a discussion there. Everyone can read it, also without signing in. */
+  "questions.ask": { input: {
+  /** The name or identifier of a repository that takes questions. */
+  repo: string;
+  /** The question in one line. */
+  title: string;
+  /** What you tried, what happened and what you expected, in Markdown. */
+  text: string;
+  kind?: QuestionKind;
+}; output: {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+} };
+  /** Closes a question that is not one, was asked before, or no longer matters. It stays readable. Whoever asked can, and everyone who can write to the repository. */
+  "questions.close": { input: {
+  question: string;
+  /** Why, for whoever asked and whoever finds it later. */
+  reason: string;
+}; output: {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+} };
+  /** One question: what is asked, the answer if one is marked, and what was made from it. Its conversation is topic: and its identifier. */
+  "questions.get": { input: {
+  question: string;
+}; output: {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+  state: QuestionState;
+  asked_by: Writer;
+  replies: number;
+  /** When something was last said, in milliseconds since 1970. */
+  last_at: number;
+  repo_name: string;
+  /** What is asked, in Markdown. */
+  text: string;
+  /** What the answer says, and who wrote it. */
+  answer_text?: string | null;
+  answered_by?: Writer | null;
+  /** Whether you can mark an answer, rename it and close it. */
+  can_change: boolean;
+  /** Whether you asked it. */
+  is_yours: boolean;
+} };
+  /** The questions and discussions about a repository, newest first. Look here before you ask. */
+  "questions.list": { input: {
+  /** The name or identifier of a repository. */
+  repo: string;
+  /** Only those that are open, answered or closed. */
+  state?: QuestionState | null;
+  /** Only those with all these words in the title. */
+  text?: string | null;
+  after?: string | null;
+}; output: {
+  items: (QuestionLine)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Creates a ticket in a team from what is asked and from the answer, if there is one. Each links to the other. Whoever asked can, and everyone who can write to the repository, if they can create tickets in that team. What someone from outside wrote stays marked as untrusted. */
+  "questions.make_ticket": { input: {
+  question: string;
+  team: string;
+  /** The title of the question, if left out. */
+  title?: string | null;
+}; output: {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+} };
+  /** Says which reply answers a question, or that none does. Whoever asked can, and everyone who can write to the repository. */
+  "questions.mark_answer": { input: {
+  question: string;
+  /** A reply to the question. Left out, it has no answer any more. */
+  message?: string | null;
+}; output: {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+} };
+  /** Whether a repository takes questions from anyone who is signed in, and what to know before asking. */
+  "questions.place": { input: {
+  /** The name or identifier of a repository. */
+  repo: string;
+}; output: {
+  /** Whether people can ask now. */
+  open: boolean;
+  /** Only a public repository can take questions. */
+  is_public: boolean;
+  /** Markdown. */
+  about: string;
+  can_manage: boolean;
+} };
+  /** Changes the title of a question, so that others find it. Whoever asked can, and everyone who can write to the repository. To change what it says, edit its first message. */
+  "questions.rename": { input: {
+  question: string;
+  title: string;
+}; output: {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+} };
+  /** Opens a closed question again. Its answer is as it was. */
+  "questions.reopen": { input: {
+  question: string;
+}; output: {
+  id: string;
+  repo: Scope;
+  kind: QuestionKind;
+  title: string;
+  /** Whether the title comes from someone who is not trusted here (ACC-14). */
+  origin: Origin;
+  /** The message that says what is asked. */
+  message: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  answer?: QuestionAnswer | null;
+  closed?: QuestionClosed | null;
+  /** The tickets that were made from it. */
+  tickets: (string)[];
+  /** Someone who manages the repository hid what it says (ADM-13). */
+  hidden?: Hidden | null;
+} };
+  /** Lets anyone who is signed in ask questions about a public repository, or ends that. Questions that are there stay readable. */
+  "questions.set_place": { input: {
+  /** The name or identifier of a public repository. */
+  repo: string;
+  open: boolean;
+  /** What to know before asking, in Markdown. As it is, if left out. */
+  about?: string | null;
+}; output: {
+  /** Whether people can ask now. */
+  open: boolean;
+  /** Only a public repository can take questions. */
+  is_public: boolean;
+  /** Markdown. */
+  about: string;
+  can_manage: boolean;
+} };
   /** Puts a pull request in line to merge, once nothing else is missing. It is tested exactly as it will land, together with everything ahead of it. */
   "queue.add": { input: {
   pull: number;
@@ -22369,6 +22635,16 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.versions": { title: "Versions", about: "Every version of a pull request's commits, with who pushed it and when.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.viewed": { title: "Files you viewed", about: "Which files of a pull request you have marked as viewed, and what was in them then.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.why_unattended": { title: "Whether it merges by itself", about: "What each policy for merging without a person says about a pull request, and why it does not cover it.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
+  "questions.ask": { title: "Ask a question", about: "Asks a question about a public repository, or starts a discussion there. Everyone can read it, also without signing in.", query: false, destructive: false, needs: ["repo","title","text"], fields: {"repo":"text","title":"text","text":"text","kind":"text"} },
+  "questions.close": { title: "Close question", about: "Closes a question that is not one, was asked before, or no longer matters. It stays readable. Whoever asked can, and everyone who can write to the repository.", query: false, destructive: false, needs: ["question","reason"], fields: {"question":"text","reason":"text"} },
+  "questions.get": { title: "Question", about: "One question: what is asked, the answer if one is marked, and what was made from it. Its conversation is topic: and its identifier.", query: true, destructive: false, needs: ["question"], fields: {"question":"text"} },
+  "questions.list": { title: "Questions", about: "The questions and discussions about a repository, newest first. Look here before you ask.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","state":"text","text":"text","after":"text"} },
+  "questions.make_ticket": { title: "Make a ticket of a question", about: "Creates a ticket in a team from what is asked and from the answer, if there is one. Each links to the other. Whoever asked can, and everyone who can write to the repository, if they can create tickets in that team. What someone from outside wrote stays marked as untrusted.", query: false, destructive: false, needs: ["question","team"], fields: {"question":"text","team":"text","title":"text"} },
+  "questions.mark_answer": { title: "Mark as the answer", about: "Says which reply answers a question, or that none does. Whoever asked can, and everyone who can write to the repository.", query: false, destructive: false, needs: ["question"], fields: {"question":"text","message":"text"} },
+  "questions.place": { title: "Where questions are asked", about: "Whether a repository takes questions from anyone who is signed in, and what to know before asking.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
+  "questions.rename": { title: "Rename question", about: "Changes the title of a question, so that others find it. Whoever asked can, and everyone who can write to the repository. To change what it says, edit its first message.", query: false, destructive: false, needs: ["question","title"], fields: {"question":"text","title":"text"} },
+  "questions.reopen": { title: "Open question again", about: "Opens a closed question again. Its answer is as it was.", query: false, destructive: false, needs: ["question"], fields: {"question":"text"} },
+  "questions.set_place": { title: "Take questions", about: "Lets anyone who is signed in ask questions about a public repository, or ends that. Questions that are there stay readable.", query: false, destructive: false, needs: ["repo","open"], fields: {"repo":"text","open":"flag","about":"text"} },
   "queue.add": { title: "Add to merge queue", about: "Puts a pull request in line to merge, once nothing else is missing. It is tested exactly as it will land, together with everything ahead of it.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","stack":"flag","bypass":"text"} },
   "queue.allow_try": { title: "Allow one more try", about: "Lets a pull request into the merge queue once more although it failed too often with the same contents, for example because the machines that run checks had failed. If that try fails too, it is refused again.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text"} },
   "queue.entry": { title: "Queue entry", about: "One entry of a merge queue: where it stands and why, every test it was in, and everything that happened to it.", query: true, destructive: false, needs: [], fields: {"entry":"text","pull":"json"} },
@@ -22733,6 +23009,10 @@ export const events: Record<string, string> = {
   "pull.tried": "The files a pull request would leave on its target branch are ready for checks to run on.",
   "pull.unsure_said": "Someone said what they tried, assumed or were least sure of in a pull request.",
   "pull.updated": "A pull request has new commits.",
+  "question.answered": "A reply was marked as the answer to a question, or no longer is.",
+  "question.asked": "Someone asked a question about a repository, or started a discussion.",
+  "question.changed": "A question was renamed, closed, opened again, or became a ticket.",
+  "question.place_changed": "A repository began or stopped taking questions.",
   "queue.added": "A pull request, or a stack of them, was added to a merge queue.",
   "queue.agents_let_pause": "Someone let agents pause a merge queue or freeze its merges again, before a day had passed since one did.",
   "queue.cases_let_go": "Someone accepted that tests which failed before for a pull request can no longer be tried again.",
