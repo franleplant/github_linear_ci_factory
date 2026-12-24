@@ -506,7 +506,7 @@ It answers:
 | `cases` | list of {for, name, subject} |  |
 
 ```sh
-plumbline workflows proofs WORKFLOW
+plumbline workflows proofs $PUBLISH
 ```
 
 ## Propose checks
