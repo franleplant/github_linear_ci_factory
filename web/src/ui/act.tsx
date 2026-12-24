@@ -1,6 +1,6 @@
 import { Check, type LucideIcon } from "lucide-react";
 import { type MouseEvent, useRef, useState } from "react";
-import { type Asking, type Refused, asMcp, plainly, titleOf, useAct, usePreview, useStart } from "../api/client";
+import { type Asking, type Now, type Refused, asMcp, plainly, titleOf, useAct, usePreview, useStart } from "../api/client";
 import { type OpName, type Ops, events, ops } from "../api/ops.gen";
 import { plural, t } from "../text";
 import { useStay } from "./arrival";
@@ -42,6 +42,8 @@ export type ActProps<O extends OpName> = {
   /** How to take it back. Without this, a destructive action says that it is final and asks first. */
   undo?: (output: Ops[O]["output"]) => Undo;
   onDone?: (output: Ops[O]["output"]) => void;
+  /** Shows what it does before the server has answered. Only where the server hardly ever refuses. */
+  now?: Now<O> | undefined;
   /** For taking something away from someone: asks for the reason first, and puts it in the input. */
   why?: (why: string) => Ops[O]["input"];
 };
@@ -95,7 +97,7 @@ function Confirm<O extends OpName>(p: { act: ActProps<O>; name: string; open: bo
  * agent (MCP-4).
  */
 export function Act<O extends OpName>(p: ActProps<O>) {
-  const act = useAct(p.op, () => ({ ...(p.expect ? { expect: p.expect } : {}), ...(p.asKey ? { key: p.asKey } : {}), ...(p.suggestion ? { suggestion: p.suggestion } : {}) }));
+  const act = useAct(p.op, () => ({ ...(p.expect ? { expect: p.expect } : {}), ...(p.asKey ? { key: p.asKey } : {}), ...(p.suggestion ? { suggestion: p.suggestion } : {}) }), p.now);
   const start = useStart();
   const box = useStay();
   const [asking, setAsking] = useState(false);
@@ -121,8 +123,9 @@ export function Act<O extends OpName>(p: ActProps<O>) {
       },
       onError: (e) => {
         setAsking(false);
-        // It was done with a key, and the button that says why not is folded away.
-        if (box.current && !box.current.checkVisibility()) toast({ text: (e as Refused).refusal.message, problem: true });
+        // It was done with a key, and the button that says why not is folded away. Or what it seemed
+        // to do took the button away, and with it the place for the reason.
+        if (box.current ? !box.current.checkVisibility() : p.now) toast({ text: (e as Refused).refusal.message, problem: true });
       },
     });
   };

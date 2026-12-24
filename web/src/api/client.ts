@@ -420,15 +420,41 @@ export function useStart(): <O extends OpName>(op: O, input: Ops[O]["input"], as
   };
 }
 
+/** What an action does to an answer that is on screen, to show it before the server has answered. */
+export type Now<O extends OpName> = { read: OpName; show: (now: unknown, input: Ops[O]["input"]) => unknown };
+export const nowIn = <O extends OpName, R extends OpName>(read: R, show: (now: Ops[R]["output"], input: Ops[O]["input"]) => Ops[R]["output"]): Now<O> => ({ read, show: show as Now<O>["show"] });
+
+/** Shows what an action does at once, and takes it back if it is refused. */
+function showing<O extends OpName>(client: QueryClient, { read, show }: Now<O>) {
+  return {
+    // One after the other, or the second could arrive before the first that it builds on.
+    scope: { id: read },
+    onMutate: async (input: Ops[O]["input"]) => {
+      // An answer that is on its way does not know of this yet.
+      await client.cancelQueries({ queryKey: [read] });
+      const before = client.getQueriesData({ queryKey: [read] });
+      client.setQueriesData({ queryKey: [read] }, (now: unknown) => now && show(now, input));
+      return before;
+    },
+    onError: (_error: Refused, _input: Ops[O]["input"], before?: [QueryKey, unknown][]) => {
+      for (const [key, was] of before ?? []) client.setQueryData(key, was);
+    },
+    // Also when it went well. What it did may leave the answer as the server knows it, and then the
+    // server sends nothing that would correct what was shown here.
+    onSettled: () => void client.invalidateQueries({ queryKey: [read] }),
+  };
+}
+
 /**
  * One action, and how it is going. What is to follow from it does so also when its button is gone by
  * then, because what it changed can be on screen before the answer is here.
  */
-export function useAct<O extends OpName>(op: O, asking: () => Asking = () => ({})) {
+export function useAct<O extends OpName>(op: O, asking: () => Asking = () => ({}), now?: Now<O>) {
   type Output = Ops[O]["output"];
   type Input = Ops[O]["input"];
   const start = useStart();
-  const act = useMutation<Output, Refused, Input>({ mutationFn: (input) => start(op, input, asking()), networkMode: "always" });
+  const client = useQueryClient();
+  const act = useMutation<Output, Refused, Input, [QueryKey, unknown][]>({ mutationFn: (input) => start(op, input, asking()), networkMode: "always", ...(now ? showing(client, now) : {}) });
   const mutate = (input: Input, then: { onSuccess?: (output: Output) => void; onError?: (e: Refused) => void; onSettled?: () => void } = {}): void =>
     void act
       .mutateAsync(input)
@@ -444,23 +470,7 @@ export function useAct<O extends OpName>(op: O, asking: () => Asking = () => ({}
 export function useActNow<O extends OpName, R extends OpName>(op: O, read: R, show: (now: Ops[R]["output"], input: Ops[O]["input"]) => Ops[R]["output"]) {
   const start = useStart();
   const client = useQueryClient();
-  return useMutation<Ops[O]["output"], Refused, Ops[O]["input"], [QueryKey, unknown][]>({
-    mutationFn: (input) => start(op, input),
-    networkMode: "always",
-    onMutate: async (input) => {
-      // An answer that is on its way does not know of this yet.
-      await client.cancelQueries({ queryKey: [read] });
-      const before = client.getQueriesData<Ops[R]["output"]>({ queryKey: [read] });
-      client.setQueriesData<Ops[R]["output"]>({ queryKey: [read] }, (now) => now && show(now, input));
-      return before;
-    },
-    onError: (_error, _input, before) => {
-      for (const [key, was] of before ?? []) client.setQueryData(key, was);
-    },
-    // Also when it went well. What it did may leave the answer as the server knows it, and then the
-    // server sends nothing that would correct what was shown here.
-    onSettled: () => void client.invalidateQueries({ queryKey: [read] }),
-  });
+  return useMutation<Ops[O]["output"], Refused, Ops[O]["input"], [QueryKey, unknown][]>({ mutationFn: (input) => start(op, input), networkMode: "always", ...showing(client, nowIn<O, R>(read, show)) });
 }
 
 /** SHA-256 in hexadecimal, for a secret that the server must not see. */
