@@ -170,6 +170,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| Who gives a check | code | `checks_given` | `plumbline checks given` |
 | Checks | workflows | `checks_list` | `plumbline checks list` |
 | Report a check | Not on screen | `checks_report` | `plumbline checks report` |
 
