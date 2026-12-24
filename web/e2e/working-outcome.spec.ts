@@ -14,7 +14,7 @@ test("a run says when only a part of the work was done, and when what its agent 
   try {
     provider = await owner.use("providers_connect", { kind: "compatible", name: "Models for the archive", address: await mind.start(), models: [{ name: "letters-large", context: 100_000, output: 4000, costs: { input: 3, output: 15 } }] });
     const { agent } = await owner.use("agents_save", {
-      text: `name = "Archivist"\nabout = "Sorts old letters"\nmodel = "letters-large"\ninstructions = "Sort them."\nmay = { write = ["team:letters"] }\nlimits = { dollars = 1 }`,
+      text: `name = "Letter sorter"\nabout = "Sorts old letters"\nmodel = "letters-large"\ninstructions = "Sort them."\nmay = { write = ["team:letters"] }\nlimits = { dollars = 1 }`,
     });
     const give = async (task: string) => (await owner.use("agents_assign", { agent: agent.id, task, place: "team:letters" })).id as string;
     const over = (run: string) => expect.poll(async () => (await owner.use("runs_get", { run })).run.state, { timeout: 30_000 }).toBe("succeeded");
@@ -24,7 +24,7 @@ test("a run says when only a part of the work was done, and when what its agent 
     await over(second);
 
     await signIn(page, "workflows");
-    const rows = page.getByRole("list", { name: "Runs" }).getByRole("listitem").filter({ hasText: "Archivist" });
+    const rows = page.getByRole("list", { name: "Runs" }).getByRole("listitem").filter({ hasText: "Letter sorter" });
     await expect(rows.filter({ hasText: "Partly done" })).toHaveCount(1);
     await expect(rows.filter({ hasText: "Worth a look" })).toHaveCount(1);
     await say(page, "Nothing broke in these two runs. Still neither is shown as a success.");
@@ -43,7 +43,7 @@ test("a run says when only a part of the work was done, and when what its agent 
 
     await open(page, "home");
     const list = page.getByRole("list", { name: "Look at this first" });
-    await list.getByRole("link", { name: "Archivist says that tests passed, and none ran" }).click();
+    await list.getByRole("link", { name: "Letter sorter says that tests passed, and none ran" }).click();
     const shown = page.getByRole("article");
     await expect(shown.getByText("Says that tests passed, but no command ran in this work.")).toBeVisible();
     await say(page, "Sam finds it on Now as well, with what happened and a way to decide.");
@@ -53,7 +53,7 @@ test("a run says when only a part of the work was done, and when what its agent 
     await form.getByLabel("Why").fill("There are no tests for letters. It must not say so.");
     await look(page);
     await form.getByRole("button", { name: "Decide" }).click();
-    await expect(list.getByRole("link", { name: "Archivist says that tests passed, and none ran" })).toHaveCount(0);
+    await expect(list.getByRole("link", { name: "Letter sorter says that tests passed, and none ran" })).toHaveCount(0);
 
     await open(page, "workflows");
     await expect(rows.filter({ hasText: "A problem" })).toHaveCount(1);
