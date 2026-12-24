@@ -1140,3 +1140,81 @@ test("someone reports a vulnerability, and only those who can fix it read it", {
   await expect(page.getByText("We are closing that port today.")).toBeVisible();
   await say(page, "Now Otto sees all of it, and can help.");
 });
+
+test("a vulnerability is fixed in private, and the queue says only that something is there", { tag: "@film" }, async ({ page, browser, request }) => {
+  test.slow();
+  const owner = Agent.owner(request);
+  await owner.use("code_create", { name: "signalbox", description: "Sets the points and the signals", visibility: "organization" });
+  const signalbox = new Project("signalbox");
+  signalbox.commit("Set the points", { "points.py": "def set_points(who, to):\n    move(to)\n" });
+  signalbox.git("push", "-q", "origin", "main");
+  const rosa = await member(browser, "Rosa Lindqvist");
+  const wrong = "Anyone can set the points";
+  const report = await owner.use("security_report", { repo: "signalbox", title: wrong, description: "`set_points` never asks who you are." });
+  await owner.use("queue_pause", { repo: "signalbox", reason: "The line is inspected until noon." });
+
+  await signIn(page);
+  const sam = await page.context().cookies();
+  await open(page, `code/~reports/${report.id}`);
+  await say(page, "A vulnerability was reported in private. A fix on a public branch would tell everyone, so Sam starts it in a private copy.");
+  await page.getByRole("button", { name: "Start the fix" }).click();
+  await expect(page.getByText(/It becomes visible to everyone who can read signalbox once it merges/)).toBeVisible();
+  await shot(page, "fix-started");
+  await look(page);
+  const copy = (await page.getByRole("link", { name: /^private-fix-/ }).innerText()).trim();
+  await page.getByRole("link", { name: copy }).click();
+  await expect(page.getByText("A private copy of signalbox, in which a vulnerability is fixed.")).toBeVisible();
+  await say(page, "It has the same files and the same rules. Sam fixes the function here.");
+  await page.getByRole("link", { name: "points.py" }).click();
+  await page.getByRole("link", { name: "Edit", exact: true }).click();
+  await page.getByRole("textbox", { name: "Text of points.py" }).click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("def set_points(who, to):\n    check(who)\nmove(to)");
+  await page.getByRole("textbox", { name: "What this changes" }).fill("Ask who sets the points");
+  await look(page);
+  await expect(page.getByRole("textbox", { name: "Branch" })).not.toHaveValue("main");
+  await page.getByRole("button", { name: "Save as a commit" }).click();
+  await page.getByRole("textbox", { name: "What was asked, and what this changes" }).fill("The function did not ask who sets the points.");
+  await page.getByRole("button", { name: "Open pull request" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Ask who sets the points" })).toBeVisible();
+  const pull = new URL(page.url()).pathname;
+  await look(page);
+  await page.getByRole("button", { name: "Add to merge queue" }).click();
+  await expect(page.getByText(/in the merge queue|In the merge queue|Queued/).first()).toBeVisible();
+  await say(page, "The fix waits in the same line as every other change to signalbox. That line is paused right now.");
+
+  await page.context().clearCookies();
+  await page.context().addCookies(rosa.cookies);
+  await open(page, "queue");
+  await page.getByRole("link", { name: "signalbox / main" }).click();
+  await expect(page.getByRole("link", { name: "Private entry" })).toBeVisible();
+  await say(page, "This is Rosa, who works on signalbox and was told nothing. Rosa sees that something private is in line, and no more.");
+  await page.getByRole("link", { name: "Private entry" }).click();
+  await expect(page.getByRole("heading", { name: "Private entry" })).toBeVisible();
+  await expect(page.getByText("What it merges")).toBeHidden();
+  await shot(page, "private-entry");
+  await look(page);
+  await open(page, "code");
+  await expect(page.getByRole("link", { name: "signalbox" }).first()).toBeVisible();
+  await expect(page.getByText("private-fix-")).toBeHidden();
+  await page.goto(pull);
+  await expect(page.getByText(/no such pull request/i)).toBeVisible();
+  await say(page, "The copy is not in the list of repositories, and the pull request leads nowhere.");
+
+  await owner.use("queue_resume", { repo: "signalbox" });
+  await open(page, "code/signalbox/files/points.py");
+  await expect(async () => {
+    await page.reload();
+    await expect(page.locator(".file")).toContainText("check(who)", { timeout: 1000 });
+  }).toPass();
+  await say(page, "The line goes on, the fix is tested and merges. In that moment everyone who can read signalbox can read it.");
+  await look(page);
+
+  await page.context().clearCookies();
+  await page.context().addCookies(sam);
+  await open(page, `code/~reports/${report.id}`);
+  await expect(page.getByText(/^Merged into main as/)).toBeVisible();
+  await say(page, "The report says where it was merged. Nothing of it was public a moment too soon.");
+  await shot(page, "fixed");
+  await look(page);
+});

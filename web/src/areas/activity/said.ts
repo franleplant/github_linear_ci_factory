@@ -180,6 +180,8 @@ export const said: Record<string, string | null> = {
   "secret.set": t("{who} set it"),
   "secret.used": null,
   "proof.given": null,
+  "security.fix_merged": t("The fix was merged, and is no longer private"),
+  "security.fix_started": t("{who} started the fix in a private copy"),
   "security.people_changed": t("{who} changed who can see it"),
   "security.report_changed": t("{who} edited it"),
   "security.report_closed": t("{who} closed it without a fix"),

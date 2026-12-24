@@ -181,6 +181,7 @@ It answers:
 | `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
+| `fix_of` | text | Optional. The name of the repository that this is a private copy of, in which a vulnerability is fixed. What merges here merges there too, and is no longer private then. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 | `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
@@ -521,6 +522,7 @@ It answers:
 | `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
+| `fix_of` | text | Optional. The name of the repository that this is a private copy of, in which a vulnerability is fixed. What merges here merges there too, and is no longer private then. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 | `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
@@ -1007,6 +1009,7 @@ It answers:
 | `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
+| `fix_of` | text | Optional. The name of the repository that this is a private copy of, in which a vulnerability is fixed. What merges here merges there too, and is no longer private then. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 | `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
@@ -1213,6 +1216,7 @@ It answers:
 | `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
+| `fix_of` | text | Optional. The name of the repository that this is a private copy of, in which a vulnerability is fixed. What merges here merges there too, and is no longer private then. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 | `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
@@ -1843,7 +1847,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, name, description, default_branch, state, created_by, created_at, visibility, access, empty, forked_from, moved_to, doing} |  |
+| `items` | list of {id, name, description, default_branch, state, created_by, created_at, visibility, access, empty, forked_from, fix_of, moved_to, doing} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -1886,6 +1890,7 @@ It answers:
 | `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
+| `fix_of` | text | Optional. The name of the repository that this is a private copy of, in which a vulnerability is fixed. What merges here merges there too, and is no longer private then. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 | `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
@@ -1928,6 +1933,7 @@ It answers:
 | `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
+| `fix_of` | text | Optional. The name of the repository that this is a private copy of, in which a vulnerability is fixed. What merges here merges there too, and is no longer private then. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 | `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
@@ -2379,6 +2385,7 @@ It answers:
 | `access` | none\|read\|write\|manage | Your own level: `read`, `write` or `manage`. |
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
+| `fix_of` | text | Optional. The name of the repository that this is a private copy of, in which a vulnerability is fixed. What merges here merges there too, and is no longer private then. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
 | `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 

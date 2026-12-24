@@ -100,6 +100,7 @@ fn read(v: &View, repo: &Repo, from: Option<Oid>, commit: Oid) -> Result<Vec<Cod
         // Cut short it cannot be read, which its page then says.
         Ok(String::from_utf8_lossy(&bytes[..bytes.len().min(LARGEST)]).into_owned())
     };
+    let original = code::fix::original(v, &repo.id)?;
     let mut files = Vec::new();
     for e in code.tree(folder.id).map_err(damaged)?.into_iter().take(FILES) {
         let Ok(name) = String::from_utf8(e.name) else { continue };
@@ -119,7 +120,11 @@ fn read(v: &View, repo: &Repo, from: Option<Oid>, commit: Oid) -> Result<Vec<Cod
                 }
             }
         }
-        files.push(CodeFile { path, text: text(e.id)?, accepted_by, written });
+        let text = text(e.id)?;
+        if let Some(of) = &original {
+            accepted_by.extend(in_code::vouched(v, &of.id, &path, &text)?);
+        }
+        files.push(CodeFile { path, text, accepted_by, written });
     }
     Ok(files)
 }
@@ -343,6 +348,20 @@ impl Code for Trust {
         v.as_system("only whether something starts is learned from it", |v| {
             Ok(v.get::<Repo>(&id.to_owned())?.is_some_and(|r| r.state != RepoState::Active))
         })
+    }
+    fn is_kept_out(&self, v: &View, place: &Scope, event: &serde_json::Value, checks: bool) -> Result<bool, Fault> {
+        if self.private_copy_of(v, place)?.is_some() && !checks {
+            return Ok(true);
+        }
+        code::fix::is_echo(v, place, event["kind"].as_str().unwrap_or_default(), &event["data"])
+    }
+    fn private_copy_of(&self, v: &View, place: &Scope) -> Result<Option<Scope>, Fault> {
+        let Some(repo) = place.0.strip_prefix("repo:") else { return Ok(None) };
+        Ok(code::fix::original(v, repo)?.map(|o| o.scope()))
+    }
+    fn private_copies(&self, v: &View, place: &Scope) -> Result<Vec<Scope>, Fault> {
+        let Some(repo) = place.0.strip_prefix("repo:") else { return Ok(Vec::new()) };
+        Ok(code::fix::copies(v, repo)?.iter().map(|c| Scope::repo(c)).collect())
     }
     fn was_accepted(&self, v: &View, event: &serde_json::Value) -> Result<bool, Fault> {
         // It says which pull request and which commits, and nothing that anyone wrote.

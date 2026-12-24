@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-672 views and actions. 628 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+673 views and actions. 629 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -688,7 +688,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Pull request | agents, everywhere, pulls, queue | `pulls_get` | `plumbline pulls get` |
 | Ask an agent | pulls | `pulls_hand_over` | `plumbline pulls hand-over` |
 | History | pulls | `pulls_history` | `plumbline pulls history` |
-| Pull requests | evidence, pulls, queue, tickets | `pulls_list` | `plumbline pulls list` |
+| Pull requests | code, evidence, pulls, queue, tickets | `pulls_list` | `plumbline pulls list` |
 | Mark as viewed | pulls | `pulls_mark_viewed` | `plumbline pulls mark-viewed` |
 | Merge | pulls | `pulls_merge` | `plumbline pulls merge` |
 | Show to everyone | pulls | `pulls_promote_comment` | `plumbline pulls promote-comment` |
@@ -814,6 +814,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Report a vulnerability | code | `security_report` | `plumbline security report` |
 | Private reports | code | `security_reports` | `plumbline security reports` |
 | Choose how you are thanked | code | `security_set_credit` | `plumbline security set-credit` |
+| Start the fix | code | `security_start_fix` | `plumbline security start-fix` |
 
 ## settings
 

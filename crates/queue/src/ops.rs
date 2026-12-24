@@ -187,6 +187,16 @@ fn reasons(v: &View, w: &Working) -> Result<Vec<String>, Fault> {
     let few = l.waiting.len() < l.settings.least as usize;
     for (i, id) in l.waiting.iter().enumerate() {
         let e = entry(v, id)?;
+        if e.private {
+            out.push(match i {
+                0 if w.groups.is_empty() => {
+                    "Something private is tested and merged by itself. What is behind it waits until that is done."
+                        .into()
+                }
+                _ => "Something private. It is tested by itself once everything ahead of it is done.".into(),
+            });
+            continue;
+        }
         let back = e.history.iter().rev().find_map(|n| match &n.what {
             Step::SentBack { why } => Some(why.clone()),
             _ => None,
@@ -545,7 +555,7 @@ fn may_reorder(v: &View, repo: &Repo, branch: &str) -> Result<(), Fault> {
     if v.level(&repo.scope())? >= Level::Manage {
         return Ok(());
     }
-    v.require(&repo.scope(), Level::Write)?;
+    code::fix::require_write(v, &repo.id)?;
     if named_in_rules(v, repo, branch)? {
         return Ok(());
     }
@@ -579,7 +589,7 @@ pub struct AddIn {
 impl Command for Add {
     fn run(tx: &mut Tx, i: AddIn) -> Result<Detail, Fault> {
         let top = pulls::model::get(tx, i.pull)?;
-        tx.require(&top.scope(), Level::Write)?;
+        code::fix::require_write(tx, &top.repo)?;
         if top.head != i.head {
             return Err(Fault::conflict("There are newer commits. Look at them before you queue it."));
         }
@@ -798,7 +808,7 @@ impl Command for Remove {
             own |= pulls::model::get(tx, q.pull)?.is_author(&me.member);
         }
         if !own {
-            tx.require(&Scope::repo(&e.repo), Level::Write)?;
+            tx.require(&Scope::repo(&e.repo), if e.private { Level::Manage } else { Level::Write })?;
         }
         let text = match i.reason {
             Some(r) => reason(&r, "taking it out")?,

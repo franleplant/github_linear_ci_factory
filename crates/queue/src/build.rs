@@ -287,7 +287,7 @@ pub fn unproved(v: &View, t: &Test) -> Result<Vec<String>, Fault> {
 /// With `tested`, evidence has to be about that commit, unless it carries over (MQ-2).
 pub fn confirm(v: &View, e: &Entry, tested: Option<Oid>) -> Result<Result<Vec<(Pull, Standing)>, String>, Fault> {
     let asking = asking(e, tested);
-    if v.level_for(&e.by, &Scope::repo(&e.repo))? < Level::Write {
+    if !code::fix::may_write(v, &e.by, &e.repo)? {
         return Ok(Err("Whoever queued it no longer has write access.".into()));
     }
     let (mut all, mut missing) = (Vec::new(), Vec::new());

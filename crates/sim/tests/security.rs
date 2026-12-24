@@ -49,6 +49,13 @@ impl Org {
         let place = format!("repo:{}", self.repo);
         self.ok(&self.boss, "access.give", json!({ "place": place, "to": { "member": to }, "level": level }));
     }
+    /// Whether they see the copy in which it is fixed, if there is one.
+    fn sees_fix(&self, who: &Actor, copy: &str) -> bool {
+        let one = self.ask(who, "code.repository", json!({ "repo": copy }));
+        let all = self.ok(who, "code.repositories", json!({}));
+        assert_eq!(one.is_ok(), all.to_string().contains(copy), "{}", who.member);
+        one.is_ok()
+    }
     /// Whether they see it: itself, in the list, and what is said about it. All of them agree.
     fn sees(&self, who: &Actor, report: &str) -> bool {
         let one = self.ask(who, "security.get", json!({ "report": report }));
@@ -69,7 +76,7 @@ impl Org {
 /// repository, and by those let in, and by nobody else.
 #[test]
 fn only_the_reporter_the_managers_and_those_let_in_see_a_report() {
-    let (mut seen, mut hidden) = (0, 0);
+    let (mut seen, mut hidden, mut fixes) = (0, 0, 0);
     for seed in 0..12 {
         let (o, mut rng) = (Org::new(), Rng(seed));
         let roles = [Role::Admin, Role::Member, Role::Member, Role::Guest, Role::Outsider, Role::Outsider];
@@ -77,13 +84,14 @@ fn only_the_reporter_the_managers_and_those_let_in_see_a_report() {
         let all: Vec<Actor> = names.iter().zip(roles).map(|(n, r)| o.add(n, r)).collect();
         let mut manages: BTreeSet<usize> = BTreeSet::new();
         let mut reports: BTreeMap<String, (usize, BTreeSet<usize>)> = BTreeMap::new();
-        let mut deleted = false;
+        let mut copies: BTreeMap<String, String> = BTreeMap::new();
+        let (mut deleted, mut public) = (false, true);
         for _ in 0..40 {
             let who = rng.below(all.len());
             let ids: Vec<String> = reports.keys().cloned().collect();
             let one = if ids.is_empty() { None } else { Some(ids[rng.below(ids.len())].clone()) };
-            match (rng.below(6), one) {
-                (0, _) if !deleted && reports.len() < 5 => {
+            match (rng.below(8), one) {
+                (0, _) if !deleted && public && reports.len() < 5 => {
                     reports.insert(o.report(&all[who]), (who, BTreeSet::new()));
                 }
                 // Members and no others can manage a repository.
@@ -115,12 +123,34 @@ fn only_the_reporter_the_managers_and_those_let_in_see_a_report() {
                     o.ok(&o.boss, how, name);
                     deleted = !deleted;
                 }
+                (6, Some(id)) if !deleted => {
+                    let r = o.ask(&o.boss, "security.start_fix", json!({ "report": id }));
+                    if let Ok(r) = r {
+                        copies.insert(id, r["fix"].as_str().unwrap().into());
+                    }
+                }
+                (7, _) if !deleted => {
+                    public = !public;
+                    let to = if public { "public" } else { "private" };
+                    o.ok(
+                        &o.boss,
+                        "code.set_visibility",
+                        json!({ "repo": "till", "visibility": to, "confirm": "till" }),
+                    );
+                }
                 _ => {}
             }
             for (id, (by, let_in)) in &reports {
                 for (n, who) in all.iter().enumerate() {
                     let should = !deleted && (n == 0 || n == *by || let_in.contains(&n) || manages.contains(&n));
                     assert_eq!(o.sees(who, id), should, "seed {seed}: {} at {id}", who.member);
+                    if let Some(copy) = copies.get(id) {
+                        // Whoever only reported it can read the fix as long as they could read the code.
+                        let helps = n == 0 || let_in.contains(&n) || manages.contains(&n);
+                        let should = !deleted && (helps || (n == *by && public));
+                        assert_eq!(o.sees_fix(who, copy), should, "seed {seed}: {} at the fix of {id}", who.member);
+                        fixes += 1;
+                    }
                     *(if should { &mut seen } else { &mut hidden }) += 1;
                 }
                 assert!(!deleted == o.sees(&o.boss, id));
@@ -129,6 +159,7 @@ fn only_the_reporter_the_managers_and_those_let_in_see_a_report() {
             }
         }
     }
+    assert!(fixes > 500, "{fixes}");
     assert!(seen > 500 && hidden > 500, "both happen often: {seen}, {hidden}");
 }
 

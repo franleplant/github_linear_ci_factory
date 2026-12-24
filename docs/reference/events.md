@@ -2497,6 +2497,27 @@ A step of a run was given a secret.
 | `step` | text |  |
 
 
+## security.fix_merged
+
+The fix of a reported vulnerability was merged, so everyone who can read the repository sees it.
+
+| Field | Value | |
+|---|---|---|
+| `report` | text |  |
+| `branch` | text |  |
+| `commit` | text |  |
+
+
+## security.fix_started
+
+A private copy of the repository was made, in which a reported vulnerability is fixed.
+
+| Field | Value | |
+|---|---|---|
+| `report` | text |  |
+| `repo` | text |  |
+
+
 ## security.people_changed
 
 Someone can see a private report now, or no longer.

@@ -2,6 +2,7 @@
 
 use crate::definition::Size;
 use crate::engine::{Attempt, Doing};
+use crate::in_code::Repositories;
 use crate::model::*;
 use crate::runners::Machine;
 use kernel::*;
@@ -57,10 +58,17 @@ fn asks(kind: &str, size: Size) -> Asks {
     Asks { names: !kind.is_empty(), processors, megabytes: gigabytes * 900 }
 }
 
+/// Where a machine that belongs to one place works: there, and in the private copies of a repository.
+fn works_at(v: &View, place: &Scope) -> Result<Vec<Scope>, Fault> {
+    let copies = v.service::<Repositories>().map_or(Ok(Vec::new()), |r| r.0.private_copies(v, place))?;
+    Ok(std::iter::once(place.clone()).chain(copies).collect())
+}
+
 /// The step this machine should do next: what asks for its group first, then for its kind, and then what
 /// asks for nothing. Reads only the first of each, because every idle machine asks all the time.
 pub(crate) fn next(v: &View, m: &Machine) -> Result<Option<StepRun>, Fault> {
     let group = Some(m.group.clone()).filter(|g| !g.is_empty());
+    let places = if m.place == Scope::org() { Vec::new() } else { works_at(v, &m.place)? };
     let kind = m.is.as_ref().map(Is::kind).filter(|k| *k != m.group);
     for kind in group.into_iter().chain(kind).chain([String::new()]) {
         let mut first: Option<StepRun> = None;
@@ -68,12 +76,15 @@ pub(crate) fn next(v: &View, m: &Machine) -> Result<Option<StepRun>, Fault> {
             if !can_do(asks(&kind, size), seen_by(m, &kind)) {
                 continue;
             }
-            let page = if m.place == Scope::org() {
-                v.by::<StepRun>("offered_size", &(&kind, size.processors()), None, 1)?
-            } else {
-                v.by::<StepRun>("offered_size_at", &(&kind, &m.place.0, size.processors()), None, 1)?
-            };
-            first = first.into_iter().chain(page.items).min_by_key(|s| s.offered);
+            let mut found = Vec::new();
+            if m.place == Scope::org() {
+                found = v.by::<StepRun>("offered_size", &(&kind, size.processors()), None, 1)?.items;
+            }
+            for place in &places {
+                let at = (&kind, &place.0, size.processors());
+                found.extend(v.by::<StepRun>("offered_size_at", &at, None, 1)?.items);
+            }
+            first = first.into_iter().chain(found).min_by_key(|s| s.offered);
         }
         if first.is_some() {
             return Ok(first);
@@ -88,6 +99,9 @@ fn here(v: &View, place: &Scope) -> Result<Vec<Machine>, Fault> {
     let mut all = of(&Scope::org())?;
     if *place != Scope::org() {
         all.extend(of(place)?);
+        // A private copy has those of the original.
+        let original = v.service::<Repositories>().map_or(Ok(None), |r| r.0.private_copy_of(v, place))?;
+        all.extend(original.map_or(Ok(Vec::new()), |p| of(&p))?);
     }
     Ok(all)
 }
@@ -143,12 +157,13 @@ pub(crate) fn wanted(
 pub(crate) fn changed(tx: &mut Tx, was: &Machine) -> Result<(), Fault> {
     let mut left = Vec::new();
     for kind in names(was).into_iter().chain([String::new()]) {
-        let page = if was.place == Scope::org() {
-            tx.by::<StepRun>("offered", &(&kind,), None, usize::MAX)?
-        } else {
-            tx.by::<StepRun>("offered_at", &(&kind, &was.place.0), None, usize::MAX)?
-        };
-        left.extend(page.items);
+        if was.place == Scope::org() {
+            left.extend(tx.by::<StepRun>("offered", &(&kind,), None, usize::MAX)?.items);
+            continue;
+        }
+        for place in works_at(tx, &was.place)? {
+            left.extend(tx.by::<StepRun>("offered_at", &(&kind, &place.0), None, usize::MAX)?.items);
+        }
     }
     for s in left {
         let mut doing = Doing::load(tx, &s.run)?;
