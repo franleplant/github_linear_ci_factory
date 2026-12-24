@@ -241,6 +241,15 @@ limits = "One property and one pull request that changed it."
 completes = true
 
 [[claim]]
+supports = ["EV-23"]
+claim = "The first page of evidence names what fails, became weaker or is no longer checked in any repository, and the open pull requests that would do that."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "the_overview_names_what_needs_a_look"
+limits = "One repository. What is kept is compared with judging everything again in every simulation of evidence that looks at a pull request."
+
+[[claim]]
 supports = ["EV-25"]
 claim = "Evidence behind a merge stays when the rest is cleaned up."
 level = "tested"

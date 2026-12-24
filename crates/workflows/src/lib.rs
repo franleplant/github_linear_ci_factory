@@ -70,7 +70,7 @@ pub fn register(r: Registry) -> Registry {
     runners::register(r)
         .command::<triggers::Receive>()
         .reaction(triggers::on_event)
-        .reaction(engine::on_leaving)
+        .reaction(engine::on_people)
         .reaction(authors::on_people)
         .timer(engine::QUEUE, engine::on_queue)
         .timer(engine::ALARM, engine::on_alarm)

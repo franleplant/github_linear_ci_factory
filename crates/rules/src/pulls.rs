@@ -90,7 +90,7 @@ pub fn moved(from: State, cause: Cause, m: Moving) -> Result<State, Refused> {
 pub struct Policy {
     /// Approvals by agents count, for the paths this change touches.
     pub agents: bool,
-    /// Agents with the same sponsor are independent of each other and of their sponsor.
+    /// Agents with the same sponsor are independent of each other, and of a team that sponsors them.
     pub same_sponsor: bool,
     /// Approvals by those who asked for the work, or sponsor it, do not count.
     pub not_by_askers: bool,
@@ -113,7 +113,10 @@ pub struct Approval {
     /// The reviewer is an agent that added or changed one that contributed, was added or changed by
     /// it, or has an agent behind it that is also behind one that contributed.
     pub related: bool,
-    /// The reviewer is an agent whose sponsor contributed, or sponsors an agent that did.
+    /// The reviewer is an agent, and the person who sponsors it contributed.
+    pub sponsor_contributed: bool,
+    /// The reviewer is an agent whose sponsor also stands behind the change: a team with someone in it
+    /// who contributed, or the sponsor of an agent that did.
     pub same_sponsor: bool,
     /// The reviewer asked for the work, or sponsors an agent that did it.
     pub asked: bool,
@@ -129,6 +132,7 @@ pub enum Discounted {
     Contributed,
     TookPart,
     Related,
+    SponsorContributed,
     Agent,
     SameSponsor,
     Asked,
@@ -144,6 +148,8 @@ pub fn counts(p: Policy, a: Approval) -> Result<(), Discounted> {
         Err(Discounted::TookPart)
     } else if a.related {
         Err(Discounted::Related)
+    } else if a.sponsor_contributed {
+        Err(Discounted::SponsorContributed)
     } else if a.agent && !p.agents {
         Err(Discounted::Agent)
     } else if a.same_sponsor && !p.same_sponsor {
@@ -199,6 +205,7 @@ mod proofs {
             contributed: bit(),
             took_part: bit(),
             related: bit(),
+            sponsor_contributed: bit(),
             same_sponsor: bit(),
             asked: bit(),
             current: bit(),
@@ -206,6 +213,7 @@ mod proofs {
         let held_by_agent = bit();
         if may_set_aside(false, false, held_by_agent, counts(p, a)) {
             assert!(held_by_agent && a.write && !a.contributed && !a.took_part && !a.related);
+            assert!(!a.sponsor_contributed);
         }
     }
 
@@ -282,6 +290,7 @@ mod proofs {
             contributed: kani::any(),
             took_part: kani::any(),
             related: kani::any(),
+            sponsor_contributed: kani::any(),
             same_sponsor: kani::any(),
             asked: kani::any(),
             current: kani::any(),
@@ -294,6 +303,7 @@ mod proofs {
         let (p, a) = (policy(), approval());
         if counts(p, a).is_ok() {
             assert!(!a.contributed && !a.took_part && !a.related && a.write);
+            assert!(!a.sponsor_contributed);
             assert!(!a.agent || p.agents);
             assert!(!a.same_sponsor || p.same_sponsor);
             assert!(a.current || p.keep);

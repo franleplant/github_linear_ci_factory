@@ -16,6 +16,7 @@ use sim::rng::Rng;
 use sim::world;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use workflows::outside::{Ask, Network, Outside, Unanswered};
 use workflows::vault::Vault;
 
 const TEXTS: &[&str] = &[
@@ -74,6 +75,14 @@ impl Models for Model {
     }
 }
 
+/// A network where nothing can be reached.
+struct Unplugged;
+impl Network for Unplugged {
+    fn call(&self, _: &Ask) -> Result<workflows::outside::Answer, Unanswered> {
+        Err(Unanswered { may_have_arrived: false, why: "It cannot be reached.".into() })
+    }
+}
+
 struct Org {
     engine: Engine,
     /// The owner, and someone else who manages the same places, since some things take two.
@@ -90,6 +99,7 @@ impl Org {
         let files = Files::memory();
         let engine = app::engine(Arc::new(MemStore::default()), files.clone())
             .with(Vault::new(vec![[7; 32]]).unwrap())
+            .with(Outside(Arc::new(Unplugged)))
             .with(Minds(Arc::new(Model)));
         let w = world::found(&engine, "r");
         let owner = Actor { in_person: true, ..Actor::member(&w.owner, "web") };
@@ -319,12 +329,17 @@ fn history(seed: u64, met: &mut Met) {
         area = op.name.split('.').next().unwrap_or_default();
         *met.owner.entry(op.name).or_default() += 1;
         org.seen.learn_from(op.name, &Value::from(op.output.clone()), &r.output);
+        // A connection that was private is opened to everyone, with the name it was given before.
+        let opened = op.name == "connections.connect" && input["private"] == false;
         for i in 0..2 {
             let (no, yes) = org.places(before, &org.outsiders[i]);
             if yes.is_empty() && !no.is_empty() {
                 org.hidden[i].insert(n);
             } else if !op.is_query() {
-                let given = words(&input.to_string());
+                let mut given = words(&input.to_string());
+                if opened {
+                    given.extend(words(&r.output.to_string()));
+                }
                 org.hidden[i].retain(|w| !given.contains(w));
             }
         }

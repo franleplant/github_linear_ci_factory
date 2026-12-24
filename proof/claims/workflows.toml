@@ -812,7 +812,7 @@ limits = "Does not show an agent repairing anything, which needs a model."
 [[claim]]
 supports = ["CI-9", "WF-11"]
 completes = true
-claim = "On screen, a person sets up an agent for failures from a failed run, hands it the failure in one step, and finds the paused run that another one waits for."
+claim = "On screen, a person sets up an agent for failures from a failed run, hands it the failure in one step, and finds the paused run that another one waits for, with everything that keeps it paused."
 level = "tested"
 covers = "code"
 file = "web/e2e/workflows.spec.ts"
@@ -1266,6 +1266,33 @@ covers = "code"
 file = "crates/rules/src/authors.rs"
 check = "a_change_never_lends_what_its_author_could_not_do"
 limits = "One place and one kind of action. That limits of many places, operations and addresses add up in the same way is tested with random limits in crates/workflows/src/authors.rs."
+
+[[claim]]
+supports = ["LIFE-4", "CODE-18"]
+claim = "A cause of a pause ends only when it is over, and ends no other. What a person paused, only a person continues."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/runs.rs"
+check = "a_pause_ends_only_with_its_cause"
+limits = "One cause at a time. That a run keeps all its causes and goes on only without them is tested in crates/sim/tests/authors.rs."
+
+[[claim]]
+supports = ["LIFE-4", "CODE-18", "FAC-17"]
+claim = "A run keeps every cause of its pause, also those that come while it is paused, and goes on when the last is gone. A workflow keeps apart that someone paused it and that an agent did."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/authors.rs"
+check = "what_is_paused_for_several_causes_goes_on_when_the_last_is_gone"
+limits = "One history. An agent is away here because it lost its sponsor. Agents that are paused by hand, or because of other agents, belong to the area for agents."
+
+[[claim]]
+supports = ["ACC-5", "LIFE-4", "G16"]
+claim = "Runs that paused because their owner left go on when someone takes the workflow over, and those that a budget could not cover go on when it is raised."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/authors.rs"
+check = "runs_go_on_when_they_have_an_owner_or_a_budget_again"
+limits = "One example of each. A budget that renews by itself is not looked at, so runs that wait for one are resumed by hand."
 
 [[claim]]
 supports = ["CODE-18", "WF-18", "FAC-17"]
