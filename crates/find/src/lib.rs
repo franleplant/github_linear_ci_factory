@@ -7,6 +7,7 @@
 pub mod ask;
 pub mod follow;
 pub mod index;
+pub mod known;
 pub mod ops;
 pub mod suggest;
 pub mod think;
@@ -99,6 +100,15 @@ pub struct Sources {
     pub touched: fn(&Happened) -> Vec<String>,
     /// One of them, for whoever asks. Nothing if it is gone or they cannot see it.
     pub thing: fn(&View, &str) -> Result<Option<Thing>, Fault>,
+    /// What a question asks, and who asked it. Nothing for what is no question.
+    pub question: fn(&View, &str) -> Result<Option<Asked>, Fault>,
+}
+
+/// A question that someone was asked.
+pub struct Asked {
+    pub text: String,
+    /// The member who asked.
+    pub by: String,
 }
 
 /// The index of this server, as a service of the engine.
@@ -106,6 +116,7 @@ pub struct Indexed(pub Arc<dyn Index>);
 
 pub fn register(r: Registry) -> Registry {
     r.query::<ops::Find>()
+        .query::<known::Known>()
         .query::<trace::Show>()
         .query::<wish::Show>()
         .query::<wish::FindAstray>()
