@@ -588,8 +588,8 @@ fn pull(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             return Ok(());
         }
         "pull.reviewed" => {
-            for t in tx.by::<kernel::access::TeamMember>("member", &(&h.actor.member,), None, usize::MAX)?.items {
-                settled(tx, &e.subject, None, |w| w == review(&Subject::Team(t.team.clone())))?;
+            for t in tx.teams_of(&h.actor.member)? {
+                settled(tx, &e.subject, None, |w| w == review(&Subject::Team(t.clone())))?;
             }
             match text(h, "verdict").as_str() {
                 "request_changes" => {

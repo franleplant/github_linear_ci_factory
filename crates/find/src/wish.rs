@@ -414,8 +414,7 @@ impl Query for FindAstray {
     }
 }
 fn teams(v: &View, me: &str) -> Result<Vec<String>, Fault> {
-    let mine = v.by::<kernel::access::TeamMember>("member", &(me,), None, usize::MAX)?.items;
-    Ok(mine.into_iter().map(|t| t.team).collect())
+    Ok(v.teams_of(me)?.into_iter().collect())
 }
 /// The same for other areas, all of it.
 pub fn astray(v: &View, of_whom: Option<Whose>) -> Result<Vec<Astray>, Fault> {
