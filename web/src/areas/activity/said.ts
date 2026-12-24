@@ -171,6 +171,7 @@ export const said: Record<string, string | null> = {
   "view.pinned": null,
   "view.removed": t("{who} removed it"),
   "view.saved": t("{who} saved it"),
+  "wish.wanted": t("{who} said that this work should go on"),
   "work.ended": t("It ended"),
   "work.started": t("{who} started it"),
   "workflow.changed_by_agent": null,

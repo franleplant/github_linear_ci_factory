@@ -492,6 +492,9 @@ main > .waiting, main > .notice, main > [role="alert"] { padding: var(--s5); max
 li.trace-short { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--s2); min-block-size: 24px; }
 li.trace-short > .status { color: var(--muted); }
 .trace [aria-current] .trace-title { font-weight: 500; }
+.wish-words { padding-inline-start: var(--s3); border-inline-start: 2px solid var(--line); color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; max-block-size: 8lh; overflow: auto; }
+.wish-trouble { display: grid; justify-items: start; gap: var(--s2); margin-block-end: var(--s4); }
+.wish-serves { list-style: none; padding: 0; margin-block-start: var(--s4); display: grid; gap: var(--s1); }
 .trace-how { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); color: var(--muted); }
 
 /* The exact input of an operation that someone decides about. */
