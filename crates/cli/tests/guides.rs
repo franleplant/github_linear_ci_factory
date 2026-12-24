@@ -115,7 +115,7 @@ impl Shell {
             std::fs::write(self.folder.join(&self.inside).join(to), std::mem::take(&mut said.out)).unwrap();
         }
         let mut plain = words.iter().filter(|w| !w.starts_with("--"));
-        let op = plain.next().zip(plain.next()).map(|(a, b)| format!("{a}.{}", b.replace('-', "_")));
+        let op = plain.next().zip(plain.next()).map(|(a, b)| format!("{a}.{b}").replace('-', '_'));
         (said, op.unwrap_or_default())
     }
 
