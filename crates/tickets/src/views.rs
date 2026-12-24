@@ -53,6 +53,8 @@ pub enum SortBy {
     Due,
     Title,
     Estimate,
+    /// How many customers want it, the most first.
+    Wanted,
 }
 
 /// What to look at and how. A saved view is one of these with a name.
@@ -149,6 +151,7 @@ fn sort(all: &mut [Ticket], by: SortBy, reverse: bool) {
         // Those without come last.
         SortBy::Due => all.sort_by_key(|t| (t.due.is_none(), t.due.clone(), t.priority, t.created_seq)),
         SortBy::Title => all.sort_by_key(|t| (t.title.to_lowercase(), t.created_seq)),
+        SortBy::Wanted => all.sort_by_key(|t| (Reverse(t.wanted), t.priority, t.created_seq)),
         SortBy::Estimate => all.sort_by_key(|t| (Reverse(t.estimate), t.created_seq)),
     }
     if reverse {

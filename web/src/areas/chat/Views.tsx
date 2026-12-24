@@ -303,7 +303,9 @@ export function Decisions() {
   const standing = view === "standing";
   // Only what one standing answer settled, for whoever comes from there.
   const settledBy = params.get("standing");
-  const input = { closed: view === "closed", mine: view === "", ...(text ? { text } : {}), ...(settledBy ? { standing: settledBy } : {}) };
+  // Only what one agent or workflow asked, for whoever comes from its page.
+  const askedBy = params.get("by");
+  const input = { ...(askedBy ? { by: askedBy } : {}), closed: view === "closed", mine: view === "", ...(text ? { text } : {}), ...(settledBy ? { standing: settledBy } : {}) };
   const { read, more } = useMore("decisions.list", input, (after) => call("decisions.list", { ...input, after }));
   // The same question from several is there once, as on Now, where one answer settles it for all of them.
   const now = useRead("home.show", {}, view === "");
@@ -352,6 +354,11 @@ export function Decisions() {
       {settledBy && (
         <p className="muted">
           {t("Only what one standing answer settled.")} <Link to="/chat/decisions?view=closed">{t("Show all")}</Link>
+        </p>
+      )}
+      {askedBy && (
+        <p className="muted">
+          {rich("Only what {who} asked, open or not.", { who: <Reference key="w" subject={askedBy} /> })} <Link to="/chat/decisions?view=closed">{t("Show all")}</Link>
         </p>
       )}
       {standing ? (

@@ -34,6 +34,7 @@ const sorts: [SortBy, string][] = [
   ["updated", t("Changed")],
   ["due", t("Due")],
   ["estimate", t("Estimate")],
+  ["wanted", t("Customers who want it")],
   ["title", t("Title")],
 ];
 
@@ -348,6 +349,7 @@ function ChooseFields(p: { shown: string[]; flow: Flow | undefined; set: (fields
     ["due", t("Due")],
     ["assignee", t("Assignee")],
     ["estimate", t("Estimate")],
+    ["wanted", t("Customers who want it")],
     ["project", t("Project")],
     ["cycle", t("Cycle")],
     ...(p.flow?.fields ?? []).map((f): [string, string] => [f.id, f.name]),

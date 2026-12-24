@@ -167,6 +167,9 @@ mod tests {
         fn first_run(_: &View, run: &str) -> Result<String, Fault> {
             Ok(run.into())
         }
+        fn workflow(_: &View, _: &str) -> Result<Option<String>, Fault> {
+            Ok(None)
+        }
         fn make_ticket(_: &mut Tx, _: &str, _: &str, _: &str) -> Result<String, Fault> {
             Err(Fault::invalid("Not here."))
         }
