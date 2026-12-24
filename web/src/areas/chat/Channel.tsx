@@ -3,7 +3,7 @@ import { useEffect, useId, useState } from "react";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { ChannelMember } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Act, Asked, Avatar, FormButton, Loaded, Picker, RefusalText, Section, Tag, TextField, useMembers } from "../../ui";
+import { Act, Asked, Avatar, FormButton, Loaded, Picker, RefusalText, Section, Tag, TextField, ThingsField, useMembers } from "../../ui";
 import { NewDirect, others } from "./Direct";
 import { useDo } from "./Message";
 import { ChannelSharing } from "./Sharing";
@@ -11,8 +11,8 @@ import { ChannelSharing } from "./Sharing";
 /** Follows the discussion of an object here, as a thread (CHAT-6). */
 function FollowObject(p: { channel: string }) {
   return (
-    <FormButton op="chat.show_discussion" submit={t("Follow here")} input={(f) => ({ channel: p.channel, object: String(f.get("object")).trim().replace(/^.*\/at\//, "").replace(/^#/, "ticket:") })}>
-      <TextField name="object" label={t("Ticket, pull request or run")} hint={t("Its address or name, such as ticket:k3f9")} required autoFocus />
+    <FormButton op="chat.show_discussion" submit={t("Follow here")} input={(f) => ({ channel: p.channel, object: String(f.get("object")) })}>
+      <ThingsField name="object" label={t("Ticket, pull request or run")} kinds={["ticket", "pull", "run"]} one required />
       <p className="muted small">{t("Its discussion appears as a thread. Those who cannot see the object see only that something private is linked.")}</p>
     </FormButton>
   );

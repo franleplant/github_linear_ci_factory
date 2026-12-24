@@ -2,6 +2,7 @@ import { defineConfig, devices } from "@playwright/test";
 
 // Started by scripts/e2e.sh, which gives each run its own Plumbline and its own database.
 const filming = process.env.RECORD === "1";
+const engine = process.env.ENGINE as "firefox" | "webkit" | undefined;
 export default defineConfig({
   testDir: "e2e",
   outputDir: "../evidence-out/web",
@@ -17,6 +18,8 @@ export default defineConfig({
     ...(process.env.JOURNEYS === "1" ? [{ name: "journeys", testMatch: "journeys/**/*.spec.ts", workers: 1, timeout: 900_000, dependencies: ["setup"], use: { actionTimeout: 15_000 } }] : []),
     // The test day of QUAL-15, whose server has a clock of its own: scripts/day.sh.
     ...(process.env.DAY === "1" ? [{ name: "day", testMatch: "day/day.spec.ts", dependencies: ["setup"], use: { actionTimeout: 15_000 } }, { name: "monday", testMatch: "day/monday.spec.ts", timeout: 900_000, use: { actionTimeout: 15_000 } }] : []),
+    // The scripts again in another engine: ENGINE=firefox or ENGINE=webkit, with --project engine. What needs a pretend passkey or the clipboard works in Chromium alone.
+    ...(engine ? [{ name: "engine", testIgnore: ["setup.spec.ts", "crawl.spec.ts", "every-view.spec.ts", "browsers.spec.ts", "journeys/**", "day/**"], workers: 1, timeout: 60_000, dependencies: ["setup"], use: { browserName: engine, channel: "", permissions: [] } }] : []),
     { name: "crawl", testMatch: "crawl.spec.ts", dependencies: ["scripts"] },
     { name: "every view", testMatch: "every-view.spec.ts", dependencies: ["crawl"] },
     // The engines behind the main browsers (QUAL-7). Chrome and Edge share the one used above.

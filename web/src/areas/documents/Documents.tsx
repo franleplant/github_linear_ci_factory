@@ -1,14 +1,15 @@
 // Documents: the list, the page of one, its comments and its history (PLAN-11).
 import { Archive, ArchiveRestore, Check, FilePlus, History as Clock, Pencil, RotateCcw } from "lucide-react";
-import { Suspense, lazy, useState } from "react";
+import { Suspense, lazy, useRef, useState } from "react";
 import { Link, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { DocBrief, DocComment, Ops, Sitting } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Act, Anchored, By, Dialog, Form, FormButton, Loaded, Notice, ObjectPage, Page, RefusalText, Row, Rows, Said, Section, SelectField, Side, Tabs, Tag, TextField, Time } from "../../ui";
+import { Act, Anchored, By, Dialog, Form, FormButton, Loaded, Notice, ObjectPage, Page, RefusalText, Row, Rows, Said, Section, SelectField, Side, Tabs, Tag, TextField, Time, WithNames } from "../../ui";
 import { useTeams } from "../plans/fields";
 import { useMe } from "../tickets/state";
-import type { Chosen } from "./Editor";
+import type { Chosen, Jump } from "./Editor";
+import { headingsOf } from "./headings";
 import "./documents.css";
 
 type DocDetail = Ops["documents.get"]["output"];
@@ -46,7 +47,8 @@ export function NewDocument(p: { at?: string; primary?: boolean }) {
   );
 }
 
-export function DocumentRows(p: { label: string; documents: DocBrief[] }) {
+/** `places` says what each belongs to, where the page does not. */
+export function DocumentRows(p: { label: string; documents: DocBrief[]; places?: boolean }) {
   return (
     <Rows label={p.label}>
       {p.documents.map((d) => (
@@ -56,6 +58,11 @@ export function DocumentRows(p: { label: string; documents: DocBrief[] }) {
           title={d.title}
           meta={
             <span className="ticket-meta">
+              {p.places && (
+                <span>
+                  <WithNames text={d.place} />
+                </span>
+              )}
               {d.open_comments > 0 && <span>{plural(d.open_comments, { one: "1 comment", other: "{n} comments" })}</span>}
               <By of={d.changed_by} />
               <Time at={d.changed_at} style="age" />
@@ -89,7 +96,7 @@ function All() {
       <Loaded read={read}>
         {({ items }) =>
           items.length > 0 ? (
-            <DocumentRows label={t("Documents")} documents={items} />
+            <DocumentRows label={t("Documents")} documents={items} places />
           ) : archived ? (
             <Notice title={t("Nothing is put away")}>
               <p>{t("A document that is no longer needed can be put away from its page. Links to it still work.")}</p>
@@ -181,6 +188,28 @@ function Comments(p: { detail: DocDetail; me: string | undefined; open: string |
   );
 }
 
+/** The headings of a long text, to go to. A short one is seen whole. */
+function Contents(p: { text: string; go: (nth: number) => void }) {
+  const all = headingsOf(p.text);
+  if (all.length < 3) return null;
+  const top = Math.min(...all.map((h) => h.level));
+  return (
+    <Side title={t("Contents")}>
+      <nav aria-label={t("Contents")}>
+        <ol className="contents">
+          {all.map((h, n) => (
+            <li key={h.at} data-level={h.level - top}>
+              <button type="button" dir="auto" onClick={() => p.go(n)}>
+                {h.name}
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
+    </Side>
+  );
+}
+
 function OneDocument() {
   const { id = "" } = useParams();
   const me = useMe();
@@ -188,6 +217,7 @@ function OneDocument() {
   const [open, setOpen] = useState<string>();
   const [about, setAbout] = useState<Chosen | "all">();
   const [ticket, setTicket] = useState<Chosen>();
+  const jump = useRef<Jump>({});
   const teams = useTeams();
   const show = (comment: string) => {
     setOpen(comment);
@@ -230,7 +260,15 @@ function OneDocument() {
                 x.archived_at && <Act op="documents.archive" input={{ document: id, archived: false }} label={t("Bring back")} icon={ArchiveRestore} />
               )
             }
-            side={<Comments detail={d} me={me} open={open} onOpen={show} onNew={() => setAbout("all")} />}
+            side={
+              <>
+                <Contents text={x.text} go={(nth) => {
+                    if (jump.current.go) jump.current.go(nth);
+                    else jump.current.wanted = nth;
+                  }} />
+                <Comments detail={d} me={me} open={open} onOpen={show} onNew={() => setAbout("all")} />
+              </>
+            }
           >
             <Suspense
               fallback={
@@ -241,7 +279,7 @@ function OneDocument() {
                 </div>
               }
             >
-              <Editor key={id} detail={d} me={me} open={open} onOpen={show} onComment={setAbout} onTicket={setTicket} />
+              <Editor key={id} jump={jump} detail={d} me={me} open={open} onOpen={show} onComment={setAbout} onTicket={setTicket} />
             </Suspense>
             <Dialog open={about !== undefined} label={t("Comment on document")} onClose={() => setAbout(undefined)}>
               {about && (

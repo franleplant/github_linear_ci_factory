@@ -4,7 +4,7 @@ import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { Brief, Place } from "../../api/ops.gen";
 import { number, t } from "../../text";
-import { Act, FormButton, Loaded, Menu, More, Notice, Page, Tabs } from "../../ui";
+import { Act, FormButton, Loaded, Menu, More, Notice, Nowhere, Page, Tabs } from "../../ui";
 import { Conflicts } from "./Conflicts";
 import { StartingContext } from "./Context";
 import { GroupName, Looking, SavedLook } from "./Look";
@@ -205,8 +205,11 @@ function Team(p: { teams: Place[]; team?: string; view?: string }) {
       return page(<Looking team={team} />);
     case "ready":
       return page(<Ready team={team} />);
+    case "open":
+    case "closed":
+      return page(<Listed team={team} view={view} />);
     default:
-      return page(<Listed team={team} view={view === "closed" ? "closed" : "open"} />);
+      return <Nowhere />;
   }
 }
 

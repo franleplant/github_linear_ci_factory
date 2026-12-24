@@ -27,7 +27,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Invite | access | `access_invite` | `plumbline access invite` |
 | Who am I | access, agents, chat, code, everywhere, exports, plans, pulls, tickets, workflows | `access_me` | `plumbline access me` |
 | Member | access, agents | `access_member` | `plumbline access member` |
-| Members | access, chat, everywhere | `access_members` | `plumbline access members` |
+| Members | access, chat, documents, everywhere | `access_members` | `plumbline access members` |
 | Organization | access, everywhere | `access_organization` | `plumbline access organization` |
 | Picture | everywhere | `access_picture` | `plumbline access picture` |
 | Pictures | everywhere | `access_pictures` | `plumbline access pictures` |

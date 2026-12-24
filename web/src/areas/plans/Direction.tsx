@@ -46,7 +46,10 @@ const rewritten: Record<WorkOn, { name: string; done: string }> = {
   start_over: { name: t("Changes, and starts over"), done: t("Changed, and started over") },
   stop: { name: t("Changes, and stops"), done: t("Changed, and stopped") },
 };
+/** Nobody has begun, so there is nothing that could go on. */
+const rests = (a: Affected): boolean => ["backlog", "not_started", "cancelled"].includes(a.ticket.category);
 function sayFate(a: Affected): string {
+  if (a.fate === "keep" && a.work === "go_on" && rests(a)) return t("No change");
   const found = a.fate === "rewrite" ? rewritten[a.work] : [...choices, back].find((c) => c.is.fate === a.fate && (c.is.work === a.work || a.fate !== "keep"));
   return (a.done ? found?.done : found?.name) ?? "";
 }
@@ -137,8 +140,7 @@ function Effect(p: { of: Affected; direction: DirectionOut; changed: boolean }) 
   const [writing, setWriting] = useState(false);
   const id = a.ticket.id;
   const set = (is: Choice) => alter.mutate({ direction: d.direction.id, tickets: [{ ticket: id, ...is }] });
-  const rests = ["backlog", "not_started", "cancelled"].includes(a.ticket.category);
-  const offered = a.ticket.category === "cancelled" ? [back] : rests && d.direction.kind === "go_on" ? [back, ...choices] : choices;
+  const offered = a.ticket.category === "cancelled" ? [back] : rests(a) && d.direction.kind === "go_on" ? [back, ...choices] : choices;
   const isAt = (c: Choice) => a.fate === c.fate && (a.work === c.work || c.fate !== "keep");
   const live = a.runs.filter((r) => !r.is_over);
   return (
@@ -176,7 +178,7 @@ function Effect(p: { of: Affected; direction: DirectionOut; changed: boolean }) 
               </>
             }
             choices={[
-              ...offered.map((c) => ({ name: c.name, note: c.note, chosen: isAt(c.is), run: () => set(c.is) })),
+              ...offered.map((c) => ({ name: c === choices[0] && rests(a) ? t("No change") : c.name, note: c.note, chosen: isAt(c.is), run: () => set(c.is) })),
               ...(a.ticket.category === "cancelled" ? [] : [{ name: t("Asks for something else"), note: t("Change its title, description or criteria"), chosen: a.fate === "rewrite", run: () => setWriting(true) }]),
             ]}
           />
