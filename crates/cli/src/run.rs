@@ -2,7 +2,7 @@
 
 use crate::command::{self, HOW, How};
 use crate::config::{self, Connection};
-use crate::{PROGRAM, moving, offline, show, sign_in};
+use crate::{PROGRAM, connect, moving, offline, show, sign_in};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::io::{BufRead, BufReader, Write};
@@ -39,10 +39,16 @@ pub(crate) fn refused(e: impl Into<String>) -> Failed {
 }
 
 pub fn run(args: &[String], io: &mut Io) -> u8 {
-    let failed = match carry_out(args, io) {
-        Ok(()) => return OK,
-        Err(f) => f,
-    };
+    code(carry_out(args, io), args, io.err)
+}
+/// Carries a connection between a workbench and whoever started this program, at its own input and
+/// output, which nothing else may hold.
+pub fn let_in(which: &str, err: &mut dyn Write, env: config::Env) -> u8 {
+    code(connect::carry(env, which), &[], err)
+}
+/// Says what went wrong, and gives the code for it.
+fn code(done: Result<()>, args: &[String], err: &mut dyn Write) -> u8 {
+    let Err(failed) = done else { return OK };
     let (code, text) = match failed {
         Failed::Refused(r) => {
             let mut text = r["message"].as_str().map_or_else(|| r.to_string(), Into::into);
@@ -60,7 +66,7 @@ pub fn run(args: &[String], io: &mut Io) -> u8 {
         Failed::Misused(e) => (MISUSED, e),
         Failed::Unreachable(e) => (UNREACHABLE, e),
     };
-    let _ = writeln!(io.err, "{text}");
+    let _ = writeln!(err, "{text}");
     code
 }
 
@@ -77,6 +83,8 @@ Everything in Plumbline, from the command line.
   plumbline offline                        Work on tickets without a connection.
   plumbline send-work FILE                 Let an agent there go on with work from here.
   plumbline take-work RUN                  Go on here with the work of an agent there.
+  plumbline connect WORKBENCH              Let SSH, and so your own editor, in to a workbench of yours.
+  plumbline connect --setup                Print the settings for SSH that do this for every workbench.
   plumbline new-secret                     Print a random secret for a new access token.
   plumbline hash SECRET                    Print the hash to create that token with.
 ";
@@ -129,6 +137,13 @@ fn carry_out(args: &[String], io: &mut Io) -> Result<()> {
             say(&format!("{PROGRAM} {}\n", env!("CARGO_PKG_VERSION")));
             Ok(())
         }
+        ["connect", "--setup"] => {
+            say(&connect::setup());
+            Ok(())
+        }
+        ["connect", ..] => Err(misused(format!(
+            "Say which workbench: `{PROGRAM} connect ID`. SSH does it by itself after `{PROGRAM} connect --setup`."
+        ))),
         ["new-secret"] => {
             say(&format!("{}\n", random()?));
             Ok(())

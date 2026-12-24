@@ -99,6 +99,8 @@ runner() {
     # Cargo starts tests with this.
     export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="sudo -E env PATH=$PATH"
   fi
+  # One of them connects to a workbench as people do, with ssh and the command line program.
+  cargo build -q -p cli
   cargo test -q -p runner --test steps -- --ignored --nocapture
 }
 

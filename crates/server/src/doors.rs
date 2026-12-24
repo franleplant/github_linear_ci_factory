@@ -3,6 +3,7 @@
 //! - `GET /machines/{org}/line?run=…`: a WebSocket that a machine holds open for the next visitor.
 //! - `GET /enter/{org}/{preview}?to=/path`: sends a signed-in person on to the preview's own address.
 //! - `GET /terminal/{org}/{preview}`: a WebSocket to a terminal.
+//! - `GET /editor/{org}/{workbench}`: a WebSocket on which the machine of a workbench speaks SSH.
 //! - `GET /lines/{org}/{preview}`: another server asks for a line that a machine holds to this one.
 //! - Everything at the preview's own address goes to the machine.
 //!
@@ -24,7 +25,7 @@ use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::get;
 use hyper_util::rt::TokioIo;
 use kernel::{Actor, Engine, Fault};
-use network::lines::{Frame, Line, Refused, Said, Way, connect, pump};
+use network::lines::{FOR_EDITORS, FOR_TERMINAL, Frame, Line, Refused, Said, Way, connect, pump};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::collections::{BTreeMap, VecDeque};
@@ -130,6 +131,12 @@ pub(crate) fn routes() -> Vec<http::Door> {
             "A terminal where a step failed, as a WebSocket.",
             "This same address with the agent's access token. What is typed goes in binary messages, and what is shown comes back in them.",
             || get(terminal),
+        ),
+        http::Door::new(
+            "/editor/{org}/{door}",
+            "SSH to a workbench for whoever opened it, as a WebSocket. An editor uses it through the command line program.",
+            "This same address with the agent's access token, or `plumbline connect` for a program that speaks SSH.",
+            || get(editor),
         ),
         http::Door::new(
             "/lines/{org}/{door}",
@@ -466,6 +473,28 @@ async fn terminal(
     if !ours {
         return say(StatusCode::FORBIDDEN, "Open the terminal from its page.");
     }
+    bring(e, org, door, h, up, FOR_TERMINAL).await
+}
+/// A program on someone's own computer, which shows their access token.
+async fn editor(
+    State(e): State<Shared>,
+    Path((org, door)): Path<(String, String)>,
+    h: HeaderMap,
+    up: WebSocketUpgrade,
+) -> Response {
+    if !h.contains_key(header::AUTHORIZATION) || h.contains_key(header::ORIGIN) {
+        return say(StatusCode::FORBIDDEN, "Connect with `plumbline connect`, which signs in for you.");
+    }
+    bring(e, org, door, h, up, FOR_EDITORS).await
+}
+async fn bring(
+    e: Shared,
+    org: String,
+    door: String,
+    h: HeaderMap,
+    up: WebSocketUpgrade,
+    comes_for: &'static str,
+) -> Response {
     let actor = match who(&e, &org, &h, "web").await {
         Ok(a) => a,
         Err(f) => return fault(f),
@@ -473,21 +502,43 @@ async fn terminal(
     let (engine, realm, a, id) = (e.clone(), org.clone(), actor, door.clone());
     let entered = work(move || {
         let d: Door = serde_json::from_value(ask(&engine, &realm, a, "previews.enter", json!({ "preview": id }))?)?;
-        if d.kind != DoorKind::Preview { Ok(()) } else { Err(Fault::conflict("This is not a terminal.")) }
+        match d.kind {
+            DoorKind::Preview => Err(Fault::conflict("This is not a terminal.")),
+            DoorKind::Terminal if comes_for == FOR_EDITORS => {
+                Err(Fault::conflict("Only a workbench lets an editor in. Open one on this branch."))
+            }
+            kind => Ok(kind),
+        }
     });
-    if let Err(f) = entered.await {
-        return fault(f);
-    }
+    let kind = match entered.await {
+        Ok(k) => k,
+        Err(f) => return fault(f),
+    };
     up.on_upgrade(move |mut socket: WebSocket| async move {
         let Some(line) = line(&e.engine, &org, &door).await else {
             let reason = "The machine does not answer.".into();
             let _ = socket.send(Message::Close(Some(CloseFrame { code: 1013, reason }))).await;
             return;
         };
+        if kind == DoorKind::Workbench && line.send.send(Frame::Text(comes_for.into())).await.is_err() {
+            return;
+        }
+        // An access token often ends before the work does, and then the program shows its next one.
+        let shows = Mutex::new(h);
+        let read = |m: Message| match read(m) {
+            Said::Frame(Frame::Text(t)) if comes_for == FOR_EDITORS && t.starts_with("Bearer ") => {
+                if let Ok(t) = HeaderValue::from_str(&t) {
+                    shows.lock().unwrap_or_else(PoisonError::into_inner).insert(header::AUTHORIZATION, t);
+                }
+                Said::Nothing
+            }
+            other => other,
+        };
         // Whoever loses their access is out within a minute.
         let watch = async {
             loop {
                 tokio::time::sleep(Duration::from_secs(30)).await;
+                let h = shows.lock().unwrap_or_else(PoisonError::into_inner).clone();
                 let Ok(actor) = who(&e, &org, &h, "web").await else { return };
                 let (engine, realm, id) = (e.clone(), org.clone(), door.clone());
                 let stay = work(move || Ok(engine.look(&realm, actor, now(), |v| doors::may_stay(v, &id))?.0));

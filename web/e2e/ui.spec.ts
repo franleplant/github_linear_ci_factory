@@ -370,7 +370,7 @@ test("times and days are those of whoever looks, in their own time zone", async 
     const page = await context.newPage();
     await signIn(page);
     await page.clock.setFixedTime(now);
-    await open(page, "tickets/core/all");
+    await open(page, "tickets/core/open");
     const row = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Due on the longest day" }) });
     // The day itself is the same one everywhere. Only whether it is over differs.
     const due = row.getByText("Due Dec 21");

@@ -2,7 +2,7 @@
 import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
-import { useAll } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import { type Run, events } from "../../api/ops.gen";
 import { duration, fromServer, number, rich, t } from "../../text";
 import { By, Menu, SelectField, Tag, useNow } from "../../ui";
@@ -28,13 +28,17 @@ export function useWhere(): string | undefined {
 }
 export const inPlace = (path: string, place: string | undefined): string => (place ? `${path}?in=${encodeURIComponent(place)}` : path);
 
+/** A guest reads the places they were invited to, and nothing of the whole organization. */
+export const useIsGuest = (): boolean => useRead("access.me", {}).data?.role === "guest";
+
 /** `name` says what the place is for, where that is not clear from the page. */
 export function ChoosePlace(p: { every?: boolean; name?: (place: string) => string }) {
   const every = p.every !== false;
-  const places = usePlaces();
+  const guest = useIsGuest();
+  const places = usePlaces().filter((x) => !guest || x.scope !== "org");
   const [params, setParams] = useSearchParams();
-  const at = params.get("in") ?? (every ? null : "org");
-  const chosen = places.find((x) => x.scope === at)?.name ?? (at || t("Everywhere"));
+  const at = params.get("in") ?? (every || guest ? null : "org");
+  const chosen = places.find((x) => x.scope === at)?.name ?? (at || (every ? t("Everywhere") : t("Choose a place")));
   return (
     <Menu
       label={t("Choose a place")}

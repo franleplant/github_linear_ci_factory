@@ -22,7 +22,7 @@ fn used(v: &View, place: Option<Scope>, days: u32, of: fn(&Sum) -> (u64, u64)) -
     let mut rows: Vec<Row> = Vec::new();
     for w in &u.by_workflow {
         let (number, bad) = of(&w.sum);
-        rows.push(Row { subject: format!("workflow:{}", w.id), name: w.name.clone(), number, out_of: None, bad });
+        rows.push(Row { subject: format!("workflow:{}", w.id), name: w.name.clone(), number, bad, ..Row::default() });
     }
     rows.retain(|r| r.number > 0);
     rows.sort_by_key(|r| std::cmp::Reverse((r.number, r.bad)));
@@ -41,6 +41,7 @@ fn evidence(v: &View, repo: Option<&str>) -> Result<Numbers, Fault> {
             number: o.supported.into(),
             out_of: Some(o.properties.into()),
             bad: u64::from(o.to_look_at) + u64::from(o.pulls_to_look_at),
+            ..Row::default()
         }));
         after = page.next;
         if after.is_none() {
@@ -63,9 +64,9 @@ fn queues(v: &View, repo: Option<String>) -> Result<Numbers, Fault> {
             subject: format!("repo:{}", q.repo),
             name: format!("{}, {}", q.repo_name, q.branch),
             number: u64::from(q.waiting) + u64::from(q.testing),
-            out_of: None,
             // One that stands still needs a look.
             bad: u64::from(q.paused || q.frozen),
+            ..Row::default()
         });
     }
     let (number, bad) = (rows.iter().map(|r| r.number).sum(), rows.iter().map(|r| r.bad).sum());

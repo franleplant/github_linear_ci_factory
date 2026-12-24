@@ -35,7 +35,7 @@ test("an agent asks a person before something that cannot be undone, waits, and 
   try {
     provider = await owner.use("providers_connect", { kind: "compatible", name: "Models for the archive", address: await mind.start(), models: [{ name: "archive-large", context: 100_000, output: 4000, costs: { input: 3, output: 15 } }] });
     const { agent } = await owner.use("agents_save", {
-      text: 'name = "Archivist"\nabout = "Keeps old reports in order"\nmodel = "archive-large"\ninstructions = "Never delete on your own."\ntools = ["tickets.create"]\nmay = { write = ["team:archive"] }\nlimits = { dollars = 1 }',
+      text: 'name = "Registrar"\nabout = "Keeps old reports in order"\nmodel = "archive-large"\ninstructions = "Never delete on your own."\ntools = ["tickets.create"]\nmay = { write = ["team:archive"] }\nlimits = { dollars = 1 }',
     });
     await signIn(page);
     await open(page, `agents/a/${agent.id}`);

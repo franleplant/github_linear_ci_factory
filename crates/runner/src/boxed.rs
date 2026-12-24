@@ -310,7 +310,7 @@ impl Step<'_> {
             let mut running = pod.start("command", image, &p)?;
             drop(theirs);
             let reader = std::thread::spawn(terminal.show(Some(&self.log))?);
-            let open = terminal.open(self.s, &w.attempt, self.go_on)?;
+            let open = terminal.open(self.s, &w.attempt, None, self.go_on)?;
             let status = running.wait(self.go_on);
             drop(running);
             let _ = reader.join();

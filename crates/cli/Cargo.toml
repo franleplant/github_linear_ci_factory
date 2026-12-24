@@ -19,6 +19,8 @@ serde_json.workspace = true
 sha2.workspace = true
 secrets.workspace = true
 getrandom.workspace = true
+network.workspace = true
+tokio = { workspace = true, features = ["io-std", "io-util"] }
 ureq = { workspace = true, features = ["json", "platform-verifier"] }
 
 [dev-dependencies]

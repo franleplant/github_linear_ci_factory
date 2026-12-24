@@ -2,16 +2,16 @@ import { useState } from "react";
 import { org, useRead } from "../../api/client";
 import type { Caps, LevelName, TokenInfo } from "../../api/ops.gen";
 import { list, t } from "../../text";
-import { Act, Copyable, Dialog, FormButton, Row, Rows, Section, SelectField, StatusMark, TextField, Time, levelOptions, levels, longSecret, useNow, useSecret } from "../../ui";
+import { Act, Copyable, Dialog, FormButton, Row, Rows, Section, SelectField, StatusMark, TextField, Time, levelOptions, levels, longSecret, useNow, useSecret, usePlaces } from "../../ui";
 
 const DAY = 86_400_000;
 
-/** What a token is limited to, in words. */
-function limits(caps: Caps[]): string {
+/** What a token is limited to, in words. `names` are those of the places that the reader can see. */
+function limits(caps: Caps[], names: Map<string, string>): string {
   if (caps.length === 0) return t("Everything its member can do");
   return caps
     .map((c) => {
-      const places = Object.entries(c.places).map(([place, level]) => t("{place}: {level}", { place, level: levels[level] }));
+      const places = Object.entries(c.places).map(([place, level]) => t("{place}: {level}", { place: names.get(place) ?? place, level: levels[level] }));
       const elsewhere = places.length ? t("elsewhere: {level}", { level: levels[c.elsewhere] }) : levels[c.elsewhere];
       return [...places, elsewhere, ...(c.operations ? [t("only {operations}", { operations: list(c.operations) })] : [])].join(", ");
     })
@@ -21,6 +21,7 @@ function limits(caps: Caps[]): string {
 function AddToken(p: { member: string }) {
   const { secret, hash, next } = useSecret(longSecret);
   const [shown, setShown] = useState("");
+  const places = usePlaces();
   return (
     <>
       <FormButton
@@ -40,7 +41,7 @@ function AddToken(p: { member: string }) {
       >
         <TextField name="name" label={t("Name")} hint={t("Shown beside everything done with it.")} required autoFocus maxLength={100} />
         <SelectField name="level" label={t("At most")} options={levelOptions()} defaultValue="write" />
-        <TextField name="place" label={t("Only in")} hint={t("A team or repository, such as {team} or {code}. Everywhere, if you leave it out.", { team: "team:core", code: "repo:web" })} mono />
+        <SelectField key={places.length} name="place" label={t("Only in")} options={[{ value: "", name: t("Everywhere") }, ...places]} />
         <TextField name="operations" label={t("Only these operations")} hint={t("Such as tickets.* or tickets.claim. All, if you leave it out.")} mono />
         <SelectField
           name="days"
@@ -68,6 +69,7 @@ function AddToken(p: { member: string }) {
 export function Tokens(p: { member: string }) {
   const tokens = useRead("access.tokens", { member: p.member });
   const now = useNow();
+  const names = new Map(usePlaces().map((x) => [x.value, x.name]));
   // Only for whoever answers for them.
   if (!tokens.data) return null;
   const state = (x: TokenInfo) => {
@@ -100,7 +102,7 @@ export function Tokens(p: { member: string }) {
               title={x.name}
               meta={
                 <>
-                  {limits(x.caps)}
+                  {limits(x.caps, names)}
                   {x.expires && (
                     <>
                       {" · "}

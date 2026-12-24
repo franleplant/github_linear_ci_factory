@@ -6,13 +6,14 @@
 
 pub mod command;
 pub mod config;
+mod connect;
 mod moving;
 mod offline;
 pub mod run;
 pub mod show;
 mod sign_in;
 
-pub use run::{Io, run};
+pub use run::{Io, let_in, run};
 
 /// The name people type.
 pub const PROGRAM: &str = "plumbline";

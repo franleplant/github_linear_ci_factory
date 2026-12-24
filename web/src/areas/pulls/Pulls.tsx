@@ -5,7 +5,7 @@ import { Link, Route, Routes, useLocation, useNavigate, useParams, useSearchPara
 import { useAll, useRead } from "../../api/client";
 import type { Listed, Ops } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { By, CheckField, Form, Loaded, Menu, More, Notice, Page, Picker, Reference, Section, SelectField, Tabs, TextField, Time } from "../../ui";
+import { By, CheckField, Form, Loaded, Menu, More, Notice, Page, Picker, Reference, Section, SelectField, Tabs, TextField, ThingsField, Time } from "../../ui";
 import { OnePull } from "./Pull";
 import { Conflicts } from "./Conflicts";
 import { PullRows, home } from "./state";
@@ -239,14 +239,14 @@ function New() {
                       into,
                       title: String(form.get("title")),
                       ...told(form),
-                      closes: String(form.get("closes")).split(/[\s,#]+/).filter(Boolean),
+                      closes: form.getAll("closes").map((x) => String(x).slice("ticket:".length)),
                       draft: form.get("draft") === "on",
                     })}
                     onDone={(d) => void go(home(d.pull.id))}
                   >
                     <TextField name="title" label={t("Title")} defaultValue={said.title ?? title} required autoFocus maxLength={300} />
                     <Description repo={repo.id} into={into} why={said.why ?? ""} />
-                    <TextField name="closes" label={t("Tickets it finishes")} hint={t("Their identifiers, such as k3f9x. They are done when this merges.")} mono />
+                    <ThingsField name="closes" label={t("Tickets it finishes")} hint={t("They are done when this merges.")} kinds={["ticket"]} />
                     <CheckField name="draft" label={t("It is a draft")} hint={t("Nobody is asked to review it yet.")} />
                   </Form>}
                   </Proposal>

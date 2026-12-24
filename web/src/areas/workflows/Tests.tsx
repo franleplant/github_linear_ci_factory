@@ -5,7 +5,7 @@ import { Link } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { StepRun, TestChange, TestLine, TestOutcome, UnreliableTest } from "../../api/ops.gen";
 import { dayAt, plural, rich, shortDate, t } from "../../text";
-import { Act, By, Dialog, FormButton, Loaded, type Mark, Notice, Picker, Reference, Section, StatusMark, Tag, TextField, Time, type Tone, Who, useMembers } from "../../ui";
+import { Act, By, Dialog, FormButton, Loaded, type Mark, Notice, Picker, Reference, Section, StatusMark, Tag, TextField, ThingsField, Time, type Tone, Who, useMembers } from "../../ui";
 import { Commit, Lasted, PlaceName, itemName, took, useWhere } from "./common";
 
 const outcomes: Record<TestOutcome, { mark: Mark; name: string; tone?: Tone }> = {
@@ -222,10 +222,10 @@ function Unreliable(p: { test: UnreliableTest; place: boolean }) {
       <div className="workflows-fact-actions">
         <FormButton
           op="tests.assign"
-          input={(form) => ({ ...which, owner: String(form.get("owner") || owner), ticket: String(form.get("ticket") || "").replace(/^#/, "") || null })}
+          input={(form) => ({ ...which, owner: String(form.get("owner") || owner), ticket: String(form.get("ticket") || "").replace(/^ticket:/, "") || null })}
         >
           <Picker name="owner" label={t("Who looks after it")} options={members.map((m) => ({ value: m.id, name: m.name }))} />
-          <TextField name="ticket" label={t("Ticket")} hint={t("Its identifier, such as #k3f9a.")} {...(ticket ? { defaultValue: ticket } : {})} mono />
+          <ThingsField name="ticket" label={t("Ticket")} kinds={["ticket"]} one {...(ticket ? { defaultValue: [`ticket:${ticket}`] } : {})} />
         </FormButton>
         {aside ? (
           <Act op="tests.take_back" input={which} />
