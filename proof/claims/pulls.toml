@@ -18,12 +18,12 @@ limits = "All cases of the rule. That the list of what is missing is right is sh
 
 [[claim]]
 supports = ["PR-6"]
-claim = "Whatever a branch's rules say, an approval by someone who contributed, took part, or cannot write never counts, nor one by an agent related to one that contributed."
+claim = "Whatever a branch's rules say, an approval by someone who contributed, took part, or cannot write never counts, nor one by an agent related to one that contributed or sponsored by a person who did."
 level = "checked_within_limits"
 covers = "code"
 file = "crates/rules/src/pulls.rs"
 check = "nobody_approves_their_own_work"
-limits = "All cases of the rule. Who contributed is known from pushes to Plumbline. Commits made elsewhere count as those of whoever pushed them. Which agents are related is worked out outside this rule and tested by example."
+limits = "All cases of the rule. Who contributed is known from pushes to Plumbline. Commits made elsewhere count as those of whoever pushed them. Which agents are related, and who sponsors them, is worked out outside this rule and tested by example."
 
 [[claim]]
 supports = ["PR-5", "PR-6"]
@@ -460,10 +460,20 @@ limits = "One story with nine agents. What is remembered is who added an agent o
 completes = true
 
 [[claim]]
+supports = ["PR-6"]
+claim = "Nobody approves their own change through an agent they sponsor, even where the branch lets agents with the same sponsor approve, and the two do not count as two reviewers. Where a team sponsors the agent, or another agent of the same person made the change, the branch decides."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "an_agent_does_not_approve_for_the_person_who_sponsors_it"
+limits = "One story with two people and four agents. It goes by who sponsors the agent now: someone who hands an agent to another person first is no longer its sponsor. A team with one person in it counts as a team."
+completes = true
+
+[[claim]]
 supports = ["PR-6", "EV-26"]
-claim = "An agent cannot accept that evidence fits its claim if an agent that made the change or proposed the link added it, even with another sponsor. What it accepted stops counting when such an agent joins in later."
+claim = "An agent cannot accept that evidence fits its claim if an agent that made the change or proposed the link added it, even with another sponsor. What it accepted stops counting when such an agent, or the person who sponsors it, joins in later."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/evidence.rs"
 check = "an_agent_does_not_accept_matches_of_one_it_added_or_changed"
-limits = "One story with three agents, one added directly by another. That changed definitions and longer chains are treated the same rests on the rule being shared with approvals."
+limits = "One story with three agents and their sponsors, one added directly by another. That changed definitions and longer chains are treated the same rests on the rule being shared with approvals."

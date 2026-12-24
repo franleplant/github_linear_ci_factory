@@ -1714,7 +1714,7 @@ export type Device = {
 /** Which side decides. */
 export type Direction = "from" | "to";
 /** Why an approval does not count. */
-export type Discounted = "no_write" | "contributed" | "took_part" | "related" | "agent" | "same_sponsor" | "asked" | "outdated";
+export type Discounted = "no_write" | "contributed" | "took_part" | "related" | "sponsor_contributed" | "agent" | "same_sponsor" | "asked" | "outdated";
 export type DismissedAs = {
   by: Author;
   at: number;
@@ -4929,7 +4929,7 @@ export type ReviewAsked = {
 /** Which approvals count, and what else has to be settled in review (PR-5, PR-6, PR-11). */
 export type ReviewRules = {
   agents?: AgentApprovals;
-  /** Agents with the same sponsor count as independent of each other and of their sponsor. Agents are never independent of one that added or changed them, or of others it did that to. */
+  /** Agents with the same sponsor count as independent of each other, and of a team that sponsors them. Agents are never independent of a person who sponsors them, of an agent that added or changed them, or of others it did that to. */
   same_sponsor?: boolean;
   /** Approvals by those who asked for the work or sponsor it do not count. */
   not_by_askers?: boolean;

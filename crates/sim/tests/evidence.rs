@@ -1173,6 +1173,18 @@ fn an_agent_does_not_accept_matches_of_one_it_added_or_changed() {
     let again = l.tip("pr-1").unwrap();
     l.ran(&Ran::new(again, Format::Kani, PASS));
     assert!(!says(&mut l, &c).2);
+
+    // So does it when the person who sponsors the reviewer joins in, and not when anyone else does.
+    link(&mut l, &ada, &c, CHECK);
+    accept(&mut l, &free, &c, CHECK).unwrap();
+    let mut last = again;
+    for (who, n, holds) in [(&boss, "2", true), (&ben, "3", false)] {
+        let files = [("README.md", "Shop\n"), ("src/cap.rs", CODE), ("src/proofs.rs", PROOF), ("b", n)];
+        l.push(who, "pr-1", &[last], &files);
+        last = l.tip("pr-1").unwrap();
+        l.ran(&Ran::new(last, Format::Kani, PASS));
+        assert_eq!(says(&mut l, &c).2, holds);
+    }
 }
 
 /// EV-5: the recording that a claim rests on comes before others, whatever they are called.
