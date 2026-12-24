@@ -13,6 +13,7 @@ Each guarantee is supported from both ends: a proof that the rule is right, and 
 | 3. Same rule in Rust | Does the shipped function hold for all inputs within a bound? | Kani, on the shipped code | `crates/rules` |
 | 4. Code against model | Does the product answer as the model does? | Random commands to both the Rust and the compiled Lean model | `crates/sim`, `spec` |
 | 5. Behaviour under failure | Does it hold with crashes, lost replies, repeats, and jumps in time? | Deterministic simulation, one seed per history | `crates/sim` |
+| | The same, in every order of events up to a bound? | Exhaustive search on the shipped code, for few parts at a time | `sim::every` |
 | 6. Real parts | Do Postgres, Git, and containers behave as simulated? | One contract run against both, and tests with real threads | `crates/store-pg` |
 | 7. Whole product | Does it work for a person and an agent? | Scripted recordings of the real product | `web/e2e` |
 
@@ -27,7 +28,7 @@ Steps 3 to 7 are about the code. Steps 1 and 2 are about a model, and count only
 | G4, G5 readiness | `rules::graph` | Lean: with no cycle and unfinished work, something is ready | Random graphs, oracle |
 | G6, G7 evidence | `rules::evidence` | Lean and Kani over all levels and results | Adapters tested on real tool output, including broken and cut-off output |
 | G8, G9 access | `rules::access`, `kernel::tx` | Kani and Lean for the rule | The types: areas cannot reach storage unchecked. The same question about hidden and missing things, asked of every operation |
-| G10, G11 runs | `rules::runs`, `kernel::outbox` | TLA+ | Simulation that kills workers and repeats results |
+| G10, G11 runs | `rules::runs`, `kernel::outbox` | TLA+ | Simulation that kills workers and repeats results. Every order of events, for outgoing web requests |
 | G12 chat | `kernel` log order | TLA+ for reconnecting | Simulation of clients that drop out |
 | G13 history | `kernel::log` | Lean for the chain | Altering every record in turn, database trigger |
 | G14 secrets | `rules::trust`, `kernel::trust`, runner | Kani and Lean for who may get one | Planted secrets searched for in every output |
@@ -96,6 +97,18 @@ A model that only a checker reads says nothing about the server that people use.
 | Workflow runs (G10, G11) | No | No |
 
 Within tickets it does not cover when a hold ends, since the model has no clock, nor waiting for pull requests, runs, decisions or dates. It also sees only what is in the log: a refusal that should not have been leaves no event, and only the repeated histories look for that.
+
+## Every order of events
+
+`sim::every` starts from one state of the shipped engine and tries everything that can happen next, from every state it gets to, until there are no new ones. So it says "in no order" where the simulation says "in none of those we tried", and it says it about the code and not about a model of it. What it finds comes with the shortest way there. It also shows that everything can still come to an end from every state.
+
+It is for a small protocol where order matters: someone holds something for a time, a reply can be lost, a result can come twice. `crates/sim/tests/every_order.rs` is the example. Two servers send one web request while one of them dies, a reply or a request is lost, a result comes back twice, the other service refuses, someone sends it again, and someone removes the address, each once. That is about 100,000 states in 20 seconds. On its first day it found that a request could be on its way twice at once, which the model leaves out and the simulation had not met.
+
+- **What tells states apart decides what the search is worth.** `World::key` leaves out what cannot make a difference, such as ids and how long ago a hold ran out. That made the search 60 times smaller. Leave out something that does make a difference, and it skips histories without saying so.
+- **Break it on purpose** before believing it. Two of five broken rules got through the first version of the example.
+- **It does not replace TLA+**, where a protocol can be tried before it is built and with more parts at once, nor the simulation, which goes through long histories with every area in them.
+
+We compared it with [Stateright](https://docs.rs/stateright), a library for this. Both find the same states. Stateright adds many cores and a page to look around in. It says itself that its check of what happens in the end is incomplete where histories join or go in circles, as these do. What we use instead is one short file without dependencies. [Loom](https://docs.rs/loom) and [Shuttle](https://docs.rs/shuttle) try the orders in which threads run, which is another question: here the store puts commits in one order.
 
 ## The test day
 

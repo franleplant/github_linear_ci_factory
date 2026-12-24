@@ -4380,6 +4380,7 @@ dependencies = [
  "inbox",
  "kernel",
  "objects",
+ "outgoing",
  "packages",
  "proptest",
  "pulls",
