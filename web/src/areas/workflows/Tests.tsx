@@ -4,7 +4,7 @@ import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { StepRun, TestChange, TestLine, TestOutcome, UnreliableTest } from "../../api/ops.gen";
-import { plural, rich, shortDate, t } from "../../text";
+import { dayAt, plural, rich, shortDate, t } from "../../text";
 import { Act, By, Dialog, FormButton, Loaded, type Mark, Notice, Picker, Reference, Section, StatusMark, Tag, TextField, Time, type Tone, Who, useMembers } from "../../ui";
 import { Commit, Lasted, PlaceName, itemName, took, useWhere } from "./common";
 
@@ -180,7 +180,7 @@ export function TestResults(p: { run: string; workflow: string; parts: StepRun[]
   );
 }
 
-const inTwoWeeks = (): string => new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
+const inTwoWeeks = (): string => dayAt(Date.now() + 14 * 86_400_000);
 
 function Unreliable(p: { test: UnreliableTest; place: boolean }) {
   const { workflow, step, test, aside, owner, ticket } = p.test;

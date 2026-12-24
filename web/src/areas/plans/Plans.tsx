@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Link, Route, Routes, useNavigate, useParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { Movement, Ops } from "../../api/ops.gen";
-import { plural, rich, t } from "../../text";
+import { dayAt, plural, rich, t } from "../../text";
 import { By, CheckField, FormButton, Loaded, Menu, Notice, ObjectPage, Page, Row, Rows, Said, Section, SelectField, Share, Tabs, TextField, Timeline, Who } from "../../ui";
 import { dayName } from "../tickets/state";
 import { Cycles, OneCycle, SetUpCycles } from "./Cycles";
@@ -129,7 +129,7 @@ function Roadmap() {
                       title: s.project.name,
                       to: `/plans/p/${s.project.id}`,
                       // Without a start, it began when it was written down.
-                      start: s.project.start ?? new Date(s.project.created_at).toISOString().slice(0, 10),
+                      start: s.project.start ?? dayAt(s.project.created_at),
                       end: s.project.target,
                       done: s.percent,
                       likely: s.forecast ? ([s.forecast.early, s.forecast.late] as [string, string]) : undefined,

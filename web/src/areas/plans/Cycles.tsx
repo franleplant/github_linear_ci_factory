@@ -3,7 +3,7 @@ import { CalendarSync } from "lucide-react";
 import { useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Ops } from "../../api/ops.gen";
-import { plural, t } from "../../text";
+import { dayAt, plural, t } from "../../text";
 import { CheckField, Facts, FormButton, Loaded, Notice, ObjectPage, Row, Rows, Share, Side, Tag, TextField } from "../../ui";
 import { TicketRows, cycleName, dayName, isClosed, useFlow } from "../tickets/state";
 
@@ -39,7 +39,7 @@ export function SetUpCycles(p: { team: string; primary?: boolean }) {
         cycles: form.get("stop") ? null : { first_day: String(form.get("first")), weeks: Number(form.get("weeks")), capacity: form.get("capacity") ? Number(form.get("capacity")) : null },
       })}
     >
-      <TextField name="first" label={t("First day")} hint={t("Cycles follow each other without a gap from here on.")} type="date" required defaultValue={now?.first_day ?? new Date().toISOString().slice(0, 10)} />
+      <TextField name="first" label={t("First day")} hint={t("Cycles follow each other without a gap from here on.")} type="date" required defaultValue={now?.first_day ?? dayAt()} />
       <TextField name="weeks" label={t("Weeks in each")} hint={t("1 to 8.")} type="number" required defaultValue={String(now?.weeks ?? 2)} />
       <TextField name="capacity" label={t("How much fits")} hint={t("In estimates. A ticket without one counts as 1.")} type="number" defaultValue={now?.capacity?.toString() ?? ""} />
       {now && <CheckField name="stop" label={t("Stop working in cycles")} hint={t("The current one goes on to its end.")} />}
