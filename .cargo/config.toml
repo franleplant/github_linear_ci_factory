@@ -1,2 +1,7 @@
 [alias]
 xtask = "run -q -p xtask --"
+
+[env]
+# How the server's allocator works, see `MEMORY` in crates/server/src/main.rs. Freed memory goes back
+# to the system after 2 seconds, and there are 8 places to take it from however many processors.
+JEMALLOC_SYS_WITH_MALLOC_CONF = "narenas:8,dirty_decay_ms:2000,muzzy_decay_ms:0"

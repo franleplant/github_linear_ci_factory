@@ -52,6 +52,8 @@ pub(crate) struct State<'a> {
     /// The teams of those who were asked about, by themselves and through others. Someone can be in a
     /// thousand, and every decision about them needs all.
     teams: RefCell<BTreeMap<String, Rc<Vec<String>>>>,
+    /// What was made here, by its identifier. Nothing about it is stored yet, so nobody asks.
+    made: RefCell<BTreeSet<Vec<u8>>>,
     /// Whether anyone asked where the log ends.
     log: Cell<bool>,
 }
@@ -78,6 +80,7 @@ impl<'a> State<'a> {
             scanned: RefCell::default(),
             ahead: RefCell::default(),
             teams: RefCell::default(),
+            made: RefCell::default(),
             log: Cell::default(),
         }
     }
@@ -122,9 +125,21 @@ impl<'a> State<'a> {
                 return Ok(v.clone());
             }
         }
-        let found = self.snapshot.get(key)?;
+        let found = if self.is_of_new(key) { None } else { self.snapshot.get(key)? };
         self.read.borrow_mut().insert(key.to_vec(), found.clone());
         Ok(found)
+    }
+    /// Says that nothing is stored under a key, for whoever knows without asking.
+    fn is_free(&self, key: Vec<u8>) {
+        debug_assert!(self.snapshot.get(&key).is_ok_and(|v| v.is_none()), "something is stored there");
+        self.read.borrow_mut().entry(key).or_insert(None);
+    }
+    /// Whether a key, or all with a prefix, are about something that was only made in this commit.
+    fn is_of_new(&self, key: &[u8]) -> bool {
+        let made = self.made.borrow();
+        let is = !made.is_empty() && crate::record::is_about(key, |id| made.contains(id));
+        debug_assert!(!is || self.snapshot.scan(key, None, 1).is_ok_and(|v| v.is_empty()), "it was there before");
+        is
     }
     /// What was there before the command that is being carried out.
     fn before_raw(&self, key: &[u8]) -> Result<Option<Vec<u8>>, StoreError> {
@@ -235,7 +250,8 @@ impl<'a> State<'a> {
         if let Some(known) = self.scanned.borrow().get(&asked) {
             return Ok(Rc::clone(known));
         }
-        let pairs = Rc::new(self.snapshot.scan(prefix, after, size)?);
+        let pairs =
+            Rc::new(if self.is_of_new(prefix) { Pairs::new() } else { self.snapshot.scan(prefix, after, size)? });
         self.scanned.borrow_mut().insert(asked, Rc::clone(&pairs));
         Ok(pairs)
     }
@@ -1083,7 +1099,19 @@ impl<'a> Tx<'a> {
     /// ones, so a run can be repeated exactly.
     pub fn new_id(&mut self) -> String {
         self.ids += 1;
-        base32(&format!("{}/{}/{}", self.realm(), self.seq, self.ids), 12)
+        let id = base32(&format!("{}/{}/{}", self.realm(), self.seq, self.ids), 12);
+        self.is_new(&id);
+        id
+    }
+    /// Says that nothing with this identifier was there before, where it is known otherwise than by
+    /// [`Tx::new_id`]. What is saved about it then asks nothing. In tests it is looked up.
+    pub fn is_new(&self, id: &str) {
+        self.state.made.borrow_mut().insert(encode(id));
+    }
+    /// Says that no record has this key, where that is certain: it has the position of this command in
+    /// it, or the next number of a count. Saving it then asks nothing. In tests it is looked up.
+    pub fn is_free<R: Record>(&self, key: &R::Key) {
+        self.state.is_free(primary::<R>(key));
     }
 
     /// Records that something happened to `subject`, and moves its version on.

@@ -290,7 +290,9 @@ pub(crate) fn short_id(tx: &mut Tx) -> Result<String, Fault> {
     while n < long.len() && tx.is_taken::<Ticket>(&long[..n].to_owned())? {
         n += 1;
     }
-    Ok(long[..n].to_owned())
+    let id = long[..n].to_owned();
+    tx.is_new(&id);
+    Ok(id)
 }
 /// The ticket that would be created, and what it was found while working on. Writes nothing.
 fn draft(

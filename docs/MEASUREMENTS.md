@@ -9,14 +9,14 @@ Measured on 2026-12-24 with the database, the server, and everything that plays 
 | | Goal | Pages and requests | With 500 runs as well |
 |---|---|---|---|
 | A page shows its content, in a browser | 1 s | see [below](#pages-in-a-browser) | not measured |
-| A message is on other people's pages | 1 s | 0.4 s | **2.8 to 4.6 s** |
-| A search | 1 s | 0.2 to 0.3 s | 0.3 to 0.5 s |
-| An event has its workflow on a machine | 5 s | 0.8 s, with only the runs | 4.3 to 4.8 s |
-| An agent claims the next ticket | 1 s | 0.4 s | **3.3 to 4.2 s** |
-| A ticket is made | | 0.2 s | 1.7 to 2.3 s |
-| A ticket, or a channel, is read | | 0.1 s | 0.2 to 0.4 s |
+| A message is on other people's pages | 1 s | 0.2 s | **2.7 to 5.3 s**, half within 0.3 to 0.9 |
+| A search | 1 s | 0.1 to 0.2 s | 0.2 s |
+| An event has its workflow on a machine | 5 s | 0.8 s, with only the runs | 2.3 to 5.3 s |
+| An agent claims the next ticket | 1 s | 0.1 to 0.2 s | **1.7 to 3.2 s** |
+| A ticket is made | | 0.1 s | 0.9 to 1.8 s |
+| A ticket, or a channel, is read | | 0.04 s | 0.1 to 0.2 s |
 
-The left column was measured once and the right one twice. How long a workflow takes to reach a machine when there are only the runs was measured earlier the same day, before the last changes.
+The left column was measured twice for 30 seconds, and the right one six times while the last repairs were tried, so its worst figures are from before some of them. How long a workflow takes to reach a machine when there are only the runs was measured earlier the same day.
 
 **Not reached:** what changes something, once 500 runs start and work on the same computer while the thousand pages are open. All changes of an organization are made one after the other, and there are nearly more than this computer finishes. Reading does not wait for them. What was found and repaired is in [what made it slow](#what-made-it-slow).
 
@@ -37,6 +37,11 @@ These were found on 2026-12-24 by looking at what the server does under load, an
 - Every change that waited for its turn held a worker of the server, until none was left to read a page. A part of them is now kept for reading. With 500 runs a ticket is read within 0.3 s, and took 8 s before.
 - Noting when a token was last used, and when someone was last here, waited its turn like a change. It is now written along with other changes, and nobody waits for it.
 - The tool that measures had too few askers of its own, so that slow changes also made reading look slow. It has 1,000 now. Part of the improvement in reading is this.
+- A quarter of what the server's processors did was taking and giving back memory, for hundreds of threads at once. The server now uses jemalloc on Linux instead of the system's allocator. With a thousand pages, 95 of 100 reads of a ticket took 0.13 s before and 0.04 s after, and the server holds 1.0 GB instead of 1.7.
+- Postgres worked out anew how to answer each question, which often took longer than the answer. It does so once now for each kind of question, and every one of them goes along an index.
+- Whoever read something that the server remembers held up all others while it was copied. Now it is shared.
+- Saving something new first looked in the database for an old one. What is known to be new is not looked for.
+- Tried and not kept: carrying out each change once in advance, so that what it needs is in memory at its turn. It halved the trips to the database while others wait, but was twice the work, and everything took longer.
 
 ## How much it varies
 
