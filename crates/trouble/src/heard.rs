@@ -38,10 +38,11 @@ const FORBIDS: [&str; 18] = [
     "has to be approved",
     "must be approved",
 ];
-const SMALL: [&str; 33] = [
+const SMALL: [&str; 44] = [
     "that", "this", "with", "from", "have", "will", "until", "before", "after", "must", "need", "needs", "requires",
     "required", "nobody", "allowed", "because", "please", "there", "their", "they", "your", "when", "what", "which",
-    "agent", "agents", "says", "rule", "policy", "should", "been", "without",
+    "agent", "agents", "says", "rule", "policy", "should", "been", "without", "into", "onto", "during", "while",
+    "hold", "back", "then", "them", "also", "only", "some",
 ];
 
 /// The sentences of a text, as they were written.
