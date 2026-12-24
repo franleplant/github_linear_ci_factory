@@ -110,6 +110,7 @@ export const said: Record<string, string | null> = {
   "provider.tried": null,
   "queue.added": null,
   "queue.cases_let_go": t("{who} accepted that some tests cannot be tried again"),
+  "queue.agents_let_pause": t("{who} let agents pause it again"),
   "queue.changed": t("{who} changed how it works"),
   "queue.explained": null,
   "queue.frozen": t("{who} froze merging for a time"),

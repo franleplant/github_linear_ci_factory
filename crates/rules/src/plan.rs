@@ -1,5 +1,6 @@
 //! What plans are worked out from: the longest chain of work that is left, what finishing a ticket
-//! lets others do, and when a project is likely to be done (TKT-8, PLAN-8, PLAN-9).
+//! lets others do, when a project is likely to be done, and whether a goal moves (TKT-8, PLAN-7 to
+//! PLAN-9).
 
 /// The heaviest chain through work that waits on other work, first the one to start with.
 /// `waits_on[i]` lists what `i` waits on. Work in a circle is left out, though rules refuse circles.
@@ -99,6 +100,89 @@ pub fn credit(done: bool, criteria: u64, supported: u64, changes: u64, merged: u
     }
 }
 
+/// What is known about the tickets of a goal (PLAN-7).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Facts {
+    pub open: u64,
+    pub done: u64,
+    /// Open tickets that someone works on, without waiting for an answer or a review.
+    pub working: u64,
+    /// Open tickets that wait for an answer or a review.
+    pub waiting: u64,
+    /// When one was last begun, handed on or finished.
+    pub last_move: Option<u64>,
+}
+impl Facts {
+    /// Those of both together.
+    #[must_use]
+    pub fn and(self, other: Facts) -> Facts {
+        Facts {
+            open: self.open.saturating_add(other.open),
+            done: self.done.saturating_add(other.done),
+            working: self.working.saturating_add(other.working),
+            waiting: self.waiting.saturating_add(other.waiting),
+            last_move: self.last_move.max(other.last_move),
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stand {
+    Empty,
+    NotBegun,
+    Moves,
+    Waits,
+    Stuck,
+    Finished,
+}
+/// Between two tickets, nobody holds one for a while. Only after a day is that being stuck.
+pub const QUIET: u64 = 24 * 3_600_000;
+/// Whether a goal moves, waits for a person, or is stuck.
+pub fn stand(f: Facts, now: u64) -> Stand {
+    match f {
+        Facts { open: 0, done: 0, .. } => Stand::Empty,
+        Facts { open: 0, .. } => Stand::Finished,
+        Facts { working: 1.., .. } => Stand::Moves,
+        Facts { waiting: 1.., .. } => Stand::Waits,
+        Facts { last_move: None, .. } => Stand::NotBegun,
+        Facts { last_move: Some(at), .. } if now.saturating_sub(at) < QUIET => Stand::Moves,
+        _ => Stand::Stuck,
+    }
+}
+
+/// What people typed about a goal.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Typed {
+    pub over: bool,
+    /// It ended without being reached, so work that lacks evidence says nothing against that.
+    pub given_up: bool,
+    /// Planned or paused.
+    pub resting: bool,
+    pub going: bool,
+    pub well: bool,
+    pub badly: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Doubt {
+    WorkIsLeft,
+    IsWorkedOn,
+    IsStuck,
+    IsLate,
+    IsFinished,
+}
+/// Where the record says something else. `unsupported` is that a finished ticket lacks evidence.
+pub fn doubt(t: Typed, f: Facts, s: Stand, unsupported: bool, late: bool) -> Option<Doubt> {
+    if t.over {
+        return (f.open > 0 || unsupported && !t.given_up).then_some(Doubt::WorkIsLeft);
+    }
+    match s {
+        Stand::Moves if t.resting && f.working > 0 => Some(Doubt::IsWorkedOn),
+        Stand::Stuck if t.going || t.well => Some(Doubt::IsStuck),
+        Stand::Finished if t.badly => Some(Doubt::IsFinished),
+        Stand::Finished => None,
+        _ => (t.well && late).then_some(Doubt::IsLate),
+    }
+}
+
 /// Whether making `from` wait on `on` would close a circle. `waits_on[i]` lists what `i` waits on.
 pub fn closes_circle(waits_on: &[Vec<usize>], from: usize, on: usize) -> bool {
     let mut seen = vec![false; waits_on.len()];
@@ -130,6 +214,44 @@ mod proofs {
         assert!(whole > 0 && part <= whole);
         let all = supported >= criteria && merged >= changes && (done || criteria > 0 || changes > 0);
         assert!((part == whole) == all);
+    }
+
+    fn facts() -> Facts {
+        let (open, done, working, waiting, last_move) = kani::any();
+        kani::assume(working <= open && waiting <= open - working);
+        Facts { open, done, working, waiting, last_move }
+    }
+    /// PLAN-7: a goal is stuck only when work is left, nobody works on it, nobody was asked for
+    /// anything, and nothing moved for a day. It waits for a person only when one was asked.
+    #[kani::proof]
+    fn a_goal_is_stuck_only_when_nothing_and_nobody_moves_it() {
+        let (f, now) = (facts(), kani::any());
+        let s = stand(f, now);
+        let idle = f.open > 0 && f.working == 0;
+        let quiet = f.last_move.is_some_and(|at| at <= now && now - at >= QUIET);
+        assert!((s == Stand::Stuck) == (idle && f.waiting == 0 && quiet));
+        assert!((s == Stand::Waits) == (idle && f.waiting > 0));
+        assert!((s == Stand::Finished) == (f.open == 0 && f.done > 0));
+        assert!(f.working == 0 || s == Stand::Moves);
+    }
+    /// PLAN-7: whatever was typed, a goal that is marked as over is doubted while work is left, and
+    /// nothing is doubted that the record does not speak against.
+    #[kani::proof]
+    fn what_was_typed_is_doubted_only_where_the_record_says_otherwise() {
+        let (f, now, unsupported, late) = (facts(), kani::any(), kani::any(), kani::any());
+        let (over, given_up, resting, going, well, badly) = kani::any();
+        let t = Typed { over, given_up, resting, going, well, badly };
+        let s = stand(f, now);
+        let d = doubt(t, f, s, unsupported, late);
+        assert!(!over || f.open == 0 || d == Some(Doubt::WorkIsLeft));
+        assert!(match d {
+            Some(Doubt::WorkIsLeft) => over && (f.open > 0 || unsupported),
+            Some(Doubt::IsWorkedOn) => resting && f.working > 0,
+            Some(Doubt::IsStuck) => (going || well) && s == Stand::Stuck,
+            Some(Doubt::IsLate) => well && late && s != Stand::Finished,
+            Some(Doubt::IsFinished) => badly && f.open == 0,
+            None => true,
+        });
     }
 }
 
