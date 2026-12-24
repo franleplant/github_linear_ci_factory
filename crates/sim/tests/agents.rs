@@ -360,6 +360,19 @@ fn an_agent_given_a_task_gets_help_within_what_it_may_do_itself() {
         (1, &json!([format!("flag:{}", flags[0]["id"].as_str().unwrap())])),
         "{told}"
     );
+    // Whoever may close it finds it first on Now, and it leaves by itself.
+    let first =
+        || o.ok(&o.owner, "home.show", json!({}))["needs"].as_array().unwrap().first().cloned().unwrap_or_default();
+    let (need, flag) = (first(), &flags[0]);
+    let about = format!("flag:{}", flag["id"].as_str().unwrap());
+    assert_eq!((&need["about"], &need["title"]), (&json!(about), &flag["title"]), "{flag}");
+    o.as_person(
+        &o.owner,
+        "flags.decide",
+        json!({ "flag": flag["id"], "harmless": true, "reason": "It only listed them." }),
+    )
+    .unwrap();
+    assert_ne!(first()["about"], json!(about));
     let x = o.ok(&ana, "exchanges.get", json!({ "exchange": told[0]["id"] }));
     let says = |l: &Value| (l["kind"].as_str().unwrap().to_owned(), l["text"].as_str().unwrap_or("nothing").to_owned());
     let mut says: Vec<_> = x["lines"].as_array().unwrap().iter().map(says).collect();

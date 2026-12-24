@@ -170,6 +170,9 @@ impl Org {
             ),
             ("code.add_key", json!({ "name": "laptop", "key": KEY })),
             ("chat.add_emoji", json!({ "name": "wave", "base64": "iVBORw0KGgo=" })),
+            ("security.report", json!({ "repo": id, "title": "hush0", "description": "hush0" })),
+            ("recurring.save", json!({ "team": "core", "title": "hush0", "rhythm": { "days": 3 } })),
+            ("proposals.ask", json!({ "team": "core", "goal": "hush0" })),
         ] {
             learn(op, input);
         }
