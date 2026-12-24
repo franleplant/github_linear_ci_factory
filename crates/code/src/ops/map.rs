@@ -99,7 +99,7 @@ pub struct MapOut {
     pub parts: Vec<PartView>,
     /// What should always hold for the whole repository, and not for one part.
     pub whole: Claims,
-    /// A model can describe parts, because the organization has connected one.
+    /// A model can describe parts, because the organization has connected one and lets it.
     pub has_model: bool,
     /// How many parts a model is describing now.
     pub writing: usize,
@@ -184,7 +184,7 @@ impl Query for Map {
     fn run(v: &View, i: MapIn) -> Result<MapOut, Fault> {
         let repo = find(v, &i.repo)?;
         let reading = map::is_waiting(v, &repo.id)?;
-        let has_model = (v.service::<Around>()?.can_write)(v)?;
+        let has_model = (v.service::<Around>()?.no_model)(v)?.is_none();
         let Ok(k) = known(v, repo)? else {
             let whole = Claims::default();
             return Ok(MapOut { commit: None, reading, parts: vec![], whole, has_model, writing: 0, problem: None });
@@ -357,10 +357,8 @@ impl Command for AskWords {
     fn run(tx: &mut Tx, i: AskIn) -> Result<AskOut, Fault> {
         const MOST: usize = 100;
         let repo = to_change(tx, &i.repo, Level::Write)?;
-        if !(tx.service::<Around>()?.can_write)(tx)? {
-            return Err(Fault::conflict(
-                "Nobody has connected a model yet, and this needs one. Whoever manages agents can connect it. You can also describe a part yourself.",
-            ));
+        if let Some(why) = (tx.service::<Around>()?.no_model)(tx)? {
+            return Err(Fault::conflict(format!("{why} You can also describe a part yourself.")));
         }
         let k = known(tx, repo)?.map_err(not_yet)?;
         let by_person = |p: &str| k.described.get(p).is_some_and(|d| d.by_person);

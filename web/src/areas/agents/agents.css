@@ -125,6 +125,12 @@
 .provider { display: grid; gap: var(--s3); grid-template-columns: minmax(0, 1fr); padding-block-end: var(--s5); }
 .provider > header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s4); }
 .provider > header .actions { margin-inline-start: auto; }
+.provider-uses { display: grid; gap: var(--s2); margin: 0; padding: 0; border: 0; }
+.provider-uses > legend { padding: 0; font-weight: 500; }
+.model-uses { list-style: none; margin: 0; padding: 0; }
+.model-uses > li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--s2) var(--s4); padding-block: var(--s3); border-block-end: 1px solid var(--line); }
+.model-uses p { margin: 0; }
+@media (max-width: 640px) { .model-uses > li { grid-template-columns: minmax(0, 1fr) auto; } .model-uses > li > div { grid-column: 1 / -1; } }
 .scroll { overflow-x: auto; }
 .models { border-collapse: collapse; inline-size: 100%; font-size: var(--small); }
 .models th, .models td { text-align: start; padding-block: var(--s2); padding-inline: 0 var(--s4); border-block-end: 1px solid var(--line); white-space: nowrap; }
@@ -204,7 +210,16 @@
 /* Who works on what: names, work and how it stands line up under every goal. */
 .who-works { display: grid; gap: var(--s4); }
 .who-works h3 { font-size: var(--body); font-weight: 500; }
-.row.who-works-row { display: grid; grid-template-columns: 140px minmax(0, 1fr) minmax(0, 340px) 48px; gap: 2px var(--s3); align-items: start; }
+.who-works section > h3 { margin-block-end: var(--s1); }
+.who-works-goal { border-block-end: 1px solid var(--line); }
+.who-works-goal > summary { display: flex; align-items: center; gap: var(--s3); min-block-size: 36px; }
+.who-works-goal > summary::before { content: ""; border-block: 4px solid transparent; border-inline-start: 5px solid var(--muted); }
+.who-works-goal[open] > summary::before { transform: rotate(90deg); }
+.who-works-goal > summary > :is(strong, q) { font-weight: 500; min-inline-size: 0; }
+.who-works-goal > summary > .muted { margin-inline-start: auto; white-space: nowrap; }
+.who-works-goal > :not(summary) { margin-inline-start: var(--s4); }
+.who-works-what { display: grid; justify-items: start; gap: 2px; min-inline-size: 0; }
+.row.who-works-row { display: grid; grid-template-columns: 180px minmax(0, 1fr) minmax(0, 340px) 48px; gap: 2px var(--s3); align-items: start; }
 .row.who-works-row[data-named="false"] { grid-template-columns: minmax(0, 1fr) minmax(0, 340px) 48px; }
 .who-works-who { min-inline-size: 0; overflow: hidden; }
 /* All of them are agents here. */
@@ -213,7 +228,7 @@
 .who-works-age { text-align: end; white-space: nowrap; font-size: var(--small); }
 @media (max-width: 720px) {
   .row.who-works-row, .row.who-works-row[data-named="false"] { grid-template-columns: minmax(0, 1fr) auto; }
-  .who-works-row > .row-main { grid-column: 1; }
+  .who-works-what { grid-column: 1; }
   .who-works-who { grid-column: 1 / -1; }
   .who-works-standing { grid-column: 1 / -1; grid-row: 3; }
   .who-works-age { grid-column: 2; }

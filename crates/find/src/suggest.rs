@@ -12,7 +12,7 @@
 
 use crate::ask::{HITS, HOLD, KEPT, SEARCHES, readable, search_tool, source};
 use crate::ops::{FindIn, search};
-use crate::think::{Held, Prompt, Thinker, Thought, Tool, Use, listed};
+use crate::think::{For, Held, Prompt, Thinker, Thought, Tool, Use, listed};
 use crate::{Sources, Thing};
 use kernel::op::{OpInfo, RefusalCode};
 use kernel::*;
@@ -366,8 +366,9 @@ fn all_operations(v: &View, actor: &Actor) -> String {
 fn next(tx: &mut Tx, s: &mut Suggestion) -> Result<(), Fault> {
     let reserve = tx.service::<Thinker>()?.reserve;
     let letters = SYSTEM.len() + all_operations(tx, &s.actor).len() + SOURCES * LETTERS + DESCRIBED;
-    let held =
-        tx.as_system("a suggestion is paid for by the organization, as an agent is", |tx| reserve(tx, letters))?;
+    let held = tx.as_system("a suggestion is paid for by the organization, as an agent is", |tx| {
+        reserve(tx, For::Suggestions, letters)
+    })?;
     match held {
         Ok(h) => {
             s.round += 1;

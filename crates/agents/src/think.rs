@@ -1,8 +1,9 @@
 //! Asks models (FAC-2, FAC-3). The request is a wish in the outbox, so it is made again if the
 //! server that made it dies, and its answer is taken once.
 
-use crate::providers::{self, Provider};
+use crate::providers;
 use crate::talk::{Ask, Failure, Minds, PATIENCE, Trouble};
+use crate::uses::ModelUse;
 use crate::work::{self, Session, THINK, Wish};
 use kernel::{Actor, Engine, Fault, View};
 use serde_json::Value;
@@ -37,7 +38,7 @@ pub fn think(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
                 None => return Err(Fault::Broken("agents: nothing to ask".into())),
                 Some(ask) => {
                     let minds = engine.look(realm, Actor::nobody("system"), now, |v| v.service::<Minds>().cloned())?.0;
-                    minds.0.answer(&ask)
+                    minds.answer(&ask)
                 }
             };
             let w = w.clone();
@@ -54,13 +55,7 @@ fn compose(v: &View, s: &Session, w: &Wish) -> Result<Ask, Fault> {
     let gone = || Fault::Broken("agents: what a request needs is gone".into());
     let (system, turns) = work::turns(v, s)?;
     let effort = s.definition(v)?.ok_or_else(gone)?.effort;
-    // Disconnected a moment ago. Without a key the provider refuses, and the agent finds another.
-    let to = match v.get::<Provider>(&s.provider)? {
-        Some(p) => providers::connection(v, &p)?,
-        None => {
-            crate::talk::Connection { kind: crate::talk::Kind::Compatible, address: String::new(), key: String::new() }
-        }
-    };
+    let to = providers::way(v, ModelUse::Agents, &s.provider)?;
     Ok(Ask {
         to,
         model: s.model.name.clone(),

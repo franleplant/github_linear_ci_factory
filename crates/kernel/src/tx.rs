@@ -1,7 +1,8 @@
 //! How areas read and change state. Access is checked here, on every record, and nowhere else.
 
 use crate::access::{
-    self, Actor, Client, Copy, Decided, Grant, Member, Organization, Place, Scope, Subject, Taken, TeamMember, Within,
+    self, Actor, Client, Copy, Decided, Grant, LetIn, Member, Organization, Place, Scope, Subject, Taken, TeamMember,
+    Within,
 };
 use crate::event::{Event, EventType};
 use crate::fields;
@@ -1011,6 +1012,7 @@ impl<'a> Tx<'a> {
             TeamMember::TABLE,
             Within::TABLE,
             Copy::TABLE,
+            LetIn::TABLE,
             crate::policy::Policy::TABLE,
             crate::moderation::Block::TABLE,
         ]

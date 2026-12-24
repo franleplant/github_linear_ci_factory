@@ -480,12 +480,24 @@ fn everyone_sees_what_an_agent_is_doing_and_whom_it_waits_for() {
     assert_eq!((&of(&ada)["agents"], &of(&ada)["others"]), (&json!([]), &json!(2)));
 
     // It takes a ticket. Ada does not answer for it, and sees it all the same.
-    o.ok(&bot, "tickets.claim", json!({ "ticket": t }));
+    o.ok(&bot, "tickets.claim", json!({ "ticket": t, "minutes": 600 }));
     assert_eq!(work(&ada)["goal"], Value::Null, "she cannot see the goal yet");
     o.give(&goal, &ada, "read");
     let w = work(&ada);
     assert_eq!(of(&ada)["agents"][0]["agent"], bot.member.as_str());
     assert_eq!((&w["about"], &w["stuck"], &w["goal"]), (&json!(format!("ticket:{t}")), &json!(false), &json!(goal)));
+
+    // Hours without a sign of life are said, with what it found, and one more note ends that.
+    let note =
+        json!({ "ticket": t, "epoch": 1, "progress": "Half", "findings": "The bank refuses us.", "next": "Wait" });
+    o.ok(&bot, "tickets.note", note.clone());
+    let heard = o.now.get();
+    o.now.set(heard + 2 * 3_600_000 - 1);
+    assert_eq!((&work(&ada)["quiet_since"], &work(&ada)["noted"]), (&Value::Null, &json!("The bank refuses us.")));
+    o.now.set(heard + 2 * 3_600_000);
+    assert_eq!((&work(&ada)["quiet_since"], &work(&ada)["stuck"]), (&json!(heard), &json!(false)));
+    o.ok(&bot, "tickets.note", note);
+    assert_eq!(work(&ada)["quiet_since"], Value::Null);
 
     // Whoever may see none of it is told of nobody at work (G8).
     let hidden = of(&eve);
@@ -501,6 +513,7 @@ fn everyone_sees_what_an_agent_is_doing_and_whom_it_waits_for() {
     assert_eq!(of(&ada)["agents"][0]["work"].as_array().unwrap().len(), 1);
     assert_eq!((&w["about"], &w["stuck"]), (&json!(format!("ticket:{t}")), &json!(true)));
     assert_eq!((&w["waits_for"], &w["asked"]), (&json!([ada.member]), &json!(format!("decision:{d}"))));
+    assert_eq!(w["noted"], "In full?");
     // What waits for her says what it is for.
     let need = o.ok(&ada, "home.show", json!({}))["needs"][0].clone();
     assert_eq!((&need["kind"], &need["part_of"]), (&json!("decision"), &json!([format!("ticket:{t}"), goal])));

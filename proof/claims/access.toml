@@ -559,6 +559,24 @@ check = "a_deleted_organization_stops_can_be_restored_and_is_erased"
 limits = "Random courses with two organizations and a store that fails now and then. Files go later, once no other organization needs the same contents. Backups are not looked at, and copies that others made while it was open stay with them."
 
 [[claim]]
+supports = ["ACC-13", "ACC-10"]
+claim = "The last owner cannot delete their account while the organization needs them, and can once they deleted the organization."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/closing.rs"
+check = "the_last_owner_can_go_once_the_organization_is_deleted"
+limits = "One history, with an owner who is alone and one organization."
+
+[[claim]]
+supports = ["ACC-13", "ACC-1"]
+claim = "An identity provider cannot remove the last owner who is a person."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/accounts.rs"
+check = "a_provider_cannot_remove_the_last_owner"
+limits = "The three ways that SCIM has to say it, over the real routes, with a provider written for the test."
+
+[[claim]]
 supports = ["ACC-13", "QUAL-4"]
 claim = "Erasing an organization removes its state and log for every server that shares the database, and nothing of any other organization."
 level = "tested"
@@ -592,7 +610,8 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/table.rs"
 check = "every_row_of_the_table_holds_in_the_operations_that_do_it"
-limits = "31 operations, one to five for each row, on one public repository and one public team. Of the last row only accepting changed rules of a pull request is tried, and opening a terminal is not. Git pushes have claims of their own."
+limits = "35 operations, one to five for each row, on one public repository and one public team, by people and programs of theirs. Agents are covered by the shared check, except that they are refused terminals (CI-17). Git pushes, and private channels, have claims of their own. An action that is not in the table is covered where its requirement is."
+completes = true
 
 [[claim]]
 supports = ["ACC-13", "ACC-3"]

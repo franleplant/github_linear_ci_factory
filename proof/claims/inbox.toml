@@ -170,6 +170,15 @@ check = "everyone_sees_what_an_agent_is_doing_and_whom_it_waits_for"
 limits = "One story with one agent that works elsewhere. Runs of agents that Plumbline hosts are listed too and not tried here. What an agent does without a ticket, a pull request, a question or a run is not known. A review asked of a team names nobody."
 
 [[claim]]
+supports = ["FAC-21", "TKT-12"]
+claim = "An agent that holds a ticket and gave no sign of life for two hours is said to be quiet since then, with what its last note found, and the next sign of life ends that."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "everyone_sees_what_an_agent_is_doing_and_whom_it_waits_for"
+limits = "One agent with a hold that lasts ten hours. With a hold that does not run out nobody can tell. An agent that works on its own machine for hours and tells nobody counts as quiet. That several who wrote the same are shown as one was looked at by eye."
+
+[[claim]]
 supports = ["FAC-21", "FAC-36", "FAC-8", "NAV-2", "PR-1", "PR-4"]
 claim = "On screen, one page lists what agents of other programs work on under the goal it serves, those that wait for a person first. A question on Now names its ticket and goal. A pull request that no rule holds back and that claims nothing is not shown as a success, in its list or on its page."
 level = "tested"
