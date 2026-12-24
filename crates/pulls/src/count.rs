@@ -6,7 +6,6 @@ use crate::model::*;
 use crate::others::others;
 use code::gate;
 use code::model::{AgentApprovals, BranchRule};
-use kernel::access::TeamMember;
 use kernel::*;
 use objects::{Oid, names};
 use rules::pulls::{self as rule, Approval, Policy};
@@ -73,7 +72,7 @@ fn member(v: &View, id: &str) -> Result<Option<Member>, Fault> {
 fn is_or_has(v: &View, who: &Subject, member: &str) -> Result<bool, Fault> {
     Ok(match who {
         Subject::Member(m) => m == member,
-        Subject::Team(t) => v.get::<TeamMember>(&(t.clone(), member.to_owned()))?.is_some(),
+        Subject::Team(t) => v.is_in_team(member, t)?,
     })
 }
 /// The runs behind a run, itself first.

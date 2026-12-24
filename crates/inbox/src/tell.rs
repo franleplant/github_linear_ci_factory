@@ -186,6 +186,5 @@ pub fn managers(tx: &Tx, place: &Scope) -> Result<BTreeSet<String>, Fault> {
     Ok(all)
 }
 pub fn team(tx: &Tx, team: &str) -> Result<Vec<String>, Fault> {
-    let all = tx.list::<kernel::access::TeamMember>(&(team,), None, usize::MAX)?.items;
-    Ok(all.into_iter().map(|m| m.member).collect())
+    Ok(tx.everyone_in(team)?.into_iter().collect())
 }
