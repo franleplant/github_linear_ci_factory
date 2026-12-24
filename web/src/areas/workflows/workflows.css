@@ -113,7 +113,7 @@
 .test-line > .status:first-child { min-inline-size: 72px; }
 .test-name { flex: 1 1 200px; min-inline-size: 0; overflow-wrap: anywhere; }
 .test-history > li { display: grid; grid-template-columns: 80px minmax(40px, 1fr) 60px minmax(0, 1fr) auto; align-items: center; gap: var(--s3); min-block-size: 28px; }
-.unreliable { display: grid; gap: var(--s2); padding-block: var(--s4); border-block-end: 1px solid var(--line); }
+.unreliable { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); padding-block: var(--s4); border-block-end: 1px solid var(--line); }
 .unreliable-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4); }
 .unreliable-facts > span { display: inline-flex; flex-wrap: wrap; min-inline-size: 0; max-inline-size: 100%; overflow-wrap: anywhere; gap: 0 0.35em; align-items: center; white-space: pre-wrap; }
 

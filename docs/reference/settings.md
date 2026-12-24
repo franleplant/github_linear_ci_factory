@@ -9,8 +9,6 @@ Every setting of the organization, a team, a repository or yourself: what holds 
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `settings_list` |

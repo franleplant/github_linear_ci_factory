@@ -2,7 +2,8 @@
 # Every check, or only the ones named: rust postgres kani web e2e spec runner evidence.
 # e2e-1 and e2e-2 are the halves of e2e.
 # There is also speed, only when named, because a busy machine can fail it, and install, which needs
-# Docker and tries the images and instructions of docs/OPERATE.md. systems tries the command line
+# Docker and tries the images and instructions of docs/OPERATE.md. stranger installs with only what that
+# page says and does J1 there. cut-off is e2e without any network, and needs root. systems tries the command line
 # program and the runner for Windows and macOS. journeys does the journeys of PRODUCT.md with real containers, and
 # needs root and the network. day makes the test day of docs/PROOF.md, with 308 agents.
 # model asks a real model provider with the key in MODEL_KEY: the Claude API, or the one at MODEL_ADDRESS
@@ -32,6 +33,13 @@ postgres() {
 install() {
   python3 scripts/try_install.py
   python3 scripts/try_loss.py
+}
+stranger() { python3 scripts/try_stranger.py; }
+# Every browser script again, on a computer that reaches nothing outside itself. Building may need the network.
+cut-off() {
+  cargo build -q --release -p server -p cli
+  scripts/packages.sh
+  python3 scripts/cut_off.py scripts/e2e.sh
 }
 model() {
   # A proxy that adds the key itself would also add it to the request that has to fail.
@@ -148,7 +156,7 @@ together=() alone=()
 for stage in "$@"; do
   case "$stage" in
     rust | kani | web | spec | runner | evidence) together+=("$stage") ;;
-    postgres | e2e | e2e-1 | e2e-2 | speed | install | systems | journeys | day | model) alone+=("$stage") ;;
+    postgres | e2e | e2e-1 | e2e-2 | speed | install | stranger | cut-off | systems | journeys | day | model) alone+=("$stage") ;;
     *) echo "No check called $stage" >&2; exit 2 ;;
   esac
 done

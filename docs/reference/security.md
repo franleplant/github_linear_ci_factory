@@ -9,8 +9,6 @@ What a repository published about its own vulnerabilities, newest first.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `security_advisories` |
@@ -40,8 +38,6 @@ plumbline security advisories tills
 One advisory of a repository: what is affected, how badly, and which version fixes it.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -82,8 +78,6 @@ plumbline security advisory adv1   # refused, as there is no such advisory
 ## Close private report
 
 Says that a private report needs no fix, with the reason. It stays private, and can be opened again.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -130,8 +124,6 @@ plumbline security close-report $REPORT "The shop checks this when it packs the 
 ## Edit private report
 
 Changes the title, the text or the severity of a private report. Whoever wrote it can do this, and those who manage the repository.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -183,8 +175,6 @@ One private report of a vulnerability. What was said about it is in chat.read, w
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `security_get` |
@@ -231,8 +221,6 @@ plumbline security get $REPORT
 
 Takes back that an advisory is published in the moment in which the fix merges. What is written stays.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `security_hold_advisory` |
@@ -277,8 +265,6 @@ plumbline security hold-advisory $REPORT   # refused, as nobody agreed to it yet
 ## Let someone in
 
 Lets a member see a private report and work on its fix, or takes that away. Those who manage the repository see it anyway.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -331,8 +317,6 @@ Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `security_publish_advisory` |
@@ -380,8 +364,6 @@ plumbline security publish-advisory $REPORT $VERSION --with-fix   # refused, as 
 
 Opens a private report that was closed.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `security_reopen_report` |
@@ -426,8 +408,6 @@ plumbline security reopen-report $REPORT
 ## Report a vulnerability
 
 Tells those who manage a repository about a vulnerability in private. Only you, they, and those they let in can see it. Answers come in the discussion of the report. Do not open a ticket for it, because others could read that.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -479,8 +459,6 @@ The private reports of vulnerabilities that you can see, newest first.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `security_reports` |
@@ -509,8 +487,6 @@ plumbline security reports
 ## Choose how you are thanked
 
 Says which name the advisory thanks for a report, or that it names nobody. Only whoever wrote the report decides that.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -557,8 +533,6 @@ plumbline security set-credit $REPORT --name "Sam of Example"
 ## Start the fix
 
 Makes a private copy of the repository to fix a vulnerability in. Only those who see the report see it, with its branches, pull requests and checks. The rules of the repository hold there too. What merges in the copy merges in the repository at the same moment, and everyone who can read that can read the fix from then on.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -609,8 +583,6 @@ Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `security_withdraw_advisory` |
@@ -651,8 +623,6 @@ plumbline security withdraw-advisory adv1 "It was never negative"   # refused, a
 ## Write advisory
 
 Writes what will be said in public about a vulnerability. Those who can work on the fix can do this. Nothing is public until a person who manages the repository publishes it, and a change after they agreed needs them again.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

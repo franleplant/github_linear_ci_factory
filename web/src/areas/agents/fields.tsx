@@ -66,7 +66,7 @@ export function Choose<T extends string>(p: Shared & { value: T; options: (Optio
     </Labelled>
   );
 }
-export function Tick(p: { label: string; hint?: string; value: boolean; onChange: (value: boolean) => void }) {
+export function Tick(p: { label: ReactNode; hint?: string; value: boolean; onChange: (value: boolean) => void }) {
   const id = useId();
   return (
     <div className="check">

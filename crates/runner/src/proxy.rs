@@ -257,6 +257,8 @@ fn one(
                 request += &format!("{l}\r\n");
             }
         }
+        // The server is asked by its own name: what stands in front of it may know no other.
+        let host = if reach.is_server(&host, port) { reach.server.0.clone() } else { host };
         let host = if host.contains(':') { format!("[{host}]") } else { host };
         let host = if port == 80 { host } else { format!("{host}:{port}") };
         request += &format!("Host: {host}\r\n\r\n");
@@ -376,6 +378,23 @@ mod tests {
         for bad in ["", ":80", "a b", "a\r\nX: y", "user@host", "host:port"] {
             assert_eq!(split(bad, 443), None, "{bad}");
         }
+    }
+
+    /// Under a name it does not know, a proxy in front of the server gives an empty answer, and Git
+    /// takes that for an empty repository.
+    #[test]
+    fn the_server_is_asked_by_its_own_name() {
+        let inside = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = inside.local_addr().unwrap().port();
+        let reach = Reach { server: ("localhost".into(), port), ..Reach::default() };
+        let (step, ours) = UnixStream::pair().unwrap();
+        std::thread::spawn(move || one(ours, &reach, &|_| true, &std::sync::mpsc::channel().0, &|_| ()));
+        write!(&step, "GET http://{HERE}:{port}/health HTTP/1.1\r\nHost: {HERE}:{port}\r\n\r\n").unwrap();
+        let (asked, _) = head(&mut inside.accept().unwrap().0).unwrap();
+        assert!(
+            asked.starts_with("GET /health ") && asked.contains(&format!("\r\nHost: localhost:{port}\r\n")),
+            "{asked}"
+        );
     }
 
     #[test]

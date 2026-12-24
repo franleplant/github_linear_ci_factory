@@ -9,8 +9,6 @@ One component: how to use it, what it asks for and gives back, its text, and whi
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `components_get` |
@@ -50,8 +48,6 @@ plumbline components get open-ticket
 Steps and workflows that you can use in yours: those that are built in, and those that your organization shares.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

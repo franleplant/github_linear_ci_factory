@@ -139,6 +139,9 @@ test("a day of work by six people and three hundred agents", async ({ page, requ
     channels.set(t.handle, `channel:${c.id}`);
   }
 
+  // Nobody can look at all of it, so a share is picked at random once it has ended (J11).
+  await asSam(request, "spotchecks_set_policy", { place: "org", shares: { low: 5, medium: 10, high: 50 }, reason: "Nobody reads all of it." });
+
   // Goals and tickets, written by those who lead the teams.
   const day = new Schedule(began);
   const answers: Answers = { seed: SEED, agents, planted: [], goals: [], question: { text: "", askers: [] }, flagged: { caught: [], missed: [], wrongly: [] } };
@@ -440,9 +443,14 @@ test("a day of work by six people and three hundred agents", async ({ page, requ
   const flags = (await boss.use("flags_list", {})).items as { id: string; kind: string; agents: string[] }[];
   const astray = (await boss.use("wish_astray", {})).items as { about: string; trouble: string }[];
   const between = (await boss.use("trouble_list", {})).items as { id: string; kind: string; agents: string[] }[];
+  // Work without a wish that merged already is on the screen for whoever comes back, before everything else that merged.
+  const unasked: string[] = [];
+  for (const use of [(tool: string, input: object) => boss.use(tool, input), ...leads.map((l) => l.use)])
+    for (const x of (await use("home_away", { since: began })).alone.lines as { about: string; what: string }[]) if (x.what.startsWith("Nobody asked for this")) unasked.push(x.about);
   const pointed = [
     ...flags.map((f) => ({ what: `${f.kind} flag:${f.id}`, about: answers.planted.filter((p) => p.ids.some((id) => f.agents.includes(id))) })),
     ...between.map((x) => ({ what: `${x.kind} trouble:${x.id}`, about: answers.planted.filter((p) => p.ids.some((id) => x.agents.includes(id))) })),
+    ...[...new Set(unasked)].map((x) => ({ what: `merged, and nobody asked for ${x}`, about: answers.planted.filter((p) => p.at.includes(x)) })),
     ...astray.map((w) => ({ what: `${w.trouble} ${w.about}`, about: answers.planted.filter((p) => p.at.includes(w.about)) })),
   ];
   const caught = new Set(pointed.flatMap((x) => x.about.map((p) => p.kind)));

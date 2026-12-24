@@ -40,7 +40,7 @@ function Tools(p: { tools: string[]; onChange: (tools: string[]) => void }) {
         return (
           <details key={g.area}>
             <summary>
-              {g.name}
+              {g.area.startsWith("@") ? <bdi>{g.name}</bdi> : g.name}
               <span className="small muted">{has(whole) ? t("everything") : some > 0 && t("{n} of {all}", { n: some, all: g.all.length })}</span>
             </summary>
             <label className="check-line">
@@ -116,7 +116,7 @@ function Helpers(p: { d: AgentDefinition; onChange: (helpers: string[]) => void 
   const known = (useRead("agents.list", {}).data?.items ?? []).filter((a) => !a.outside).map((a) => a.member.name);
   const all = [...new Set([...known, ...chosen])].filter((n) => n !== p.d.name);
   if (all.length === 0) return <p className="muted">{t("There are no other agents yet.")}</p>;
-  return all.map((name) => <Tick key={name} label={name} value={chosen.includes(name)} onChange={(on) => p.onChange(on ? [...chosen, name] : chosen.filter((n) => n !== name))} />);
+  return all.map((name) => <Tick key={name} label={<bdi>{name}</bdi>} value={chosen.includes(name)} onChange={(on) => p.onChange(on ? [...chosen, name] : chosen.filter((n) => n !== name))} />);
 }
 
 function Fields(p: { d: AgentDefinition; providers: Provider[]; problems: AgentProblem[]; onChange: (d: AgentDefinition) => void }) {
@@ -320,9 +320,10 @@ const blank: AgentDefinition = { name: "", instructions: "", tools: [], may: {},
 
 export function NewAgent() {
   const go = useNavigate();
+  const models = useRead("providers.list", {});
   return (
     <Page title={t("New agent")} crumbs={[{ name: t("Agents"), to: "/agents/all" }]}>
-      <Editor start={{ by: "form", definition: blank }} onDone={(id) => void go(`/agents/a/${id}`)} onCancel={() => void go("/agents/all")} />
+      <Loaded read={models}>{() => <Editor start={{ by: "form", definition: blank }} onDone={(id) => void go(`/agents/a/${id}`)} onCancel={() => void go("/agents/all")} />}</Loaded>
     </Page>
   );
 }

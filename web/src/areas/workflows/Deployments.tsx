@@ -89,7 +89,9 @@ function OneTarget(p: { now: TargetNow; place: boolean }) {
   const names = useNames();
   // The first page has the latest, and five of them are shown.
   const history = useRead("deployments.list", { place: target.place, target: target.name });
-  const earlier = (history.data?.items ?? []).filter((d) => d.id !== live?.id && d.id !== busy?.id && !waiting.some((w) => w.id === d.id)).slice(0, 5);
+  const before = (history.data?.items ?? []).filter((d) => d.id !== live?.id && d.id !== busy?.id && !waiting.some((w) => w.id === d.id));
+  const earlier = before.slice(0, 5);
+  const bad = earlier.filter((d) => d.state === "rolled_back" || d.state === "failed").length;
   return (
     <section className="target">
       <header>
@@ -132,7 +134,14 @@ function OneTarget(p: { now: TargetNow; place: boolean }) {
       </div>
       {earlier.length > 0 && (
         <details>
-          <summary>{t("Earlier deployments")}</summary>
+          <summary>
+            {before.length > earlier.length ? t("The last {n} earlier deployments", { n: earlier.length }) : plural(earlier.length, { one: "{n} earlier deployment", other: "{n} earlier deployments" })}{" "}
+            {bad > 0 && (
+              <StatusMark mark="failed" tone="bad">
+                {plural(bad, { one: "{n} went wrong", other: "{n} went wrong" })}
+              </StatusMark>
+            )}
+          </summary>
           <ul className="earlier">
             {earlier.map((d) => (
               <li key={d.id}>

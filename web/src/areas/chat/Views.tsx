@@ -431,7 +431,7 @@ export function Scheduled() {
             {r.messages.map((m) => (
               <li key={m.id} className="later">
                 <p className="byline small">
-                  <strong>{m.refused ? t("Was not sent") : fullTime(m.at)}</strong>
+                  <strong>{m.refused ? t("Was not sent") : <time dateTime={new Date(m.at).toISOString()}>{fullTime(m.at)}</time>}</strong>
                   <Reference subject={m.conversation.replace(/^thread:/, "message:")} />
                 </p>
                 {m.refused && <p className="refusal">{m.refused}</p>}

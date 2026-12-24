@@ -7,8 +7,6 @@ Everything that can be done with machines. [The guide](../guide/machines.md) exp
 
 Attaches one of your own machines to run commands and agents. Then start the runner program on it with the same key.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `machines_add` |
@@ -49,8 +47,6 @@ For the runner program: the cache to start a step from, and whether it is exactl
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `machines_cache` |
@@ -84,8 +80,6 @@ For the runner program: what the agent of a step it holds wants done next.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `machines_errand` |
@@ -115,8 +109,6 @@ plumbline machines errand $MACHINE $KEY "$ATTEMPT"   # refused
 ## Errand done
 
 For the runner program: what came of something an agent wanted done.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -149,8 +141,6 @@ plumbline machines errand-done $MACHINE $KEY "$ATTEMPT" 0 "All tests passed"   #
 ## Finish step
 
 For the runner program: says how a step went. Only the current holder's answer counts.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -187,8 +177,6 @@ plumbline machines finish $TESTS $KEY "$FAILING" false --note "A test failed."
 For the server: whether this machine may hold lines open for visitors, and for which preview or terminal.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -249,8 +237,6 @@ The machines attached to a place, whether each is answering, and what it is doin
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `machines_list` |
@@ -279,8 +265,6 @@ plumbline machines list --place org
 
 For the runner program: what it does can now be visited.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `machines_ready` |
@@ -305,8 +289,6 @@ Detaches a machine. What it was doing is given to another.
 
 Has consequences that are hard to undo. Preview it first.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `machines_remove` |
@@ -326,8 +308,6 @@ plumbline machines remove $OLD
 ## Still working
 
 For the runner program: keeps its hold on a step, and learns whether to go on.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -360,8 +340,6 @@ plumbline machines renew $MACHINE $KEY "$ATTEMPT"
 ## Say what a machine is
 
 For the runner program: that the machine is there, and what it is. Call it at the start, and every minute while there is no work.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -398,8 +376,6 @@ plumbline machines report $MACHINE $KEY --is '{"system": "linux", "processor": "
 
 For the runner program: adds to the log of a step it holds, in whole lines.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `machines_say` |
@@ -432,8 +408,6 @@ For the runner program: the values of the secrets of a step it holds, and proofs
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `machines_secrets` |
@@ -464,8 +438,6 @@ plumbline machines secrets $MACHINE $KEY "$ATTEMPT"
 
 For the runner program: takes the next step, held for a minute at a time.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `machines_take` |
@@ -495,8 +467,6 @@ FAILING=$(plumbline machines take $TESTS $KEY --only work.attempt)
 ## Ask the model
 
 For the runner program: hands on what an agent's program asks its model. The model is the agent's, whatever the program names, and the cost counts for the agent.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -529,8 +499,6 @@ For the runner program: the answer to something that an agent's program asked it
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `machines_thought` |
@@ -562,8 +530,6 @@ plumbline machines thought $MACHINE $KEY "$ATTEMPT" 1   # refused
 For the runner program: whether there is work this machine could take.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

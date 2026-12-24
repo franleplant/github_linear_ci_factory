@@ -64,8 +64,6 @@ plumbline decisions answer $ASKED 0 --comment "The shops cannot replace their si
 
 Gives one answer to the same question from several. They have to ask the same, with the same options, in the same place, and about the same kind of thing. A question that approves something is always answered by itself.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `decisions_answer_together` |
@@ -163,8 +161,6 @@ ONE=$(plumbline decisions ask ticket:$TICKET "May I order paint?" '[{"label": "Y
 
 Asks people again from now on, also in runs that it already let go on: what they have not done yet, they ask again. What was done stays.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `decisions_end_standing` |
@@ -236,8 +232,6 @@ plumbline decisions get $ASKED
 
 Gives back a decision that you took, so that it waits for everyone who was asked again.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `decisions_give_back` |
@@ -292,8 +286,6 @@ plumbline decisions give-back $OPEN
 ## Hand over
 
 Hands an open decision that waits for you to another person, who has to be able to write where it was asked. Whoever asked sees who has it now.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -391,8 +383,6 @@ How many questions an agent or a workflow asked in the last 12 weeks, how long t
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `decisions_questions` |
@@ -430,8 +420,6 @@ plumbline decisions questions member:$BOT
 Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. Changing one ends what it let runs do so far. An agent that works from outside has no run to hold, so its questions go to a person.
 
 A person has to confirm it with their own sign-in.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -472,8 +460,6 @@ plumbline decisions set-standing tickets.cancel '["team:core"]' 5 $UNTIL "Duplic
 
 Hands all questions that wait for you, and those that come, to another person until a time you choose, such as while you are on leave. A question where they cannot write still waits for you, and you can always answer yourself.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `decisions_stand_in` |
@@ -505,8 +491,6 @@ Who answers your questions for a while, and for whom you do.
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `decisions_stand_ins` |
@@ -530,8 +514,6 @@ The questions that people have settled in advance, where you can see them: which
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `decisions_standing` |
@@ -546,8 +528,6 @@ STANDING=$(plumbline decisions standing --only 0.id)
 ## Take
 
 Says that you will answer an open decision, so that the others who were asked need not. They see that you have it, and it waits only for you.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

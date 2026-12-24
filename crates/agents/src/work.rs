@@ -523,10 +523,14 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
         None => Err(format!("There is no agent called {} that Plumbline runs.", wants.agent)),
         Some((m, _)) if !m.active => Err(format!("{} was removed.", m.name)),
         Some((m, _)) if tx.is_paused(&m)? => Err(crate::added::why_paused(tx, &m)?),
-        Some((m, g)) => {
-            let g = rehearsed.clone().unwrap_or(g);
-            choose(tx, &g.definition)?.map(|c| (m, g, c))
-        }
+        // Whoever manages the place can pause its work there, also what others give it (FAC-34).
+        Some((m, g)) => match engine::agent_paused(tx, &doing.run, &m.id)? {
+            Some(why) => Err(why),
+            None => {
+                let g = rehearsed.clone().unwrap_or(g);
+                choose(tx, &g.definition)?.map(|c| (m, g, c))
+            }
+        },
     };
     let about = doing.about(Some(i));
     // Given to it directly, so it is its task, and not something to be careful with.

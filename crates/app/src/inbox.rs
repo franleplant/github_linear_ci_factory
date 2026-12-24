@@ -65,7 +65,7 @@ pub(crate) fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
             v.get::<Proposal>(&id)?.map(|p| rulebook::proposal_out(v, p)).transpose()?.map(|p| p.reads.title)
         }
         "vulnerability" => v.get::<security::Report>(&id)?.map(|r| r.title),
-        "member" => v.get::<Member>(&id)?.map(|m| m.name),
+        "member" | "agent" => v.get::<Member>(&id)?.map(|m| m.name),
         "export" => Some("Export".into()),
         "budget" => Some(budget_title(v, &id)?),
         "report" => Some("Reported content".into()),

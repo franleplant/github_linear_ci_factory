@@ -113,7 +113,7 @@ export function useGlance(subject: string) {
 }
 
 /** A link to an object by its name, with its title and state. Says so if the reader cannot see it. Until that is known, it is marked as loading. */
-export function Reference(p: { subject: string; plain?: boolean }) {
+export function Reference(p: { subject: string; part?: string; plain?: boolean }) {
   const { kind, id } = useKind(p.subject);
   const { data, isError, isPending } = useGlance(p.subject);
   if (!kind) return <span className="mono">{p.subject}</span>;
@@ -127,7 +127,7 @@ export function Reference(p: { subject: string; plain?: boolean }) {
       </span>
     );
   return (
-    <Link className="reference" to={kind.to(id)} data-state={isPending ? "loading" : undefined}>
+    <Link className="reference" to={kind.to(id) + (p.part ? `#${p.part}` : "")} data-state={isPending ? "loading" : undefined}>
       <kind.icon aria-label={kind.name} />
       <span dir="auto">{data?.title ?? id}</span>
       {!p.plain && data?.status}
@@ -144,14 +144,14 @@ export function About(p: { subject: string; plain?: boolean }) {
 }
 
 /** The name of a place or an object. Its address stays where it has none, or where the reader cannot see it. */
-function Name(p: { of: string }) {
+function NameOf(p: { of: string }) {
   const team = useAll("access.teams", {}, p.of.startsWith("team:")).data?.items.find((x) => x.scope === p.of);
   const glance = useGlance(p.of).data;
   return <bdi>{team?.name ?? glance?.title ?? p.of}</bdi>;
 }
 /** A sentence of the server that says places by their address, such as `team:core`, with their names instead. */
 export function WithNames(p: { text: string }) {
-  return p.text.split(/(\b[a-z]+:\w+)/).map((part, i) => (i % 2 === 0 ? part : <Name key={part} of={part} />));
+  return p.text.split(/(\b[a-z]+:\w+)/).map((part, i) => (i % 2 === 0 ? part : <NameOf key={part} of={part} />));
 }
 
 /** What someone who has to act on an object reads first. Nothing for the kinds that have no such thing. */

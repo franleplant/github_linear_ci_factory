@@ -9,8 +9,6 @@ Says whether everything that happened to tickets and in merge queues here is all
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `conformance_get` |

@@ -1,7 +1,7 @@
 // The operations an agent can be given, by area, in the words the rest of the product uses.
 import { titleOf } from "../../api/client";
 import { type OpName, ops } from "../../api/ops.gen";
-import { inOrder, t } from "../../text";
+import { fromServer, inOrder, t } from "../../text";
 
 const areaNames: Record<string, string> = {
   access: t("Members, teams and access"),
@@ -37,7 +37,7 @@ const areaNames: Record<string, string> = {
   views: t("Views"),
   workflows: t("Workflows"),
 };
-export const areaName = (area: string): string => areaNames[area] ?? area.charAt(0).toUpperCase() + area.slice(1).replaceAll("_", " ");
+export const areaName = (area: string): string => areaNames[area] ?? fromServer(area.charAt(0).toUpperCase() + area.slice(1).replaceAll("_", " "));
 
 /** Every area with its operations. Those of the runner program are for machines only. */
 export const areas: { area: string; all: OpName[] }[] = (() => {

@@ -9,8 +9,6 @@ What an agent or program wants to do, exactly, what would happen, which rule ask
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `approvals_get` |
@@ -55,8 +53,6 @@ What agents and programs asked to be approved, those that wait first, then the l
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `approvals_list` |
@@ -87,8 +83,6 @@ Which actions of agents and programs a person has to approve first, for the orga
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `approvals_policies` |
@@ -111,8 +105,6 @@ plumbline approvals policies
 Says which actions of agents and programs wait until a person has approved exactly that action. Only a person who manages the place can do this.
 
 A person has to confirm it with their own sign-in.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

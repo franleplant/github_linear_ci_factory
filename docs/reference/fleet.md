@@ -7,8 +7,6 @@ Everything that can be done with fleet. [The guide](../guide/fleet.md) explains 
 
 Agrees to steering the work of agents in a place that you manage, or does not. While a pause holds you can change your answer for your place.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `fleet_answer_steer` |
@@ -44,8 +42,6 @@ Shows which work of agents pausing, stopping or reprioritizing a goal, project, 
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `fleet_covers` |
@@ -80,8 +76,6 @@ What an agent has open: tickets, pull requests, tasks, questions, and workflows 
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `fleet_open_work` |
@@ -109,8 +103,6 @@ plumbline fleet open-work $SCOUT
 ## Resume agent work
 
 Ends a pause of the work of many agents. Only what that pause stopped goes on. What a budget or someone else stopped stays as it is.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -148,8 +140,6 @@ Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `fleet_retire` |
@@ -180,8 +170,6 @@ plumbline fleet retire $SCOUT "There are no bugs left"   # refused
 Every agent there is, wherever it runs: what it is for, who answers for it, what it is doing now, what it did last, what it cost, and what came of its work. It points out agents that do the same, that do nothing, or that cost much, and who answers for more agents than they keep up with.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -214,8 +202,6 @@ plumbline fleet roster
 Pauses, stops or reprioritizes all agent work for a goal, project, team, repository or agent at once. It takes effect where you manage the place, for tasks you started, and for agents you answer for, and asks someone who manages the place for the rest. Work of people is left alone.
 
 Has consequences that are hard to undo. Preview it first.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -255,8 +241,6 @@ One action that steered the work of many agents: what it was, why, where it take
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `fleet_steering` |
@@ -289,8 +273,6 @@ plumbline fleet steering $PAUSE
 Pauses of the work of many agents that hold now, what waits for someone to agree, and what was done lately.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

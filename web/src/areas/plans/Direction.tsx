@@ -249,11 +249,11 @@ function GoalChange(p: { of: DirectionOut }) {
   return (
     <div className="goal-change">
       <div>
-        <h3>{t("The goal now")}</h3>
+        <h2>{t("The goal now")}</h2>
         {now ? <Said text={now} /> : <p className="muted">{t("Nobody has written one.")}</p>}
       </div>
       <div>
-        <h3>{t("What it becomes")}</h3>
+        <h2>{t("What it becomes")}</h2>
         <Said text={x.goal} />
       </div>
     </div>

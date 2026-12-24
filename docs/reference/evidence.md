@@ -201,8 +201,6 @@ What the evidence of several changes comes to: how many claims each makes, how m
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `evidence_brief` |
@@ -362,8 +360,6 @@ The tests that failed on this version of a change. For each: what added it, who 
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `evidence_failing_tests` |
@@ -494,8 +490,6 @@ plumbline evidence list shop --commit $NEXT
 ## Say what is not shown
 
 Says that nothing shows a claim on a change you worked on, and why. Reviewers see it on the claim, which stays unsupported until there is evidence.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -705,8 +699,6 @@ plumbline evidence properties shop
 ## Question this test
 
 Asks about a test that stops a change. The question goes to the pull request that added the test, where its author and reviewers read it, or to this one if that is not known.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

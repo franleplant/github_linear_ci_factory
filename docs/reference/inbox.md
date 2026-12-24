@@ -7,8 +7,6 @@ Everything that can be done with inbox. [The guide](../guide/inbox.md) explains 
 
 Alerts you in a browser or on a phone while Plumbline is closed, about what you chose for the browser in the notification settings. The browser gives the address and the keys. Adding the same one again renews it.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `inbox_add_device` |
@@ -182,8 +180,6 @@ plumbline inbox count
 The browsers and phones that alert you while Plumbline is closed, about what you chose for the browser in the notification settings.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -364,8 +360,6 @@ plumbline inbox put-off ticket:$TICKET 4102444800000
 
 Stops the alerts in one of your browsers or phones, such as one you no longer have.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `inbox_remove_device` |
@@ -392,8 +386,6 @@ plumbline inbox remove-device $DEVICE
 ## Save for later
 
 Keeps any object or message for later, with a note that only you see. Reminds you of it in your inbox at a time, when anything happens to it, or when it is over. Saving it again replaces the note and the reminder.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -431,8 +423,6 @@ plumbline inbox save ticket:$TICKET --note "Ask the shop first" --remind-when ov
 What you saved for later, newest first, with your notes and when you will be reminded.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -487,8 +477,6 @@ plumbline inbox settings
 
 Chooses whether alerts in one of your browsers or phones show what they are about, which others can then read on a locked screen. If not, they say only what kind of thing it is and whose doing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `inbox_show_in_alerts` |
@@ -517,8 +505,6 @@ plumbline inbox show-in-alerts $DEVICE true
 
 Sends an alert to one of your browsers or phones, to see whether it arrives.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `inbox_test_alert` |
@@ -544,8 +530,6 @@ plumbline inbox test-alert $DEVICE
 ## Do not keep
 
 Takes something off what you saved, with its note and its reminder.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

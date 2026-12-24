@@ -1299,6 +1299,16 @@ limits = "Compares words, so two agents that are told the same in other words ar
 
 [[claim]]
 supports = ["FAC-36"]
+completes = true
+claim = "An agent whose results cost more than three times what is usual here is pointed out, and so is one that cost that much and has none. One that did much for its money is not."
+level = "tested"
+covers = "code"
+file = "crates/fleet/src/lib.rs"
+check = "an_agent_that_costs_much_for_what_comes_of_it_is_pointed_out"
+limits = "Counts merged changes and finished tickets as results, whatever they were worth. The cost of an agent that works elsewhere is not known, so it never stands out for that. Made up costs of up to six agents."
+
+[[claim]]
+supports = ["FAC-36"]
 claim = "An agent never stands out for its cost because it had more results, or stays hidden because it cost more."
 level = "checked_within_limits"
 covers = "code"
@@ -1532,7 +1542,17 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/steer.rs"
 check = "an_agent_of_someone_else_is_paused_only_where_one_manages_the_place"
-limits = "Tickets only. A step that a workflow of someone else would give this agent there is not kept from starting."
+limits = "Tickets only. Steps of workflows are the next claim."
+
+[[claim]]
+supports = ["FAC-34"]
+completes = true
+claim = "An agent that is paused in one place begins no step that a workflow of someone else gives it there, the run says why, and after the pause it works as before."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_that_is_paused_in_one_place_begins_no_step_of_a_workflow_there"
+limits = "One agent and one workflow. The step fails and has to be run again by someone, because the workflow is not what was paused. That an agent on a machine of its own stops is not in Plumbline's hands, and the page says so."
 
 [[claim]]
 supports = ["FAC-34"]

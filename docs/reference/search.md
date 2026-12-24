@@ -119,8 +119,6 @@ Passages in documents, tickets, messages and goals that have most of the telling
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `search_known` |
