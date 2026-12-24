@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 import { titleOf, useRead } from "../../api/client";
 import type { DecisionOut, DecisionWould, Ops, StandingOffer, StandingOut } from "../../api/ops.gen";
-import { fromServer, plural, rich, shortDate, t } from "../../text";
+import { dayAt, fromServer, plural, rich, shortDate, t } from "../../text";
 import { Facts, FormButton, Loaded, Notice, Reference, StatusMark, TextField, Time } from "../../ui";
 
 const title = (operation: string): string => titleOf(operation as keyof Ops);
@@ -34,14 +34,12 @@ export function WouldDo(p: { would: DecisionWould }) {
   );
 }
 
-const day = (at: number): string => new Date(at).toISOString().slice(0, 10);
-
 function Limits(p: { of: { place_names: string[]; most: number; until: number } }) {
   return (
     <>
       <Facts facts={[[t("Where"), <Places key="p" of={p.of.place_names} />]]} />
       <TextField name="most" label={t("At most, for each run")} hint={t("How many things it may change or make. More than that goes to a person.")} type="number" defaultValue={String(p.of.most)} required />
-      <TextField name="until" label={t("Until")} type="date" defaultValue={day(p.of.until)} required />
+      <TextField name="until" label={t("Until")} type="date" defaultValue={dayAt(p.of.until)} required />
     </>
   );
 }
