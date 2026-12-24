@@ -1498,6 +1498,19 @@ export type Counted = {
   /** They asked for the work or sponsor it. */
   asked_for_it: boolean;
 };
+/** Work of an agent, or that one could take. */
+export type Covered = {
+  /** `ticket:ID` or `run:ID`. */
+  about: string;
+  title: string;
+  place: Scope;
+  /** The agent that is on it. Absent for a workflow that no agent owns, and for a ticket that nobody has. */
+  member?: string | null;
+  /** It goes on now. Otherwise it only waits for an agent to take it. */
+  now: boolean;
+  /** It takes effect at once, because you manage the place, started it, or answer for the agent. Otherwise someone who manages the place is asked. */
+  yours: boolean;
+};
 /** What can be set on a ticket, whether new or not. What is left out stays as it is. */
 export type CreateIn = {
   team: string;
@@ -2865,6 +2878,8 @@ export type Hold = {
   until?: number | null;
   /** How long it lasts without a sign of life, in milliseconds. Absent if it does not run out. */
   length?: number | null;
+  /** Set while a pause of all agent work here stops the clock (FAC-34). */
+  paused?: PausedHold | null;
 };
 /** Something a repository says always holds, for the parts it is about. */
 export type HoldsForPart = {
@@ -4357,6 +4372,12 @@ export type PastStanding = {
   /** The pull request that brought the code it is about, such as `pull:12`. */
   pull?: string | null;
 };
+export type PausedHold = {
+  /** The pause, as in `fleet.steering`. */
+  by: string;
+  /** How much time was left, in milliseconds. Absent if the clock did not run. */
+  left?: number | null;
+};
 export type Pending = {
   org: string;
   /** Why it did not work. Being worked on, if left out. */
@@ -5760,10 +5781,12 @@ export type RunPause = {
   /** When it is cancelled if nobody resumes it. The clock stands still in an emergency stop. */
   until: number;
   was_cancelling: boolean;
+  /** The pause of many agents that paused it, as in `fleet.steering`. */
+  steering?: string | null;
   /** Other runs wait because of it, and the owner was told (WF-11). */
   told?: boolean;
 };
-export type RunPauseCause = "person" | "budget" | "emergency" | "owner" | "parent" | "author";
+export type RunPauseCause = "person" | "budget" | "emergency" | "owner" | "parent" | "author" | "steered";
 /** One of the things that keep a run paused. */
 export type RunPausedBy = {
   cause: RunPauseCause;
@@ -6122,6 +6145,62 @@ export type Stay = {
   slow: number;
   /** Those that finished in these weeks, the longest in this state first. */
   tickets: (string)[];
+};
+export type SteerKind = "pause" | "stop" | "priority";
+/** Whether someone who manages a place agreed to what another person wants there. */
+export type SteerPlace = {
+  place: Scope;
+  /** It takes effect here. Absent while nobody has answered. */
+  agreed?: boolean | null;
+  /** Whoever answered. Absent where whoever steered manages the place themselves. */
+  by?: Author | null;
+  at?: number | null;
+};
+/** An agent that was told of it. */
+export type SteerTold = {
+  ticket: string;
+  member: string;
+  place: Scope;
+};
+export type Steering = {
+  id: string;
+  /** `initiative:ID`, `project:ID`, `team:ID` or `repo:ID`. */
+  of: string;
+  kind: SteerKind;
+  /** 0 is urgent, 4 is lowest. */
+  priority?: number | null;
+  why: string;
+  by: Author;
+  at: number;
+  /** When a pause ends by itself. */
+  until?: number | null;
+  ended_at?: number | null;
+  /** Who resumed it. Absent if its time came. */
+  ended_by?: Author | null;
+  places: (SteerPlace)[];
+  /** Agents that held a ticket it covers. */
+  told: (SteerTold)[];
+  /** Everything it changed, so that ending it touches only that. */
+  did: (string)[];
+  /** Those of them that whoever steered could steer without managing the place, because they started it or answer for the agent (FAC-7). What a place answers does not count for these. */
+  own?: (string)[];
+  /** Where `of` belongs, and so who can read this. */
+  place: Scope;
+  origin: Origin;
+};
+export type SteeringOut = {
+  /** With only the places that you can see. */
+  steering: Steering;
+  /** It is a pause and holds now. */
+  holds: boolean;
+  /** How many more places it covers that you cannot see. */
+  unseen: number;
+  /** Agents that were told and have not said since where they stand. */
+  not_caught_up: (SteerTold)[];
+  /** You can end the pause. */
+  can_resume: boolean;
+  /** Places where you can agree to it, or not. */
+  can_answer: (Scope)[];
 };
 export type Step = {
   reason: Reason;
@@ -12862,6 +12941,42 @@ export interface Ops {
   not_watched: (string)[];
   can_change: boolean;
 } };
+  /** Agrees to steering the work of agents in a place that you manage, or does not. While a pause holds you can change your answer for your place. */
+  "fleet.answer_steer": { input: {
+  steering: string;
+  place: Scope;
+  /** False to leave the work there as it is, or to let it go on again. */
+  agree: boolean;
+}; output: {
+  /** With only the places that you can see. */
+  steering: Steering;
+  /** It is a pause and holds now. */
+  holds: boolean;
+  /** How many more places it covers that you cannot see. */
+  unseen: number;
+  /** Agents that were told and have not said since where they stand. */
+  not_caught_up: (SteerTold)[];
+  /** You can end the pause. */
+  can_resume: boolean;
+  /** Places where you can agree to it, or not. */
+  can_answer: (Scope)[];
+} };
+  /** Shows which work of agents pausing, stopping or reprioritizing a goal, project, team or repository would cover, and for which of it someone else has to agree. Changes nothing. */
+  "fleet.covers": { input: {
+  /** `initiative:ID`, `project:ID`, `team:ID` or `repo:ID`. */
+  of: string;
+  /** What you mean to do. It decides what you have to be allowed to. */
+  kind: SteerKind;
+}; output: {
+  /** Everything it covers that you can see, what goes on now first. */
+  work: (Covered)[];
+  /** How much more there is in places that you cannot see. */
+  unseen: number;
+  /** Places that you can see and where someone else has to agree. */
+  asks: (Scope)[];
+  /** How many more such places there are that you cannot see. */
+  asks_unseen: number;
+} };
   /** What an agent has open: tickets, pull requests, tasks, questions, and workflows it answers for, with what becomes of each if the agent is retired. */
   "fleet.open_work": { input: {
   agent: string;
@@ -12872,6 +12987,23 @@ export interface Ops {
   unseen?: number | null;
   /** Whether you may retire it. */
   may_retire: boolean;
+} };
+  /** Ends a pause of the work of many agents. Only what that pause stopped goes on. What a budget or someone else stopped stays as it is. */
+  "fleet.resume": { input: {
+  steering: string;
+}; output: {
+  /** With only the places that you can see. */
+  steering: Steering;
+  /** It is a pause and holds now. */
+  holds: boolean;
+  /** How many more places it covers that you cannot see. */
+  unseen: number;
+  /** Agents that were told and have not said since where they stand. */
+  not_caught_up: (SteerTold)[];
+  /** You can end the pause. */
+  can_resume: boolean;
+  /** Places where you can agree to it, or not. */
+  can_answer: (Scope)[];
 } };
   /** Ends an agent for good. Its access and tokens end at once, its tasks are stopped, and its open work goes to whoever you name. What it did stays, and its name is not used again. Only a person can do it: whoever answers for the agent, or manages members. */
   "fleet.retire": { input: {
@@ -12897,6 +13029,58 @@ export interface Ops {
   agents: (Rostered)[];
   /** People and teams who answer for more agents than they keep up with. */
   behind: (BehindSponsor)[];
+} };
+  /** Pauses, stops or reprioritizes all agent work for a goal, project, team or repository at once. It takes effect where you manage the place, for tasks you started, and for agents you answer for, and asks someone who manages the place for the rest. Work of people is left alone. */
+  "fleet.steer": { input: {
+  /** `initiative:ID`, `project:ID`, `team:ID` or `repo:ID`. */
+  of: string;
+  kind: SteerKind;
+  /** Agents and people who are affected see it. */
+  why: string;
+  /** For a pause: when it ends by itself, in milliseconds since 1970. */
+  until?: number | null;
+  /** The new priority. 0 is urgent, 4 is lowest. */
+  priority?: number | null;
+}; output: {
+  /** With only the places that you can see. */
+  steering: Steering;
+  /** It is a pause and holds now. */
+  holds: boolean;
+  /** How many more places it covers that you cannot see. */
+  unseen: number;
+  /** Agents that were told and have not said since where they stand. */
+  not_caught_up: (SteerTold)[];
+  /** You can end the pause. */
+  can_resume: boolean;
+  /** Places where you can agree to it, or not. */
+  can_answer: (Scope)[];
+} };
+  /** One action that steered the work of many agents: what it was, why, where it takes effect, and which agents have not said since where they stand. */
+  "fleet.steering": { input: {
+  steering: string;
+}; output: {
+  /** With only the places that you can see. */
+  steering: Steering;
+  /** It is a pause and holds now. */
+  holds: boolean;
+  /** How many more places it covers that you cannot see. */
+  unseen: number;
+  /** Agents that were told and have not said since where they stand. */
+  not_caught_up: (SteerTold)[];
+  /** You can end the pause. */
+  can_resume: boolean;
+  /** Places where you can agree to it, or not. */
+  can_answer: (Scope)[];
+} };
+  /** Pauses of the work of many agents that hold now, what waits for someone to agree, and what was done lately. */
+  "fleet.steerings": { input: {
+  /** Only for this goal, project, team or repository. */
+  of?: string | null;
+}; output: {
+  /** Pauses that hold, and what waits for someone to agree. */
+  open: (SteeringOut)[];
+  /** The latest that are over, newest first. */
+  past: (SteeringOut)[];
 } };
   /** What every agent is doing now, and what it waits for: its tickets, its pull requests, the questions it asked, and the runs it works in. Also of agents that Plumbline does not run itself. */
   "home.agents": { input: {
@@ -20508,9 +20692,15 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "flags.on_runs": { title: "Flags on runs", about: "Which of several runs have flags that wait for a person or were called a problem. A run can succeed and still be worth a look, so check this before you rely on what it says.", query: true, destructive: false, needs: ["runs"], fields: {"runs":"texts"} },
   "flags.watch": { title: "Change what is watched for", about: "Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.", query: false, destructive: false, needs: ["policy","reason"], fields: {"policy":"json","reason":"text"} },
   "flags.watched": { title: "What is watched for", about: "Which behavior of agents is flagged and which is not, how often each kind of flag was harmless, and who turned any of them off.", query: true, destructive: false, needs: [], fields: {} },
+  "fleet.answer_steer": { title: "Agree to steering", about: "Agrees to steering the work of agents in a place that you manage, or does not. While a pause holds you can change your answer for your place.", query: false, destructive: false, needs: ["steering","place","agree"], fields: {"steering":"text","place":"text","agree":"flag"} },
+  "fleet.covers": { title: "What it would cover", about: "Shows which work of agents pausing, stopping or reprioritizing a goal, project, team or repository would cover, and for which of it someone else has to agree. Changes nothing.", query: true, destructive: false, needs: ["of","kind"], fields: {"of":"text","kind":"text"} },
   "fleet.open_work": { title: "Open work", about: "What an agent has open: tickets, pull requests, tasks, questions, and workflows it answers for, with what becomes of each if the agent is retired.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
+  "fleet.resume": { title: "Resume agent work", about: "Ends a pause of the work of many agents. Only what that pause stopped goes on. What a budget or someone else stopped stays as it is.", query: false, destructive: false, needs: ["steering"], fields: {"steering":"text"} },
   "fleet.retire": { title: "Retire agent", about: "Ends an agent for good. Its access and tokens end at once, its tasks are stopped, and its open work goes to whoever you name. What it did stays, and its name is not used again. Only a person can do it: whoever answers for the agent, or manages members.", query: false, destructive: true, needs: ["agent","why"], fields: {"agent":"text","why":"text","to":"text"} },
   "fleet.roster": { title: "All agents", about: "Every agent there is, wherever it runs: what it is for, who answers for it, what it is doing now, what it did last, what it cost, and what came of its work. It points out agents that do the same, that do nothing, or that cost much, and who answers for more agents than they keep up with.", query: true, destructive: false, needs: [], fields: {"team":"text","sponsor":"text","state":"text"} },
+  "fleet.steer": { title: "Steer agent work", about: "Pauses, stops or reprioritizes all agent work for a goal, project, team or repository at once. It takes effect where you manage the place, for tasks you started, and for agents you answer for, and asks someone who manages the place for the rest. Work of people is left alone.", query: false, destructive: true, needs: ["of","kind","why"], fields: {"of":"text","kind":"text","why":"text","until":"json","priority":"json"} },
+  "fleet.steering": { title: "Steering", about: "One action that steered the work of many agents: what it was, why, where it takes effect, and which agents have not said since where they stand.", query: true, destructive: false, needs: ["steering"], fields: {"steering":"text"} },
+  "fleet.steerings": { title: "Steered work", about: "Pauses of the work of many agents that hold now, what waits for someone to agree, and what was done lately.", query: true, destructive: false, needs: [], fields: {"of":"text"} },
   "home.agents": { title: "Who works on what", about: "What every agent is doing now, and what it waits for: its tickets, its pull requests, the questions it asked, and the runs it works in. Also of agents that Plumbline does not run itself.", query: true, destructive: false, needs: [], fields: {"agent":"text"} },
   "home.away": { title: "Since you were away", about: "What happened in what you follow or answer for, on one screen: what waits for you now, what was decided without you, how goals moved, what merged or was deployed with no person involved, flags, and what was spent. All of it is from the record, and each part says how much it leaves out.", query: true, destructive: false, needs: [], fields: {"since":"json"} },
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
@@ -21051,6 +21241,11 @@ export const events: Record<string, string> = {
   "secret.used": "A step of a run was given a secret.",
   "signing_key.added": "A member added a key that their signatures are recognized by.",
   "signing_key.removed": "A key stopped being recognized.",
+  "steering.answered": "Whoever manages a place agreed to steering the agent work there, or not.",
+  "steering.asked": "Someone wants to steer agent work in a place that they do not manage. Someone who does can agree.",
+  "steering.begun": "All agent work for a goal, project, team or repository was paused, stopped, or given another priority.",
+  "steering.ended": "Work of agents that was paused together goes on.",
+  "steering.told": "An agent holds a ticket that this covers, and should write a note on where it stands.",
   "step.agent": "A run handed a step to an agent, or handed it back after a pause.",
   "step.asks": "A run asked for a decision and waits for it.",
   "step.blocked": "A machine blocked a connection to an address that the step may not reach.",

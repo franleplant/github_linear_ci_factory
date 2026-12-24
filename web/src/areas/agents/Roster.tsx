@@ -6,7 +6,7 @@ import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import type { Rostered, RosterNote, RosterState, Subject } from "../../api/ops.gen";
 import { fromServer, list, number, plural, t } from "../../text";
-import { Avatar, Loaded, type Mark, Notice, Reference, Rows, SelectField, StatusMark, Tag, TextField, Time, type Tone, Who, useKind, useNames, useTeams } from "../../ui";
+import { Avatar, Loaded, type Mark, Notice, Reference, Rows, SelectField, StatusMark, Steered, Tag, TextField, Time, type Tone, Who, useKind, useNames, useTeams } from "../../ui";
 import { AreaPage } from "./Agents";
 import { dollars } from "./parts";
 
@@ -170,6 +170,7 @@ export function AgentList() {
                   </Link>
                 </Notice>
               )}
+              <Steered />
               {x.behind.map((b) => (
                 <Notice key={JSON.stringify(b.sponsor)} title={t("{name} answers for more agents than they keep up with", { name: sponsorName(b.sponsor) })}>
                   <p>
