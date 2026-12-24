@@ -585,3 +585,30 @@ covers = "model"
 file = "spec/lean/Plumbline/Origins.lean"
 check = "every_run_traced"
 limits = "The rule only. That every way of starting a run records what started it is a property of the code."
+
+[[claim]]
+supports = ["NAV-14", "LIFE-6"]
+claim = "A standing answer settles only a question within its places, size and time that its author could answer now, and never an approval, something from outside, what a person has to confirm, or what a person asked again."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Standing.lean"
+check = "settles_only_within"
+limits = "The rule only. That trying a question shows all that it would touch is left out."
+
+[[claim]]
+supports = ["NAV-14"]
+claim = "However many standing answers let a run go on, in each place it does no more things than one single answer allows there, apart from what people agreed to themselves."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Standing.lean"
+check = "held_to_one"
+limits = "The rule only, for one run and one kind of action. Helpers and runs that the run started are left out. The code does not follow it yet where a run used several answers."
+
+[[claim]]
+supports = ["NAV-14"]
+claim = "A run does nothing that neither a person nor a standing answer allowed for that place and time, and an answer that has ended allows nothing more."
+level = "proved"
+covers = "model"
+file = "spec/lean/Plumbline/Standing.lean"
+check = "allowed_when_done"
+limits = "The rule only, for one run and one kind of action. An action that is under way when the answer ends is left out. The code does not compare the time yet, and lets a run go on after its answer ended."

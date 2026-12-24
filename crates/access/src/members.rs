@@ -288,6 +288,7 @@ impl Command for AddMember {
         m.created_by = actor.as_ref().map(|a| a.id.clone());
         check_role(tx, actor.as_ref(), None, role)?;
         if m.is_agent() {
+            is_new_name(tx, &m.name)?;
             m.sponsor = Some(i.sponsor.unwrap_or_else(|| Subject::Member(tx.actor().member.clone())));
             check_sponsor(tx, &m)?;
         }
@@ -454,6 +455,32 @@ pub fn remove(tx: &mut Tx, m: Member, why: Option<String>) -> Result<Removed, Fa
     remember(tx, (&Scope::org(), &from), (had, Level::None), false, why)?;
     Ok(removed)
 }
+/// Whether the actor may retire an agent: whoever answers for it, or manages members (LIFE-8).
+pub fn may_retire(view: &View, agent: &Member) -> Result<bool, Fault> {
+    let Some(a) = me(view)?.filter(|a| a.active && !a.is_agent()) else { return Ok(false) };
+    if !agent.is_agent() || !agent.active {
+        return Ok(false);
+    }
+    let answers = match &agent.sponsor {
+        Some(s) => is_sponsor(view, &a, s)? && view.level(&Scope::member(&a.id))? >= Level::Manage,
+        None => false,
+    };
+    Ok(answers || may_set(view, Some(&a), agent, Role::Outsider)?)
+}
+/// Refuses to call an agent as one that was retired, so that its history is never taken for that
+/// of another (LIFE-8).
+pub fn is_new_name(view: &View, name: &str) -> Result<(), Fault> {
+    let handle = Member::new(String::new(), name.into(), MemberKind::Agent, Role::Member).handle();
+    let retired = view.as_system("only whether the name was used", |v| {
+        Ok(v.by::<Member>("handle", &(handle,), None, usize::MAX)?.items.into_iter().any(|m| m.is_agent() && !m.active))
+    })?;
+    if retired {
+        return Err(Fault::conflict(format!(
+            "There was an agent called {name}, and what it did stays under that name. Choose another one."
+        )));
+    }
+    Ok(())
+}
 fn end(tx: &mut Tx, mut m: Member, name: Option<&str>) -> Result<Removed, Fault> {
     tx.as_system("what comes with leaving, which was allowed", |tx| {
         for t in tx.by::<TeamMember>("member", &(&m.id,), None, usize::MAX)?.items {
@@ -584,7 +611,11 @@ impl Command for SetProfile {
             ));
         }
         if let Some(name) = &i.name {
-            m.name = named(name)?;
+            let name = named(name)?;
+            if m.is_agent() && name != m.name {
+                is_new_name(tx, &name)?;
+            }
+            m.name = name;
         }
         tx.as_system("decided above", |tx| {
             let old = tx.get::<Profile>(&m.id)?;
