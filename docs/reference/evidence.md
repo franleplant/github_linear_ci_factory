@@ -231,7 +231,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {on, claims, supported, failing, disputed, not_shown, weakened, summary} | Those that you can see, in the order in which you asked. |
+| `items` | list of {on, summary, claims, claims_not_shown, failing, supported, not_reviewed, asserted, disputed, weakened, good} | Those that you can see, in the order in which you asked. |
 
 ```sh
 plumbline evidence brief pull:$PULL

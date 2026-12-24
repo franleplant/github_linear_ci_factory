@@ -28,7 +28,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `agents` | list of {agent, work} | Those that do something, those that are stuck first. |
-| `idle` | number | How many others there are. Either they do nothing, or you cannot see what they do. |
+| `others` | number | How many other agents there are. Nothing that you can see says what they do. |
 
 ```sh
 plumbline home agents

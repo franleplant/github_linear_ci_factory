@@ -4,14 +4,9 @@ import type { ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { plainly, useRead } from "../../api/client";
 import type { OpName, Ops, PullRequest } from "../../api/ops.gen";
-<<<<<<< HEAD
-import { fromServer, plural, rich, t } from "../../text";
-import { By, Act, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Side, StatusMark, Tabs, Tag, TextField, Time, Who, holdsUp, useAreas } from "../../ui";
-=======
 import { plural, rich, t } from "../../text";
-import { By, Act, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Side, StatusMark, Tabs, Tag, TextField, Time, Who, useAreas } from "../../ui";
+import { By, Act, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Side, StatusMark, Tabs, Tag, TextField, Time, Who, holdsUp, useAreas } from "../../ui";
 import { BeforeApproving } from "../evidence/View";
->>>>>>> origin/main
 import { Changes, rangeOf } from "./Changes";
 import { Conversation, Intent, Rest, usePeople } from "./Conversation";
 import { History } from "./History";

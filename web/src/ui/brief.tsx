@@ -13,14 +13,15 @@ export function useBrief(on: (string | undefined)[]): (EvidenceBrief | undefined
   return on.map((x) => items.find((b) => b.on === x));
 }
 /** Everything it claims is supported, and no check became weaker. */
-export const holdsUp = (b: EvidenceBrief): boolean => b.claims > 0 && b.supported === b.claims && b.weakened + b.failing + b.disputed === 0;
+export const holdsUp = (b: EvidenceBrief): boolean => b.good && b.disputed === 0;
 /** The worst that someone should know before they open it. */
 export function shows(b: EvidenceBrief): { mark: Mark; tone?: Tone; name: string } {
   if (b.failing > 0) return { mark: "failed", tone: "bad", name: plural(b.failing, { one: "{n} claim fails", other: "{n} claims fail" }) };
   if (b.weakened > 0) return { mark: "warn", tone: "wait", name: plural(b.weakened, { one: "{n} check weakened", other: "{n} checks weakened" }) };
-  if (b.claims === 0) return { mark: "empty", name: t("Claims nothing") };
+  if (b.claims + b.claims_not_shown === 0) return { mark: "empty", name: t("Claims nothing") };
   if (b.disputed > 0) return { mark: "warn", tone: "wait", name: plural(b.disputed, { one: "{n} claim disputed", other: "{n} claims disputed" }) };
   if (b.supported < b.claims) return { mark: "paused", tone: "wait", name: b.claims === 1 ? t("Its claim has no support") : t("{n} of {all} claims supported", { n: b.supported, all: b.claims }) };
+  if (b.claims_not_shown > 0) return { mark: "paused", tone: "wait", name: plural(b.claims_not_shown, { one: "{n} claim you cannot see", other: "{n} claims you cannot see" }) };
   return { mark: "done", tone: "good", name: plural(b.claims, { one: "{n} claim supported", other: "{n} claims supported" }) };
 }
 export function Shows(p: { brief: EvidenceBrief }) {

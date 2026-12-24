@@ -2,7 +2,7 @@
 import { Link } from "react-router";
 import type { FileKind, Listed, Needed, NeededFrom, PullRequest, Subject, Verdict } from "../../api/ops.gen";
 import { plainly, useAll } from "../../api/client";
-import { fromServer, plural, t } from "../../text";
+import { plural, t } from "../../text";
 import { By, type Mark, Rows, Shows, StatusMark, Tag, Time, type Tone, Who, holdsUp, shows, useBrief } from "../../ui";
 import type { Detail } from "./types";
 

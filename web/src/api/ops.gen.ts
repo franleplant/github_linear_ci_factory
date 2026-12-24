@@ -1946,17 +1946,23 @@ export type EvidenceBatch = {
 /** What the evidence of one change comes to. */
 export type EvidenceBrief = {
   on: string;
-  /** How many claims it makes, with those of tickets that you cannot see. */
-  claims: number;
-  supported: number;
-  failing: number;
-  disputed: number;
-  /** Claims of tickets that you cannot see, so how they stand is not counted here. */
-  not_shown: number;
-  /** Checks that it removes, skips or loosens, and that nobody has accepted. */
-  weakened: number;
-  /** The same sentence as at the top of its evidence. */
+  /** In a few words, such as "4 of 5 claims supported, 1 failing". */
   summary: string;
+  /** Claims that you can see. The numbers below are about these. */
+  claims: number;
+  /** More claims, of tickets that you cannot see. They count all the same. */
+  claims_not_shown: number;
+  failing: number;
+  supported: number;
+  /** Supported, but no independent reviewer accepted that the evidence fits the claim. */
+  not_reviewed: number;
+  /** Only said, with nothing that counts to show it. */
+  asserted: number;
+  disputed: number;
+  /** Checks that the change weakens, as long as nobody accepted that. */
+  weakened: number;
+  /** There are claims, you can see all of them, each is supported, and no check became weaker. */
+  good: boolean;
 };
 /** Evidence a change has to come with (EV-21). */
 export type EvidenceDemand = {
@@ -11197,7 +11203,7 @@ export interface Ops {
 }; output: {
   /** Those that do something, those that are stuck first. */
   agents: (AgentNow)[];
-  /** How many others there are. Either they do nothing, or you cannot see what they do. */
+  /** How many other agents there are. Nothing that you can see says what they do. */
   others: number;
 } };
   /** How many things need you now. Quicker than reading them all. */
