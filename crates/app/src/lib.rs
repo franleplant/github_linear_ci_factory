@@ -5,6 +5,7 @@ mod asks;
 mod away;
 mod bridges;
 mod checks;
+mod dashboards;
 mod direction;
 mod evidence;
 mod exchanges;
@@ -81,6 +82,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(direction::workers())
         .with(reviews::sources())
         .with(away::away())
+        .with(tickets::dashboards::Others(dashboards::numbers))
         .with(tickets::customers::WorkflowOf(workflow_of))
         .with(import::targets())
         .with(find::sources())

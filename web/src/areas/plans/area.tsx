@@ -1,4 +1,4 @@
-import { CalendarRange, MessageSquareQuote, Rocket, Signpost, Target } from "lucide-react";
+import { CalendarRange, LayoutDashboard, MessageSquareQuote, Rocket, Signpost, Target } from "lucide-react";
 import { call } from "../../api/client";
 import { t } from "../../text";
 import { type Area, screen } from "../../ui";
@@ -46,6 +46,7 @@ export const plans: Area = {
       to: (id) => `/plans/d/${id}`,
       look: async (id) => ({ title: t("Change of direction: {project}", { project: (await call("directions.get", { direction: id })).project }) }),
     },
+    { kind: "dashboard", name: t("Dashboard"), icon: LayoutDashboard, to: (id) => `/plans/dashboards/${id}`, look: async (id) => ({ title: (await call("dashboards.get", { dashboard: id })).name }) },
     { kind: "customer", name: t("Customer"), icon: MessageSquareQuote, to: (id) => `/plans/customers/${id}`, look: async (id) => ({ title: (await call("customers.get", { customer: id })).customer.name }) },
     { kind: "cycle", name: t("Cycle"), icon: CalendarRange, to: (id) => `/plans/c/${id}`, look: async (id) => ({ title: cycleName((await call("cycles.get", { cycle: id })).id) }) },
   ],
