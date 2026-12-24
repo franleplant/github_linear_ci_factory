@@ -558,12 +558,12 @@ pub fn move_ref(tx: &mut Tx, repo: &Repo, m: &Move, through: &Through) -> Result
         }
         rewritten = verdict.kind == Kind::Rewrite;
     }
-    save(tx, repo, &m.name, m.to, through)?;
+    let id = save(tx, repo, &m.name, m.to, through)?;
     let (repo_id, from, name) = (repo.id.clone(), at, short.to_owned());
     let (scope, about) = (repo.scope(), subject(repo, &m.name));
     match (branch.is_some(), from, m.to) {
         (true, from, Some(to)) => {
-            tx.emit(&scope, &about, &BranchMoved { repo: repo_id, branch: name, from, to, rewritten })
+            tx.emit(&scope, &about, &BranchMoved { repo: repo_id, branch: name, from, to, rewritten, id })
         }
         (true, Some(from), None) => tx.emit(&scope, &about, &BranchDeleted { repo: repo_id, branch: name, from }),
         (false, from, Some(to)) => tx.emit(&scope, &about, &TagMoved { repo: repo_id, tag: name, from, to }),
@@ -602,7 +602,8 @@ pub fn keep(tx: &mut Tx, repo: &Repo, name: &str, to: Option<Oid>) -> Result<(),
     if !own.iter().any(|o| name.starts_with(o)) {
         return Err(Fault::Broken(format!("{name} is not a name to keep commits under")));
     }
-    save(tx, repo, name, to, &Through::Push)
+    save(tx, repo, name, to, &Through::Push)?;
+    Ok(())
 }
 /// The same for something Plumbline made out of what others wrote. `untrusted` says why that cannot
 /// be relied on, if it cannot (ACC-14).
@@ -616,10 +617,12 @@ pub fn keep_made(
     if !name.starts_with("refs/queue/") {
         return Err(Fault::Broken(format!("{name} is not a name to keep the queue's commits under")));
     }
-    save(tx, repo, name, to, &Through::Merge(Merge { untrusted, ..Merge::default() }))
+    save(tx, repo, name, to, &Through::Merge(Merge { untrusted, ..Merge::default() }))?;
+    Ok(())
 }
 
-fn save(tx: &mut Tx, repo: &Repo, name: &str, to: Option<Oid>, through: &Through) -> Result<(), Fault> {
+/// Gives the id of the branch or tag.
+fn save(tx: &mut Tx, repo: &Repo, name: &str, to: Option<Oid>, through: &Through) -> Result<String, Fault> {
     let old =
         tx.as_system("what it replaces decides whether the new can be relied on", |tx| current(tx, repo, name))?;
     let (moved_by, moved_at) = (tx.actor().author(), tx.now());
@@ -632,15 +635,18 @@ fn save(tx: &mut Tx, repo: &Repo, name: &str, to: Option<Oid>, through: &Through
     if name.strip_prefix(HEADS) == Some(&repo.default_branch) {
         crate::search::soon(tx, repo)?;
     }
+    let id = old.as_ref().and_then(|o| o.id.clone()).unwrap_or_else(|| tx.new_id());
+    let kept = Some(id.clone());
     tx.as_system("judged above, by the rules for the branch", |tx| match (to, old) {
         (Some(target), _) => {
-            tx.put(&Ref { repo: repo.id.clone(), name: name.into(), target, moved_by, moved_at, origin })
+            tx.put(&Ref { repo: repo.id.clone(), name: name.into(), target, moved_by, moved_at, origin, id: kept })
         }
         (None, Some(old)) => tx.remove(&old),
         (None, None) => Ok(()),
     })?;
     crate::packs::watch(tx, repo)?;
-    mirror::moved(tx, &repo.id, name)
+    mirror::moved(tx, &repo.id, name)?;
+    Ok(id)
 }
 
 /// Git keeps names as files and folders, so `a` and `a/b` cannot both exist.

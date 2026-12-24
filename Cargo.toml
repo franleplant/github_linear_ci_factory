@@ -104,6 +104,7 @@ tree-sitter-rust = "0.24"
 tree-sitter-typescript = "0.23"
 tower = { version = "0.5", features = ["util"] }
 ring = "0.17"
+rsa = { version = "0.10", default-features = false, features = ["std", "encoding"] }
 getrandom = "0.3"
 
 [workspace.lints.rust]
