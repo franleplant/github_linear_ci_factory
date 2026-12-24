@@ -676,6 +676,11 @@ impl Actor {
     pub fn nobody(route: &str) -> Self {
         Actor::member("", route)
     }
+    /// A person at the screen, signed in themselves, and no program or run that acts for them. It
+    /// does not say that they confirmed it just now, which is what [`Actor::in_person`] is for.
+    pub fn is_on_screen(&self) -> bool {
+        self.route == "web" && !self.member.is_empty() && self.client.is_none() && self.run.is_none()
+    }
     pub fn author(&self) -> Author {
         Author { member: self.member.clone(), client: self.client.clone(), run: self.run.clone() }
     }
