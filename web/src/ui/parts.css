@@ -93,6 +93,9 @@ input[type="range"]::-moz-range-thumb { inline-size: 12px; block-size: 12px; bor
 /* A list in it is as wide as any other. */
 .notice:has(.rows) { max-inline-size: none; justify-items: stretch; }
 .notice:has(.rows) > p { max-inline-size: 60ch; }
+/* A list with a reason above it is a part of the page, so its name is as large as those of the others. */
+.notice:has(.rows) > strong { font-size: var(--body); }
+.stacked > .notice:has(.rows) { justify-self: stretch; }
 .notice.boxed { max-inline-size: none; padding: var(--s4); border-radius: var(--radius); background: var(--warn-soft); color: var(--text); }
 /* Stays in sight above the end of a long form, whichever field it is about. */
 .form > .clashes { position: sticky; inset-block-end: var(--s4); max-block-size: 46vh; overflow: auto; box-shadow: var(--lift); }
@@ -368,7 +371,7 @@ img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit
 .ticket-rows .mono { grid-column: id; inline-size: auto; }
 .ticket-title { grid-column: title; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s3); min-inline-size: 0; }
 .ticket-title > .row-main { flex: 0 1 auto; min-inline-size: 0; }
-.ticket-state { grid-column: state; min-inline-size: 0; }
+.ticket-state { grid-column: state; min-inline-size: 0; display: flex; }
 .ticket-state .status { max-inline-size: 100%; }
 .ticket-state .status > span { overflow: hidden; text-overflow: ellipsis; }
 .ticket-criteria { grid-column: criteria; text-align: end; }
@@ -399,6 +402,14 @@ img.emoji, .said img.emoji { inline-size: 1.35em; block-size: 1.35em; object-fit
 .pull-title > .row-main { flex: 0 1 auto; min-inline-size: 0; }
 .pull-repo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pull-by { min-inline-size: 0; }
+/* Where there is room, one line for each, so that more of them are seen at once. */
+@media (min-width: 1280px) {
+  .pull-rows > .row { grid-template-columns: 40px minmax(0, 1fr) minmax(0, 112px) 300px 140px 48px; }
+  .pull-by :is(.by, .who) { flex-wrap: nowrap; max-inline-size: 100%; }
+  .pull-by .who { min-inline-size: 0; }
+  .pull-by bdi { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pull-by .tag { flex: none; max-inline-size: 60%; }
+}
 .pull-age { text-align: end; white-space: nowrap; }
 @media (max-width: 1000px) {
   .pull-rows > .row { grid-template-columns: auto auto auto minmax(0, 1fr) auto; gap: 2px var(--s2); padding-block: 9px; font-size: var(--small); }
@@ -423,6 +434,7 @@ ul.stacked { padding: 0; list-style: none; }
 .page .grouped > header { display: flex; justify-content: flex-start; align-items: center; min-block-size: 34px; margin-inline: calc(-1 * var(--s2)); padding-inline: var(--s2); border-radius: var(--radius); background: var(--sunk); gap: var(--s3); }
 
 .grouped > header :is(h2, .status, .muted) { font-size: var(--body); }
+.grouped > header h2:has(> .status) { display: flex; }
 .grouped > header .status { gap: var(--s3); color: var(--text); }
 
 .saved-views, .look-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
@@ -472,7 +484,9 @@ main > .waiting, main > .notice, main > [role="alert"] { padding: var(--s5); max
 .timeline-lane li { display: grid; grid-template-columns: var(--names) minmax(0, 1fr); min-block-size: var(--row); border-block-end: 1px solid var(--line); }
 .timeline-lane:last-child li:last-child { border-block-end: 0; }
 .lane-name { position: sticky; inset-inline-start: 0; inline-size: fit-content; max-inline-size: var(--names); overflow-wrap: anywhere; padding-block: var(--s4) var(--s1); padding-inline: 0 var(--s2); font-weight: 600; }
-.span-name { position: sticky; inset-inline-start: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); padding-block: 6px; padding-inline: 0 var(--s3); background: var(--bg); font-size: var(--small); min-inline-size: 0; }
+/* How it stands is always under the name, so that all of them are found in the same place. */
+.span-name > a { flex: 1 0 100%; }
+.span-name { position: sticky; inset-inline-start: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 0 var(--s2); padding-block: 6px; padding-inline: 0 var(--s3); background: var(--bg); font-size: var(--small); min-inline-size: 0; }
 .span-name a { overflow-wrap: anywhere; font-weight: 500; text-decoration: none; min-block-size: 24px; display: inline-flex; align-items: center; }
 .span-name a:hover { text-decoration: underline; }
 .span-days { position: relative; }

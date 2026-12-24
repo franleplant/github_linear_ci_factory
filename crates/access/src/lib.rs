@@ -9,6 +9,7 @@ pub mod invitations;
 pub mod members;
 pub mod model;
 pub mod nested;
+pub mod reviews;
 pub mod sso;
 pub mod teams;
 pub mod tokens;
@@ -50,6 +51,14 @@ pub fn register(r: Registry) -> Registry {
         .query::<explain::Explain>()
         .query::<audit::Audit>()
         .query::<held_up::HeldUp>()
+        .query::<reviews::GetRules>()
+        .command::<reviews::SetRules>()
+        .command::<reviews::StartReview>()
+        .query::<reviews::Reviews>()
+        .query::<reviews::GetReview>()
+        .command::<reviews::AnswerReview>()
+        .timer(reviews::START, reviews::on_start)
+        .timer(reviews::DUE, reviews::on_due)
         .query::<sso::GetSingleSignOn>()
         .command::<sso::SetSingleSignOn>()
         .command::<sso::SetProvisioning>()
@@ -73,4 +82,8 @@ pub fn register(r: Registry) -> Registry {
         .event::<model::InvitationAccepted>()
         .event::<model::TokenAdded>()
         .event::<model::TokenRevoked>()
+        .event::<model::ReviewRulesChanged>()
+        .event::<model::ReviewStarted>()
+        .event::<model::ReviewAnswered>()
+        .event::<model::ReviewOver>()
 }

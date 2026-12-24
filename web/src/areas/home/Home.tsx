@@ -6,8 +6,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Link, Navigate, Route, Routes, useNavigate, useSearchParams } from "react-router";
 import { useAll, useRead, useStart } from "../../api/client";
 import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops, SameQuestion } from "../../api/ops.gen";
-import { fromServer, plural, t } from "../../text";
-import { Act, By, Day, Keys, Loaded, Notice, Page, Preview, Reference, Rows, Said, Section, Shows, StatusMark, Tag, Time, Who, WishMark, useBrief, useCommand, useKind, useMembers, useNames } from "../../ui";
+import { fromServer, plural, rich, t } from "../../text";
+import { Act, By, Day, Keys, Loaded, Notice, Page, Preview, Reference, Rows, Said, Section, Shows, StatusMark, Tag, Time, Who, WishMark, useBrief, useCommand, useGlance, useKind, useMembers, useNames } from "../../ui";
 import { Away } from "./Away";
 import { Line } from "./Line";
 import "./home.css";
@@ -26,13 +26,14 @@ const keyOf = (n: Need): string => `${n.kind}-${n.about}`;
 const wide = () => matchMedia("(min-width: 1001px)").matches;
 
 /** One thing that needs someone. It opens beside the list, or on a phone in place of it. */
-function NeedRow(p: { need: Need; here: boolean; onAgain: () => void }) {
+function NeedRow(p: { need: Need; here: boolean; twin: boolean; onAgain: () => void }) {
   const { need } = p;
   const { kind, id } = useKind(need.about);
   const go = useNavigate();
   const name = useNames();
   // In one line, without anything in it to press.
   const said = need.said?.replace(/@member:([\w-]+)/g, (_, m: string) => name(m)).replace(/\s+/g, " ");
+  const place = useGlance(p.twin ? need.place : "").data?.title;
   const to = `?need=${encodeURIComponent(keyOf(need))}`;
   const Icon = kind?.icon ?? CircleHelp;
   return (
@@ -64,6 +65,8 @@ function NeedRow(p: { need: Need; here: boolean; onAgain: () => void }) {
           </StatusMark>
         )}
         {need.same ? <span>{plural(need.same.length, { one: "{n} asks this", other: "{n} ask the same" })}</span> : <span dir="auto">{fromServer(need.what)}</span>}
+        {/* Two that read alike are told apart by where they were asked. */}
+        {p.twin && place && <span>{rich("in {place}", { place: <bdi key="place">{place}</bdi> })}</span>}
         {need.kind !== "request" && <WishMark subject={need.about} />}
       </span>
       {said && (
@@ -306,7 +309,7 @@ function Needs(p: { groups: Group[]; more: number; open: Need | undefined }) {
         <Section key={g.held} title={all[g.held]}>
           <Rows label={all[g.held]}>
             {g.needs.map((n) => (
-              <NeedRow key={keyOf(n)} need={n} here={keyOf(n) === key} onAgain={enter} />
+              <NeedRow key={keyOf(n)} need={n} twin={g.needs.some((o) => o !== n && o.title === n.title)} here={keyOf(n) === key} onAgain={enter} />
             ))}
           </Rows>
         </Section>

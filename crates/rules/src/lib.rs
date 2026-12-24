@@ -27,6 +27,7 @@ pub mod queue;
 pub mod reads;
 pub mod refresh;
 pub mod repeat;
+pub mod reviews;
 pub mod rulebook;
 pub mod runs;
 pub mod splice;
