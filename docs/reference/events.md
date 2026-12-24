@@ -1715,19 +1715,19 @@ What an organization or one of its places allows at most was changed.
 
 ## preview.changed
 
-A preview of a change, or a terminal in a step, was started, opened or closed.
+A preview of a change, a terminal in a step, or a workbench was started, opened or closed.
 
 | Field | Value | |
 |---|---|---|
 | `door` | text |  |
-| `kind` | preview\|terminal |  |
+| `kind` | preview\|terminal\|workbench |  |
 | `about` | text |  |
-| `state` | open\|closed\|starting |  |
+| `state` | open\|closed\|starting\|stopping |  |
 
 
 ## preview.entered
 
-Someone went into a preview or a terminal.
+Someone went into a preview, a terminal or a workbench.
 
 | Field | Value | |
 |---|---|---|
@@ -3683,6 +3683,15 @@ Something that takes a while was started.
 | Field | Value | |
 |---|---|---|
 | `work` | text |  |
+
+
+## workbench.removed
+
+A workbench was removed, with what was not pushed from it.
+
+| Field | Value | |
+|---|---|---|
+| `workbench` | text |  |
 
 
 ## workflow.accepted

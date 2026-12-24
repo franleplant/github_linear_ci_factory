@@ -473,7 +473,7 @@ async fn terminal(
     let (engine, realm, a, id) = (e.clone(), org.clone(), actor, door.clone());
     let entered = work(move || {
         let d: Door = serde_json::from_value(ask(&engine, &realm, a, "previews.enter", json!({ "preview": id }))?)?;
-        if d.kind == DoorKind::Terminal { Ok(()) } else { Err(Fault::conflict("This is not a terminal.")) }
+        if d.kind != DoorKind::Preview { Ok(()) } else { Err(Fault::conflict("This is not a terminal.")) }
     });
     if let Err(f) = entered.await {
         return fault(f);

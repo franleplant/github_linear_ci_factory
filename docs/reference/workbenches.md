@@ -1,0 +1,118 @@
+<!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
+# Reference: workbenches
+
+Everything that can be done with workbenches. [The guide](../guide/workbenches.md) explains how it fits together.
+
+## Workbenches
+
+Running environments that people opened on a branch, and closed ones whose work is still kept. The newest first. Of every place you can see, if you name none.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `workbenches_list` |
+| Command line | `plumbline workbenches list` |
+| API | `POST /api/v1/ORGANIZATION/workbenches.list` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `place` | text | Optional. Such as `repo:k3f9`. |
+| `mine` | yes or no | Optional. Only your own. |
+| `after` | text | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {id, place, kind, state, name, note, from, at, item, step, workflow, version, about, branch, contents, run, port, opened_by, created_at, created_seq, started_seq, opened_at, minutes, until, closed_at, command_first, each, workbench} |  |
+| `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+```sh
+plumbline workbenches list --mine
+```
+
+## Open workbench
+
+Opens a running environment on a branch for you, with the repository's dependencies ready and a terminal. If you had one on that branch, it goes on with what you had not pushed.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `workbenches_open` |
+| Command line | `plumbline workbenches open` |
+| API | `POST /api/v1/ORGANIZATION/workbenches.open` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text | Optional. The default branch if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `place` | text |  |
+| `kind` | preview\|terminal\|workbench |  |
+| `state` | open\|closed\|starting\|stopping |  |
+| `name` | text |  |
+| `note` | text | In words, why it was closed. |
+| `from` | text | The run and step it was made from. |
+| `at` | number |  |
+| `item` | number |  |
+| `step` | text |  |
+| `workflow` | text |  |
+| `version` | number |  |
+| `about` | text | What the run was about, such as `pull:k3f9`. A newer preview of the same takes its place. |
+| `branch` | text | Optional. |
+| `contents` | {repo, commit} | Optional. |
+| `run` | text | The run that keeps it open. |
+| `port` | number | Where the step serves, for a preview. |
+| `opened_by` | {member, client, run} |  |
+| `created_at` | number |  |
+| `created_seq` | number |  |
+| `started_seq` | number | When it was last started. Of the same, the one that was started last stays. |
+| `opened_at` | number | Optional. |
+| `minutes` | number | How long it stays open, in minutes. |
+| `until` | number | Optional. |
+| `closed_at` | number | Optional. |
+| `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
+| `each` | JSON | Optional. What the item of the step stood for. |
+| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted} | Optional. |
+
+```sh
+plumbline workbenches open $REPO --branch main
+WORKBENCH=$(plumbline workbenches open $REPO --branch main --only id)
+```
+
+## Remove workbench
+
+Removes a closed workbench and what was not pushed from it.
+
+Has consequences that are hard to undo. Preview it first.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `workbenches_remove` |
+| Command line | `plumbline workbenches remove` |
+| API | `POST /api/v1/ORGANIZATION/workbenches.remove` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `workbench` | text |  |
+
+```sh
+plumbline workbenches remove $WORKBENCH
+```

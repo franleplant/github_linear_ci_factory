@@ -1,0 +1,157 @@
+// Places to work: a running environment on a branch, with a terminal, for whoever opened it (CI-20).
+import { Laptop } from "lucide-react";
+import { type ReactNode, Suspense, lazy } from "react";
+import { useNavigate, useParams } from "react-router";
+import { useAll, useRead } from "../../api/client";
+import type { Door } from "../../api/ops.gen";
+import { plural, rich, t } from "../../text";
+import { Act, By, Facts, Loaded, Notice, ObjectPage, Reference, Row, Rows, Section, Side, Time } from "../../ui";
+import { Log } from "./Log";
+import { Commit, PlaceName, Told, Untrusted, useWhere } from "./common";
+import { DoorMark } from "./marks";
+
+const Terminal = lazy(() => import("./Terminal"));
+
+/** Opens a workbench of one's own on this branch, or goes to the one that is there. */
+export function OpenWorkbench(p: { repo: string; branch: string; label?: string; primary?: boolean }) {
+  const go = useNavigate();
+  return (
+    <Act
+      op="workbenches.open"
+      input={{ repo: p.repo, branch: p.branch }}
+      icon={Laptop}
+      {...(p.label ? { label: p.label } : {})}
+      {...(p.primary ? { primary: true } : {})}
+      onDone={(d) => void go(`/workflows/workbench/${d.id}`)}
+    />
+  );
+}
+
+/** Until when what was not pushed is there, for one that is closed. */
+const Kept = (p: { door: Door }) =>
+  p.door.workbench?.kept_until ? rich(p.door.workbench.saved_at ? "What was not pushed is kept until {when}." : "Nothing was left to push. It is removed {when}.", { when: <Time at={p.door.workbench.kept_until} /> }) : null;
+
+export function Workbenches() {
+  const place = useWhere();
+  const read = useAll("workbenches.list", place ? { place } : {});
+  return (
+    <Loaded
+      read={read}
+      empty={(r) =>
+        r.items.length === 0 && (
+          <Notice title={t("No workbenches yet")}>
+            <p>{t("A workbench is a running environment on a branch, with the repository's dependencies ready and a terminal. Open one from the files of a repository.")}</p>
+          </Notice>
+        )
+      }
+    >
+      {(r) => (
+        <Rows label={t("Workbenches")}>
+          {r.items.map((d) => (
+            <Row
+              key={d.id}
+              to={`/workflows/workbench/${d.id}`}
+              title={d.name}
+              lead={<span className="workflows-lead"><DoorMark door={d} /></span>}
+              meta={
+                <span className="run-meta">
+                  {!place && <PlaceName scope={d.place} />}
+                  <By of={d.opened_by} />
+                  {d.state === "closed" ? <bdi><Kept door={d} /></bdi> : d.workbench && <bdi>{rich("Last used {when}", { when: <Time at={d.workbench.used_at} /> })}</bdi>}
+                </span>
+              }
+            />
+          ))}
+        </Rows>
+      )}
+    </Loaded>
+  );
+}
+
+export function OneWorkbench() {
+  const { id = "" } = useParams();
+  const go = useNavigate();
+  const me = useRead("access.me", {}).data?.id;
+  const read = useRead("previews.get", { preview: id });
+  return (
+    <Loaded read={read}>
+      {(d) => {
+        const w = d.workbench;
+        const mine = d.opened_by.member === me;
+        const { repo = "" } = d.contents ?? {};
+        const branch = d.branch ?? "";
+        const facts: [string, ReactNode][] = [
+          [t("Repository"), <PlaceName key="p" scope={d.place} />],
+          [t("Branch"), <bdi key="b" className="mono">{branch}</bdi>],
+          ...(d.contents ? [[t("Began at"), <Commit key="c" id={d.contents.commit} />] as [string, ReactNode]] : []),
+          [t("Opened by"), <By key="w" of={d.opened_by} />],
+          ...(d.opened_at ? [[t("Opened"), <Time key="o" at={d.opened_at} />] as [string, ReactNode]] : []),
+          ...(w?.saved_at ? [[t("Last kept"), <Time key="s" at={w.saved_at} />] as [string, ReactNode]] : []),
+          ...(d.closed_at ? [[t("Closed"), <Time key="x" at={d.closed_at} />] as [string, ReactNode]] : []),
+          ...(d.workflow ? [[t("Described by"), <Reference key="f" subject={`workflow:${d.workflow}`} plain />] as [string, ReactNode]] : []),
+        ];
+        return (
+          <ObjectPage
+            key={d.id}
+            subject={`workbench:${d.id}`}
+            title={t("Workbench on {branch}", { branch })}
+            crumbs={[
+              { name: t("Workflows"), to: "/workflows/runs" },
+              { name: t("Workbenches"), to: "/workflows/workbenches" },
+            ]}
+            status={<DoorMark door={d} />}
+            facts={
+              <>
+                <PlaceName scope={d.place} />
+                {w?.untrusted && <Untrusted />}
+              </>
+            }
+            actions={
+              <>
+                {d.state === "closed" && mine && <OpenWorkbench repo={repo} branch={branch} label={t("Open it again")} primary />}
+                {d.state === "closed" && <Act op="workbenches.remove" input={{ workbench: d.id }} onDone={() => void go("/workflows/workbenches")} />}
+                {(d.state === "open" || d.state === "starting") && <Act op="previews.close" input={{ preview: d.id }} label={t("Close workbench")} />}
+              </>
+            }
+            side={
+              <Side title={t("About this workbench")}>
+                <Facts facts={facts} />
+              </Side>
+            }
+          >
+            {d.state === "closed" && (
+              <p>
+                {d.note && <><Told text={d.note} /> </>}
+                <Kept door={d} />
+              </p>
+            )}
+            {d.state === "starting" && <p className="muted">{t("A machine is getting the branch and its dependencies ready.")}</p>}
+            {d.state === "stopping" && <p className="muted">{t("It is stopping. Its machine sends what was not pushed first.")}</p>}
+            {d.state === "open" && !mine && <p>{t("Only whoever opened it gets into it. You can open one of your own on the same branch.")}</p>}
+            {d.state === "open" && mine && (
+              <>
+                <Suspense fallback={<p className="muted">{t("Connecting to the machine.")}</p>}>
+                  <Terminal key={d.run} id={d.id} name={branch} alone />
+                </Suspense>
+                {w && d.until && (
+                  <p className="muted small">
+                    {rich("It stops when nobody uses it for {minutes}, and {when} at the latest. What you did not push is then kept for {days}, except files that Git ignores.", {
+                      minutes: plural(w.idle, { one: "{n} minute", other: "{n} minutes" }),
+                      when: <Time at={d.until} />,
+                      days: plural(w.keep, { one: "{n} day", other: "{n} days" }),
+                    })}
+                  </p>
+                )}
+              </>
+            )}
+            {d.state !== "open" && d.run && (
+              <Section title={t("How it was made ready")}>
+                <Log key={d.run} run={d.run} at={d.at} item={0} attempt={1} live={d.state !== "closed"} failed={false} label={t("Log of {step}", { step: branch })} />
+              </Section>
+            )}
+          </ObjectPage>
+        );
+      }}
+    </Loaded>
+  );
+}

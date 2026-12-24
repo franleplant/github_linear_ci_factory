@@ -209,8 +209,8 @@ It answers:
 |---|---|---|
 | `id` | text |  |
 | `place` | text |  |
-| `kind` | preview\|terminal |  |
-| `state` | open\|closed\|starting |  |
+| `kind` | preview\|terminal\|workbench |  |
+| `state` | open\|closed\|starting\|stopping |  |
 | `name` | text |  |
 | `note` | text | In words, why it was closed. |
 | `from` | text | The run and step it was made from. |
@@ -234,6 +234,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
 | `each` | JSON | Optional. What the item of the step stood for. |
+| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted} | Optional. |
 
 ```sh
 plumbline machines line $MACHINE $KEY "$ATTEMPT"
@@ -339,6 +340,7 @@ It takes:
 | `key` | text | The key its hash was given for. |
 | `attempt` | {run, at, item, attempt} |  |
 | `reaches` | text | Optional. An address outside that something in the step is about to be connected to. The machine says so before anything can come back from there, and does not connect it without an answer. |
+| `used` | yes or no | Optional. Somebody typed in the workbench that it holds, or something was shown there, since the last time. |
 
 It answers:
 
@@ -346,6 +348,7 @@ It answers:
 |---|---|---|
 | `go_on` | yes or no | If not, stop at once. The run was stopped or paused, or the step was given to another. |
 | `hold_until` | number |  |
+| `close` | yes or no | Optional. A workbench has to stop: send what is not pushed, and finish the step. |
 
 ```sh
 plumbline machines renew $MACHINE $KEY "$ATTEMPT"

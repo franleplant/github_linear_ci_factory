@@ -64,7 +64,7 @@ fn single(d: &Definition) -> Result<&Step, &'static str> {
     if placed || s.uses.is_some() || d.when.is_some() {
         return Err("Its step depends on where it is. Run it as a whole, with workflow instead of uses.");
     }
-    if s.workflow.is_some() || s.preview.is_some() || s.deploy.is_some() {
+    if s.workflow.is_some() || s.preview.is_some() || s.workbench.is_some() || s.deploy.is_some() {
         return Err("Its step starts something of its own. Run it as a whole, with workflow instead of uses.");
     }
     // Inside another workflow it sees what it is given, and nothing else of that workflow.
