@@ -5,6 +5,7 @@ import { Agent, open, org, signIn } from "./product";
 test("someone from outside asks, gets an answer, and it becomes a ticket", { tag: "@film" }, async ({ page, request, browser }) => {
   const sam = Agent.owner(request);
   await sam.use("code_create", { name: "kite", visibility: "public" });
+  await sam.use("access_create_team", { name: "Flyers", handle: "flyers" });
   await signIn(page);
   await open(page, "code/kite/questions");
   const main = page.getByRole("main");
@@ -28,6 +29,7 @@ test("someone from outside asks, gets an answer, and it becomes a ticket", { tag
   await form.getByLabel("Details").fill("Version 2 says **no wind** and stops.");
   await form.getByRole("button", { name: "Ask a question" }).click();
   await expect(kim.getByRole("heading", { level: 1 })).toHaveText("How do I start it?");
+  await expect(kim.locator("article.message").filter({ hasText: "no wind" })).toBeVisible();
   await kim.screenshot({ path: "../evidence-out/questions-outside.png" });
 
   await main.getByRole("link", { name: "How do I start it?" }).click();
@@ -54,18 +56,22 @@ test("someone from outside asks, gets an answer, and it becomes a ticket", { tag
   await say(page, "The guide should say this, so the question becomes a ticket. Each links to the other.");
   await page.screenshot({ path: "../evidence-out/questions-ticket.png" });
   await open(page, "code/kite/questions?state=all");
+  await expect(main.getByRole("link", { name: "How do I start it?" })).toBeVisible();
   await page.screenshot({ path: "../evidence-out/questions-list.png" });
 
   // Off the subject by now, so Sam ends it for everyone but those who work here.
   await main.getByRole("link", { name: "How do I start it?" }).click();
-  await main.getByRole("button", { name: "Lock", exact: true }).click();
+  await main.getByRole("button", { name: "Lock conversation" }).click();
   await page.getByRole("dialog").getByLabel("Why").fill("Settled.");
-  await page.getByRole("dialog").getByRole("button", { name: "Lock", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Lock conversation" }).click();
   await expect(main.getByText("Only those who can write here go on with it")).toBeVisible();
   await say(page, "When a question is settled or heated, Sam locks it. Then only those who work on the repository can write there.");
   await page.screenshot({ path: "../evidence-out/questions-locked.png" });
   await kim.reload();
   await expect(kim.getByText("Only those who can write here go on with it")).toBeVisible();
+  await expect(kim.getByRole("textbox", { name: "Write a comment" })).toHaveCount(0);
+  await expect(kim.getByRole("button", { name: "Close" })).toHaveCount(0);
+  await kim.screenshot({ path: "../evidence-out/questions-locked-outside.png" });
 
   // Without signing in, it can be read and not answered.
   const reader = await (await browser.newContext()).newPage();

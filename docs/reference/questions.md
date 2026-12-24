@@ -130,6 +130,7 @@ It answers:
 | `answer_text` | text | Optional. What the answer says, and who wrote it. |
 | `answered_by` | {id, name, kind} | Optional. |
 | `can_change` | yes or no | Whether you can mark an answer, rename it and close it. |
+| `is_yours` | yes or no | Whether you asked it. |
 
 ```sh
 plumbline questions get $QUESTION

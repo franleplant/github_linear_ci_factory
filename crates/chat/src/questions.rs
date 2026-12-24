@@ -291,6 +291,8 @@ pub struct QuestionPage {
     pub answered_by: Option<Writer>,
     /// Whether you can mark an answer, rename it and close it.
     pub can_change: bool,
+    /// Whether you asked it.
+    pub is_yours: bool,
 }
 fn as_line(v: &View, q: Question) -> Result<QuestionLine, Fault> {
     let l = line(v, &q.subject())?;
@@ -309,12 +311,20 @@ impl<O: Objects> Query for Get<O> {
         let said = |id: &String| spot::message_by_id(v, id);
         let answer = q.answer.as_ref().map(|a| said(&a.message)).transpose()?.flatten();
         let my = &v.actor().member;
+        let is_yours = !my.is_empty() && q.by.member == *my;
+        let goes_on = is_yours || v.level(&q.repo)? >= Level::Write;
+        let held = match v.may_speak(v.actor(), &q.repo, &[&q.subject()]) {
+            Err(Fault::Refused(_)) => true,
+            Ok(()) => false,
+            Err(other) => return Err(other),
+        };
         Ok(QuestionPage {
             repo_name: v.get::<Place>(&q.repo.0)?.map(|p| p.name).unwrap_or_default(),
             text: said(&q.message)?.map(|m| m.text).unwrap_or_default(),
             answered_by: answer.as_ref().map(|m| author(v, &m.by)).transpose()?,
             answer_text: answer.map(|m| m.text),
-            can_change: (!my.is_empty() && q.by.member == *my) || v.level(&q.repo)? >= Level::Write,
+            can_change: goes_on && !held,
+            is_yours,
             line: as_line(v, q)?,
         })
     }

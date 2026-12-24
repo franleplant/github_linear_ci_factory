@@ -4,7 +4,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { Ops, QuestionLine, QuestionState, RepoView } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
-import { Act, CheckField, FormButton, Loaded, Notice, ObjectPage, Reference, Row, Rows, Said, Section, SelectField, StatusMark, Tabs, TextField, Time } from "../../ui";
+import { Act, CheckField, FormButton, Loaded, Notice, ObjectPage, Reference, Row, Rows, Said, Section, SelectField, StatusMark, Tabs, Tag, TextField, Time } from "../../ui";
 import * as links from "./links";
 import { Order } from "../moderation/parts";
 import { RepoPage } from "./parts";
@@ -152,7 +152,6 @@ function ToTicket(p: { q: Ops["questions.get"]["output"] }) {
 export function OneQuestion() {
   const { id = "" } = useParams();
   const read = useRead("questions.get", { question: id });
-  const me = useRead("access.me", {}).data?.id;
   return (
     <Loaded read={read}>
       {(q) => (
@@ -189,7 +188,7 @@ export function OneQuestion() {
                   ))}
                 </Section>
               )}
-              {me && <Order on={`topic:${q.id}`} by={q.by.member} mine={q.by.member === me} hidden={q.hidden} />}
+              <Order on={`topic:${q.id}`} by={q.by.member} mine={q.is_yours} hidden={q.hidden} />
             </>
           }
         >
@@ -197,6 +196,16 @@ export function OneQuestion() {
             <Notice title={t("This is closed")}>
               <p dir="auto">{q.closed.reason}</p>
             </Notice>
+          )}
+          {q.answer_text && q.answer && (
+            <Section title={t("What was asked")}>
+              <Said text={q.text} />
+              {q.origin.untrusted && (
+                <p>
+                  <Tag tone="wait">{t("Untrusted")}</Tag>
+                </p>
+              )}
+            </Section>
           )}
           {q.answer_text && q.answer && (
             <Section title={t("Answer")}>

@@ -241,6 +241,11 @@ fn questions_are_hidden_and_locked_and_people_blocked() {
     assert!(o.no(&o.kim, "chat.post", json!({ "conversation": on, "text": "But" })).contains("locked"));
     assert!(o.no(&o.kim, "questions.mark_answer", mark.clone()).contains("locked"));
     assert!(o.no(&o.kim, "questions.rename", json!({ "question": q, "title": "Other" })).contains("locked"));
+    // The screens say so before anyone tries.
+    let about = |who: &Actor| o.ok(who, "chat.read", json!({ "conversation": on }))["about"].clone();
+    assert!(about(&o.kim)["held"].as_str().unwrap().contains("locked"));
+    assert_eq!((&about(&o.kim)["can_write"], &o.get(&o.kim, &q)["can_change"]), (&json!(false), &json!(false)));
+    assert_eq!((&about(&o.boss)["held"], &about(&o.boss)["can_write"]), (&Value::Null, &json!(true)));
     o.ok(&o.boss, "questions.mark_answer", mark);
     o.ok(&o.boss, "moderation.unlock", json!({ "on": on }));
 

@@ -3,7 +3,7 @@ import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffec
 import { useLocation } from "react-router";
 import { call, useRead } from "../../api/client";
 import type { Card, MessageShown } from "../../api/ops.gen";
-import { list, moment, plural, t } from "../../text";
+import { fromServer, list, moment, plural, t } from "../../text";
 import { Avatar, Loaded, Notice, Said, useMembers, useNames } from "../../ui";
 import { Composer } from "./Composer";
 import { NewDirect, others } from "./Direct";
@@ -329,7 +329,7 @@ function Typed(p: { talk: Talk; at?: number | null; inline: boolean; inThread: b
               }}
             />
           ) : (
-            <p className="muted small cannot">{about.channel?.archived ? t("This channel is archived, so nothing can be added.") : t("You can read this but not write here.")}</p>
+            <p className="muted small cannot">{about.held ? fromServer(about.held) : about.channel?.archived ? t("This channel is archived, so nothing can be added.") : t("You can read this but not write here.")}</p>
           )))
         )}
       </div>

@@ -13,6 +13,8 @@ export type About = {
   /** Whether you follow this thread or discussion. */
   follows: boolean;
   can_write: boolean;
+  /** Why you cannot write here although you otherwise could: it is locked, you were blocked, or only some take part for now. */
+  held?: string | null;
   can_manage: boolean;
   /** Messages go after this many days. */
   keep_days?: number | null;
@@ -17092,6 +17094,8 @@ export interface Ops {
   answered_by?: Writer | null;
   /** Whether you can mark an answer, rename it and close it. */
   can_change: boolean;
+  /** Whether you asked it. */
+  is_yours: boolean;
 } };
   /** The questions and discussions about a repository, newest first. Look here before you ask. */
   "questions.list": { input: {
