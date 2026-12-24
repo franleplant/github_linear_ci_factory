@@ -226,6 +226,7 @@ impl Command for Say {
             log.parts += 1;
             log.lines += text.lines().count() as u64;
             log.bytes += text.len() as u64;
+            tx.is_free::<Part>(&part.key());
             tx.put(&part)?;
             tx.put(&log)?;
             Ok(Said { parts: log.parts })

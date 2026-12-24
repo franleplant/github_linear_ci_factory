@@ -8,11 +8,14 @@
 use kernel::store::Pairs;
 use std::collections::BTreeMap;
 use std::ops::Bound;
+use std::sync::Arc;
 
+/// Shared, because everyone who reads waits for whoever is copying here.
+pub type Value = Option<Arc<[u8]>>;
 /// Each with the version from which it is known to hold.
-type Values = BTreeMap<Vec<u8>, (u64, Option<Vec<u8>>)>;
+type Values = BTreeMap<Vec<u8>, (u64, Value)>;
 /// By prefix, and then by where the scan began and how much it asked for.
-type Scans = BTreeMap<Vec<u8>, BTreeMap<(Option<Vec<u8>>, usize), (u64, Pairs)>>;
+type Scans = BTreeMap<Vec<u8>, BTreeMap<(Option<Vec<u8>>, usize), (u64, Arc<Pairs>)>>;
 
 #[derive(Default)]
 struct Generation {
@@ -51,7 +54,7 @@ impl Known {
     }
 
     /// The value at version `at`: nothing if that is not known here, and otherwise what is there.
-    pub fn get(&mut self, key: &[u8], at: u64) -> Option<Option<Vec<u8>>> {
+    pub fn get(&mut self, key: &[u8], at: u64) -> Option<Value> {
         if at > self.at {
             return None;
         }
@@ -66,32 +69,32 @@ impl Known {
     pub fn learn(&mut self, key: &[u8], value: Option<&[u8]>, at: u64) {
         // About an older version, it may have changed since.
         if at == self.at {
-            self.keep(key.to_vec(), at, value.map(<[u8]>::to_vec));
+            self.keep(key.to_vec(), at, value.map(Arc::from));
         }
     }
-    fn keep(&mut self, key: Vec<u8>, since: u64, value: Option<Vec<u8>>) {
-        self.make_room(key.len() + value.as_ref().map_or(0, Vec::len) + ENTRY);
+    fn keep(&mut self, key: Vec<u8>, since: u64, value: Value) {
+        self.make_room(key.len() + value.as_ref().map_or(0, |v| v.len()) + ENTRY);
         self.new.values.insert(key, (since, value));
     }
 
-    pub fn scan(&mut self, prefix: &[u8], after: Option<&[u8]>, limit: usize, at: u64) -> Option<Pairs> {
+    pub fn scan(&mut self, prefix: &[u8], after: Option<&[u8]>, limit: usize, at: u64) -> Option<Arc<Pairs>> {
         if at > self.at {
             return None;
         }
         let asked = (after.map(<[u8]>::to_vec), limit);
         if let Some((since, pairs)) = self.new.scans.get(prefix).and_then(|s| s.get(&asked)) {
-            return (*since <= at).then(|| pairs.clone());
+            return (*since <= at).then(|| Arc::clone(pairs));
         }
         let (since, pairs) = self.old.scans.get_mut(prefix)?.remove(&asked)?;
-        self.keep_scan(prefix, asked, since, pairs.clone());
+        self.keep_scan(prefix, asked, since, Arc::clone(&pairs));
         (since <= at).then_some(pairs)
     }
-    pub fn learn_scan(&mut self, prefix: &[u8], after: Option<&[u8]>, limit: usize, pairs: &Pairs, at: u64) {
-        if at == self.at && size(pairs) <= LARGEST {
-            self.keep_scan(prefix, (after.map(<[u8]>::to_vec), limit), at, pairs.clone());
+    pub fn learn_scan(&mut self, prefix: &[u8], after: Option<&[u8]>, limit: usize, pairs: Arc<Pairs>, at: u64) {
+        if at == self.at && size(&pairs) <= LARGEST {
+            self.keep_scan(prefix, (after.map(<[u8]>::to_vec), limit), at, pairs);
         }
     }
-    fn keep_scan(&mut self, prefix: &[u8], asked: (Option<Vec<u8>>, usize), since: u64, pairs: Pairs) {
+    fn keep_scan(&mut self, prefix: &[u8], asked: (Option<Vec<u8>>, usize), since: u64, pairs: Arc<Pairs>) {
         self.make_room(size(&pairs) + prefix.len());
         self.new.scans.entry(prefix.to_vec()).or_default().insert(asked, (since, pairs));
     }
@@ -112,7 +115,7 @@ impl Known {
         self.at = to;
         for (key, value) in writes {
             self.forget(key);
-            self.keep(key.clone(), to, value.clone());
+            self.keep(key.clone(), to, value.as_deref().map(Arc::from));
         }
     }
     /// Moves on to version `to`. `changed` has the keys of every commit since [`Known::at`], or is
@@ -223,7 +226,11 @@ mod tests {
                     let truth = state.get(&key);
                     match known.get(&key, at as u64) {
                         Some(said) => {
-                            assert_eq!(said.as_ref(), truth, "seed {seed}, {key:?} at {at} of {now}");
+                            assert_eq!(
+                                said.as_deref(),
+                                truth.map(Vec::as_slice),
+                                "seed {seed}, {key:?} at {at} of {now}"
+                            );
                             reached[usize::from(at < now)] += 1;
                         }
                         None => known.learn(&key, truth.map(Vec::as_slice), at as u64),
@@ -234,10 +241,10 @@ mod tests {
                     let truth = scan(state, &key, after.as_deref(), limit);
                     match known.scan(&key, after.as_deref(), limit, at as u64) {
                         Some(said) => {
-                            assert_eq!(said, truth, "seed {seed}, {key:?} after {after:?} at {at} of {now}");
+                            assert_eq!(*said, truth, "seed {seed}, {key:?} after {after:?} at {at} of {now}");
                             reached[usize::from(at < now)] += 1;
                         }
-                        None => known.learn_scan(&key, after.as_deref(), limit, &truth, at as u64),
+                        None => known.learn_scan(&key, after.as_deref(), limit, Arc::new(truth), at as u64),
                     }
                 }
             }
@@ -253,7 +260,7 @@ mod tests {
         }
         let kept = known.new.values.len() + known.old.values.len();
         assert!((200..=490).contains(&kept), "{kept}");
-        assert_eq!(known.get(&9_999_u32.to_be_bytes(), 0), Some(Some(vec![7; 100])));
+        assert_eq!(known.get(&9_999_u32.to_be_bytes(), 0), Some(Some(vec![7; 100].into())));
         assert_eq!(known.get(&1_u32.to_be_bytes(), 0), None);
     }
 }
