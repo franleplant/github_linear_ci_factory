@@ -28,7 +28,18 @@ const MERGED: usize = 1000;
 pub fn desk() -> Desk {
     Desk {
         needs,
-        kinds: &["ticket", "pull", "decision", "deployment", "flag", "rule", "rule_proposal", "direction", "steering"],
+        kinds: &[
+            "ticket",
+            "pull",
+            "decision",
+            "deployment",
+            "flag",
+            "rule",
+            "rule_proposal",
+            "direction",
+            "steering",
+            "customer",
+        ],
         doing,
         finished,
     }
@@ -47,6 +58,7 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     all.extend(steering(v)?);
     all.extend(deployments(v, &me)?);
     all.extend(directions(v, &me)?);
+    all.extend(customers(v, &me)?);
     all.extend(failures(v, &me)?);
     for p in v.by::<Pull>("author", &(&me, false), None, MOST)?.items {
         if p.needs_work && matches!(p.state, State::Open | State::Draft) {
@@ -59,6 +71,44 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     // Whatever needs them anyway is there once, and marked.
     let known: BTreeSet<String> = all.iter().map(|n| n.about.clone()).collect();
     all.extend(astray(v, &me, teams)?.into_iter().filter(|n| !known.contains(&n.about)));
+    Ok(all)
+}
+
+/// Longer letters are read, and sent, on the customer's page.
+const WHOLE_LETTER: usize = 1000;
+/// Messages to customers they are in touch with, that what was asked for is there (PLAN-17).
+fn customers(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    let mut all: Vec<Need> = Vec::new();
+    for (c, n) in tickets::customers::drafts_for(v, me)? {
+        // One is enough: the others are on the customer's page.
+        if all.iter().any(|a| a.about == c.subject()) {
+            continue;
+        }
+        let mut actions = Vec::new();
+        if c.email.is_some() && n.text.len() <= WHOLE_LETTER {
+            let send = action("customers.tell", json!({ "news": n.id, "how": "email" }));
+            actions.push(Action { label: Some("Send as it is".into()), ..send });
+        }
+        let told = action("customers.tell", json!({ "news": n.id, "how": "yourself" }));
+        actions.push(Action { label: Some("I told them".into()), ..told });
+        all.push(Need {
+            about: c.subject(),
+            title: Some(c.name),
+            place: tickets::customers::place(),
+            kind: NeedKind::Request,
+            what: "What this customer asked for is done, and a message to them waits.".into(),
+            // The whole letter: nobody should send what they have not read.
+            said: Some(if n.text.len() <= WHOLE_LETTER { n.text } else { excerpt(&n.text, WHOLE_LETTER) }),
+            work: 0,
+            holds_up: vec![],
+            urgent: false,
+            due: None,
+            since: n.at,
+            actions,
+            same: vec![],
+            part_of: vec![],
+        });
+    }
     Ok(all)
 }
 

@@ -3,6 +3,7 @@
 //! Nobody has to join. Whoever sends something gets a secret link, which shows how it stands and
 //! what the team answered. Only a hash of the secret is kept. What they write is untrusted.
 
+use crate::customers::SaidIn;
 use crate::flow::Flow;
 use crate::model::*;
 use crate::operation;
@@ -102,18 +103,27 @@ impl Query for ShowForm {
     }
 }
 
+/// Whether this may be an email address.
+pub(crate) fn is_address(e: &str) -> bool {
+    let (user, host) = e.split_once('@').unwrap_or_default();
+    e.len() <= 254 && !user.is_empty() && host.contains('.') && !e.contains(char::is_whitespace)
+}
 /// Files it in triage, as something from outside, whoever sent it.
-fn file(tx: &mut Tx, team: &str, title: &str, text: String, hash: String, email: Option<String>) -> Result<(), Fault> {
+fn file(
+    tx: &mut Tx,
+    team: &str,
+    title: &str,
+    text: String,
+    hash: String,
+    from: (Option<String>, SaidIn),
+) -> Result<(), Fault> {
     const PER_HOUR: usize = 100;
     if text.len() > 50_000 {
         return Err(Fault::invalid("This is too long. Shorten it to 50,000 bytes."));
     }
+    let (email, said_in) = from;
     let email = email.map(|e| e.trim().to_lowercase()).filter(|e| !e.is_empty());
-    let plausible = |e: &String| {
-        let (user, host) = e.split_once('@').unwrap_or_default();
-        e.len() <= 254 && !user.is_empty() && host.contains('.') && !e.contains(char::is_whitespace)
-    };
-    if email.as_ref().is_some_and(|e| !plausible(e)) {
+    if email.as_ref().is_some_and(|e| !is_address(e)) {
         return Err(Fault::invalid("This does not look like an email address. Correct it or leave it out."));
     }
     if let Some(e) = &email
@@ -147,8 +157,9 @@ fn file(tx: &mut Tx, team: &str, title: &str, text: String, hash: String, email:
     // Nobody here wrote it, also when a mail server brought it in.
     t.created_by = Author { member: String::new(), client: None, run: None };
     tx.put(&t)?;
-    tx.put(&Submission { ticket: t.id.clone(), team: t.team.clone(), hash, email, at: tx.now() })?;
-    tx.emit(&t.scope(), &t.subject(), &Submitted { ticket: t.id.clone() })
+    tx.put(&Submission { ticket: t.id.clone(), team: t.team.clone(), hash, email: email.clone(), at: tx.now() })?;
+    tx.emit(&t.scope(), &t.subject(), &Submitted { ticket: t.id.clone() })?;
+    email.map_or(Ok(()), |e| crate::customers::wrote(tx, &t, &e, said_in))
 }
 
 operation!(Submit: SubmitIn => Changed, "intake.submit", "Send to team", "Sends something to a team through its public form, without signing in. It lands in triage. Keep the code to see later how it stands.");
@@ -173,7 +184,9 @@ impl Command for Submit {
         if !is_hash(&i.code_hash) {
             return Err(Fault::invalid("code_hash is the SHA-256 of your code, in lower case hexadecimal."));
         }
-        tx.as_system("anyone may use an open form", |tx| file(tx, &i.team, &i.title, i.text, i.code_hash, i.email))?;
+        tx.as_system("anyone may use an open form", |tx| {
+            file(tx, &i.team, &i.title, i.text, i.code_hash, (i.email, SaidIn::Form))
+        })?;
         Ok(Changed {})
     }
 }
@@ -209,7 +222,7 @@ impl Command for Receive {
         }
         // Nobody has a link to it, so no code opens it.
         let hash = sha256_hex(format!("mail/{}", tx.new_id()).as_bytes());
-        file(tx, &i.team, &i.subject, i.text, hash, Some(from))?;
+        file(tx, &i.team, &i.subject, i.text, hash, (Some(from), SaidIn::Email))?;
         Ok(Changed {})
     }
 }

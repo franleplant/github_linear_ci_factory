@@ -693,6 +693,8 @@ export type Brief = {
   /** How many acceptance criteria it has, and how many are supported by evidence. */
   criteria: number;
   supported: number;
+  /** How many customers want it. */
+  wanted?: number;
   created_at: number;
   updated_at: number;
   closed_at?: number | null;
@@ -1688,6 +1690,56 @@ export type CustomView = {
   /** The file it is in, on the main branch. */
   path: string;
   html: string;
+};
+export type Customer = {
+  id: string;
+  name: string;
+  email?: string | null;
+  /** The member who is in touch with them, and gets the drafts. */
+  contact: string;
+  /** What to know about them. */
+  note: string;
+  by: Author;
+  at: number;
+  origin: Origin;
+};
+/** A message to a customer that what they asked for is there. */
+export type CustomerNews = {
+  id: string;
+  customer: string;
+  /** What was done, such as `ticket:k3f9`. */
+  about: string;
+  /** The requests it answers. */
+  requests: (string)[];
+  text: string;
+  state: NewsState;
+  at: number;
+  ended_by?: Author | null;
+  ended_at?: number | null;
+  /** Plumbline sent it by email. Otherwise a person said that they told them. */
+  emailed: boolean;
+  origin: Origin;
+};
+export type CustomerRequest = {
+  id: string;
+  customer: string;
+  /** What they asked for, in their words. */
+  text: string;
+  matters: Matters;
+  said_in: SaidIn;
+  /** The message or the address where it can be read, such as `message:…` or `https://…`. */
+  link?: string | null;
+  /** The tickets and goals it is about, such as `ticket:k3f9` or `project:p4x2`. */
+  about: (string)[];
+  by: Author;
+  at: number;
+  origin: Origin;
+};
+export type CustomerRow = {
+  customer: Customer;
+  requests: number;
+  /** Messages that wait to be sent. */
+  drafts: number;
 };
 /** Repeating cycles (PLAN-5). */
 export type CyclePlan = {
@@ -3011,6 +3063,7 @@ export type HowFar = {
 };
 /** How someone looked at code. */
 export type HowLooked = "approved" | "read" | "reviewed";
+export type HowTold = "email" | "yourself" | "not_at_all";
 export type ImpactEffect = {
   affects: ImpactKind;
   path: string;
@@ -3719,10 +3772,18 @@ export type MatchedLine = {
   /** Where in the text it matches, from and to, counted as JavaScript does. */
   at: (Span)[];
 };
+/** How much it matters to them. */
+export type Matters = "nice_to_have" | "important" | "blocking";
 /** Who may push to a branch directly. Merging a pull request is not a push. */
 export type MayPush = "managers" | "writers" | {
   only: (Subject)[];
 } | "nobody";
+/** A workflow whose runs may send messages to customers. */
+export type MaySend = {
+  workflow: string;
+  by: Author;
+  at: number;
+};
 export type MeasuredDifference = "better" | "worse" | "within_variation" | "unknown";
 /** The middle, and what nearly all repeats lie between. */
 export type MeasuredSpread = {
@@ -4249,6 +4310,7 @@ export type NewTicket = {
   blocked_by?: (string)[];
   parent?: string | null;
 };
+export type NewsState = "sent" | "draft" | "dropped";
 /** Something that cannot come along, or not all of it. */
 export type NotImported = {
   /** What it is called there. */
@@ -4705,6 +4767,8 @@ export type Project = {
   /** Who set its state, and when. Absent if nobody has since it was created. */
   state_by?: Author | null;
   state_at?: number | null;
+  /** How many customers want it. */
+  wanted?: number;
   origin: Origin;
 };
 /** One line about a project. */
@@ -5589,6 +5653,11 @@ export type RepositoryEvidence = {
   /** The first few of those, worst first. */
   pulls: (PullToLookAt)[];
 };
+/** A request with what the reader may see of what it is about. */
+export type RequestShown = {
+  request: CustomerRequest;
+  customer: string;
+};
 export type Retired = {
   by: Author;
   at: number;
@@ -6084,6 +6153,8 @@ export type SaidAbout = {
   why: string;
   origin: Origin;
 };
+/** Where they said it. */
+export type SaidIn = "chat" | "email" | "form" | "service" | "elsewhere";
 /** A place in the code that two changes both touch. */
 export type SameCode = {
   repo: string;
@@ -6404,7 +6475,7 @@ export type Sitting = {
   added: number;
   removed: number;
 };
-export type SortBy = "priority" | "created" | "updated" | "due" | "title" | "estimate";
+export type SortBy = "priority" | "created" | "updated" | "due" | "title" | "estimate" | "wanted";
 /** A place that was read before something was remembered. */
 export type Source = {
   place: Scope;
@@ -6972,6 +7043,8 @@ export type Ticket = {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -11451,6 +11524,131 @@ export interface Ops {
   "connections.services": { input: Record<string, never>; output: {
   items: (OutsideService)[];
 } };
+  /** Records what a customer asks for, how much it matters to them and where they said it, and links it to tickets and goals. Those show how many customers want them. */
+  "customers.ask": { input: {
+  /** Which request to edit. Leave it out to record one. */
+  request?: string | null;
+  customer: string;
+  /** What they ask for, in their words. */
+  text: string;
+  matters: Matters;
+  said_in: SaidIn;
+  /** Where it can be read, such as `message:…` or a web address. */
+  link?: string | null;
+  /** The tickets and goals it is about, such as `ticket:k3f9` or `project:p4x2`. */
+  about?: (string)[];
+}; output: {
+  id: string;
+  customer: string;
+  /** What they asked for, in their words. */
+  text: string;
+  matters: Matters;
+  said_in: SaidIn;
+  /** The message or the address where it can be read, such as `message:…` or `https://…`. */
+  link?: string | null;
+  /** The tickets and goals it is about, such as `ticket:k3f9` or `project:p4x2`. */
+  about: (string)[];
+  by: Author;
+  at: number;
+  origin: Origin;
+} };
+  /** Everything a customer asked for, what it is about, and the messages to them. */
+  "customers.get": { input: {
+  customer: string;
+}; output: {
+  customer: Customer;
+  /** The latest first. */
+  requests: (CustomerRequest)[];
+  news: (CustomerNews)[];
+  can_edit: boolean;
+  can_remove: boolean;
+} };
+  /** Allows a workflow to send messages to customers without a person looking at each, or no longer. Everything it sends is on the customer's page. */
+  "customers.let_send": { input: {
+  workflow: string;
+  allowed: boolean;
+}; output: {
+  workflows: (MaySend)[];
+  can_change: boolean;
+} };
+  /** Customers by name, with how much each has asked for and whether a message to them waits. */
+  "customers.list": { input: {
+  /** Only those with this in their name. */
+  text?: string;
+  after?: string | null;
+}; output: {
+  items: (CustomerRow)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Removes a customer with everything they asked for and every message to them. Tickets stay, and count one customer less. */
+  "customers.remove": { input: {
+  customer: string;
+}; output: Record<string, never> };
+  /** Removes something that a customer asked for, such as one that was recorded twice. */
+  "customers.remove_request": { input: {
+  request: string;
+}; output: Record<string, never> };
+  /** Adds a customer, or edits one: their name, how to write to them, and who is in touch with them. Only those who were let in see customers. An administrator lets them in, with `access.give` for the place `customers`. */
+  "customers.save": { input: {
+  /** Which one to edit. Leave it out to add one. */
+  customer?: string | null;
+  name: string;
+  email?: string | null;
+  /** The member who is in touch with them. You, if left out. */
+  contact?: string | null;
+  note?: string;
+}; output: {
+  id: string;
+  name: string;
+  email?: string | null;
+  /** The member who is in touch with them, and gets the drafts. */
+  contact: string;
+  /** What to know about them. */
+  note: string;
+  by: Author;
+  at: number;
+  origin: Origin;
+} };
+  /** Which workflows may send messages to customers without a person looking at each. */
+  "customers.senders": { input: Record<string, never>; output: {
+  workflows: (MaySend)[];
+  can_change: boolean;
+} };
+  /** Sends the message that what a customer asked for is there, or notes that you told them yourself, or that nobody will. Only a person can, or a workflow that a person allowed to. */
+  "customers.tell": { input: {
+  news: string;
+  how: HowTold;
+  /** What the message says. The draft as it is, if left out. */
+  text?: string | null;
+}; output: {
+  id: string;
+  customer: string;
+  /** What was done, such as `ticket:k3f9`. */
+  about: string;
+  /** The requests it answers. */
+  requests: (string)[];
+  text: string;
+  state: NewsState;
+  at: number;
+  ended_by?: Author | null;
+  ended_at?: number | null;
+  /** Plumbline sent it by email. Otherwise a person said that they told them. */
+  emailed: boolean;
+  origin: Origin;
+} };
+  /** How many customers want a ticket or a goal. Those who may see customers also see who, how much it matters to them, and what they said. */
+  "customers.wanting": { input: {
+  /** A ticket or a goal, such as `ticket:k3f9` or `project:p4x2`. */
+  about: string;
+}; output: {
+  /** How many customers want it. */
+  customers: number;
+  /** Absent if the reader may not see customers. */
+  requests?: (RequestShown)[] | null;
+  /** The reader can record requests. */
+  can_ask: boolean;
+} };
   /** One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets. */
   "cycles.get": { input: {
   cycle: string;
@@ -12520,6 +12718,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -15484,6 +15684,8 @@ export interface Ops {
   /** Who set its state, and when. Absent if nobody has since it was created. */
   state_by?: Author | null;
   state_at?: number | null;
+  /** How many customers want it. */
+  wanted?: number;
   origin: Origin;
 } };
   /** Changes what you give and leaves the rest. Tickets in a milestone that you leave out stay in the project. */
@@ -15532,6 +15734,8 @@ export interface Ops {
   /** Who set its state, and when. Absent if nobody has since it was created. */
   state_by?: Author | null;
   state_at?: number | null;
+  /** How many customers want it. */
+  wanted?: number;
   origin: Origin;
 } };
   /** A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates. */
@@ -19260,6 +19464,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -19347,6 +19553,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -19421,6 +19629,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -19570,6 +19780,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -19646,6 +19858,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -19771,6 +19985,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -19877,6 +20093,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -20002,6 +20220,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -20094,6 +20314,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -20168,6 +20390,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -20240,6 +20464,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -20317,6 +20543,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -20416,6 +20644,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -20507,6 +20737,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -20617,6 +20849,8 @@ export interface Ops {
   waiting: boolean;
   /** The latest time it or a parent is put off until. 0 if neither is. */
   later: number;
+  /** How many customers want it. */
+  wanted?: number;
   /** The log position at which it was last reopened. What merged before then no longer completes it. */
   reopened?: number;
   /** Why it was closed, taken over, or completed anyway. */
@@ -21848,6 +22082,16 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "connections.list": { title: "Connections", about: "The outside services that are connected and that you can use, with the tools each gives agents. Never their keys.", query: true, destructive: false, needs: [], fields: {} },
   "connections.receive": { title: "Receive from a service", about: "For connected services: says that something happened there, which can start workflows. It is let in by its signature and needs no account.", query: false, destructive: false, needs: ["connection","headers","body"], fields: {"connection":"text","headers":"json","body":"text"} },
   "connections.services": { title: "Services to connect", about: "The outside services that can be connected, what each needs, and which tools agents then have.", query: true, destructive: false, needs: [], fields: {} },
+  "customers.ask": { title: "Record a request", about: "Records what a customer asks for, how much it matters to them and where they said it, and links it to tickets and goals. Those show how many customers want them.", query: false, destructive: false, needs: ["customer","text","matters","said_in"], fields: {"request":"text","customer":"text","text":"text","matters":"text","said_in":"text","link":"text","about":"texts"} },
+  "customers.get": { title: "Customer", about: "Everything a customer asked for, what it is about, and the messages to them.", query: true, destructive: false, needs: ["customer"], fields: {"customer":"text"} },
+  "customers.let_send": { title: "Let a workflow write to customers", about: "Allows a workflow to send messages to customers without a person looking at each, or no longer. Everything it sends is on the customer's page.", query: false, destructive: false, needs: ["workflow","allowed"], fields: {"workflow":"text","allowed":"flag"} },
+  "customers.list": { title: "Customers", about: "Customers by name, with how much each has asked for and whether a message to them waits.", query: true, destructive: false, needs: [], fields: {"text":"text","after":"text"} },
+  "customers.remove": { title: "Remove customer", about: "Removes a customer with everything they asked for and every message to them. Tickets stay, and count one customer less.", query: false, destructive: true, needs: ["customer"], fields: {"customer":"text"} },
+  "customers.remove_request": { title: "Remove request", about: "Removes something that a customer asked for, such as one that was recorded twice.", query: false, destructive: false, needs: ["request"], fields: {"request":"text"} },
+  "customers.save": { title: "Save customer", about: "Adds a customer, or edits one: their name, how to write to them, and who is in touch with them. Only those who were let in see customers. An administrator lets them in, with `access.give` for the place `customers`.", query: false, destructive: false, needs: ["name"], fields: {"customer":"text","name":"text","email":"text","contact":"text","note":"text"} },
+  "customers.senders": { title: "Workflows that write to customers", about: "Which workflows may send messages to customers without a person looking at each.", query: true, destructive: false, needs: [], fields: {} },
+  "customers.tell": { title: "Tell customer", about: "Sends the message that what a customer asked for is there, or notes that you told them yourself, or that nobody will. Only a person can, or a workflow that a person allowed to.", query: false, destructive: false, needs: ["news","how"], fields: {"news":"text","how":"text","text":"text"} },
+  "customers.wanting": { title: "Who wants it", about: "How many customers want a ticket or a goal. Those who may see customers also see who, how much it matters to them, and what they said.", query: true, destructive: false, needs: ["about"], fields: {"about":"text"} },
   "cycles.get": { title: "Cycle", about: "One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets.", query: true, destructive: false, needs: ["cycle"], fields: {"cycle":"text"} },
   "cycles.list": { title: "Cycles", about: "The cycles of a team, latest first: the ones to come, the current one, and those before it, with how much is planned and finished in each.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "decisions.answer": { title: "Answer", about: "Chooses an option of an open decision. Only the first answer counts, and it cannot be changed.", query: false, destructive: false, needs: ["decision","option"], fields: {"decision":"text","option":"json","comment":"text"} },
@@ -22359,6 +22603,13 @@ export const events: Record<string, string> = {
   "connection.received": "A connected service said that something happened there.",
   "connection.removed": "An outside service was disconnected.",
   "connection.used": "An agent used a tool of a connected service.",
+  "customer.asked": "Something that a customer asks for was recorded or edited.",
+  "customer.news_drafted": "What a customer asked for is done, and a message to them waits to be sent.",
+  "customer.news_ended": "A message to a customer was sent, or will not be.",
+  "customer.removed": "A customer was removed, with everything they asked for.",
+  "customer.request_removed": "A request of a customer was removed.",
+  "customer.saved": "A customer was added or edited.",
+  "customer.sender_changed": "A person said whether a workflow may send messages to customers.",
   "cycle.ended": "A cycle of a team ended, and its unfinished tickets went on to the next.",
   "cycle.planned": "The coming cycles of a team were laid out, or changed.",
   "cycle.started": "A cycle of a team began.",

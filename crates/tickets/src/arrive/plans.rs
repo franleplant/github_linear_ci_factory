@@ -72,6 +72,7 @@ pub fn save_project(tx: &mut Tx, id: Option<&str>, b: &Beginning, a: ArrivingPro
                 ended_at: None,
                 state_by: None,
                 state_at: None,
+                wanted: 0,
             }
         }
     };

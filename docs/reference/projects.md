@@ -50,6 +50,7 @@ It answers:
 | `ended_at` | number | Optional. |
 | `state_by` | {member, client, run} | Optional. Who set its state, and when. Absent if nobody has since it was created. |
 | `state_at` | number | Optional. |
+| `wanted` | number | Optional. How many customers want it. |
 | `origin` | {hash, untrusted} |  |
 
 ```sh
@@ -107,6 +108,7 @@ It answers:
 | `ended_at` | number | Optional. |
 | `state_by` | {member, client, run} | Optional. Who set its state, and when. Absent if nobody has since it was created. |
 | `state_at` | number | Optional. |
+| `wanted` | number | Optional. How many customers want it. |
 | `origin` | {hash, untrusted} |  |
 
 ```sh
@@ -137,7 +139,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `project` | {id, name, goal, teams, lead, state, start, target, milestones, initiative, after, health, created_by, created_at, changed_at, ended_at, state_by, state_at, origin} |  |
+| `project` | {id, name, goal, teams, lead, state, start, target, milestones, initiative, after, health, created_by, created_at, changed_at, ended_at, state_by, state_at, wanted, origin} |  |
 | `now` | {stand, workers, waiting, waits_for, ready, blocked, quiet_since, doubt} | Whether it moves, waits for a person or is stuck, and who works on it. |
 | `progress` | {percent, tickets, done, done_without_support, criteria, supported, changes, merged, hidden} |  |
 | `forecast` | {early, late, because, left, weeks, of_teams, once} | Optional. Absent where too little has been finished to say. |
