@@ -322,7 +322,8 @@ fn conversations(seed: u64) -> usize {
             announced += 1;
         }
         // Now and then a server stops in the middle of a step.
-        for _ in 0..200 {
+        // Each step does one kind of record, and there are more than a hundred.
+        for _ in 0..500 {
             if rng.one_in(9) {
                 w.engine.take_effect("r", "exports.make", "gone", 1000, now).unwrap();
                 now += 2000;
