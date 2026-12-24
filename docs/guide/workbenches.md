@@ -19,7 +19,7 @@ plumbline previews get $WORKBENCH
 
 Asking again gives the same one. Its terminal is on its page.
 
-What a workbench can reach is little. It can read this repository and push to its own branch, and nothing else that you may see or do. It has no secrets. It reaches only the addresses that its workflow names.
+What a workbench can reach is little. It can read this repository and push to its own branch, and nothing else that you may see or do. It has [no secrets](#secrets) unless someone allows one. It reaches only the addresses that its workflow names.
 
 ## Use your own editor
 
@@ -78,6 +78,25 @@ To remove one with everything in it that was not pushed:
 ```sh
 plumbline workbenches remove $WORKBENCH
 ```
+
+## Secrets
+
+A workbench has no secrets. A person who manages the repository can allow one for one person, on the page of the secrets, signed in to Plumbline. That person and every program in their workbench can then read the value, so allow it only for someone who may keep it.
+
+```sh
+ME=$(plumbline access me --only id)
+openssl rand -hex 32 | plumbline secrets set repo:$REPO SHOP_KEY --value -
+plumbline workbenches allow-secret $REPO $ME SHOP_KEY --they-can-read-it   # refused, so do it on its page
+plumbline workbenches secrets --place repo:$REPO
+```
+
+The workbench has it from the next time it is opened, as an environment variable. It never has any if something from outside that nobody accepted is on the branch. If what workbenches of the repository are like changes, each secret has to be allowed again, because the change decides which programs get it.
+
+```sh
+plumbline workbenches take-secret $REPO $ME SHOP_KEY
+```
+
+An open workbench keeps it until it stops. Someone who could read a secret still knows it, so save a new value if they must not.
 
 ## Say what it is like
 

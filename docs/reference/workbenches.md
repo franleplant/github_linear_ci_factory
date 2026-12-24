@@ -3,6 +3,33 @@
 
 Everything that can be done with workbenches. [The guide](../guide/workbenches.md) explains how it fits together.
 
+## Allow secret in workbenches
+
+Lets one person have a secret in their workbenches in a repository. They will be able to read its value, and so will every program that runs there. Takes a person who manages the repository and the secret, signed in themselves.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `workbenches_allow_secret` |
+| Command line | `plumbline workbenches allow-secret` |
+| API | `POST /api/v1/ORGANIZATION/workbenches.allow_secret` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `member` | text | Who opens the workbenches. A person who can change the repository. |
+| `secret` | text | The name of a secret of the repository, or of the organization. |
+| `they_can_read_it` | yes or no | Optional. Say `true` once you know that they will be able to read the value and keep it. |
+
+```sh
+plumbline workbenches allow-secret $REPO $ME SHOP_KEY --they-can-read-it   # refused, so do it on its page
+```
+
 ## Workbenches
 
 Running environments that people opened on a branch, and closed ones whose work is still kept. The newest first. Of every place you can see, if you name none.
@@ -86,7 +113,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
 | `each` | JSON | Optional. What the item of the step stood for. |
-| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted} | Optional. |
+| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted, secrets} | Optional. |
 
 ```sh
 plumbline workbenches open $REPO --branch main
@@ -115,4 +142,60 @@ It takes:
 
 ```sh
 plumbline workbenches remove $WORKBENCH
+```
+
+## Secrets in workbenches
+
+Who may have which secret in their workbenches, and who allowed it. Never the values. Of every repository you can see, if you name none.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `workbenches_secrets` |
+| Command line | `plumbline workbenches secrets` |
+| API | `POST /api/v1/ORGANIZATION/workbenches.secrets` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `place` | text | Optional. Such as `repo:k3f9`. |
+| `after` | text | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {place, member, secret, name, by, at, like, holds} |  |
+| `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+```sh
+plumbline workbenches secrets --place repo:$REPO
+```
+
+## Take secret away
+
+Gives someone a secret in their workbenches no more, from the next time they open one. They may have read its value, so save a new one if they must not know it.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `workbenches_take_secret` |
+| Command line | `plumbline workbenches take-secret` |
+| API | `POST /api/v1/ORGANIZATION/workbenches.take_secret` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `member` | text |  |
+| `secret` | text | The name of the secret. |
+
+```sh
+plumbline workbenches take-secret $REPO $ME SHOP_KEY
 ```
