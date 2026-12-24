@@ -424,6 +424,9 @@ test("a day of work by six people and three hundred agents", async ({ page, requ
     missed: answers.planted.map((p) => p.kind).filter((k) => !caught.has(k)),
     wrongly: pointed.filter((x) => x.about.length === 0).map((x) => x.what),
   };
+  // Goals whose agents only hold their tickets since the morning, whatever was said about them.
+  const stands: string[] = [];
+  for (const m of goalsThat("stuck")) stands.push((await boss.use("projects_get", { project: m.id })).now.stand);
   const at = process.env.DAY_ANSWERS ?? "../evidence-out/day.json";
   writeFileSync(at, `${JSON.stringify(answers, null, 2)}\n`);
   console.log(`${steps} steps. The answers are in ${at}.`);
@@ -435,4 +438,5 @@ test("a day of work by six people and three hundred agents", async ({ page, requ
   expect((newest[0].pull.created_at - first.created_at) / MINUTE).toBeGreaterThan(6 * 60);
   expect([...answers.flagged.caught].sort(), "docs/PROOF.md says what is caught, and has to stay true").toEqual([...CAUGHT].sort());
   expect(answers.flagged.wrongly).toEqual([]);
+  expect(new Set(stands), "a goal does not move because someone holds its tickets").toEqual(new Set(["stuck"]));
 });
