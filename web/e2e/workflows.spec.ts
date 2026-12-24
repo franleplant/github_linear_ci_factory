@@ -569,13 +569,13 @@ test("whoever has a file finds out what made it, and a changed file is not known
 
 test("a repository without checks is offered some that fit it, and one action turns them on", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
-  const repo = await Repository.create(owner, "pastry");
+  const repo = await Repository.create(owner, "pretzel-stand");
   const machine = await Machine.attach(request, owner, "tester", `repo:${repo.id}`);
   repo.push("Start", {
-    "shop/package.json": JSON.stringify({ name: "bakery", scripts: { build: "vite build", test: "node --test" }, engines: { node: ">=24" } }),
+    "shop/package.json": JSON.stringify({ name: "pretzel-stand", scripts: { build: "vite build", test: "node --test" }, engines: { node: ">=24" } }),
     "shop/package-lock.json": "{}",
     "shop/bake.test.js": "",
-    "api/go.mod": "module bakery\n\ngo 1.24\n",
+    "api/go.mod": "module pretzel-stand\n\ngo 1.24\n",
     "tools/package.json": JSON.stringify({ name: "tools" }),
   });
   await signIn(page);
