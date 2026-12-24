@@ -246,12 +246,12 @@ limits = "All roles, visibilities and levels. That the server looks at what was 
 
 [[claim]]
 supports = ["QUAL-1"]
-claim = "What an administrator may do everywhere is found with few trips to the database, so others do not wait long for it."
+claim = "What an administrator may do everywhere, and which places of a long list someone may see, is found with few trips to the database."
 level = "tested"
 covers = "code"
 file = "crates/kernel/tests/access.rs"
 check = "what_an_administrator_could_do_is_found_at_once"
-limits = "1,000 teams and one administrator who is in all of them. Counts trips, not time. Members who are not administrators need more."
+limits = "1,000 teams, one administrator who is in all of them, and one member who was given 150. Counts trips, not time. Someone in more than 8 teams who is no administrator needs one more for each place."
 
 [[claim]]
 supports = ["QUAL-1"]
@@ -279,3 +279,12 @@ covers = "code"
 file = "crates/store-pg/tests/postgres.rs"
 check = "everything_is_found_along_an_index"
 limits = "Reading only, in a database with one new organization. Searches are left to Postgres to plan each time."
+
+[[claim]]
+supports = ["QUAL-1", "ACC-13"]
+claim = "Whoever goes through a list in pages gets everything they can see, once and in order, however much between it they cannot."
+level = "tested"
+covers = "code"
+file = "crates/kernel/tests/access.rs"
+check = "pages_hold_all_that_can_be_seen"
+limits = "Up to 60 places in pages of up to 19, read by one member while nothing changes."
