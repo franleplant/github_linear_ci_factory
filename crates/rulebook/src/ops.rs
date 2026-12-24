@@ -97,8 +97,10 @@ pub struct RulesOut {
     pub proposed: Vec<ProposalOut>,
     /// Rules in force, those that need someone to confirm them first.
     pub rules: Vec<RuleOut>,
+    /// Rules that come with Plumbline and hold everywhere. They are not set by anyone, and cannot be changed.
+    pub built_in: Vec<crate::BuiltInRule>,
 }
-operation!(List: RulesIn => RulesOut, "rules.list", "Rules", "The rules that people set for organizations, teams and repositories, each in plain words with its reason, who proposed it and which person agreed. Also the rules that are proposed and bind nobody yet.");
+operation!(List: RulesIn => RulesOut, "rules.list", "Rules", "The rules that people set for organizations, teams and repositories, each in plain words with its reason, who proposed it and which person agreed. Also the rules that are proposed and bind nobody yet, and those that come with Plumbline.");
 impl Query for List {
     fn run(v: &View, i: RulesIn) -> Result<RulesOut, Fault> {
         let is_there = |place: &Scope| i.place.as_ref().is_none_or(|p| p == place);
@@ -115,7 +117,7 @@ impl Query for List {
             }
         }
         rules.sort_by_key(|r| !r.to_confirm);
-        Ok(RulesOut { proposed, rules })
+        Ok(RulesOut { proposed, rules, built_in: crate::built_in::all() })
     }
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -196,14 +198,34 @@ fn put(tx: &mut Tx, p: &Proposal, e: &impl EventType) -> Result<(), Fault> {
 fn open(v: &View, id: &str) -> Result<Proposal, Fault> {
     let p = v.get::<Proposal>(&id.to_owned())?.ok_or_else(|| Fault::not_found("such proposal"))?;
     if p.state != ProposalState::Open {
-        return Err(closed());
+        return Err(closed(p.state));
     }
     Ok(p)
 }
-fn closed() -> Fault {
-    Fault::conflict(
-        "This proposal was agreed to, declined or taken back already. Propose the rule again if it is still needed.",
-    )
+fn closed(state: ProposalState) -> Fault {
+    Fault::conflict(match state {
+        ProposalState::Dropped => {
+            "This proposal was dropped, because it was taken back or the rule that it would change is another one by now. Propose it again if it is still needed."
+        }
+        _ => "This proposal was agreed to or declined already. Propose the rule again if it is still needed.",
+    })
+}
+/// Whoever wrote a proposal for a rule meant the one that was there. Once it is another, or gone, there is
+/// nothing left to agree to (LIFE-9).
+pub(crate) fn drop_others(tx: &mut Tx, r: &Rule) -> Result<(), Fault> {
+    let now = r.in_force();
+    let why = if now.is_some() {
+        "The rule that this would change was changed."
+    } else {
+        "The rule that this would change ended."
+    };
+    let all = tx.as_system("closes proposals that can no longer be agreed to, and shows none", |v| {
+        Ok(v.by::<Proposal>("rule", &(&r.id,), None, usize::MAX)?.items)
+    })?;
+    for mut p in all.into_iter().filter(|p| p.state == ProposalState::Open && p.written_for != now) {
+        close(tx, &mut p, ProposalState::Dropped, why.into())?;
+    }
+    Ok(())
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct AmendIn {
@@ -212,7 +234,7 @@ pub struct AmendIn {
     pub input: Value,
     pub reason: String,
 }
-operation!(Amend: AmendIn => ProposalOut, "rules.amend", "Change a proposed rule", "Changes the text of a proposal, or brings it up to date with the rule that it changes. Whoever looks at it has to look again.");
+operation!(Amend: AmendIn => ProposalOut, "rules.amend", "Change a proposed rule", "Changes the text of a proposal that is open. Whoever looks at it has to look again.");
 impl Command for Amend {
     fn run(tx: &mut Tx, i: AmendIn) -> Result<ProposalOut, Fault> {
         let mut p = open(tx, &i.proposal)?;
@@ -224,7 +246,6 @@ impl Command for Amend {
         }
         may_propose(tx, &p.place)?;
         p.version += 1;
-        p.written_for = in_force(tx, p.rule.as_ref())?;
         // Whoever wrote the text last stands behind it.
         p.by = tx.actor().author();
         put(tx, &p, &RuleProposed { proposal: p.id.clone(), version: p.version })?;
@@ -255,11 +276,13 @@ impl Command for Agree {
         .map_err(|not| match not {
             Not::MayNot => Fault::refuse(RefusalCode::Forbidden, "Only a person who manages this place can agree to a rule for it."),
             Not::NeedsPerson => Fault::needs_person(),
-            Not::Closed => closed(),
+            Not::Closed => closed(p.state),
             Not::OtherText => Fault::conflict("The text changed since you read it. Read it again."),
             Not::OtherRule => Fault::conflict("The rule that this would change is not the same any more. The proposal has to be brought up to date first."),
         })?;
         let set = Kinds::of(tx, &p.op)?.set;
+        // First, or setting the rule would drop it with the others that were written for the earlier one.
+        close(tx, &mut p, ProposalState::Agreed, String::new())?;
         let id = set(tx, &p.op, p.input.clone())?;
         let mut r =
             tx.get::<Rule>(&id)?.ok_or_else(|| Fault::Broken(format!("rulebook: {} says nothing about {id}", p.op)))?;
@@ -268,7 +291,10 @@ impl Command for Agree {
         }
         tx.put(&r)?;
         p.rule = Some(id);
-        close(tx, &mut p, ProposalState::Agreed, String::new())?;
+        if r.in_force().is_none() {
+            p.state = ProposalState::CarriedOut;
+        }
+        tx.as_system("whoever agreed may close it, and that was just checked", |tx| tx.put(&p))?;
         let ended = RuleOut {
             reads: Reads::default(),
             to_confirm: false,
@@ -295,11 +321,12 @@ operation!(Decline: DeclineIn => ProposalOut, "rules.decline", "Decline a propos
 impl Command for Decline {
     fn run(tx: &mut Tx, i: DeclineIn) -> Result<ProposalOut, Fault> {
         let mut p = open(tx, &i.proposal)?;
-        if p.by.member != tx.actor().member {
+        let own = p.by.member == tx.actor().member;
+        if !own {
             tx.allow(Action::ChangeRules, &p.place)?;
         }
         let why = reason(&i.reason)?;
-        close(tx, &mut p, ProposalState::Declined, why)?;
+        close(tx, &mut p, if own { ProposalState::Dropped } else { ProposalState::Declined }, why)?;
         proposal_out(tx, p)
     }
 }

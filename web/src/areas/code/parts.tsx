@@ -165,13 +165,13 @@ export function VersionFinder(p: { repo: RepoView; at?: string | undefined; labe
   );
 }
 
-/** Goes to a file by any letters of its path, in order. */
+/** Goes to a file by any letters of its path, in order. T opens it, since F follows the repository on the same page. */
 export function FileFinder(p: { repo: RepoView; at?: string | undefined }) {
   return (
     <Finder
       label={t("Find a file")}
       icon={Search}
-      keys="f"
+      keys="t"
       button={t("Find a file")}
       find={(text, open) => {
         const all = useRead("code.files", { repo: p.repo.id, at: p.at ?? null }, open).data;

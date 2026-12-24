@@ -1,12 +1,13 @@
 // An agent at work: its plan, what it is doing, what it cost, its record, and how to steer it
 // (FAC-6, FAC-7, FAC-11, FAC-13). `AgentStep` is also part of the page of a run.
-import { useLocation } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { ArrowRight, Wrench } from "lucide-react";
 import { Suspense, useState } from "react";
 import { titleOf, useRead } from "../../api/client";
 import { type AgentWork, type OpName, type StepRun, type ToolResult, type TranscriptEntry, ops } from "../../api/ops.gen";
-import { duration, fromServer, number, plural, t } from "../../text";
-import { Act, By, Facts, Form, FormButton, Loaded, OutcomeOf, Reference, RunMark, Said, StatusMark, Tag, TextField, Time, Who, useAreas, useNow } from "../../ui";
+import { duration, fromServer, number, plural, rich, t } from "../../text";
+import { Act, By, Copyable, Facts, Form, FormButton, Loaded, OutcomeOf, Reference, RunMark, Said, SelectField, StatusMark, Tag, TextField, Time, Who, useAreas, useNow } from "../../ui";
+import { CorrectionsOfRun } from "./Corrections";
 import { StepMark, dollars } from "./parts";
 
 type Which = { run: string; at: number; item: number };
@@ -14,6 +15,7 @@ type Which = { run: string; at: number; item: number };
 /** The plan as points on a line. The one it is at is marked. */
 function Milestones(p: { work: AgentWork; working: boolean }) {
   const at = p.work.plan.findIndex((m) => !m.done);
+  if (p.work.program) return <p className="muted">{t("Its plan is not available. It works with the program {name}, which does not say it.", { name: p.work.program.name })}</p>;
   if (p.work.plan.length === 0) return p.working ? <p className="muted">{t("It has not said yet what it is going to do.")}</p> : null;
   return (
     <ol className="agents-milestones" aria-label={t("Its plan")}>
@@ -58,9 +60,16 @@ const own: Record<string, string> = { ask: t("Asked people to decide"), helper: 
 function didWhat(use: { name: string; input: unknown }): string {
   const op = (use.input as { operation?: string } | null)?.operation ?? "";
   if (use.name === "use") return op in ops ? titleOf(op as OpName) : op;
+  // Programs of one's own have names of their own for these.
+  if (use.name.startsWith("mcp__plumbline__")) {
+    const name = use.name.slice("mcp__plumbline__".length);
+    const known = Object.keys(ops).find((o) => o.replaceAll(".", "_") === name);
+    return known ? titleOf(known as OpName) : name;
+  }
   const { path = "", text = "" } = (use.input ?? {}) as { path?: string; text?: string };
   switch (use.name) {
     case "run":
+    case "Bash":
       return t("Ran a command");
     case "read":
       return t("Read {path}", { path });
@@ -70,13 +79,59 @@ function didWhat(use: { name: string; input: unknown }): string {
       return t("Wrote {path}", { path });
     case "edit":
       return t("Changed {path}", { path });
+    case "browse":
+      return t("Used the browser");
   }
   return own[use.name] ?? use.name;
+}
+type BrowserStep = { do: string; on?: string; text?: string };
+/** One step in a browser, in words. */
+function browsed({ do: act, on = "", text = "" }: BrowserStep): string {
+  switch (act) {
+    case "go":
+      return t("Opened {address}", { address: on });
+    case "click":
+      return t("Clicked {name}", { name: on });
+    case "type":
+      return t("Entered “{text}” in {name}", { text, name: on });
+    case "press":
+      return t("Pressed {key}", { key: on });
+    case "wait":
+      return t("Waited for “{text}”", { text: on });
+    case "size":
+      return t("Made the window {size}", { size: on });
+  }
+  return t("Scrolled");
+}
+/** The last page that it saw, large enough to follow along while it works (FAC-6). */
+function Screen(p: { which: Which; line: number }) {
+  const read = useRead("agents.transcript", { ...p.which, from: p.line });
+  const part = read.data?.items.find((e) => e.number === p.line)?.part;
+  const seen = part && "results" in part ? part.results.findLast((r) => r.picture) : undefined;
+  if (!seen?.picture) return null;
+  const [title = "", address = ""] = seen.text.split("\n");
+  return (
+    <figure className="agents-screen">
+      <img src={`data:${seen.picture.media};base64,${seen.picture.data}`} alt={t("The page in its browser: {title}", { title })} />
+      <figcaption className="small muted">
+        <span dir="auto">{title}</span> <span className="mono">{address}</span>
+      </figcaption>
+    </figure>
+  );
 }
 /** What it asked for in detail: a command as typed, a change as what went and what came. */
 function Details(p: { use: { name: string; input: unknown } }) {
   const { command, old, new: next } = (p.use.input ?? {}) as { command?: string; old?: string; new?: string };
-  if (p.use.name === "run" && typeof command === "string") return <pre dir="ltr" className="command">{command}</pre>;
+  if ((p.use.name === "run" || p.use.name === "Bash") && typeof command === "string") return <pre dir="ltr" className="command">{command}</pre>;
+  const { steps } = (p.use.input ?? {}) as { steps?: BrowserStep[] };
+  if (p.use.name === "browse" && Array.isArray(steps))
+    return (
+      <ol className="agents-browsed">
+        {steps.map((s, i) => (
+          <li key={i} dir="auto">{browsed(s)}</li>
+        ))}
+      </ol>
+    );
   if (p.use.name === "edit" && typeof old === "string" && typeof next === "string")
     return (
       <div className="agents-change" dir="ltr">
@@ -199,17 +254,41 @@ function Transcript(p: { which: Which }) {
 
 function Steer(p: { which: Which; work: AgentWork }) {
   const [round, setRound] = useState(0);
+  const go = useNavigate();
   return (
     <div className="steer">
-      <Form key={round} op="agents.tell" submit={t("Tell it")} input={(form) => ({ ...p.which, text: String(form.get("text")) })} onDone={() => setRound(round + 1)}>
+      {!p.work.program && <Form key={round} op="agents.tell" submit={t("Tell it")} input={(form) => ({ ...p.which, text: String(form.get("text")) })} onDone={() => setRound(round + 1)}>
         <TextField name="text" label={t("Tell it something")} hint={t("It reads this before it goes on thinking.")} rows={2} required />
-      </Form>
+      </Form>}
       <div className="actions">
         <FormButton op="agents.set_limit" editing={`run:${p.which.run}`} label={t("Change its limit")} submit={t("Save")} input={(form) => ({ ...p.which, dollars: Number(form.get("dollars")) })}>
           <TextField name="dollars" type="number" label={t("The most it may cost, in dollars")} hint={t("What it cost so far counts.")} required autoFocus defaultValue={String(p.work.limit / 1e6)} />
         </FormButton>
+        {p.work.has_machine && !p.work.taken && (
+          <FormButton
+            op="agents.take_machine"
+            input={(form) => ({ ...p.which, minutes: Number(form.get("minutes")) })}
+            onDone={(d) => void go(`/workflows/preview/${d.id}`)}
+          >
+            <p>{t("A terminal opens on the machine it works on, with its files and network, but not its secrets or its access. It waits until you hand the machine back. What is typed and shown is kept in the log.")}</p>
+            <SelectField
+              name="minutes"
+              label={t("Hand it back at the latest after")}
+              defaultValue="30"
+              options={[
+                { value: "30", name: t("30 minutes") },
+                { value: "60", name: t("1 hour") },
+                { value: "240", name: t("4 hours") },
+              ]}
+            />
+          </FormButton>
+        )}
         <Act op="runs.pause" input={{ run: p.which.run }} />
       </div>
+      <details>
+        <summary>{t("Take it with you")}</summary>
+        <Copyable label={t("On your machine")} hint={t("The agent stops, you hold its ticket, and you get the conversation as a file. You see it first.")} value={`plumbline take-work ${p.which.run}`} />
+      </details>
     </div>
   );
 }
@@ -265,8 +344,20 @@ export function AgentStep(p: Which) {
                 </span>
               )}
             </div>
+            {work.taken && (
+              <div className="machine-taken" role="status">
+                <span>
+                  {rich("{who} is at its machine. The agent waits.", { who: <By of={work.taken.by} /> })}
+                </span>
+                <Link className="button" to={`/workflows/preview/${work.taken.terminal}`}>
+                  {t("Go to the terminal")}
+                </Link>
+                {work.can_steer && <Act op="agents.hand_back" input={which} primary />}
+              </div>
+            )}
             {work.outcome && <OutcomeOf outcome={work.outcome} />}
             <Milestones work={work} working={working} />
+            {work.screen != null && <Screen which={which} line={work.screen} />}
             <Facts
               facts={[
                 [
@@ -367,6 +458,7 @@ export function RunInPlace(p: { run: string }) {
               ))}
             </ol>
             {run.state !== "waiting" && <Talk run={run.id} />}
+            {run.has_agent && <CorrectionsOfRun run={run.id} over={over} />}
             <div className="actions">
               {run.state === "paused" && <Act op="runs.resume" input={{ run: run.id }} primary />}
               {!over && <Act op="runs.cancel" input={{ run: run.id }} />}

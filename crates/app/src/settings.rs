@@ -294,6 +294,56 @@ pub fn settings() -> Settings {
         ),
         s(
             Of::Organization,
+            "agent-programs",
+            "Agent programs",
+            "Programs of your own that agents work with, in place of the built-in one.",
+            "claude code codex cli coding agent image version",
+            &["agent_programs.set", "agent_programs.remove"],
+            |v, _| {
+                let all = v.list::<agents::program::AgentProgram>(&(), None, usize::MAX)?.items;
+                let n = all.iter().filter(|p| !p.removed).count();
+                some(n, count(n, "program", "programs", "Only the built-in one"))
+            },
+            |_| "/agents/models".into(),
+        ),
+        s(
+            Of::Organization,
+            "own-agents",
+            "Agents of one's own",
+            "Whether each person may have an agent of their own, and what a new one may spend.",
+            "assistant personal steward budget",
+            &["assistant.set_policy"],
+            |v, _| {
+                let p = <assistants::Policy as Query>::run(v, assistants::AssistantPolicyIn {})?;
+                let value = if p.allowed {
+                    format!("Each may spend up to {} dollars in 30 days", p.dollars_a_month)
+                } else {
+                    "Nobody has one".into()
+                };
+                Ok(Some(Now::own(p.version > 0, value)))
+            },
+            |_| "/agents/mine".into(),
+        ),
+        s(
+            Of::Organization,
+            "spot-checks",
+            "Spot checks",
+            "How much of the work that no person looked at is drawn for one to look at afterwards.",
+            "sample random audit review risk share percent",
+            &["spotchecks.set_policy"],
+            |v, _| {
+                let s = v.get::<spotchecks::Policy>(&Scope::org().0)?.map(|p| p.shares).unwrap_or_default();
+                let value = if s.high == 0 {
+                    "Nothing is drawn".into()
+                } else {
+                    format!("{} percent if the risk is low, {} if medium, {} if high", s.low, s.medium, s.high)
+                };
+                Ok(Some(Now::own(s.high > 0, value)))
+            },
+            |_| "/agents/checks".into(),
+        ),
+        s(
+            Of::Organization,
             "standing",
             "Standing answers",
             "Kinds of questions from agents that are answered yes in advance, within limits.",
@@ -714,6 +764,7 @@ mod tests {
         "access.set_sponsor",
         "account.set_recovery_code",
         "agents.set_limit",
+        "assistant.set_standing",
         "chat.set_quiet",
         "chat.set_shared_members",
         "chat.set_status",

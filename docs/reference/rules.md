@@ -43,7 +43,7 @@ plumbline rules agree $PROPOSAL 2   # refused
 
 ## Change a proposed rule
 
-Changes the text of a proposal, or brings it up to date with the rule that it changes. Whoever looks at it has to look again.
+Changes the text of a proposal that is open. Whoever looks at it has to look again.
 
 Not settled yet: it can still change without notice.
 
@@ -75,7 +75,7 @@ It answers:
 | `written_for` | number | Optional. |
 | `by` | {member, client, run} |  |
 | `at` | number |  |
-| `state` | open\|agreed\|declined |  |
+| `state` | open\|declined\|agreed\|carried_out\|dropped |  |
 | `closed` | {by, at, reason} | Optional. Who closed it, and what they said. |
 | `reads` | {title, says, address} | How it would read. |
 | `now` | {title, says, address} | Optional. How the rule that it changes reads now. |
@@ -194,7 +194,7 @@ It answers:
 | `written_for` | number | Optional. |
 | `by` | {member, client, run} |  |
 | `at` | number |  |
-| `state` | open\|agreed\|declined |  |
+| `state` | open\|declined\|agreed\|carried_out\|dropped |  |
 | `closed` | {by, at, reason} | Optional. Who closed it, and what they said. |
 | `reads` | {title, says, address} | How it would read. |
 | `now` | {title, says, address} | Optional. How the rule that it changes reads now. |
@@ -238,7 +238,7 @@ plumbline rules get $RULE
 
 ## Rules
 
-The rules that people set for organizations, teams and repositories, each in plain words with its reason, who proposed it and which person agreed. Also the rules that are proposed and bind nobody yet.
+The rules that people set for organizations, teams and repositories, each in plain words with its reason, who proposed it and which person agreed. Also the rules that are proposed and bind nobody yet, and those that come with Plumbline.
 
 Changes nothing.
 
@@ -262,6 +262,7 @@ It answers:
 |---|---|---|
 | `proposed` | list of {id, place, version, op, input, reason, rule, written_for, by, at, state, closed, reads, now, out_of_date, can_agree} | Rules that are proposed and bind nobody yet, the latest first. |
 | `rules` | list of {id, place, steps, reads, to_confirm, can_change, questions, stopped} | Rules in force, those that need someone to confirm them first. |
+| `built_in` | list of {says, reason} | Rules that come with Plumbline and hold everywhere. They are not set by anyone, and cannot be changed. |
 
 ```sh
 RULE=$(plumbline rules list --only rules.0.id)
@@ -302,7 +303,7 @@ It answers:
 | `written_for` | number | Optional. |
 | `by` | {member, client, run} |  |
 | `at` | number |  |
-| `state` | open\|agreed\|declined |  |
+| `state` | open\|declined\|agreed\|carried_out\|dropped |  |
 | `closed` | {by, at, reason} | Optional. Who closed it, and what they said. |
 | `reads` | {title, says, address} | How it would read. |
 | `now` | {title, says, address} | Optional. How the rule that it changes reads now. |

@@ -382,6 +382,40 @@ impl Command for Try {
     }
 }
 
+/// Has a version, or a text that is not saved, do again what an earlier run did (FAC-23). It is a
+/// test in which agents and commands really work, so that there is something to compare. What agents
+/// want to change is only rehearsed, and commands that are given secrets are left out.
+pub fn again(tx: &mut Tx, w: &Workflow, number: u64, text: Option<&str>, past: &Run, most: u64) -> Result<Run, Fault> {
+    let d = match text {
+        Some(text) => sound(tx, text)?,
+        None => version(tx, &w.id, number)?.definition,
+    };
+    let acts = |s: &&Step| matches!(s.kind(), Kind::Agent | Kind::Command) && !has_secret(s);
+    let steps: BTreeMap<String, How> = d.steps.iter().filter(acts).map(|s| (s.id.clone(), How::Act)).collect();
+    for s in d.steps.iter().filter(acts) {
+        may_act(tx, w, &d, s, text.is_some())?;
+    }
+    let me = tx.actor().author();
+    let event = past.cause.event.clone();
+    let (conditions, would_not) = conditions(tx, w, &d, past.cause.by, &event)?;
+    let cause = Cause { by: past.cause.by, event, run: None, author: Some(me.clone()), repeats: None, replays: None };
+    let kept = |i: &definition::Input| Some((i.name.clone(), past.inputs.get(&i.name)?.clone()));
+    let given = d.inputs.iter().filter_map(kept).collect();
+    let inputs = definition::inputs(&d, &given).map_err(Fault::invalid)?;
+    let trial = Trial { by: me, changed: text.is_some(), would_not, conditions, steps };
+    let start = Start {
+        inputs,
+        contents: past.contents.clone(),
+        asked_by: tx.actor().asked_by.clone(),
+        untrusted: past.untrusted || tx.is_untrusted_run(&past.id)?,
+        rehearsal: true,
+        most: Some(most),
+        trial: Some((trial, d)),
+        ..Start::new(cause)
+    };
+    crate::ops::started(tx, w, number, start)
+}
+
 /// A step that acts can do and reach all that the text says, so it takes what turning it on takes.
 fn may_act(tx: &Tx, w: &Workflow, d: &Definition, step: &Step, changed: bool) -> Result<(), Fault> {
     tx.require(&w.place, Level::Manage)?;

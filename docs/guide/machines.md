@@ -173,6 +173,13 @@ plumbline machines errand $MACHINE $KEY "$ATTEMPT"   # refused
 plumbline machines errand-done $MACHINE $KEY "$ATTEMPT" 0 "All tests passed"   # refused
 ```
 
+An agent can also work with [a program of its own](agent_programs.md) in the container. That program finds its model at the step's way out, and never sees the key. Hand on what it asks, and look for the answer until it is there:
+
+```sh
+plumbline machines think $MACHINE $KEY "$ATTEMPT" '{"messages": []}'   # refused
+plumbline machines thought $MACHINE $KEY "$ATTEMPT" 1   # refused
+```
+
 Say how it went. If the step was given to another machine in the meantime, `counted` is false and nothing changes.
 
 ```sh

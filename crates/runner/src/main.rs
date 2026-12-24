@@ -44,6 +44,7 @@ run directly. Give the runner a user of its own, on a machine that has nothing e
 --dir DIR          Where images and the folders of steps are kept: runner-files if left out.
 --at-once N        How many steps to do at the same time. 1 if left out.
 --image NAME       The container image for steps that name none.
+--browser NAME     The container image with Chromium, for agents that may use a browser.
 --mirror HOST      Where to look first for images of Docker Hub, such as mirror.gcr.io.
 --ca FILE          Certificates to trust instead of the public ones, also inside steps.
 --inside HOSTS     Hosts in this machine's own network that workflows may reach if they name
@@ -92,8 +93,8 @@ fn main() -> ExitCode {
 type Options<'a> = BTreeMap<&'a str, &'a str>;
 fn options<'a>(args: &[&'a str]) -> Result<Options<'a>> {
     let known = [
-        "server", "org", "machine", "key-file", "dir", "at-once", "image", "mirror", "ca", "inside", "only", "input",
-        "event", "results", "keep", "directly", "shell", "memory",
+        "server", "org", "machine", "key-file", "dir", "at-once", "image", "browser", "mirror", "ca", "inside", "only",
+        "input", "event", "results", "keep", "directly", "shell", "memory",
     ];
     let pair = |p: &[&'a str]| match p {
         [name, value] => name.strip_prefix("--").filter(|n| known.contains(n)).map(|n| (n, *value)),

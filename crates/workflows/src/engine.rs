@@ -1359,6 +1359,9 @@ impl Doing {
     }
     /// Takes back what was set aside for the attempt, less what it cost.
     fn pay(&mut self, tx: &mut Tx, i: usize) -> Result<(), Fault> {
+        if self.steps[i].hold.is_some() {
+            doors::machine_left(tx, &self.steps[i])?;
+        }
         let most = std::mem::take(&mut self.steps[i].aside);
         let s = &self.steps[i];
         let cost = match &s.hold {

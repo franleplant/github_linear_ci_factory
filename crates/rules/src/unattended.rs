@@ -34,6 +34,8 @@ pub struct Change {
     pub paths: bool,
     pub author: bool,
     pub evidence: bool,
+    /// What its author did before leaves it inside the policy (FAC-35).
+    pub record: bool,
     /// It contains what nobody with write access accepted (ACC-14).
     pub untrusted: bool,
     /// It changes how changes are judged (CODE-17).
@@ -54,10 +56,11 @@ pub enum Stop {
     Lines,
     Risk,
     Evidence,
+    Record,
 }
 
 /// Everything that keeps a change from merging under a policy. It merges only if there is nothing.
-pub fn stops(l: Limits, c: Change) -> [Option<Stop>; 10] {
+pub fn stops(l: Limits, c: Change) -> [Option<Stop>; 11] {
     let over = |limit: Option<u64>, n: Option<u64>| limit.is_some_and(|l| n.is_none_or(|n| n > l));
     [
         (!l.on).then_some(Stop::Off),
@@ -70,6 +73,7 @@ pub fn stops(l: Limits, c: Change) -> [Option<Stop>; 10] {
         over(l.lines, c.lines).then_some(Stop::Lines),
         (c.risk > l.risk).then_some(Stop::Risk),
         (!c.evidence).then_some(Stop::Evidence),
+        (!c.record).then_some(Stop::Record),
     ]
 }
 pub fn may(l: Limits, c: Change) -> bool {
@@ -88,7 +92,7 @@ mod proofs {
         if may(l, c) {
             assert!(l.on && c.set_by_manager && !c.rules);
             assert!(!c.untrusted || l.untrusted);
-            assert!(c.author && c.paths && c.evidence && c.risk <= l.risk);
+            assert!(c.author && c.paths && c.evidence && c.record && c.risk <= l.risk);
             assert!(l.files.is_none_or(|n| c.files <= n));
             assert!(l.lines.is_none_or(|n| c.lines.is_some_and(|c| c <= n)));
         }

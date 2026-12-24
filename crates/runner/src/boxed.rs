@@ -39,6 +39,8 @@ pub struct Containers {
     pub limits: Limits,
     /// For steps that name no image.
     pub image: String,
+    /// Has the browser that agents use.
+    pub browser: String,
     /// Everything but the hosts, which come from the workflow.
     pub reach: Reach,
 }
@@ -107,6 +109,7 @@ impl Step<'_> {
                 let (answer, agreed) = std::sync::mpsc::channel();
                 tell.send((host.to_owned(), answer)).is_ok() && agreed.recv().unwrap_or(false)
             },
+            self.asks.clone(),
         )
         .while_("Opening the way out")?;
         folder::own(&net.join(SOCKET), root).while_("Opening the way out")?;
@@ -120,7 +123,7 @@ impl Step<'_> {
         let given = (env, folders);
         let ended = match (w.kind, &mut keeping) {
             (_, Some(k)) if w.door.as_ref().is_some_and(|d| d.agent) => {
-                self.agents_workbench(&pod, room, &image, given, k).map(Some)
+                self.agents_workbench(c, &pod, room, &image, given, k).map(Some)
             }
             (_, Some(k)) => self.workbench(c, &pod, room, &image, given, k).map(Some),
             (Kind::Command, None) => {
@@ -128,7 +131,8 @@ impl Step<'_> {
                 self.command(c, &pod, room, command, &image, given).map(Some)
             }
             (Kind::Agent, None) => {
-                let hands = Hands { step: self, pod: &pod, room };
+                let hands =
+                    Hands { step: self, c, pod: &pod, room, visit: Default::default(), browser: Default::default() };
                 hands.work(&image, given.0, given.1).map(|()| None)
             }
             _ => Err(Trouble::Failed("This machine cannot do this kind of step. Update its runner program.".into())),

@@ -2,7 +2,7 @@
 //! understand is sent, and what comes back is read forgivingly.
 
 use crate::{Lost, invalid, refused, send};
-use agents::talk::{Answer, Ask, Block, Done, Failure, Kind, Raw, Stop, Trouble, Turn, Use, Used};
+use agents::talk::{Answer, Ask, Block, Connection, Done, Failure, Kind, Raw, Stop, Trouble, Turn, Use, Used};
 use serde_json::{Map, Value, json};
 use ureq::Agent;
 use ureq::http::Request;
@@ -58,12 +58,16 @@ fn said(blocks: &[Block]) -> Value {
 }
 
 pub fn answer(client: &Agent, ask: &Ask) -> Result<Answer, Failure> {
+    pass(client, &ask.to, &body(ask)).map(|(a, _)| a)
+}
+/// Sends a request as it is.
+pub fn pass(client: &Agent, to: &Connection, body: &Value) -> Result<(Answer, Value), Failure> {
     let mut request =
-        Request::post(format!("{}/chat/completions", ask.to.address)).header("content-type", "application/json");
-    if !ask.to.key.is_empty() {
-        request = request.header("authorization", format!("Bearer {}", ask.to.key));
+        Request::post(format!("{}/chat/completions", to.address)).header("content-type", "application/json");
+    if !to.key.is_empty() {
+        request = request.header("authorization", format!("Bearer {}", to.key));
     }
-    let request = request.body(body(ask).to_string().into_bytes());
+    let request = request.body(body.to_string().into_bytes());
     let request = request.map_err(|e| invalid(format!("The request could not be made: {e}.")))?;
     let reply = send(client, request).map_err(|Lost { may_have_arrived, why }| Failure {
         trouble: Trouble::Busy,
@@ -74,12 +78,12 @@ pub fn answer(client: &Agent, ask: &Ask) -> Result<Answer, Failure> {
     if !(200..300).contains(&reply.status) {
         let e = &read["error"];
         let message = e["message"].as_str().or(e.as_str()).or(read["message"].as_str()).unwrap_or_default();
-        return Err(refused(ask, reply.status, message));
+        return Err(refused(to, reply.status, message));
     }
-    understand(ask, &read)
+    Ok((understand(body, &read)?, read))
 }
 
-fn understand(ask: &Ask, read: &Value) -> Result<Answer, Failure> {
+fn understand(asked: &Value, read: &Value) -> Result<Answer, Failure> {
     let choice = &read["choices"][0];
     let Some(message) = choice["message"].as_object() else {
         let why =
@@ -117,10 +121,10 @@ fn understand(ask: &Ask, read: &Value) -> Result<Answer, Failure> {
     };
     let u = &read["usage"];
     let cached = u["prompt_tokens_details"]["cached_tokens"].as_u64().unwrap_or(0);
-    let asked = body(ask).to_string().len() as u64;
     // One that does not count is taken to have used the most it can have.
-    let input = u["prompt_tokens"].as_u64().unwrap_or(asked).max(cached);
-    let output = u["completion_tokens"].as_u64().unwrap_or(ask.most);
+    let size = asked.to_string().len() as u64;
+    let input = u["prompt_tokens"].as_u64().unwrap_or(size).max(cached);
+    let output = u["completion_tokens"].as_u64().unwrap_or(asked["max_tokens"].as_u64().unwrap_or(0));
     // Only what every service takes back. Some refuse a request with their own extra fields in it.
     let mut raw = Map::new();
     raw.insert("role".into(), "assistant".into());

@@ -16,8 +16,8 @@ function One(p: { agent: string; e: Entry }) {
     <li>
       <Said text={e.text} />
       <p className="small muted">
-        {e.from.length > 0 ? t("Learned from {places}", { places: e.from.join(", ") }) : t("Learned from its task alone")} · <Time at={e.at} /> ·{" "}
-        <Link to={`/agents/run/${e.run}`}>{t("See the work")}</Link>
+        {e.from.length > 0 ? t("Learned from {places}", { places: e.from.join(", ") }) : t("Learned from its task alone")} · <Time at={e.at} />{" "}
+        {e.run && <Link to={`/agents/run/${e.run}`}>{t("See the work")}</Link>}
         {e.corrected_by && (
           <>
             {" "}

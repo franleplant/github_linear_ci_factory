@@ -141,7 +141,8 @@ impl Org {
         let mut learn = |op: &str, input: Value| {
             let r = ask(op, input);
             seen.learn_from(op, &Value::from(engine.registry().ops[op].output.clone()), &r);
-            r["id"].clone()
+            // An agent that was saved comes with what may be missing for it.
+            [&r["id"], &r["agent"]["id"]].into_iter().find(|id| !id.is_null()).cloned().unwrap_or_default()
         };
         let ticket = learn("tickets.create", json!({ "team": "core", "title": "hush0" }));
         for (op, input) in [
@@ -154,6 +155,7 @@ impl Org {
             ("pulls.create", json!({ "repo": id, "branch": "hush0", "title": "hush0", "description": "hush0" })),
             ("queue.add", json!({ "pull": 1, "head": head })),
             ("projects.create", json!({ "name": "hush0", "goal": "hush0", "teams": ["core"] })),
+            ("initiatives.create", json!({ "name": "hush0", "goal": "hush0", "teams": ["core"] })),
             ("documents.create", json!({ "team": "core", "title": "hush0", "text": "hush0" })),
             ("evidence.add_claim", json!({ "repo": id, "text": "hush0" })),
             (
@@ -184,13 +186,31 @@ impl Org {
         let text = "name = 'Look'\non = [{ by_hand = true }]\nmay = { write = ['team:core'] }\n[[steps]]\nid = 'look'\n[steps.agent]\nagent = 'Helper'\ntask = 'hush0'\n";
         let w = learn("workflows.save", json!({ "place": "team:core", "text": text }));
         learn("workflows.turn_on", json!({ "workflow": w }));
-        learn("workflows.start", json!({ "workflow": w }));
+        let run = learn("workflows.start", json!({ "workflow": w }));
         learn("agents.save", json!({ "agent": agent, "text": HELPER.replace("Help.", "Help well.") }));
         learn("pulls.comment", json!({ "pull": 1, "text": "hush0" }));
-        // The report is read in the background.
-        for work in engine.registry().workers.values() {
-            work(&engine, "r", 1).unwrap();
+        // The report is read in the background, and the agent works there, one step after another.
+        for _ in 0..4 {
+            for kind in engine.registry().timers.keys() {
+                engine.ring("r", kind, 1).unwrap();
+            }
+            for work in engine.registry().workers.values() {
+                work(&engine, "r", 1).unwrap();
+            }
         }
+        // What only comes about once an agent has worked.
+        let about = format!("run:{}", run.as_str().unwrap());
+        learn("corrections.propose", json!({ "about": about, "text": "hush0" }));
+        let said = json!([{ "by": "person", "text": "hush0" }]);
+        learn(
+            "moves.send",
+            json!({ "agent": "Helper", "place": "team:core", "work": { "next": "hush0", "conversation": said } }),
+        );
+        learn("fleet.steer", json!({ "of": "team:core", "kind": "priority", "priority": 1, "why": "hush0" }));
+        let draft = learn("agents.draft", json!({ "what": "agent", "wish": "hush0" }));
+        let both = learn("agents.compare", json!({ "agent": "Helper", "first": 1, "second": 2, "dollars": 0.1 }));
+        seen.add("draft", draft.as_str().unwrap());
+        seen.add("comparison", both.as_str().unwrap());
         let batch = ask("evidence.list", json!({ "repo": id }))["batches"][0]["id"].clone();
         seen.add("evidence", &format!("{}.0", batch.as_str().unwrap()));
         for about in ["pull:1", &format!("ticket:{}", ticket.as_str().unwrap())] {
@@ -381,7 +401,7 @@ fn history(seed: u64, met: &mut Met) {
 #[test]
 fn nobody_learns_or_changes_what_they_have_no_access_to() {
     let mut met = Met::default();
-    for seed in 0..100 {
+    for seed in 0..150 {
         history(seed, &mut met);
     }
     let all: Vec<_> = app::registry().ops.values().filter(|o| !o.personal).map(|o| o.name).collect();

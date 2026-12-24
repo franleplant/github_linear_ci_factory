@@ -87,7 +87,13 @@
 .agents-share progress::-webkit-progress-bar { background: var(--line); }
 .agents-share progress::-webkit-progress-value { background: var(--text); }
 .agents-share progress::-moz-progress-bar { background: var(--text); }
+.agents-screen { margin: 0; display: grid; gap: var(--s1); max-inline-size: 560px; }
+.agents-screen img { inline-size: 100%; block-size: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+.agents-screen .mono { overflow-wrap: anywhere; }
+.agents-browsed { margin: 0; padding-inline-start: 20px; font-size: var(--small); }
 .steer { display: grid; gap: var(--s3); }
+.machine-taken { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); padding: var(--s3); background: var(--sunk); border-radius: var(--radius); }
+.machine-taken > span { flex: 1 1 220px; }
 .transcript { display: grid; gap: var(--s4); grid-template-columns: minmax(0, 1fr); }
 .record { list-style: none; padding: 0; display: grid; gap: var(--s4); grid-template-columns: minmax(0, 1fr); }
 .record > li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--s3); font-size: var(--small); }
@@ -267,6 +273,10 @@
   .row.between-row > * { grid-column: 1; grid-row: auto; justify-self: start; max-inline-size: 100%; margin: 0; }
 }
 
+.built-in-rules summary { min-block-size: 32px; display: flex; align-items: center; cursor: pointer; }
+.built-in-rules dl { display: grid; gap: var(--s3); max-inline-size: 72ch; margin: var(--s2) 0 0; }
+.built-in-rules dd { margin: 0; font-size: var(--small); }
+
 /* What waits for an approval. */
 .approval-actions { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .approval-actions > legend { padding: 0; margin-block-end: var(--s2); font-size: var(--small); font-weight: 500; }
@@ -324,6 +334,20 @@
 .agent-changed > del {
   color: var(--muted);
 }
+
+/* What an agent may do alone, next to its record. */
+.freedom td,
+.freedom th {
+  vertical-align: top;
+}
+.freedom-policy + .freedom-policy {
+  margin-top: var(--s3);
+}
+
+.mine-who { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
+.moved-words { list-style: none; padding: 0; display: grid; gap: var(--s4); }
+.moved-words pre { max-block-size: 240px; overflow: auto; }
+.moved-plan { list-style: none; padding: 0; }
 /* All agents, in columns that line up. */
 .roster-find { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s3); }
 .roster-find > :first-child { flex: 0 1 300px; }

@@ -1419,14 +1419,14 @@ It takes:
 |---|---|---|
 | `repo` | text |  |
 | `id` | text | Optional. The policy to change. A new one, if left out. |
-| `policy` | {pattern, mode, paths, except, files, lines, risk, authors, evidence, allow_untrusted} |  |
+| `policy` | {pattern, mode, paths, except, files, lines, risk, authors, evidence, record, allow_untrusted} |  |
 | `reason` | text | Why, for whoever wonders how a change got in. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `policy` | {id, repo, version, pattern, mode, paths, except, files, lines, risk, authors, evidence, allow_untrusted, set_by, set_at, removed} |  |
+| `policy` | {id, repo, version, pattern, mode, paths, except, files, lines, risk, authors, evidence, record, allow_untrusted, set_by, set_at, removed} |  |
 | `tried` | {consequences, past, would, reverted} |  |
 
 ```sh
@@ -1752,7 +1752,7 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `repo` | text |  |
-| `policy` | {pattern, mode, paths, except, files, lines, risk, authors, evidence, allow_untrusted} |  |
+| `policy` | {pattern, mode, paths, except, files, lines, risk, authors, evidence, record, allow_untrusted} |  |
 
 It answers:
 
@@ -1789,7 +1789,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, repo, version, pattern, mode, paths, except, files, lines, risk, authors, evidence, allow_untrusted, set_by, set_at, removed} |  |
+| `items` | list of {id, repo, version, pattern, mode, paths, except, files, lines, risk, authors, evidence, record, allow_untrusted, set_by, set_at, removed} |  |
 | `can_manage` | yes or no |  |
 
 ```sh

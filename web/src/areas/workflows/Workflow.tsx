@@ -719,6 +719,7 @@ export function OneWorkflow() {
           { to: `${to}/text`, name: t("Steps") },
           { to: `${to}/test`, name: t("Test") },
           { to: `${to}/versions`, name: t("Versions") },
+          { to: `/agents/workflow/${w.id}`, name: t("What came of it") },
           { to: `${to}/events`, name: t("What it considered"), ...(w.missed > 0 ? { count: w.missed } : {}) },
         ];
         const facts: [string, ReactNode][] = [

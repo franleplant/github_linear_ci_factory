@@ -77,6 +77,10 @@ The exit code is 0 when it worked, 1 when Plumbline refused, 2 when the command 
 
 `plumbline offline start TEAM` keeps a copy of a team's tickets in the folder you are in, and `--offline` uses it. [Tickets](tickets.md) shows how.
 
+## Move work with an agent
+
+`plumbline send-work` lets an agent there go on with what you began with an agent on your machine, and `plumbline take-work` brings it back. [Moving work](moves.md) shows how.
+
 ## Watch what happens
 
 `plumbline follow` prints each change as it happens. After a lost connection it goes on where it stopped.

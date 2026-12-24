@@ -139,6 +139,20 @@ plumbline evidence repeat $REPORT.2   # refused
 
 What came from a run can be repeated. This was handed in, so only Ada can make it again.
 
+## See who stands behind a test that stops you
+
+Anyone can add a test, an agent too, and it can then stop others. When one fails on a change, you see what added it, who wrote it, the claim it is for, and which person accepted that. If it is for no claim, or no person accepted it, it says so.
+
+```sh
+plumbline evidence failing-tests pull:$PULL
+```
+
+If it should not stop you, ask. The question goes to the pull request that added the test. Nothing failed here, so there is nothing to ask about:
+
+```sh
+plumbline evidence question-test pull:$PULL "JUnit/cups are counted" "Do we still count cups?"   # refused
+```
+
 ## Point at the code that matters
 
 A change shows the code most worth reading first. Add a piece, or take one away. Everyone sees who did it and why.

@@ -198,7 +198,7 @@ plumbline decisions end-standing $STANDING "I want to look at these again"   # r
 
 ## Decision
 
-A decision, its options, and how it ended.
+A decision, its options, the ticket and goal it is for, what waits for it, and how it ended.
 
 Changes nothing.
 
@@ -222,6 +222,7 @@ It answers:
 | `can_answer` | yes or no | Whether you can answer it now. |
 | `asked_by` | {id, name, kind} |  |
 | `closed_by` | {id, name, kind} | Optional. |
+| `for` | {ticket, within, goal, waits} | What it is for, and what waits for an answer. |
 | `waits_for` | list of {id, name, kind} | Who has it now: whoever took it, or else those it was asked of, or who stands in for them. Empty if anyone who can write may answer, and once it is over. |
 | `decided_before` | list of {about, question, option, comment, by, place, at} | Optional. What people decided earlier about nearly the same question, where both you and whoever asks can read it. Only for one question that is still open. |
 | `settled_by` | {id, name, kind} | Optional. Whose standing answer settled it, if one did. |
@@ -375,7 +376,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {decision, can_answer, asked_by, closed_by, waits_for, decided_before, settled_by, offer} |  |
+| `items` | list of {decision, can_answer, asked_by, closed_by, for, waits_for, decided_before, settled_by, offer} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh

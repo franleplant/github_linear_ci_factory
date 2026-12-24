@@ -1,0 +1,213 @@
+//! Where agents can get in each other's way (FAC-37). See `trouble::Watch`.
+
+use crate::exchanges::{is_agent, line_text, said};
+use crate::find;
+use crate::objects::Product;
+use ::chat::channels::{OpenDirect, OpenDirectIn};
+use ::chat::messages::{Post, PostIn};
+use ::chat::model::Channel;
+use ::chat::text::references;
+use ::exchanges::{Kind, Line, Talk};
+use ::pulls::Pull;
+use ::trouble::{Act, Did, Named, Piece, Trouble, Watch};
+use agents::ops::Agent;
+use agents::work::Session;
+use code::packs::Reader;
+use evidence::change;
+use kernel::tx::Happened;
+use kernel::*;
+use serde_json::json;
+use std::collections::BTreeSet;
+use tickets::model::Pull as Closing;
+use workflows::model::{Money, Run, RunState};
+
+/// The most pieces of one change, and changes for one ticket, that are looked at.
+const MOST: usize = 200;
+
+pub fn watch() -> Watch {
+    Watch { wants, sees, text, named, open, led, cost, undone: crate::freedom::undone, tell }
+}
+
+fn wants(v: &View, e: &Event) -> Result<bool, Fault> {
+    Ok(match e.kind.as_str() {
+        "pull.created" | "pull.updated" | "pull.merged" | "run.finished" | "ticket.noted" | "memory.saved" => true,
+        "message.posted" => is_agent(v, e.data["by"].as_str().unwrap_or_default())?,
+        _ => false,
+    })
+}
+fn sees(v: &View, h: &Happened) -> Result<Vec<Did>, Fault> {
+    let e = &h.event;
+    let pull = || v.get::<Pull>(&e.data["pull"].as_u64().unwrap_or_default());
+    match e.kind.as_str() {
+        "pull.merged" => {
+            let Some(p) = pull()? else { return Ok(vec![]) };
+            let act = merged(v, &p)?;
+            Ok(did(v, &p, act)?.into_iter().collect())
+        }
+        "pull.created" | "pull.updated" => {
+            let Some(p) = pull()?.filter(|p| !p.state.is_finished()) else { return Ok(vec![]) };
+            let act = Act::Does { tickets: others(v, &p)? };
+            Ok(did(v, &p, act)?.into_iter().collect())
+        }
+        "run.finished" => ran(v, e.data["run"].as_str().unwrap_or_default()),
+        _ => said(v, h)?.into_iter().map(|l| wrote(v, l)).collect(),
+    }
+}
+
+/// What a pull request did, if an agent opened it, or worked on it if a person did.
+fn did(v: &View, p: &Pull, act: Act) -> Result<Option<Did>, Fault> {
+    let everyone =
+        [(&p.author.member, &p.author.run)].into_iter().chain(p.contributors.iter().map(|c| (&c.member, &c.run)));
+    for (who, run) in everyone {
+        if is_agent(v, who)? {
+            let (agent, run) = (who.clone(), run.clone());
+            return Ok(Some(Did { agent, run, on: p.subject(), place: p.scope(), act }));
+        }
+    }
+    Ok(None)
+}
+fn merged(v: &View, p: &Pull) -> Result<Act, Fault> {
+    let into = format!("{}/{}", p.repo, p.into);
+    let Some(l) = &p.landed else { return Ok(Act::Merged { into, pieces: vec![] }) };
+    let files = change::files(&Reader::open(v, &p.repo)?, Some(l.before), l.commit).map_err(code::packs::fault)?;
+    let mut pieces = Vec::new();
+    for f in files.iter().filter(|f| f.read && !f.generated) {
+        let (before, after) = (lines(f.before.as_deref()), lines(f.after.as_deref()));
+        for h in &f.hunks {
+            let a = before[h.before.start as usize..h.before.end as usize].concat();
+            let b = after[h.after.start as usize..h.after.end as usize].concat();
+            // Empty lines that come and go are nothing to look at.
+            if a.trim() != b.trim() && pieces.len() < MOST {
+                let hash = |t: &str| kernel::log::sha256_hex(t.as_bytes());
+                pieces.push(Piece { path: f.path.clone(), before: hash(&a), after: hash(&b) });
+            }
+        }
+    }
+    Ok(Act::Merged { into, pieces })
+}
+fn lines(text: Option<&str>) -> Vec<&str> {
+    text.unwrap_or_default().split_inclusive('\n').collect()
+}
+/// The tickets of a change, each with the open changes of other agents for it. Changes that build on
+/// each other share the work.
+fn others(v: &View, p: &Pull) -> Result<Vec<(String, Vec<Did>)>, Fault> {
+    let mut all = Vec::new();
+    for t in &p.closes {
+        let mut same = Vec::new();
+        for c in v.by::<Closing>("closes", &(t,), None, MOST)?.items {
+            let Some(other) = c.id.parse().ok().map(|id| v.get::<Pull>(&id)).transpose()?.flatten() else { continue };
+            let is_stacked = other.after.contains(&p.id) || p.after.contains(&other.id);
+            if other.id == p.id || other.state.is_finished() || is_stacked || other.author.member == p.author.member {
+                continue;
+            }
+            same.extend(did(v, &other, Act::None)?);
+        }
+        all.push((format!("ticket:{t}"), same));
+    }
+    Ok(all)
+}
+fn ran(v: &View, run: &str) -> Result<Vec<Did>, Fault> {
+    let Some(r) = v.get::<Run>(&run.to_owned())?.filter(|r| r.has_agent && !r.rehearsal) else { return Ok(vec![]) };
+    let failed = match r.state {
+        RunState::Failed => true,
+        RunState::Succeeded => false,
+        // Whoever stopped it knows why.
+        _ => return Ok(vec![]),
+    };
+    let Some(s) = v.list::<Session>(&(run,), None, 1)?.items.pop() else { return Ok(vec![]) };
+    let about = if r.about.is_empty() { format!("workflow:{}", r.workflow) } else { r.about };
+    let (agent, on) = (s.agent, format!("run:{run}"));
+    Ok(vec![Did { agent, run: Some(r.id), on, place: r.place, act: Act::Ran { about, failed } }])
+}
+fn wrote(v: &View, l: Line) -> Result<Did, Fault> {
+    let (mut to, mut lines) = (None, Vec::new());
+    if l.kind == Kind::Direct {
+        let id = l.talk.trim_start_matches("channel:").to_owned();
+        let mut agents = Vec::new();
+        for m in v.get::<Channel>(&id)?.map(|c| c.between).unwrap_or_default() {
+            if m != l.by.member && is_agent(v, &m)? {
+                agents.push(m);
+            }
+        }
+        to = agents.pop().filter(|_| agents.is_empty());
+        lines = v
+            .list::<Line>(&(&l.talk,), None, usize::MAX)?
+            .items
+            .into_iter()
+            .map(|x| (x.at, x.source, x.by.member))
+            .collect();
+        // Whether the follower that keeps them has kept this one already is not known.
+        if !lines.iter().any(|(_, s, _)| *s == l.source) {
+            lines.push((l.at, l.source.clone(), l.by.member.clone()));
+        }
+    }
+    let text = line_text(v, &l)?.unwrap_or_default();
+    let lines = lines.into_iter().map(|(at, _, by)| (at, by)).collect();
+    let act = Act::Said { talk: l.talk, text, to, lines };
+    Ok(Did { agent: l.by.member, run: l.by.run, on: l.source, place: l.place, act })
+}
+
+fn text(v: &View, source: &str) -> Result<Option<String>, Fault> {
+    let known = v.as_system("where it is. The text is read as whoever asks", |v| {
+        Ok(v.by::<Line>("source", &(source,), None, 1)?.items.pop())
+    })?;
+    match known {
+        Some(l) if v.level(&l.place)? >= Level::Read => line_text(v, &l),
+        _ => Ok(None),
+    }
+}
+fn named(v: &View, sentence: &str) -> Result<Named, Fault> {
+    let refs = references::<Product>(sentence);
+    let mut found = Named::default();
+    for name in &refs.mentions {
+        let all = match name.strip_prefix("member:") {
+            Some(id) => v.get::<Member>(&id.to_owned())?.into_iter().collect(),
+            None => v.by::<Member>("handle", &(name,), None, 2)?.items,
+        };
+        if let [m] = all.as_slice()
+            && m.is_agent()
+        {
+            found.agents.push(m.id.clone());
+        }
+    }
+    for o in refs.objects {
+        if !open(v, &o)? {
+            found.gone.push(o);
+        }
+    }
+    Ok(found)
+}
+fn open(v: &View, object: &str) -> Result<bool, Fault> {
+    Ok((find::sources().thing)(v, object)?.is_some_and(|t| t.is_open() != Some(false)))
+}
+fn led(v: &View, talk: &str) -> Result<bool, Fault> {
+    Ok(v.get::<Talk>(&talk.to_owned())?.is_some_and(|t| t.led.is_some()))
+}
+fn cost(v: &View, agents: &BTreeSet<String>, since: u64) -> Result<Option<u64>, Fault> {
+    let mut runs = BTreeSet::new();
+    for a in agents {
+        if v.get::<Agent>(a)?.is_none() {
+            return Ok(None);
+        }
+        for s in v.by::<Session>("agent", &(a,), None, MOST)?.items {
+            // One that began earlier and was still at work counts.
+            let r = v.get::<Run>(&s.run)?;
+            if r.is_none_or(|r| r.ended_at.is_some_and(|at| at < since)) {
+                break;
+            }
+            runs.insert(s.run);
+        }
+    }
+    let mut sum = 0;
+    for r in runs {
+        sum += v.get::<Money>(&format!("run:{r}"))?.map_or(0, |m| m.spent);
+    }
+    Ok(Some(sum))
+}
+fn tell(tx: &mut Tx, t: &Trouble, say: &str) -> Result<(), Fault> {
+    let members = t.agents.iter().cloned().collect();
+    let c = <OpenDirect as Command>::run(tx, OpenDirectIn { members })?;
+    let post = json!({ "conversation": format!("channel:{}", c.id), "text": say });
+    let post: PostIn = serde_json::from_value(post).map_err(|e| Fault::invalid(e.to_string()))?;
+    <Post<Product> as Command>::run(tx, post).map(drop)
+}

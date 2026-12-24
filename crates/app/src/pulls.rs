@@ -30,9 +30,11 @@ pub fn others() -> Others {
         answered,
         started_by,
         evidence: crate::evidence::lacks,
+        tests: |v, p| ::evidence::stopped::in_words(v, &p.subject()),
         noted: |tx, p| ::evidence::position::note(tx, &p.subject()),
         enqueue: Some(::queue::enqueue),
         chat: Some(Chat { post, change }),
+        outside: crate::freedom::outside,
     }
 }
 
@@ -219,10 +221,16 @@ pub fn connect(r: Registry) -> Registry {
 }
 
 /// The flags on the work behind a pull request that keep this version from merging (FAC-30).
-fn flagged(v: &View, p: &Pull) -> Result<Vec<String>, Fault> {
+pub(crate) fn flagged(v: &View, p: &Pull) -> Result<Vec<String>, Fault> {
     let known = p.author.run.iter().chain(p.contributors.iter().filter_map(|c| c.run.as_ref())).cloned();
     let runs = agents::flags::runs_on(v, &p.subject(), known)?;
-    agents::flags::holding(v, &runs, &p.head.to_string())
+    agents::flags::holding(v, &runs, &p.subject(), &p.head.to_string())
+}
+/// Every version of a pull request, by its last commit.
+pub fn versions(v: &View, subject: &str) -> Result<Vec<String>, Fault> {
+    let Some(id) = subject.strip_prefix("pull:").and_then(|id| id.parse::<u64>().ok()) else { return Ok(vec![]) };
+    let all = v.list::<::pulls::model::Version>(&(id,), None, usize::MAX)?.items;
+    Ok(all.into_iter().map(|x| x.head.to_string()).collect())
 }
 /// A flag, or a decision about one, may stop a pull request or let it go on.
 fn flags(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
@@ -234,10 +242,12 @@ fn flags(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         "flag.watching" => agents::flags::unsettled(tx)?,
         _ => return Ok(()),
     };
+    workflows::deploy::look_again(tx)?;
     let mut pulls = std::collections::BTreeSet::new();
     for f in about {
         let known = agents::flags::reaches(tx, &f.runs)?;
-        pulls.extend(known.iter().filter_map(|s| s.strip_prefix("pull:")?.parse::<u64>().ok()));
+        let known = known.iter().chain(&f.on);
+        pulls.extend(known.filter_map(|s| s.strip_prefix("pull:")?.parse::<u64>().ok()));
     }
     for id in pulls {
         match tx.get::<Pull>(&id)? {

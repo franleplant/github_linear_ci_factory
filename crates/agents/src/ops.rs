@@ -83,7 +83,13 @@ pub(crate) fn problems(v: &View, d: &Definition) -> Result<Vec<Problem>, Fault> 
             known.push(m.clone());
         }
     }
-    Ok(definition::problems(d, &|o| is_op(v, o), &|m| known.iter().any(|k| k == m)))
+    let mut found = definition::problems(d, &|o| is_op(v, o), &|m| known.iter().any(|k| k == m));
+    if let Some(name) = &d.program
+        && let Some(message) = crate::program::problem(v, name, d)?
+    {
+        found.push(Problem { line: None, field: "program".into(), message });
+    }
+    Ok(found)
 }
 
 /// Either of the two. The other is worked out from it.
@@ -150,13 +156,36 @@ pub(crate) fn answers_for(v: &View, agent: &Member) -> Result<bool, Fault> {
         None => false,
     })
 }
+/// Versions in a row with the same model, instructions and tools.
+pub struct Era {
+    pub first: u64,
+    pub last: u64,
+    pub at: u64,
+}
+/// What an agent was over time, the latest first. A change of its name, limits or what it may reach starts
+/// no new one: its record is about how it works. Not more than the last 200 versions.
+pub fn eras(v: &View, agent: &str) -> Result<Vec<Era>, Fault> {
+    let mut out: Vec<Era> = Vec::new();
+    let mut last = None;
+    for a in v.by::<AgentVersion>("latest", &(agent,), None, 200)?.items {
+        let is = definition::read(&a.text)
+            .ok()
+            .map(|d| (d.model, d.fallback, d.effort, d.tools, d.helpers, d.hands, d.machine, d.memory, d.instructions));
+        match out.last_mut() {
+            Some(e) if is == last => (e.first, e.at) = (a.number, a.at),
+            _ => out.push(Era { first: a.number, last: a.number, at: a.at }),
+        }
+        last = is;
+    }
+    Ok(out)
+}
 /// What an agent is limited to by what it is now, for the workflows that it had a part in (CODE-18).
 pub fn limits(v: &View, agent: &str) -> Result<Option<Caps>, Fault> {
     Ok(v.get::<Agent>(&agent.to_owned())?.map(|a| a.definition.caps()))
 }
 /// Whether the actor may change what an agent is. Never an agent for itself or one it made (ACC-12),
 /// nor one that may do what it may not (CODE-18), and never a run that read something from outside.
-pub(crate) fn may_change(v: &View, agent: &Member) -> Result<bool, Fault> {
+pub fn may_change(v: &View, agent: &Member) -> Result<bool, Fault> {
     let actor = v.actor();
     let Some(me) = v.get::<Member>(&actor.member)?.filter(|m| m.active) else { return Ok(false) };
     let its_own = me.is_agent() && (me.id == agent.id || agent.created_by.as_ref() == Some(&me.id));

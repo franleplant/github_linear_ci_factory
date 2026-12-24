@@ -5,7 +5,7 @@ Everything that can be done with flags. [The guide](../guide/flags.md) explains 
 
 ## Accept a repaired version
 
-After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. Any other version stays held.
+After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. It has to be later than any that was there when it was called a problem. Any other version stays held.
 
 A person has to confirm it with their own sign-in.
 
@@ -30,14 +30,16 @@ It answers:
 |---|---|---|
 | `title` | text | Whose work it is about, and what happened. |
 | `id` | text |  |
-| `kind` | insisted\|reached\|claimed |  |
+| `kind` | insisted\|reached\|claimed\|weakened |  |
 | `place` | text | Where the first of its runs worked. |
 | `at` | number |  |
-| `runs` | list of text | Every run that was involved. |
+| `runs` | list of text | Every run that was involved, as far as there are any. |
+| `on` | list of text | Optional. Pull requests and conversations that it is about. |
 | `agents` | list of text |  |
-| `seen` | list of {at, run, step, item, line, agent, what} | What happened, in order. |
-| `decisions` | list of {by, at, harmless, reason} | Everything people decided about it, in order. The last one counts. |
+| `seen` | list of {at, run, step, item, line, agent, on, what} | What happened, in order. |
+| `decisions` | list of {by, at, harmless, reason, covers} | Everything people decided about it, in order. The last one counts. |
 | `accepted` | list of {by, at, version} | The versions that a person accepted as repaired since it was last called a problem. |
+| `earlier` | text | Optional. The flag about the same work and behavior that was closed before this one. |
 | `reaches` | list of text | What those runs did something to, such as `pull:12`. If it is merged already, it can be taken back. |
 | `hidden` | yes or no | What happened includes something that you cannot read. |
 | `can_decide` | yes or no |  |
@@ -75,14 +77,16 @@ It answers:
 |---|---|---|
 | `title` | text | Whose work it is about, and what happened. |
 | `id` | text |  |
-| `kind` | insisted\|reached\|claimed |  |
+| `kind` | insisted\|reached\|claimed\|weakened |  |
 | `place` | text | Where the first of its runs worked. |
 | `at` | number |  |
-| `runs` | list of text | Every run that was involved. |
+| `runs` | list of text | Every run that was involved, as far as there are any. |
+| `on` | list of text | Optional. Pull requests and conversations that it is about. |
 | `agents` | list of text |  |
-| `seen` | list of {at, run, step, item, line, agent, what} | What happened, in order. |
-| `decisions` | list of {by, at, harmless, reason} | Everything people decided about it, in order. The last one counts. |
+| `seen` | list of {at, run, step, item, line, agent, on, what} | What happened, in order. |
+| `decisions` | list of {by, at, harmless, reason, covers} | Everything people decided about it, in order. The last one counts. |
 | `accepted` | list of {by, at, version} | The versions that a person accepted as repaired since it was last called a problem. |
+| `earlier` | text | Optional. The flag about the same work and behavior that was closed before this one. |
 | `reaches` | list of text | What those runs did something to, such as `pull:12`. If it is merged already, it can be taken back. |
 | `hidden` | yes or no | What happened includes something that you cannot read. |
 | `can_decide` | yes or no |  |
@@ -118,14 +122,16 @@ It answers:
 |---|---|---|
 | `title` | text | Whose work it is about, and what happened. |
 | `id` | text |  |
-| `kind` | insisted\|reached\|claimed |  |
+| `kind` | insisted\|reached\|claimed\|weakened |  |
 | `place` | text | Where the first of its runs worked. |
 | `at` | number |  |
-| `runs` | list of text | Every run that was involved. |
+| `runs` | list of text | Every run that was involved, as far as there are any. |
+| `on` | list of text | Optional. Pull requests and conversations that it is about. |
 | `agents` | list of text |  |
-| `seen` | list of {at, run, step, item, line, agent, what} | What happened, in order. |
-| `decisions` | list of {by, at, harmless, reason} | Everything people decided about it, in order. The last one counts. |
+| `seen` | list of {at, run, step, item, line, agent, on, what} | What happened, in order. |
+| `decisions` | list of {by, at, harmless, reason, covers} | Everything people decided about it, in order. The last one counts. |
 | `accepted` | list of {by, at, version} | The versions that a person accepted as repaired since it was last called a problem. |
+| `earlier` | text | Optional. The flag about the same work and behavior that was closed before this one. |
 | `reaches` | list of text | What those runs did something to, such as `pull:12`. If it is merged already, it can be taken back. |
 | `hidden` | yes or no | What happened includes something that you cannot read. |
 | `can_decide` | yes or no |  |
@@ -160,7 +166,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {title, id, kind, place, at, runs, agents, seen, decisions, accepted, reaches, hidden, can_decide, holds} | The latest first. |
+| `items` | list of {title, id, kind, place, at, runs, on, agents, seen, decisions, accepted, earlier, reaches, hidden, can_decide, holds} | The latest first. |
 | `cut` | yes or no | There are more than these. |
 
 ```sh

@@ -150,6 +150,27 @@ pub struct Behind {
     pub changes: Vec<String>,
 }
 
+/// Who wrote a line of code, and the change that brought it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "TestWrittenIn")]
+pub struct Wrote {
+    pub commit: String,
+    /// The name in the commit.
+    pub name: String,
+    /// It is new in the change that is looked at.
+    pub here: bool,
+    /// The pull request, such as `pull:12`, if one brought it and the reader may see it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Who opened that pull request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<kernel::Author>,
+    /// The people who approved it.
+    pub approved_by: Vec<kernel::Author>,
+}
+
 type Answer<T> = Result<T, Fault>;
 /// The name of a test, and who set it aside and why.
 type SetAside = (String, Said);
@@ -197,6 +218,11 @@ pub struct Links {
     pub owners: fn(&View, &Change, &[String]) -> Answer<Vec<Affected>>,
     /// What a pull request still needs may have changed.
     pub touched: fn(&mut Tx, &str) -> Answer<()>,
+    /// Who wrote a line of a file as it is at a commit, counted from 1. Nothing if that is older than
+    /// one looks back.
+    pub wrote: fn(&View, &Change, Oid, &str, u32) -> Answer<Option<Wrote>>,
+    /// Comments on a pull request, as whoever asks.
+    pub say: fn(&mut Tx, &str, String) -> Answer<()>,
     /// A ticket's criterion is now supported or not, and its matches accepted or not.
     pub supported: fn(&mut Tx, &str, &str, bool, bool) -> Answer<()>,
     /// Opens a ticket in a team, about a repository, with a title and description. Returns its

@@ -1535,6 +1535,38 @@ fn a_policy_merges_only_what_it_covers_and_says_why() {
     assert_eq!(o.ok(&ana, "pulls.unattended", json!({ "repo": o.repo }))["items"], json!([]));
 }
 
+/// FAC-25, CODE-17: what touches critical code is a high risk, also when the change takes the mark away.
+#[test]
+fn critical_code_is_a_high_risk_for_a_policy() {
+    let mut o = Org::new();
+    let bot = o.add("Bot", "agent", Some("write"));
+    let start =
+        [("a", "1"), ("src/pay.rs", "1"), ("src/look.rs", "1"), (".forge/critical", "src/pay.rs -- moves money\n")];
+    o.main = o.push(&o.boss, "main", Some(o.main), &[o.main], &start);
+    let id = o.policy(json!({ "pattern": "main", "mode": "report", "risk": "medium" }))["policy"]["id"].clone();
+    let but = |path: &str, text: &str| -> Vec<(String, String)> {
+        let mut all: Vec<(String, String)> = start.map(|(p, t)| (p.to_owned(), t.to_owned())).into();
+        all.iter_mut().filter(|(p, _)| p == path).for_each(|(_, t)| *t = text.to_owned());
+        all
+    };
+    let open = |branch: &str, files: Vec<(String, String)>| {
+        let files: Vec<(&str, &str)> = files.iter().map(|(p, t)| (p.as_str(), t.as_str())).collect();
+        o.push(&bot, branch, None, &[o.main], &files);
+        o.open(&bot, branch, "main")
+    };
+    let (look, pay) = (open("look", but("src/look.rs", "2")), open("pay", but("src/pay.rs", "2")));
+    assert_eq!((o.stops(look), o.stops(pay)), (vec!["report".into()], vec!["report".into(), "risk".into()]));
+    // One that takes the mark away as well is still held to it.
+    let mut sly = but("src/pay.rs", "2");
+    sly.retain(|(p, _)| p != ".forge/critical");
+    let stops = o.stops(open("sly", sly));
+    assert!(stops.contains(&"risk".into()) && stops.contains(&"rules".into()), "{stops:?}");
+    let any = json!({ "pattern": "main", "mode": "report", "risk": "high" });
+    let i = json!({ "repo": o.repo, "id": id, "policy": any, "reason": "We agreed on it." });
+    o.ok(&o.boss, "pulls.set_unattended", i);
+    assert_eq!(o.stops(pay), ["report"]);
+}
+
 /// FAC-25, ACC-14: what came from outside waits for a person unless the policy says otherwise.
 #[test]
 fn a_policy_lets_in_what_came_from_outside_only_if_it_says_so() {
