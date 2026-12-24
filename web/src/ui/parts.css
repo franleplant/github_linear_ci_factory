@@ -33,8 +33,6 @@ select:not([multiple], [size]) {
 select:not([multiple], [size]):dir(rtl) { background-position: left 10px top calc(50% + 1px), left 14px top calc(50% + 1px); }
 .field textarea { resize: vertical; line-height: 1.5; field-sizing: content; min-block-size: 6lh; max-block-size: 50vh; }
 .field ::placeholder { color: var(--muted); opacity: 1; }
-/* Its day, month, year and calendar are each a stop, and the browser shows the focus on none of them. */
-.field input[type="date"]:focus-within { outline: 2px solid var(--chalk); outline-offset: 2px; }
 .field input:user-invalid, .field textarea:user-invalid { border-color: var(--bad); }
 .check { display: grid; grid-template-columns: auto 1fr; gap: var(--s1) var(--s2); align-items: center; }
 .check input { inline-size: 18px; block-size: 18px; accent-color: var(--chalk); }

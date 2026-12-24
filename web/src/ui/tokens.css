@@ -67,6 +67,8 @@ html { -webkit-tap-highlight-color: var(--chalk-soft); }
 body { background: var(--frame); color: var(--text); font: 400 var(--body)/1.5 var(--font); font-synthesis: none; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 :focus-visible { outline: 2px solid var(--chalk); outline-offset: 2px; }
+/* Its day, month, year and calendar, or hours and minutes, are each a stop, and the browser shows the focus on none of them. */
+input:is([type="date"], [type="time"], [type="datetime-local"]):focus-within { outline: 2px solid var(--chalk); outline-offset: 2px; }
 a { color: inherit; text-underline-offset: 3px; text-decoration-color: var(--rim); }
 ::selection { background: light-dark(#d5dffa, #2f3d6e); }
 h1 { font-size: var(--title); line-height: 1.3; font-weight: 600; letter-spacing: -0.017em; text-wrap: balance; overflow-wrap: anywhere; }
