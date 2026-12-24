@@ -41,21 +41,6 @@ plumbline agents versions $TRIAGE
 plumbline agents get $TRIAGE --version 1
 ```
 
-## Pause one
-
-Whoever answers for an agent, or manages the organization, can pause it. It starts nothing new and can do nothing in Plumbline, its runs wait, and so do the agents and workflows that it added. An agent that works in a program of its own can do nothing here, but that program does not stop.
-
-```sh
-plumbline agents pause $TRIAGE --why "It renames tickets that are fine."
-plumbline agents get $TRIAGE --only holds
-```
-
-Several things can hold an agent at once. Each is shown with who did it and why, and the agent goes on only when none is left. What a person paused only a person lets go on, on the page of the agent:
-
-```sh
-plumbline agents resume $TRIAGE   # refused
-```
-
 ## Take over one that an agent added
 
 Agents can add agents and workflows, if they manage the organization or the place. What an agent adds does no more than that agent may do itself, spends from its budget too, and pauses when it is paused or removed. Whoever answers for it is told. The page of an agent shows who added it and what it added:
@@ -188,6 +173,21 @@ Only a person can put it in force, on the page of the comparison, and only once 
 
 ```sh
 plumbline agents apply-improvement k3f9a   # refused
+```
+
+## Pause one
+
+Whoever answers for an agent, or manages the organization, can pause it. It starts nothing new and can do nothing in Plumbline, its runs wait, and so do the agents and workflows that it added. An agent that works in a program of its own can do nothing here, but that program does not stop.
+
+```sh
+plumbline agents pause $TRIAGE --why "It renames tickets that are fine."
+plumbline agents get $TRIAGE --only holds
+```
+
+Several things can hold an agent at once. Each is shown with who did it and why, and the agent goes on only when none is left. What a person paused only a person lets go on, on the page of the agent:
+
+```sh
+plumbline agents resume $TRIAGE   # refused
 ```
 
 ## Stop all of them at once
