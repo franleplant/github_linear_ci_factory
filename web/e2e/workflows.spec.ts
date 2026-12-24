@@ -264,10 +264,11 @@ ${step("installer", "The program for Windows", "windows-x86_64")}`;
   await open(page, `workflows/machines?in=${place}`);
   await say(page, "Each machine says what it is: its system, its processor, and how large it is.");
   await expect(page.getByText("linux-arm64")).toBeVisible();
-  await expect(page.getByText("16 processors, 63 GB")).toBeVisible();
+  await expect(page.getByText("16 processors, 64 GB")).toBeVisible();
   await page.screenshot({ path: "../evidence-out/kinds-of-machine.png" });
 
-  await open(page, `workflows/${workflow}`);
+  await open(page, `workflows/w/${workflow}/text`);
+  await asText(page);
   await say(page, "A step names the kind it needs. That can be one of these, or a group of your own.");
   await expect(page.getByText("windows-x86_64").first()).toBeVisible();
   const { id: run } = await owner.use("workflows_start", { workflow });
