@@ -22,6 +22,7 @@ export function useThings(find: Naming | null): Offer[] {
   const kinds = useKinds();
   // A number alone is more often a number than a name.
   const words = find?.sign === "#" && find.text.length > 1 && /\p{L}/u.test(find.text) ? find.text : "";
+  // The first page is enough, because another word of the title finds the rest.
   const found = useRead("search.find", { text: words, kinds: NAMED_IN_TEXT, limit: 8 }, words !== "");
   return (words && found.data ? found.data.items : []).map((f) => {
     const kind = kinds.find((k) => f.subject.startsWith(`${k.kind}:`));

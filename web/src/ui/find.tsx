@@ -55,6 +55,7 @@ export function ThingsField(p: { name: string; label: string; hint?: string; kin
   const [text, setText] = useState("");
   const wanted = useDeferredValue(text.trim());
   const known = useKinds();
+  // The first page is enough, because another word of the title finds the rest.
   const found = useRead("search.find", { text: wanted, limit: 8, ...(p.kinds ? { kinds: p.kinds } : {}) }, wanted.length > 1);
   const typed = named(wanted, p.kinds?.[0]);
   const exact = useGlance(typed);
