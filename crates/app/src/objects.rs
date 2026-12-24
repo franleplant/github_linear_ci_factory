@@ -7,6 +7,7 @@ use ::pulls::{Pull, State};
 use access::model::MemberAdded;
 use chat::{Card, CardAction, Objects, Tone};
 use kernel::{Command, Fault, Level, Member, MemberKind, Record, Role, Scope, Tx, View};
+use security::Report;
 use serde_json::json;
 use tickets::cycles::Cycle;
 use tickets::documents;
@@ -121,9 +122,19 @@ fn cycle_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
     let title = format!("Cycle {}, {} to {}", c.number, c.start, c.end);
     Ok(plain(format!("cycle:{id}"), "Cycle", title, state, format!("/plans/c/{id}")))
 }
+fn report_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
+    let Some(r) = v.get::<Report>(&id.to_owned())? else { return Ok(None) };
+    let state = if r.closed.is_some() { ("Closed", Tone::Off) } else { ("Open", Tone::Waiting) };
+    Ok(plain(r.subject(), "Private report", r.title, state, format!("/code/~reports/{id}")))
+}
 /// The page of each kind that has one, and the kind.
-const PAGES: [(&str, &str); 4] =
-    [("/docs/d/", "document"), ("/plans/p/", "project"), ("/plans/i/", "initiative"), ("/plans/c/", "cycle")];
+const PAGES: [(&str, &str); 5] = [
+    ("/docs/d/", "document"),
+    ("/plans/p/", "project"),
+    ("/plans/i/", "initiative"),
+    ("/plans/c/", "cycle"),
+    ("/code/~reports/", "vulnerability"),
+];
 
 /// Pull requests count up from 1.
 fn is_number(s: &str) -> bool {
@@ -202,6 +213,9 @@ impl Objects for Product {
         }
         Ok(first)
     }
+    fn workflow(v: &View, run: &str) -> Result<Option<String>, Fault> {
+        Ok(v.get::<Run>(&run.to_owned())?.map(|r| r.workflow))
+    }
     const MAY_STAND: &'static [&'static str] = &[
         "tickets.cancel",
         "tickets.create",
@@ -254,6 +268,7 @@ impl Objects for Product {
         "project",
         "initiative",
         "cycle",
+        "vulnerability",
     ];
 
     fn place(v: &View, object: &str) -> Result<Option<Scope>, Fault> {
@@ -267,6 +282,7 @@ impl Objects for Product {
             Some(("project", id)) => Ok(v.get::<Project>(&id.to_owned())?.map(|p| p.scope())),
             Some(("initiative", id)) => Ok(v.get::<Initiative>(&id.to_owned())?.map(|i| i.scope())),
             Some(("cycle", id)) => Ok(v.get::<Cycle>(&id.to_owned())?.map(|c| c.scope())),
+            Some(("vulnerability", id)) => Ok(v.get::<Report>(&id.to_owned())?.map(|r| r.scope())),
             Some(("evidence", id)) => Ok(glance::result(v, id)?.map(|g| g.scope)),
             Some(("claim", id)) => Ok(glance::claim(v, id)?.map(|g| g.scope)),
             _ => Ok(None),
@@ -284,6 +300,7 @@ impl Objects for Product {
             Some(("project", id)) => return project_card(v, id),
             Some(("initiative", id)) => return initiative_card(v, id),
             Some(("cycle", id)) => return cycle_card(v, id),
+            Some(("vulnerability", id)) => return report_card(v, id),
             Some(("evidence", id)) => {
                 let g = glance::result(v, id)?;
                 return Ok(g.map(|g| evidence_card(object, "Evidence", &format!("e/{id}"), g)));

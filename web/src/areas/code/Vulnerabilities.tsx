@@ -6,7 +6,7 @@ import { rich, t } from "../../text";
 import { Act, By, FormButton, Loaded, Notice, Row, Rows, StatusMark, TextField, Time, type Tone } from "../../ui";
 import * as links from "./links";
 
-const how: Record<Severity, [string, Tone | undefined]> = {
+export const how: Record<Severity, [string, Tone | undefined]> = {
   critical: [t("Critical"), "bad"],
   high: [t("High"), "bad"],
   medium: [t("Medium"), "wait"],

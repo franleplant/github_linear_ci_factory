@@ -57,6 +57,7 @@ It answers:
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
@@ -92,7 +93,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `tickets` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, created_at, updated_at, closed_at, fields} | Every ticket that was created or changed, as it is now, in the order of the changes. |
+| `tickets` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, wanted, created_at, updated_at, closed_at, fields} | Every ticket that was created or changed, as it is now, in the order of the changes. |
 | `names` | JSON | The identifiers of the tickets that were given a name. |
 
 ```sh
@@ -155,6 +156,7 @@ It answers:
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
@@ -226,6 +228,7 @@ It answers:
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
@@ -266,7 +269,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, reopened, reason, completed_anyway, temporary_until, summary, origin, home, changed, hidden} | Optional. |
+| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, completed_anyway, temporary_until, summary, origin, home, changed, hidden} | Optional. |
 
 ```sh
 plumbline tickets claim-next core
@@ -412,6 +415,7 @@ It answers:
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
@@ -484,6 +488,7 @@ It answers:
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
@@ -496,6 +501,7 @@ It answers:
 
 ```sh
 plumbline tickets finish $FIRST --epoch $MINE
+plumbline tickets finish $WISH --anyway "It works, and has no pull request"
 ```
 
 ## Needs someone now
@@ -543,12 +549,12 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, reopened, reason, completed_anyway, temporary_until, summary, origin, home, changed, hidden} |  |
+| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, wanted, reopened, reason, completed_anyway, temporary_until, summary, origin, home, changed, hidden} |  |
 | `ready` | yes or no | It can be started now. |
-| `parent` | {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, created_at, updated_at, closed_at, fields} | Optional. |
-| `blocked_by` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, created_at, updated_at, closed_at, fields} |  |
-| `blocks` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, created_at, updated_at, closed_at, fields} |  |
-| `children` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, created_at, updated_at, closed_at, fields} |  |
+| `parent` | {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, wanted, created_at, updated_at, closed_at, fields} | Optional. |
+| `blocked_by` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, wanted, created_at, updated_at, closed_at, fields} |  |
+| `blocks` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, wanted, created_at, updated_at, closed_at, fields} |  |
+| `children` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, wanted, created_at, updated_at, closed_at, fields} |  |
 | `relations` | list of {kind, outgoing, ticket} | Links that carry information and hold nothing up, from this ticket and to it. |
 | `waits_on` | list of {kind, id, title, through} | Pull requests, runs, and decisions it was told to wait on. |
 | `pulls` | list of {id, scope, title, branch, state, needs_work, counts, closes, after, waiting_since, merged} | Pull requests that close it. |
@@ -653,6 +659,7 @@ It answers:
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
@@ -742,7 +749,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, created_at, updated_at, closed_at, fields} |  |
+| `items` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, wanted, created_at, updated_at, closed_at, fields} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -807,6 +814,7 @@ It answers:
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
@@ -978,6 +986,7 @@ It answers:
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
@@ -1020,7 +1029,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `tickets` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, created_at, updated_at, closed_at, fields} |  |
+| `tickets` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, wanted, created_at, updated_at, closed_at, fields} |  |
 | `order` | text | How they are ordered, and what is left out. |
 
 ```sh
@@ -1084,6 +1093,7 @@ It answers:
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
@@ -1154,6 +1164,7 @@ It answers:
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
@@ -1222,6 +1233,7 @@ It answers:
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
@@ -1294,6 +1306,7 @@ It answers:
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
@@ -1438,6 +1451,7 @@ It answers:
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
@@ -1539,6 +1553,7 @@ It answers:
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
@@ -1648,6 +1663,7 @@ It answers:
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
 | `later` | number | The latest time it or a parent is put off until. 0 if neither is. |
+| `wanted` | number | Optional. How many customers want it. |
 | `reopened` | number | Optional. The log position at which it was last reopened. What merged before then no longer completes it. |
 | `reason` | text | Optional. Why it was closed, taken over, or completed anyway. |
 | `completed_anyway` | yes or no | Optional. Someone completed it although something was missing. |
