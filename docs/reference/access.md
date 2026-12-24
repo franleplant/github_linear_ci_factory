@@ -153,6 +153,9 @@ It answers:
 | `unanswered` | number | What nobody answered for, when the time was over. |
 | `lapsed` | number | How much of that ended by itself. |
 
+```sh
+plumbline access answer-review $REVIEW "[\"member:$ADA\"]" --keep --why "Fixes bugs every week"   # refused
+```
 
 ## Audit log
 
@@ -356,6 +359,9 @@ It answers:
 | `more` | yes or no | Whether there are more changes than those. |
 | `unseen` | number | At how many more places access changes that you cannot see. |
 
+```sh
+plumbline access follow-group payments
+```
 
 ## Give access
 
@@ -833,6 +839,9 @@ It answers:
 | `next` | text | Optional. |
 | `can_manage` | yes or no |  |
 
+```sh
+plumbline access review $REVIEW
+```
 
 ## When access is reviewed
 
@@ -1195,7 +1204,7 @@ It answers:
 | `lapsed` | number | How much of that ended by itself. |
 
 ```sh
-plumbline access start-review --days 14
+REVIEW=$(plumbline access start-review --days 14 --only id)
 ```
 
 ## Team
