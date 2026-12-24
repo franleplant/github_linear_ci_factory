@@ -67,7 +67,7 @@ test("the demo works without a key, and says at once whether a key is right", { 
     await page.getByRole("option", { name: /Mechanic/ }).first().click();
     await box.pressSequentially(` ${REPORT}`);
     await page.keyboard.press("Enter");
-    const message = page.locator(".message", { hasText: "asks me to pay for one only" }).first();
+    const message = page.locator(".message", { hasText: REPORT }).first();
     await message.getByRole("link", { name: /repl(y|ies)/ }).click({ timeout: 60_000 });
     const thread = page.getByRole("region", { name: "Thread" });
     await expect(thread).toContainText("am working on it", { timeout: 60_000 });

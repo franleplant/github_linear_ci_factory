@@ -66,14 +66,22 @@ check = "test"
 keep = [{{ path = "out/tests.xml", format = "junit" }}]
 """
 REPORT = "When I add the same tea twice, the page asks me to pay for one only."
-TO_TRY = f"""
+
+
+def to_try(home: str, made: dict) -> str:
+    return f"""
 Try these:
 
-1. Under Chat, in shop-bugs, write:  @Mechanic {REPORT}
-   It makes a ticket, repairs the bug, tests it and opens a pull request, which Reviewer then looks at.
-   Read the pull request and merge it.
-2. Under Tickets, assign "Say how many teas are in the cart" to Builder.
-3. Under Tickets, have a goal broken down, and choose Planner to propose.
+1. Tell an agent about a bug. In {home}/chat/c/{made["channel"]} write:
+
+     @Mechanic {REPORT}
+
+   Choose Mechanic from the list that opens. It makes a ticket, repairs the bug, tests it and opens a
+   pull request, which Reviewer then looks at. Read the pull request, and merge it.
+
+2. Give an agent a ticket. Assign this one to Builder: {home}/tickets/t/{made["ticket"]}
+
+3. Have a goal broken down, and choose Planner to propose: {home}/tickets/tea/proposals
 """
 
 
@@ -165,7 +173,7 @@ def fill(p: Plumbline) -> dict:
     changes = [{"do": "add", "path": path, "text": text} for path, text in files.items()]
     p.use("code.edit", repo=repo, message="Open the tea shop", changes=changes)
     channel = p.use("chat.create_channel", name="shop-bugs", purpose="Tell us what does not work", teams=["tea"])["id"]
-    p.use(
+    ticket = p.use(
         "tickets.create",
         team="tea",
         title="Say how many teas are in the cart",
@@ -173,7 +181,7 @@ def fill(p: Plumbline) -> dict:
         type="feature",
         priority=2,
         criteria=["Two green teas and one black tea count as three."],
-    )
+    )["id"]
     p.use("tickets.create", team="tea", title="Let customers pay by card", type="feature", priority=3)
     p.use("tickets.create", team="tea", title="The tea cart is hard to use on a small phone", type="bug", priority=2)
     p.use("budgets.set", budget="org", dollars=DOLLARS, days=30)
@@ -188,7 +196,7 @@ def fill(p: Plumbline) -> dict:
                 # The tests of the shop need Node.
                 text = f'{now["text"].rstrip()}\n\n[machine]\nimage = "{IMAGE}"\n'
                 p.use("agents.save", agent=agent["id"], text=text)
-    return {"repo": repo, "channel": channel, "agents": made}
+    return {"repo": repo, "channel": channel, "ticket": ticket, "agents": made}
 
 
 def check(p: Plumbline, minutes: int) -> None:
@@ -223,7 +231,7 @@ def compose(*args: str, quiet: bool = False, **more: str) -> str:
     except FileNotFoundError:
         sys.exit("This needs Docker. Install it from https://docs.docker.com/get-docker and start it again.")
     if done.returncode:
-        sys.exit(f"docker compose {args[0]} failed.")
+        sys.exit(f"docker compose {' '.join(args)} failed.")
     return done.stdout or ""
 
 
@@ -263,7 +271,7 @@ def start(real: bool, address: str | None, model: str | None) -> None:
         sys.exit("The server did not start. docker compose -f deploy/demo.yaml logs server says why.")
     p = Plumbline(URL, "tea-house", sign_up(URL, "Tea house", "tea-house", logs))
     provider = connect_real(p, key, address, model) if real else connect_practice(p, "http://practice:9100/v1")
-    fill(p)
+    made = fill(p)
     secret = secrets.token_hex(32)
     machine = p.use("machines.add", place="org", name="This computer", hash=hashed(secret))["id"]
     STATE.touch(mode=0o600)
@@ -276,11 +284,22 @@ def start(real: bool, address: str | None, model: str | None) -> None:
     print("It asks for an email address. No mail is sent: the code appears here. Any address works.", flush=True)
     code = wait_for_code()
     if code:
-        print(f"\nYour code is {code}.")
-    print(TO_TRY)
+        print(f"\nYour code is {code}.", flush=True)
+        join_team(p)
+    print(to_try(f"{URL}/tea-house", made))
     if not real:
         print("For anything else, the practice model says that it has no answer. To use a real model, enter its key at")
         print(f"{URL}/tea-house/agents/models and disconnect the practice model there.")
+
+
+def join_team(p: Plumbline) -> None:
+    """Puts whoever joins into the team, so that they find its channel and its tickets."""
+    for _ in range(300):
+        for m in p.use("access.members")["items"]:
+            if m["kind"] == "person" and m["name"] != "Owner":
+                p.use("access.add_to_team", team="tea", member=m["id"])
+                return
+        time.sleep(1)
 
 
 def wait_for_code() -> str | None:
@@ -335,4 +354,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        sys.exit("\nStopped. If the demo was not ready yet, run scripts/demo.py remove before you start it again.")
