@@ -1,6 +1,7 @@
 // Checks every text and style in the web app, by reading the code:
 //
 // - Text on screen goes through `t`, `plural` or `rich`, so it can be translated (QUAL-9).
+// - Times and numbers are written by `text.ts`, in the reader's language, and a day is theirs (QUAL-9).
 // - Texts, and what the server says in refusals, use the words of PRODUCT.md, section 4, and no
 //   filler (QUAL-12).
 // - Styles use the visual language's names, and work from right to left (QUAL-8, QUAL-9).
@@ -111,6 +112,9 @@ export function check(code: string, file: string): { problems: string[]; texts: 
     }
     for (const [k, v] of Object.entries(x)) if (k !== "type") walk(v, element);
   };
+  if (!file.endsWith("src/text.ts"))
+    for (const { 0: found, index } of code.matchAll(/new Intl\.(DateTime|Number|RelativeTime|List)Format\(|\.toLocale\w*String\(|toISOString\(\)\.(slice|split|substring)\(/g))
+      say({ start: index }, `"${found}" can show another language or another day than the reader's. Use moment, dayAt, number or list from text.ts.`);
   walk(parseAst(code, { lang: file.endsWith("x") ? "tsx" : "ts" }));
   for (const text of texts) for (const w of wordsIn(text)) problems.push(`${file}: ${w}`);
   return { problems, texts };

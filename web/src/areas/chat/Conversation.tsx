@@ -3,7 +3,7 @@ import { Fragment, type KeyboardEvent, type ReactNode, useEffect, useLayoutEffec
 import { useLocation } from "react-router";
 import { call, useRead } from "../../api/client";
 import type { Card, MessageShown } from "../../api/ops.gen";
-import { language, list, plural, t } from "../../text";
+import { list, moment, plural, t } from "../../text";
 import { Avatar, Loaded, Notice, Said, useMembers, useNames } from "../../ui";
 import { Composer } from "./Composer";
 import { NewDirect, others } from "./Direct";
@@ -24,7 +24,7 @@ function dayName(at: number): string {
   if (day(at) === today.toDateString()) return t("Today");
   if (day(at) === yesterday.toDateString()) return t("Yesterday");
   const other = new Date(at).getFullYear() !== today.getFullYear();
-  return new Intl.DateTimeFormat(language().startsWith("en") ? undefined : language(), { weekday: "long", month: "long", day: "numeric", ...(other ? { year: "numeric" } : {}) }).format(at);
+  return moment(at, { weekday: "long", month: "long", day: "numeric", ...(other ? { year: "numeric" } : {}) });
 }
 const sameVoice = (a: MessageShown | undefined, b: MessageShown): boolean =>
   a !== undefined && a.by === b.by && a.client === b.client && a.run === b.run && a.asked_by === b.asked_by && !a.urgent && !b.urgent && b.at - a.at < TOGETHER && day(a.at) === day(b.at) && !b.origin.untrusted === !a.origin.untrusted;

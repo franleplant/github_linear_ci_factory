@@ -3,9 +3,9 @@ import { type ReactNode, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { Figure, Ops, Week } from "../../api/ops.gen";
-import { duration, number, plural, t } from "../../text";
+import { duration, number, plural, shortDate, t } from "../../text";
 import { Loaded, Menu, Notice, Section, Time } from "../../ui";
-import { TicketRows, categories, dayName } from "../tickets/state";
+import { TicketRows, categories } from "../tickets/state";
 
 type Report = Ops["insights.team"]["output"];
 type Open = { name: string; tickets: string[] };
@@ -37,7 +37,8 @@ function Part(p: { title: string; about?: string; children: (ask: Ask, open: Ope
   );
 }
 
-const weekOf = (w: Week): string => dayName(new Date(w.from).toISOString().slice(0, 10));
+// Weeks begin at midnight in UTC, so noon is on the same date nearly everywhere.
+const weekOf = (w: Week): string => shortDate(w.from + 43_200_000);
 
 /** One bar for each week. With two parts, the second is hatched, and the legend says what each is. */
 function Weeks(p: { weeks: Week[]; name: string; parts: { name: string; of: (w: Week) => Figure }[]; open: Open | null; onOpen: Ask }) {
