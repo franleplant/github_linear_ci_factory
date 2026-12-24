@@ -4,7 +4,9 @@
 .chat-main { min-inline-size: 0; min-block-size: 0; overflow: auto; }
 .chat-main:has(> .pane), .chat-main:has(> .two) { overflow: hidden; display: grid; grid-template-rows: minmax(0, 1fr); }
 
-.chat-side { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s3); border-inline-end: 1px solid var(--line); overflow: auto; min-block-size: 0; }
+.chat-side { display: flex; flex-direction: column; padding: var(--s3) 0 0; border-inline-end: 1px solid var(--line); min-block-size: 0; }
+/* The lists scroll above the status, so that it never covers one of them. */
+.chat-lists { flex: 1; display: flex; flex-direction: column; gap: var(--s4); min-block-size: 0; padding: 2px var(--s3) var(--s3); overflow: auto; }
 .chat-side nav { display: grid; gap: 1px; }
 .chat-side nav header { display: flex; justify-content: space-between; align-items: center; padding-inline-start: var(--s2); }
 .chat-side nav h2 { font-size: var(--small); color: var(--muted); font-weight: 500; }
@@ -32,7 +34,7 @@
 /* Only the sign is dimmed, because a paler name is hard to read. */
 .chat-side nav a[data-muted="true"]:not([data-unread="true"]) > .lucide { opacity: 0.5; }
 .chat-side nav a.active { background: var(--chosen); color: var(--text); font-weight: 500; }
-.chat-side > footer { display: flex; align-items: center; gap: var(--s1); margin-block-start: auto; position: sticky; inset-block-end: calc(-1 * var(--s3)); padding-block: var(--s2); background: var(--bg); }
+.chat-side > footer { display: flex; align-items: center; gap: var(--s1); padding: var(--s2) var(--s3); }
 .chat-side .my-status { flex: 1; min-inline-size: 0; justify-content: flex-start; padding: 0 var(--s2); }
 .my-status > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .unsent { padding: var(--s2) var(--s3); border-radius: var(--radius); background: var(--bad-soft); color: var(--bad); font-size: var(--small); font-weight: 500; }
@@ -121,7 +123,10 @@
 .choices-of { display: grid; gap: var(--s1); padding: 0; list-style: none; }
 .choice { display: grid; gap: 1px; inline-size: 100%; min-block-size: var(--control); align-content: center; padding: 6px var(--s3); border: 1px solid var(--line); border-radius: var(--radius); background: none; text-align: start; }
 .choices-of li > .small { display: flex; padding: 2px var(--s3) var(--s1); }
+/* It can say in full what was taken. */
+.decision > header .status { white-space: normal; }
 .decision-would { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); }
+.decision-would > :is(a, button) { min-block-size: 24px; }
 .offer-standing { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); padding-block-start: var(--s2); border-block-start: 1px solid var(--line); }
 .standing-answer { display: grid; gap: var(--s3); }
 .standing-answer > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); }
@@ -215,10 +220,11 @@ div.choice { border-color: transparent; padding-inline: 0; min-block-size: 0; pa
 @media (max-width: 720px) {
   .shell > main:has(> .chat) { block-size: calc(100dvh); padding-block-end: calc(57px + env(safe-area-inset-bottom)); }
   .chat { grid-template-columns: minmax(0, 1fr); }
-  .chat-side { border: 0; padding: var(--s4); }
+  .chat-side { border: 0; padding: var(--s4); overflow: auto; }
   .chat-side nav a { min-block-size: 44px; }
-  /* At the end of the list, where it covers no channel. */
-  .chat-side > footer { position: static; }
+  /* All of it scrolls, with the status at the end. */
+  .chat-lists { flex: none; padding: 0; overflow: visible; }
+  .chat-side > footer { padding-inline: 0; }
   .pane-head { padding-inline: var(--s2); flex-wrap: wrap; gap: 0 var(--s2); }
   .pane-tools { flex-basis: 100%; }
   .message { padding-inline: var(--s3); }

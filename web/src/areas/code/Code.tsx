@@ -95,7 +95,7 @@ function OneOf(p: { repo: RepoView }) {
     <li className="row">
       <div className="repo-name">
         <Link className="row-main name" to={links.home(repo.name)}>
-          {repo.name}
+          <bdi>{repo.name}</bdi>
         </Link>
         <Visibility repo={repo} />
         {repo.description && <bdi className="meta">{repo.description}</bdi>}

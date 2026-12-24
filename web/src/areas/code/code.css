@@ -74,7 +74,8 @@
 .map-claim { min-inline-size: 0; overflow-wrap: anywhere; }
 .rules { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
 .rules > section { min-inline-size: 0; }
-.unwritten { display: grid; gap: var(--s2); max-inline-size: 72ch; }
+.unwritten > pre { overflow-x: auto; }
+.unwritten { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); max-inline-size: 72ch; }
 .owned { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 .owned > * { margin: 0; padding-block: var(--s2); padding-inline-end: var(--s2); border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
 .owners { display: inline-flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }

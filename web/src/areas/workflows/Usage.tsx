@@ -55,7 +55,7 @@ function Days(p: { days: UsageOfDay[]; span: number }) {
         })}
       </div>
       <div className="day-ends small muted" aria-hidden="true">
-        <span>{date(all[0] ?? today)}</span>
+        <time dateTime={new Date(all[0] ?? today).toISOString().slice(0, 10)}>{date(all[0] ?? today)}</time>
         <span>{t("Today")}</span>
       </div>
     </figure>
@@ -65,7 +65,7 @@ function Days(p: { days: UsageOfDay[]; span: number }) {
 function Table(p: { title: string; rows: UsageOf[]; name: (u: UsageOf) => ReactNode }) {
   return (
     <Section title={p.title}>
-      <div className="table-scroll">
+      <div className="table-scroll" role="region" aria-label={p.title} tabIndex={0}>
         <table className="usage">
           <thead>
             <tr>
@@ -101,7 +101,7 @@ function Costs(p: { title: string; rows: CostOf[]; name: (c: CostOf) => ReactNod
   if (p.rows.length === 0) return null;
   return (
     <Section title={p.title}>
-      <div className="table-scroll">
+      <div className="table-scroll" role="region" aria-label={p.title} tabIndex={0}>
         <table className="usage">
           <thead>
             <tr>
@@ -137,7 +137,7 @@ function Stored(p: { of: Ops["usage.costs"]["output"]["storage"] }) {
   if (p.of.at == null) return null;
   return (
     <Section title={t("Stored")}>
-      <div className="table-scroll">
+      <div className="table-scroll" role="region" aria-label={t("Stored")} tabIndex={0}>
         <table className="usage">
           <thead>
             <tr>
