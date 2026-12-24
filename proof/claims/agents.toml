@@ -711,6 +711,24 @@ check = "an_agent_that_an_agent_added_is_held_to_it_until_a_person_takes_it_over
 limits = "One chain of three agents with a scripted model. What an agent adds in a place that is made later is held back until a person takes it over. An agent that a person changes is not limited to what that person could do, because it already never does more than its sponsor."
 
 [[claim]]
+supports = ["LIFE-8", "CODE-18"]
+claim = "An agent can be paused for several causes at once, each kept with who did it and why. Its work and all that it added wait, and go on only when no cause is left."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_paused_agent_waits_with_all_it_added_until_no_cause_is_left"
+limits = "Two people, one other cause and one agent that was added, with a scripted model. A budget that is spent pauses the runs of an agent and not the agent."
+
+[[claim]]
+supports = ["LIFE-8"]
+claim = "What a person paused stays paused, in every order of six steps by people, agents and the system, until a person ends it."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/agents.rs"
+check = "what_a_person_paused_only_a_person_lets_go"
+limits = "The rule for one cause. That everything that ends a pause asks it is by reading: there is one place in the kernel that does."
+
+[[claim]]
 supports = ["CODE-18", "ACC-12"]
 claim = "However agents add each other, and however a person changes, removes and takes over any of them, each does exactly what a separately written model allows: no more than all that count for it may do now and could do when they added it."
 level = "tested"

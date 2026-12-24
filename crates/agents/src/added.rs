@@ -26,6 +26,9 @@ pub(crate) fn budgets(v: &View, agent: &str) -> Result<Vec<String>, Fault> {
 }
 /// Why an agent cannot work now.
 pub(crate) fn why_paused(v: &View, m: &Member) -> Result<String, Fault> {
+    if let Some(h) = v.holds(&m.id)?.first() {
+        return Ok(format!("{} is paused: {} Whoever answers for it can let it go on.", m.name, h.why));
+    }
     Ok(match v.held_by(m)? {
         Some(by) => format!(
             "{} is paused, because {}, which added or changed it, is paused or gone. A person who manages the organization can take it over.",
@@ -129,14 +132,15 @@ pub(crate) fn changed(tx: &mut Tx, agent: &str, new: bool) -> Result<(), Fault> 
     Ok(())
 }
 
-/// Someone left, or answers for an agent now or no longer, or took one over. What agents have under way
+/// Someone left, or answers for an agent now or no longer, or took one over, or paused one. What agents have under way
 /// pauses with them, and goes on when nothing holds it.
 fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
-    let kinds = ["member.removed", "team.left", "team.joined", "agent.sponsor_changed", "agent.taken_over"];
-    if !kinds.contains(&e.kind.as_str()) {
+    let one = ["agent.taken_over", "agent.paused", "agent.let_go"].contains(&e.kind.as_str());
+    let kinds = ["member.removed", "team.left", "team.joined", "agent.sponsor_changed"];
+    if !one && !kinds.contains(&e.kind.as_str()) {
         return Ok(());
     }
-    if let Some(agent) = e.data["agent"].as_str().filter(|_| e.kind == "agent.taken_over") {
+    if let Some(agent) = e.data["agent"].as_str().filter(|_| one) {
         let mut all: BTreeSet<String> = tx.added(agent)?;
         all.insert(agent.to_owned());
         all.iter().try_for_each(|a| workflows::authors::agent_changed(tx, a))?;

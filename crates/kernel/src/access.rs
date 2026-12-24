@@ -728,13 +728,17 @@ fn sponsor_of(state: &State, agent: &Member, scope: &Scope) -> Result<(Standing,
 /// Whether an agent can do nothing now, because nobody is accountable for it, or because an agent that
 /// counts for it is paused or gone itself (CODE-18).
 pub(crate) fn is_paused(state: &State, m: &Member) -> Result<bool, Fault> {
-    Ok(m.is_agent() && (has_nobody(state, m)? || held_by(state, m)?.is_some()))
+    Ok(m.is_agent() && (is_held(state, m)? || held_by(state, m)?.is_some()))
+}
+/// Whether something holds an agent itself, and not only one that counts for it. Only this passes on.
+fn is_held(state: &State, m: &Member) -> Result<bool, Fault> {
+    Ok(has_nobody(state, m)? || !crate::held::all(state, &m.id)?.is_empty())
 }
 /// The first agent that added or changed this one and is paused or gone.
 pub(crate) fn held_by(state: &State, m: &Member) -> Result<Option<Member>, Fault> {
     for c in crate::added::all(state, &m.id)? {
         let Some(by) = state.get::<Member>(&c.by)?.filter(Member::is_agent) else { continue };
-        if by.id != m.id && (!by.active || has_nobody(state, &by)?) {
+        if by.id != m.id && (!by.active || is_held(state, &by)?) {
             return Ok(Some(by));
         }
     }
@@ -838,6 +842,12 @@ pub(crate) fn may_run(state: &State, actor: &Actor, operation: &str) -> Result<(
             return paused(format!(
                 "{} is paused, because nobody is accountable for it. Someone who manages members can become its sponsor.",
                 m.name
+            ));
+        }
+        if let Some(h) = crate::held::all(state, &m.id)?.first() {
+            return paused(format!(
+                "{} is paused: {} Whoever answers for it can let it go on.",
+                m.name, h.why
             ));
         }
         if let Some(by) = held_by(state, &m)? {

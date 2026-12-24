@@ -21,6 +21,7 @@ pub mod memory;
 pub mod ops;
 pub mod owed;
 pub mod own;
+pub mod pause;
 pub mod people;
 pub mod providers;
 pub mod quality;
@@ -61,6 +62,7 @@ pub(crate) use {event, operation};
 pub fn register(r: Registry) -> Registry {
     let r = ops::register(r);
     let r = added::register(r);
+    let r = pause::register(r);
     let r = draft::register(r);
     let r = compare::register(r);
     let r = improve::register(r);

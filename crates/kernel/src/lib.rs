@@ -10,6 +10,7 @@
 
 pub mod access;
 mod added;
+mod held;
 mod again;
 pub mod engine;
 pub mod event;
@@ -33,6 +34,7 @@ pub use access::{
 };
 pub use engine::{Engine, Reply, Request};
 pub use event::{Event, EventType};
+pub use held::AgentHold;
 pub use op::{Command, Fault, Later, Operation, Query, Refusal, Registry};
 pub use record::Record;
 pub use rules::access::{Action, Level, Role, Visibility};

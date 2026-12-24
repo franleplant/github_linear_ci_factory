@@ -414,6 +414,10 @@ pub struct AgentPage {
     /// Its text. Absent if it names places you cannot see.
     pub text: Option<String>,
     pub paused: bool,
+    /// Everything that holds it itself. It goes on when all of it is over.
+    pub holds: Vec<AgentHold>,
+    /// You can pause it and let it go on.
+    pub can_pause: bool,
     /// Which agents added or changed it, and what it added or changed itself.
     pub tree: added::Tree,
     pub can_change: bool,
@@ -445,6 +449,8 @@ impl Query for Get {
         Ok(AgentPage {
             at,
             paused: v.is_paused(&m)?,
+            holds: v.holds(&m.id)?,
+            can_pause: crate::pause::may_pause(v, &m)?,
             can_change: m.active && may_change(v, &m)?,
             tree: added::tree(v, &m)?,
             member: m,

@@ -1,11 +1,11 @@
 // The agents there are, and the page of one.
-import { Pencil, Plus } from "lucide-react";
+import { Pause, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { AgentDefinition, Member, Ops, Scope } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Avatar, By, Facts, FormButton, Loaded, Notice, ObjectPage, Row, Rows, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Time, Who, useNames, usePlaces } from "../../ui";
+import { Act, Avatar, By, Facts, FormButton, Loaded, Notice, ObjectPage, Row, Rows, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Time, Who, useNames, usePlaces } from "../../ui";
 import { AreaPage } from "./Agents";
 import { Comparisons } from "./Compare";
 import { effortNames, levelNames } from "./Editor";
@@ -170,6 +170,27 @@ function AddedBy(p: { page: AgentPage }) {
   );
 }
 
+/** Everything that holds it. It goes on when all of it is over. */
+function Holds(p: { page: AgentPage }) {
+  const { member, holds, can_pause } = p.page;
+  if (holds.length === 0) return null;
+  return (
+    <Notice title={t("Paused")}>
+      <ul className="plain">
+        {holds.map((h) => (
+          <li key={h.cause}>
+            <bdi>{h.why}</bdi>{" "}
+            <span className="small muted">
+              <By of={h.by} /> <Time at={h.at} />
+            </span>
+          </li>
+        ))}
+      </ul>
+      {can_pause && holds.some((h) => h.cause.startsWith("hand:")) && <Act op="agents.resume" input={{ agent: member.id }} />}
+    </Notice>
+  );
+}
+
 /** What it added or changed itself, which pauses with it. */
 function Added(p: { page: AgentPage }) {
   const { agents, workflows } = p.page.tree;
@@ -205,18 +226,24 @@ export function OneAgent() {
             subject={`agent:${id}`}
             title={x.member.name}
             crumbs={[{ name: t("Agents"), to: "/agents/all" }]}
-            status={x.paused ? <StatusMark mark="paused" tone="wait">{x.tree.held_by ? t("Paused") : t("Paused, nobody answers for it")}</StatusMark> : <StatusMark mark="done" tone="good">{t("Ready to work")}</StatusMark>}
+            status={x.paused ? <StatusMark mark="paused" tone="wait">{x.tree.held_by || x.holds.length > 0 ? t("Paused") : t("Paused, nobody answers for it")}</StatusMark> : <StatusMark mark="done" tone="good">{t("Ready to work")}</StatusMark>}
             facts={!d && <Tag>{t("Works elsewhere")}</Tag>}
             actions={
-              d && (
+              (d || x.can_pause) && (
                 <>
-                  {x.can_change && (
+                  {x.can_pause && (
+                    <FormButton op="agents.pause" icon={<Pause aria-hidden="true" />} label={t("Pause")} submit={t("Pause")} input={(form) => ({ agent: id, why: String(form.get("why")) })}>
+                      <p>{d ? t("It starts nothing new, and its runs wait. So does all that it added.") : t("It can do nothing here until you let it go on. Its own program does not stop.")}</p>
+                      <TextField name="why" label={t("Why")} hint={t("Whoever wonders why it does nothing reads it.")} rows={2} required autoFocus />
+                    </FormButton>
+                  )}
+                  {d && x.can_change && (
                     <button type="button" className="button" onClick={() => void go(`/agents/a/${id}/edit`)}>
                       <Pencil aria-hidden="true" />
                       {t("Edit agent")}
                     </button>
                   )}
-                  {!x.paused && <Assign agent={id} d={d} />}
+                  {d && !x.paused && <Assign agent={id} d={d} />}
                 </>
               )
             }
@@ -259,6 +286,7 @@ export function OneAgent() {
             }
           >
             {version !== undefined && <Notice title={t("This is an earlier version")}>{t("The agent works by the latest one. To go back to this one, edit the agent and save this text again.")}</Notice>}
+            {version === undefined && <Holds page={x} />}
             {version === undefined && <AddedBy page={x} />}
             {d ? (
               <>

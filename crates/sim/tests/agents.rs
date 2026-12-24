@@ -1596,6 +1596,69 @@ fn an_agent_that_an_agent_added_is_held_to_it_until_a_person_takes_it_over() {
     assert_eq!(tree(&ana, &last)["by"], json!([made]));
 }
 
+/// LIFE-8, CODE-18: every cause that holds an agent is kept, what it added waits with it, and it goes on
+/// only when none is left.
+#[test]
+fn a_paused_agent_waits_with_all_it_added_until_no_cause_is_left() {
+    let o = Org::new().with_a_model();
+    let ana = o.person("Ana", Some("write"));
+    let bo = o.person("Bo", Some("write"));
+    let text = |name: &str| json!({ "text": format!("name = '{name}'\ninstructions = 'Help.'\n{TOOLS}") });
+    let id = |v: Value| v["agent"]["id"].as_str().unwrap().to_owned();
+    let top = id(o.ok(&ana, "agents.save", text("Top")));
+    o.ok(&o.owner, "access.give", json!({ "place": "team:core", "to": { "member": top }, "level": "write" }));
+    o.ok(&o.owner, "access.set_role", json!({ "member": top, "role": "admin" }));
+    let made = id(o.ok(&top, "agents.save", text("Made")));
+    o.ok(&o.owner, "access.give", json!({ "place": "team:core", "to": { "member": made }, "level": "write" }));
+    let page = |a: &str| o.ok(&ana, "agents.get", json!({ "agent": a }));
+
+    // Both have work under way.
+    let mut runs = Vec::new();
+    for (name, a) in [("Top", &top), ("Made", &made)] {
+        o.script.says_as(name, vec![vec![create(name)], finish()]);
+        let give = json!({ "agent": a, "task": "Make one.", "place": "team:core" });
+        runs.push(o.ok(&ana, "agents.assign", give)["id"].clone());
+    }
+    let states = || -> Vec<String> {
+        let one = |r: &Value| o.ok(&o.owner, "runs.get", json!({ "run": r }))["run"]["state"].as_str().unwrap().into();
+        runs.iter().map(one).collect()
+    };
+    let pause = json!({ "agent": top, "why": "It renames things." });
+    assert!(o.no(&bo, "agents.pause", pause.clone()).contains("answers for this agent"));
+    o.no(&top, "agents.pause", pause.clone());
+    o.no(&ana, "agents.pause", json!({ "agent": top, "why": " " }));
+    o.ok(&ana, "agents.pause", pause.clone());
+    o.ok(&o.owner, "agents.pause", json!({ "agent": top, "why": "Costs too much." }));
+    o.settle();
+    assert_eq!(states(), ["paused", "paused"]);
+    assert_eq!((page(&top)["holds"].as_array().unwrap().len(), &page(&made)["holds"]), (2, &json!([])));
+    assert_eq!((&page(&made)["paused"], &page(&made)["tree"]["held_by"]), (&json!(true), &json!(top)));
+    let make = json!({ "team": "core", "title": "No" });
+    assert!(o.no(&top, "tickets.create", make.clone()).contains("It renames things."));
+    assert!(o.no(&made, "tickets.create", make).contains("because Top"));
+
+    // What is over for one cause is not over for another. An area names its own.
+    let steer = |on: bool| {
+        let made = made.clone();
+        let act = move |tx: &mut Tx| {
+            if on { agents::pause::hold(tx, &made, "steer:1", "The project waits.")? }
+            if !on { agents::pause::let_go(tx, &made, "steer:1")? }
+            Ok(Value::Null)
+        };
+        o.engine.system("r", "test.steer", 10, act).unwrap();
+    };
+    steer(true);
+    assert!(o.at(10, &ana, "agents.resume", json!({ "agent": top })).is_err(), "only in person");
+    let now = o.as_person(&ana, "agents.resume", json!({ "agent": top })).unwrap();
+    assert_eq!((&now["paused"], &now["holds"]), (&json!(false), &json!([])));
+    o.settle();
+    assert_eq!(states(), ["succeeded", "paused"]);
+    assert!(o.as_person(&ana, "agents.resume", json!({ "agent": made })).unwrap_err().contains("Nobody paused"));
+    steer(false);
+    o.settle();
+    assert_eq!(states(), ["succeeded", "succeeded"]);
+}
+
 /// FAC-24: a model proposes a change from what went wrong, which does past tasks beside the version in
 /// force, and only a person puts exactly that in force.
 #[test]
