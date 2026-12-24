@@ -4,6 +4,8 @@
 use crate::model::Case;
 use kernel::*;
 pub use rules::queue::Repeat;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
 /// A run that ended, and the version it ran on.
 #[derive(Clone, Debug, PartialEq)]
@@ -12,6 +14,20 @@ pub struct Ended {
     pub commit: String,
     /// Checks it was to give and said nothing about, because it was stopped or did not get there.
     pub silent: Vec<String>,
+}
+
+/// How far the workflows of a repository are with a check that a branch asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "QueueCheckGiven")]
+pub enum Gives {
+    /// No workflow has it.
+    Nothing,
+    /// One has it, and is a draft or paused.
+    Off,
+    /// One that is on has it, and does not start for the queue.
+    NotForQueue,
+    Ready,
 }
 
 /// The new run, or why there is none.
@@ -39,6 +55,8 @@ pub struct Others {
     pub runs: fn(&View, repo: &str, commit: &str) -> Result<Vec<String>, Fault>,
     /// Whether any of them has not ended.
     pub busy: fn(&View, repo: &str, commit: &str) -> Result<bool, Fault>,
+    /// Whether a workflow gives this check for a version that the queue tests.
+    pub gives: fn(&View, repo: &str, commit: &str, check: &str) -> Result<Gives, Fault>,
 }
 impl Default for Others {
     /// Checks come from elsewhere, and nothing can be started or stopped.
@@ -52,6 +70,7 @@ impl Default for Others {
             repeated: |_, _, _, _| Ok(vec![]),
             runs: |_, _, _| Ok(vec![]),
             busy: |_, _, _| Ok(false),
+            gives: |_, _, _, _| Ok(Gives::Ready),
         }
     }
 }
