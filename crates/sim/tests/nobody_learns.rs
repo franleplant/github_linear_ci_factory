@@ -452,9 +452,7 @@ fn beside(seed: u64, met: &mut Met) -> (usize, usize) {
             }
         };
         if words(&said).iter().any(|w| theirs.contains(w) && !given.contains(w)) {
-            met.wrong
-                .entry(format!("{} tells", op.name))
-                .or_insert_with(|| format!("seed {seed} {n} {input}: {said}"));
+            met.wrong.entry(format!("{} tells", op.name)).or_insert_with(|| format!("seed {seed} {n} {input}: {said}"));
         }
         if org.position() != before {
             met.wrong
