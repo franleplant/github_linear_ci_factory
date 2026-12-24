@@ -338,6 +338,8 @@ pub struct Brief {
 
 /// The index of open tickets by category, and the name under which those from before it are entered.
 pub(crate) const BY_CATEGORY: &str = "tickets by category";
+/// The index of tickets in progress by the words of their title, in all teams (TKT-25).
+pub(crate) const BY_WORD: &str = "tickets in progress by word";
 impl Record for Ticket {
     const TABLE: &'static str = "ticket";
     type Key = String;
@@ -371,6 +373,9 @@ impl Record for Ticket {
         // A view of what is in triage or in review should not read everything else that is open.
         if !closed && self.temporary_until.is_none() {
             all.push(index(BY_CATEGORY, (&self.team, self.category.name(), order, seq)));
+        }
+        if self.category.is_held() {
+            all.extend(crate::memory::words(&self.title).iter().map(|w| index(BY_WORD, (w,))));
         }
         if let Some(at) = self.closed_at.filter(|_| self.summary.is_none()) {
             all.push(index("whole", (&self.team, at)));

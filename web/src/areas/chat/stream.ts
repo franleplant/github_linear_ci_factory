@@ -56,3 +56,19 @@ export class Stream<M extends Numbered> {
     return this.sorted.at(-1)?.n ?? 0;
   }
 }
+
+type Reaction = { emoji: string; count: number; mine: boolean; names: string[] };
+/** A message as it will be once the server knows that somebody of this name reacts to it, or no longer does. */
+export function reacted<M extends { reactions: Reaction[] }>(m: M, emoji: string, on: boolean, name: string): M {
+  const there = m.reactions.find((r) => r.emoji === emoji);
+  if ((there?.mine ?? false) === on) return m;
+  if (!there) {
+    // In the order of the server, so that it does not jump when its answer comes.
+    const reactions = [...m.reactions, { emoji, count: 1, mine: true, names: [name] }].sort((a, b) => (a.emoji < b.emoji ? -1 : 1));
+    return { ...m, reactions };
+  }
+  // Only the first few are named, so a list that is not complete says nothing of who comes after.
+  const names = on ? (there.names.length === there.count ? [...there.names, name] : there.names) : there.names.filter((n) => n !== name);
+  const now = { ...there, count: there.count + (on ? 1 : -1), mine: on, names };
+  return { ...m, reactions: m.reactions.flatMap((r) => (r !== there ? [r] : now.count > 0 ? [now] : [])) };
+}
