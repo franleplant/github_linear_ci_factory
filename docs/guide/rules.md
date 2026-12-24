@@ -40,7 +40,7 @@ plumbline rules decline $OTHER "We decided to wait"
 
 ## Question one
 
-If a rule stops you and you do not see why, ask. It goes to whoever can change the rule, which counts meanwhile.
+What a rule stops says so: which rule it was, the reason it was given, and who can change it. If the reason does not explain it, ask. It goes to whoever can change the rule, which counts meanwhile.
 
 ```sh
 RULE=$(plumbline rules list --only rules.0.id)
@@ -48,6 +48,12 @@ ASKED=$(plumbline rules question $RULE "Does this hold for documentation too?" -
 plumbline rules answer $RULE $ASKED "Yes, because the examples in it are run."
 plumbline rules get $RULE
 ```
+
+## See what one has stopped
+
+`plumbline rules get` ends with what the rule has stopped, newest first: which change or pull request, whose, how often, and when. You see those in places that you can read. A rule that stops the same people again and again may need a better text, or an end.
+
+Only what someone really tried counts. Trying something with `--preview` leaves no trace.
 
 ## Keep or end one
 

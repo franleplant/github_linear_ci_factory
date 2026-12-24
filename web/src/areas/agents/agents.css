@@ -263,6 +263,37 @@
 .between-row > .meta { grid-column: 1; }
 .between-row > .between-stands { grid-column: 2; grid-row: 1; justify-self: end; }
 
+/* What waits for an approval. */
+.approval-actions { max-block-size: 320px; overflow: auto; }
+.approval-policy { padding-block: var(--s3); border-block-end: 1px solid var(--line); }
+.approval-would { padding-inline-start: 20px; }
+.approval-input > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: var(--s3); padding-block: var(--s1); border-block-end: 1px solid var(--line); }
+.approval-input dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* What about the rules waits for a person, in one line. */
+.rules-short {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Lines of an agent's text that go and come. */
+.agent-changed > * {
+  display: block;
+  text-decoration: none;
+}
+.agent-changed > del::before {
+  content: "- ";
+}
+.agent-changed > ins::before {
+  content: "+ ";
+}
+.agent-changed > del {
+  color: var(--muted);
+}
 /* All agents, in columns that line up. */
 .roster-find { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s3); }
 .roster-find > :first-child { flex: 0 1 300px; }

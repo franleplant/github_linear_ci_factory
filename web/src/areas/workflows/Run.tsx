@@ -23,7 +23,7 @@ const pauses: Record<RunPauseCause, string> = {
   owner: t("Paused, because nobody is accountable for its workflow"),
   parent: t("Paused with the run that started it"),
   steered: t("Paused together with all agent work here"),
-  author: t("Paused, because an agent that added or changed the workflow is paused or gone"),
+  author: t("Paused, because an agent that added or changed what runs here is paused or gone"),
 };
 
 /** Everything that keeps it paused, which has to be gone before it goes on (LIFE-4). */

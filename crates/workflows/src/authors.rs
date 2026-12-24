@@ -528,6 +528,35 @@ pub(crate) fn by_agents(v: &View, workflow: &str, number: u64) -> Result<bool, F
     Ok(!of(v, workflow, number)?.agents.is_empty())
 }
 
+/// The budgets of the agents that count for any of these versions, and of those that added or changed
+/// them.
+pub(crate) fn budgets(v: &View, made: &[(String, u64)]) -> Result<Vec<String>, Fault> {
+    let mut agents = BTreeSet::new();
+    for (workflow, number) in made {
+        for a in of(v, workflow, *number)?.agents {
+            agents.extend(v.added_by(&a.agent)?);
+            agents.insert(a.agent);
+        }
+    }
+    Ok(agents.into_iter().map(|a| format!("agent:{a}")).collect())
+}
+/// The workflows in force that an agent added or changed since a person accepted them, with their
+/// names, as far as the reader sees them.
+pub fn made_by(v: &View, agent: &str) -> Result<Vec<(String, String)>, Fault> {
+    let all = v.as_system("each workflow is read as the reader below", |v| {
+        v.by::<Authors>("agent", &(agent,), None, usize::MAX)
+    })?;
+    let mut found = Vec::new();
+    for a in all.items {
+        if let Some(w) = v.get::<Workflow>(&a.workflow)?.filter(|w| w.version == a.version)
+            && v.level(&w.place)? >= Level::Read
+        {
+            found.push((w.id, w.name));
+        }
+    }
+    Ok(found)
+}
+
 /// Whether nobody answers for an agent now, or it was removed. Then what it made pauses too.
 fn is_away(v: &View, agent: &str) -> Result<bool, Fault> {
     match member(v, agent)? {

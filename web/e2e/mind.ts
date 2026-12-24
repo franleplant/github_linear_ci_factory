@@ -31,7 +31,7 @@ export class Mind {
         setTimeout(() => {
           response.setHeader("content-type", "application/json");
           response.end(JSON.stringify(answer));
-        }, thinks);
+        }, isTried ? 100 : thinks);
       });
     });
   }

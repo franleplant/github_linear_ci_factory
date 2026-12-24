@@ -1,5 +1,6 @@
 //! The whole product as one registry. Adding an area is one line here and one in `Cargo.toml`.
 
+mod approve;
 mod ask;
 mod asks;
 mod away;
@@ -64,6 +65,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(workflows::triggers::Subjects(Arc::new(subjects::Subjects)))
         .with(Library(Arc::new(guides::InCode)))
         .with(links())
+        .with(agents::owed::Owes(evidence::owed))
         .with(pulls::others())
         .with(queue::others())
         .with(code::gate::Guard(pulls::may_push))
@@ -74,6 +76,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
             ::evidence::policy::RULES,
             ::queue::ops::RULES,
             agents::flags::RULES,
+            approvals::RULES,
             admin::policy::RULES,
             chat::standing::rules::<objects::Product>(),
         ]))
@@ -119,6 +122,7 @@ pub fn registry() -> Registry {
     let r = access::register(r);
     let r = chat::register::<objects::Product>(r);
     let r = rulebook::register(r);
+    let r = approvals::register(r).reaction(approve::on_event);
     let r = files::register(r);
     let r = tickets::register(r);
     let r = code::register(r);

@@ -2,11 +2,13 @@ import type { ReactNode } from "react";
 import { Navigate, Route, Routes, useParams } from "react-router";
 import { t } from "../../text";
 import { Nowhere, Page, Tabs } from "../../ui";
+import { Approvals, OneApproval } from "./Approvals";
 import { BetweenList, OneExchange } from "./Between";
 import { EditAgent, NewAgent } from "./Editor";
 import { FlagList, OneFlag } from "./Flags";
 import { Flow } from "./Flow";
 import { OneAgent } from "./List";
+import { Improvement } from "./Improve";
 import { Models } from "./Models";
 import { OneComparison } from "./Compare";
 import { Connections, OneConnection } from "./Connections";
@@ -25,14 +27,14 @@ function ToWorkflow() {
 /** What the pages of this area have in common. */
 export function AreaPage(p: { at: string; actions?: ReactNode; children: ReactNode }) {
   const tabs = [
-    { to: "/agents", name: t("Flow of work") },
+    { to: "/agents", name: t("Overview") },
     { to: "/agents/all", name: t("Agents") },
     { to: "/agents/flags", name: t("Odd behavior") },
     { to: "/agents/between", name: t("Between agents") },
     { to: "/agents/rules", name: t("Rules") },
-    { to: "/agents/ready", name: t("Ready-made") },
-    { to: "/agents/connections", name: t("Connections") },
-    { to: "/agents/models", name: t("Models") },
+    { to: "/agents/ready", name: t("Ready-made"), rare: true },
+    { to: "/agents/connections", name: t("Connections"), rare: true },
+    { to: "/agents/models", name: t("Models"), rare: true },
   ];
   return (
     <Page title={t("Agents")} wide actions={p.actions} tabs={<Tabs label={t("Which part")} at={p.at} tabs={tabs} />}>
@@ -58,6 +60,9 @@ export function Agents() {
       <Route path="steering/:id" element={<OneSteering />} />
       <Route path="rules" element={<RuleList />} />
       <Route path="rule/:id" element={<OneRule />} />
+      <Route path="approvals" element={<Approvals />} />
+      <Route path="approval/:id" element={<OneApproval />} />
+      <Route path="improve/:draft" element={<Improvement />} />
       <Route path="compare/:id" element={<OneComparison />} />
       <Route path="w/:id" element={<ToWorkflow />} />
       <Route path="ready" element={<Ready />} />

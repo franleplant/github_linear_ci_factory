@@ -30,6 +30,7 @@ exchanges.workspace = true
 find.workspace = true
 workflows.workspace = true
 agents.workspace = true
+rulebook.workspace = true
 rules.workspace = true
 serde_json.workspace = true
 serde.workspace = true

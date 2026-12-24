@@ -1,7 +1,8 @@
 // The states every view has: empty, loading, error, offline and no access (QUAL-8).
 import type { UseQueryResult } from "@tanstack/react-query";
 import { CloudOff, type LucideIcon, Lock, SearchX, TriangleAlert } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { Link } from "react-router";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 import type { Refused } from "../api/client";
 import { t } from "../text";
 
@@ -33,11 +34,25 @@ export function Waiting() {
   );
 }
 
+/** The rules that refused this, if any did (FAC-28). */
+function rulesOf(e: Refused): string[] {
+  const { rules } = (e.refusal.detail ?? {}) as { rules?: unknown };
+  return Array.isArray(rules) ? rules.map((r: { rule: string }) => r.rule) : [];
+}
+
 export function RefusalText(p: { error: Refused | null }) {
   return p.error ? (
     <p className="refusal" role="alert">
       <TriangleAlert aria-hidden="true" />
-      <span>{p.error.message}</span>
+      <span>
+        {p.error.message}
+        {rulesOf(p.error).map((r) => (
+          <Fragment key={r}>
+            {" "}
+            <Link to={`/agents/rule/${encodeURIComponent(r)}`}>{t("Open the rule")}</Link>
+          </Fragment>
+        ))}
+      </span>
     </p>
   ) : null;
 }

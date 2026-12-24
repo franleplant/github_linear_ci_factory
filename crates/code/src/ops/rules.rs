@@ -214,7 +214,7 @@ impl Query for History {
     }
 }
 
-fn rule_id(id: &str) -> String {
+pub fn rule_id(id: &str) -> String {
     format!("branch_rule:{id}")
 }
 /// These rules, for proposing them and for the page that lists all rules.

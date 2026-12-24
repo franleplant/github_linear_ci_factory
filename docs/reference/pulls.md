@@ -31,6 +31,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
 | `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -79,6 +80,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
 | `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -152,6 +154,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
 | `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -198,6 +201,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
 | `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -242,6 +246,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
 | `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -376,6 +381,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
 | `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -532,6 +538,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
 | `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -618,6 +625,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
 | `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -663,6 +671,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
 | `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -837,6 +846,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
 | `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -924,6 +934,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
 | `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -969,6 +980,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
 | `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -1038,6 +1050,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
 | `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -1124,6 +1137,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
 | `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -1238,6 +1252,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
 | `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -1287,6 +1302,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
 | `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -1332,6 +1348,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
 | `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -1447,6 +1464,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
 | `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -1696,6 +1714,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
 | `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |
@@ -1800,6 +1819,7 @@ It answers:
 | `pull` | {id, repo, title, description, origin, author, asked_by, state, from, into, head, versions, content, contributors, described, said_unsure, template, closes, links_count, after, reviewers, owners_asked, auto, by_hand, needs_work, waits_for, rules_accepted, left_queue, trial, created_at, updated_at, closed_at, landed, reverts, hidden} |  |
 | `hidden_links` | number | How many tickets and pull requests it is linked to that you cannot see. |
 | `needed` | list of {what, text, waits, who, about, rule, resolve} | What is still needed before it can merge. Empty when nothing is, or when it is finished. |
+| `behind` | list of {rule, title, reason, agreed_by, can_change} | Why the rules are there that ask for some of it, and who can change them. |
 | `verdict` | text | Whether it can merge, and how its evidence stands, in one line. That nothing is needed means only that the rules are met. |
 | `stands` | {summary, good} | Optional. How its evidence stands. `evidence.view` has all of it. |
 | `needs_queue` | yes or no | It merges through the queue. |

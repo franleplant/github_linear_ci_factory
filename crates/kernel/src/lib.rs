@@ -9,12 +9,14 @@
 //! area cannot forget to.
 
 pub mod access;
+mod added;
 mod again;
 pub mod closing;
 pub mod engine;
 pub mod event;
 mod fields;
 pub mod follow;
+mod held;
 pub mod hold;
 pub mod key;
 pub mod log;
@@ -37,6 +39,7 @@ pub use access::{
 };
 pub use engine::{Engine, Reply, Request};
 pub use event::{Event, EventType};
+pub use held::AgentHold;
 pub use op::{Command, Fault, Later, Operation, Query, Refusal, Registry};
 pub use record::Record;
 pub use rules::access::{Action, Level, Role, Visibility};

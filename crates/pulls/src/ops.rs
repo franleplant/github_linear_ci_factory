@@ -111,6 +111,8 @@ pub struct Detail {
     pub hidden_links: u32,
     /// What is still needed before it can merge. Empty when nothing is, or when it is finished.
     pub needed: Vec<Item>,
+    /// Why the rules are there that ask for some of it, and who can change them.
+    pub behind: Vec<rulebook::Behind>,
     /// Whether it can merge, and how its evidence stands, in one line. That nothing is needed means
     /// only that the rules are met.
     pub verdict: String,
@@ -152,11 +154,14 @@ pub fn show(v: &View, p: Pull) -> Result<Detail, Fault> {
     let decide = |r: &&Review| r.set_aside.is_none() && r.verdict != Verdict::Comment && !p.state.is_finished();
     let decide: Vec<&Review> = reviews.iter().filter(decide).collect();
     let stands = (others(v)?.stands)(v, &p)?;
+    let verdict = s.verdict(&p, stands.as_ref());
+    let needed = if p.state.is_finished() { vec![] } else { ready::visible(v, s.items)? };
     Ok(Detail {
-        verdict: s.verdict(&p, stands.as_ref()),
+        verdict,
         stands,
+        behind: rulebook::behind(v, &ready::rules_of(&needed))?,
+        needed,
         may_set_aside: count::may_set_aside(v, &p, &decide)?,
-        needed: if p.state.is_finished() { vec![] } else { ready::visible(v, s.items)? },
         needs_queue: s.needs_queue,
         method: s.method,
         approvals: s.approvals,

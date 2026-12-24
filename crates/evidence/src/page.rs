@@ -179,6 +179,9 @@ pub struct Page {
     /// Claims of tickets that you cannot see. They count all the same.
     pub claims_not_shown: u32,
     pub scenes: Vec<Scene>,
+    /// Why there is no recording from before and after, if someone who worked on it said so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_scenes: Option<Said>,
     pub measurements: Vec<Measurement>,
     pub critical: Critical,
     pub impact: Impact,
@@ -226,6 +229,7 @@ impl Query for Show {
             position: position(&stands, hidden, open),
             warnings,
             scenes: scenes(&pool, &before(v, &pool)?, &linked),
+            no_scenes: crate::owed::not_shown(v, &c.subject, "")?,
             measurements: measurements(v, &pool)?,
             critical: critical_code(v, &pool, &files, &marked, &claims)?,
             asked: policy::asked(&pool, &claims, demands, &paths, &does(&effects, &marked), matched),

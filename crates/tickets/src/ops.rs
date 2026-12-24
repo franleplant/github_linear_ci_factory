@@ -41,11 +41,18 @@ pub(crate) fn tidy(words: &[String]) -> Vec<String> {
     all.dedup();
     all
 }
-fn check_member(tx: &Tx, id: &str) -> Result<(), Fault> {
-    match tx.get::<Member>(&id.to_owned())? {
-        Some(m) if m.active => Ok(()),
-        _ => Err(Fault::not_found("such active member")),
+/// Someone active who can be given work in `team`. Whoever may change its tickets knows of those who
+/// can read them, even if they do not see the other members, like an agent with one team.
+pub(crate) fn check_member(tx: &Tx, id: &str, team: &str) -> Result<(), Fault> {
+    if tx.get::<Member>(&id.to_owned())?.is_some_and(|m| m.active) {
+        return Ok(());
     }
+    let view: &View = tx;
+    let reads = view.as_system("whether someone works in the team whose ticket this is", |v| {
+        let active = v.get::<Member>(&id.to_owned())?.is_some_and(|m| m.active);
+        Ok(active && v.explain(&Actor::member(id, "web"), &Scope::team(team))?.standing.level >= Level::Read)
+    })?;
+    if reads { Ok(()) } else { Err(Fault::not_found("such active member")) }
 }
 
 /// What can be set on a ticket, whether new or not. What is left out stays as it is.
@@ -121,7 +128,7 @@ fn apply(tx: &mut Tx, t: &mut Ticket, title: Option<String>, f: Fields) -> Resul
         t.priority = p;
     }
     if let Some(a) = f.assignee {
-        check_member(tx, &a)?;
+        check_member(tx, &a, &t.team)?;
         if let Some(h) = t.hold.as_ref().filter(|h| h.holder != a) {
             return Err(Fault::conflict(format!(
                 "{} holds this ticket. Wait until they release it, or take it over if you manage the team.",
@@ -177,8 +184,8 @@ fn apply(tx: &mut Tx, t: &mut Ticket, title: Option<String>, f: Fields) -> Resul
         } else {
             flow.check_field(&id, &v)?;
             let person = flow.fields.iter().any(|d| d.id == id && d.kind == crate::flow::FieldType::Member);
-            if person && !tx.get::<Member>(&v.as_str().unwrap_or_default().to_owned())?.is_some_and(|m| m.active) {
-                return Err(Fault::not_found("such active member"));
+            if person {
+                check_member(tx, v.as_str().unwrap_or_default(), &t.team)?;
             }
             t.fields.insert(id, v);
         }

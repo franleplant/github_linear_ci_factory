@@ -50,7 +50,9 @@ impl ModelUse {
             Agents => {
                 "Their instructions and memory, the task they were given, and all that they read and write while they work."
             }
-            Drafts => "The description someone wrote, and the workflow or agent that is being changed.",
+            Drafts => {
+                "The description someone wrote, and the workflow or agent that is being changed. To improve one, also what came of its runs."
+            }
             Answers => "The question, and parts of what was found for it that the person who asks can read.",
             Suggestions => {
                 "What someone wants done, in their words, and parts of what was found for it that they can read."

@@ -1,6 +1,7 @@
 //! An agent asks people to decide something (FAC-8). The question is a decision like any other, asked
 //! by the agent as itself. The agent waits for the answer, or goes on with other work and hears it.
 
+use crate::act;
 use crate::own::Awaited;
 use crate::talk::Use;
 use crate::work::{self, Heard, Session, Wish};
@@ -127,6 +128,52 @@ pub(crate) fn asked(tx: &mut Tx, w: &Wish, decision: &Value) -> Result<(), Fault
         return work::did(tx, w, "Asked. You will hear the answer. Go on with what does not depend on it.", false);
     }
     work::waits(tx, w, id)
+}
+
+/// If the refusal says that people were asked to approve it, the agent waits for their answer.
+pub(crate) fn waits_for_approval(tx: &mut Tx, w: &Wish, r: &Refusal) -> Result<bool, Fault> {
+    let tells = r.detail["leaks"] == true;
+    if r.detail["asks"].is_null() && !tells {
+        return Ok(false);
+    }
+    let Some((s, what)) = work::undone(tx, w)? else { return Ok(false) };
+    let Some(who) = work::actor(tx, &s)? else { return Ok(false) };
+    let approval = if !tells {
+        approvals::redo_of(tx, r, &who.author())?
+    } else if what.input["ask"] == true {
+        let (op, input) = act::wanted(&what);
+        approvals::ask_to_tell(tx, &who, &op, &input, r)?
+    } else {
+        None
+    };
+    let Some(approval) = approval else { return Ok(false) };
+    let id = format!("approval:{approval}");
+    tx.put(&Awaited { id: id.clone(), session: s.key(), aside: 0 })?;
+    work::waits(tx, w, id)?;
+    Ok(true)
+}
+/// People answered such a request, or it lapsed. The agent does what it wanted then, which is checked
+/// again, or hears why not.
+pub fn approval_ended(tx: &mut Tx, approval: &str) -> Result<(), Fault> {
+    let id = format!("approval:{approval}");
+    let Some(w) = tx.get::<Awaited>(&id)? else { return Ok(()) };
+    let Some(a) = tx.get::<approvals::Approval>(&approval.to_owned())? else { return Ok(()) };
+    if a.state == approvals::State::Waiting {
+        return Ok(());
+    }
+    tx.remove(&w)?;
+    let said = a.answer.map(|x| x.comment).filter(|c| !c.is_empty());
+    let said = said.map_or(String::new(), |c| format!(" They said: {}", expr::cut(&c, 2000)));
+    let text = match a.state {
+        approvals::State::Approved => return work::again(tx, &w.session, &id),
+        approvals::State::Refused => format!(
+            "A person refused this, so nothing was changed.{said} Do not try the same again. Find another way, or say what is left undone."
+        ),
+        _ => {
+            "Nobody approved this in time, so nothing was changed. Go on without it, or say what is left undone.".into()
+        }
+    };
+    work::heard(tx, &w.session, Heard { id, text, failed: true, aside: 0, spent: 0, stop: false })
 }
 
 /// How a question ended.

@@ -5,6 +5,7 @@ use ::evidence::glance::{self, Glance};
 use ::pulls::model::Review;
 use ::pulls::{Pull, State};
 use access::model::MemberAdded;
+use approvals::Approval;
 use chat::questions::{Question, QuestionKind, QuestionState};
 use chat::{Card, CardAction, Objects, Tone};
 use code::advice::Advice;
@@ -123,6 +124,18 @@ fn cycle_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
     let state = if c.ended.is_some() { ("Over", Tone::Done) } else { ("", Tone::Off) };
     let title = format!("Cycle {}, {} to {}", c.number, c.start, c.end);
     Ok(plain(format!("cycle:{id}"), "Cycle", title, state, format!("/plans/c/{id}")))
+}
+fn approval_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
+    let Some(a) = v.get::<Approval>(&id.to_owned())? else { return Ok(None) };
+    let state = match a.state {
+        approvals::State::Waiting => ("Waits for a person", Tone::Waiting),
+        approvals::State::Approved => ("Approved", Tone::Active),
+        approvals::State::Refused => ("Refused", Tone::Off),
+        approvals::State::Used => ("Approved and done", Tone::Done),
+        approvals::State::Lapsed => ("Lapsed", Tone::Off),
+    };
+    let title = v.registry().ops.get(a.operation.as_str()).map_or(a.operation.clone(), |o| o.title.into());
+    Ok(plain(a.subject(), "Approval", title, state, format!("/agents/approval/{id}")))
 }
 fn question_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
     let Some(q) = v.get::<Question>(&id.to_owned())? else { return Ok(None) };
@@ -292,6 +305,7 @@ impl Objects for Product {
         "project",
         "initiative",
         "cycle",
+        "approval",
         "topic",
         "vulnerability",
         "advisory",
@@ -308,6 +322,7 @@ impl Objects for Product {
             Some(("project", id)) => Ok(v.get::<Project>(&id.to_owned())?.map(|p| p.scope())),
             Some(("initiative", id)) => Ok(v.get::<Initiative>(&id.to_owned())?.map(|i| i.scope())),
             Some(("cycle", id)) => Ok(v.get::<Cycle>(&id.to_owned())?.map(|c| c.scope())),
+            Some(("approval", id)) => Ok(v.get::<Approval>(&id.to_owned())?.map(|a| a.place)),
             Some(("topic", id)) => Ok(v.get::<Question>(&id.to_owned())?.map(|q| q.scope())),
             Some(("vulnerability", id)) => Ok(v.get::<Report>(&id.to_owned())?.map(|r| r.scope())),
             Some(("advisory", id)) => Ok(v.get::<Advice>(&id.to_owned())?.map(|a| a.scope())),
@@ -328,6 +343,7 @@ impl Objects for Product {
             Some(("project", id)) => return project_card(v, id),
             Some(("initiative", id)) => return initiative_card(v, id),
             Some(("cycle", id)) => return cycle_card(v, id),
+            Some(("approval", id)) => return approval_card(v, id),
             Some(("topic", id)) => return question_card(v, id),
             Some(("vulnerability", id)) => return report_card(v, id),
             Some(("advisory", id)) => return advisory_card(v, id),

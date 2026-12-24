@@ -5,6 +5,7 @@ import { useRead } from "../../api/client";
 import type { AgentOutcomeKind, Attempted, Better, ComparedTask, ComparisonMeasure, Ops } from "../../api/ops.gen";
 import { duration, number, plural, t } from "../../text";
 import { type Mark, type Tone, Act, By, FormButton, Loaded, Notice, Page, Said, Section, SelectField, StatusMark, TextField, Time } from "../../ui";
+import { Changed } from "./Improve";
 import { dollars } from "./parts";
 
 type ComparisonOut = Ops["agents.comparison"]["output"];
@@ -153,6 +154,19 @@ function Results(p: { x: ComparisonOut }) {
     <>
       {x.open > 0 && (
         <Notice title={plural(x.open, { one: "{n} task is still being done", other: "{n} tasks are still being done" })}>{t("The numbers below go by what is finished, and change as the others end.")}</Notice>
+      )}
+      {x.proposed && (
+        <Section title={t("The proposed change")}>
+          <Said text={x.proposed.about} />
+          <Changed agent={x.agent} version={x.first} text={x.proposed.text} />
+          {x.proposed.applied ? (
+            <StatusMark mark="done" tone="good">
+              {t("In force as version {n}", { n: x.proposed.applied })}
+            </StatusMark>
+          ) : (
+            x.can_apply && <Act op="agents.apply_improvement" input={{ comparison: x.id }} label={t("Put it in force")} primary />
+          )}
+        </Section>
       )}
       <Section title={t("Which is better")}>
         <div className="table-room" tabIndex={0} role="region" aria-label={t("Which is better")}>

@@ -41,6 +41,22 @@ plumbline agents versions $TRIAGE
 plumbline agents get $TRIAGE --version 1
 ```
 
+## Take over one that an agent added
+
+Agents can add agents and workflows, if they manage the organization or the place. What an agent adds does no more than that agent may do itself, spends from its budget too, and pauses when it is paused or removed. Whoever answers for it is told. The page of an agent shows who added it and what it added:
+
+```sh
+plumbline agents get $TRIAGE --only tree
+```
+
+To keep one without the agent that added it, a person who manages the organization reads it and takes it over, on its page. From then on it stands by itself, and can do at most what that person can do at that moment.
+
+```sh
+plumbline agents take-over $TRIAGE --version 2   # refused
+```
+
+A workflow is accepted in the same way, on its own page.
+
 ## Have one written for you
 
 Say what you want in your own words. A model writes the text, Plumbline checks it, and nothing is saved until you save it. This needs a [provider](providers.md) that may be used for drafts.
@@ -130,7 +146,7 @@ plumbline agents accept-memory $TRIAGE k3f9a   # refused
 `agents compare` has two versions of an agent do the same past tasks again. They only rehearse, so nothing they do is kept. It takes at least 10 finished tasks to say which one is better.
 
 ```sh
-COMPARISON=$(plumbline agents compare $TRIAGE 1 2 --most 10 --only id)
+COMPARISON=$(plumbline agents compare $TRIAGE 1 --second 2 --most 10 --only id)
 plumbline agents comparison $COMPARISON
 plumbline agents comparisons $TRIAGE
 ```
@@ -139,6 +155,42 @@ What the agents say of their own work can be wrong. A person who has read both c
 
 ```sh
 plumbline agents judge $COMPARISON $RUN --better second   # refused
+```
+
+## Improve one from what went wrong
+
+A model reads the latest tasks that failed, were done only in part, or whose changes were sent back, and proposes a change to the agent. You read it, have it do past tasks beside the version in force, and decide.
+
+```sh
+plumbline agents improve $TRIAGE   # refused
+```
+
+There is nothing to learn from yet in this example. Otherwise you get a draft. Compare it, and look at the result:
+
+```sh
+plumbline agents get-draft k3f9a   # refused
+plumbline agents compare $TRIAGE 2 --draft k3f9a   # refused
+```
+
+Only a person can put it in force, on the page of the comparison, and only once every task of it is over:
+
+```sh
+plumbline agents apply-improvement k3f9a   # refused
+```
+
+## Pause one
+
+Whoever answers for an agent, or manages the organization, can pause it. It starts nothing new and can do nothing in Plumbline, its runs wait, and so do the agents and workflows that it added. An agent that works in a program of its own can do nothing here, but that program does not stop.
+
+```sh
+plumbline agents pause $TRIAGE --why "It renames tickets that are fine."
+plumbline agents get $TRIAGE --only holds
+```
+
+Several things can hold an agent at once. Each is shown with who did it and why, and the agent goes on only when none is left. What a person paused only a person lets go on, on the page of the agent:
+
+```sh
+plumbline agents resume $TRIAGE   # refused
 ```
 
 ## Stop all of them at once

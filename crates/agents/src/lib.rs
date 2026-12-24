@@ -7,6 +7,7 @@
 //! and another goes on from the same place.
 
 pub mod act;
+pub(crate) mod added;
 pub mod compare;
 pub mod connections;
 pub mod definition;
@@ -14,10 +15,13 @@ pub mod draft;
 pub mod flags;
 pub mod flow;
 pub mod hands;
+pub(crate) mod improve;
 pub mod mcp;
 pub mod memory;
 pub mod ops;
+pub mod owed;
 pub mod own;
+pub mod pause;
 pub mod people;
 pub mod providers;
 pub mod quality;
@@ -59,8 +63,11 @@ pub(crate) use {event, operation};
 
 pub fn register(r: Registry) -> Registry {
     let r = ops::register(r);
+    let r = added::register(r);
+    let r = pause::register(r);
     let r = draft::register(r);
     let r = compare::register(r);
+    let r = improve::register(r);
     let r = own::register(r);
     let r = memory::register(r);
     let r = tryout::register(providers::register(r));

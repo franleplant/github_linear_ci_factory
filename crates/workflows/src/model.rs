@@ -259,6 +259,19 @@ pub enum PauseCause {
     /// All agent work for its goal, project, team or repository is paused (FAC-34).
     Steered,
 }
+/// There was at most one once, written without a list.
+fn one_or_more<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Read {
+        One(String),
+        More(Vec<String>),
+    }
+    Ok(match Read::deserialize(d)? {
+        Read::One(b) => vec![b],
+        Read::More(all) => all,
+    })
+}
 impl PauseCause {
     pub fn note(self) -> &'static str {
         match self {
@@ -267,7 +280,7 @@ impl PauseCause {
             PauseCause::Emergency => "Paused, because all agent activity here was stopped.",
             PauseCause::Owner => "Paused, because the owner of the workflow has left.",
             PauseCause::Parent => "Paused together with the run that started it.",
-            PauseCause::Author => "Paused, because an agent that added or changed the workflow is paused or gone.",
+            PauseCause::Author => "Paused, because an agent that added or changed what runs here is paused or gone.",
             PauseCause::Steered => "Paused together with all agent work here.",
         }
     }
@@ -286,7 +299,7 @@ impl PauseCause {
                 "The run that started this one is paused. Resume that one, and this one goes on with it."
             }
             PauseCause::Author => {
-                "An agent that added or changed this workflow is paused or gone. Accept the workflow as it stands, and this run goes on."
+                "An agent that added or changed what runs here is paused or gone. A person who manages it has to accept the workflow or take over the agent as it stands. Then this run goes on."
             }
             PauseCause::Steered => {
                 "All agent work here is paused, and this run goes on when that is resumed. See fleet.steerings."
@@ -578,9 +591,10 @@ pub struct StepRun {
     /// How large its machine has to be. Its agent can want a larger one than the step names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<Size>,
-    /// A budget that pays for its machine besides the run's: that of the agent that wanted it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub also_pays: Option<String>,
+    /// Budgets that pay for its machine besides the run's: that of the agent that wanted it, and of
+    /// those that added it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "one_or_more")]
+    pub also_pays: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hold: Option<Hold>,
     /// The machine that has or had the current attempt.
