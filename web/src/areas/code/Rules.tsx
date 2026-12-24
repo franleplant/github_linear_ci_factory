@@ -6,7 +6,7 @@ import { useRead } from "../../api/client";
 import * as links from "./links";
 import { list, plural, t } from "../../text";
 import { CheckField, FormButton, Loaded, Notice, Picker, SelectField, StatusMark, Tag, TextField, keyOf, SubjectName, Time, subjectFrom, useNames, useSubjects, useTeams } from "../../ui";
-import { CriticalOf, OwnersOf } from "./Owned";
+import { CriticalOf, OwnersOf, TemplatesOf } from "./Owned";
 import { RepoPage } from "./parts";
 import { Unattended } from "./Unattended";
 
@@ -382,6 +382,7 @@ export function Rules(p: { repo: RepoView }) {
         <div className="rules">
           <OwnersOf repo={repo} />
           <CriticalOf repo={repo} />
+          <TemplatesOf repo={repo} />
         </div>
       )}
       <Unattended repo={repo} />

@@ -5126,6 +5126,8 @@ export type PullRequest = {
   described: Oid;
   /** Its author said what they were unsure of, or that there was nothing (PR-19). */
   said_unsure?: boolean;
+  /** The template that its description follows, if there was one to choose (CODE-21). */
+  template?: string | null;
   /** Tickets it closes when it merges. */
   closes: (string)[];
   /** Someone with write access stands behind those links. */
@@ -5157,6 +5159,16 @@ export type PullRequest = {
 };
 export type PullRequestState = "draft" | "open" | "merged" | "closed" | "queued";
 export type PullState = "draft" | "open" | "queued" | "merged" | "closed";
+export type PullTemplate = {
+  /** What to give as `template`: the name of the file without its ending. */
+  name: string;
+  title: string;
+  /** When to use it. */
+  about: string;
+  parts: (TemplatePart)[];
+  /** The file it is in. */
+  file: string;
+};
 /** What a pull request knows about one comment and the replies to it. */
 export type PullThreadView = {
   pull: number;
@@ -7144,6 +7156,14 @@ export type Template = {
   changed_by: Author;
   changed_at: number;
   origin: Origin;
+};
+export type TemplatePart = {
+  /** The heading that it has in a description. */
+  name: string;
+  /** A pull request cannot be reviewed without it. */
+  required: boolean;
+  /** What to write there. */
+  hint: string;
 };
 export type TestBase = {
   run: string;
@@ -17100,6 +17120,8 @@ export interface Ops {
   draft?: boolean;
   /** What you tried and gave up, assumed, and are least sure of. An agent has to say this before its pull request can be reviewed. Give empty lists if there is nothing to say. */
   unsure?: Unsure | null;
+  /** Which of the repository's templates the description follows, if it has several. See pulls.templates. */
+  template?: string | null;
 }; output: {
   pull: PullRequest;
   /** How many tickets and pull requests it is linked to that you cannot see. */
@@ -17165,6 +17187,8 @@ export interface Ops {
   closes?: (string)[] | null;
   /** Pull requests that have to merge first. */
   after?: (number)[] | null;
+  /** Another of the repository's templates for the description. */
+  template?: string | null;
 }; output: {
   pull: PullRequest;
   /** How many tickets and pull requests it is linked to that you cannot see. */
@@ -17886,6 +17910,12 @@ export interface Ops {
   /** Members who are not chosen for now. */
   skip: (string)[];
 } };
+  /** What a repository wants to be told in a pull request: the headings of its description, which of them have to be filled in, and what belongs there. Read this before you open one. They are files in .forge/pull-requests. */
+  "pulls.templates": { input: {
+  repo: string;
+  /** The branch that the change goes into. The default branch if left out. */
+  into?: string | null;
+}; output: (PullTemplate)[] };
   /** What is known about each comment on a pull request: its lines, its suggestion, and whether it is settled. The words are in chat.read, with pull: and the number. */
   "pulls.threads": { input: {
   pull: number;
@@ -23438,9 +23468,9 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.comment": { title: "Comment", about: "Comments on a pull request, or on some of its lines, perhaps with what they should be instead. To reply, use chat.post with thread: and the comment's identifier.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","text":"text","on":"json","suggestion":"text","topic":"text"} },
   "pulls.commits": { title: "Commits", about: "The commits of a pull request that its target branch does not have, oldest first.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.conflicts": { title: "Conflicts", about: "What a pull request and its target branch both changed in ways that do not go together, and which merged pull requests that comes from.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
-  "pulls.create": { title: "New pull request", about: "Proposes the commits of a branch for another branch. Say what was asked and what changes, or link the ticket.", query: false, destructive: false, needs: ["repo","branch","title"], fields: {"repo":"text","branch":"text","from_repo":"text","into":"text","title":"text","description":"text","closes":"texts","after":"json","draft":"flag","unsure":"json"} },
+  "pulls.create": { title: "New pull request", about: "Proposes the commits of a branch for another branch. Say what was asked and what changes, or link the ticket.", query: false, destructive: false, needs: ["repo","branch","title"], fields: {"repo":"text","branch":"text","from_repo":"text","into":"text","title":"text","description":"text","closes":"texts","after":"json","draft":"flag","unsure":"json","template":"text"} },
   "pulls.diff": { title: "Changed lines", about: "The lines of one file that a pull request changes, or only what changed since one of its versions.", query: true, destructive: false, needs: ["pull","path"], fields: {"pull":"json","since":"json","path":"text","around":"json","ignore_space":"flag"} },
-  "pulls.edit": { title: "Edit pull request", about: "Changes what a pull request says, the branch it goes into, the tickets it closes, or what it waits for. Leave out what stays. Sending the description again confirms that it fits the latest commits.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","title":"text","description":"text","into":"text","closes":"texts","after":"json"} },
+  "pulls.edit": { title: "Edit pull request", about: "Changes what a pull request says, the branch it goes into, the tickets it closes, or what it waits for. Leave out what stays. Sending the description again confirms that it fits the latest commits.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json","title":"text","description":"text","into":"text","closes":"texts","after":"json","template":"text"} },
   "pulls.get": { title: "Pull request", about: "One pull request: what it is for, its reviews, and everything it still needs before it can merge.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.hand_over": { title: "Ask an agent", about: "Asks an agent to settle a comment, what a reviewer asked for, a failed check, missing evidence, or conflicts. What it does comes back as new commits.", query: false, destructive: false, needs: ["pull","to","about"], fields: {"pull":"json","to":"text","about":"json","note":"text"} },
   "pulls.history": { title: "History", about: "Everything that happened to a pull request, latest first, with who did it, for whom, and through which route.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json","before":"json"} },
@@ -23467,6 +23497,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.suggest_reviewers": { title: "Suggest reviewers", about: "People who own or know the files a pull request changes and are not too busy with other reviews, with the reasons.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.take_back": { title: "Take request back", about: "Tells an agent that it does not have to settle this any more.", query: false, destructive: false, needs: ["pull","request"], fields: {"pull":"json","request":"json"} },
   "pulls.team_reviews": { title: "How a team shares reviews", about: "Whether a team hands reviews to its members by itself, and to how many.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
+  "pulls.templates": { title: "Pull request templates", about: "What a repository wants to be told in a pull request: the headings of its description, which of them have to be filled in, and what belongs there. Read this before you open one. They are files in .forge/pull-requests.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","into":"text"} },
   "pulls.threads": { title: "Comments", about: "What is known about each comment on a pull request: its lines, its suggestion, and whether it is settled. The words are in chat.read, with pull: and the number.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.try_merge": { title: "Test with the latest version", about: "Puts the pull request together with its target branch as that is now, so that checks run on exactly what would land.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.try_unattended": { title: "Try a policy", about: "What a policy for merging without a person would have done with the latest pull requests that merged, and what it means to turn it on. It changes nothing.", query: true, destructive: false, needs: ["repo","policy"], fields: {"repo":"text","policy":"json"} },

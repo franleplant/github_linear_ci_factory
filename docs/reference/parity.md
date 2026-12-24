@@ -755,6 +755,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Suggest reviewers | pulls | `pulls_suggest_reviewers` | `plumbline pulls suggest-reviewers` |
 | Take request back | pulls | `pulls_take_back` | `plumbline pulls take-back` |
 | How a team shares reviews | pulls | `pulls_team_reviews` | `plumbline pulls team-reviews` |
+| Pull request templates | code, pulls | `pulls_templates` | `plumbline pulls templates` |
 | Comments | pulls | `pulls_threads` | `plumbline pulls threads` |
 | Test with the latest version | pulls | `pulls_try_merge` | `plumbline pulls try-merge` |
 | Try a policy | code | `pulls_try_unattended` | `plumbline pulls try-unattended` |
