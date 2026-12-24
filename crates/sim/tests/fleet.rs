@@ -222,3 +222,26 @@ fn work_goes_only_to_someone_who_may_do_it() {
     o.ok(&o.boss, "access.remove_member", json!({ "member": bo.member }));
     assert_eq!(o.ok(&o.boss, "tickets.get", json!({ "ticket": t }))["ticket"]["hold"], Value::Null);
 }
+
+/// On a busy day the log moves on by thousands of entries, and what an agent did last stays known.
+#[test]
+fn what_an_agent_did_last_is_known_long_after_and_a_paused_one_is_not_at_work() {
+    let o = Org::new();
+    let scout = o.outside("Scout");
+    let t = o.ok(&o.boss, "tickets.create", json!({ "team": "core", "title": "Fix it" }))["id"].clone();
+    o.ok(&scout, "tickets.claim", json!({ "ticket": t, "minutes": 1440 }));
+    let taken = o.one(&o.boss, "Scout")["last"].clone();
+    let about = format!("ticket:{}", t.as_str().unwrap());
+    for n in 0..1100 {
+        o.ok(&o.boss, "chat.post", json!({ "conversation": about, "text": format!("Comment {n}") }));
+    }
+    o.later(11 * MINUTE);
+    let seen = o.one(&o.boss, "Scout");
+    assert_eq!((&seen["state"], &seen["last"]), (&json!("working"), &taken));
+
+    let pause = json!({ "of": "team:core", "kind": "pause", "why": "Wait" });
+    o.ok(&o.boss, "fleet.steer", pause);
+    let seen = o.one(&o.boss, "Scout");
+    assert_eq!(seen["state"], "waiting");
+    assert!(seen["work"][0]["what"].as_str().unwrap().contains("paused"), "{seen}");
+}

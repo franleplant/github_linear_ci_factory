@@ -26,6 +26,11 @@ pub trait Record: Serialize + DeserializeOwned + Clone {
     fn origins(&self) -> Vec<&Origin> {
         Vec::new()
     }
+    /// If someone who manages the place hid it: who wrote it, and what is left of it for those who
+    /// may not read it. The kernel shows them that instead, in every list and page (ADM-13).
+    fn veiled(&self) -> Option<(String, Self)> {
+        None
+    }
 }
 
 /// One entry for [`Record::indexes`].

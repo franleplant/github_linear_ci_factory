@@ -287,7 +287,7 @@ fn serve(s: Serve) -> Result<(), String> {
     let ((store, database), _present) = enter()?;
     let (engine, kept) = engine(store, &database, files, &url, s.signing_key, told, Arc::clone(&post))?;
     let (health, stop) = (Health::default(), Stop::default());
-    let engine = Arc::new(engine.with(health.clone()));
+    let engine = Arc::new(engine.with(health.clone()).with(health.told()));
     let is_new = auth::is_new(&engine).map_err(|e| format!("Cannot read the database: {e:?}"))?;
     let host = Host::new(Arc::clone(&engine), copies.as_ref()).map(|h| h.with_clock(now));
     let host = Arc::new(host.map_err(|e| format!("Cannot use {copies} for working copies: {e}"))?);
@@ -304,7 +304,9 @@ fn serve(s: Serve) -> Result<(), String> {
         .merge(git::routes(Arc::clone(&engine), host.clone()))
         .merge(lfs::routes(lfs::Site { engine: Arc::clone(&engine), passes, address: address.clone() }));
     // How the server is stays outside the limits, for whoever watches over it.
-    let app = server::limits::limited(app, Arc::new(now))
+    let known = Arc::clone(&engine);
+    let known = move |org: &str, h: &axum::http::HeaderMap| server::who::is_known(&known, org, h);
+    let app = server::limits::limited(app, Arc::new(now), Arc::new(known))
         .merge(health.routes())
         .layer(axum::middleware::from_fn_with_state(Arc::clone(&engine), doors::before))
         .layer(axum::middleware::from_fn_with_state(stop.clone(), stop::let_go));
@@ -323,6 +325,7 @@ fn serve(s: Serve) -> Result<(), String> {
             println!("Nobody uses it yet. Open it to create your account and your organization.");
         }
         let by_web = async {
+            let app = app.into_make_service_with_connect_info::<std::net::SocketAddr>();
             axum::serve(listener, app).with_graceful_shutdown(stop.clone().asked()).await.map_err(|e| e.to_string())
         };
         let asked = async {

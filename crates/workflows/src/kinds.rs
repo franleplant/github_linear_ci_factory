@@ -1,0 +1,170 @@
+//! What kinds of machine there are, and whether anyone provides the one that a step asks for (CI-22).
+
+use crate::definition::Size;
+use crate::engine::{Attempt, Doing};
+use crate::model::*;
+use crate::runners::Machine;
+use kernel::*;
+use rules::machines::{Asks, Has, Offer, can_do, is_of_kind, offer};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+pub const X86: &str = "linux-x86_64";
+pub const ARM: &str = "linux-arm64";
+
+/// What a machine says about itself.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "MachineIs")]
+pub struct Is {
+    /// `linux`, `macos` or `windows`.
+    pub system: String,
+    /// `x86_64` or `arm64`.
+    pub processor: String,
+    pub processors: u64,
+    /// In MB.
+    pub memory: u64,
+}
+impl Is {
+    /// By which steps ask for it, such as `linux-arm64`.
+    pub fn kind(&self) -> String {
+        format!("{}-{}", self.system, self.processor)
+    }
+    pub fn is_sound(&self) -> bool {
+        let good = |s: &str| {
+            (1..=20).contains(&s.len()) && s.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        };
+        good(&self.system) && good(&self.processor) && self.processors > 0 && self.memory > 0
+    }
+}
+
+/// Every name by which a step can ask for this machine, its group first.
+fn names(m: &Machine) -> BTreeSet<String> {
+    let group = Some(m.group.clone()).filter(|g| !g.is_empty());
+    group.into_iter().chain(m.is.as_ref().map(Is::kind)).collect()
+}
+fn seen_by(m: &Machine, kind: &str) -> Has {
+    Has {
+        named: names(m).contains(kind),
+        usual: m.is.as_ref().is_none_or(|i| i.system == "linux"),
+        processors: m.is.as_ref().map(|i| i.processors),
+        megabytes: m.is.as_ref().map(|i| i.memory),
+    }
+}
+fn asks(kind: &str, size: Size) -> Asks {
+    let (processors, gigabytes) = size.holds();
+    // A machine with 16 GB says a little less, because its system keeps some for itself.
+    Asks { names: !kind.is_empty(), processors, megabytes: gigabytes * 900 }
+}
+
+/// The step this machine should do next: what asks for its group first, then for its kind, and then what
+/// asks for nothing. Reads only the first of each, because every idle machine asks all the time.
+pub(crate) fn next(v: &View, m: &Machine) -> Result<Option<StepRun>, Fault> {
+    let group = Some(m.group.clone()).filter(|g| !g.is_empty());
+    let kind = m.is.as_ref().map(Is::kind).filter(|k| *k != m.group);
+    for kind in group.into_iter().chain(kind).chain([String::new()]) {
+        let mut first: Option<StepRun> = None;
+        for size in [Size::Small, Size::Medium, Size::Large] {
+            if !can_do(asks(&kind, size), seen_by(m, &kind)) {
+                continue;
+            }
+            let page = if m.place == Scope::org() {
+                v.by::<StepRun>("offered_size", &(&kind, size.processors()), None, 1)?
+            } else {
+                v.by::<StepRun>("offered_size_at", &(&kind, &m.place.0, size.processors()), None, 1)?
+            };
+            first = first.into_iter().chain(page.items).min_by_key(|s| s.offered);
+        }
+        if first.is_some() {
+            return Ok(first);
+        }
+    }
+    Ok(None)
+}
+
+/// The machines that work for a place.
+fn here(v: &View, place: &Scope) -> Result<Vec<Machine>, Fault> {
+    let of = |p: &Scope| Ok::<_, Fault>(v.by::<Machine>("place", &(&p.0,), None, usize::MAX)?.items);
+    let mut all = of(&Scope::org())?;
+    if *place != Scope::org() {
+        all.extend(of(place)?);
+    }
+    Ok(all)
+}
+
+/// Which kind of machine a step should wait for and what its page says meanwhile, or why it need not wait.
+pub(crate) fn wanted(
+    v: &View,
+    place: &Scope,
+    kind: &str,
+    size: Size,
+) -> Result<Result<(String, &'static str), String>, Fault> {
+    v.as_system("whether any machine can do a step", |v| {
+        let all = here(v, place)?;
+        let a = asks(kind, size);
+        let is = |k: &str| {
+            all.iter().any(|m| can_do(a, seen_by(m, kind)) && m.is.as_ref().is_some_and(|i| i.kind() == k))
+        };
+        Ok(match offer(a, all.iter().map(|m| seen_by(m, kind))) {
+            // Whoever names nothing gets the same processor each time, and not whichever is free.
+            Offer::Waits if !a.names && is(X86) && is(ARM) => Ok((X86.to_owned(), "Waiting for a machine.")),
+            Offer::Waits => Ok((kind.to_owned(), "Waiting for a machine.")),
+            Offer::WaitsForFirst => {
+                Ok((String::new(), "Waiting for a machine, and none is attached here yet. Attach one under Machines."))
+            }
+            Offer::NoSuchKind => {
+                let known: BTreeSet<String> = all.iter().flat_map(names).collect();
+                let known: Vec<String> = known.into_iter().collect();
+                let asked = if a.names { format!("No machine here is {kind}.") } else { "No machine here runs Linux.".into() };
+                Err(if known.is_empty() {
+                    format!("{asked} Attach one under Machines and start it, or let the step ask for another kind.")
+                } else {
+                    format!("{asked} There is {}. Attach one under Machines, or let the step ask for another kind.", known.join(", "))
+                })
+            }
+            Offer::TooLarge => {
+                let of_kind = all.iter().filter(|m| is_of_kind(a, seen_by(m, kind)));
+                let largest = of_kind.filter_map(|m| m.is.as_ref()).max_by_key(|i| (i.processors, i.memory));
+                let has = largest.map_or(String::new(), |i| {
+                    format!(" The largest has {} processors and {} GB.", i.processors, i.memory.div_ceil(1024))
+                });
+                Err(format!(
+                    "No machine here is large enough. The step needs {} processors and {} GB.{has} Attach a larger one, or let the step ask for a smaller size.",
+                    a.processors,
+                    size.holds().1
+                ))
+            }
+        })
+    })
+}
+
+/// A machine went, or turned out to be another. Steps that only it could have done need not wait any more.
+/// Runs as the system.
+pub(crate) fn changed(tx: &mut Tx, was: &Machine) -> Result<(), Fault> {
+    let mut left = Vec::new();
+    for kind in names(was).into_iter().chain([String::new()]) {
+        let page = if was.place == Scope::org() {
+            tx.by::<StepRun>("offered", &(&kind,), None, usize::MAX)?
+        } else {
+            tx.by::<StepRun>("offered_at", &(&kind, &was.place.0), None, usize::MAX)?
+        };
+        left.extend(page.items);
+    }
+    for s in left {
+        let mut doing = Doing::load(tx, &s.run)?;
+        let Some(i) = doing.find(s.at, s.item) else { continue };
+        let step = doing.step(i)?;
+        let (asked, size) = (step.machines.clone().unwrap_or_default(), s.size.unwrap_or(step.size));
+        match wanted(tx, &s.place, &asked, size)? {
+            Ok((kind, note)) => doing.wait_for(i, kind, note),
+            Err(why) if s.state == StepState::Running => {
+                let a = Attempt { run: s.run.clone(), at: s.at, item: s.item, attempt: s.attempt };
+                crate::hands::gone(tx, &mut doing, i, &a, &why)?;
+            }
+            Err(why) => doing.refuse_offer(tx, i, &why)?,
+        }
+        doing.go(tx)?;
+        doing.save(tx)?;
+    }
+    Ok(())
+}

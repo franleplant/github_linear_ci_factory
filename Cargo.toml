@@ -20,6 +20,7 @@ inbox = { path = "crates/inbox" }
 exchanges = { path = "crates/exchanges" }
 find = { path = "crates/find" }
 identity = { path = "crates/identity" }
+admin = { path = "crates/admin" }
 fleet = { path = "crates/fleet" }
 files = { path = "crates/files" }
 agents = { path = "crates/agents" }
@@ -106,6 +107,7 @@ tower = { version = "0.5", features = ["util"] }
 ring = "0.17"
 rsa = { version = "0.10", default-features = false, features = ["std", "encoding"] }
 getrandom = "0.3"
+mimalloc = "0.1"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

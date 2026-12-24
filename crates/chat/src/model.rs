@@ -263,6 +263,9 @@ pub struct Message {
     pub progress: Option<MessageProgress>,
     #[serde(default)]
     pub pinned: bool,
+    /// Someone who manages the place hid what it says (ADM-13).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<kernel::moderation::Hidden>,
 }
 impl Message {
     pub fn author(&self) -> kernel::Author {
@@ -296,6 +299,19 @@ impl Record for Message {
     }
     fn origins(&self) -> Vec<&Origin> {
         vec![&self.origin]
+    }
+    fn veiled(&self) -> Option<(String, Self)> {
+        self.hidden.as_ref()?;
+        let gone = Message {
+            text: String::new(),
+            files: vec![],
+            objects: vec![],
+            became: vec![],
+            progress: None,
+            pinned: false,
+            ..self.clone()
+        };
+        Some((self.by.clone(), gone))
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         let mut all = vec![index("id", (&self.id,)), index("changed", (&self.conversation, self.changed))];
@@ -496,7 +512,7 @@ impl Record for Draft {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Scheduled {
     pub id: String,
     /// Whoever scheduled it, with the limits they had. What they may do is looked up again when it

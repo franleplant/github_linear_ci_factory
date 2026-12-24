@@ -27,7 +27,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `budget` | {id, place, limit, spent, aside, period, since} | Optional. Absent when nobody set one, so there is no limit here. |
+| `budget` | {id, place, limit, spent, aside, period, since, told} | Optional. Absent when nobody set one, so there is no limit here. |
 
 ```sh
 plumbline budgets get team:core
@@ -58,7 +58,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, place, limit, spent, aside, period, since} |  |
+| `items` | list of {id, place, limit, spent, aside, period, since, told} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -96,6 +96,7 @@ It answers:
 | `aside` | number |  |
 | `period` | number | Optional. `spent` starts again from nothing after this many milliseconds. Never, if absent. |
 | `since` | number |  |
+| `told` | little\|most\|up | Optional. What those who look after it were told in this period. |
 
 ```sh
 plumbline budgets set org 1000 --days 7

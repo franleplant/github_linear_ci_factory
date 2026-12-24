@@ -1448,3 +1448,30 @@ file = "web/e2e/workflows.spec.ts"
 check = "a workflow is let in to a cloud without a stored key"
 limits = "One browser, with AWS chosen and a stand-in for the machine. The commands for the clouds were written from their documentation and not run, because that needs an account at each."
 completes = true
+
+[[claim]]
+supports = ["CI-22"]
+claim = "Whatever a step asks for and whatever machines are attached, it waits only if one of them can do it, or if none is attached yet and it names no kind. Otherwise it is told at once whether the kind or the size is missing."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/machines.rs"
+check = "a_step_waits_only_for_a_machine_that_can_do_it"
+limits = "Up to three machines with any sizes. That the engine asks this rule with the machines that work for the step's place is covered by the test beside it, for chosen examples."
+
+[[claim]]
+supports = ["CI-22", "CI-15"]
+claim = "Steps ask in the same way for Linux on either processor, for macOS, and for a group of somebody's own machines, and each machine gets only what names it or names nothing, and only what fits its size. A step that nobody can do fails at once and says why, also when it waited and the last machine for it was detached."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workflows.rs"
+check = "a_step_gets_the_kind_of_machine_it_asks_for_or_is_told_at_once_that_there_is_none"
+limits = "Chosen examples with simulated machines. A machine is believed about what it says it is. One that is attached and does not answer is waited for."
+
+[[claim]]
+supports = ["CI-22"]
+claim = "On screen, each machine shows its kind and size, and a run whose step asks for a kind that nobody has says so and lists what there is."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a step asks for a kind of machine, and hears at once if there is none"
+limits = "One browser, with stand-ins for the machines. Nothing was run on an Arm machine."

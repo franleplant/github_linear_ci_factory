@@ -105,18 +105,28 @@ export function Organizations(p: Mine) {
       >
         {(v) => (
           <Rows label={t("Your organizations")}>
-            {v.organizations.map((o) => (
-              <li key={o.org} className="row">
-                <Building2 aria-hidden="true" />
-                {/* Another part of the web app, with its own addresses. */}
-                <a className="row-main" href={`/${encodeURIComponent(o.org)}/`}>
-                  <span className="name" dir="auto">
-                    {o.name}
-                  </span>
-                </a>
-                <span className="row-end mono muted">{o.org}</span>
-              </li>
-            ))}
+            {v.organizations.map((o) =>
+              o.restorable_until ? (
+                <Row
+                  key={o.org}
+                  lead={<Building2 aria-hidden="true" />}
+                  title={o.name}
+                  meta={<>{t("Being deleted. An owner can restore it until")} <Time at={o.restorable_until} /></>}
+                  actions={<Act op="account.restore_organization" input={{ org: o.org }} label={t("Restore")} />}
+                />
+              ) : (
+                <li key={o.org} className="row">
+                  <Building2 aria-hidden="true" />
+                  {/* Another part of the web app, with its own addresses. */}
+                  <a className="row-main" href={`/${encodeURIComponent(o.org)}/`}>
+                    <span className="name" dir="auto">
+                      {o.name}
+                    </span>
+                  </a>
+                  <span className="row-end mono muted">{o.org}</span>
+                </li>
+              ),
+            )}
             {v.waiting.map((w) => (
               <Row
                 key={w.org}
@@ -248,7 +258,7 @@ export function You(p: Mine) {
       </Section>
       <Section title={t("Delete your account")}>
         {a.deletion && a.deletion !== "started" ? (
-          <p>{t("Your account is still here, because you are the only owner of {organizations}. Make another person an owner there, and delete it again.", { organizations: list(a.deletion.needs_owner) })}</p>
+          <p>{t("Your account is still here, because you are the only owner of {organizations}. Make another person an owner there, or delete the organization, and then delete your account again.", { organizations: list(a.deletion.needs_owner) })}</p>
         ) : (
           <p className="muted">{t("You leave every organization, and your name is taken off what you did there. The work itself stays.")}</p>
         )}

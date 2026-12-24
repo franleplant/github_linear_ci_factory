@@ -52,7 +52,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -65,6 +65,7 @@ It answers:
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `home` | text | Optional. The status to go back to when a hold ends. |
 | `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
 plumbline tickets accept $SECOND
@@ -149,7 +150,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -162,6 +163,7 @@ It answers:
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `home` | text | Optional. The status to go back to when a hold ends. |
 | `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
 plumbline tickets cancel $OTHER "The release was called off"
@@ -219,7 +221,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -232,6 +234,7 @@ It answers:
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `home` | text | Optional. The status to go back to when a hold ends. |
 | `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
 plumbline tickets claim $OTHER
@@ -263,7 +266,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, reopened, reason, completed_anyway, temporary_until, summary, origin, home, changed} | Optional. |
+| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, reopened, reason, completed_anyway, temporary_until, summary, origin, home, changed, hidden} | Optional. |
 
 ```sh
 plumbline tickets claim-next core
@@ -404,7 +407,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -417,6 +420,7 @@ It answers:
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `home` | text | Optional. The status to go back to when a hold ends. |
 | `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
 plumbline --offline tickets create core "Explain the retry in the documentation" --blocked-by $FIRST
@@ -475,7 +479,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -488,6 +492,7 @@ It answers:
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `home` | text | Optional. The status to go back to when a hold ends. |
 | `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
 plumbline tickets finish $FIRST --epoch $MINE
@@ -538,7 +543,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, reopened, reason, completed_anyway, temporary_until, summary, origin, home, changed} |  |
+| `ticket` | {id, team, title, description, type, category, status, priority, assignee, labels, estimate, start, due, project, milestone, cycle, rolled_over, repositories, needs, fields, criteria, proof, created_by, created_at, created_seq, updated_at, closed_at, parent, duplicate_of, hold, claims, put_off, waiting, later, reopened, reason, completed_anyway, temporary_until, summary, origin, home, changed, hidden} |  |
 | `ready` | yes or no | It can be started now. |
 | `parent` | {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, created_at, updated_at, closed_at, fields} | Optional. |
 | `blocked_by` | list of {id, team, title, type, category, status, priority, assignee, holder, labels, estimate, start, due, project, milestone, cycle, rolled_over, parent, ready, waiting, put_off, criteria, supported, created_at, updated_at, closed_at, fields} |  |
@@ -643,7 +648,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -656,6 +661,7 @@ It answers:
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `home` | text | Optional. The status to go back to when a hold ends. |
 | `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
 plumbline tickets hand-back $OTHER 1   # refused
@@ -742,7 +748,7 @@ It answers:
 ```sh
 plumbline tickets list --team core --closed
 plumbline tickets list --team core --filter '{"cycle": "core-1"}'
-TICKET=$(plumbline tickets list --team core --only items.0.id)
+plumbline --offline tickets list --team core
 ```
 
 ## Move to another team
@@ -796,7 +802,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -809,6 +815,7 @@ It answers:
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `home` | text | Optional. The status to go back to when a hold ends. |
 | `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
 plumbline tickets move $LATER refunds
@@ -966,7 +973,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -979,6 +986,7 @@ It answers:
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `home` | text | Optional. The status to go back to when a hold ends. |
 | `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
 plumbline tickets put-off $LATER
@@ -1071,7 +1079,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -1084,6 +1092,7 @@ It answers:
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `home` | text | Optional. The status to go back to when a hold ends. |
 | `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
 plumbline tickets release $OTHER $EPOCH
@@ -1140,7 +1149,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -1153,6 +1162,7 @@ It answers:
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `home` | text | Optional. The status to go back to when a hold ends. |
 | `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
 plumbline tickets renew $OTHER $EPOCH --minutes 60
@@ -1207,7 +1217,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -1220,6 +1230,7 @@ It answers:
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `home` | text | Optional. The status to go back to when a hold ends. |
 | `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
 plumbline tickets reopen $OTHER
@@ -1278,7 +1289,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -1291,6 +1302,7 @@ It answers:
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `home` | text | Optional. The status to go back to when a hold ends. |
 | `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
 plumbline tickets set-status $LATER not_started
@@ -1421,7 +1433,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -1434,6 +1446,7 @@ It answers:
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `home` | text | Optional. The status to go back to when a hold ends. |
 | `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
 plumbline tickets summarize $FIRST "Failed payments are tried once more with the same key."
@@ -1521,7 +1534,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -1534,6 +1547,7 @@ It answers:
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `home` | text | Optional. The status to go back to when a hold ends. |
 | `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
 EPOCH=$(plumbline tickets take-over $OTHER "It is needed today" --only hold.epoch)
@@ -1629,7 +1643,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `parent` | text | Optional. |
 | `duplicate_of` | text | Optional. |
-| `hold` | {holder, epoch, until, length} | Optional. |
+| `hold` | {holder, epoch, until, length, paused} | Optional. |
 | `claims` | number | How many times it has been claimed. |
 | `put_off` | number | Optional. Not to be started before this time, in milliseconds since 1970. |
 | `waiting` | yes or no | It waits on something unfinished. Kept up to date in the commit that changes what it waits on. |
@@ -1642,6 +1656,7 @@ It answers:
 | `origin` | {hash, untrusted} | Where its title, description and criteria came from. |
 | `home` | text | Optional. The status to go back to when a hold ends. |
 | `changed` | JSON | Optional. The log position at which each field last changed, for combining edits made offline. |
+| `hidden` | {by, at, why} | Optional. Someone who manages the place hid what it says. |
 
 ```sh
 plumbline tickets update $SECOND --title "Say on the receipt that it was retried"

@@ -117,6 +117,9 @@ const lines: Record<string, Line> = {
   // A comment on a pull request has a change of its own.
   "message.posted": (d) => (String(d.conversation).startsWith("pull:") ? undefined : t("{who} wrote")),
   "message.became": () => t("{who} made something from a message"),
+  "moderation.hidden": (d) => (d.hidden ? t("{who} hid it") : t("{who} showed it again")),
+  "moderation.limited": (d) => (d.until ? t("{who} limited for a while who can take part") : t("Everyone can take part again")),
+  "moderation.locked": (d) => (d.locked ? t("{who} locked it") : t("{who} opened it for everyone again")),
   "preview.changed": (d) => (d.state === "open" ? t("It is open") : d.state === "closed" ? t("It was closed") : undefined),
   "project.ended": (d) => (d.state === "cancelled" ? t("{who} cancelled it") : t("{who} finished it")),
   "proposal.created": () => t("{who} created its tickets"),

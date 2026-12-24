@@ -311,7 +311,8 @@ impl Record for Called {
 }
 
 /// What an item became.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ImportArrived")]
 pub struct Arrived {
     pub import: String,
     pub key: String,
@@ -405,7 +406,8 @@ impl Record for Seen {
 }
 
 /// One line of the report on what was not imported.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ImportLine")]
 pub struct Line {
     pub import: String,
     pub n: u64,

@@ -23,7 +23,7 @@ act = { op = "tickets.create", input = { team = "core", title = "Tell whoever wa
 
 | Step | What it does |
 |---|---|
-| `run` | A command on a machine. |
+| `run` | A command on a [machine](machines.md), of the kind and size that it asks for. |
 | `agent` | Work for an agent. |
 | `act` | Anything that can be done in Plumbline. |
 | `ask` | A question for a person. |

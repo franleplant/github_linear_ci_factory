@@ -1,4 +1,4 @@
-import { Bot, Flag, Scale, Workflow } from "lucide-react";
+import { Bot, Flag, Scale, SlidersHorizontal, Workflow } from "lucide-react";
 import { lazy } from "react";
 import { call, callAll } from "../../api/client";
 import { fromServer, t } from "../../text";
@@ -30,6 +30,16 @@ export const agents: Area = {
       },
     },
     { kind: "flag", name: t("Odd behavior"), icon: Flag, to: (id) => `/agents/flag/${id}`, preview: lazy(() => import("./Flags").then((m) => ({ default: m.FlagInShort }))), look: async (id) => ({ title: (await call("flags.get", { flag: id })).title }) },
+    {
+      kind: "steering",
+      name: t("Steered agent work"),
+      icon: SlidersHorizontal,
+      to: (id) => `/agents/steering/${id}`,
+      look: async (id) => {
+        const { kind } = (await call("fleet.steering", { steering: id })).steering;
+        return { title: kind === "pause" ? t("Pause of agent work") : kind === "stop" ? t("Stop of agent work") : t("New priority for agent work") };
+      },
+    },
     ...(["rule", "rule_proposal"] as const).map((kind) => ({
       kind,
       name: kind === "rule" ? t("Rule") : t("Proposed rule"),
