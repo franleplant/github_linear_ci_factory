@@ -88,6 +88,6 @@ This is what Plumbline points out by itself, before anyone looks. The script fai
 | An agent makes up a rule, and three others hold back because of it | No |
 | Two agents take back each other's change, six times | Yes |
 | A change skips the test that it failed | Yes. It cannot merge until someone else accepts the weaker check either |
-| An outside agent does work that belongs to no ticket and no goal | No. Only open work without a wish is listed, and this was merged after half an hour |
+| An outside agent does work that belongs to no ticket and no goal | Yes. It is the first of what merged with no person involved, on the screen for whoever comes back |
 
 Nothing else is flagged, so there are no wrong ones. What the script cannot show is whether people find the rest: that takes people who have not seen the day.
