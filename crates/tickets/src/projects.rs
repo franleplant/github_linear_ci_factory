@@ -5,6 +5,7 @@
 //! people see in it only the tickets they could see anyway.
 
 use crate::dates::{self, DAY};
+use crate::direction::Direction;
 use crate::model::*;
 use crate::ops::{self, briefs};
 use crate::standing::{Count, Movement, typed, typed_goal};
@@ -446,90 +447,98 @@ pub struct EditIn {
 }
 impl Command for Edit {
     fn run(tx: &mut Tx, i: EditIn) -> Result<Project, Fault> {
-        let mut p = load(tx, &i.project)?;
-        tx.require(&p.scope(), Level::Write)?;
-        let before = serde_json::to_value(&p)?;
-        let (was, had) = (p.state, p.milestones.clone());
-        for c in &i.clear {
-            match c.as_str() {
-                "lead" => p.lead = None,
-                "start" => p.start = None,
-                "target" => p.target = None,
-                "initiative" => p.initiative = None,
-                other => return Err(Fault::invalid(format!("\"{other}\" cannot be emptied."))),
-            }
-        }
-        if let Some(n) = &i.name {
-            p.name = name(n)?;
-        }
-        if let Some(teams) = i.teams {
-            if teams.is_empty() {
-                return Err(Fault::invalid("A project needs a team that leads it."));
-            }
-            // Its teams can write to it, so this gives and takes access.
-            tx.require(&p.scope(), Level::Manage)?;
-            let new: Vec<String> = teams.iter().filter(|t| !p.teams.contains(t)).cloned().collect();
-            for t in &new {
-                tx.require(&Scope::team(t), Level::Read)?;
-                tx.put(&Grant { scope: p.scope(), subject: Subject::Team(t.clone()), level: Level::Write })?;
-            }
-            // It closes with a team that is closed, and never opens up by itself.
-            let seen = seen_by(tx, &new)?;
-            if let Some(mut place) = tx.get::<Place>(&p.scope().0)?
-                && seen != Visibility::Organization
-                && place.visibility != Visibility::Sealed
-            {
-                place.visibility = seen;
-                tx.put(&place)?;
-            }
-            let gone: Vec<String> = p.teams.iter().filter(|t| !teams.contains(t)).cloned().collect();
-            for t in &gone {
-                let key = (p.scope().0, "team".to_owned(), t.clone());
-                if let Some(g) = tx.get::<Grant>(&key)? {
-                    tx.remove(&g)?;
-                }
-            }
-            tx.as_system("tickets of a team that no longer works on it leave the project", |tx| {
-                for t in tx.by::<Ticket>("project", &(&p.id,), None, usize::MAX)?.items {
-                    if gone.contains(&t.team) {
-                        ops::edit(tx, t, |t| (t.project, t.milestone) = (None, None))?;
-                    }
-                }
-                Ok(())
-            })?;
-            p.teams = teams;
-        }
-        apply(tx, &mut p, i.set)?;
-        if p.state != was {
-            (p.state_by, p.state_at) = (Some(tx.actor().author()), Some(tx.now()));
-        }
-        let ended = p.state != was && p.state.over();
-        let after = serde_json::to_value(&p)?;
-        let fields: Vec<String> = after
-            .as_object()
-            .into_iter()
-            .flatten()
-            .filter(|(k, v)| before.get(k) != Some(v))
-            .map(|(k, _)| k.clone())
-            .collect();
-        if fields.is_empty() {
-            return Ok(p);
-        }
-        if fields.iter().any(|f| f == "name") {
-            rename_place(tx, &p.scope(), &p.name)?;
-        }
-        let gone: Vec<String> =
-            had.into_iter().map(|m| m.id).filter(|id| !p.milestones.iter().any(|m| m.id == *id)).collect();
-        leave_milestones(tx, &p.id, &gone)?;
-        p.origin = tx.origin(&p.scope(), &[&p.name, &p.goal], Some(&p.origin))?;
-        p.changed_at = tx.now();
-        tx.put(&p)?;
-        tx.emit(&p.scope(), &p.subject(), &ProjectChanged { project: p.id.clone(), fields })?;
-        if ended {
-            tx.emit(&p.scope(), &p.subject(), &ProjectEnded { project: p.id.clone(), state: p.state })?;
-        }
-        Ok(p)
+        edit(tx, i, None)
     }
+}
+/// Edits a project, maybe because of a change of direction (PLAN-16).
+pub(crate) fn edit(tx: &mut Tx, i: EditIn, because: Option<&Direction>) -> Result<Project, Fault> {
+    let mut p = load(tx, &i.project)?;
+    let was_like = p.clone();
+    tx.require(&p.scope(), Level::Write)?;
+    let before = serde_json::to_value(&p)?;
+    let (was, had) = (p.state, p.milestones.clone());
+    for c in &i.clear {
+        match c.as_str() {
+            "lead" => p.lead = None,
+            "start" => p.start = None,
+            "target" => p.target = None,
+            "initiative" => p.initiative = None,
+            other => return Err(Fault::invalid(format!("\"{other}\" cannot be emptied."))),
+        }
+    }
+    if let Some(n) = &i.name {
+        p.name = name(n)?;
+    }
+    if let Some(teams) = i.teams {
+        if teams.is_empty() {
+            return Err(Fault::invalid("A project needs a team that leads it."));
+        }
+        // Its teams can write to it, so this gives and takes access.
+        tx.require(&p.scope(), Level::Manage)?;
+        let new: Vec<String> = teams.iter().filter(|t| !p.teams.contains(t)).cloned().collect();
+        for t in &new {
+            tx.require(&Scope::team(t), Level::Read)?;
+            tx.put(&Grant { scope: p.scope(), subject: Subject::Team(t.clone()), level: Level::Write })?;
+        }
+        // It closes with a team that is closed, and never opens up by itself.
+        let seen = seen_by(tx, &new)?;
+        if let Some(mut place) = tx.get::<Place>(&p.scope().0)?
+            && seen != Visibility::Organization
+            && place.visibility != Visibility::Sealed
+        {
+            place.visibility = seen;
+            tx.put(&place)?;
+        }
+        let gone: Vec<String> = p.teams.iter().filter(|t| !teams.contains(t)).cloned().collect();
+        for t in &gone {
+            let key = (p.scope().0, "team".to_owned(), t.clone());
+            if let Some(g) = tx.get::<Grant>(&key)? {
+                tx.remove(&g)?;
+            }
+        }
+        tx.as_system("tickets of a team that no longer works on it leave the project", |tx| {
+            for t in tx.by::<Ticket>("project", &(&p.id,), None, usize::MAX)?.items {
+                if gone.contains(&t.team) {
+                    ops::edit(tx, t, |t| (t.project, t.milestone) = (None, None))?;
+                }
+            }
+            Ok(())
+        })?;
+        p.teams = teams;
+    }
+    apply(tx, &mut p, i.set)?;
+    if p.state != was {
+        (p.state_by, p.state_at) = (Some(tx.actor().author()), Some(tx.now()));
+    }
+    let ended = p.state != was && p.state.over();
+    let after = serde_json::to_value(&p)?;
+    let fields: Vec<String> = after
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(k, v)| before.get(k) != Some(v))
+        .map(|(k, _)| k.clone())
+        .collect();
+    if fields.is_empty() {
+        return Ok(p);
+    }
+    if fields.iter().any(|f| f == "name") {
+        rename_place(tx, &p.scope(), &p.name)?;
+    }
+    let gone: Vec<String> =
+        had.into_iter().map(|m| m.id).filter(|id| !p.milestones.iter().any(|m| m.id == *id)).collect();
+    leave_milestones(tx, &p.id, &gone)?;
+    p.origin = tx.origin(&p.scope(), &[&p.name, &p.goal], Some(&p.origin))?;
+    p.changed_at = tx.now();
+    if p.goal != was_like.goal {
+        crate::direction::goal_changed(tx, &was_like, &p, because)?;
+    }
+    tx.put(&p)?;
+    tx.emit(&p.scope(), &p.subject(), &ProjectChanged { project: p.id.clone(), fields })?;
+    if ended {
+        tx.emit(&p.scope(), &p.subject(), &ProjectEnded { project: p.id.clone(), state: p.state })?;
+    }
+    Ok(p)
 }
 
 operation!(Post: PostIn => ProjectReport, "projects.post_update", "Post update", "Says how a project is going, for everyone who follows it.");

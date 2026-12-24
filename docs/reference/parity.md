@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-616 views and actions. 574 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+620 views and actions. 578 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -122,7 +122,6 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Add emoji | chat | `chat_add_emoji` | `plumbline chat add-emoji` |
 | Add to channel | chat | `chat_add_members` | `plumbline chat add-members` |
 | Archive channel | chat | `chat_archive_channel` | `plumbline chat archive-channel` |
-| Arrange channels | chat | `chat_arrange_channels` | `plumbline chat arrange-channels` |
 | Catch up | chat | `chat_catch_up` | `plumbline chat catch-up` |
 | Changes in a conversation | chat | `chat_changes` | `plumbline chat changes` |
 | Channel details | chat | `chat_channel` | `plumbline chat channel` |
@@ -131,7 +130,6 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | New channel | chat | `chat_create_channel` | `plumbline chat create-channel` |
 | Delete message | chat | `chat_delete` | `plumbline chat delete` |
 | Delete group | chat | `chat_delete_group` | `plumbline chat delete-group` |
-| Delete section | chat | `chat_delete_section` | `plumbline chat delete-section` |
 | Leave a shared channel | chat | `chat_disconnect_channel` | `plumbline chat disconnect-channel` |
 | Drafts | chat | `chat_drafts` | `plumbline chat drafts` |
 | Edit message | chat | `chat_edit` | `plumbline chat edit` |
@@ -141,9 +139,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Message | chat | `chat_get` | `plumbline chat get` |
 | Groups | chat | `chat_groups` | `plumbline chat groups` |
 | Join channel | chat | `chat_join_channel` | `plumbline chat join-channel` |
-| Stay in channels | chat | `chat_keep_channels` | `plumbline chat keep-channels` |
 | Leave channel | chat | `chat_leave_channel` | `plumbline chat leave-channel` |
-| Leave channels | chat | `chat_leave_channels` | `plumbline chat leave-channels` |
 | Mentioned in | chat | `chat_linked` | `plumbline chat linked` |
 | Make a document | chat | `chat_make_document` | `plumbline chat make-document` |
 | Make a ticket | chat | `chat_make_ticket` | `plumbline chat make-ticket` |
@@ -151,7 +147,6 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Mark as unread | chat | `chat_mark_unread` | `plumbline chat mark-unread` |
 | Mentions | chat | `chat_mentions` | `plumbline chat mentions` |
 | Mute channel | chat | `chat_mute_channel` | `plumbline chat mute-channel` |
-| Mute channels | chat | `chat_mute_channels` | `plumbline chat mute-channels` |
 | New direct message | chat | `chat_open_direct` | `plumbline chat open-direct` |
 | Chat | chat | `chat_overview` | `plumbline chat overview` |
 | Pin | chat | `chat_pin` | `plumbline chat pin` |
@@ -165,7 +160,6 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | How long messages are kept | chat | `chat_retention` | `plumbline chat retention` |
 | Save draft | chat | `chat_save_draft` | `plumbline chat save-draft` |
 | Save group | chat | `chat_save_group` | `plumbline chat save-group` |
-| Save section | chat | `chat_save_section` | `plumbline chat save-section` |
 | Send later | chat | `chat_schedule` | `plumbline chat schedule` |
 | Scheduled | chat | `chat_scheduled` | `plumbline chat scheduled` |
 | Search messages | chat | `chat_search` | `plumbline chat search` |
@@ -321,6 +315,17 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Resume deployment | workflows | `deployments_resume` | `plumbline deployments resume` |
 | Roll back deployment | workflows | `deployments_roll_back` | `plumbline deployments roll-back` |
 | Withdraw deployment | workflows | `deployments_withdraw` | `plumbline deployments withdraw` |
+
+## directions
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Agree to a change of direction | plans | `directions_agree` | `plumbline directions agree` |
+| Alter a change of direction | plans | `directions_alter` | `plumbline directions alter` |
+| Drop a change of direction | plans | `directions_drop` | `plumbline directions drop` |
+| Change of direction | plans | `directions_get` | `plumbline directions get` |
+| Changes of direction | plans | `directions_list` | `plumbline directions list` |
+| Change direction | plans | `directions_propose` | `plumbline directions propose` |
 
 ## docs
 
@@ -547,6 +552,13 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Send all that failed again | outgoing | `outgoing_repeat_failed` | `plumbline outgoing repeat-failed` |
 | Send a test | outgoing | `outgoing_try` | `plumbline outgoing try` |
 
+## overlaps
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Overlapping work | tickets | `overlaps_list` | `plumbline overlaps list` |
+| Settle an overlap | tickets | `overlaps_settle` | `plumbline overlaps settle` |
+
 ## previews
 
 | View or action | On screen | MCP | Command line |
@@ -636,9 +648,11 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Requests to agents | pulls | `pulls_requests` | `plumbline pulls requests` |
 | Resolve | pulls | `pulls_resolve_thread` | `plumbline pulls resolve-thread` |
 | Revert | pulls | `pulls_revert` | `plumbline pulls revert` |
+| Say what you were unsure of | pulls | `pulls_say_unsure` | `plumbline pulls say-unsure` |
 | Set review aside | pulls | `pulls_set_aside_review` | `plumbline pulls set-aside-review` |
 | Share reviews in a team | pulls | `pulls_set_team_reviews` | `plumbline pulls set-team-reviews` |
 | Set policy for merging without a person | code | `pulls_set_unattended` | `plumbline pulls set-unattended` |
+| Settle assumption | pulls | `pulls_settle_assumption` | `plumbline pulls settle-assumption` |
 | Settle conflicts | pulls | `pulls_settle_conflicts` | `plumbline pulls settle-conflicts` |
 | Stack | pulls | `pulls_stack` | `plumbline pulls stack` |
 | Suggest reviewers | pulls | `pulls_suggest_reviewers` | `plumbline pulls suggest-reviewers` |
@@ -910,6 +924,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Take over repository. Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.
 - Set a standing answer. Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. Changing one ends what it let runs do so far. An agent that works from outside has no run to hold, so its questions go to a person.
 - Approve deployment. Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.
+- Agree to a change of direction. Makes it happen, for everything that you may change yourself. The rest waits for someone who may. Agents at work are told, and go on, stop or start over as agreed. Refused if anything is not as you were shown, and says what.
 - Correct what a word means. Corrects how a retelling explains a word that agents made up. It stays when the exchange is retold again.
 - Accept a repaired version. After a flag was a problem: says that this version of what came of the work is repaired, so that it can go out. Any other version stays held.
 - Decide about a flag. Closes a flag as harmless or as a problem, with a reason. It can be decided again later, and every decision stays on record.
@@ -922,6 +937,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Show to everyone. Puts a comment by a program or agent among those of people, with your name on it.
 - Remove policy for merging without a person. Ends a policy. What waits to merge because of it waits for a person again. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.
 - Set policy for merging without a person. Lets changes merge with no person involved, within limits on what they touch, how large and risky they are, their evidence, and who made them. It takes away nothing that the branch asks for. Try it first: a preview says what it means. Only a person can set it. Anyone else can propose it with `rules.propose`.
+- Settle assumption. Says whether something the author assumed is right. The ticket then says so too, and a correction becomes one of its acceptance criteria and sends the pull request back to its author. Takes a person who can write to the ticket.
 - Agree to a proposed rule. Makes a proposed rule count from now on, exactly as you read it. Refused if its text changed since, or the rule that it changes did.
 - Confirm a rule. Says that a rule should stay as it is, and that you stand behind it from now on. For rules whose person is gone, and those that were brought in without a reason.
 - Say what happened. For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.

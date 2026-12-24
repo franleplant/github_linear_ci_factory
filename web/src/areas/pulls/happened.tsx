@@ -20,6 +20,10 @@ export function sentence(h: Happened): ReactNode | undefined {
       return rich("{who} pushed version {n}", { who, n: String(d.version) });
     case "pull.edited":
       return rich("{who} edited it", { who });
+    case "pull.unsure_said":
+      return rich("{who} said what they were unsure of", { who });
+    case "pull.assumption_settled":
+      return d.corrected ? rich("{who} corrected something it assumed", { who }) : rich("{who} confirmed something it assumed", { who });
     case "pull.reviewed": {
       const said: Record<Verdict, string> = {
         approve: "{who} approved it",

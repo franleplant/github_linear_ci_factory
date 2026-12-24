@@ -9,7 +9,7 @@ test("a person tries a policy on what merged before, turns it on, and only what 
   const code = await Code.create(owner, "site-handbook", { "README.md": "How we work.\n", "site.sh": "echo Hello\n" });
   const propose = async (branch: string, title: string, files: Record<string, string>) => {
     const head = code.push(branch, files, title);
-    const made = await owner.use("pulls_create", { repo: code.id, branch, title, description: `${title}.` });
+    const made = await owner.use("pulls_create", { unsure: {}, repo: code.id, branch, title, description: `${title}.` });
     return { id: made.pull.id as number, head };
   };
   const state = async (id: number) => (await owner.use("pulls_get", { pull: id })).pull;

@@ -16,6 +16,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 const MINUTE: u64 = 60_000;
+const DAY: u64 = 24 * 60 * MINUTE;
 
 /// Carries out what waits at a moment, and returns the letters in the folder, oldest first.
 fn letters(engine: &Engine, at: u64, folder: &Path) -> Vec<(String, String, String)> {
@@ -24,7 +25,7 @@ fn letters(engine: &Engine, at: u64, folder: &Path) -> Vec<(String, String, Stri
     for kind in engine.registry().timers.keys() {
         while engine.ring("r", kind, at).unwrap() {}
     }
-    while mail::work(engine, "r", &post).unwrap() {}
+    while mail::work_at(engine, "r", &post, &|| at).unwrap() {}
     let mut files: Vec<_> = std::fs::read_dir(folder).unwrap().map(|f| f.unwrap().path()).collect();
     files.sort();
     let read = |f: std::path::PathBuf| {
@@ -48,8 +49,7 @@ impl Org {
         let folder = std::env::temp_dir().join(format!("notice-mail-{name}-{}", std::process::id()));
         let front = Front::new("https://plumbline.example", &[[7; 32]]).unwrap();
         let engine = app::engine(Arc::new(MemStore::default()), Files::memory()).with(front);
-        // Two days ago, so that what waits has its time by the clock that the server sends by.
-        let start = now() - 48 * 60 * MINUTE;
+        let start = now();
         let boss = Actor::member(&world::found(&engine, "r").owner, "web");
         let mut o = Org { engine, folder, start, ana: boss.clone(), boss };
         let added = o.ask(&o.boss, start, "access.add_member", json!({ "name": "Ana", "kind": "person" }));
@@ -136,5 +136,45 @@ fn email_and_the_daily_summary_reach_the_mailbox_of_whoever_chose_them() {
     assert_eq!(got.len(), 2, "{got:?}");
     assert!(got[1].1 == "Your day in r" && got[1].2.contains("The door sticks"), "{got:?}");
     assert_eq!(o.letters(47 * 60 * MINUTE).len(), 2, "sent once");
+    std::fs::remove_dir_all(&o.folder).unwrap();
+}
+
+/// NAV-13: the screen that tells what happened without them, as a letter.
+#[test]
+fn what_happened_without_someone_reaches_their_mailbox_every_day_or_every_monday() {
+    let o = Org::new("away");
+    let choose = |at: u64, weekly: bool, away: bool| {
+        let summary = json!({ "hour": 8, "zone": "UTC", "weekly": weekly, "away": away });
+        o.ask(&o.ana, o.start + at, "inbox.choose", json!({ "summary": summary }))
+    };
+    let ways = json!({ "app": true, "browser": false, "email": false, "summary": false });
+    let routes = json!([{ "kind": "request", "source": "person", "routes": ways }]);
+    o.ask(&o.ana, o.start, "inbox.choose", json!({ "routes": routes }));
+    let next = choose(0, false, true)["next_summary"].as_u64().unwrap();
+    assert!(next > o.start && next <= o.start + DAY, "it comes although nothing waits for it");
+    assert_eq!(o.letters(DAY), [], "nothing happened");
+
+    let t = json!({ "team": "core", "title": "Ask Ana\nabout it", "assignee": o.ana.member });
+    let t = o.ask(&o.boss, o.start + DAY, "tickets.create", t)["id"].as_str().unwrap().to_owned();
+    let got = o.letters(2 * DAY);
+    assert_eq!(got.len(), 1, "{got:?}");
+    let (to, subject, body) = &got[0];
+    assert_eq!((to.as_str(), subject.as_str()), ("ana@example.com", "Your day in r"));
+    assert!(body.starts_with("Waits for you now\n- Ask Ana about it: "), "{body}");
+    assert!(body.contains(&format!("https://plumbline.example/r/at/ticket:{t}")), "{body}");
+    assert!(body.contains("https://plumbline.example/r/home/away") && !body.contains("What reached you"), "{body}");
+    assert_eq!(o.letters(3 * DAY).len(), 2, "and the next day again");
+
+    // Every Monday: 1970 began on a Thursday, so Mondays are 4 days after its weeks begin.
+    let next = choose(3 * DAY, true, true)["next_summary"].as_u64().unwrap();
+    assert_eq!((next / DAY % 7, next % DAY), (4, 8 * 60 * MINUTE));
+    assert_eq!(o.letters(next - 1 - o.start).len(), 2);
+    let got = o.letters(next - o.start);
+    assert!(got.len() == 3 && got[2].1 == "Your week in r", "{got:?}");
+    let after = next - o.start + 7 * DAY;
+    assert_eq!((o.letters(after - 1).len(), o.letters(after).len()), (3, 4));
+
+    assert!(choose(after, true, false)["next_summary"].is_null());
+    assert_eq!(o.letters(after + 8 * DAY).len(), 4, "they no longer want it");
     std::fs::remove_dir_all(&o.folder).unwrap();
 }
