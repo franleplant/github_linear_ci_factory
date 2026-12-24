@@ -41,6 +41,25 @@ plumbline access change-team payments --name "Payments and billing"
 plumbline access remove-from-team payments $GRACE
 ```
 
+### Teams inside teams
+
+A team can be inside another. Everyone in it then also has what the outer team was given, now and later, and counts as part of the outer team where it is asked for a review, mentioned, or answers for an agent. It never works the other way: the outer team gets nothing of the inner one.
+
+You need manage access to the outer team. The answer says who gains and who loses access to what, so ask for a preview first.
+
+```sh
+plumbline access create-team "Refunds" refunds
+plumbline access place-team refunds --inside payments --preview
+plumbline access place-team refunds --inside payments
+```
+
+A team is inside one other at most. To move it, name the new one. To take it out, name none. Whoever manages either of the two can do that. A circle of teams is refused, and the refusal shows the circle.
+
+```sh
+plumbline access place-team payments --inside refunds   # refused
+plumbline access place-team refunds --why 'They work on their own now'
+```
+
 ## Invite people
 
 People can be invited by email, or by a link. A guest sees only what they are invited to, and can read or write there, but not manage it.

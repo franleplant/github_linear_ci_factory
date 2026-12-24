@@ -75,7 +75,7 @@ fn circle(view: &View) -> Result<Option<BTreeSet<String>>, Fault> {
         let mut places: BTreeSet<Scope> =
             v.by::<kernel::Place>("public", &(), None, usize::MAX)?.items.into_iter().map(|p| p.scope).collect();
         let mut subjects = vec![Subject::Member(me.clone())];
-        subjects.extend(teams_of(v, &me)?.into_iter().map(Subject::Team));
+        subjects.extend(v.teams_of(&me)?.into_iter().map(Subject::Team));
         for s in subjects {
             places.extend(grants_of(v, &s)?.into_iter().map(|g| g.scope));
         }
@@ -86,17 +86,13 @@ fn circle(view: &View) -> Result<Option<BTreeSet<String>>, Fault> {
                     _ if g.level < Level::Write => {}
                     Subject::Member(m) => drop(known.insert(m)),
                     Subject::Team(t) => {
-                        let team = v.list::<TeamMember>(&(t,), None, usize::MAX)?.items;
-                        known.extend(team.into_iter().map(|t| t.member));
+                        known.extend(v.everyone_in(&t)?);
                     }
                 }
             }
         }
         Ok(Some(known))
     })
-}
-fn teams_of(view: &View, member: &str) -> Result<Vec<String>, Fault> {
-    Ok(view.by::<TeamMember>("member", &(member,), None, usize::MAX)?.items.into_iter().map(|t| t.team).collect())
 }
 fn grants_of(view: &View, who: &Subject) -> Result<Vec<Grant>, Fault> {
     let mut all = view.by::<Grant>("subject", &who.parts(), None, usize::MAX)?.items;
@@ -123,12 +119,16 @@ pub struct MembersIn {
     /// Those who left as well.
     #[serde(default)]
     pub left: bool,
+    /// How many to look through for one page. 200 if left out, 10,000 at most.
+    #[serde(default)]
+    pub limit: Option<usize>,
 }
 operation!(Members: MembersIn => Page<Member>, "access.members", "Members", "Everyone in the organization, people and agents. A guest sees those they share a place with.");
 impl Query for Members {
     fn run(view: &View, i: MembersIn) -> Result<Page<Member>, Fault> {
         let circle = circle(view)?;
-        let mut page = view.as_system("filtered below", |v| v.list::<Member>(&(), i.after.as_deref(), 200))?;
+        let limit = i.limit.unwrap_or(200).clamp(1, 10_000);
+        let mut page = view.as_system("filtered below", |v| v.list::<Member>(&(), i.after.as_deref(), limit))?;
         page.items.retain(|m| {
             (i.left || m.active) && m.role != Role::Outsider && circle.as_ref().is_none_or(|c| c.contains(&m.id))
         });
@@ -499,7 +499,7 @@ fn end(tx: &mut Tx, mut m: Member, name: Option<&str>) -> Result<Removed, Fault>
 fn is_sponsor(view: &View, who: &Member, sponsor: &Subject) -> Result<bool, Fault> {
     match sponsor {
         Subject::Member(m) => Ok(*m == who.id),
-        Subject::Team(t) => view.is_taken::<TeamMember>(&(t.clone(), who.id.clone())),
+        Subject::Team(t) => view.is_in_team(&who.id, t),
     }
 }
 fn may_sponsor(view: &View, giver: &Member, agent: &Member, new: &Subject) -> Result<bool, Fault> {

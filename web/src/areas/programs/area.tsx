@@ -1,12 +1,11 @@
 import { Plug } from "lucide-react";
-import { lazy } from "react";
 import { t } from "../../text";
-import type { Area } from "../../ui";
+import { type Area, screen } from "../../ui";
 
 export const programs: Area = {
   path: "programs",
   name: t("Connected programs"),
   icon: Plug,
   key: "p",
-  page: lazy(() => import("./Programs").then((m) => ({ default: m.Programs }))),
+  page: screen(() => import("./Programs").then((m) => m.Programs)),
 };

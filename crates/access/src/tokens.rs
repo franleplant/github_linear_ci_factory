@@ -1,5 +1,4 @@
 use crate::model::*;
-use kernel::access::TeamMember;
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -44,8 +43,7 @@ pub fn answers_for(view: &View, member: &str) -> Result<bool, Fault> {
         Ok(match v.get::<Member>(&member.to_owned())?.filter(Member::is_agent).and_then(|a| a.sponsor) {
             Some(Subject::Member(s)) => s == me,
             Some(Subject::Team(t)) => {
-                v.is_taken::<TeamMember>(&(t, me.clone()))?
-                    && v.get::<Member>(&me)?.is_some_and(|m| m.is_active_person())
+                v.is_in_team(&me, &t)? && v.get::<Member>(&me)?.is_some_and(|m| m.is_active_person())
             }
             None => false,
         })

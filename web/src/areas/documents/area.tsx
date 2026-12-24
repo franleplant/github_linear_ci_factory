@@ -1,15 +1,14 @@
 import { FileText } from "lucide-react";
-import { lazy } from "react";
 import { call } from "../../api/client";
 import { t } from "../../text";
-import type { Area } from "../../ui";
+import { type Area, screen } from "../../ui";
 
 export const documents: Area = {
   path: "docs",
   name: t("Documents"),
   icon: FileText,
   key: "d",
-  page: lazy(() => import("./Documents").then((m) => ({ default: m.Documents }))),
+  page: screen(() => import("./Documents").then((m) => m.Documents)),
   kinds: [
     {
       kind: "document",

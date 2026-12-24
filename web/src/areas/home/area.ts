@@ -1,7 +1,6 @@
 import { House as Icon } from "lucide-react";
-import { lazy } from "react";
 import { t } from "../../text";
-import type { Area } from "../../ui";
+import { type Area, screen } from "../../ui";
 import { Badge } from "./Badge";
 
 export const home: Area = {
@@ -9,6 +8,6 @@ export const home: Area = {
   name: t("What needs you"),
   icon: Icon,
   key: "h",
-  page: lazy(() => import("./Home").then((m) => ({ default: m.Home }))),
+  page: screen(() => import("./Home").then((m) => m.Home)),
   badge: Badge,
 };

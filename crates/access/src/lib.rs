@@ -8,6 +8,7 @@ pub mod held_up;
 pub mod invitations;
 pub mod members;
 pub mod model;
+pub mod nested;
 pub mod sso;
 pub mod teams;
 pub mod tokens;
@@ -36,6 +37,7 @@ pub fn register(r: Registry) -> Registry {
         .command::<teams::CreateTeam>()
         .command::<teams::ChangeTeam>()
         .command::<teams::AddToTeam>()
+        .command::<nested::PlaceTeam>()
         .command::<teams::RemoveFromTeam>()
         .query::<teams::WhoHasAccess>()
         .command::<teams::GiveAccess>()
@@ -63,6 +65,8 @@ pub fn register(r: Registry) -> Registry {
         .event::<model::TeamChanged>()
         .event::<model::TeamJoined>()
         .event::<model::TeamLeft>()
+        .event::<model::TeamPlaced>()
+        .event::<model::TeamTakenOut>()
         .event::<model::AccessGiven>()
         .event::<model::Invited>()
         .event::<model::InvitationWithdrawn>()

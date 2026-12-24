@@ -2,14 +2,14 @@ import { Bot, Flag, Scale, Workflow } from "lucide-react";
 import { lazy } from "react";
 import { call, callAll } from "../../api/client";
 import { fromServer, t } from "../../text";
-import { type Area, StatusMark } from "../../ui";
+import { type Area, StatusMark, screen } from "../../ui";
 
 export const agents: Area = {
   path: "agents",
   name: t("Agents"),
   icon: Workflow,
   key: "a",
-  page: lazy(() => import("./Agents").then((m) => ({ default: m.Agents }))),
+  page: screen(() => import("./Agents").then((m) => m.Agents)),
   kinds: [
     {
       kind: "agent",

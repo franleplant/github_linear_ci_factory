@@ -8,7 +8,6 @@ use ::chat::text::excerpt;
 use ::inbox::home::{Action, AgentNow, AgentWork, AllFinished, Desk, Finished, Need, NeedKind, SameQuestion};
 use ::pulls::model::Review;
 use ::pulls::{Pull, State};
-use kernel::access::TeamMember;
 use kernel::*;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -386,8 +385,7 @@ fn reviews(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
             // By them, or by anyone in the team that was asked.
             let mut is_given = false;
             for r in v.list::<Review>(&(p.id,), None, usize::MAX)?.items.into_iter().filter(|r| r.at >= asked) {
-                is_given |= r.by.member == me
-                    || kind == "team" && v.get::<TeamMember>(&(id.to_owned(), r.by.member))?.is_some();
+                is_given |= r.by.member == me || kind == "team" && v.is_in_team(&r.by.member, id)?;
             }
             if is_given {
                 continue;

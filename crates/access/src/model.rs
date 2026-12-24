@@ -44,6 +44,8 @@ events! {
     TeamChanged "team.changed" "A team's name or visibility changed." { team: String, visibility: names::VisibilityName }
     TeamJoined "team.joined" "A member was added to a team." { team: String, member: String }
     TeamLeft "team.left" "A member left a team or was taken out of it." { team: String, member: String }
+    TeamPlaced "team.placed" "A team was put inside another, and has what that one was given." { team: String, inside: String }
+    TeamTakenOut "team.taken_out" "A team was taken out of the one it was inside of." { team: String, out_of: String }
     AccessGiven "access.given" "A member or team was given a new access level to a place, higher or lower." { to: Subject, level: names::LevelName }
     Invited "invitation.sent" "Someone was invited to the organization." { invitation: String, role: names::RoleName }
     InvitationWithdrawn "invitation.withdrawn" "An invitation was withdrawn." { invitation: String }
