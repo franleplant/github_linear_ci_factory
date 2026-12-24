@@ -5,6 +5,7 @@
 //! - `GET /files/{org}/{file}`: the contents, to anyone who can read the file's place at that
 //!   moment. Understands `Range`, for moving around in a video, and `If-None-Match`.
 //! - `GET /exports/{org}/{export}`: an export's archive, which is put together while it is sent.
+//! - `GET /unpushed/{org}/{workbench}`: what was not pushed from a workbench, as a Git bundle.
 //! - `GET /raw/{org}/{repository}/{path}?at=…`: a file as it is in a repository, at a branch, tag
 //!   or commit.
 
@@ -38,6 +39,9 @@ pub fn downloads() -> MethodRouter<Shared> {
 }
 pub fn exports() -> MethodRouter<Shared> {
     get(export)
+}
+pub fn from_workbenches() -> MethodRouter<Shared> {
+    get(unpushed)
 }
 pub fn in_repositories() -> MethodRouter<Shared> {
     get(raw)
@@ -100,6 +104,25 @@ async fn download(State(e): State<Shared>, Path((org, id)): Path<(String, String
     });
     match found.await {
         Ok((f, contents)) => serve(&h, &f.name, &f.media, &f.hash, contents),
+        Err(f) => fault(f),
+    }
+}
+
+async fn unpushed(State(e): State<Shared>, Path((org, id)): Path<(String, String)>, h: HeaderMap) -> Response {
+    let actor = match who(&e, &org, &h, "api").await {
+        Ok(a) => a,
+        Err(f) => return fault(f),
+    };
+    let found = work(move || {
+        let look = |v: &kernel::View| {
+            let (name, f) = workflows::workbenches::take_out(v, &id)?;
+            let contents = v.service::<Files>()?.open(&f.hash)?;
+            Ok((name, f, contents))
+        };
+        Ok(e.look(&org, actor, e.now(), look)?.0)
+    });
+    match found.await {
+        Ok((name, f, contents)) => serve(&h, &name, "application/x-git-bundle", &f.hash, contents),
         Err(f) => fault(f),
     }
 }
