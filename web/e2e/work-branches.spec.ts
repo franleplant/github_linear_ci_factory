@@ -4,8 +4,8 @@ import { Agent, open, signIn } from "./product";
 
 test("a person sees which branches are done, and deletes all of them at once", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
-  await owner.use("access_create_team", { handle: "orchard", name: "Orchard" });
-  const code = await Code.create(owner, "orchard", { "trees.toml": "apple = 1\n" });
+  await owner.use("access_create_team", { handle: "coppice", name: "Coppice" });
+  const code = await Code.create(owner, "coppice", { "trees.toml": "apple = 1\n" });
   const place = `repo:${code.id}`;
   const fern = await Agent.at(request, "Fern", place);
   const tips = async () => (await fern.use("code_branches", { repo: code.id })).items as { name: string; commit: string }[];
@@ -23,7 +23,7 @@ test("a person sees which branches are done, and deletes all of them at once", {
   await change("quinces");
 
   await signIn(page);
-  await open(page, `code/orchard/branches`);
+  await open(page, `code/coppice/branches`);
   const group = (name: string) => page.locator("section").filter({ has: page.getByRole("heading", { name }) });
   await expect(group("In use (2)").getByRole("listitem")).toHaveText([/^main/, /^figs.*Plant figs/]);
   await expect(group("Without an open pull request (1)").getByRole("listitem")).toHaveText([/^quinces/]);
