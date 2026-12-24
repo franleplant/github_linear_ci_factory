@@ -82,7 +82,7 @@ export function Save(p: { subject: string }) {
     <>
       <button type="button" className="inline-choice" aria-haspopup="dialog" onClick={() => setOpen(true)}>
         <Icon aria-hidden="true" />
-        {saved ? t("Saved") : t("Save")}
+        {saved ? t("Saved") : t("Save for later")}
       </button>
       <SaveDialog subject={p.subject} saved={saved} open={open} onClose={() => setOpen(false)} />
     </>

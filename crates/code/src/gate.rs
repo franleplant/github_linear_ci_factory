@@ -624,6 +624,20 @@ pub fn move_ref(tx: &mut Tx, repo: &Repo, m: &Move, through: &Through) -> Result
     let id = save(tx, repo, &m.name, m.to, through)?;
     tell(tx, repo, &m.name, (at, m.to), rewritten, id)
 }
+/// Puts the first commit on the default branch of a new repository, by the rules for a first push.
+/// `untrusted` says why its files cannot be relied on, if they cannot (ACC-14).
+pub(crate) fn begin(tx: &mut Tx, repo: &Repo, to: Oid, untrusted: Option<Untrusted>) -> Result<(), Fault> {
+    let name = format!("{HEADS}{}", repo.default_branch);
+    if current(tx, repo, &name)?.is_some() {
+        return Err(Fault::Broken("only an empty repository begins with a template".into()));
+    }
+    let missing = judge(tx, repo, &repo.default_branch, Some(to), &Through::Push)?.missing;
+    if !missing.is_empty() {
+        return Err(refusal(&missing, &repo.default_branch));
+    }
+    let id = save(tx, repo, &name, Some(to), &Through::Merge(Merge { untrusted, ..Merge::default() }))?;
+    tell(tx, repo, &name, (None, Some(to)), false, id)
+}
 /// Says where a branch or tag went.
 fn tell(
     tx: &mut Tx,

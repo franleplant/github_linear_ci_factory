@@ -43,7 +43,7 @@ fn broken(what: &str) -> Fault {
 /// whoever asked for it could do (G9, FAC-26). It can read the code it is about, if its owner can,
 /// without the workflow having to say so. Whoever made the workflow what it is limits it too (CODE-18).
 fn actor_of(w: &Workflow, d: &Definition, run: &Run, held: &Held) -> Actor {
-    let mut caps = d.caps(&w.place);
+    let mut caps = authors::caps_of(w, d, held.heard.as_ref());
     if let Some(c) = &run.contents {
         let has = caps.places.entry(Scope::repo(&c.repo)).or_insert(Level::Read);
         *has = (*has).max(Level::Read);
@@ -95,14 +95,15 @@ pub fn version(v: &View, workflow: &str, number: u64) -> Result<Version, Fault> 
 pub fn stopped(v: &View, place: &Scope) -> Result<bool, Fault> {
     Ok(v.get::<Stop>(&place.0)?.is_some() || v.get::<Stop>(&Scope::org().0)?.is_some())
 }
-/// Why what `owner` owns cannot go on: they are not a member, an agent has no sponsor, or an agent that
-/// added it is paused or gone.
+/// Why what `owner` owns cannot go on: they are not a member, an agent has no sponsor, or it was
+/// paused itself or with an agent that added it.
 fn owner_is_missing(v: &View, owner: &str) -> Result<Option<PauseCause>, Fault> {
     let Some(m) = v.get::<Member>(&owner.to_owned())?.filter(|m| m.active) else { return Ok(Some(PauseCause::Owner)) };
     if !v.is_paused(&m)? {
         return Ok(None);
     }
-    Ok(Some(if v.held_by(&m)?.is_some() { PauseCause::Author } else { PauseCause::Owner }))
+    let held = v.held_by(&m)?.is_some() || !v.holds(&m.id)?.is_empty();
+    Ok(Some(if held { PauseCause::Author } else { PauseCause::Owner }))
 }
 /// Pauses what is under way for whoever is no longer here (ACC-5). It loses their access by itself,
 /// but a command on a machine asks for none and would go on. It continues once they answer for it again.
@@ -330,7 +331,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     };
     let alone = s.deploys.is_some() || s.behind.is_some();
     let made: Vec<_> = made_by(&w.id, number, s.trial.is_some()).chain(s.under.iter().cloned()).collect();
-    let by_agent = || Ok::<_, Fault>(!authors::held(tx, &made, &[])?.agents.is_empty());
+    let by_agent = || Ok::<_, Fault>(!authors::held(tx, &made, &[], None)?.agents.is_empty());
     let has_agent = !alone && (d.steps.iter().any(|s| s.kind() == Kind::Agent) || by_agent()?);
     if has_agent && stopped(tx, &w.place)? {
         return Ok(Err((Reason::Emergency, "All agent activity here is stopped.".into())));
@@ -371,7 +372,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         doors::DoorKind::Workbench => format!("workbench:{}", b.door),
         _ => format!("preview:{}", b.door),
     });
-    if has_agent && let Some(why) = steered(tx, &w.place, &about, None)? {
+    if has_agent && let Some(why) = steered(tx, &w.place, &about, None, w.of_agent.as_deref())? {
         return Ok(Err((Reason::Paused, why)));
     }
     // The branch's version and the one in force run side by side, and do not wait for each other.
@@ -725,9 +726,16 @@ pub(crate) fn is_by_person(v: &View, a: &Author) -> Result<bool, Fault> {
 /// Says why agents cannot work in a place on something, because all agent work for it is paused
 /// (FAC-34). For a run that is paused with others, also why it still is. `crates/app` fills it in.
 pub struct Pauses(pub WhyPaused);
-type WhyPaused = fn(&View, &Scope, &str, Option<&Run>) -> Result<Option<String>, Fault>;
-fn steered(v: &View, place: &Scope, about: &str, run: Option<&Run>) -> Result<Option<String>, Fault> {
-    v.service::<Pauses>().map(|p| p.0).map_or(Ok(None), |held| held(v, place, about, run))
+/// The last is the agent whose own task it is.
+type WhyPaused = fn(&View, &Scope, &str, Option<&Run>, Option<&str>) -> Result<Option<String>, Fault>;
+fn steered(
+    v: &View,
+    place: &Scope,
+    about: &str,
+    run: Option<&Run>,
+    agent: Option<&str>,
+) -> Result<Option<String>, Fault> {
+    v.service::<Pauses>().map(|p| p.0).map_or(Ok(None), |held| held(v, place, about, run, agent))
 }
 /// Pauses a run together with all agent work there. Answers whether it did. One that cleans up goes
 /// on with that.
@@ -786,7 +794,8 @@ pub fn resume(tx: &mut Tx, run: &str, how: runs::End) -> Result<Result<(), Strin
         return Ok(Ok(()));
     }
     if doing.run.has_agent
-        && let Some(why) = steered(tx, &doing.run.place, &doing.run.about, None)?
+        && let agent = tx.get::<Workflow>(&doing.run.workflow)?.and_then(|w| w.of_agent)
+        && let Some(why) = steered(tx, &doing.run.place, &doing.run.about, None, agent.as_deref())?
     {
         return Ok(Err(why));
     }
@@ -1075,7 +1084,8 @@ impl Doing {
             made_by(&run.workflow, run.version, run.trial.is_some()).chain(run.under.iter().cloned()).collect();
         let own: Vec<Scope> =
             run.contents.iter().map(|c| Scope::repo(&c.repo)).chain([workflow.place.clone()]).collect();
-        let held = authors::held(tx, &made, &own)?;
+        let heard = crate::triggers::place_heard(tx, &workflow, &d, run.cause.by, &run.cause.event)?;
+        let held = authors::held(tx, &made, &own, heard.as_ref())?;
         Ok(Doing { held, helpers, stored: steps.clone(), stored_run: run.clone(), run, workflow, d, steps, before })
     }
     /// The same for a run that a machine named, which may not exist.
@@ -1509,7 +1519,7 @@ impl Doing {
                 }
                 false
             }
-            PauseCause::Steered => steered(tx, &self.run.place, &self.run.about, Some(&self.run))?.is_some(),
+            PauseCause::Steered => steered(tx, &self.run.place, &self.run.about, Some(&self.run), None)?.is_some(),
         })
     }
     /// It stays paused, for other causes than before.

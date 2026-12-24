@@ -46,6 +46,7 @@ pub struct About {
 /// The rule about what is flagged, of which an organization has one.
 pub const FLAGS: &str = "flag_policy:org";
 
+type ToCopy = fn(&View, &Rule, repo: &str) -> Result<Option<Value>, Fault>;
 /// One kind of rule.
 #[derive(Clone, Copy)]
 pub struct Kind {
@@ -59,6 +60,9 @@ pub struct Kind {
     pub set: fn(&mut Tx, op: &str, Value) -> Result<String, Fault>,
     /// How the rule in force reads.
     pub now: fn(&View, &Rule) -> Result<Reads, Fault>,
+    /// What to give the first of `ops` for the same rule in another repository, for those that a
+    /// repository has. Without the reason. None if this one stays behind.
+    pub copy: Option<ToCopy>,
 }
 pub struct Kinds(pub Vec<Kind>);
 impl Kinds {
@@ -94,6 +98,33 @@ pub fn saved(tx: &mut Tx, s: Saving) -> Result<(), Fault> {
     let r = Rule { id: s.id, place: s.place, steps };
     tx.put(&r)?;
     tx.emit(&r.place, &r.subject(), &RuleChanged { rule: r.id.clone(), version: s.version, ended: s.removed })
+}
+/// The rules that a place has of its own and that a new repository can have too, with how each reads
+/// and what sets the same one in `repo` (CODE-21).
+pub fn to_copy(v: &View, place: &Scope, repo: &str) -> Result<Vec<Copied>, Fault> {
+    let mut out = Vec::new();
+    for r in v.list::<Rule>(&(), None, usize::MAX)?.items.into_iter().filter(|r| r.place == *place) {
+        let name = r.id.split(':').next().unwrap_or_default();
+        let kind = v.service::<Kinds>()?.0.iter().find(|k| k.name == name).copied();
+        let (Some(last), Some(kind)) = (r.last().filter(|s| !s.removed), kind) else { continue };
+        let Some(input) = kind.copy.map(|c| c(v, &r, repo)).transpose()?.flatten() else { continue };
+        let reason = last.reason.clone().unwrap_or_else(|| "It comes from a template.".into());
+        out.push(Copied { reads: (kind.now)(v, &r)?, kind, input, reason });
+    }
+    Ok(out)
+}
+pub struct Copied {
+    pub reads: Reads,
+    kind: Kind,
+    input: Value,
+    reason: String,
+}
+impl Copied {
+    /// Sets it, as whoever asks. They have to be allowed to.
+    pub fn set(mut self, tx: &mut Tx) -> Result<(), Fault> {
+        self.input["reason"] = self.reason.into();
+        (self.kind.set)(tx, self.kind.ops[0], self.input).map(|_| ())
+    }
 }
 /// Ends a rule that cannot go on by itself, such as one whose person is gone. Call it as the system.
 pub fn ended(tx: &mut Tx, id: &str, why: &str) -> Result<(), Fault> {

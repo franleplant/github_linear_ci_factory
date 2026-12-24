@@ -488,7 +488,7 @@ plumbline code compare-fork my-website
 
 ## New repository
 
-Creates an empty repository, with you managing it. Push to it with Git, or add files here.
+Creates a repository, with you managing it. It is empty, or begins with the files, rules, workflows and labels of a `template`, which `code.template` lists. Push to it with Git, or add files here.
 
 Not settled yet: it can still change without notice.
 
@@ -505,7 +505,9 @@ It takes:
 | `name` | text | Such as `payments`. Used in its address. |
 | `description` | text | Optional. |
 | `visibility` | public\|organization\|private\|sealed | Optional. Who can read it without being invited. `organization` if left out. |
-| `default_branch` | text | Optional. `main` if left out. |
+| `default_branch` | text | Optional. `main` if left out, or what it is called in the template. |
+| `template` | text | Optional. A repository to begin with. This one gets its files, rules, workflows and labels, and not its history. |
+| `without_rules` | yes or no | Optional. Leave out the rules of the template. Only a person can bring them along. |
 
 It answers:
 
@@ -2351,6 +2353,43 @@ It answers:
 
 ```sh
 plumbline code take-over acme.$SECRET website   # refused
+```
+
+## What a template gives
+
+What a new repository would get if you create it from this one with `code.create`: its files, rules, workflows and labels. It also says which workflows wait for a person, and what stays behind.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `code_template` |
+| Command line | `plumbline code template` |
+| API | `POST /api/v1/ORGANIZATION/code.template` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text | The repository to create one from. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `commit` | text | The commit whose files are copied, which is the last of the default branch. |
+| `files` | number | How many files that is. |
+| `rules` | list of {title, says} |  |
+| `workflows` | list of {name, path, waits_for} |  |
+| `labels` | list of text | The labels it offers for tickets. |
+| `rules_need_person` | yes or no | Only a person can create a repository from it with its rules. Others leave the rules out. |
+| `left_out` | list of text | What stays behind. |
+
+```sh
+plumbline code template website
 ```
 
 ## Open archived repository

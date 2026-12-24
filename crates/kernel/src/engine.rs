@@ -77,6 +77,8 @@ pub struct Answered {
 pub struct Written {
     /// The version of the state now.
     pub version: u64,
+    /// The position of its newest event.
+    pub seq: u64,
     /// Nothing if it was too long ago to tell.
     pub keys: Option<Vec<Vec<u8>>>,
 }
@@ -415,12 +417,14 @@ impl Engine {
     }
     /// What was written to an organization's state after version `since`.
     pub fn written(&self, realm: &str, since: u64) -> Result<Written, Fault> {
-        let mut found = Written::default();
+        let mut found = Err(Fault::Broken("the store did not read".into()));
         self.store.read(realm, &mut |s| {
-            found = Written { version: s.version(), keys: s.written(since)? };
+            let keys = s.written(since)?;
+            let head = head(&State::new(realm, s, &self.services));
+            found = head.map(|h| Written { version: s.version(), seq: h.seq, keys });
             Ok(())
         })?;
-        Ok(found)
+        found
     }
 
     /// The member and limits behind an access token, if it is good (ACC-6).

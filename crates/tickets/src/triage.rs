@@ -72,20 +72,46 @@ pub struct Suggestions {
 
 /// The tickets of the team that are most like these words, and how much.
 pub fn alike(v: &View, team: &str, title: &str, except: &str, most: usize) -> Result<Vec<Alike>, Fault> {
-    /// A word this common says nothing about what a ticket is about.
     const COMMON: usize = 500;
+    let with = |w: &str| {
+        let all = v.by::<Phrase>("word", &(team, w), None, COMMON)?.items;
+        Ok((all.len() < COMMON).then(|| all.into_iter().map(|p| p.ticket).collect()))
+    };
+    among(v, title, except, most, COMMON, with)
+}
+/// The same among the tickets in progress of all teams, for [`View::as_system`]. This is looked at
+/// each time one is begun, while others wait to change something, so it must not read all the
+/// tickets there are, nor those of a word that says nothing (QUAL-3).
+pub fn alike_in_progress(v: &View, title: &str, except: &str, most: usize) -> Result<Vec<Alike>, Fault> {
+    const COMMON: usize = 50;
+    let with = |w: &str| {
+        if v.nth_by::<Ticket>(BY_WORD, &(w,), COMMON - 1)?.is_some() {
+            return Ok(None);
+        }
+        Ok(Some(v.by::<Ticket>(BY_WORD, &(w,), None, COMMON)?.items.into_iter().map(|t| t.id).collect()))
+    };
+    among(v, title, except, most, COMMON, with)
+}
+/// `with` gives the tickets that have a word, or nothing if `common` or more do. Such a word says
+/// nothing about what a ticket is about.
+fn among(
+    v: &View,
+    title: &str,
+    except: &str,
+    most: usize,
+    common: usize,
+    with: impl Fn(&str) -> Result<Option<Vec<String>>, Fault>,
+) -> Result<Vec<Alike>, Fault> {
     let mine: Vec<String> = words(title).into_iter().take(40).collect();
     let mut found: BTreeMap<String, u64> = BTreeMap::new();
     let mut weight: BTreeMap<String, u64> = BTreeMap::new();
     for w in &mine {
-        let with = v.by::<Phrase>("word", &(team, w), None, COMMON)?.items;
+        let with = with(w)?;
         // One in ten thousand counts about four times as much as one in ten.
-        let rare = u64::from(18 - (with.len() as u64 + 1).ilog2().min(17));
+        let rare = u64::from(18 - (with.as_ref().map_or(common, Vec::len) as u64 + 1).ilog2().min(17));
         weight.insert(w.clone(), rare);
-        if with.len() < COMMON {
-            for p in with.into_iter().filter(|p| p.ticket != except) {
-                *found.entry(p.ticket).or_default() += rare;
-            }
+        for id in with.into_iter().flatten().filter(|id| id != except) {
+            *found.entry(id).or_default() += rare;
         }
     }
     let total: u64 = weight.values().sum();

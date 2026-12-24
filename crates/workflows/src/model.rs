@@ -116,6 +116,9 @@ pub struct Workflow {
     pub of_agent: Option<String>,
     /// The event kinds it listens to, and where.
     pub listens: Vec<(String, Scope)>,
+    /// The event kinds it also listens to inside of a place.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub everywhere: Vec<(String, Scope)>,
     /// The components that it uses, so that whoever changes one knows for whom.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub uses: Vec<String>,
@@ -159,6 +162,7 @@ impl Record for Workflow {
         if self.status != Status::Draft {
             // Once for each event and place, so that finding who listens reads only those.
             all.extend(self.listens.iter().map(|(kind, place)| index("listens", (kind, &place.0))));
+            all.extend(self.everywhere.iter().map(|(kind, _)| index("everywhere", (kind, &self.id))));
         }
         all.extend(crate::components::indexes(&self.uses));
         if self.repairs {

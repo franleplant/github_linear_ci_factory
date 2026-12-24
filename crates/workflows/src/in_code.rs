@@ -249,7 +249,7 @@ pub fn widens(old: Option<&Definition>, new: &Definition, own: &Scope) -> Vec<St
         if new.when != old.when && old.when.is_some() {
             all.push("The condition for starting it is changed or gone.".into());
         }
-    } else if new.on.iter().any(|t| t.lends_access || t.place.as_ref().is_some_and(|p| p != own)) {
+    } else if new.on.iter().any(|t| t.lends_access || t.everywhere || t.place.as_ref().is_some_and(|p| p != own)) {
         all.push("It would start because of something outside this repository, or lend its access.".into());
     }
     all
@@ -278,6 +278,7 @@ fn known(tx: &mut Tx, repo: &str, path: &str) -> Result<(InCode, Workflow), Faul
         waits: None,
         path: Some(path.to_owned()),
         listens: Vec::new(),
+        everywhere: Vec::new(),
         uses: Vec::new(),
         shared: false,
         repairs: false,
@@ -328,7 +329,7 @@ fn put_in_force(tx: &mut Tx, w: &mut Workflow, number: u64, owner: Option<&str>)
     w.version = number;
     w.name = d.name.trim().to_owned();
     w.about.clone_from(&d.about);
-    w.listens = listens(&w.place, &d);
+    (w.listens, w.everywhere) = listens(&w.place, &d);
     (w.uses, w.shared) = (components::used(&d), components::is_component(&d));
     w.repairs = explain::repairs(&d);
     if first {

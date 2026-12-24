@@ -314,12 +314,9 @@ pub(crate) fn asks(tx: &mut Tx, t: &Ticket) -> Result<(), Fault> {
         let me = t.subject();
         let mut alike = BTreeMap::new();
         if t.category.is_held() {
-            for team in tx.list::<Place>(&(), None, usize::MAX)?.items {
-                let Some(team) = team.scope.0.strip_prefix("team:") else { continue };
-                for a in triage::alike(tx, team, &t.title, &t.id, 10)? {
-                    if a.percent >= SAME && a.ticket.category.is_held() && !belongs(tx, t, &a.ticket.id)? {
-                        alike.insert(subject(&a.ticket.id), a.percent);
-                    }
+            for a in triage::alike_in_progress(tx, &t.title, &t.id, 10)? {
+                if a.percent >= SAME && !belongs(tx, t, &a.ticket.id)? {
+                    alike.insert(subject(&a.ticket.id), a.percent);
                 }
             }
         }

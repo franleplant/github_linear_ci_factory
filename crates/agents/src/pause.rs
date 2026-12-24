@@ -35,9 +35,10 @@ fn allowed(v: &View, agent: &str) -> Result<Member, Fault> {
     }
     Ok(m)
 }
-/// Pauses an agent for a cause that the calling area names. Whether the actor may is up to that area.
-pub fn hold(tx: &mut Tx, agent: &str, cause: &str, why: &str) -> Result<(), Fault> {
-    tx.hold_agent(agent, cause, why)?;
+/// Pauses an agent for a cause that the calling area names. Whether the actor may is up to that area,
+/// and so is ending it at the time that is set.
+pub fn hold(tx: &mut Tx, agent: &str, cause: &str, why: &str, until: Option<u64>) -> Result<(), Fault> {
+    tx.hold_agent(agent, cause, why, until)?;
     tx.emit(&Scope::org(), &::access::model::subject(agent), &Paused { agent: agent.into() })
 }
 /// Ends that cause. What else holds the agent goes on holding it.
@@ -73,7 +74,7 @@ impl Command for Pause {
             return Err(Fault::invalid("Say in up to 1,000 characters why, for whoever wonders why it does nothing."));
         }
         let cause = format!("{HAND}{}", tx.actor().member);
-        hold(tx, &m.id, &cause, why)?;
+        hold(tx, &m.id, &cause, why, None)?;
         held(tx, &m)
     }
 }
