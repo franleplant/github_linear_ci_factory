@@ -13,6 +13,8 @@ pub struct Sources {
     pub title: fn(&View, &str) -> Result<Option<String>, Fault>,
     /// Whether an object is over: merged, done, decided, or closed in any other way.
     pub is_over: fn(&View, &str) -> Result<bool, Fault>,
+    /// Which of these objects are the same question, each group of them together.
+    pub same: fn(&View, &[String]) -> Result<Vec<Vec<String>>, Fault>,
     /// What an object is in, from small to large: a ticket's project, a run's workflow. Its
     /// repository is known already.
     pub around: fn(&View, &str) -> Result<Vec<String>, Fault>,

@@ -32,7 +32,7 @@ use workflows::deploy::{self, Deployment};
 use workflows::model::{DeploymentState, Run, RunState, Workflow};
 
 pub fn sources() -> Sources {
-    Sources { hear, title, is_over, around, paths }
+    Sources { hear, title, is_over, same, around, paths }
 }
 
 fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
@@ -90,6 +90,15 @@ fn budget_title(v: &View, id: &str) -> Result<String, Fault> {
 fn is_over(v: &View, subject: &str) -> Result<bool, Fault> {
     let thing = (crate::find::sources().thing)(v, subject)?;
     Ok(thing.and_then(|t| t.is_open()) == Some(false))
+}
+
+fn same(v: &View, all: &[String]) -> Result<Vec<Vec<String>>, Fault> {
+    let mut open = Vec::new();
+    for id in all.iter().filter_map(|a| a.strip_prefix("decision:")) {
+        open.extend(v.get::<Decision>(&id.to_owned())?.filter(|d| d.state == Outcome::Open));
+    }
+    let named = |g: Vec<Decision>| g.into_iter().map(|d| format!("decision:{}", d.id)).collect();
+    Ok(::chat::alike::together(open).into_iter().filter(|g| g.len() > 1).map(named).collect())
 }
 
 fn around(v: &View, subject: &str) -> Result<Vec<String>, Fault> {

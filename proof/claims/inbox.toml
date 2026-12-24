@@ -413,3 +413,21 @@ covers = "code"
 file = "web/e2e/your-saved.spec.ts"
 check = "something is saved with a note, and comes back when it is over"
 limits = "One story in one browser."
+
+[[claim]]
+supports = ["NAV-13", "NAV-15"]
+claim = "Among the changes that merged with no person involved, those that nobody asked for come first and say so, and the whole list can be read."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "whoever_was_away_sees_what_happened_without_them"
+limits = "Two changes. Only the first 50 changes are measured for their size, and what merged long ago is not looked through."
+
+[[claim]]
+supports = ["NAV-2"]
+claim = "A change of an agent that waits for a person whom nobody asked is on Now for whoever answers for that agent, until someone is asked."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "a_change_that_waits_for_a_person_whom_nobody_asked_is_not_lost"
+limits = "One story with a rule that asks for an approval. Changes of people are not told this way."

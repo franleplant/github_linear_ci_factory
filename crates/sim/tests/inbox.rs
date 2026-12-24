@@ -264,7 +264,7 @@ fn what_is_nearest_decides_what_someone_hears() {
     let open = |branch: &str, file: &str| {
         // Files in folders are pushed by the area of code. Here one name stands for its folder.
         let head = o.push(&repo, &ada, branch, Some(main), &[("a", "1"), (file, branch)]);
-        let input = json!({ "repo": repo, "branch": branch, "title": branch, "description": "Why." });
+        let input = json!({ "repo": repo, "branch": branch, "title": branch, "description": "Why.", "unsure": {} });
         (o.ok(&ada, "pulls.create", input)["pull"]["id"].as_u64().unwrap(), head)
     };
     choose(&src, "follow");
@@ -1236,6 +1236,36 @@ fn a_failure_in_production_comes_first_until_someone_settles_it() {
     assert_eq!(kinds(&eve), ["failure", "decision"]);
 }
 
+/// A change of an agent waits for a person, and nobody was asked. Whoever answers for the agent sees it.
+#[test]
+fn a_change_that_waits_for_a_person_whom_nobody_asked_is_not_lost() {
+    let o = Org::new();
+    let (repo, main) = o.repo();
+    let (ada, bot) = (o.add("Ada", "person"), o.add("Bot", "agent"));
+    for a in [&ada, &bot] {
+        o.give(&format!("repo:{repo}"), a, "write");
+    }
+    let pull = |branch: &str| {
+        o.push(&repo, &bot, branch, Some(main), &[(branch, "2")]);
+        let input = json!({ "repo": repo, "branch": branch, "title": branch, "description": "Why.", "unsure": {} });
+        o.ok(&bot, "pulls.create", input)["pull"]["id"].as_u64().unwrap()
+    };
+    let what = |who: &Actor, p: u64| {
+        let all = o.ok(who, "home.show", json!({}))["needs"].as_array().unwrap().clone();
+        let one = all.into_iter().find(|n| n["about"] == json!(format!("pull:{p}")));
+        one.map(|n| n["what"].as_str().unwrap().to_owned()).unwrap_or_default()
+    };
+    let free = pull("free");
+    assert!(!what(&o.boss, free).contains("nobody was asked"), "it waits for nobody");
+    o.ok(&o.boss, "code.set_rule", json!({ "repo": repo, "rule": { "pattern": "main", "approvals": 1 }, "reason": "Two look." }));
+    let held = pull("held");
+    assert!(what(&o.boss, held).contains("nobody was asked"));
+    assert_eq!(what(&ada, held), "", "it is not hers to find someone");
+    o.ok(&bot, "pulls.ask_review", json!({ "pull": held, "who": [{ "member": ada.member }] }));
+    assert_eq!(what(&ada, held), "You were asked to review this pull request.");
+    assert!(!what(&o.boss, held).contains("nobody was asked"));
+}
+
 /// Several agents ask the same. It is one question on Now, one answer settles it, and nothing that only
 /// looks alike is put with it.
 #[test]
@@ -1287,6 +1317,13 @@ fn the_same_question_from_several_is_one_and_one_answer_settles_it() {
     assert_eq!(who, all);
     assert_eq!(one["holds_up"].as_array().unwrap().len(), 3);
     assert!(needs[1..].iter().all(|n| n.get("same").is_none()));
+    // The inbox says which of them ask the same.
+    let inbox = o.part(&ada, "open");
+    let first = inbox.iter().find(|i| i["about"] == json!(format!("decision:{}", same[2]))).unwrap();
+    assert!(first.get("same_as").is_none(), "the newest is on top");
+    let others: Vec<_> = inbox.iter().filter(|i| i["same_as"] == first["about"]).map(|i| i["about"].clone()).collect();
+    assert_eq!(others, [&same[1], &same[0]].map(|d| json!(format!("decision:{d}"))));
+    assert_eq!(inbox.iter().filter(|i| i.get("same_as").is_some()).count(), 2);
 
     // Only those who were asked can answer, and only what is the same.
     let answer = |who: &Actor, ids: &[&String]| {
@@ -1398,7 +1435,7 @@ fn whoever_was_away_sees_what_happened_without_them() {
     assert_eq!((whole["decided"]["lines"].as_array().unwrap().len(), &whole["decided"]["more"]), (8, &json!(0)));
 
     // What nobody asked for comes before a newer change that somebody asked for.
-    let input = json!({ "repo": repo, "branch": "asked", "title": "asked", "description": "Why.", "closes": [left] });
+    let input = json!({ "repo": repo, "branch": "asked", "title": "asked", "description": "Why.", "unsure": {}, "closes": [left] });
     let head = o.push(&repo, &bot, "asked", Some(main), &[("asked", "2")]);
     let p = o.ok(&bot, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
     o.ok(&bot, "pulls.merge", json!({ "pull": p, "head": head }));
