@@ -66,7 +66,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
     let store = Arc::new(FaultyStore::new(seed ^ 0xfac, [0, 4][rng.below(2)]));
     let e = app::engine(store, files::store::Files::memory())
         .with(workflows::vault::Vault::new(vec![[7; 32]]).unwrap())
-        .with(Minds(script));
+        .with(Minds::new(script));
     let boss = Actor { in_person: true, ..Actor::member(&world::found(&e, REALM).owner, "web") };
     let asked = Cell::new(0);
     let ask = |who: &Actor, op: &str, input: Value| {
@@ -83,7 +83,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
         };
         while again(world::follow(&e, REALM, now)) || again(exchanges::retell::work(&e, REALM, now)) {}
     };
-    let provider = json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "a-secret-key", "models": [{ "name": "big", "context": 100_000, "output": 4000, "costs": { "input": 1, "output": 5 } }] });
+    let provider = json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "a-secret-key", "uses": ["agents", "retellings"], "models": [{ "name": "big", "context": 100_000, "output": 4000, "costs": { "input": 1, "output": 5 } }] });
     ask(&boss, "providers.connect", provider).unwrap();
     for team in ["north", "south"] {
         ask(&boss, "access.create_team", json!({ "name": team, "handle": team, "visibility": "private" })).unwrap();

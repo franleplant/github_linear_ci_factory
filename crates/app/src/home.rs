@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use tickets::dates;
 use tickets::direction::{DirectionKind, DirectionOut, DirectionState};
-use tickets::model::{Block, Category, Ticket};
+use tickets::model::{Block, Category, Note, Ticket};
 use tickets::projects::Project;
 use workflows::deploy;
 
@@ -616,7 +616,13 @@ pub(crate) fn held(v: &View, agent: &str) -> Result<(Vec<AgentWork>, BTreeSet<St
             false => "It stopped, and others can take this ticket.",
         };
         let goal = goal(&part_of(v, std::slice::from_ref(&t.id))?);
-        all.push(AgentWork { goal, ..work(format!("ticket:{}", t.id), Some(t.title), what, !runs, t.updated_at) });
+        let note = v.list::<Note>(&(&t.id,), None, 1)?.items.pop();
+        let noted = note.map(|n| n.findings).filter(|x| !x.trim().is_empty());
+        let quiet_since = t.hold.as_ref().and_then(|h| h.quiet_since(v.now()));
+        let what =
+            if quiet_since.is_some() { "It holds this ticket, and nothing was heard from it since." } else { what };
+        let ticket = work(format!("ticket:{}", t.id), Some(t.title), what, !runs, t.updated_at);
+        all.push(AgentWork { goal, quiet_since, noted: noted.map(|x| excerpt(&x, BEGINNING)), ..ticket });
     }
     Ok((all, covered))
 }
@@ -630,6 +636,10 @@ fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fa
         match known {
             Some(w) => {
                 w.at = r.at;
+                // A run is watched by itself.
+                if w.quiet_since.take().is_some() {
+                    w.what = "It is working on this ticket.".into();
+                }
                 if r.blocked {
                     (w.what, w.stuck) = ("It goes on once a person did something.".into(), true);
                 }
@@ -649,6 +659,8 @@ fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fa
         match known {
             Some(w) => {
                 (w.what, w.stuck, w.waits_for, w.asked) = (WAITS.into(), true, waits_for, Some(d.subject()));
+                w.quiet_since = None;
+                w.noted = Some(excerpt(&d.question, BEGINNING));
             }
             None => {
                 let part_of = part_of(v, &tickets_of(&d.about))?;
@@ -662,7 +674,19 @@ fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fa
     Ok(all)
 }
 fn work(about: String, title: Option<String>, what: &str, stuck: bool, since: u64) -> AgentWork {
-    AgentWork { about, title, what: what.into(), stuck, waits_for: vec![], asked: None, at: None, goal: None, since }
+    AgentWork {
+        about,
+        title,
+        what: what.into(),
+        stuck,
+        waits_for: vec![],
+        asked: None,
+        at: None,
+        noted: None,
+        quiet_since: None,
+        goal: None,
+        since,
+    }
 }
 /// The members who were asked to review it and have not done so since.
 fn still_to_review(v: &View, p: &Pull) -> Result<Vec<String>, Fault> {

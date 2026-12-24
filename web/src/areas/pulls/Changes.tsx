@@ -293,28 +293,38 @@ function Files(p: { detail: Detail; me: string | undefined; out: Out; since: num
       }}
     />
   );
+  const list = (
+    <ul>
+      {[...shown, ...written].map((f) => (
+        <li key={f.path} data-viewed={isViewed(f)}>
+          <a href={`#${encodeURIComponent(`file-${f.path}`)}`}>
+            <span className="mono" dir="ltr">
+              {f.path.slice(f.path.lastIndexOf("/") + 1)}
+            </span>
+            {isViewed(f) && <Check aria-label={t("Viewed")} />}
+            {comments.count(f.path) > 0 && <span className="count">{comments.count(f.path)}</span>}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
   return (
     <div className="change-page">
       <nav className="change-list" aria-label={t("Changed files")}>
-        <ul>
-          {[...shown, ...written].map((f) => (
-            <li key={f.path} data-viewed={isViewed(f)}>
-              <a href={`#${encodeURIComponent(`file-${f.path}`)}`}>
-                <span className="mono" dir="ltr">
-                  {f.path.slice(f.path.lastIndexOf("/") + 1)}
-                </span>
-                {isViewed(f) && <Check aria-label={t("Viewed")} />}
-                {comments.count(f.path) > 0 && <span className="count">{comments.count(f.path)}</span>}
-              </a>
-            </li>
-          ))}
-        </ul>
+        {list}
       </nav>
       <div className="changes">
         {p.tools(viewed, own.length)}
         <p className="muted small">
           {plural(total, { one: "{n} file", other: "{n} files" })} <Counts added={sum("lines_added")} removed={sum("lines_removed")} />
         </p>
+        {/* Where there is no room for the list at the side. */}
+        {files.length > 1 && (
+          <details className="change-jump">
+            <summary>{t("Go to a file")}</summary>
+            {list}
+          </details>
+        )}
         {mixed.length > 0 && (
           <Notice title={t("Some of this may not be the author's")}>
             <p>{t("The target branch changed the same lines meanwhile, so what came from there cannot be told apart in: {files}", { files: mixed.join(", ") })}</p>

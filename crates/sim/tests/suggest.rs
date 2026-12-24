@@ -39,11 +39,11 @@ impl Org {
         let script = Arc::new(Script::default());
         let engine = app::engine(Arc::new(MemStore::default()), Files::memory())
             .with(Vault::new(vec![[7; 32]]).unwrap())
-            .with(Minds(script.clone()));
+            .with(Minds::new(script.clone()));
         let boss = Actor { in_person: true, ..Actor::member(&world::found(&engine, "r").owner, "web") };
         let o = Org { engine, script, boss };
         let model = json!({ "name": "big", "context": 400_000, "output": 4000, "costs": { "input": 1, "output": 5 } });
-        let input = json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "a-secret-key", "models": [model] });
+        let input = json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "a-secret-key", "models": [model], "uses": ["suggestions"] });
         o.ok(&o.boss, "providers.connect", input);
         o
     }

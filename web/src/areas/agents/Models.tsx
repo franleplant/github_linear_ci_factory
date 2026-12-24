@@ -3,8 +3,8 @@ import { Plug } from "lucide-react";
 import { useState } from "react";
 import { useRead, useStart } from "../../api/client";
 import type { Model, Ops } from "../../api/ops.gen";
-import { number, t } from "../../text";
-import { Act, By, FormButton, Loaded, Notice, StatusMark, TextField, Time, toast } from "../../ui";
+import { fromServer, list, number, t } from "../../text";
+import { Act, By, FormButton, Loaded, Notice, Section, StatusMark, TextField, Time, toast } from "../../ui";
 import { AreaPage } from "./Agents";
 import { dollars } from "./parts";
 
@@ -49,9 +49,57 @@ function useTry() {
   return (x: Provider) => void start("providers.try", { provider: x.id }).catch((e: Error) => toast({ text: e.message, problem: true }));
 }
 
+type Use = Ops["providers.uses"]["output"]["items"][number];
+
+/** With the first provider, someone decides what may send content to it. Later this has a place of its own. */
+function Allowed() {
+  const uses = useRead("providers.uses", {}).data?.items;
+  return (
+    <fieldset className="provider-uses">
+      <legend>{t("What may use it")}</legend>
+      <p className="hint">{t("Whatever you leave out sends nothing. You can change this at any time.")}</p>
+      {uses?.map((u) => (
+        <label key={u.what} className="check">
+          <input type="checkbox" name="use" value={u.what} defaultChecked />
+          <span>{fromServer(u.title)}</span>
+          <span className="hint">{t("Sends: {what}", { what: fromServer(u.sends) })}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+const allowed = (form: FormData) => ({ uses: form.getAll("use") as Use["what"][] });
+
+/** Everything that may send content to a model, whether it does, and where to. */
+function Uses(p: { providers: Provider[]; can: boolean }) {
+  const read = useRead("providers.uses", {});
+  const name = (id: string) => p.providers.find((x) => x.id === id)?.name ?? id;
+  return (
+    <Section title={t("What uses these models")}>
+      <p className="small muted">{t("Only what is on sends anything, and only what is said here. Plumbline trains no model with your content.")}</p>
+      <Loaded read={read}>
+        {(x) => (
+          <ul className="model-uses">
+            {x.items.map((u) => (
+              <li key={u.what}>
+                <div>
+                  <strong>{fromServer(u.title)}</strong>
+                  <p className="small muted">{u.on ? t("Sends to {providers}: {what}", { providers: list(u.to.map(name)), what: fromServer(u.sends) }) : t("Sends nothing. When it is on, it sends: {what}", { what: fromServer(u.sends) })}</p>
+                </div>
+                {u.on ? <StatusMark mark="done" tone="good">{t("On")}</StatusMark> : <StatusMark mark="empty">{t("Off")}</StatusMark>}
+                {p.can && <Act op="providers.set_use" input={{ use: u.what, on: !u.on }} label={u.on ? t("Turn off") : t("Turn on")} of={fromServer(u.title)} />}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Loaded>
+    </Section>
+  );
+}
+
 const keyHint = t("Make one in the Claude Console, at platform.claude.com, under API keys. It is stored sealed, sent only to the Claude API, and never shown again.");
 
-function ConnectClaude(p: { primary?: boolean; provider?: Provider }) {
+function ConnectClaude(p: { primary?: boolean; first?: boolean; provider?: Provider }) {
   const tryIt = useTry();
   return (
     <FormButton
@@ -60,15 +108,16 @@ function ConnectClaude(p: { primary?: boolean; provider?: Provider }) {
       submit={p.provider ? t("Save") : t("Connect")}
       {...(p.primary ? { primary: true } : {})}
       onDone={tryIt}
-      input={(form) => ({ kind: "anthropic", key: String(form.get("key")), ...(p.provider ? { provider: p.provider.id } : {}) })}
+      input={(form) => ({ kind: "anthropic", key: String(form.get("key")), ...(p.provider ? { provider: p.provider.id } : {}), ...(p.first ? allowed(form) : {}) })}
     >
       <TextField name="key" type="password" label={t("API key")} hint={keyHint} required autoFocus mono />
+      {p.first && <Allowed />}
     </FormButton>
   );
 }
 
 /** A model of your own, or of another company, behind the chat completions protocol. */
-function ConnectOther(p: { provider?: Provider }) {
+function ConnectOther(p: { first?: boolean; provider?: Provider }) {
   const m = p.provider?.models[0];
   const tryIt = useTry();
   const [paid, setPaid] = useState(Boolean(m?.costs?.input || m?.costs?.output));
@@ -97,6 +146,7 @@ function ConnectOther(p: { provider?: Provider }) {
           models: [model, ...others],
           ...(key ? { key } : {}),
           ...(p.provider ? { provider: p.provider.id } : {}),
+          ...(p.first ? allowed(form) : {}),
         };
       }}
     >
@@ -125,6 +175,7 @@ function ConnectOther(p: { provider?: Provider }) {
           <TextField name="written" label={t("Dollars for a million tokens out")} required defaultValue={String(m?.costs?.output ?? "")} />
         </div>
       )}
+      {p.first && <Allowed />}
     </FormButton>
   );
 }
@@ -151,8 +202,8 @@ export function Models() {
               <p>{t("Agents think with a model from a provider you choose, under your own account there. Everything else in Plumbline works without one.")}</p>
               {can ? (
                 <div className="actions">
-                  <ConnectClaude primary />
-                  <ConnectOther />
+                  <ConnectClaude primary first />
+                  <ConnectOther first />
                 </div>
               ) : (
                 <p>{t("Someone who manages the organization can connect one here.")}</p>
@@ -161,8 +212,9 @@ export function Models() {
           )
         }
       >
-        {(x) =>
-          x.items.map((p, n) => (
+        {(x) => (
+          <>
+          {x.items.map((p, n) => (
             <section key={p.id} className="provider" aria-label={t("Provider {name}", { name: p.name })}>
               <header>
                 <h2>
@@ -188,10 +240,11 @@ export function Models() {
               )}
               {x.items.length > 1 && n === 0 && <p className="small muted">{t("Agents that name no model use the first one here.")}</p>}
               <ModelTable models={p.models} />
-              <p className="small muted">{t("This provider receives everything that agents using its models read and write.")}</p>
             </section>
-          ))
-        }
+          ))}
+          <Uses providers={x.items} can={can} />
+          </>
+        )}
       </Loaded>
     </AreaPage>
   );

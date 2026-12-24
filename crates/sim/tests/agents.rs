@@ -41,13 +41,13 @@ impl Org {
         let script = Arc::new(Script::default());
         let vault = Vault::new(vec![[7; 32]]).unwrap();
         let engine = app::engine(Arc::new(MemStore::default()), Files::memory()).with(vault);
-        let engine = engine.with(Minds(script.clone())).with(Outside(net));
+        let engine = engine.with(Minds::new(script.clone())).with(Outside(net));
         let owner = world::found(&engine, "r").owner;
         Org { engine, script, owner }
     }
     fn with_a_model(self) -> Self {
         let model = json!({ "name": "big", "context": 100_000, "output": 4000, "costs": { "input": 1, "output": 5 } });
-        let input = json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "a-secret-key", "models": [model] });
+        let input = json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "a-secret-key", "models": [model], "uses": ["agents", "drafts"] });
         let p = self.ok(&self.owner, "providers.connect", input);
         assert!(!p.to_string().contains("a-secret-key"));
         self
@@ -228,7 +228,7 @@ fn without_a_provider_or_an_agent_the_step_says_what_is_missing() {
     o.agent(&o.owner, TOOLS).unwrap();
     let run = o.run();
     assert_eq!(run["run"]["state"], "failed");
-    assert!(run["steps"][0]["note"].as_str().unwrap().contains("No model provider is connected"), "{run}");
+    assert!(run["steps"][0]["note"].as_str().unwrap().contains("No model is connected"), "{run}");
 }
 
 #[test]

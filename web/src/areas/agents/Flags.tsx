@@ -211,7 +211,7 @@ function Decide(p: { flag: FlagOut }) {
       <SelectField
         name="outcome"
         label={t("What was it?")}
-        defaultValue={last && !last.harmless ? "problem" : "harmless"}
+        choose
         options={[
           { value: "harmless", name: t("Harmless: nothing was wrong") },
           { value: "problem", name: t("A problem: it has to be repaired") },

@@ -49,7 +49,7 @@ test("a person says what they want, and gets an agent and a workflow to look at 
   let connected: { id: string } | undefined;
   try {
     await owner.use("access_create_team", { handle: "words", name: "Words" });
-    connected = await owner.use("providers_connect", { kind: "compatible", name: "Writers", address, key: "a-key-that-is-sealed", models: [{ name: "writer-large", context: 200_000, output: 16_000, costs: { input: 1, output: 5 } }] });
+    connected = await owner.use("providers_connect", { kind: "compatible", name: "Writers", address, key: "a-key-that-is-sealed", uses: ["agents", "drafts"], models: [{ name: "writer-large", context: 200_000, output: 16_000, costs: { input: 1, output: 5 } }] });
     const pick = async () => {
       // It is asked only where there is a choice, and appears when the models have arrived.
       const { items } = await owner.use("providers_list", {});

@@ -105,9 +105,8 @@ export function appCode(secret: string, ahead = 0): string {
  * before the page is there, so that a film does not wait for it: put `cookies` on the page's
  * context, and the page is theirs.
  */
-export async function member(browser: Browser, name: string): Promise<{ id: string; cookies: Awaited<ReturnType<BrowserContext["cookies"]>> }> {
+export async function member(browser: Browser, name: string, email = `${name.toLowerCase().replaceAll(/\W/g, ".")}.${randomBytes(4).toString("hex")}@example.com`): Promise<{ id: string; cookies: Awaited<ReturnType<BrowserContext["cookies"]>> }> {
   const boss = Agent.owner(await request.newContext({ baseURL: process.env.E2E_URL ?? "" }));
-  const email = `${name.toLowerCase().replaceAll(/\W/g, ".")}.${randomBytes(4).toString("hex")}@example.com`;
   await boss.use("access_invite", { email });
   const link = /http\S+\/join\/\S+/.exec((await mail(email, /invited you/)).body)?.[0] ?? "";
   const context = await browser.newContext();
