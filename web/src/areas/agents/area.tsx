@@ -1,4 +1,4 @@
-import { ArrowRightLeft, Bot, Flag, Hand, PenLine, Scale, SlidersHorizontal, Workflow } from "lucide-react";
+import { ArrowRightLeft, Bot, Flag, Hand, PenLine, Repeat, Scale, SlidersHorizontal, Workflow } from "lucide-react";
 import { lazy } from "react";
 import { call, callAll } from "../../api/client";
 import { fromServer, t } from "../../text";
@@ -30,6 +30,14 @@ export const agents: Area = {
       },
     },
     { kind: "flag", name: t("Odd behavior"), icon: Flag, to: (id) => `/agents/flag/${id}`, preview: lazy(() => import("./Flags").then((m) => ({ default: m.FlagInShort }))), look: async (id) => ({ title: (await call("flags.get", { flag: id })).title }) },
+    {
+      kind: "trouble",
+      name: t("In each other's way"),
+      icon: Repeat,
+      to: (id) => `/agents/trouble/${id}`,
+      preview: lazy(() => import("./Trouble").then((m) => ({ default: m.TroubleInShort }))),
+      look: async (id) => ({ title: (await import("./Trouble")).troubleTitle(await call("trouble.get", { trouble: id })) }),
+    },
     { kind: "move", name: t("Moved work"), icon: ArrowRightLeft, to: (id) => `/agents/moved/${id}`, look: async (id) => ({ title: t("Work for {name}", { name: (await call("moves.get", { move: id })).agent_name }) }) },
     { kind: "correction", name: t("Correction"), icon: PenLine, to: (id) => `/agents/correction/${id}`, look: async (id) => ({ title: (await call("corrections.get", { correction: id })).text }) },
     { kind: "approval", name: t("Approval"), icon: Hand, to: (id) => `/agents/approval/${id}`, brief: lazy(() => import("./Approvals").then((m) => ({ default: m.ApprovalInShort }))), look: async (id) => ({ title: fromServer((await call("approvals.get", { approval: id })).title) }) },

@@ -976,6 +976,7 @@ test("each event shows the run it started or why it did not, and missed ones can
   await look(page);
   await page.screenshot({ path: "../evidence-out/considered.png", fullPage: true });
   await page.getByRole("button", { name: "Pause workflow" }).click();
+  await expect(page.getByRole("button", { name: "Turn on" })).toBeVisible();
   await ticket("The gate is open", "bug");
   await expect(page.getByRole("button", { name: "Missed while paused, 1" })).toBeVisible();
   await page.getByRole("button", { name: "Turn on" }).click();

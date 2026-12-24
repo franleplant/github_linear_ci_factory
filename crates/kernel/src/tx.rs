@@ -261,7 +261,7 @@ impl<'a> State<'a> {
     }
     /// Every record whose key starts with `prefix`.
     pub fn list<R: Record>(&self, prefix: &impl KeyPart) -> Result<Vec<R>, Fault> {
-        Ok(self.pages(primary_prefix::<R>(prefix), None, usize::MAX, false, &|_| Ok(true))?.items)
+        Ok(self.pages(primary_prefix::<R>(prefix), None, usize::MAX, false, &|_| Ok(()), &|_| Ok(true))?.items)
     }
     fn decode<R: Record>(&self, bytes: Option<Vec<u8>>) -> Result<Option<R>, Fault> {
         bytes.map(|b| self.services.parsed.get(b)).transpose()
@@ -273,7 +273,7 @@ impl<'a> State<'a> {
         after: Option<&str>,
         limit: usize,
     ) -> Result<Page<R>, Fault> {
-        self.pages(secondary::<R>(name, &encode(prefix)), after, limit, true, &|_| Ok(true))
+        self.pages(secondary::<R>(name, &encode(prefix)), after, limit, true, &|_| Ok(()), &|_| Ok(true))
     }
 
     fn pages<R: Record>(
@@ -282,6 +282,7 @@ impl<'a> State<'a> {
         after: Option<&str>,
         limit: usize,
         through_index: bool,
+        before: &dyn Fn(&[R]) -> Result<(), Fault>,
         keep: &dyn Fn(&R) -> Result<bool, Fault>,
     ) -> Result<Page<R>, Fault> {
         let mut at = after.map(unhex).transpose()?;
@@ -295,19 +296,26 @@ impl<'a> State<'a> {
                 let needed = pairs.len().min(limit - items.len());
                 self.prepare(&prefix, at.as_deref(), &pairs[..needed])?;
             }
-            for (k, v) in pairs {
-                if items.len() == limit {
-                    // `at` is the last key examined, so the next page starts just after it.
-                    return Ok(Page { items, next: at.as_deref().map(hex) });
-                }
+            let more = pairs.len() > limit - items.len();
+            let (mut keys, mut records) = (Vec::new(), Vec::new());
+            for (k, v) in pairs.into_iter().take(limit - items.len()) {
                 let record = if through_index { self.decode(self.get_raw(&v)?)? } else { self.decode(Some(v))? };
                 let Some(record) = record else {
                     return Err(Fault::Broken(format!("{}: an index entry without its record", R::TABLE)));
                 };
+                keys.push(k);
+                records.push(record);
+            }
+            before(&records)?;
+            // The last key examined, so the next page starts just after it.
+            at = keys.pop().or(at);
+            for record in records {
                 if keep(&record)? {
                     items.push(record);
                 }
-                at = Some(k);
+            }
+            if items.len() == limit && more {
+                return Ok(Page { items, next: at.as_deref().map(hex) });
             }
             if last {
                 return Ok(Page { items, next: None });
@@ -675,6 +683,15 @@ impl<'a> View<'a> {
         .map(Into::into))
     }
 
+    /// Learns in one trip who may see these, where they are in several places.
+    fn about_to_see<R: Record>(&self, all: &[R]) -> Result<(), Fault> {
+        if self.system.get() {
+            return Ok(());
+        }
+        let mut places: BTreeSet<Scope> = all.iter().map(Record::scope).collect();
+        places.retain(|p| !self.decided.borrow().contains_key(p));
+        if places.len() > 2 { access::ahead(self.state, &self.actor, places.iter()) } else { Ok(()) }
+    }
     /// Whether the actor can see it. Seeing untrusted content marks the run that sees it.
     fn can_see<R: Record>(&self, r: &R) -> Result<bool, Fault> {
         let scope = r.scope();
@@ -728,9 +745,14 @@ impl<'a> View<'a> {
         after: Option<&str>,
         limit: usize,
     ) -> Result<Page<R>, Fault> {
-        self.veil_all(
-            self.state.pages(secondary::<R>(index, &encode(prefix)), after, limit, true, &|r| self.can_see(r))?,
-        )
+        self.veil_all(self.state.pages(
+            secondary::<R>(index, &encode(prefix)),
+            after,
+            limit,
+            true,
+            &|r| self.about_to_see(r),
+            &|r| self.can_see(r),
+        )?)
     }
     /// Like [`View::by`], beginning at the first entry that is `from` or comes after it. `from` has
     /// the parts of `prefix` and one or more after them.
@@ -743,9 +765,14 @@ impl<'a> View<'a> {
     ) -> Result<Page<R>, Fault> {
         // An entry goes on with the record's own key, so none is equal to `from`.
         let from = hex(&secondary::<R>(index, &encode(from)));
-        self.veil_all(
-            self.state.pages(secondary::<R>(index, &encode(prefix)), Some(&from), limit, true, &|r| self.can_see(r))?,
-        )
+        self.veil_all(self.state.pages(
+            secondary::<R>(index, &encode(prefix)),
+            Some(&from),
+            limit,
+            true,
+            &|r| self.about_to_see(r),
+            &|r| self.can_see(r),
+        )?)
     }
     /// The record at place `n` of an index, counted from 0. Reads no other, so it is the way to ask
     /// whether there are more than `n`. Only for deciding, inside [`View::as_system`], because it
@@ -762,12 +789,20 @@ impl<'a> View<'a> {
     }
     /// Records in key order.
     pub fn list<R: Record>(&self, prefix: &impl KeyPart, after: Option<&str>, limit: usize) -> Result<Page<R>, Fault> {
-        self.veil_all(self.state.pages(primary_prefix::<R>(prefix), after, limit, false, &|r| self.can_see(r))?)
+        self.veil_all(self.state.pages(
+            primary_prefix::<R>(prefix),
+            after,
+            limit,
+            false,
+            &|r| self.about_to_see(r),
+            &|r| self.can_see(r),
+        )?)
     }
     /// Like [`View::list`] of everything, beginning at the first record whose key comes after `from`.
     pub fn list_from<R: Record>(&self, from: &impl KeyPart, limit: usize) -> Result<Page<R>, Fault> {
         let from = hex(&primary_prefix::<R>(from));
-        self.state.pages(primary_prefix::<R>(&()), Some(&from), limit, false, &|r| self.can_see(r))
+        self.state
+            .pages(primary_prefix::<R>(&()), Some(&from), limit, false, &|r| self.about_to_see(r), &|r| self.can_see(r))
     }
     /// Whether anything has this key, seen or not. Only for choosing a new identifier.
     pub fn is_taken<R: Record>(&self, key: &R::Key) -> Result<bool, Fault> {

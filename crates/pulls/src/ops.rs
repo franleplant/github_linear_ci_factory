@@ -95,7 +95,7 @@ fn add_named(v: &View, closes: &mut Vec<String>, description: &str) -> Result<()
     Ok(())
 }
 /// Leaves out links to what the reader may not know about, and says how many there were.
-fn seen(v: &View, mut p: Pull) -> Result<(Pull, u32), Fault> {
+pub(crate) fn seen(v: &View, mut p: Pull) -> Result<(Pull, u32), Fault> {
     let all = p.closes.len() + p.after.len();
     let known = |s: String| Ok::<_, Fault>(v.place_of(&s)?.is_some());
     let (mut closes, mut after) = (Vec::new(), Vec::new());

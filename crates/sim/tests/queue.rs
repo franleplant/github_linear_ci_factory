@@ -719,6 +719,14 @@ fn the_queue_says_when_nothing_runs_a_check() {
     o.settle();
     assert_eq!((gives().as_str(), shown()), ("nothing", json!("nothing")));
     assert_eq!(o.view()["entries"][0]["why"], "Nothing runs test, so it cannot pass.");
+    // The list of queues says so, and Now does to those who manage the repository.
+    let ada = o.add("Ada", Some("write"));
+    let listed = || o.ok(&o.boss, "queue.list", json!({}))["queues"][0]["nobody_runs"].clone();
+    let on_now = |who: &Actor| {
+        let needs = o.ok(who, "home.show", json!({}))["needs"].clone();
+        needs.as_array().unwrap().iter().filter(|n| n["about"].as_str().unwrap().starts_with("queue:")).count()
+    };
+    assert_eq!((listed(), on_now(&o.boss), on_now(&ada)), (json!(["test"]), 1, 0));
     // One in another repository says nothing about this one.
     let text = |on: &str| {
         format!(
@@ -736,6 +744,7 @@ fn the_queue_says_when_nothing_runs_a_check() {
     assert_eq!((gives().as_str(), shown()), ("not_for_queue", json!("not_for_queue")));
     o.workflow(&text("event = \"queue.testing\""));
     assert_eq!((gives().as_str(), shown()), ("ready", Value::Null));
+    assert_eq!((listed(), on_now(&o.boss)), (json!([]), 0));
     o.wait(30);
     // What comes in now has a run, so nobody is told that nothing runs it.
     o.queue(o.propose("y", &[("y", "1")]));

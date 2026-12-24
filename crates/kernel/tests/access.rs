@@ -381,9 +381,14 @@ fn what_an_administrator_could_do_is_found_at_once() {
     let e = Engine::new(Registry::default(), store.clone());
     e.system("r", "setup", 1, |tx| {
         tx.put(&Member::new("me".into(), "Me".into(), MemberKind::Person, Role::Admin))?;
+        tx.put(&Member::new("other".into(), "Other".into(), MemberKind::Person, Role::Member))?;
         for n in 0..1000 {
             let scope = Scope::team(&n.to_string());
-            tx.put(&Place { scope, name: n.to_string(), visibility: Visibility::Organization })?;
+            let visibility = if n < 200 { Visibility::Organization } else { Visibility::Private };
+            tx.put(&Place { scope: scope.clone(), name: n.to_string(), visibility })?;
+            if (150..300).contains(&n) {
+                tx.put(&Grant { scope, subject: Subject::Member("other".into()), level: Level::Read })?;
+            }
             tx.put(&TeamMember { team: n.to_string(), member: "me".into() })?;
         }
         Ok(Value::Null)
@@ -392,6 +397,49 @@ fn what_an_administrator_could_do_is_found_at_once() {
     let could = |v: &View| v.could(&Actor::member("me", "api"), &[]);
     let all = e.look("r", Actor::nobody("test"), 1, could).unwrap().0;
     let trips = store.count.swap(0, Ordering::SeqCst);
+    // The same for a list, also for someone who has only what they were given.
+    for (who, sees) in [("me", 1000), ("other", 300)] {
+        let page = |v: &View| v.list::<Place>(&(), None, 2000);
+        let all = e.look("r", Actor::member(who, "api"), 1, page).unwrap().0;
+        assert_eq!(all.items.len(), sees);
+        let trips = store.count.swap(0, Ordering::SeqCst);
+        assert!(trips < 60, "{trips} trips for a list");
+    }
     assert_eq!(all.places.values().filter(|l| **l == Level::Manage).count(), 1002);
     assert!(trips < 60, "{trips} trips");
+}
+
+proptest! {
+    /// Whoever goes through a list in pages of any size gets everything they can see, once and in
+    /// order, however much between it they cannot.
+    #[test]
+    fn pages_hold_all_that_can_be_seen(
+        seen in prop::collection::vec(any::<bool>(), 0..60),
+        limit in 1..20_usize,
+    ) {
+        let e = Engine::new(Registry::default(), Arc::new(MemStore::default()));
+        let all = seen.clone();
+        e.system("r", "setup", 1, move |tx| {
+            tx.put(&Member::new("me".into(), "Me".into(), MemberKind::Person, Role::Member))?;
+            for (n, seen) in all.iter().enumerate() {
+                let visibility = if *seen { Visibility::Organization } else { Visibility::Private };
+                tx.put(&Place { scope: Scope::team(&format!("{n:02}")), name: n.to_string(), visibility })?;
+            }
+            Ok(Value::Null)
+        }).unwrap();
+        let (mut found, mut after) = (Vec::new(), None);
+        loop {
+            let look = |v: &View| v.list::<Place>(&(), after.as_deref(), limit);
+            let page = e.look("r", Actor::member("me", "api"), 1, look).unwrap().0;
+            prop_assert!(page.items.len() <= limit);
+            prop_assert!(page.next.is_none() || page.items.len() == limit);
+            found.extend(page.items.into_iter().map(|p| p.name));
+            after = page.next;
+            if after.is_none() {
+                break;
+            }
+        }
+        let expected: Vec<_> = (0..seen.len()).filter(|n| seen[*n]).map(|n| n.to_string()).collect();
+        prop_assert_eq!(found, expected);
+    }
 }

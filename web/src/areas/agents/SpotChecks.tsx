@@ -162,7 +162,9 @@ export function SpotChecks() {
         <ul className="plain">
           {policies.map((o) => (
             <li key={`${o.place} ${o.version}`}>
-              <Link to={`/agents/rule/${encodeURIComponent(`spot_checks:${o.place}`)}`}>{name(o.place)}</Link>{" "}
+              <Link to={`/agents/rule/${encodeURIComponent(`spot_checks:${o.place}`)}`}>
+                <bdi>{name(o.place)}</bdi>
+              </Link>{" "}
               {t("{low} percent with a low risk, {medium} percent with a medium risk, {high} percent with a high risk", { low: o.shares.low, medium: o.shares.medium, high: o.shares.high })} <PolicyForm of={o} places={places} />
             </li>
           ))}

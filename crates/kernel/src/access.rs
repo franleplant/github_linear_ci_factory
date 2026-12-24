@@ -1083,6 +1083,39 @@ pub(crate) fn decide(state: &State, actor: &Actor, scope: &Scope) -> Result<Deci
     Ok(Decided { standing, steps })
 }
 
+/// Reads what decides about `actor` at each of these places, because each trip to the database counts
+/// where there are many.
+pub(crate) fn ahead<'a>(
+    state: &State,
+    actor: &Actor,
+    scopes: impl Iterator<Item = &'a Scope> + Clone,
+) -> Result<(), Fault> {
+    let mut keys = Vec::new();
+    for s in scopes.clone() {
+        keys.push(primary::<Place>(&s.0));
+        keys.push(primary::<crate::policy::Policy>(&s.0));
+    }
+    let others = actor.asked_by.iter().chain(&actor.owner).chain(&actor.helps);
+    for id in [&actor.member].into_iter().chain(others) {
+        let to: Vec<Subject> = match role_of(state, id)? {
+            rule::Role::Owner | rule::Role::Admin | rule::Role::Outsider => Vec::new(),
+            _ => {
+                let teams = teams_of(state, id)?;
+                let few = teams.iter().filter(|_| teams.len() <= MANY).cloned().map(Subject::Team);
+                few.chain([Subject::Member(id.clone())]).collect()
+            }
+        };
+        for s in scopes.clone() {
+            keys.push(crate::moderation::block_key(s, id));
+            keys.extend(to.iter().map(|to| primary::<Grant>(&grant_key(s, to))));
+        }
+    }
+    for some in keys.chunks(2000) {
+        state.read_ahead(&mut some.iter())?;
+    }
+    Ok(())
+}
+
 /// Everything that `actor` may do at this moment, to limit later what they leave behind (CODE-18). A
 /// place that is made afterwards is not in it, nor one that nobody described, unless `also` names it.
 pub(crate) fn could(state: &State, actor: &Actor, also: &[Scope]) -> Result<Caps, Fault> {
@@ -1090,20 +1123,7 @@ pub(crate) fn could(state: &State, actor: &Actor, also: &[Scope]) -> Result<Caps
     all.extend(also.iter().cloned());
     all.extend([Scope::org(), Scope::member(&actor.member)]);
     let mut can = Caps::only(Level::None);
-    // There can be thousands, and each trip to the database counts.
-    let known = |s: &Scope| {
-        let me = Subject::Member(actor.member.clone());
-        [
-            primary::<Place>(&s.0),
-            primary::<crate::policy::Policy>(&s.0),
-            primary::<Grant>(&grant_key(s, &me)),
-            crate::moderation::block_key(s, &actor.member),
-        ]
-    };
-    let keys: Vec<Vec<u8>> = all.iter().flat_map(known).collect();
-    for some in keys.chunks(2000) {
-        state.read_ahead(&mut some.iter())?;
-    }
+    ahead(state, actor, all.iter())?;
     for scope in all {
         let level = decide(state, actor, &scope)?.standing.level;
         if level > Level::None {

@@ -3,8 +3,8 @@ import { useState } from "react";
 import { Link, Route, Routes, useSearchParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { Ops, SettingFrom, SettingsOf } from "../../api/ops.gen";
-import { t } from "../../text";
-import { Loaded, Notice, Page, Section, Tabs, Tag, TextField } from "../../ui";
+import { fromServer, t } from "../../text";
+import { Loaded, Notice, Nowhere, Page, Section, Tabs, Tag, TextField } from "../../ui";
 import { ChoosePlace, PlaceName } from "../workflows/common";
 import { Policy } from "./Policy";
 
@@ -56,8 +56,8 @@ function OneGroup(p: { group: Group }) {
         {settings.map((s) => (
           <li key={s.id}>
             <div>
-              <h3>{s.address ? <Link to={s.address}>{s.name}</Link> : s.name}</h3>
-              <p className="muted small">{s.about}</p>
+              <h3>{s.address ? <Link to={s.address}>{fromServer(s.name)}</Link> : fromServer(s.name)}</h3>
+              <p className="muted small">{fromServer(s.about)}</p>
             </div>
             {s.now ? (
               <p>
@@ -101,7 +101,8 @@ export function Settings() {
   return (
     <Routes>
       <Route path="policy" element={<Policy />} />
-      <Route path="*" element={<All />} />
+      <Route index element={<All />} />
+      <Route path="*" element={<Nowhere />} />
     </Routes>
   );
 }

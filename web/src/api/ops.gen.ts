@@ -5490,6 +5490,19 @@ export type ProposalOut = {
   can_agree: boolean;
 };
 export type ProposalState = "created" | "dropped" | "asked" | "written";
+/** The pull request that a branch was last proposed with. */
+export type ProposedBranch = {
+  name: string;
+  /** Where the branch is. */
+  commit: Oid;
+  pull: number;
+  title: string;
+  state: PullRequestState;
+  /** The branch moved after that pull request was finished, so there may be more to propose. */
+  moved_on: boolean;
+  /** All that is on the branch has merged, and nothing open builds on it. It can be deleted. */
+  done: boolean;
+};
 /** A change to an agent or a workflow that was proposed because of what went wrong (FAC-24). */
 export type ProposedImprovement = {
   text: string;
@@ -5982,6 +5995,10 @@ export type QueueShort = {
   testing: number;
   paused: boolean;
   frozen: boolean;
+  /** Checks that something in line waits for and that nothing runs. Until that is settled, it cannot merge. */
+  nobody_runs: (string)[];
+  /** Since when the first of those waits, in milliseconds since 1970. */
+  stuck_since?: number | null;
 };
 export type QueueStep = "added" | "removed" | {
   testing: {
@@ -8289,6 +8306,7 @@ export type TroubleOut = {
   kind: TroubleKind;
   /** What it is about: a conversation, a ticket, or a branch as `REPOSITORY/BRANCH`. */
   about: string;
+  place: Scope;
   at: number;
   last: number;
   agents: (string)[];
@@ -18804,6 +18822,13 @@ export interface Ops {
   /** Pass as `expect` when changing it, to be refused if it changed in between. */
   version: number;
 } };
+  /** Which pull request each branch of a repository was last proposed with, and which branches are done: all that is on them has merged, and nothing open builds on them. */
+  "pulls.branches": { input: {
+  repo: string;
+}; output: {
+  /** By name. A branch that you see no pull request of is not here. */
+  items: (ProposedBranch)[];
+} };
   /** Takes what is new on the target branch into the branch of a pull request, with a commit that joins the two. */
   "pulls.catch_up": { input: {
   pull: number;
@@ -24009,6 +24034,7 @@ export interface Ops {
   kind: TroubleKind;
   /** What it is about: a conversation, a ticket, or a branch as `REPOSITORY/BRANCH`. */
   about: string;
+  place: Scope;
   at: number;
   last: number;
   agents: (string)[];
@@ -24046,6 +24072,7 @@ export interface Ops {
   kind: TroubleKind;
   /** What it is about: a conversation, a ticket, or a branch as `REPOSITORY/BRANCH`. */
   about: string;
+  place: Scope;
   at: number;
   last: number;
   agents: (string)[];
@@ -25668,6 +25695,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "pulls.approve": { title: "Approve", about: "Says that a version of a pull request should merge. It counts if you have write access and did not work on it yourself, unless the branch's rules say otherwise.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","text":"text"} },
   "pulls.ask_review": { title: "Ask for review", about: "Asks members or teams to review a pull request, or to look again after changes. Can also take a request back.", query: false, destructive: false, needs: ["pull","who"], fields: {"pull":"json","who":"json","take_back":"flag"} },
   "pulls.auto_merge": { title: "Merge when ready", about: "Merges a pull request, or adds it to the merge queue, as soon as nothing is missing any more. New commits do not stop it.", query: false, destructive: false, needs: ["pull","on"], fields: {"pull":"json","on":"flag"} },
+  "pulls.branches": { title: "What became of branches", about: "Which pull request each branch of a repository was last proposed with, and which branches are done: all that is on them has merged, and nothing open builds on them.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "pulls.catch_up": { title: "Bring up to date", about: "Takes what is new on the target branch into the branch of a pull request, with a commit that joins the two.", query: false, destructive: false, needs: ["pull"], fields: {"pull":"json"} },
   "pulls.changes": { title: "Changed files", about: "The files a pull request changes, most worth reading first, or only what changed since one of its versions.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json","since":"json"} },
   "pulls.checks": { title: "Checks", about: "How each check settled on exactly what this pull request would leave on its target branch, and which ones are required.", query: true, destructive: false, needs: ["pull"], fields: {"pull":"json"} },

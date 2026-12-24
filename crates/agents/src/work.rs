@@ -1319,7 +1319,8 @@ pub(crate) fn undone(v: &View, w: &Wish) -> Result<Option<(Session, Use)>, Fault
     if s.phase != Phase::Acting || s.request != w.request || !is_live(v, &s)? {
         return Ok(None);
     }
-    let what = s.wanted.get(w.wanted).filter(|x| x.result.is_none()).map(|x| x.what.clone());
+    // What already waits for a person was done as far as it can be. Doing it again would ask twice.
+    let what = s.wanted.get(w.wanted).filter(|x| x.is_next()).map(|x| x.what.clone());
     Ok(what.map(|u| (s, u)))
 }
 /// Takes what came of something the agent did, unless that no longer counts.

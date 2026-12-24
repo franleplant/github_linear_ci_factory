@@ -514,3 +514,21 @@ covers = "code"
 file = "crates/sim/tests/evidence.rs"
 check = "a_change_without_support_is_never_simply_ready"
 limits = "One pull request with one claim, as people and programs get it from the server. A weakened check is covered where the sentence is made, not here. What a list says a pull request waits for is as of the last thing that happened to it."
+
+[[claim]]
+supports = ["CODE-3", "PR-3"]
+claim = "Each branch says which pull request it was last proposed with and what became of that. It counts as done only while all that is on it has merged and nothing open goes into it, and only those who can read the repository learn any of this."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "a_branch_is_done_once_all_of_it_merged_and_nothing_builds_on_it"
+limits = "Two branches in one repository, and one of its members. A protected branch is left out by the same rule that shows it as protected, which this does not test. A branch that a workflow or a person elsewhere still uses counts as done."
+
+[[claim]]
+supports = ["CODE-3", "PR-3"]
+claim = "The branches of a repository are listed by what became of them, and a person deletes all that are done with one click and can take that back."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-branches.spec.ts"
+check = "a person sees which branches are done, and deletes all of them at once"
+limits = "Four branches. At most 1,000 are deleted at a time."

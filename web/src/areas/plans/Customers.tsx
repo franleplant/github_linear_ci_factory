@@ -319,8 +319,11 @@ export function Customers() {
   const read = useAll("customers.list", {});
   if (read.error?.refusal.code === "not_found")
     return (
-      <Notice title={t("You were not let in here")}>
+      <Notice title={t("You were not let in here")} state="no-access">
         <p>{t("Customers are kept apart, because not everyone should see their names. An administrator can let you in. Tickets still say how many customers want them.")}</p>
+        <button type="button" className="button" onClick={() => void read.refetch()}>
+          {t("Try again")}
+        </button>
       </Notice>
     );
   return (

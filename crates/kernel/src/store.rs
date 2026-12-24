@@ -93,6 +93,13 @@ pub struct Realm {
     written: VecDeque<Vec<Vec<u8>>>,
 }
 
+impl Realm {
+    /// How long its log is.
+    pub fn log_end(&self) -> u64 {
+        self.log.last().map_or(0, |r| r.seq)
+    }
+}
+
 /// A store in memory, for tests and simulation.
 #[derive(Default)]
 pub struct MemStore {

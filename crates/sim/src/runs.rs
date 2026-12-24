@@ -225,7 +225,7 @@ impl Network for Service {
         answer
     }
 }
-pub(crate) const MODEL_KEY: &str = "sk-stand-in-for-a-key";
+pub const MODEL_KEY: &str = "sk-stand-in-for-a-key";
 fn server(store: &Arc<FaultyStore>, service: &Arc<Service>, mind: &Arc<Mind>) -> Engine {
     let vault = Vault::new(vec![[9; 32]]).unwrap();
     app::engine(store.clone(), Files::memory())

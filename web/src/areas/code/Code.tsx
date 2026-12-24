@@ -1,9 +1,9 @@
 import { BookMarked, KeyRound } from "lucide-react";
-import { Link, Navigate, Route, Routes, useParams } from "react-router";
+import { Link, Route, Routes, useParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
 import type { RepoView } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { Loaded, Notice, Page, Rows, StatusMark, Time } from "../../ui";
+import { Loaded, Notice, Nowhere, Page, Rows, StatusMark, Time } from "../../ui";
 import { Branches } from "./Branches";
 import { Comparison, OneCommit } from "./Changes";
 import { Edit } from "./Edit";
@@ -133,7 +133,7 @@ function Repository() {
           <Route path="dependencies" element={<Dependencies repo={r} />} />
           <Route path="security" element={<Security repo={r} />} />
           <Route path="settings" element={<Settings repo={r} />} />
-          <Route path="*" element={<Navigate to={links.home(r.name)} replace />} />
+          <Route path="*" element={<Nowhere />} />
         </Routes>
       )}
     </Loaded>
