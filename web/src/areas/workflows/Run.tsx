@@ -321,7 +321,7 @@ function Actions(p: { detail: Detail }) {
   return (
     <>
       {run.state !== "succeeded" && <Act op="runs.rerun" input={{ run: run.id, from_failed: true }} label={t("Run again from the failure")} primary onDone={open} />}
-      <Act op="runs.rerun" input={{ run: run.id }} {...(run.state === "succeeded" ? { primary: true } : { label: t("Run all again") })} onDone={open} />
+      <Act op="runs.rerun" input={{ run: run.id }} {...(run.state === "succeeded" ? {} : { label: t("Run all again") })} onDone={open} />
     </>
   );
 }

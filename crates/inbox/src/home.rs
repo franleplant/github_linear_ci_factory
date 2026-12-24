@@ -64,7 +64,7 @@ pub struct SameQuestion {
     /// Its own decision, such as `decision:x7k2`.
     pub about: String,
     /// Who asks.
-    pub by: String,
+    pub by: Author,
     /// What the answer affects there, such as `ticket:k3f9`.
     pub affects: Vec<String>,
     /// What this one will do, for each of the `actions`, in the same order.

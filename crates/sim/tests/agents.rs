@@ -1200,6 +1200,8 @@ fn a_run_says_when_its_agent_did_only_a_part() {
         let give = json!({ "agent": "helper", "task": "Go.", "place": "team:core" });
         let run = o.ok(&o.owner, "agents.assign", give)["id"].clone();
         o.settle();
+        let trace = o.ok(&o.owner, "trace.show", json!({ "of": format!("run:{}", run.as_str().unwrap()) }));
+        assert_eq!(trace.to_string().contains("Partly done"), outcome == "partly", "{trace}");
         let run = o.ok(&o.owner, "runs.get", json!({ "run": run }))["run"].clone();
         (run["state"].clone(), run["partly"] == true)
     };

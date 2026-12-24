@@ -915,7 +915,7 @@ It answers:
 | `scenes` | list of {name, kind, before, after} |  |
 | `measurements` | list of {evidence, check, name, unit, more_is_better, before, after, difference, percent, samples, base} |  |
 | `critical` | {shown, lines_not_shown, files_not_shown, others, hidden} |  |
-| `impact` | {effects, revert, affected} |  |
+| `impact` | {effects, obstacles, revert, affected} |  |
 | `asked` | list of {rule, paths, kinds, at_least, before_and_after, met, missing, only_match} | What the branch's rules ask of the evidence. |
 | `other` | list of {id, check, kind, ended, strength, current, reported} | Failed ones first, and at most 300. |
 | `other_count` | number |  |
