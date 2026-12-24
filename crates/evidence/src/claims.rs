@@ -121,9 +121,13 @@ fn subject(claim: &str) -> String {
     format!("claim:{claim}")
 }
 /// Whether an agent and one of the others were added or changed by each other, or by the same agent,
-/// directly or through others. Then they are never independent (PR-6).
+/// directly or through others, or one of the others is the person who sponsors it. Then they are never
+/// independent (PR-6).
 pub(crate) fn related(v: &View, who: &str, others: &[String]) -> Result<bool, Fault> {
     v.as_system("who made an agent decides who is independent, and is not shown", |v| {
+        if kernel::access::person_behind(v, who)?.is_some_and(|p| others.contains(&p)) {
+            return Ok(true);
+        }
         let makers = kernel::access::makers(v, who)?;
         for o in others {
             if !makers.is_disjoint(&kernel::access::makers(v, o)?) {
@@ -562,7 +566,7 @@ impl Command for AcceptMatch {
         let others: Vec<String> = c.producers.iter().cloned().chain([m.by.member.clone()]).collect();
         if !independent(tx, &others)? {
             return Err(Fault::conflict(
-                "Someone who took part in this change, or who proposed the link, cannot accept it. Ask another reviewer.",
+                "Someone who took part in this change, or who proposed the link, cannot accept it. Nor can an agent of theirs. Ask another reviewer.",
             ));
         }
         let pool = Pool::open(tx, &c)?;
