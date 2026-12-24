@@ -262,7 +262,42 @@
 .between-row > .between-last { grid-column: 1 / -1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--small); }
 .between-row > .meta { grid-column: 1; }
 .between-row > .between-stands { grid-column: 2; grid-row: 1; justify-self: end; }
+@media (max-width: 720px) {
+  .row.between-row { grid-template-columns: minmax(0, 1fr); }
+  .row.between-row > * { grid-column: 1; grid-row: auto; justify-self: start; max-inline-size: 100%; margin: 0; }
+}
 
+/* What waits for an approval. */
+.approval-actions { max-block-size: 320px; overflow: auto; }
+.approval-policy { padding-block: var(--s3); border-block-end: 1px solid var(--line); }
+.approval-would { padding-inline-start: 20px; }
+.approval-input > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: var(--s3); padding-block: var(--s1); border-block-end: 1px solid var(--line); }
+.approval-input dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* What about the rules waits for a person, in one line. */
+.rules-short {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s1) var(--s5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Lines of an agent's text that go and come. */
+.agent-changed > * {
+  display: block;
+  text-decoration: none;
+}
+.agent-changed > del::before {
+  content: "- ";
+}
+.agent-changed > ins::before {
+  content: "+ ";
+}
+.agent-changed > del {
+  color: var(--muted);
+}
 /* All agents, in columns that line up. */
 .roster-find { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s3); }
 .roster-find > :first-child { flex: 0 1 300px; }
@@ -272,7 +307,7 @@
 .roster-name, .roster-doing { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); min-inline-size: 0; }
 .roster-name > .row-main { flex: 0 1 auto; }
 .roster-purpose { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-inline-size: 100%; }
-.roster-work { position: relative; z-index: 1; min-inline-size: 0; display: flex; flex-wrap: wrap; gap: 0 var(--s2); overflow-wrap: anywhere; }
+.roster-work { position: relative; z-index: 1; min-inline-size: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); overflow-wrap: anywhere; }
 .roster-work > a { display: inline-flex; align-items: center; min-block-size: 24px; }
 .roster-sponsor { min-inline-size: 0; overflow: hidden; }
 .roster-cost, .roster-age { text-align: end; }
@@ -283,6 +318,7 @@
   .roster > .row > .roster-name { grid-area: 1 / 2; }
   .roster > .row > .roster-age { grid-area: 1 / 3; align-self: start; }
   .roster > .row > .roster-doing { grid-row: 2; }
+  .roster > .row > .avatar { align-self: start; margin-block-start: 2px; }
   .roster > .row > :is(.roster-sponsor, .roster-results, .roster-cost) { display: none; }
 }
 

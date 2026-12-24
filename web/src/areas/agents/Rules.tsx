@@ -1,10 +1,10 @@
 // Every rule that people set for others, why it is there and which person agreed (FAC-28). What agents
 // propose waits at the top until a person agrees to exactly that text.
 import { Link, useParams } from "react-router";
-import { useRead } from "../../api/client";
+import { useAll, useRead } from "../../api/client";
 import type { ProposalOut, RuleOut, RuleReads } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
-import { Act, By, Facts, FormButton, Loaded, Page, Rows, Said, Section, StatusMark, TextField, Time, Who } from "../../ui";
+import { Act, By, Facts, FormButton, Loaded, Page, Reference, Rows, Said, Section, StatusMark, TextField, Time, Who } from "../../ui";
 import { AreaPage } from "./Agents";
 
 const page = (id: string) => `/agents/rule/${encodeURIComponent(id)}`;
@@ -65,6 +65,31 @@ export function ProposedRule(p: { of: ProposalOut }) {
   );
 }
 
+/** How many rules there are and what about them waits for a person, in one line. */
+export function RulesInShort() {
+  const x = useRead("rules.list", {}).data;
+  const waiting = useAll("approvals.list", { waiting: true }).data?.items.length ?? 0;
+  if (!x) return null;
+  const confirm = x.rules.filter((r) => r.to_confirm).length;
+  const parts = [
+    { to: "/agents/rules", says: plural(x.rules.length, { one: "{n} rule", other: "{n} rules" }), waits: false },
+    { to: "/agents/rules", says: plural(x.proposed.length, { one: "{n} proposed", other: "{n} proposed" }), waits: x.proposed.length > 0 },
+    { to: "/agents/rules", says: plural(confirm, { one: "{n} to confirm", other: "{n} to confirm" }), waits: confirm > 0, only: true },
+    { to: "/agents/approvals", says: plural(waiting, { one: "{n} action waits for approval", other: "{n} actions wait for approval" }), waits: waiting > 0, only: true },
+  ].filter((one) => one.waits || !one.only);
+  return (
+    <Section title={t("Rules")}>
+      <ul className="rules-short">
+        {parts.map((one) => (
+          <li key={one.says}>
+            <Link to={one.to}>{one.waits ? <StatusMark mark="paused" tone="wait">{one.says}</StatusMark> : one.says}</Link>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  );
+}
+
 /** One line: what it is about, what it asks for, why, and which person agreed. */
 function RuleRow(p: { of: RuleOut }) {
   const x = p.of;
@@ -90,6 +115,7 @@ function RuleRow(p: { of: RuleOut }) {
         ) : (
           asked > 0 && <StatusMark mark="empty" tone="wait">{plural(asked, { one: "{n} question", other: "{n} questions" })}</StatusMark>
         )}
+        {asked === 0 && !x.to_confirm && x.stopped.length > 0 && <span className="muted">{plural(x.stopped.length, { one: "Stopped {n}", other: "Stopped {n}" })}</span>}
       </span>
       <span className="rule-who">{last && <Who id={last.agreed_by} />}</span>
       <span className="rule-age muted">{last && <Time at={last.at} style="age" />}</span>
@@ -112,7 +138,7 @@ export function RuleList() {
                 ))}
               </Section>
             )}
-            <Section title={t("In force")}>
+            <Section title={t("In force")} actions={<Link to="/agents/approvals">{t("Actions that need approval")}</Link>}>
               {x.rules.length === 0 ? (
                 <p className="muted">{t("Nobody has set a rule that you can see.")}</p>
               ) : (
@@ -130,6 +156,11 @@ export function RuleList() {
   );
 }
 
+/** What was stopped. A branch has no page of its own, so its name has to do. */
+function What(p: { about: string }) {
+  const branch = /^ref:[^/]+\/refs\/(?:heads|tags)\/(.+)$/.exec(p.about)?.[1];
+  return branch ? <span dir="auto">{t("Change to {branch}", { branch })}</span> : <Reference subject={p.about} />;
+}
 /** What can be done about a rule, beside its title. */
 function RuleActions(p: { of: RuleOut }) {
   const x = p.of;
@@ -200,6 +231,22 @@ function Standing(p: { of: RuleOut }) {
           </ol>
         </Section>
       )}
+      <Section title={t("What it has stopped")}>
+        {(x.stopped ?? []).length === 0 ? (
+          <p className="muted">{t("Nothing that you can see, since it is kept track of.")}</p>
+        ) : (
+          <ol className="record">
+            {x.stopped.map((s) => (
+              <li key={`${s.about} ${s.by.member}`}>
+                <Time at={s.at} />
+                <div>
+                  <By of={s.by} /> <What about={s.about} /> {s.times > 1 && <span className="muted">{plural(s.times, { one: "{n} time", other: "{n} times" })}</span>}
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </Section>
       {x.steps.length > 1 && (
         <Section title={t("How it came to be")}>
           <ol className="record">

@@ -637,7 +637,7 @@ fn check_now(sim: &Sim, made: &[Made]) {
         let promised: u64 = of.iter().map(|r| r.cleanup_aside).sum::<u64>()
             + steps
                 .iter()
-                .filter(|s| s.also_pays.as_ref() == Some(&m.id) || of.iter().any(|r| r.id == s.run))
+                .filter(|s| s.also_pays.contains(&m.id) || of.iter().any(|r| r.id == s.run))
                 .map(|s| s.aside)
                 .sum::<u64>()
             + sessions.iter().filter(|s| s.draws.contains(&m.id)).map(|s| s.aside).sum::<u64>();

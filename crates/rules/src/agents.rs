@@ -111,6 +111,17 @@ pub fn may_use(granted: bool, changes: bool, untrusted_run: bool, listed_for_unt
     granted && (!changes || !untrusted_run || listed_for_untrusted)
 }
 
+/// Whether someone may end a cause for which an agent is paused (LIFE-8): what a person set ends only by a
+/// person.
+pub fn may_end_pause(set_by_person: bool, is_person: bool) -> bool {
+    is_person || !set_by_person
+}
+
+/// Whether a cause counts as set by a person after someone sets it, again or for the first time.
+pub fn hold_again(before: Option<bool>, is_person: bool) -> bool {
+    is_person || before == Some(true)
+}
+
 /// Something an agent kept from an earlier task (FAC-18).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
@@ -151,6 +162,25 @@ mod proofs {
         if may_recall(kept, untrusted_run) {
             assert!(kept.all_can_read);
             assert!(untrusted_run || !kept.untrusted || kept.accepted);
+        }
+    }
+
+    /// LIFE-8. All orders of 6 steps for one cause: once a person paused an agent, it stays paused until a
+    /// person ends that, whatever the system or agents do. An area holds it again under the same name.
+    #[kani::proof]
+    #[kani::unwind(7)]
+    fn what_a_person_paused_only_a_person_lets_go() {
+        let mut cause = Some(true);
+        let mut person_ended = false;
+        for _ in 0..6 {
+            let (hold, is_person): (bool, bool) = (kani::any(), kani::any());
+            if hold {
+                cause = Some(hold_again(cause, is_person));
+            } else if cause.is_some_and(|set| may_end_pause(set, is_person)) {
+                cause = None;
+                person_ended |= is_person;
+            }
+            assert!(person_ended || cause == Some(true));
         }
     }
 

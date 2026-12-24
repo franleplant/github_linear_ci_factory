@@ -276,6 +276,9 @@ pub struct Pull {
     /// Its author said what they were unsure of, or that there was nothing (PR-19).
     #[serde(default)]
     pub said_unsure: bool,
+    /// The template that its description follows, if there was one to choose (CODE-21).
+    #[serde(default)]
+    pub template: Option<String>,
     /// Tickets it closes when it merges.
     pub closes: Vec<String>,
     /// Someone with write access stands behind those links.

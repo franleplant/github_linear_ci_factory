@@ -1088,6 +1088,9 @@ task = "Change it."
     assert!(said[13].1 && log.contains("Blocked a connection to example.com"), "{said:?}\n{log}");
     let branch = s.must("code.branches", json!({ "repo": "shop" })).to_string();
     assert!(branch.contains("fix"), "{branch}");
+    // The run shows which guidance it followed (FAC-5).
+    let work = s.must("agents.work", json!({ "run": id, "at": 0 }));
+    assert_eq!(work["work"]["guidance"][0]["path"], "AGENTS.md", "{work}");
     let files = s.must("runs.files", json!({ "run": id })).to_string();
     assert!(files.contains("out/new.txt"), "{files}");
 }

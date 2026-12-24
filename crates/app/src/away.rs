@@ -7,6 +7,7 @@ use ::inbox::away::{All, Away, AwayLine, AwaySpent, GoalMoved, Reader};
 use ::pulls::Pull;
 use ::pulls::model::{Review, Verdict};
 use kernel::*;
+use objects::Source as _;
 use std::collections::BTreeSet;
 use tickets::model::Ticket;
 use tickets::projects::{Initiative, Project};
@@ -116,7 +117,8 @@ fn worth_a_look(v: &View, p: &Pull, measure: bool) -> Result<(u8, &'static str),
     }
     if let (true, Some(l)) = (measure, &p.landed) {
         let s = ::pulls::change::repo(v, &p.repo)?.reader(v)?;
-        let all = ::code::ops::browse::changes(&s, Some(l.before), l.commit)?;
+        let tree = |c| Ok::<_, Fault>(s.commit(c).map_err(::code::packs::fault)?.tree);
+        let all = ::code::ops::browse::changes(&s, Some(tree(l.before)?), tree(l.commit)?)?;
         let lines = |f: &::code::ops::browse::FileChange| {
             u64::from(f.lines_added.unwrap_or(0)) + u64::from(f.lines_removed.unwrap_or(0))
         };

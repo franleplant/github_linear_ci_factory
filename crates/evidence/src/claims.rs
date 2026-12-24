@@ -113,7 +113,7 @@ pub fn change(v: &View, on: &str) -> Result<Change, Fault> {
     (l.change)(v, on)?.ok_or_else(|| Fault::not_found("pull request or comparison with this name"))
 }
 
-fn said(tx: &Tx, repo: &str, why: &str, needed: &str) -> Result<Said, Fault> {
+pub(crate) fn said(tx: &Tx, repo: &str, why: &str, needed: &str) -> Result<Said, Fault> {
     let why = why.trim();
     if !needed.is_empty() && why.is_empty() {
         return Err(Fault::invalid(needed));

@@ -189,6 +189,17 @@ pub type OnDue = fn(&mut Tx, payload: &Value) -> Result<(), Fault>;
 /// Answers whether there was anything to do. Every server runs all of them for every
 /// organization, so what they do has to go through the outbox.
 pub type Worker = fn(&Engine, realm: &str, now: u64) -> Result<bool, Fault>;
+/// Looks at what a command did and would keep, and can still call it off. It is not called for what
+/// Plumbline does by itself.
+pub type Check = fn(&mut Tx, operation: &'static str, input: &Value) -> Result<(), Fault>;
+pub type KeepRefusal = fn(&mut Tx, who: &crate::Author, &Refusal) -> Result<(), Fault>;
+#[derive(Clone, Copy)]
+pub struct OnRefusal {
+    pub wants: fn(&Refusal) -> bool,
+    pub keep: KeepRefusal,
+    /// The refusal says that this happened, so it is not given if this fails.
+    pub promised: bool,
+}
 
 #[derive(Clone, Default)]
 pub struct Registry {
@@ -200,6 +211,8 @@ pub struct Registry {
     pub effects: BTreeMap<&'static str, OnResult>,
     pub timers: BTreeMap<&'static str, OnDue>,
     pub workers: BTreeMap<&'static str, Worker>,
+    pub refusals: Vec<OnRefusal>,
+    pub checks: Vec<Check>,
     pub(crate) put_again: BTreeMap<&'static str, crate::again::Again>,
     /// Two things registered under one name. Checked by a test over the whole product.
     pub duplicates: Vec<&'static str>,
@@ -268,6 +281,25 @@ impl Registry {
         if self.timers.insert(kind, on_due).is_some() {
             self.duplicates.push(kind);
         }
+        self
+    }
+    /// Runs after every command, before its consequences and in the same commit, for a preview too. A
+    /// refusal undoes the command.
+    pub fn check(mut self, c: Check) -> Self {
+        self.checks.push(c);
+        self
+    }
+    /// `keep` hears of every refusal that `wants` picks, with who was refused. What was refused left
+    /// nothing behind, so this runs by itself afterwards, and not for a preview. It is for keeping
+    /// track, and a refusal stands whether or not this works.
+    pub fn refusal(mut self, wants: fn(&Refusal) -> bool, keep: KeepRefusal) -> Self {
+        self.refusals.push(OnRefusal { wants, keep, promised: false });
+        self
+    }
+    /// The same for a refusal that says what `keep` does, such as that people are asked now. If that
+    /// fails, whoever is refused gets that answer instead, and can try again.
+    pub fn refusal_that_does(mut self, wants: fn(&Refusal) -> bool, keep: KeepRefusal) -> Self {
+        self.refusals.push(OnRefusal { wants, keep, promised: true });
         self
     }
     pub fn worker(mut self, name: &'static str, w: Worker) -> Self {

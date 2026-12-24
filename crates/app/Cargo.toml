@@ -14,6 +14,7 @@ serde_json.workspace = true
 chat.workspace = true
 convert.workspace = true
 kernel.workspace = true
+approvals.workspace = true
 rulebook.workspace = true
 tickets.workspace = true
 access.workspace = true

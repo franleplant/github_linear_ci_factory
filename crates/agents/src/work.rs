@@ -11,7 +11,8 @@ use crate::event;
 use crate::flags;
 use crate::hands::{self, Guide};
 use crate::memory;
-use crate::ops::{self, Agent};
+use crate::ops::Agent;
+use crate::owed;
 use crate::own;
 use crate::people;
 use crate::providers::{self, Model, Provider};
@@ -192,6 +193,9 @@ pub struct Session {
     pub step_failures: u64,
     /// It stopped without saying how it went, and was asked.
     pub asked_how: bool,
+    /// How often it was told that nothing shows what it did.
+    #[serde(default)]
+    pub owing: u64,
     pub plan: Vec<Milestone>,
     pub started_at: u64,
     pub ended_at: Option<u64>,
@@ -206,7 +210,7 @@ impl Session {
     /// What the agent is while it does this: the version in force, or the one that is rehearsed.
     pub(crate) fn definition(&self, v: &View) -> Result<Option<Definition>, Fault> {
         if self.rehearses {
-            return Ok(ops::at_version(v, &self.agent, self.version)?.map(|a| a.definition));
+            return Ok(compare::rehearsed(v, &self.run)?.map(|a| a.definition));
         }
         Ok(v.get::<Agent>(&self.agent)?.map(|a| a.definition))
     }
@@ -259,6 +263,10 @@ pub struct Outcome {
     /// Whether it ran tests, and how they went. Compared with what was recorded (FAC-30).
     #[serde(default)]
     pub tests: Tests,
+    /// Acceptance criteria of its changes that nothing shows, and that it said nothing about
+    /// (FAC-12). Worked out by Plumbline, whatever the agent says.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unproven: Vec<owed::Unproven>,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -469,9 +477,7 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
     let found = match agent(tx, &wants.agent)? {
         None => Err(format!("There is no agent called {} that Plumbline runs.", wants.agent)),
         Some((m, _)) if !m.active => Err(format!("{} was removed.", m.name)),
-        Some((m, _)) if tx.is_paused(&m)? => {
-            Err(format!("{} is paused, because nobody answers for it. Someone can become its sponsor.", m.name))
-        }
+        Some((m, _)) if tx.is_paused(&m)? => Err(crate::added::why_paused(tx, &m)?),
         Some((m, g)) => {
             let g = rehearsed.clone().unwrap_or(g);
             choose(tx, &g.definition)?.map(|c| (m, g, c))
@@ -540,6 +546,7 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
         failures: 0,
         step_failures: doing.steps[i].failures,
         asked_how: false,
+        owing: 0,
         plan: Vec::new(),
         started_at: tx.now(),
         ended_at: None,
@@ -657,12 +664,13 @@ pub fn tools(hands: &[Hand], helped: bool, memory: bool) -> Vec<Tool> {
                 "properties": {
                     "operation": text("Its exact name, such as tickets.comment."),
                     "input": { "type": "object", "description": "What it takes, as shown by find." },
+                    "ask": { "type": "boolean", "description": "true if you were refused because others could read what you read, and a person should decide about exactly this. You wait for their answer." },
                 },
             }),
         ),
         tool(
             "finish",
-            "Ends your work and reports how it went. Nothing can be done after it.",
+            "Ends your work and reports how it went. Nothing can be done after it. If you changed code, first show that each acceptance criterion holds, or say why you could not.",
             json!({
                 "type": "object", "additionalProperties": false, "required": ["outcome", "summary"],
                 "properties": {
@@ -798,7 +806,7 @@ fn ask(tx: &mut Tx, mut s: Session, delay: u64) -> Result<(), Fault> {
         input = s.known + s.fresh + AROUND;
     }
     let run = tx.get::<workflows::model::Run>(&s.run)?.ok_or_else(|| Fault::Broken("agents: no run".into()))?;
-    let own = [budget_of(&s.agent)];
+    let own = crate::added::budgets(tx, &s.agent)?;
     let rest = s.rest();
     let left = engine::left(tx, &run, &own)?.min(rest);
     let price = s.model.price(input);
@@ -956,7 +964,8 @@ fn took(tx: &mut Tx, mut s: Session, a: Answer, cost: u64) -> Result<(), Fault> 
     // It only spoke. What it said is its result, once it was asked to report properly.
     if s.asked_how || !s.told.is_empty() {
         if s.told.is_empty() {
-            let o = Outcome { summary: text, ..Outcome::default() };
+            let unproven = if s.rehearses { vec![] } else { owed::owed(tx, &s)? };
+            let o = Outcome { summary: text, unproven, ..Outcome::default() };
             return end(tx, s, o);
         }
         return ask(tx, s, 0);
@@ -1046,7 +1055,14 @@ fn act(tx: &mut Tx, mut s: Session) -> Result<(), Fault> {
             "find" => done(find(tx, &s, what.input["words"].as_str().unwrap_or_default())?, false),
             "finish" if !s.told.is_empty() => done("Someone wrote to you since. Read that first.".into(), true),
             "finish" => match serde_json::from_value::<Outcome>(what.input.clone()) {
-                Ok(o) => {
+                Ok(mut o) => {
+                    o.unproven = if s.rehearses { vec![] } else { owed::owed(tx, &s)? };
+                    if o.outcome != How::Failed
+                        && let Some(first) = owed::first(&mut s, &o.unproven)
+                    {
+                        s.wanted[n].result = done(first, true);
+                        continue;
+                    }
                     s.wanted[n].result = done("Reported.".into(), false);
                     flags::reported(tx, &s, &o)?;
                     return end(tx, s, o);
@@ -1129,6 +1145,17 @@ pub(crate) fn heard(tx: &mut Tx, at: &At, h: Heard) -> Result<(), Fault> {
     if s.phase != Phase::Acting || s.wanted.iter().any(|w| w.result.is_none()) {
         return save(tx, &s);
     }
+    if is_live(tx, &s)? {
+        return act(tx, s);
+    }
+    save(tx, &s)?;
+    engine::rested(tx, &s.attempt())
+}
+/// Something it wanted waited for a person, and may be tried again now.
+pub(crate) fn again(tx: &mut Tx, at: &At, id: &str) -> Result<(), Fault> {
+    let Some(mut s) = tx.get::<Session>(at)?.filter(|s| s.phase == Phase::Acting) else { return Ok(()) };
+    let Some(w) = s.wanted.iter_mut().find(|w| w.awaits.as_deref() == Some(id)) else { return Ok(()) };
+    w.awaits = None;
     if is_live(tx, &s)? {
         return act(tx, s);
     }

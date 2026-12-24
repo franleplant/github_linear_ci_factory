@@ -2,7 +2,7 @@
 
 use crate::definition::{self, Definition, Problem, millionths};
 use crate::uses::ModelUse;
-use crate::{event, operation, providers, work};
+use crate::{added, event, operation, providers, work};
 use ::access::model::MemberAdded;
 use kernel::access::names::LevelName;
 use kernel::op::RefusalCode;
@@ -137,7 +137,7 @@ pub(crate) fn at_version(v: &View, agent: &str, number: u64) -> Result<Option<Ag
     let read = read.map_err(|p| Fault::Broken(format!("agents: a saved version cannot be read: {}", p.message)))?;
     Ok(read.map(|definition| Agent { id: agent.to_owned(), version: number, definition }))
 }
-fn member(v: &View, id: &str) -> Result<Member, Fault> {
+pub(crate) fn member(v: &View, id: &str) -> Result<Member, Fault> {
     let found = v.get::<Member>(&id.to_owned())?;
     found.filter(|m| m.is_agent()).ok_or_else(|| Fault::not_found("such agent"))
 }
@@ -150,20 +150,24 @@ pub(crate) fn answers_for(v: &View, agent: &Member) -> Result<bool, Fault> {
         None => false,
     })
 }
-/// Whether the actor may change what an agent is. Never an agent for itself or one it made
-/// (ACC-12), and never a run that read something from outside.
 /// What an agent is limited to by what it is now, for the workflows that it had a part in (CODE-18).
 pub fn limits(v: &View, agent: &str) -> Result<Option<Caps>, Fault> {
     Ok(v.get::<Agent>(&agent.to_owned())?.map(|a| a.definition.caps()))
 }
-fn may_change(v: &View, agent: &Member) -> Result<bool, Fault> {
+/// Whether the actor may change what an agent is. Never an agent for itself or one it made (ACC-12),
+/// nor one that may do what it may not (CODE-18), and never a run that read something from outside.
+pub(crate) fn may_change(v: &View, agent: &Member) -> Result<bool, Fault> {
     let actor = v.actor();
     let Some(me) = v.get::<Member>(&actor.member)?.filter(|m| m.active) else { return Ok(false) };
     let its_own = me.is_agent() && (me.id == agent.id || agent.created_by.as_ref() == Some(&me.id));
     // The level narrows with the token or run, so a limited one does not carry its owner's right.
     let level = v.level(&Scope::org())?;
-    Ok(!its_own
-        && !v.in_untrusted_run()
+    // What it does counts against the budget of whoever added it, so that is not its to change either.
+    let above = || Ok::<_, Fault>(v.added_by(&me.id)?.contains(&agent.id));
+    if its_own || (me.is_agent() && (above()? || !v.beyond(&agent.id)?.is_empty())) {
+        return Ok(false);
+    }
+    Ok(!v.in_untrusted_run()
         && (level >= Level::Manage || (level >= Level::Read && !me.is_agent() && answers_for(v, agent)?)))
 }
 
@@ -210,16 +214,7 @@ impl Command for Save {
         })?;
         let me = tx.get::<Member>(&tx.actor().member.clone())?.filter(|m| m.active);
         let me = me.ok_or_else(|| Fault::refuse(RefusalCode::SignIn, "Sign in to do this."))?;
-        for (place, level) in d.places() {
-            if tx.level(&place)? < level {
-                let level = json!(LevelName::from(level));
-                return Err(refuse(&format!(
-                    "This agent asks for {} access to {}, which you do not have yourself. Remove it, or ask someone who has it to save the agent.",
-                    level.as_str().unwrap_or_default(),
-                    place.0
-                )));
-            }
-        }
+        may_have(tx, &d)?;
         let (m, old) = match &i.agent {
             Some(id) => {
                 let m = member(tx, id)?;
@@ -245,6 +240,7 @@ impl Command for Save {
         if now != m || i.agent.is_none() {
             tx.as_system("whether they may was decided above", |tx| tx.put(&now))?;
         }
+        added::changed(tx, &m.id, i.agent.is_none())?;
         let waits_for = give(tx, &m, old.as_ref().map(|a| &a.definition), &d)?;
         budget(tx, &m.id, old.as_ref().map(|a| &a.definition), &d)?;
         let a = Agent { id: m.id.clone(), version: old.map_or(1, |a| a.version + 1), definition: d };
@@ -256,6 +252,23 @@ impl Command for Save {
         tx.emit(&Scope::org(), &::access::model::subject(&a.id), &Saved { agent: a.id.clone(), version: a.version })?;
         Ok(SaveOut { agent: a, waits_for })
     }
+}
+/// Nobody describes an agent that asks for more than they have.
+pub(crate) fn may_have(v: &View, d: &Definition) -> Result<(), Fault> {
+    for (place, level) in d.places() {
+        if v.level(&place)? < level {
+            let level = json!(LevelName::from(level));
+            return Err(Fault::refuse(
+                RefusalCode::Forbidden,
+                format!(
+                    "This agent asks for {} access to {}, which you do not have yourself. Remove it, or ask someone who has it to save the agent.",
+                    level.as_str().unwrap_or_default(),
+                    place.0
+                ),
+            ));
+        }
+    }
+    Ok(())
 }
 /// A new agent. Any member can make one that they answer for themselves, because it can never do
 /// more than they can. Others need to manage the organization.
@@ -294,13 +307,16 @@ fn create(tx: &mut Tx, me: &Member, d: &Definition, sponsor: Option<Subject>) ->
     Ok(m)
 }
 /// Gives the agent access to the places it asks for where the actor manages them, and takes it
-/// back from places it no longer asks for.
+/// back from places it no longer asks for. An agent never gives more to one that it created, so that
+/// waits for a person (ACC-12).
 fn give(tx: &mut Tx, m: &Member, old: Option<&Definition>, new: &Definition) -> Result<Vec<Scope>, Fault> {
     let mut wanted = new.places();
     let before = old.map(Definition::places).unwrap_or_default();
     for p in before.keys() {
         wanted.entry(p.clone()).or_insert(Level::None);
     }
+    let by = tx.actor().member.clone();
+    let own = m.created_by.as_ref() == Some(&by) && tx.get::<Member>(&by)?.is_some_and(|b| b.is_agent());
     let mut waits_for = Vec::new();
     for (place, level) in wanted {
         if place == Scope::org() {
@@ -315,7 +331,7 @@ fn give(tx: &mut Tx, m: &Member, old: Option<&Definition>, new: &Definition) -> 
         if given == level || (given > level && before.get(&place) != Some(&given)) {
             continue;
         }
-        if tx.level(&place)? >= Level::Manage {
+        if tx.level(&place)? >= Level::Manage && !(own && level > given) {
             let why = Some("Its definition asks for less now.".to_owned());
             let i = ::access::teams::GiveAccessIn { place, to: grant, level: level.into(), why };
             ::access::teams::GiveAccess::run(tx, i)?;
@@ -414,6 +430,12 @@ pub struct AgentPage {
     /// Its text. Absent if it names places you cannot see.
     pub text: Option<String>,
     pub paused: bool,
+    /// Everything that holds it itself. It goes on when all of it is over.
+    pub holds: Vec<AgentHold>,
+    /// You can pause it and let it go on.
+    pub can_pause: bool,
+    /// Which agents added or changed it, and what it added or changed itself.
+    pub tree: added::Tree,
     pub can_change: bool,
     /// Pass as `expect` for `member:` and its identifier when changing it.
     pub at: u64,
@@ -443,7 +465,10 @@ impl Query for Get {
         Ok(AgentPage {
             at,
             paused: v.is_paused(&m)?,
+            holds: v.holds(&m.id)?,
+            can_pause: crate::pause::may_pause(v, &m)?,
             can_change: m.active && may_change(v, &m)?,
+            tree: added::tree(v, &m)?,
             member: m,
             agent,
             text,

@@ -1,7 +1,7 @@
 name = "Supply missing evidence"
 about = "When someone asks for stronger evidence for a claim, writes the test, proof or recording that shows whether it holds."
 group = "review"
-asks = ["repo"]
+asks = ["team", "repo"]
 at = "repo"
 
 [[agents]]
@@ -28,6 +28,7 @@ Push the check to the pull request's branch, or open a pull request of its own i
 the claim, and say what it does not cover.
 """
 [may]
+read = ["<<team>>"]
 write = ["<<repo>>"]
 [limits]
 dollars = 10
@@ -48,6 +49,7 @@ dollars = 10
 minutes = 180
 
 [may]
+read = ["<<team>>"]
 write = ["<<repo>>"]
 when_untrusted = []
 

@@ -108,6 +108,7 @@ name = "agents"
 version = "0.1.0"
 dependencies = [
  "access",
+ "approvals",
  "base64 0.22.1",
  "kernel",
  "proptest",
@@ -186,6 +187,7 @@ dependencies = [
  "activity",
  "admin",
  "agents",
+ "approvals",
  "base64 0.22.1",
  "chat",
  "code",
@@ -212,6 +214,18 @@ dependencies = [
  "tickets",
  "work",
  "workflows",
+]
+
+[[package]]
+name = "approvals"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+ "rulebook",
+ "rules",
+ "schemars",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -4297,6 +4311,7 @@ dependencies = [
  "proptest",
  "pulls",
  "queue",
+ "rulebook",
  "rules",
  "schemars",
  "serde",

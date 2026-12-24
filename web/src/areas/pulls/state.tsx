@@ -18,7 +18,17 @@ const states: Record<PullRequest["state"], { mark: Mark; name: string; tone?: To
 };
 
 /** Where it is. While it is open, whether the next step is its author's. */
-export function PullMark(p: { pull: Pick<PullRequest, "state" | "needs_work"> }) {
+/** With `waits`, an open one says what it waits for, which is more than that it is in review. */
+export function PullMark(p: { pull: Pick<PullRequest, "state" | "needs_work" | "waits_for">; waits?: boolean }) {
+  const { waits_for: next } = p.pull;
+  if (p.waits && p.pull.state === "open" && next)
+    return (
+      <StatusMark mark={p.pull.needs_work ? "paused" : states.open.mark} tone="wait">
+        <span dir="auto">
+          {plainly(next.text)} {next.more > 0 && plural(next.more, { one: "And {n} more thing.", other: "And {n} more things." })}
+        </span>
+      </StatusMark>
+    );
   if (p.pull.state === "open" && p.pull.needs_work)
     return (
       <StatusMark mark="paused" tone="wait">
@@ -124,17 +134,12 @@ export function PullRows(p: { label: string; items: Listed[]; repo?: boolean }) 
             {pull.state === "open" && changes_requested && <Tag tone="bad">{t("Changes requested")}</Tag>}
             {!isFinished(pull) && <WishMark subject={`pull:${pull.id}`} />}
             {pull.auto && !isFinished(pull) && <Tag tone="active">{t("Merges when ready")}</Tag>}
-            {pull.state === "open" && pull.waits_for && (
-              <span className="muted small" dir="auto">
-                {plainly(pull.waits_for.text)} {pull.waits_for.more > 0 && plural(pull.waits_for.more, { one: "And {n} more thing.", other: "And {n} more things." })}
-              </span>
-            )}
           </span>
           <span className="pull-repo mono muted">{p.repo !== false && <bdi>{repo_name}</bdi>}</span>
           <span className="pull-by">
             <By of={pull.author} />
           </span>
-          <PullMark pull={pull} />
+          <PullMark pull={pull} waits />
           <span className="pull-age muted">
             <Time at={pull.closed_at ?? pull.created_at} style="age" />
           </span>

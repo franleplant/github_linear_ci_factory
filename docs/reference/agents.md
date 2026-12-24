@@ -78,6 +78,37 @@ It answers:
 plumbline agents add-ready-made goal-to-tickets --team team:core
 ```
 
+## Apply improvement
+
+Puts a proposed change to an agent in force, exactly as it was compared with the version there is. All tasks of the comparison have to be over, and the agent must not have changed since.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_apply_improvement` |
+| Command line | `plumbline agents apply-improvement` |
+| API | `POST /api/v1/ORGANIZATION/agents.apply_improvement` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `comparison` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | {id, version, definition} |  |
+| `waits_for` | list of text | Places the agent asks for and cannot reach yet, because you do not manage them. Someone who does can give it access. |
+
+```sh
+plumbline agents apply-improvement k3f9a   # refused
+```
+
 ## Assign a task to an agent
 
 Starts an agent on a task of its own. It can do no more for you than you could, and tells how it went when it is done.
@@ -202,7 +233,8 @@ It takes:
 |---|---|---|
 | `agent` | text | Its identifier or its name. |
 | `first` | number | The versions to compare. |
-| `second` | number |  |
+| `second` | number | Optional. Leave it out if you give `draft`. |
+| `draft` | text | Optional. A draft of yours from `agents.improve`, to compare with the version that it would change. |
 | `tasks` | list of text | Optional. Runs whose tasks they do again. The agent's latest ones, if left out. |
 | `most` | number | Optional. How many of the latest tasks, up to 100. 20 if left out. |
 | `dollars` | number | Optional. The most that one version may spend on one task. What the agent may spend, if left out. |
@@ -218,9 +250,11 @@ It answers:
 | `by` | {member, client, run} |  |
 | `at` | number |  |
 | `tasks` | list of {past, first, second, judged} |  |
+| `proposed` | {text, about, goes_by, applied} | Optional. The second version was only proposed. |
 
 ```sh
-COMPARISON=$(plumbline agents compare $TRIAGE 1 2 --most 10 --only id)
+plumbline agents compare $TRIAGE 2 --draft k3f9a   # refused
+COMPARISON=$(plumbline agents compare $TRIAGE 1 --second 2 --most 10 --only id)
 ```
 
 ## Comparison of two versions
@@ -261,6 +295,8 @@ It answers:
 | `cost` | {first, second, same, verdict} | Only tasks that neither version failed. |
 | `time` | {first, second, same, verdict} |  |
 | `tasks` | list of {past, task, first, second, judged} |  |
+| `proposed` | {text, about, goes_by, applied} | Optional. What the second version would be, if it was only proposed. Absent if you cannot read all that it goes by. |
+| `can_apply` | yes or no | Whether you could put it in force now. |
 
 ```sh
 plumbline agents comparison $COMPARISON
@@ -367,6 +403,7 @@ It answers:
 | `said` | text | What the model says about it, or why there is no text. |
 | `model` | text | The model that writes it. |
 | `cost` | number | What it cost so far, in millionths of a dollar. |
+| `improves` | {agent, version, runs} | Optional. Which agent it improves, and the runs that went wrong. |
 
 ```sh
 DRAFT=$(plumbline agents draft agent "Answer questions about our refund rules" --only id)
@@ -466,10 +503,15 @@ It answers:
 | `agent` | {id, version, definition} | Optional. Absent for an agent that works outside Plumbline. |
 | `text` | text | Optional. Its text. Absent if it names places you cannot see. |
 | `paused` | yes or no |  |
+| `holds` | list of {agent, cause, why, by, at, by_person} | Everything that holds it itself. It goes on when all of it is over. |
+| `can_pause` | yes or no | You can pause it and let it go on. |
+| `tree` | {by, held_by, agents, workflows, can_take_over, beyond_you} | Which agents added or changed it, and what it added or changed itself. |
 | `can_change` | yes or no |  |
 | `at` | number | Pass as `expect` for `member:` and its identifier when changing it. |
 
 ```sh
+plumbline agents get $TRIAGE --only holds
+plumbline agents get $TRIAGE --only tree
 plumbline agents get $TRIAGE --version 1
 ```
 
@@ -503,9 +545,46 @@ It answers:
 | `said` | text | What the model says about it, or why there is no text. |
 | `model` | text | The model that writes it. |
 | `cost` | number | What it cost so far, in millionths of a dollar. |
+| `improves` | {agent, version, runs} | Optional. Which agent it improves, and the runs that went wrong. |
 
 ```sh
+plumbline agents get-draft k3f9a   # refused
 plumbline agents get-draft $DRAFT
+```
+
+## Propose an improvement
+
+Has a model read what went wrong in the latest tasks of an agent and propose a change to its text. Read it with agents.get_draft. Nothing changes: give the draft to agents.compare to have it do past tasks beside the version in force, and a person can then put it in force.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_improve` |
+| Command line | `plumbline agents improve` |
+| API | `POST /api/v1/ORGANIZATION/agents.improve` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text | Its identifier or its name. |
+| `model` | text | Optional. The model that writes the proposal. The organization's first one if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `state` | writing\|ready\|unclear\|failed |  |
+| `text` | text | What it wrote, once it is ready. It is not saved. |
+| `said` | text | What the model says about it, or why there is no text. |
+| `model` | text | The model that writes it. |
+| `cost` | number | What it cost so far, in millionths of a dollar. |
+| `improves` | {agent, version, runs} | Optional. Which agent it improves, and the runs that went wrong. |
+
+```sh
+plumbline agents improve $TRIAGE   # refused
 ```
 
 ## Judge a task
@@ -541,6 +620,7 @@ It answers:
 | `by` | {member, client, run} |  |
 | `at` | number |  |
 | `tasks` | list of {past, first, second, judged} |  |
+| `proposed` | {text, about, goes_by, applied} | Optional. The second version was only proposed. |
 
 ```sh
 plumbline agents judge $COMPARISON $RUN --better second   # refused
@@ -633,6 +713,37 @@ It answers:
 plumbline agents memory $TRIAGE
 ```
 
+## Pause agent
+
+Stops one agent until a person lets it go on. It starts nothing new and can do nothing here, its runs wait, and so do the agents and workflows that it added. If it works in a program of its own, that program does not stop.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_pause` |
+| Command line | `plumbline agents pause` |
+| API | `POST /api/v1/ORGANIZATION/agents.pause` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `why` | text | For whoever wonders why it does nothing. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `paused` | yes or no |  |
+| `holds` | list of {agent, cause, why, by, at, by_person} | Everything that holds it itself. It goes on when all of it is over. |
+
+```sh
+plumbline agents pause $TRIAGE --why "It renames tickets that are fine."
+```
+
 ## Quality of work
 
 What became of the changes that a workflow or an agent made: how many were merged, taken back, sent back by a reviewer or abandoned, about how much time people spent on them, and what a merged change cost. Only work in places you can read is counted.
@@ -692,6 +803,38 @@ It answers:
 
 ```sh
 plumbline agents ready-made
+```
+
+## Let agent go on
+
+Ends every pause of this agent that someone set by hand. If something else holds it, such as a sponsor who left or an agent that added it, it stays paused, and the answer says so.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_resume` |
+| Command line | `plumbline agents resume` |
+| API | `POST /api/v1/ORGANIZATION/agents.resume` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `paused` | yes or no |  |
+| `holds` | list of {agent, cause, why, by, at, by_person} | Everything that holds it itself. It goes on when all of it is over. |
+
+```sh
+plumbline agents resume $TRIAGE   # refused
 ```
 
 ## Save agent
@@ -782,6 +925,45 @@ It answers:
 
 ```sh
 plumbline agents stop-all team:core
+```
+
+## Take over agent
+
+Accepts an agent as it stands. The agents that added or changed it do not count any more, so it no longer pauses with them or spends from their budgets. From then on it can do at most what you can do now.
+
+A person has to confirm it with their own sign-in.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `agents_take_over` |
+| Command line | `plumbline agents take-over` |
+| API | `POST /api/v1/ORGANIZATION/agents.take_over` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text |  |
+| `version` | number | Optional. The version that you read, for an agent that Plumbline runs. If it was changed since, nothing happens. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `name` | text |  |
+| `kind` | person\|agent |  |
+| `role` | owner\|admin\|member\|guest\|outsider |  |
+| `sponsor` | {member}\|{team} | Optional. The person or team accountable for an agent. While there is none, or they have left, the agent can do nothing. |
+| `created_by` | text | Optional. The agent or person that created this agent. An agent cannot raise one it created. |
+| `changed_by` | list of text | Optional. Other agents that changed what this agent is. They stay here when someone changes it again. |
+| `account` | text | Optional. The person's account, which is how they sign in. Agents have none. |
+| `active` | yes or no | False once they left or were removed. They stay on record, because what they did does. |
+
+```sh
+plumbline agents take-over $TRIAGE --version 2   # refused
 ```
 
 ## Tell a working agent

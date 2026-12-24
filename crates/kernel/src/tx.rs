@@ -120,6 +120,16 @@ impl<'a> State<'a> {
         self.read.borrow_mut().insert(key.to_vec(), found.clone());
         Ok(found)
     }
+    /// What was there before the command that is being carried out.
+    fn before_raw(&self, key: &[u8]) -> Result<Option<Vec<u8>>, StoreError> {
+        if !self.pending.borrow().contains_key(key) {
+            return self.get_raw(key);
+        }
+        match self.accepted.borrow().get(key) {
+            Some(v) => Ok(v.clone()),
+            None => self.snapshot.get(key),
+        }
+    }
     pub fn put_raw(&self, key: Vec<u8>, value: Option<Vec<u8>>) {
         self.pending.borrow_mut().insert(key, value);
     }
@@ -487,6 +497,13 @@ impl<'a> View<'a> {
         };
         Err(self.refusal(missing, scope)?)
     }
+    /// Some of the people who manage a place, for whoever can see the members (ACC-7).
+    pub fn who_manages(&self, scope: &Scope) -> Result<Vec<Member>, Fault> {
+        if self.decided(&Scope::org())?.standing.level < Level::Read {
+            return Ok(Vec::new());
+        }
+        access::who_can_give(self.state, scope)
+    }
     /// Says what is missing and who can give it, without revealing what they cannot see (ACC-7).
     fn refusal(&self, missing: Missing, scope: &Scope) -> Result<Fault, Fault> {
         let (needs, place) = match missing {
@@ -524,6 +541,7 @@ impl<'a> View<'a> {
                     .into()
             }
             Some(access::Reason::Sponsor) => "This agent has it, but its sponsor does not.".into(),
+            Some(access::Reason::AddedBy) => "Whoever added or changed this agent does not have it.".into(),
             Some(access::Reason::Owner) => "The owner of this workflow does not have it.".into(),
             Some(access::Reason::Helps) => "This is help for someone who does not have it.".into(),
             Some(access::Reason::AskedBy) => "The person who asked for this does not have it.".into(),
@@ -743,6 +761,11 @@ impl<'a> View<'a> {
     /// Whether nobody is accountable for an agent now, so that it can do nothing (ACC-5).
     pub fn is_paused(&self, m: &Member) -> Result<bool, Fault> {
         access::is_paused(self.state, m)
+    }
+    /// The agent because of which this one is paused: it added or changed it, and is paused or gone
+    /// itself (CODE-18).
+    pub fn held_by(&self, m: &Member) -> Result<Option<Member>, Fault> {
+        access::held_by(self.state, m)
     }
     /// The position of the last command, which is how long the log is.
     pub fn position(&self) -> Result<u64, Fault> {
@@ -1058,6 +1081,17 @@ impl<'a> Tx<'a> {
             audited: E::AUDITED,
         });
         Ok(())
+    }
+
+    /// What has happened so far in this command.
+    pub fn happened(&self) -> &[Event] {
+        &self.events
+    }
+    /// The [`View::version`] of an object before this command. 0 if there was none.
+    pub fn version_before(&self, subject: &str) -> Result<u64, Fault> {
+        let found = self.state.before_raw(&encode(&("version", subject)))?;
+        let found: Option<(u64, Scope)> = found.map(|b| serde_json::from_slice(&b)).transpose()?;
+        Ok(found.map_or(0, |(seq, _)| seq))
     }
 
     /// Sets a timer of a kind in the registry, to ring at `due`. Returns its identifier.
