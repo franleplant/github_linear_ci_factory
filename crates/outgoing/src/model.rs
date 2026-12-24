@@ -86,6 +86,9 @@ pub struct Delivery {
     pub attempts: Vec<Attempt>,
     /// How often it has failed since it was made or last repeated.
     pub failures: usize,
+    /// How often it was put on its way, for the first time or again.
+    #[serde(default)]
+    pub turn: u64,
 }
 impl Record for Delivery {
     const TABLE: &'static str = "outgoing_delivery";
