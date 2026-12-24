@@ -149,6 +149,10 @@ pub fn person_behind(v: &View, member: &str) -> Result<Option<String>, Fault> {
 /// What holds for a whole organization. There is one.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Organization {
+    /// No other organization ever has it, also not one that takes over the address later. Empty for
+    /// one from before there were ids, until something needs it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     pub name: String,
     /// Content by any member counts as trusted, and not only by those who can write where it is
     /// (ACC-14).
@@ -656,6 +660,11 @@ impl Actor {
     }
     pub fn nobody(route: &str) -> Self {
         Actor::member("", route)
+    }
+    /// A person at the screen, signed in themselves, and no program or run that acts for them. It
+    /// does not say that they confirmed it just now, which is what [`Actor::in_person`] is for.
+    pub fn is_on_screen(&self) -> bool {
+        self.route == "web" && !self.member.is_empty() && self.client.is_none() && self.run.is_none()
     }
     pub fn author(&self) -> Author {
         Author { member: self.member.clone(), client: self.client.clone(), run: self.run.clone() }

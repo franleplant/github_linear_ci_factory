@@ -537,6 +537,13 @@ export type BeforeAfter = {
   before?: CapturedSide | null;
   after?: CapturedSide | null;
 };
+/** Someone with more agents than they keep up with. */
+export type BehindSponsor = {
+  sponsor: Subject;
+  agents: number;
+  /** Questions and flags of these agents that have waited for more than a day. */
+  waiting: (string)[];
+};
 export type Better = "first" | "second" | "same";
 export type Branch = {
   name: string;
@@ -789,6 +796,14 @@ export type ChangeImpact = {
 };
 /** What a change does, as far as reading it tells (EV-21). */
 export type ChangeKind = "public_interface" | "stored_data" | "permissions" | "dependencies" | "configuration" | "cost" | "critical_code";
+/** A commit in the list of what changed. */
+export type ChangeOfPart = {
+  commit: Oid;
+  title: string;
+  at: number;
+  /** The pull request that brought it. */
+  brought?: Included | null;
+};
 /** How much can go wrong with a change, as far as what it touches tells. */
 export type ChangeRisk = "low" | "medium" | "high";
 export type ChangeSide = "before" | "after";
@@ -1129,6 +1144,12 @@ export type ClaimText = {
   from: ClaimSource;
   /** Whoever added it. Absent for a ticket's. */
   by?: Author | null;
+};
+export type Claims = {
+  supported: number;
+  failing: number;
+  /** Nothing speaks for them or against them yet. */
+  open: number;
 };
 /** How claims stand on one pull request. For a ticket, only those that are its criteria. */
 export type ClaimsOfChange = {
@@ -1685,6 +1706,8 @@ export type DeployPolicy = {
 };
 /** Somewhere that software runs, such as production. */
 export type DeployTarget = {
+  /** No other target ever has it, also not one of the same name later. Empty for one from before there were ids, until something needs it. */
+  id?: string;
   place: Scope;
   name: string;
   /** Where it can be seen. */
@@ -1853,6 +1876,22 @@ export type DocReply = {
   at: number;
   text: string;
   origin: Origin;
+};
+/** What a part does, in plain words. */
+export type Does = {
+  text: string;
+  written_by: WrittenBy;
+  /** Who wrote it for the map, and when. Absent for what the code itself says. */
+  by?: Author | null;
+  at?: number | null;
+  model?: string | null;
+  /** The version of the code it describes. For the words of the code, that of the map. */
+  commit: Oid;
+  /** The file and line that says it, or the folder that it describes. */
+  path: string;
+  line?: number | null;
+  /** The code changed since it was written, so it may no longer be right. */
+  out_of_date: boolean;
 };
 export type Door = {
   id: string;
@@ -2602,6 +2641,18 @@ export type Hold = {
   /** How long it lasts without a sign of life, in milliseconds. Absent if it does not run out. */
   length?: number | null;
 };
+/** Something a repository says always holds, for the parts it is about. */
+export type HoldsForPart = {
+  /** Such as `claim:k3f9`. */
+  claim: string;
+  text: string;
+  /** How well it is supported on the main branch, in a word. */
+  state: string;
+  /** Whether what is known speaks for it. Absent if nothing speaks for or against. */
+  good?: boolean | null;
+  /** What it is about. Everything, if empty. */
+  paths: (string)[];
+};
 /** How far something has come, from what can be shown (PLAN-8). */
 export type HowFar = {
   /** In percent. Merged changes and supported criteria count. A status someone set counts only for tickets that have neither. Estimates weigh, and a ticket without one counts as 1. */
@@ -2618,6 +2669,8 @@ export type HowFar = {
   /** Tickets that are in places you cannot see. They are not counted above. */
   hidden: number;
 };
+/** How someone looked at code. */
+export type HowLooked = "approved" | "read" | "reviewed";
 export type ImpactEffect = {
   affects: ImpactKind;
   path: string;
@@ -2929,6 +2982,16 @@ export type Lane = {
   percent: number;
   projects: (ProjectBrief)[];
 };
+/** The last time a person did something in a part. */
+export type LastLook = {
+  how: HowLooked;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** Who it was. Absent for reading, which nobody is named for. */
+  by?: string | null;
+  /** The pull request it was about, such as `pull:12`. */
+  subject?: string | null;
+};
 /** Something that should have followed from an event, and has not yet. */
 export type Late = {
   /** What has not heard of it, such as `inbox`. */
@@ -2973,6 +3036,8 @@ export type LedBy = {
   /** The workflow's name. */
   name: string;
 };
+/** What becomes of something open when its agent is retired. */
+export type LeftHow = "passed_on" | "stays_open" | "stopped" | "withdrawn" | "paused";
 /** Something that did not fit, or that a trusted run should not see by accident. */
 export type LeftOut = {
   what: string;
@@ -2989,6 +3054,12 @@ export type LeftQueue = {
   head: Oid;
   /** Milliseconds since 1970. */
   at: number;
+};
+export type LeftWork = {
+  /** The object, such as `ticket:k3f9`. */
+  about: string;
+  title: string;
+  how: LeftHow;
 };
 export type LevelName = "none" | "read" | "write" | "manage";
 export type LicenseCount = {
@@ -3193,6 +3264,8 @@ export type MachineWork = {
   cases?: (FailedCase)[];
   /** The names of secrets to ask for with `machines.secrets`, and to set in the environment. */
   secrets: (string)[];
+  /** Proofs of who it is, which `machines.secrets` gives too: the environment variable that says where each is, and the service it is for. */
+  prove?: Record<string, string>;
   /** The only network addresses it may reach. */
   reach: (string)[];
   /** The contents to work on. */
@@ -3964,6 +4037,28 @@ export type Parameter = {
   about?: string;
   /** Used when nothing is given. Without one, it has to be given. */
   default?: string | null;
+};
+export type PartView = {
+  /** Its folder. Empty for everything that is in no other part. */
+  path: string;
+  /** The package it is, if it is one. */
+  package?: string | null;
+  files: number;
+  /** Absent while nobody said, and its code does not either. */
+  does?: Does | null;
+  /** The parts it depends on, by their folders. */
+  uses: (string)[];
+  /** The parts that depend on it. */
+  used_by: (string)[];
+  /** What should always hold for it. */
+  claims: Claims;
+  /** How many changes it had in the last 30 days, and when the last one was. */
+  changes: number;
+  changed_at?: number | null;
+  /** The last time that a person read, reviewed or approved something in it. */
+  looked?: LastLook | null;
+  /** It changes often, and no person looked at it for a week or longer: how many changes nobody has seen. */
+  unseen?: number | null;
 };
 export type Passed = {
   check: string;
@@ -5020,6 +5115,59 @@ export type Rhythm = {
 };
 };
 export type RoleName = "owner" | "admin" | "member" | "guest" | "outsider";
+export type RosterLast = {
+  /** Milliseconds since 1970. */
+  at: number;
+  /** What it did something to. */
+  about: string;
+};
+/** Something worth a look. */
+export type RosterNote = {
+  same: (string)[];
+} | "idle" | "costly";
+/** What came of an agent's work in the last 28 days, as far as you can read it. */
+export type RosterRecord = {
+  /** Pull requests that merged and were not taken back. */
+  merged: number;
+  reverted: number;
+  /** Pull requests that were closed without merging. */
+  abandoned: number;
+  /** Tickets assigned to it that were finished. */
+  tickets: number;
+};
+export type RosterState = "working" | "waiting" | "idle" | "paused" | "unknown";
+/** Something an agent has to do. */
+export type RosterWork = {
+  /** The object, such as `ticket:k3f9`. */
+  about: string;
+  title?: string | null;
+  /** How it stands, in one sentence. */
+  what: string;
+  /** It goes on now. Otherwise it waits. */
+  goes_on: boolean;
+  /** Milliseconds since 1970. */
+  since: number;
+};
+export type Rostered = {
+  member: Member;
+  /** What it is for. Absent if nobody said so. */
+  purpose?: string | null;
+  /** The teams it is in. */
+  teams: (string)[];
+  /** Plumbline does not run it. */
+  outside: boolean;
+  state: RosterState;
+  /** What it is doing or waiting for, what goes on first. At most three. */
+  work: (RosterWork)[];
+  /** How much more there is. */
+  more: number;
+  /** The last thing it did that you can see. Absent if that is not known. */
+  last?: RosterLast | null;
+  /** In the last 28 days, in millionths of a dollar. Absent if it is not known, as with agents that work elsewhere. */
+  cost?: number | null;
+  record: RosterRecord;
+  notes: (RosterNote)[];
+};
 /** One row of what someone can choose. */
 export type RouteShown = {
   kind: NoticeKind;
@@ -6354,6 +6502,23 @@ export type UsageSum = {
   /** In millionths of a dollar. */
   cost: number;
 };
+export type UseOfPart = {
+  /** The folder of the part that is used. */
+  part: string;
+  /** How many files name something from it. None, if only the file that describes the package says so. */
+  files: number;
+  /** One place that shows it. */
+  path: string;
+  line: number;
+};
+export type UsedBy = {
+  /** The folder of the part that uses it. */
+  part: string;
+  files: number;
+  /** One place that shows it. */
+  path: string;
+  line: number;
+};
 /** An image that a step ran in, or that of a service it used. */
 export type UsedImage = {
   name: string;
@@ -6686,6 +6851,8 @@ export type WorkflowPermissions = {
   when_untrusted?: (string)[];
   /** Secrets that its steps can name. */
   secrets?: (string)[];
+  /** Services to which its steps can prove which workflow they are, such as `sts.amazonaws.com`, so that no key for them has to be kept as a secret. */
+  prove?: (string)[];
   /** Targets that it can deploy to, such as `production`. */
   deploy?: (string)[];
 };
@@ -6698,6 +6865,15 @@ export type WorkflowProblem = {
   /** The field it is about, such as `needs`. */
   field: string;
   message: string;
+};
+/** Something that a run of the workflow can be for. */
+export type WorkflowProofCase = {
+  /** What stands in a proof as `for`: `target`, `branch`, `pull_request`, `merge_queue`, `schedule`, `by_hand`, `request`, `event`, or `test`. */
+  for: string;
+  /** The name of the target or branch. */
+  name?: string | null;
+  /** To be compared in full. Absent for a branch that does not exist, and for one that is older than proofs until the next commit comes to it. */
+  subject?: string | null;
 };
 export type WorkflowProposalPart = {
   step: string;
@@ -6749,6 +6925,8 @@ export type WorkflowStep = {
   env?: Record<string, string>;
   /** Secrets given to this step only, as environment variables of the same name. */
   secrets?: (string)[];
+  /** Proofs of which workflow it is, each for one service. The environment variable of this name says in which file the step finds it, for example `AWS_WEB_IDENTITY_TOKEN_FILE = "sts.amazonaws.com"`. It lasts 10 minutes, and the file is kept fresh while the step runs. */
+  prove?: Record<string, string>;
   /** The name of the environment it runs in. What the step itself says wins. */
   environment?: string | null;
   /** The image it runs in. */
@@ -6873,6 +7051,8 @@ export type Writer = {
   name: string;
   kind: MemberKind;
 };
+/** Who wrote what is said about a part. */
+export type WrittenBy = "code" | "person" | "program";
 
 export interface Ops {
   /** Creates an agent with a sponsor, or adds a person who will sign in later. To invite a person, use access.invite. */
@@ -6965,6 +7145,8 @@ export interface Ops {
   /** Trust what any member writes, even where they cannot write to the repository or team. */
   trusts_members?: boolean | null;
 }; output: {
+  /** No other organization ever has it, also not one that takes over the address later. Empty for one from before there were ids, until something needs it. */
+  id?: string;
   name: string;
   /** Content by any member counts as trusted, and not only by those who can write where it is (ACC-14). */
   trusts_members?: boolean;
@@ -7115,6 +7297,8 @@ export interface Ops {
 } };
   /** The organization's name and settings. */
   "access.organization": { input: Record<string, never>; output: {
+  /** No other organization ever has it, also not one that takes over the address later. Empty for one from before there were ids, until something needs it. */
+  id?: string;
   name: string;
   /** Content by any member counts as trusted, and not only by those who can write where it is (ACC-14). */
   trusts_members?: boolean;
@@ -9070,6 +9254,46 @@ export interface Ops {
   /** The code changed, and this is from before. */
   reading: boolean;
 } };
+  /** Says in plain words what a part of a repository does. What a person wrote is only changed by a person. What a program wrote is marked as such, and either is marked as out of date once the code changes. */
+  "code.describe_part": { input: {
+  repo: string;
+  /** Its folder, as `code.map` gives it. Empty for everything that is in no other part. */
+  part: string;
+  /** What it does, in a few plain sentences. Leave it empty to go back to what the code says. */
+  text: string;
+}; output: {
+  /** Its folder. Empty for everything that is in no other part. */
+  path: string;
+  /** The package it is, if it is one. */
+  package?: string | null;
+  files: number;
+  /** Absent while nobody said, and its code does not either. */
+  does?: Does | null;
+  /** The parts it depends on, by their folders. */
+  uses: (string)[];
+  /** The parts that depend on it. */
+  used_by: (string)[];
+  /** What should always hold for it. */
+  claims: Claims;
+  /** How many changes it had in the last 30 days, and when the last one was. */
+  changes: number;
+  changed_at?: number | null;
+  /** The last time that a person read, reviewed or approved something in it. */
+  looked?: LastLook | null;
+  /** It changes often, and no person looked at it for a week or longer: how many changes nobody has seen. */
+  unseen?: number | null;
+  commit: Oid;
+  /** The code changed, and this is from before. */
+  reading: boolean;
+  /** Each use, with one place that shows it. */
+  uses_at: (UseOfPart)[];
+  used_at: (UsedBy)[];
+  holds: (HoldsForPart)[];
+  /** The latest changes of the last 90 days, at most 20, with what brought each. */
+  latest: (ChangeOfPart)[];
+  /** The last time that a person read, reviewed and approved something in it. */
+  looks: (LastLook)[];
+} };
   /** The lines of one file that differ between two branches, tags or commits. */
   "code.diff": { input: {
   repo: string;
@@ -9392,6 +9616,25 @@ export interface Ops {
   /** There are more uses than are listed. */
   more: boolean;
 } };
+  /** The parts of a repository in plain words: what each does, which others it uses, what should always hold for it, how often it changes, and when a person last looked. Read it before working in a repository you do not know. */
+  "code.map": { input: {
+  repo: string;
+}; output: {
+  /** The version of the default branch it is from. Absent until the first one was read. */
+  commit?: Oid | null;
+  /** The code changed, and this is from before. */
+  reading: boolean;
+  /** Those that people should look at first, then by folder. */
+  parts: (PartView)[];
+  /** What should always hold for the whole repository, and not for one part. */
+  whole: Claims;
+  /** A model can describe parts, because the organization has connected one. */
+  has_model: boolean;
+  /** How many parts a model is describing now. */
+  writing: number;
+  /** Why a model could not describe some of them when it was last asked. */
+  problem?: string | null;
+} };
   /** Brings a mirror in step now, without waiting for the next time. */
   "code.mirror_now": { input: {
   repo: string;
@@ -9420,6 +9663,15 @@ export interface Ops {
   /** Its name or identifier. */
   repo: string;
 }; output: (MirrorView)[] };
+  /** Tells the map of a repository that a person read something there. Plumbline does this by itself while you have a file open. It keeps when, and never who. What a program reads is not noted. */
+  "code.note_read": { input: {
+  repo: string;
+  /** The file that was read. */
+  path: string;
+}; output: {
+  /** Whether it was noted: only what a person reads on screen is, because the map says when people looked. */
+  by_person: boolean;
+} };
   /** Makes a code with which someone in another organization can take a repository over, within 7 days. Once they do, it is theirs: code, branches, releases and rules move, old addresses lead there, and nobody here can change it. Pull requests and tickets stay here, and open pull requests are closed. */
   "code.offer_transfer": { input: {
   repo: string;
@@ -9451,6 +9703,44 @@ export interface Ops {
   problems: (Problem)[];
   /** How many files have no owner. */
   unowned: number;
+} };
+  /** One part of a repository: what it does, the places that show what it uses and what uses it, what should always hold for it, its latest changes, and who last reviewed or approved something there. */
+  "code.part": { input: {
+  repo: string;
+  /** Its folder, as `code.map` gives it. For a file or folder in it, you get the part it is in. Empty for everything that is in no other part. */
+  part: string;
+}; output: {
+  /** Its folder. Empty for everything that is in no other part. */
+  path: string;
+  /** The package it is, if it is one. */
+  package?: string | null;
+  files: number;
+  /** Absent while nobody said, and its code does not either. */
+  does?: Does | null;
+  /** The parts it depends on, by their folders. */
+  uses: (string)[];
+  /** The parts that depend on it. */
+  used_by: (string)[];
+  /** What should always hold for it. */
+  claims: Claims;
+  /** How many changes it had in the last 30 days, and when the last one was. */
+  changes: number;
+  changed_at?: number | null;
+  /** The last time that a person read, reviewed or approved something in it. */
+  looked?: LastLook | null;
+  /** It changes often, and no person looked at it for a week or longer: how many changes nobody has seen. */
+  unseen?: number | null;
+  commit: Oid;
+  /** The code changed, and this is from before. */
+  reading: boolean;
+  /** Each use, with one place that shows it. */
+  uses_at: (UseOfPart)[];
+  used_at: (UsedBy)[];
+  holds: (HoldsForPart)[];
+  /** The latest changes of the last 90 days, at most 20, with what brought each. */
+  latest: (ChangeOfPart)[];
+  /** The last time that a person read, reviewed and approved something in it. */
+  looks: (LastLook)[];
 } };
   /** Creates, moves or deletes branches and tags, to commits that are already in the repository. The rules for each branch apply, as with git push. */
   "code.push": { input: {
@@ -9821,6 +10111,15 @@ export interface Ops {
   checking: boolean;
   /** Whether any file names packages. */
   has_packages: boolean;
+} };
+  /** Has the organization's model say what parts of a repository do, from their code. The organization pays for it. What it writes is marked, and replaces nothing that a person wrote. If you know the code, use code.describe_part and say it yourself. */
+  "code.write_descriptions": { input: {
+  repo: string;
+  /** The folders of the parts to describe, as `code.map` gives them. If left out, those that nobody has described and whose code does not say, and those where what a model wrote is out of date. */
+  parts?: (string)[] | null;
+}; output: {
+  /** The parts that a model describes now. The map shows each as soon as it is there. */
+  parts: (string)[];
 } };
   /** One component: how to use it, what it asks for and gives back, its text, and which workflows use it. */
   "components.get": { input: {
@@ -11694,6 +11993,42 @@ export interface Ops {
   not_watched: (string)[];
   can_change: boolean;
 } };
+  /** What an agent has open: tickets, pull requests, tasks, questions, and workflows it answers for, with what becomes of each if the agent is retired. */
+  "fleet.open_work": { input: {
+  agent: string;
+}; output: {
+  /** What it has open, as far as you can see it, with what becomes of each if it is retired. */
+  work: (LeftWork)[];
+  /** How much more there is that you cannot see. Only for whoever may retire it. */
+  unseen?: number | null;
+  /** Whether you may retire it. */
+  may_retire: boolean;
+} };
+  /** Ends an agent for good. Its access and tokens end at once, its tasks are stopped, and its open work goes to whoever you name. What it did stays, and its name is not used again. Only a person can do it: whoever answers for the agent, or manages members. */
+  "fleet.retire": { input: {
+  agent: string;
+  /** Why. It stays on the agent's page. */
+  why: string;
+  /** Who takes over its open work: a person, or another agent. Tickets go to them where they can change them, and otherwise back to everyone. Nobody, if left out. */
+  to?: string | null;
+}; output: {
+  agent: Member;
+  /** What it had open and you could see. */
+  work: (LeftWork)[];
+} };
+  /** Every agent there is, wherever it runs: what it is for, who answers for it, what it is doing now, what it did last, what it cost, and what came of its work. It points out agents that do the same, that do nothing, or that cost much, and who answers for more agents than they keep up with. */
+  "fleet.roster": { input: {
+  /** Only agents in this team, or that it answers for. */
+  team?: string | null;
+  /** Only agents that this member answers for. */
+  sponsor?: string | null;
+  state?: RosterState | null;
+}; output: {
+  /** By name. */
+  agents: (Rostered)[];
+  /** People and teams who answer for more agents than they keep up with. */
+  behind: (BehindSponsor)[];
+} };
   /** What happened in what you follow or answer for, on one screen: what waits for you now, what was decided without you, how goals moved, what merged or was deployed with no person involved, flags, and what was spent. All of it is from the record, and each part says how much it leaves out. */
   "home.away": { input: {
   /** Milliseconds since 1970. Your last visit, if left out. */
@@ -12670,14 +13005,18 @@ export interface Ops {
   /** How many parts there are now. */
   parts: number;
 } };
-  /** For the runner program: the values of the secrets of a step it holds. They are never kept in an answer to a command. */
+  /** For the runner program: the values of the secrets of a step it holds, and proofs of who it is. They are never kept in an answer to a command. */
   "machines.secrets": { input: {
   machine: string;
   /** The key its hash was given for. */
   key: string;
   attempt: StepAttempt;
+  /** Only new proofs, for a step that is under way and was given the rest before. */
+  renew?: boolean;
 }; output: {
   values: Record<string, string>;
+  /** Proofs of who the step is, by the environment variable that says in which file it finds each. Ask again every few minutes, because each lasts 10. */
+  proofs?: Record<string, string>;
 } };
   /** For the runner program: takes the next step, held for a minute at a time. */
   "machines.take": { input: {
@@ -15976,6 +16315,8 @@ export interface Ops {
   place: Scope;
   name: string;
 }; output: {
+  /** No other target ever has it, also not one of the same name later. Empty for one from before there were ids, until something needs it. */
+  id?: string;
   place: Scope;
   name: string;
   /** Where it can be seen. */
@@ -15997,6 +16338,8 @@ export interface Ops {
   url?: string | null;
   policy?: DeployPolicy;
 }; output: {
+  /** No other target ever has it, also not one of the same name later. Empty for one from before there were ids, until something needs it. */
+  id?: string;
   place: Scope;
   name: string;
   /** Where it can be seen. */
@@ -18149,6 +18492,20 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
+  /** What to enter at another service, such as a cloud, so that it lets a workflow in without a stored key: who vouches for it, and by which exact subject the service recognises it in each case. Let in only the cases that need it. */
+  "workflows.proofs": { input: {
+  workflow: string;
+  /** A branch of its repository to name in the answer. The default branch, if left out. */
+  branch?: string | null;
+}; output: {
+  /** The address of the issuer, called provider by some. The service has to reach it. Absent where this Plumbline cannot vouch for anything. */
+  issuer?: string | null;
+  /** For how many minutes each proof can be used. */
+  minutes: number;
+  /** The services that the workflow names. Each checks that a proof is for it, as its audience. */
+  services: (string)[];
+  cases: (WorkflowProofCase)[];
+} };
   /** Looks at the files of a repository and proposes a workflow that tests it. Nothing is saved: to accept it, save the text with `on` set. */
   "workflows.propose": { input: {
   repo: string;
@@ -18784,6 +19141,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.delete_release": { title: "Delete release", about: "Deletes a release with its notes and files. The tag and the commits stay.", query: false, destructive: true, needs: ["repo","release"], fields: {"repo":"text","release":"text"} },
   "code.deleted": { title: "Deleted repositories", about: "Repositories deleted in the last 30 days that you can restore.", query: true, destructive: false, needs: [], fields: {} },
   "code.dependencies": { title: "Dependencies", about: "The packages that the default branch uses, with their versions and licenses, from the lock files in it. Reads Cargo, npm, pnpm, Yarn, Go, Python, Ruby, PHP, NuGet, Gradle and Maven files.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","search":"text","license":"text","direct":"flag","skip":"json"} },
+  "code.describe_part": { title: "Describe a part", about: "Says in plain words what a part of a repository does. What a person wrote is only changed by a person. What a program wrote is marked as such, and either is marked as out of date once the code changes.", query: false, destructive: false, needs: ["repo","part","text"], fields: {"repo":"text","part":"text","text":"text"} },
   "code.diff": { title: "Changed lines", about: "The lines of one file that differ between two branches, tags or commits.", query: true, destructive: false, needs: ["repo","to","path"], fields: {"repo":"text","from":"text","to":"text","directly":"flag","path":"text","around":"json","ignore_space":"flag"} },
   "code.dismiss_vulnerability": { title: "Dismiss vulnerability", about: "Says that a known vulnerability does no harm in this repository, with a reason that stays on record. It stays dismissed when the version changes. Needs write access.", query: false, destructive: false, needs: ["repo","vulnerability","reason"], fields: {"repo":"text","vulnerability":"text","reason":"text"} },
   "code.draft_notes": { title: "Draft release notes", about: "Writes a first version of the notes for a release, from the pull requests and tickets merged since the one before. Saves nothing.", query: true, destructive: false, needs: ["repo","tag"], fields: {"repo":"text","tag":"text","at":"text"} },
@@ -18802,11 +19160,14 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.keys": { title: "Keys", about: "The public keys a member signs commits and connects to Git over SSH with, also those removed since. Everyone in the organization can see them.", query: true, destructive: false, needs: [], fields: {"member":"text"} },
   "code.lock_file": { title: "Lock file", about: "Tells others that you are changing a file that cannot be merged. Git LFS then keeps them from pushing changes to it.", query: false, destructive: false, needs: ["repo","path"], fields: {"repo":"text","path":"text"} },
   "code.look_up": { title: "Look up name", about: "Where a name is defined and where it is used, for Rust, TypeScript, JavaScript, Python, Go, Java and Lean. Goes by names and not by types, so it lists every definition with that name, the likeliest first.", query: true, destructive: false, needs: ["repo","name"], fields: {"repo":"text","name":"text","path":"text"} },
+  "code.map": { title: "Map", about: "The parts of a repository in plain words: what each does, which others it uses, what should always hold for it, how often it changes, and when a person last looked. Read it before working in a repository you do not know.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "code.mirror_now": { title: "Mirror now", about: "Brings a mirror in step now, without waiting for the next time.", query: false, destructive: false, needs: ["repo","direction"], fields: {"repo":"text","direction":"text"} },
   "code.mirrors": { title: "Mirrors", about: "The other Git hosts a repository is kept in step with, in which direction, and whether that works.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
+  "code.note_read": { title: "Note that you read a file", about: "Tells the map of a repository that a person read something there. Plumbline does this by itself while you have a file open. It keeps when, and never who. What a program reads is not noted.", query: false, destructive: false, needs: ["repo","path"], fields: {"repo":"text","path":"text"} },
   "code.offer_transfer": { title: "Transfer repository", about: "Makes a code with which someone in another organization can take a repository over, within 7 days. Once they do, it is theirs: code, branches, releases and rules move, old addresses lead there, and nobody here can change it. Pull requests and tickets stay here, and open pull requests are closed.", query: false, destructive: true, needs: ["repo","hash","confirm"], fields: {"repo":"text","hash":"text","confirm":"text"} },
   "code.offered_transfer": { title: "Offered transfer", about: "Whether a repository can be taken over by another organization right now, and who offered that. For those who manage it.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "code.owners": { title: "Code owners", about: "Who owns which files, as said by .forge/owners or CODEOWNERS on a branch. The last line that covers a file decides. Owners are asked to review changes to it.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","at":"text"} },
+  "code.part": { title: "Part of the map", about: "One part of a repository: what it does, the places that show what it uses and what uses it, what should always hold for it, its latest changes, and who last reviewed or approved something there.", query: true, destructive: false, needs: ["repo","part"], fields: {"repo":"text","part":"text"} },
   "code.push": { title: "Move branches", about: "Creates, moves or deletes branches and tags, to commits that are already in the repository. The rules for each branch apply, as with git push.", query: false, destructive: true, needs: ["repo","moves"], fields: {"repo":"text","moves":"json","all_or_nothing":"flag","received":"text"} },
   "code.releases": { title: "Releases", about: "The versions of a repository that were released, with notes, files, and the pull requests in each.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "code.remove_key": { title: "Remove key", about: "Stops recognizing a key, also for connecting to Git. Commits signed with it stay, and say that the key was removed. Administrators can remove anyone's.", query: false, destructive: true, needs: ["fingerprint"], fields: {"fingerprint":"text"} },
@@ -18830,6 +19191,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "code.undismiss_vulnerability": { title: "Take back dismissal", about: "Puts a dismissed vulnerability back among those that need something done. Needs write access.", query: false, destructive: false, needs: ["repo","vulnerability"], fields: {"repo":"text","vulnerability":"text"} },
   "code.unlock_file": { title: "Unlock file", about: "Lets others change the file again.", query: false, destructive: false, needs: ["repo","lock"], fields: {"repo":"text","lock":"text","force":"flag"} },
   "code.vulnerabilities": { title: "Known vulnerabilities", about: "Published vulnerabilities in the versions of packages that the default branch uses, with the version that fixes each. Compared again every hour with what was published since, and whenever the code changes. Needs write access.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
+  "code.write_descriptions": { title: "Have a model describe parts", about: "Has the organization's model say what parts of a repository do, from their code. The organization pays for it. What it writes is marked, and replaces nothing that a person wrote. If you know the code, use code.describe_part and say it yourself.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","parts":"texts"} },
   "components.get": { title: "Component", about: "One component: how to use it, what it asks for and gives back, its text, and which workflows use it.", query: true, destructive: false, needs: ["component"], fields: {"component":"text","version":"json"} },
   "components.list": { title: "Components", about: "Steps and workflows that you can use in yours: those that are built in, and those that your organization shares.", query: true, destructive: false, needs: [], fields: {"search":"text"} },
   "connections.allow": { title: "Choose tools", about: "Says which tools of a connected service agents can use.", query: false, destructive: false, needs: ["connection","tools"], fields: {"connection":"text","tools":"texts"} },
@@ -18920,6 +19282,9 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "flags.list": { title: "Flags on the work of agents", about: "What agents did that a person should look at, the latest first. A flag is a reason to look, and does not say that something is wrong.", query: true, destructive: false, needs: [], fields: {"run":"text","decided":"flag"} },
   "flags.watch": { title: "Change what is watched for", about: "Turns kinds of flags on or off, and says whether what came of flagged work waits until a person has looked. Only a person who manages the organization can do this.", query: false, destructive: false, needs: ["policy","reason"], fields: {"policy":"json","reason":"text"} },
   "flags.watched": { title: "What is watched for", about: "Which behavior of agents is flagged and which is not, how often each kind of flag was harmless, and who turned any of them off.", query: true, destructive: false, needs: [], fields: {} },
+  "fleet.open_work": { title: "Open work", about: "What an agent has open: tickets, pull requests, tasks, questions, and workflows it answers for, with what becomes of each if the agent is retired.", query: true, destructive: false, needs: ["agent"], fields: {"agent":"text"} },
+  "fleet.retire": { title: "Retire agent", about: "Ends an agent for good. Its access and tokens end at once, its tasks are stopped, and its open work goes to whoever you name. What it did stays, and its name is not used again. Only a person can do it: whoever answers for the agent, or manages members.", query: false, destructive: true, needs: ["agent","why"], fields: {"agent":"text","why":"text","to":"text"} },
+  "fleet.roster": { title: "All agents", about: "Every agent there is, wherever it runs: what it is for, who answers for it, what it is doing now, what it did last, what it cost, and what came of its work. It points out agents that do the same, that do nothing, or that cost much, and who answers for more agents than they keep up with.", query: true, destructive: false, needs: [], fields: {"team":"text","sponsor":"text","state":"text"} },
   "home.away": { title: "Since you were away", about: "What happened in what you follow or answer for, on one screen: what waits for you now, what was decided without you, how goals moved, what merged or was deployed with no person involved, flags, and what was spent. All of it is from the record, and each part says how much it leaves out.", query: true, destructive: false, needs: [], fields: {"since":"json"} },
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
   "home.look": { title: "Look at what needs you", about: "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown.", query: false, destructive: false, needs: [], fields: {} },
@@ -18973,7 +19338,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "machines.remove": { title: "Detach machine", about: "Detaches a machine. What it was doing is given to another.", query: false, destructive: true, needs: ["machine"], fields: {"machine":"text"} },
   "machines.renew": { title: "Still working", about: "For the runner program: keeps its hold on a step, and learns whether to go on.", query: false, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json","reaches":"text"} },
   "machines.say": { title: "Write to the log", about: "For the runner program: adds to the log of a step it holds, in whole lines.", query: false, destructive: false, needs: ["machine","key","attempt","part","text"], fields: {"machine":"text","key":"text","attempt":"json","part":"json","text":"text"} },
-  "machines.secrets": { title: "Secrets for a step", about: "For the runner program: the values of the secrets of a step it holds. They are never kept in an answer to a command.", query: true, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json"} },
+  "machines.secrets": { title: "Secrets for a step", about: "For the runner program: the values of the secrets of a step it holds, and proofs of who it is. They are never kept in an answer to a command.", query: true, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json","renew":"flag"} },
   "machines.take": { title: "Take work", about: "For the runner program: takes the next step, held for a minute at a time.", query: false, destructive: false, needs: ["machine","key"], fields: {"machine":"text","key":"text","doing":"json","token_hash":"text"} },
   "machines.waiting": { title: "Is there work", about: "For the runner program: whether there is work this machine could take.", query: true, destructive: false, needs: ["machine","key"], fields: {"machine":"text","key":"text"} },
   "memory.accept": { title: "Accept fact", about: "Says that a fact that came from outside can be relied on. Until a person does this, trusted runs do not get it.", query: false, destructive: false, needs: ["fact"], fields: {"fact":"text"} },
@@ -19203,6 +19568,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "workflows.past": { title: "Past events for a test", about: "What happened lately that a workflow listens for, newest first, to test it with.", query: true, destructive: false, needs: ["workflow"], fields: {"workflow":"text","text":"text"} },
   "workflows.pause": { title: "Pause workflow", about: "Stops a workflow from starting runs. Runs already started go on. Events it misses are kept, and can be replayed.", query: false, destructive: false, needs: ["workflow"], fields: {"workflow":"text"} },
   "workflows.problems": { title: "What fails now", about: "Steps of workflows that failed when they last ran, each with since when and in how many runs. Whoever is accountable for a workflow is told once when a problem begins, and not again for each run.", query: true, destructive: false, needs: [], fields: {"workflow":"text","place":"text","after":"text"} },
+  "workflows.proofs": { title: "What it can prove", about: "What to enter at another service, such as a cloud, so that it lets a workflow in without a stored key: who vouches for it, and by which exact subject the service recognises it in each case. Let in only the cases that need it.", query: true, destructive: false, needs: ["workflow"], fields: {"workflow":"text","branch":"text"} },
   "workflows.propose": { title: "Propose checks", about: "Looks at the files of a repository and proposes a workflow that tests it. Nothing is saved: to accept it, save the text with `on` set.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text"} },
   "workflows.publishing": { title: "Allowed publishing", about: "The workflows that may put what they read in a place where people can see it who cannot read that place.", query: true, destructive: false, needs: ["from"], fields: {"from":"text"} },
   "workflows.receive": { title: "Receive a web request", about: "For other services: starts the workflow that listens for this request. It is let in by its signature and needs no account.", query: false, destructive: false, needs: ["workflow","name","body","signature"], fields: {"workflow":"text","name":"text","body":"text","signature":"text"} },
@@ -19349,6 +19715,7 @@ export const events: Record<string, string> = {
   "project.created": "A project was created.",
   "project.ended": "A project was done or cancelled.",
   "project.update_posted": "Someone said how a project is going.",
+  "proof.given": "A step of a run was given a proof of who it is, for one service. It is renewed while the step runs.",
   "proposal.asked": "Someone asked for a goal to be broken into tickets. A workflow can start an agent on this.",
   "proposal.created": "The tickets of a proposal were created.",
   "proposal.dropped": "A proposal for tickets was dropped.",
@@ -19410,6 +19777,7 @@ export const events: Record<string, string> = {
   "repository.mirror_stopped": "A repository is no longer kept in step with another Git host.",
   "repository.moved": "Another organization took a repository over.",
   "repository.packages_changed": "The packages that a repository uses changed, and were compared with what is known about them.",
+  "repository.part_described": "What the map of a repository says about one of its parts was written or corrected.",
   "repository.restored": "A deleted repository was brought back.",
   "repository.secret_allowed": "Someone allowed a credential to be in a repository.",
   "repository.secret_found": "A credential was found in a repository's history.",

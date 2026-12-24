@@ -696,3 +696,67 @@ file = "web/e2e/code.spec.ts"
 check = "a rule is tried first, shows what it would have refused, and then holds"
 limits = "One rule with one check. Going past approvals, evidence and the order of the queue has claims with pull requests and the queue."
 completes = true
+
+[[claim]]
+supports = ["CODE-19"]
+claim = "The map of a repository that followed many changes says the same about its parts, and about what each uses and where, as a map made from the result alone."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/map.rs"
+check = "following_changes_gives_the_same_map_as_starting_over"
+limits = "40 seeds of 12 changes to four small folders with Rust and TypeScript. What one part uses of another is told from names in the code and in package files, in seven languages, so uses that only happen while running are not found."
+
+[[claim]]
+supports = ["CODE-19"]
+claim = "Every file of a repository is in exactly one part, and a name in the code leads only to what is there."
+level = "tested"
+covers = "code"
+file = "crates/outline/tests/outline.rs"
+check = "every_file_is_in_one_part"
+limits = "256 random sets of up to 30 paths. That names lead to the right file is shown by examples in six languages, in the same file."
+
+[[claim]]
+supports = ["CODE-19"]
+claim = "A part stands out once it had five changes that no person looked at and nobody looked for a week. Reading something in it ends that, and whatever a program does for someone does not."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/map.rs"
+check = "a_part_stands_out_when_it_changes_often_and_no_person_looks"
+limits = "One part of one repository. When a change was made is what its commit says, and changes older than 90 days are not counted. What people read outside of Plumbline is not known."
+
+[[claim]]
+supports = ["CODE-19"]
+claim = "The map says when a person last reviewed or approved something in a part, for the files that their pull request changed, also if that was before there was a map."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/map.rs"
+check = "a_review_by_a_person_is_known_for_the_files_it_was_about"
+limits = "One pull request with one approval. Of older reviews, those of the 500 latest pull requests are found."
+
+[[claim]]
+supports = ["CODE-19"]
+claim = "What a program says about a part is marked, is out of date once something in that part changes, and is replaced by what a person says, which no program can change."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/map.rs"
+check = "a_description_is_marked_and_a_person_has_the_last_word"
+limits = "One description. Whether a description is right is for people to say."
+
+[[claim]]
+supports = ["CODE-19", "FAC-14"]
+claim = "If someone asks, a model describes the parts whose code does not say what they do, and later those where what it wrote is out of date. It is shown only the part it describes, what it writes is marked with its name, and it never replaces what a person wrote."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/map.rs"
+check = "a_model_describes_what_nobody_has_and_never_replaces_a_person"
+limits = "A model that says what the test wants it to say. How good the descriptions of a real model are is not tried."
+
+[[claim]]
+supports = ["CODE-19"]
+claim = "On screen, someone sees the parts of a repository in plain words, with the one that changes often and that nobody has looked at first. They correct what an agent wrote about it, read its code, and see it no longer stand out. Once its code changes, the description is marked as out of date."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/code.spec.ts"
+check = "a map says what each part does, and which part changes while no person looks"
+limits = "One repository with three packages, pushed by one agent. A file counts as read after ten seconds on screen, whether or not anyone understood it."
+completes = true

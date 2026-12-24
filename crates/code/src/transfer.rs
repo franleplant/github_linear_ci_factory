@@ -145,7 +145,8 @@ pub fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
         let mut origin = tx.origin(&Scope::repo(&a.repo), &[&r.target.to_string()], None)?;
         origin.untrusted = r.origin.untrusted;
         if HEADS_AND_TAGS.iter().any(|p| r.name.starts_with(p)) {
-            tx.put(&Ref { repo: a.repo.clone(), moved_by: a.by.clone(), origin, ..r })?;
+            let id = Some(tx.new_id());
+            tx.put(&Ref { repo: a.repo.clone(), moved_by: a.by.clone(), origin, id, ..r })?;
         }
         Ok(())
     })?;

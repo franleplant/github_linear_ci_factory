@@ -253,8 +253,8 @@ impl Github<'_> {
             _ => p.map().iter().filter(|(_, v)| v.is("write")).map(|(k, _)| k.as_str()).collect(),
         };
         if writes.contains(&"id-token") {
-            let why = "Plumbline does not give out identity tokens for other services.";
-            self.m.note(p.line, "id-token: write", why, "Give the step a secret that the other service accepts.");
+            let why = "A step proves who it is to services that the workflow names, and finds each proof in a file.";
+            self.m.note(p.line, "id-token: write", why, "Add the service to may.prove, and prove = { VARIABLE = \"service\" } to the step. Then tell the service to trust this workflow.");
         }
         let writes: Vec<&str> = writes.into_iter().filter(|w| *w != "id-token").collect();
         if !writes.is_empty() {

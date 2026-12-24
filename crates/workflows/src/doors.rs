@@ -154,6 +154,7 @@ pub(crate) fn step_for(d: &Door, s: &Step) -> Step {
     s.reuse.clear();
     if d.kind == DoorKind::Terminal {
         s.secrets.clear();
+        s.prove.clear();
         s.keep.clear();
     }
     // Longer than the door is open, which ends it in an orderly way, by the time to get ready.
