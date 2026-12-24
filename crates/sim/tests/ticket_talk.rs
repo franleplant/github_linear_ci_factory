@@ -142,6 +142,39 @@ fn whoever_cannot_see_a_decision_learns_only_that_there_is_one() {
     assert_eq!(o.at(&bo, "tickets.get", json!({ "ticket": t })).unwrap()["ready"], true);
 }
 
+/// FAC-8. A question says which ticket and goal it is for and what waits for it, wherever it is asked,
+/// and tells nobody of a ticket or goal that they cannot see.
+#[test]
+fn a_question_names_its_ticket_its_goal_and_what_waits_for_it() {
+    let o = Org::new();
+    let (bo, eve) = (o.member("Bo", "person"), o.member("Eve", "person"));
+    o.ok("access.create_team", json!({ "name": "Tills", "handle": "tills", "visibility": "private" }));
+    o.ok("access.add_to_team", json!({ "team": "tills", "member": bo.member }));
+    let goal = "Customers abroad pay in their own money";
+    let project = o.ok("projects.create", json!({ "name": "Currencies", "goal": goal, "teams": ["tills"] }));
+    let t = text(
+        &o.ok(
+            "tickets.create",
+            json!({ "team": "tills", "title": "Show prices", "unrelated": true, "project": project["id"] }),
+        )["id"],
+    );
+    let ticket = format!("ticket:{t}");
+    // Asked elsewhere, where people who know neither the ticket nor the project read it.
+    let talk = format!("channel:{}", text(&o.ok("chat.create_channel", json!({ "name": "prices" }))["id"]));
+    let d = o.decide(&talk, json!({ "about": [ticket], "ask": [bo.member] }));
+    o.wait(&t, &d);
+    let it = json!({ "decision": d["id"] });
+    let full = json!({ "ticket": ticket, "within": format!("project:{}", text(&project["id"])), "goal": goal, "waits": [ticket] });
+    assert_eq!(o.at(&bo, "decisions.get", it.clone()).unwrap()["for"], full);
+    let home = o.at(&bo, "home.show", json!({})).unwrap();
+    let need = home["needs"].as_array().unwrap().iter().find(|n| n["kind"] == "decision").unwrap();
+    assert_eq!(need["for"], full);
+    assert_eq!(o.at(&eve, "decisions.get", it.clone()).unwrap()["for"], json!({}), "she cannot see any of it");
+    // Once it is answered, nothing waits.
+    o.at(&bo, "decisions.answer", json!({ "decision": d["id"], "option": 0 })).unwrap();
+    assert_eq!(o.at(&bo, "decisions.get", it).unwrap()["for"]["waits"], json!(null));
+}
+
 #[test]
 fn a_comment_from_the_team_answers_a_ticket() {
     let o = Org::new();

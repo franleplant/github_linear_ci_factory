@@ -204,7 +204,10 @@ pub(crate) fn merge(tx: &mut Tx, p: &mut Pull, asking: &Asking, bypass: Option<B
             return Err(refusal);
         }
         let items = ready::visible(tx, items)?;
-        let text: Vec<&str> = items.iter().map(|i| i.text.as_str()).collect();
+        let mut text: Vec<String> = items.iter().map(|i| i.text.clone()).collect();
+        if items.iter().any(|i| i.what == ready::What::CheckFailed) {
+            text.extend((others(tx)?.tests)(tx, p)?);
+        }
         let e = Fault::conflict(format!("This cannot merge yet. {}", text.join(" "))).with(json!({ "needed": items }));
         return Err(rulebook::because(tx, e, &ready::rules_of(&items), &p.subject(), &p.scope())?);
     }

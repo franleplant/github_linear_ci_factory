@@ -8,7 +8,8 @@
 mod claude;
 mod compatible;
 
-use agents::talk::{Answer, Ask, Failure, Kind, Models, PATIENCE, Trouble};
+use agents::talk::{Answer, Ask, Connection, Failure, Kind, Models, PATIENCE, Trouble};
+use serde_json::Value;
 use std::collections::BTreeSet;
 use std::io::Read;
 use std::time::Duration;
@@ -51,6 +52,13 @@ impl Models for Providers {
             Kind::Compatible => compatible::answer(&client, ask),
         }
     }
+    fn pass(&self, to: &Connection, body: &Value) -> Result<(Answer, Value), Failure> {
+        let client = self.client(&to.address)?;
+        match to.kind {
+            Kind::Anthropic => claude::pass(client, to, body),
+            Kind::Compatible => compatible::pass(&client, to, body),
+        }
+    }
 }
 
 struct Reply {
@@ -77,15 +85,15 @@ fn invalid(why: String) -> Failure {
 }
 /// A refusal in the words of the service, which say best what is wrong. They may quote what was
 /// sent, but never the key, which is left out in any case.
-fn refused(ask: &Ask, status: u16, message: &str) -> Failure {
+fn refused(to: &Connection, status: u16, message: &str) -> Failure {
     let trouble = match status {
         401..=403 => Trouble::Key,
         408 | 409 | 425 | 429 | 500.. => Trouble::Busy,
         _ => Trouble::Invalid,
     };
     let mut why: String = message.trim().chars().take(500).collect();
-    if !ask.to.key.is_empty() {
-        why = why.replace(&ask.to.key, "(the key)");
+    if !to.key.is_empty() {
+        why = why.replace(&to.key, "(the key)");
     }
     let why = match (trouble, why.is_empty()) {
         (Trouble::Key, true) => format!("It does not accept the key (status {status})."),

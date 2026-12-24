@@ -9,10 +9,17 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use workflows::definition::Kind;
+use workflows::doors::{self, Door};
 use workflows::model::{Money, Run, StepRun, StepState, Workflow, run_subject};
 
 pub(crate) fn register(r: Registry) -> Registry {
-    r.query::<Work>().query::<Read>().command::<Tell>().command::<Limit>().event::<Steered>()
+    r.query::<Work>()
+        .query::<Read>()
+        .command::<Tell>()
+        .command::<Limit>()
+        .command::<TakeOver>()
+        .command::<HandBack>()
+        .event::<Steered>()
 }
 event!(Steered "agent.steered" "Someone told a working agent something, or changed what it may spend." { run: String, at: u64, item: u64 });
 
@@ -62,6 +69,10 @@ pub struct AgentWork {
     pub agent_version: u64,
     /// The model it uses now, as people call it.
     pub model: String,
+    /// The program of the organization's own that does the work, if it is not the built-in one. It does not
+    /// say what it plans.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub program: Option<WorkingProgram>,
     pub phase: Phase,
     /// Its plan, which is what to watch it by.
     pub plan: Vec<Milestone>,
@@ -82,8 +93,26 @@ pub struct AgentWork {
     pub started_at: u64,
     pub ended_at: Option<u64>,
     pub can_steer: bool,
+    /// It has a machine now that a person can take over, if they may steer it.
+    pub has_machine: bool,
+    /// The person who is at its machine. It waits until they hand it back.
+    pub taken: Option<AgentTaken>,
+    /// The line of its record with the last page that it saw in its browser, for `agents.transcript`.
+    pub screen: Option<u64>,
     /// How it went, once it ended.
     pub outcome: Option<Outcome>,
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct WorkingProgram {
+    pub name: String,
+    pub version: u64,
+}
+/// The machine of an agent, while a person is at it.
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct AgentTaken {
+    /// The terminal, for `previews.get`.
+    pub terminal: String,
+    pub by: kernel::Author,
 }
 /// Another agent at work on a part of it.
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -105,13 +134,16 @@ impl Query for Work {
     fn run(v: &View, i: WhichWork) -> Result<AgentWorkOut, Fault> {
         let (run, step, session) = seen(v, &i)?;
         let Some(s) = session else { return Ok(AgentWorkOut { work: None }) };
+        let taken = v.as_system("checked above", |v| doors::at_machine(v, &s.attempt()))?;
         let now = match (step.state, s.phase) {
+            _ if taken.is_some() => "Waiting for its machine".into(),
             (StepState::Running, Phase::Thinking) => "Thinking".into(),
             (StepState::Running, Phase::Acting) => {
                 let next = s.wanted.iter().find(|w| w.result.is_none() && w.awaits.is_none()).map(|w| &w.what);
                 match next.map(|u| (u.name.as_str(), &u.input)) {
                     None => String::new(),
                     Some((_, _)) if step.offered.is_some() => "Waiting for a machine".into(),
+                    Some(("program", _)) => "Working with its own program".into(),
                     Some(("run", i)) => {
                         let command = i["command"].as_str().unwrap_or_default().trim();
                         format!("Running {}", workflows::expr::cut(command.lines().next().unwrap_or_default(), 80))
@@ -144,10 +176,14 @@ impl Query for Work {
         Ok(AgentWorkOut {
             work: Some(AgentWork {
                 can_steer: step.state == StepState::Running && may_steer(v, &run, &s)?,
+                screen: s.screen,
+                has_machine: step.hold.is_some() && s.program.is_none(),
+                taken: taken.map(|d| AgentTaken { terminal: d.id, by: d.opened_by }),
                 outcome: if s.phase == Phase::Ended { serde_json::from_value(step.output).ok() } else { None },
                 agent: s.agent,
                 agent_version: s.version,
                 model: s.model.title().to_owned(),
+                program: s.program.map(|p| WorkingProgram { name: p.name, version: p.version }),
                 phase: s.phase,
                 plan: s.plan,
                 guidance: s.guidance,
@@ -211,15 +247,39 @@ impl Query for Read {
     }
 }
 
+/// An agent at work, for someone who takes its work elsewhere (FAC-38).
+pub struct Leaving {
+    pub run: Run,
+    pub agent: String,
+    pub plan: Vec<Milestone>,
+    pub entries: Vec<Entry>,
+}
+/// The agent at work in a run, with its record, if the actor may steer it.
+pub fn leaving(v: &View, run: &str) -> Result<Option<Leaving>, Fault> {
+    let steps = v.list::<StepRun>(&(run,), None, usize::MAX)?.items;
+    let Some(step) = steps.into_iter().find(|s| s.kind == Kind::Agent && !s.state.is_over()) else { return Ok(None) };
+    let i = WhichWork { run: run.into(), at: step.at, item: step.item };
+    let (run, _, session) = seen(v, &i)?;
+    let Some(s) = session.filter(|s| s.phase != Phase::Ended) else { return Ok(None) };
+    if !may_steer(v, &run, &s)? {
+        return Err(not_yours());
+    }
+    let entries = v.as_system("checked above", |v| v.list::<Entry>(&i.key(), None, usize::MAX))?.items;
+    Ok(Some(Leaving { run, agent: s.agent, plan: s.plan, entries }))
+}
+fn not_yours() -> Fault {
+    Fault::refuse(
+        op::RefusalCode::Forbidden,
+        "Only the person who started this run, whoever answers for the agent, or someone who manages the place can steer it.",
+    )
+}
+
 fn steer(tx: &mut Tx, i: &WhichWork) -> Result<(Run, Session), Fault> {
     let (run, step, session) = seen(tx, i)?;
     let working = session.filter(|s| s.phase != Phase::Ended && !step.state.is_over());
     let s = working.ok_or_else(|| Fault::conflict("This agent is not working now."))?;
     if !may_steer(tx, &run, &s)? {
-        return Err(Fault::refuse(
-            op::RefusalCode::Forbidden,
-            "Only the person who started this run, whoever answers for the agent, or someone who manages the place can steer it.",
-        ));
+        return Err(not_yours());
     }
     Ok((run, s))
 }
@@ -247,6 +307,11 @@ impl Command for Tell {
         if text.is_empty() || text.chars().count() > 20_000 {
             return Err(Fault::invalid("A message has 1 to 20,000 characters."));
         }
+        if s.program.is_some() {
+            return Err(Fault::conflict(
+                "This agent works with a program of its own, which cannot be told anything while it works. Cancel the run, and start it again with what it should know.",
+            ));
+        }
         if s.told.len() >= 50 {
             return Err(Fault::conflict("It has not read your last 50 messages yet. Wait until it does."));
         }
@@ -271,6 +336,48 @@ impl Command for Limit {
             return Err(Fault::invalid("Give an amount from 0 to 1,000,000 dollars."));
         }
         s.limit = crate::definition::millionths(i.dollars);
+        steered(tx, &run, &s)?;
+        Ok(SteeredOut {})
+    }
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct AgentTakeOverIn {
+    #[serde(flatten)]
+    pub work: WhichWork,
+    /// How long you want it, in minutes. 30 if left out, and 240 at most.
+    #[serde(default)]
+    pub minutes: Option<u64>,
+}
+operation!(TakeOver: AgentTakeOverIn => Door, "agents.take_machine", "Take over its machine", "Opens a terminal on the machine that an agent works on now, with its files and its network. The agent waits until you hand it back. Its access is not there, and no secrets are. What is typed and shown is kept in the log of its step.", NEEDS_PERSON);
+impl Command for TakeOver {
+    fn run(tx: &mut Tx, i: AgentTakeOverIn) -> Result<Door, Fault> {
+        let (run, s) = steer(tx, &i.work)?;
+        let minutes = i.minutes.unwrap_or(30);
+        if !(1..=240).contains(&minutes) {
+            return Err(Fault::invalid("You can have it from 1 to 240 minutes."));
+        }
+        if s.program.is_some() {
+            return Err(Fault::conflict(
+                "This agent works with a program that cannot wait while you are there. Tell it something, or stop its run.",
+            ));
+        }
+        let me = tx.actor().author();
+        let d =
+            tx.as_system("whether they may was decided above", |tx| doors::take_over(tx, &s.attempt(), me, minutes))?;
+        steered(tx, &run, &s)?;
+        Ok(d)
+    }
+}
+operation!(HandBack: WhichWork => SteeredOut, "agents.hand_back", "Hand its machine back", "Closes the terminal on an agent's machine. The agent is told that you were there, and goes on.", NEEDS_PERSON);
+impl Command for HandBack {
+    fn run(tx: &mut Tx, i: WhichWork) -> Result<SteeredOut, Fault> {
+        let (run, s) = steer(tx, &i)?;
+        let who = tx.get::<Member>(&tx.actor().member)?.map_or_else(|| "someone".into(), |m| m.name);
+        tx.as_system("whether they may was decided above", |tx| match doors::at_machine(tx, &s.attempt())? {
+            Some(d) => doors::hand_back(tx, &d.id, &format!("Handed back by {who}.")),
+            None => Err(Fault::conflict("Nobody is at its machine.")),
+        })?;
         steered(tx, &run, &s)?;
         Ok(SteeredOut {})
     }

@@ -398,17 +398,20 @@ impl Step<'_> {
     /// Does what the agent wants that opened the workbench, until it has to stop.
     pub fn agents_workbench(
         &self,
+        c: &Containers,
         pod: &Pod,
         room: &Path,
         image: &Image,
         (env, folders): Given,
         k: &mut Keeping,
     ) -> Result<ExitStatus> {
-        let hands = Hands { step: self, pod, room };
+        let hands = Hands { step: self, c, pod, room, visit: Default::default(), browser: Default::default() };
         let mut at_work = hands.begin(image, env, folders)?;
         // It can go on without them, as a person can, and hears about it with the first thing it wants.
         let mut news = match hands.set_up(&mut at_work)? {
-            Some(c) if c.failed => format!("(Getting the workbench ready failed:\n{}\nWhat you wanted:)\n", c.text),
+            Some(came) if came.failed => {
+                format!("(Getting the workbench ready failed:\n{}\nWhat you wanted:)\n", came.text)
+            }
             _ => String::new(),
         };
         call::<Done>(self.s, "machines.ready", &json!({ "attempt": self.w.attempt }), self.go_on)?;

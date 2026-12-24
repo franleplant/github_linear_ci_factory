@@ -2,6 +2,9 @@
 //! rehearsal: it reads what is there now, what it would change is checked and answered as always but
 //! not kept, and nothing goes to an outside service that would change something there.
 //!
+//! Two versions of a workflow are compared in the same way. Its agents rehearse, its commands run
+//! without secrets, and the rest only says what it would do.
+//!
 //! Which was better is said by `rules::compare`, and only if there were enough tasks.
 
 use crate::definition::millionths;
@@ -16,13 +19,21 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use workflows::engine::Start;
 use workflows::expr;
-use workflows::model::{Cause, Money, Run, StartedBy, StepRun};
+use workflows::model::{Cause, Money, Run, RunState, StartedBy, StepRun, Workflow};
+use workflows::trial;
 
 pub(crate) fn register(r: Registry) -> Registry {
-    r.command::<Compare>().command::<Judge>().query::<Get>().query::<List>().event::<Compared>().event::<Judged>()
+    r.command::<Compare>()
+        .command::<CompareWorkflow>()
+        .command::<Judge>()
+        .query::<Get>()
+        .query::<List>()
+        .query::<ListOfWorkflow>()
+        .event::<Compared>()
+        .event::<Judged>()
 }
-event!(Compared "agent.compared" "Two versions of an agent began to do the same past tasks, to compare them." { comparison: String, agent: String });
-event!(Judged "agent.judged" "A person said which version did a task better." { comparison: String, agent: String });
+event!(Compared "agent.compared" "Two versions of an agent or a workflow began to do the same past tasks, to compare them." { comparison: String, agent: String, workflow: Option<String> });
+event!(Judged "agent.judged" "A person said which version did a task better." { comparison: String, agent: String, workflow: Option<String> });
 
 /// What an agent is told when it rehearses.
 pub(crate) const ABOUT: &str = "\n\nThis is a rehearsal of a task from the past. You read what is there now. What you \
@@ -88,7 +99,11 @@ pub(crate) fn only_looks(v: &View, mut caps: Caps) -> Caps {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Comparison {
     pub id: String,
+    /// Empty if it is about a workflow.
     pub agent: String,
+    /// The workflow, if it is about one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<String>,
     /// The versions that are compared.
     pub first: u64,
     pub second: u64,
@@ -99,7 +114,7 @@ pub struct Comparison {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proposed: Option<Proposed>,
 }
-/// A change to an agent that was proposed because of what went wrong (FAC-24).
+/// A change to an agent or a workflow that was proposed because of what went wrong (FAC-24).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "ProposedImprovement")]
 pub struct Proposed {
@@ -160,7 +175,11 @@ impl Record for Comparison {
         Scope::org()
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
-        vec![index("agent", (&self.agent, u64::MAX - self.at, &self.id))]
+        let (name, of) = match &self.workflow {
+            Some(w) => ("workflow", w),
+            None => ("agent", &self.agent),
+        };
+        vec![index(name, (of, u64::MAX - self.at, &self.id))]
     }
 }
 
@@ -190,12 +209,7 @@ pub struct CompareIn {
 operation!(Compare: CompareIn => Comparison, "agents.compare", "Compare versions of an agent", "Has two versions of an agent do the same past tasks again, to compare how they went, what they cost and how long they took. They only rehearse: nothing they do is kept. It costs what the models cost, for each version and task.");
 impl Command for Compare {
     fn run(tx: &mut Tx, i: CompareIn) -> Result<Comparison, Fault> {
-        if tx.actor().run.is_some() {
-            return Err(Fault::refuse(
-                RefusalCode::Forbidden,
-                "A run cannot start a comparison. Someone who answers for the agent can.",
-            ));
-        }
+        by_no_run(tx)?;
         let (m, _) = own::known(tx, &i.agent)?.map_err(Fault::conflict)?;
         let version = |n| ops::at_version(tx, &m.id, n)?.ok_or_else(|| Fault::not_found("such version"));
         let (second, proposed) = match (i.second, &i.draft) {
@@ -203,7 +217,7 @@ impl Command for Compare {
             (Some(n), None) => (version(n)?, None),
             (None, Some(d)) => {
                 let (text, about, of) = draft::ready(tx, d)?.ok_or_else(|| Fault::not_found("such proposal"))?;
-                if (&of.agent, of.version) != (&m.id, i.first) {
+                if of.workflow.is_some() || (&of.agent, of.version) != (&m.id, i.first) {
                     return Err(Fault::invalid("This proposal changes another agent, or another version of it."));
                 }
                 let new = as_proposed(&m.id, i.first + 1, &text)?;
@@ -259,7 +273,8 @@ impl Command for Compare {
         }
         let c = Comparison {
             id: tx.new_id(),
-            agent: m.id.clone(),
+            agent: m.id,
+            workflow: None,
             first: i.first,
             second: agents[1].version,
             by: me.author(),
@@ -267,13 +282,141 @@ impl Command for Compare {
             tasks,
             proposed,
         };
-        tx.as_system("who may compare was checked for each task", |tx| {
-            tx.put(&c)?;
-            let e = Compared { comparison: c.id.clone(), agent: m.id };
-            tx.emit(&Scope::org(), &format!("comparison:{}", c.id), &e)
-        })?;
-        Ok(c)
+        began(tx, c)
     }
+}
+fn by_no_run(tx: &Tx) -> Result<(), Fault> {
+    if tx.actor().run.is_none() {
+        return Ok(());
+    }
+    Err(Fault::refuse(RefusalCode::Forbidden, "A run cannot start a comparison. Someone who answers for it can."))
+}
+fn began(tx: &mut Tx, c: Comparison) -> Result<Comparison, Fault> {
+    tx.as_system("who may compare was checked for each task", |tx| {
+        tx.put(&c)?;
+        let e = Compared { comparison: c.id.clone(), agent: c.agent.clone(), workflow: c.workflow.clone() };
+        tx.emit(&Scope::org(), &format!("comparison:{}", c.id), &e)
+    })?;
+    Ok(c)
+}
+
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowCompareIn")]
+pub struct CompareWorkflowIn {
+    pub workflow: String,
+    /// The versions to compare.
+    pub first: u64,
+    /// Leave it out if you give `draft`.
+    #[serde(default)]
+    pub second: Option<u64>,
+    /// A draft of yours from `agents.improve_workflow`, to compare with the version that it would change.
+    #[serde(default)]
+    pub draft: Option<String>,
+    /// Runs to do again. The workflow's latest ones, if left out.
+    #[serde(default)]
+    pub runs: Option<Vec<String>>,
+    /// How many of the latest runs, up to 100. 20 if left out.
+    #[serde(default)]
+    pub most: Option<usize>,
+    /// The most that one version may spend on one run. What the workflow may spend, if left out.
+    #[serde(default)]
+    pub dollars: Option<f64>,
+}
+operation!(CompareWorkflow: CompareWorkflowIn => Comparison, "agents.compare_workflow", "Compare versions of a workflow", "Has two versions of a workflow do again what it did for past events, to compare how they went, what they cost and how long they took. Its agents only rehearse, its commands run without secrets, and every other step only says what it would do. It costs what the models and machines cost, for each version and run.");
+impl Command for CompareWorkflow {
+    fn run(tx: &mut Tx, i: CompareWorkflowIn) -> Result<Comparison, Fault> {
+        by_no_run(tx)?;
+        let w = tx.get::<Workflow>(&i.workflow)?.filter(|w| w.of_agent.is_none());
+        let w = w.ok_or_else(|| Fault::not_found("such workflow"))?;
+        tx.require(&w.place, Level::Manage)?;
+        let (second, proposed) = match (i.second, &i.draft) {
+            (Some(n), None) if n == i.first => return Err(Fault::invalid("Choose two different versions.")),
+            (Some(n), None) => (n, None),
+            (None, Some(d)) => {
+                let (text, about, of) = draft::ready(tx, d)?.ok_or_else(|| Fault::not_found("such proposal"))?;
+                if (of.workflow.as_ref(), of.version) != (Some(&w.id), i.first) {
+                    return Err(Fault::invalid("This proposal changes another workflow, or another version of it."));
+                }
+                (w.latest + 1, Some(Proposed { text, about, goes_by: of.runs, applied: None }))
+            }
+            _ => return Err(Fault::invalid("Give a second version, or a draft.")),
+        };
+        for n in [Some(i.first), i.second].into_iter().flatten() {
+            if !(1..=w.latest).contains(&n) {
+                return Err(Fault::invalid(format!(
+                    "There is no version {n} of this workflow. The latest is {}.",
+                    w.latest
+                )));
+            }
+        }
+        let past = match i.runs {
+            Some(runs) if runs.len() > rule::MOST => return Err(Fault::invalid("Choose at most 100 runs.")),
+            Some(mut runs) => {
+                runs.sort();
+                runs.dedup();
+                let of_it = |r: String| {
+                    let found = tx.get::<Run>(&r)?.filter(|x| x.workflow == w.id);
+                    match found {
+                        Some(x) if repeatable(tx, &x)? => Ok(x),
+                        _ => Err(Fault::conflict(format!(
+                            "Run {r} cannot be done again: it has to be a finished run of this workflow, and you have to be able to read all it read."
+                        ))),
+                    }
+                };
+                runs.into_iter().map(of_it).collect::<Result<_, _>>()?
+            }
+            None => latest_runs(tx, &w.id, i.most.unwrap_or(USUAL).clamp(1, rule::MOST))?,
+        };
+        if past.is_empty() {
+            return Err(Fault::conflict("There is no finished run of this workflow that you could have done again."));
+        }
+        let most = i.dollars.map_or(u64::MAX, millionths);
+        let text = proposed.as_ref().map(|p| p.text.clone());
+        let mut tasks = Vec::new();
+        for run in past {
+            let mut both = Vec::new();
+            for (n, text) in [(i.first, None), (second, text.as_deref())] {
+                let n = if text.is_some() { i.first } else { n };
+                let new = trial::again(tx, &w, n, text, &run, most)?;
+                tx.as_system("what started it may say what the run before had read", |tx| {
+                    tx.has_read_all(&new.id, &run.id)
+                })?;
+                both.push(new.id);
+            }
+            let second = both.pop().unwrap_or_default();
+            tasks.push(Pair { past: run.id, first: both.pop().unwrap_or_default(), second, judged: None });
+        }
+        let c = Comparison {
+            id: tx.new_id(),
+            agent: String::new(),
+            workflow: Some(w.id),
+            first: i.first,
+            second,
+            by: tx.actor().author(),
+            at: tx.now(),
+            tasks,
+            proposed,
+        };
+        began(tx, c)
+    }
+}
+/// Whether the actor may have this run done again.
+fn repeatable(v: &View, r: &Run) -> Result<bool, Fault> {
+    let whole = r.trial.is_none() && r.only().is_none() && !r.rehearsal && !r.edited;
+    Ok(whole && r.ended_at.is_some() && r.state != RunState::Cancelled && v.may_know_run(&r.id)?)
+}
+/// The latest finished runs of a workflow that the actor can read all of.
+pub(crate) fn latest_runs(v: &View, workflow: &str, most: usize) -> Result<Vec<Run>, Fault> {
+    let mut out = Vec::new();
+    for r in v.by::<Run>("workflow", &(workflow,), None, BACK)?.items {
+        if out.len() == most {
+            break;
+        }
+        if repeatable(v, &r)? {
+            out.push(r);
+        }
+    }
+    Ok(out)
 }
 
 /// A finished task of the agent that the actor can read all of, and could have done there.
@@ -344,7 +487,7 @@ pub struct Attempted {
 pub struct ComparedTask {
     /// The run that did this task in the past.
     pub past: String,
-    /// How the task begins.
+    /// How the task begins. For a workflow, what started it was about, such as `ticket:k3f9a`.
     pub task: String,
     pub first: Attempted,
     pub second: Attempted,
@@ -406,7 +549,11 @@ fn count(p: &mut rule::Pairs, order: std::cmp::Ordering) {
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ComparisonOut {
     pub id: String,
+    /// Empty if it is about a workflow.
     pub agent: String,
+    /// The workflow, if it is about one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<String>,
     pub first: u64,
     pub second: u64,
     pub by: kernel::Author,
@@ -434,7 +581,7 @@ pub struct ComparisonOut {
 pub struct WhichComparison {
     pub comparison: String,
 }
-operation!(Get: WhichComparison => ComparisonOut, "agents.comparison", "Comparison of two versions", "How two versions of an agent did on the same past tasks: how each task went, what it cost and how long it took. It says how many tasks count, and names a better version only if there were enough.");
+operation!(Get: WhichComparison => ComparisonOut, "agents.comparison", "Comparison of two versions", "How two versions of an agent or a workflow did on the same past tasks: how each task went, what it cost and how long it took. It says how many tasks count, and names a better version only if there were enough.");
 impl Query for Get {
     fn run(v: &View, i: WhichComparison) -> Result<ComparisonOut, Fault> {
         let c = v.get::<Comparison>(&i.comparison)?.ok_or_else(|| Fault::not_found("such comparison"))?;
@@ -444,19 +591,30 @@ impl Query for Get {
         };
         let (mut open, mut hidden) = (0, 0);
         let mut can_apply = proposed.as_ref().is_some_and(|p| p.applied.is_none())
-            && v.get::<Agent>(&c.agent)?.is_some_and(|a| a.version == c.first)
-            && ops::may_change(v, &ops::member(v, &c.agent)?)?;
+            && match &c.workflow {
+                Some(w) => match v.get::<Workflow>(w)? {
+                    Some(w) => w.version == c.first && w.path.is_none() && v.level(&w.place)? >= Level::Manage,
+                    None => false,
+                },
+                None => {
+                    v.get::<Agent>(&c.agent)?.is_some_and(|a| a.version == c.first)
+                        && ops::may_change(v, &ops::member(v, &c.agent)?)?
+                }
+            };
         for t in &c.tasks {
             can_apply = can_apply && !is_open(v, t)?;
         }
         let mut tasks = Vec::new();
         for t in c.tasks {
-            match (attempted(v, &t.first)?, attempted(v, &t.second)?) {
+            let whole = c.workflow.is_some();
+            match (attempted(v, &t.first, whole)?, attempted(v, &t.second, whole)?) {
                 (Some(first), Some(second)) => {
                     open += u32::from(first.outcome.is_none() || second.outcome.is_none());
                     let run = v.get::<Run>(&t.first)?;
                     let text = run.as_ref().and_then(|r| r.inputs.get("task")?.as_str()).unwrap_or_default();
-                    let task = expr::cut(text.trim(), BEGINNING);
+                    // What started a workflow says best what it was about.
+                    let of = || run.as_ref().and_then(|r| r.cause.event["subject"].as_str()).unwrap_or_default();
+                    let task = expr::cut(if c.workflow.is_some() { of() } else { text.trim() }, BEGINNING);
                     tasks.push(ComparedTask { past: t.past, task, first, second, judged: t.judged });
                 }
                 _ => hidden += 1,
@@ -494,6 +652,7 @@ impl Query for Get {
         Ok(ComparisonOut {
             id: c.id,
             agent: c.agent,
+            workflow: c.workflow,
             first: c.first,
             second: c.second,
             by: c.by,
@@ -518,15 +677,38 @@ fn worth(how: How) -> u8 {
         How::Failed => 0,
     }
 }
+/// How all of a workflow's run went, going by its state and by what its agents reported.
+fn of_all(v: &View, r: &Run) -> Result<Outcome, Fault> {
+    let outcome = match r.state {
+        RunState::Succeeded if r.partly => How::Partly,
+        RunState::Succeeded => How::Done,
+        _ => How::Failed,
+    };
+    let mut out = Outcome { outcome, summary: r.note.clone(), ..Outcome::default() };
+    for s in v.list::<StepRun>(&(&r.id,), None, usize::MAX)?.items {
+        if let (true, Ok(said)) = (s.items.is_none(), serde_json::from_value::<Outcome>(s.output)) {
+            if !out.summary.is_empty() {
+                out.summary += "\n\n";
+            }
+            out.summary += &said.summary;
+            out.not_done.extend(said.not_done);
+        }
+    }
+    Ok(out)
+}
 /// Absent if the reader cannot see it.
-fn attempted(v: &View, run: &str) -> Result<Option<Attempted>, Fault> {
+fn attempted(v: &View, run: &str, whole: bool) -> Result<Option<Attempted>, Fault> {
     let Some(r) = v.get::<Run>(&run.to_owned())? else { return Ok(None) };
     if !v.may_know_run(run)? {
         return Ok(None);
     }
     let ended = r.ended_at.is_some();
-    let step = v.get::<StepRun>(&(run.to_owned(), 0, 0))?;
-    let said = step.and_then(|s| serde_json::from_value::<Outcome>(s.output).ok());
+    let said = if whole {
+        Some(of_all(v, &r)?)
+    } else {
+        let step = v.get::<StepRun>(&(run.to_owned(), 0, 0))?;
+        step.and_then(|s| serde_json::from_value::<Outcome>(s.output).ok())
+    };
     let outcome = ended.then(|| {
         said.unwrap_or_else(|| Outcome { outcome: How::Failed, summary: r.note.clone(), ..Outcome::default() })
     });
@@ -560,17 +742,32 @@ pub struct ComparisonLine {
 operation!(List: ComparisonsIn => Comparisons, "agents.comparisons", "Comparisons of an agent", "Which versions of an agent were compared with each other, the latest first.");
 impl Query for List {
     fn run(v: &View, i: ComparisonsIn) -> Result<Comparisons, Fault> {
-        let line = |c: Comparison| ComparisonLine {
-            id: c.id,
-            first: c.first,
-            second: c.second,
-            tasks: c.tasks.len(),
-            by: c.by,
-            at: c.at,
-        };
-        let all = v.by::<Comparison>("agent", &(&i.agent,), None, 50)?.items;
-        Ok(Comparisons { items: all.into_iter().map(line).collect() })
+        comparisons(v, "agent", &i.agent)
     }
+}
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "WorkflowComparisonsIn")]
+pub struct WorkflowComparisonsIn {
+    pub workflow: String,
+}
+operation!(ListOfWorkflow: WorkflowComparisonsIn => Comparisons, "agents.workflow_comparisons", "Comparisons of a workflow", "Which versions of a workflow were compared with each other, the latest first.");
+impl Query for ListOfWorkflow {
+    fn run(v: &View, i: WorkflowComparisonsIn) -> Result<Comparisons, Fault> {
+        v.get::<Workflow>(&i.workflow)?.ok_or_else(|| Fault::not_found("such workflow"))?;
+        comparisons(v, "workflow", &i.workflow)
+    }
+}
+fn comparisons(v: &View, name: &'static str, of: &str) -> Result<Comparisons, Fault> {
+    let line = |c: Comparison| ComparisonLine {
+        id: c.id,
+        first: c.first,
+        second: c.second,
+        tasks: c.tasks.len(),
+        by: c.by,
+        at: c.at,
+    };
+    let all = v.by::<Comparison>(name, &(of,), None, 50)?.items;
+    Ok(Comparisons { items: all.into_iter().map(line).collect() })
 }
 
 #[derive(Serialize, Deserialize, JsonSchema)]
@@ -599,7 +796,7 @@ impl Command for Judge {
         task.judged = i.better.map(|better| Judgement { better, by });
         tx.as_system("who may judge was just checked", |tx| {
             tx.put(&c)?;
-            let e = Judged { comparison: c.id.clone(), agent: c.agent.clone() };
+            let e = Judged { comparison: c.id.clone(), agent: c.agent.clone(), workflow: c.workflow.clone() };
             tx.emit(&Scope::org(), &format!("comparison:{}", c.id), &e)
         })?;
         // Not everyone who may judge can read what a proposal goes by.

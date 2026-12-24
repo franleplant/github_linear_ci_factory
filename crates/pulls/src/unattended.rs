@@ -9,11 +9,12 @@ use crate::files::{FileKind, kind_of};
 use crate::model::*;
 use crate::others::{About, others};
 use code::Repo;
+use code::critical;
 use code::gate;
 use code::model::{EvidenceDemand, Rule};
 use code::ops::browse;
 use kernel::*;
-use objects::{Oid, Source, names};
+use objects::{Oid, Source, diff, names};
 use rules::unattended as rule;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -56,6 +57,35 @@ impl From<Risk> for rule::Risk {
     }
 }
 
+/// What happens to an agent that changed since a person agreed to the policy.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "UnattendedChangedAgent")]
+pub enum ChangedAgent {
+    /// Its changes wait until a person has agreed to it as it is now.
+    #[default]
+    Waits,
+    /// The policy goes on holding for it.
+    Holds,
+}
+/// After which results the policy stops holding for an agent, until a person gives that back.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "UnattendedOnRecord")]
+pub struct OnRecord {
+    /// This many of its changes were taken back. Never, if left out.
+    #[serde(default)]
+    pub reverted: Option<u32>,
+    /// People who looked would not have accepted this many. Never, if left out.
+    #[serde(default)]
+    pub disliked: Option<u32>,
+    /// Within this many days.
+    #[serde(default)]
+    pub days: u32,
+    /// After its model, instructions or tools changed.
+    #[serde(default)]
+    pub changed: ChangedAgent,
+}
+
 /// Which changes merge by themselves, once nothing that the branch asks for is missing.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "UnattendedRule")]
@@ -85,6 +115,9 @@ pub struct Limits {
     /// Evidence it has to come with, besides what the branch asks for.
     #[serde(default)]
     pub evidence: Vec<EvidenceDemand>,
+    /// When it stops holding for an agent.
+    #[serde(default)]
+    pub record: OnRecord,
     /// It may contain what nobody with write access accepted. That then runs with the secrets of
     /// this branch (ACC-14).
     #[serde(default)]
@@ -149,6 +182,7 @@ pub enum StoppedBy {
     Lines,
     Risk,
     Evidence,
+    Record,
     /// The organization's policy, or the repository's own for all of it.
     Organization,
 }
@@ -181,8 +215,17 @@ struct Touched {
     high: Vec<String>,
     rules: Vec<String>,
 }
-fn touched(s: &impl Source, from: Oid, to: Oid) -> Result<Touched, Fault> {
+///
+/// Critical code makes it a high risk. The target branch, at `onto`, says what is critical, so that a
+/// change cannot take its own mark away (CODE-17).
+fn touched(s: &impl Source, onto: Oid, from: Oid, to: Oid) -> Result<Touched, Fault> {
     let tree = |c: Oid| Ok::<_, Fault>(s.commit(c).map_err(code::packs::fault)?.tree);
+    let critical = critical::read(s, onto)?;
+    let mut high = BTreeSet::new();
+    if !critical.marks.is_empty() {
+        let changes = diff::trees(s, Some(tree(from)?), Some(tree(to)?)).map_err(code::packs::fault)?;
+        high.extend(critical.touched(s, &changes)?.into_iter().map(|c| c.path));
+    }
     let all = browse::changes(s, Some(tree(from)?), tree(to)?)?;
     let mut t = Touched {
         paths: vec![],
@@ -190,7 +233,7 @@ fn touched(s: &impl Source, from: Oid, to: Oid) -> Result<Touched, Fault> {
         // Those that are not listed were not counted either.
         lines: (all.files.len() == all.total).then_some(0),
         medium: vec![],
-        high: vec![],
+        high: high.into_iter().collect(),
         rules: vec![],
     };
     for f in all.files {
@@ -246,7 +289,9 @@ fn why_not(v: &View, l: &Policy, p: &Pull, t: &Touched, untrusted: bool, about: 
     }
     let person = v.get::<Member>(&l.set_by.member)?.is_some_and(|m| m.is_active_person());
     let manages = person && v.level_for(&Actor::member(&l.set_by.member, "policy"), &p.scope())? >= Level::Manage;
+    let fell = (others(v)?.outside)(v, l, p)?;
     let change = rule::Change {
+        record: fell.is_none(),
         files: t.files,
         lines: t.lines,
         risk: t.risk(),
@@ -291,6 +336,7 @@ fn why_not(v: &View, l: &Policy, p: &Pull, t: &Touched, untrusted: bool, about: 
                 let about = if t.high.is_empty() { &t.medium } else { &t.high };
                 say(StoppedBy::Risk, "What it touches is riskier than the policy allows.", few(about))
             }
+            rule::Stop::Record => say(StoppedBy::Record, fell.as_deref().unwrap_or_default(), vec![]),
             rule::Stop::Evidence => {
                 say(StoppedBy::Evidence, &unmet.iter().map(|u| u.text.as_str()).collect::<Vec<_>>().join(" "), vec![])
             }
@@ -326,6 +372,17 @@ fn why_not(v: &View, l: &Policy, p: &Pull, t: &Touched, untrusted: bool, about: 
     all.extend(more);
     Ok(all)
 }
+/// The policies of a place that hold for what this member opens. Call it as the system.
+pub fn that_name(v: &View, place: &Scope, member: &str) -> Result<Vec<Policy>, Fault> {
+    let Some(repo) = place.0.strip_prefix("repo:") else { return Ok(vec![]) };
+    let mut out = Vec::new();
+    for p in v.list::<Policy>(&(repo,), None, usize::MAX)?.items {
+        if !p.removed && (p.limits.authors.is_empty() || gate::includes(v, &p.limits.authors, member)?) {
+            out.push(p);
+        }
+    }
+    Ok(out)
+}
 /// Whether what is in it still needs someone to accept it.
 fn untrusted(v: &View, p: &Pull) -> Result<bool, Fault> {
     Ok(!v.is_trusted(&p.scope(), &p.content)?)
@@ -335,7 +392,19 @@ fn of_pull(v: &View, p: &Pull) -> Result<Option<Touched>, Fault> {
     let repo = change::repo(v, &p.repo)?;
     let s = repo.reader(v)?;
     let Some(base) = change::trial(v, p)?.and_then(|t| t.base) else { return Ok(None) };
-    touched(&s, base, p.head).map(Some)
+    let onto = change::tip(v, &repo, &p.into)?.unwrap_or(base);
+    touched(&s, onto, base, p.head).map(Some)
+}
+
+/// How risky a change was that merged, by what it touched. Call it as the system.
+pub fn risk_of(v: &View, p: &Pull) -> Result<Option<Risk>, Fault> {
+    let Some(l) = &p.landed else { return Ok(None) };
+    let s = change::repo(v, &p.repo)?.reader(v)?;
+    Ok(Some(match touched(&s, l.before, l.before, l.commit)?.risk() {
+        rule::Risk::Low => Risk::Low,
+        rule::Risk::Medium => Risk::Medium,
+        rule::Risk::High => Risk::High,
+    }))
 }
 
 /// The policy that lets this merge by itself, if one does. Call it as the system.
@@ -448,10 +517,10 @@ fn tried(v: &View, repo: &Repo, limits: &Limits) -> Result<Tried, Fault> {
     let all = v.by::<Pull>("repo", &(&repo.id, true), None, 20 * LOOKED_AT)?.items;
     let merged = all.into_iter().filter(|p| names::matches(&limits.pattern, &p.into));
     for (p, landed) in merged.filter_map(|p| p.landed.clone().map(|l| (p, l))).take(LOOKED_AT) {
-        let t = touched(&s, landed.before, landed.commit)?;
+        let t = touched(&s, landed.before, landed.before, landed.commit)?;
         // Someone may have accepted it since. Then nobody had.
         let mut why_not = why_not(v, &l, &p, &t, p.content.untrusted.is_some(), About::Merge)?;
-        why_not.retain(|w| w.what != StoppedBy::SetBy);
+        why_not.retain(|w| !matches!(w.what, StoppedBy::SetBy | StoppedBy::Record));
         let reverted = !v.by::<Pull>("reverts", &(p.id,), None, usize::MAX)?.items.iter().all(|r| r.landed.is_none());
         past.push(Past { pull: p.id, would: why_not.is_empty(), why_not, reverted });
     }
@@ -516,6 +585,11 @@ fn sensible(l: &Limits) -> Result<(), Fault> {
     }
     if l.authors.len() > 100 || l.evidence.len() > 20 {
         return Err(Fault::invalid("A policy names at most 100 authors and 20 kinds of evidence."));
+    }
+    let r = &l.record;
+    let counts = r.reverted.is_some() || r.disliked.is_some();
+    if [r.reverted, r.disliked].contains(&Some(0)) || r.days > 365 || (counts && r.days == 0) {
+        return Err(Fault::invalid("Say after how many bad results, from 1, within how many days, up to 365."));
     }
     Ok(())
 }
@@ -694,6 +768,18 @@ fn reads(repo: &Repo, l: &Limits) -> rulebook::Reads {
     }
     if !l.evidence.is_empty() {
         says.push("Evidence is needed.".into());
+    }
+    let days = l.record.days;
+    says.extend(
+        l.record.reverted.map(|n| format!("Not for an agent that had {n} changes taken back within {days} days.")),
+    );
+    says.extend(
+        l.record.disliked.map(|n| {
+            format!("Not for an agent whose work people would not have accepted {n} times within {days} days.")
+        }),
+    );
+    if l.record.changed == ChangedAgent::Holds {
+        says.push("It goes on for an agent that changed, until a person has looked at that.".into());
     }
     if l.allow_untrusted {
         says.push("What nobody with write access accepted can merge by itself.".into());

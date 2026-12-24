@@ -130,6 +130,17 @@ impl Site {
         let line = |l: &Value| l["text"].as_str().unwrap().to_owned() + "\n";
         log.map_or_else(|e| format!("{e:?}"), |l| l["lines"].as_array().unwrap().iter().map(line).collect())
     }
+    /// The last words of a machine come a moment after its agent has ended the step.
+    pub fn last_words(&self, run: &Value, at: u64, word: &str) -> String {
+        let end = Instant::now() + Duration::from_secs(20);
+        loop {
+            let log = self.log(run, at);
+            if log.contains(word) || Instant::now() > end {
+                return log;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
     /// Whether OpenSSL finds that our published key signed this, after `change`.
     pub fn openssl_accepts(&self, envelope: &Value, change: impl Fn(String) -> String) -> bool {
         use base64::Engine as _;
@@ -190,6 +201,10 @@ pub fn start(at: &str, machine: &str, kept: &Path, more: &[&str]) -> Child {
     c.args(other);
     c.args(["start", "--server", &format!("http://{at}"), "--org", "acme", "--machine", machine, "--at-once", "2"]);
     c.args(more);
+    // On a machine whose way out has a certificate of its own, steps have to trust it too.
+    if let Ok(ca) = std::env::var("SSL_CERT_FILE") {
+        c.args(["--ca", &ca]);
+    }
     c.arg("--dir").arg(kept).env("RUNNER_KEY", KEY).env("MACHINE_SECRET", "of-the-machine");
     c.stdout(Stdio::null()).spawn().unwrap()
 }

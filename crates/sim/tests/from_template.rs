@@ -124,6 +124,10 @@ fn furnished() -> (Org, Oid) {
         ),
         ("policy.set", json!({ "place": place, "allows": { "evidence": { "keep_days": 30 } }, "reason": why })),
         ("approvals.set_policy", json!({ "place": place, "operations": ["code.delete"], "reason": why })),
+        (
+            "spotchecks.set_policy",
+            json!({ "place": place, "shares": { "low": 5, "medium": 10, "high": 50 }, "reason": why }),
+        ),
         ("workflows.save", json!({ "place": place, "text": kept, "on": true })),
         (
             "tickets.set_labels",
@@ -140,7 +144,7 @@ fn everything_that_was_shown_comes_along_and_no_history() {
     let (o, first) = furnished();
     let shown = o.gives(&o.shop);
     assert_eq!((shown["files"].clone(), shown["labels"].clone()), (json!(5), json!(["slow-page"])));
-    assert_eq!(shown["rules"].as_array().unwrap().len(), 7, "{:#}", shown["rules"]);
+    assert_eq!(shown["rules"].as_array().unwrap().len(), 8, "{:#}", shown["rules"]);
     let stall = o.create(&o.boss, json!({ "name": "stall", "template": "shop" })).unwrap();
     o.settle();
     // What it would give in turn is what it was given.

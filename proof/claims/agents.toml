@@ -95,7 +95,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "an_agent_is_steered_by_whoever_answers_for_it_and_watched_only_with_the_right"
-limits = "Messages and limits. Taking over an environment is not built."
+limits = "Messages and limits. Taking over its machine is shown apart."
 
 [[claim]]
 supports = ["FAC-27"]
@@ -248,7 +248,7 @@ level = "tested"
 covers = "code"
 file = "crates/runner/tests/steps.rs"
 check = "an_agent_works_on_code_and_pushes_it"
-limits = "One real container image, with a stand-in model. No browser and no screen yet."
+limits = "One real container image, with a stand-in model. The browser is shown apart."
 
 [[claim]]
 supports = ["FAC-1", "FAC-6", "FAC-7", "FAC-21", "WF-4"]
@@ -413,13 +413,13 @@ check = "a person has two versions of an agent do the same past tasks, and learn
 limits = "A stand-in model, 12 tasks, in Chrome."
 
 [[claim]]
-supports = ["FAC-30"]
+supports = ["FAC-30", "LIFE-10"]
 claim = "Only a person decides about a flag, and not one who answers for an agent involved where policy asks for someone else. Held results go out only once a person called the flag harmless, or accepted exactly that version after a problem."
 level = "proved"
 covers = "code"
 file = "crates/rules/src/flags.rs"
 check = "nothing_goes_out_before_a_person_looked"
-limits = "The rule by itself. That every way out asks it is tested, for merging, the merge queue and connected services. Deployments do not ask it."
+limits = "The rule by itself. That every way out asks it is tested, for merging, the merge queue, deployments and connected services."
 
 [[claim]]
 supports = ["FAC-30"]
@@ -449,13 +449,22 @@ check = "a_blocked_connection_in_the_work_of_an_agent_is_flagged"
 limits = "Starts from the event. The runner tells of a blocked connection in the log of the step, which a program there could write too, and that only makes someone look. Which address it was is in that log, not in the flag."
 
 [[claim]]
-supports = ["FAC-30"]
-claim = "If policy holds results, flagged work leaves the merge queue and cannot be merged, not even by someone who may pass over the rules, until a person decided. After a problem only the version that they accepted since then can."
+supports = ["FAC-30", "LIFE-10"]
+claim = "If policy holds results, flagged work leaves the merge queue and cannot be merged, not even by someone who may pass over the rules, until a person decided. After a problem only a later version that they accepted since then can, and none that was there when it was called a problem."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/queue.rs"
 check = "a_flag_takes_its_pull_request_out_of_the_queue_until_a_person_decided"
 limits = "One pull request and one run. Nothing is held until someone who manages the organization turns that on. Someone can still push the same commits to a branch without rules by hand."
+
+[[claim]]
+supports = ["FAC-30", "CI-13"]
+claim = "A deployment that brings merged work of a flagged agent waits, and says so, until a person decided or policy no longer holds results. Later work on top does not hide it, and going back to an earlier version does not wait."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/between.rs"
+check = "a_deployment_waits_for_a_person_when_flagged_work_is_in_it"
+limits = "Seen through the pull requests that landed since the version that is there, at most 300 commits back. For the first deployment to a target only its last commit is looked at. Commits pushed by hand belong to no pull request and are not held, and nothing changes what is already there."
 
 [[claim]]
 supports = ["FAC-30", "FAC-19"]
@@ -465,6 +474,78 @@ covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "flagged_work_changes_nothing_outside_while_results_are_held"
 limits = "Whether a tool changes something is what its maker says of it. A program on a machine that may reach an address is not stopped."
+
+[[claim]]
+supports = ["FAC-30"]
+claim = "An agent whose pull request failed a test and then turns that test off is flagged, its pull request waits where policy holds results, and only a person can decide."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/between.rs"
+check = "a_check_that_is_weakened_after_it_failed_is_flagged"
+limits = "One test in Rust. Checks are matched by name, so one that was renamed as it was weakened shows as removed. What counts as weaker is decided by EV-10 and has its own limits."
+
+[[claim]]
+supports = ["FAC-30", "LIFE-10"]
+claim = "A version that was there when flagged work was called a problem is never accepted as its repair, also when it comes back later."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/flags.rs"
+check = "what_was_called_a_problem_is_never_its_own_repair"
+limits = "Histories of up to 4 versions. That accepting asks this rule, with the history of the pull request, is tested on one pull request."
+
+[[claim]]
+supports = ["FAC-37"]
+claim = "A change made, undone and made again on the same lines is shown, and nothing less is."
+level = "proved"
+covers = "code"
+file = "crates/rules/src/trouble.rs"
+check = "a_change_made_undone_and_made_again_is_trouble"
+limits = "The count by itself. What counts as the same lines is tested, not proved."
+
+[[claim]]
+supports = ["FAC-37"]
+claim = "Agents that set the same lines of a file back and forth over several pull requests are shown once, with each merge that did it, only to those who answer for them. A person says what stands, and the agents get it as a message."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/between.rs"
+check = "agents_that_undo_each_other_are_shown_until_a_person_says_what_stands"
+limits = "Exact lines, within 7 days, in merged pull requests by agents. Merges by people in between are not counted, and doing the same again in other words is not noticed."
+
+[[claim]]
+supports = ["FAC-37"]
+claim = "Two agents with an open pull request for the same ticket are shown as doing it twice, until one is closed."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/between.rs"
+check = "the_same_work_done_twice_is_shown_while_both_are_open"
+limits = "Only where both say which ticket they close. The same work under two tickets is not noticed."
+
+[[claim]]
+supports = ["FAC-37"]
+claim = "Two agents that write each other more than 20 direct messages with no result are shown, at 20 they are not, and it ends by itself."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/between.rs"
+check = "agents_that_write_and_get_nowhere_are_shown"
+limits = "Only direct conversations between agents. Something made from a message counts as a result, whether or not it was a good one."
+
+[[claim]]
+supports = ["FAC-37"]
+claim = "Agents that each say they wait for the other are shown until one of them goes on, and so is one that waits for something that does not exist."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/between.rs"
+check = "agents_that_wait_for_each_other_are_shown_until_one_goes_on"
+limits = "Goes by fixed words in English, and by what agents write here. Two agents. Longer circles are followed the same way and were not tried."
+
+[[claim]]
+supports = ["FAC-37"]
+claim = "Something that agents say others may not do is shown as a rule that nobody set, once a second agent says the same in its own words. One agent alone, or another prohibition, is not."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/between.rs"
+check = "a_rule_that_agents_made_up_is_shown_once_a_second_one_holds_to_it"
+limits = "Goes by fixed words in English and by how many words two sentences share, so it can miss one or join two. It does not look whether a rule in force says the same."
 
 [[claim]]
 supports = ["FAC-30"]
@@ -486,6 +567,15 @@ limits = "A stand-in model that follows a script. Whether a real agent asks when
 
 [[claim]]
 supports = ["FAC-8"]
+claim = "A question names the ticket and the goal it is for and what waits for its answer, wherever it was asked, and only to those who can see these."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/ticket_talk.rs"
+check = "a_question_names_its_ticket_its_goal_and_what_waits_for_it"
+limits = "A question about a ticket. That it also finds the ticket through a pull request or a run was not tried. A question that is about nothing in particular names nothing."
+
+[[claim]]
+supports = ["FAC-8"]
 claim = "Without an answer in time, an agent stops or goes on with the option it announced, and an option that would be an approval can never be the one it announces."
 level = "tested"
 covers = "code"
@@ -503,7 +593,7 @@ check = "an agent asks a person before something that cannot be undone, waits, a
 limits = "A stand-in model that follows a script, one agent, in Chrome."
 
 [[claim]]
-supports = ["FAC-28"]
+supports = ["FAC-28", "LIFE-9"]
 claim = "A proposed rule counts only once a person who may set it agreed to exactly this text, while the rule that it changes is still the one it was written for."
 level = "proved"
 covers = "code"
@@ -512,7 +602,7 @@ check = "a_proposal_binds_only_after_a_person_agreed_to_this_text"
 limits = "The decision alone. That every rule goes through it is shown by the simulation."
 
 [[claim]]
-supports = ["FAC-28"]
+supports = ["FAC-28", "LIFE-9"]
 claim = "Whoever proposes, changes, declines, agrees or sets rules meanwhile, what counts is word for word what a person who manages the repository agreed to, and the page of all rules says so with who proposed it."
 level = "tested"
 covers = "code"
@@ -536,10 +626,10 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/rulebook.rs"
 check = "every_kind_of_rule_needs_a_reason_and_a_person_and_can_be_proposed"
-limits = "One rule of each kind. Code owners and critical markings are files, which change through pull requests and are not on the page of all rules yet. A pause or freeze of the merge queue is a hold and not in it."
+limits = "One rule of each kind. Code owners and critical markings are files, which change through pull requests, so nobody proposes them here. A pause or freeze of the merge queue is a hold and not in it."
 
 [[claim]]
-supports = ["FAC-28"]
+supports = ["FAC-28", "LIFE-9"]
 claim = "Whoever a rule stops can ask about it, and when the person who agreed to a rule leaves, it stays in force and those who can change it are asked to confirm it."
 level = "tested"
 covers = "code"
@@ -753,7 +843,7 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/agents.rs"
 check = "an_improvement_is_proposed_from_failures_compared_and_applied_only_by_a_person"
-limits = "A scripted model and three tasks. Whether a real model proposes something useful is what the comparison is for. Changes to workflows are not proposed yet. That a proposal is hidden from those who cannot read the tasks it goes by has no test."
+limits = "A scripted model and three tasks. Whether a real model proposes something useful is what the comparison is for. That a proposal is hidden from those who cannot read the tasks it goes by has no test."
 
 [[claim]]
 supports = ["FAC-12"]
@@ -802,6 +892,222 @@ check = "a_reader_of_the_source_approves_the_exact_text_that_others_may_read"
 limits = "One agent and one ticket. An agent has to ask for it. It is not offered if the run read several private places that no single one covers, or if the input holds something that may be a secret. If the text refers to something else, such as a file, that thing is named and not shown."
 
 [[claim]]
+supports = ["FAC-32"]
+claim = "What a person tells an agent to do from now on reaches it only once someone who may change that place agreed to exactly that text. The runs that began with it are on record, and when much the same has to be said again, the person learns that the earlier one did not work."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/corrections.rs"
+check = "a_correction_reaches_the_next_run_and_says_when_it_did_not_help"
+limits = "A stand-in model. That a run was told a correction is known, not that it followed it. Whether two corrections say the same or the opposite goes by their words in English, so some are missed and some are wrong."
+
+[[claim]]
+supports = ["FAC-32", "FAC-5"]
+claim = "A correction of the guidance of a repository is a pull request like any other, and holds once that merged."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/corrections.rs"
+check = "a_correction_of_guidance_is_a_pull_request_that_has_to_merge"
+limits = "One repository with one file of guidance."
+
+[[claim]]
+supports = ["FAC-32", "ACC-1"]
+claim = "Nobody learns of a correction of work that they cannot read, and no agent can correct one for good."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/corrections.rs"
+check = "only_people_correct_and_only_those_who_can_read_the_work_see_it"
+limits = "One private repository, and the operations that list, show and propose corrections."
+
+[[claim]]
+supports = ["FAC-33"]
+claim = "Work that ended without a person having looked at it is picked by the share for its risk. Whoever took no part is asked, whoever took part may look only when nobody else can, and what they find is shown next to how much nobody looked at."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/spotchecks.rs"
+check = "whoever_took_no_part_is_asked_to_look_at_work_that_nobody_saw"
+limits = "Changes that an agent merged, in one repository. That a person really read what they judge cannot be known. Fewer than 20 looks are called too few, which is a rule of thumb and not statistics."
+
+[[claim]]
+supports = ["FAC-33"]
+claim = "Whether work is picked follows from a signature over its name and version, which anyone can verify with the public key of the server."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/spotchecks.rs"
+check = "a_share_is_picked_and_the_choice_can_be_verified"
+limits = "30 merged changes with a share of half. Whoever runs the server holds the key and could know the choice before. That no agent can learn it rests on the signing key never leaving the server."
+
+[[claim]]
+supports = ["FAC-33"]
+claim = "Riskier work is never picked less often than less risky work, a share of nothing picks nothing, and a share of 100 percent picks everything."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/spot.rs"
+check = "riskier_work_is_never_picked_less"
+limits = "The rule alone, for every draw and every valid share. How risky a piece of work is comes from elsewhere."
+
+[[claim]]
+supports = ["FAC-33"]
+claim = "No agent answers a spot check, nobody answers one of work they cannot read, and whoever took part answers only when nobody else could."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/spot.rs"
+check = "whoever_took_part_looks_only_if_nobody_else_can"
+limits = "The rule alone. Who took part is worked out in crates/app from who asked, wrote, reviewed and answers for the agents."
+
+[[claim]]
+supports = ["FAC-31", "FAC-27"]
+claim = "Of what a person tells an agent of their own, others get only texts that the person agreed to word for word, or wrote themselves for a place they had agreed to. Nobody else can read the conversation, the agent changes nothing itself, and what came of the work is told there."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/assistants.rs"
+check = "nothing_leaves_the_conversation_but_what_the_person_wrote_or_agreed_to"
+limits = "A stand-in model and one other agent. The text itself can say more than the person noticed when they agreed. Whoever keeps the server or its model provider can read what goes through them."
+
+[[claim]]
+supports = ["FAC-31"]
+claim = "An agent of one's own looks for what it was told to as often as it was told, says when it last did, and writes only when there is something."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/assistants.rs"
+check = "it_looks_out_for_what_it_was_told_to_and_writes_only_when_there_is_something"
+limits = "Whether the model finds what matters is not shown. It looks at times, and does not hear of things the moment they happen."
+
+[[claim]]
+supports = ["FAC-31", "FAC-28"]
+claim = "An organization can turn agents of one's own off, and those there are wait. One ends with the person it works for, and nobody takes it over."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/assistants.rs"
+check = "it_waits_where_the_rule_says_no_and_ends_with_its_person"
+limits = "One person who is removed. Work that others already do for it goes on under their own limits."
+
+[[claim]]
+supports = ["FAC-31"]
+claim = "A text leaves the conversation only to where the person could send it themselves, and only if they agreed to it, or wrote it and agreed to that place before."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/assist.rs"
+check = "nothing_leaves_the_conversation_that_the_person_did_not_let_go"
+limits = "The rule alone, in all its cases. What the person wrote and agreed to is worked out in crates/assistants."
+
+[[claim]]
+supports = ["FAC-35", "FAC-25", "LIFE-8"]
+claim = "An agent's page offers more freedom only with enough good work, and a person has to agree. After the results that a policy names, its changes wait for a person again. Neither time nor the agent gives that back, and the policy stays as it was agreed to."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/freedom.rs"
+check = "a_good_record_speaks_for_more_and_bad_results_take_it_away_until_a_person_gives_it_back"
+limits = "One agent, changes to documentation, and changes taken back. Work that is bad and that nobody took back or looked at counts as good. The count follows the event, so a change that is about to merge at that moment can still go through."
+
+[[claim]]
+supports = ["FAC-35"]
+claim = "An agent with other instructions starts a new record beside the earlier one, and works with a person until one agrees again, unless the policy lets it go on meanwhile. What it lost it does not get back by changing."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/freedom.rs"
+check = "a_changed_agent_starts_a_new_record_and_a_person_agrees_again"
+limits = "Instructions stand for model and tools, which are compared in the same way. A model that its provider changes under the same name is not noticed, and neither is a change of an agent that works in a program of its own."
+
+[[claim]]
+supports = ["FAC-35"]
+claim = "A record speaks for more only with at least 20 cases and at most one in twenty bad, and one more bad result never speaks for more than before."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/freedom.rs"
+check = "a_record_speaks_for_more_only_with_enough_good_work"
+limits = "Up to 10,000 cases. That these numbers are the right ones is a choice and not shown."
+
+[[claim]]
+supports = ["FAC-35", "LIFE-8"]
+claim = "An agent that fell outside a policy stays outside whatever its results are since, until that is taken off its record."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/freedom.rs"
+check = "freedom_lost_comes_back_only_from_a_person"
+limits = "The rule alone. That only a person takes it off is checked by the operation and tested with it."
+
+[[claim]]
+supports = ["FAC-39", "FAC-13", "FAC-15", "G14"]
+claim = "An agent program of the organization's own thinks only with the agent's model and key, which it never sees, through requests that are recorded and paid from the agent's budget. What would have the provider reach outside is refused or taken out. Another machine cannot use it, and it is out of reach once the work ended."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agent_programs.rs"
+check = "a_program_thinks_only_through_its_record_and_within_its_budget"
+limits = "The machine and the model are played by the test. The tokens are those that the provider reports. What the program did with a tool is known only as far as it tells its model."
+
+[[claim]]
+supports = ["FAC-39", "FAC-15"]
+claim = "Once an agent program has used up its budget, its model is not asked again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agent_programs.rs"
+check = "a_program_that_spent_its_budget_is_not_answered"
+limits = "The budget of one task. Budgets of teams and of the organization go through the same reservation, which is checked for the built-in agent."
+
+[[claim]]
+supports = ["FAC-39", "CODE-18"]
+claim = "Only a person who manages the organization chooses an agent program, and only by the exact contents of its image. An agent that cannot work with it is refused when it is saved."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agent_programs.rs"
+check = "only_a_person_chooses_a_program_and_only_by_its_exact_contents"
+limits = "That the contents are fixed rests on the container runtime, which compares them with their hash. What the program is and whether it is any good is for the person to know."
+
+[[claim]]
+supports = ["FAC-39", "FAC-3"]
+claim = "On a real machine, a program that is not Plumbline's reaches its model without a key and no other address, changes code and pushes it as the agent."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "an_agent_program_of_ones_own_works_through_recorded_connections_only"
+limits = "A very small program written for the test, with a stand-in for the model."
+
+[[claim]]
+supports = ["FAC-39"]
+claim = "Claude Code 2.1.357 does a task as an agent program: it changes and pushes code with its own tools, and creates a ticket with Plumbline's."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "claude_code_works_as_an_agent_program"
+limits = "A stand-in decides what the model says, so how well it works with a real one is not shown. Other versions and other programs were not tried."
+
+[[claim]]
+supports = ["FAC-38", "ACC-11", "ACC-14", "CODE-13"]
+claim = "Work that a client sends waits until its person has read exactly that and accepted it. Then an agent here goes on with the conversation and the plan, told that Plumbline did not record them, and holds the ticket from the same commit on. Recognizable credentials are gone."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/moves.rs"
+check = "work_goes_on_here_only_after_its_person_read_it_and_takes_the_hold_along"
+limits = "Credentials without a form of their own are not found, so the person has to look. The agent's model is played by the test."
+
+[[claim]]
+supports = ["FAC-38", "TKT-12"]
+claim = "Work does not move while someone else holds its ticket, nor to a place where its person could not work, nor with a branch that is not there."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/moves.rs"
+check = "work_with_a_ticket_that_someone_else_holds_does_not_move"
+limits = "One ticket for each move. Someone can still work on a ticket on their own machine without holding it, and nobody here can see that."
+
+[[claim]]
+supports = ["FAC-38"]
+claim = "Someone who may steer an agent takes its work with them as they saw it. The agent stops and they hold its ticket. If it went on meanwhile, they have to look again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/moves.rs"
+check = "someone_takes_the_work_of_an_agent_with_them_as_they_saw_it"
+limits = "Changes that the agent made on its machine and did not push are lost, and the person is told that only in general."
+
+[[claim]]
+supports = ["FAC-38"]
+claim = "Work moves only as a person saw it, and never beside another holder of its ticket."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/moves.rs"
+check = "work_moves_only_as_a_person_saw_it_and_never_beside_another_holder"
+limits = "The rule alone, in all its cases. Who holds a ticket is worked out in crates/tickets."
+
+[[claim]]
 supports = ["FAC-2"]
 claim = "Trying a provider says whether its key, address and model work, and what is wrong if they do not. What a try costs counts toward the organization's budget, and the money set aside is given back when nobody waits for the answer."
 level = "tested"
@@ -820,6 +1126,15 @@ check = "a_conversation_goes_the_same_way_over_both_protocols"
 limits = "Against the practice model on the same machine, written by the same people as the program that asks it. scripts/check.sh model asks a real provider when there is a key, and nobody has run it with one yet."
 
 [[claim]]
+supports = ["FAC-28"]
+claim = "Who owns code and which code is critical stand among the rules although they are files, with the pull request that brought them as the reason and the person who accepted it. The rules that come with the product are listed apart, each with its reason."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/rulebook.rs"
+check = "rules_that_stand_in_files_have_a_person_and_a_reason_too"
+limits = "One repository. That the product does what its built-in rules say is shown where each is enforced, not here. That a rule leaves the list when its file goes is not tried. Files that were there before this was built are listed once their branch next moves. If more than 50 pull requests land with one move, the reason can be missing."
+
+[[claim]]
 supports = ["CODE-18", "LIFE-8"]
 claim = "A person finds what an agent added on its page, pauses it with a reason that the agent is told, lets it go on, and takes over what it added once it is gone."
 level = "demonstrated"
@@ -836,6 +1151,51 @@ covers = "code"
 file = "web/e2e/working-improving.spec.ts"
 check = "a model proposes a change to an agent from what went wrong, and a person puts it in force after trying it"
 limits = "One agent with few past tasks and a stand-in for the model, in Chrome. Workflows are not covered."
+
+[[claim]]
+supports = ["FAC-25", "CODE-17"]
+claim = "A change to code that is marked critical counts as a high risk for merging without a person, also if the same change takes the mark away."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pulls.rs"
+check = "critical_code_is_a_high_risk_for_a_policy"
+limits = "One marked file and three changes. Marks on lines and names use the same function as the pull request page and are not tried here."
+
+[[claim]]
+supports = ["FAC-7"]
+claim = "While a person is at the machine of an agent, the agent is given nothing to do and does nothing. When it is handed back, each thing it wanted happens once, and it is told who was there."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/take_over.rs"
+check = "an_agent_waits_while_a_person_has_its_machine_and_then_goes_on"
+limits = "One history, with a stand-in for the model and the machine. A command that ran already goes on, and so does what the agent left running there. An agent with a program of its own cannot be taken over."
+
+[[claim]]
+supports = ["FAC-7"]
+claim = "A machine that was taken over goes back to its agent when the time that was asked for is over, and nobody stays at it once its run is paused."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/take_over.rs"
+check = "a_machine_that_was_taken_over_comes_back_by_itself"
+limits = "The time limit of the step goes on while a person is there, and can end it."
+
+[[claim]]
+supports = ["FAC-7", "FAC-26"]
+claim = "Only a person who may steer an agent takes over its machine, and an agent's step cannot be given secrets that would be there."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/take_over.rs"
+check = "only_a_person_who_may_steer_an_agent_takes_its_machine"
+limits = "Chosen cases. Whoever is there can change files that the agent then uses with its own access, which can be more than theirs."
+
+[[claim]]
+supports = ["FAC-7"]
+claim = "On a real machine a person who takes over sees and changes the agent's files, finds none of its access or secrets in the environment, and hands it back to an agent that finds what they changed."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_person_takes_over_the_machine_of_an_agent"
+limits = "One image. It is a second container with the same files in /work and the same network: programs that the agent installed elsewhere, and what it runs, are not seen in it."
 
 [[claim]]
 supports = ["FAC-36", "FAC-21"]
@@ -919,6 +1279,42 @@ check = "a_task_of_a_retired_agent_stops_but_not_under_an_emergency_stop"
 limits = "One task that had not started a step. What a cleanup does is tested with workflows."
 
 [[claim]]
+supports = ["FAC-3", "FAC-6", "FAC-12"]
+claim = "An agent that was given a browser opens what it serves itself, types, chooses and clicks, sees the page as a picture and as text with the errors it reported, and can keep the picture. It cannot open an address that its workflow does not allow."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "an_agent_uses_a_browser_and_sees_the_page"
+limits = "One small page in one version of Chromium, with a stand-in model. Things inside frames and closed components are not listed, and a program of the organization's own cannot use this browser."
+
+[[claim]]
+supports = ["FAC-3", "FAC-6"]
+claim = "Whoever follows an agent at work sees the last page that it saw in its browser, and a step that no browser knows never reaches its machine."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/take_over.rs"
+check = "the_last_page_that_an_agent_saw_can_be_followed"
+limits = "The machine is played by the test. It is the page as it was when the agent last looked, and no moving picture."
+
+[[claim]]
+supports = ["FAC-6", "FAC-7"]
+claim = "A person sees the page in an agent's browser, takes over its machine, works in its terminal while the agent waits, and hands it back."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-screen.spec.ts"
+check = "a person sees the page that an agent sees, takes over its machine, and hands it back"
+limits = "The machine and the model are stand-ins, so this shows the screens. That a real machine lets a person in is tested with the runner."
+
+[[claim]]
+supports = ["FAC-28"]
+claim = "Whoever a failed test stops is told which test it is, the pull request that added it and by whom, the claim it is for, and whether a person accepted that. A question about it goes to that pull request."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/evidence.rs"
+check = "whoever_a_test_stops_learns_who_stands_behind_it"
+limits = "Two proofs in one repository. What added a test is the last change to the line that names it, so a later rename counts as adding it. A test whose place in the code is not found, or whose run handed in no results that Plumbline can read, is not explained."
+
+[[claim]]
 supports = ["FAC-11"]
 claim = "A run that succeeded says when an agent in it did only a part of its work, and so does the count of what ended."
 level = "tested"
@@ -937,41 +1333,40 @@ check = "a run says when only a part of the work was done, and when what its age
 limits = "A stand-in model, one agent, in Chrome."
 
 [[claim]]
-supports = ["QUAL-14"]
-claim = "Of the six parts of Plumbline that can ask a model, each sends an organization's content only while the organization has turned that part on."
+supports = ["FAC-22", "FAC-23", "FAC-24"]
+claim = "Two versions of a workflow do past runs again, where its agents only rehearse and its other steps only say what they would do. A change to it that a model proposes from failed runs is compared in this way, and only a person who manages the place puts exactly that text in force."
 level = "tested"
 covers = "code"
-file = "crates/sim/tests/uses.rs"
-check = "nothing_goes_to_a_model_for_a_part_that_is_off"
-limits = "Each part once, with a stand-in for the model. What a provider does with content is between it and the organization: Plumbline trains nothing, and has no code that could. Tools and services that an agent may use get content by their own rules."
-completes = true
+file = "crates/sim/tests/agents.rs"
+check = "a_workflow_is_improved_from_its_runs_and_compared_without_changing_anything"
+limits = "A scripted model and three runs with one agent. Commands do run, on what is in the repository now, and reach the network addresses that the workflow allows, so a command that changes something elsewhere does so again. Steps that need a secret are left out, so a version can look better than it is."
 
 [[claim]]
-supports = ["QUAL-14"]
-claim = "Turning a part off also stops a request that is already waiting to be sent, and gives back the money set aside for it."
+supports = ["FAC-37"]
+claim = "An agent whose runs about the same thing fail five times in a row is shown to whoever answers for it, with what that cost, until one succeeds."
 level = "tested"
 covers = "code"
-file = "crates/sim/tests/uses.rs"
-check = "turning_a_part_off_also_stops_a_request_that_is_on_its_way"
-limits = "One request for each part. One that the provider has already received cannot be taken back."
+file = "crates/sim/tests/agents.rs"
+check = "an_agent_that_spends_in_vain_is_shown_until_it_succeeds"
+limits = "Only runs that end as failed count. An agent that calls its work done, or partly done, without getting further is not noticed by this."
 
 [[claim]]
-supports = ["QUAL-14"]
-claim = "Connecting the first provider turns on only agents unless the person chooses more, and only administrators, never a run, choose."
+supports = ["FAC-37", "FAC-22"]
+claim = "Of changes by agents that undo each other, only the last counts as merged and the others as taken back."
 level = "tested"
 covers = "code"
-file = "crates/sim/tests/uses.rs"
-check = "only_what_was_turned_on_is_on_and_only_administrators_choose"
-limits = "One organization."
+file = "crates/sim/tests/between.rs"
+check = "changes_that_undo_each_other_are_not_counted_as_successes"
+limits = "Three changes of one line in one file. A change that puts back only a part of another counts as well."
 
 [[claim]]
-supports = ["QUAL-14"]
-claim = "An administrator sees which parts send content to a model, what each sends and to whom, and turns one off and on with one press, after which it is or is not asked."
+supports = ["FAC-22", "FAC-23", "FAC-24"]
+claim = "A person sees what came of a workflow's runs, has a model propose a change to it, sees both versions do ten past runs again, and puts the better one in force."
 level = "demonstrated"
 covers = "code"
-file = "web/e2e/what-models-get.spec.ts"
-check = "someone decides what a model provider gets, and sees what each part sends"
-limits = "Answers to questions only, with a stand-in for the model. The sentences about what is sent are written by hand beside the code that sends it."
+file = "web/e2e/working-improving-flow.spec.ts"
+check = "a model proposes a change to a workflow from its runs, and a person puts it in force after trying it"
+limits = "A stand-in for the model, and a workflow with one step."
 
 [[claim]]
 supports = ["FAC-34"]
@@ -1098,3 +1493,103 @@ covers = "code"
 file = "crates/sim/tests/fleet.rs"
 check = "what_an_agent_did_last_is_known_long_after_and_a_paused_one_is_not_at_work"
 limits = "One agent and 1,100 later changes. Comments and reads of an agent that holds no ticket are only found in the latest thousand entries of the log."
+
+[[claim]]
+supports = ["QUAL-14"]
+claim = "Of the six parts of Plumbline that can ask a model, each sends an organization's content only while the organization has turned that part on."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/uses.rs"
+check = "nothing_goes_to_a_model_for_a_part_that_is_off"
+limits = "Each part once, with a stand-in for the model. What a provider does with content is between it and the organization: Plumbline trains nothing, and has no code that could. Tools and services that an agent may use get content by their own rules."
+completes = true
+
+[[claim]]
+supports = ["QUAL-14"]
+claim = "Turning a part off also stops a request that is already waiting to be sent, and gives back the money set aside for it."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/uses.rs"
+check = "turning_a_part_off_also_stops_a_request_that_is_on_its_way"
+limits = "One request for each part. One that the provider has already received cannot be taken back."
+
+[[claim]]
+supports = ["QUAL-14"]
+claim = "Connecting the first provider turns on only agents unless the person chooses more, and only administrators, never a run, choose."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/uses.rs"
+check = "only_what_was_turned_on_is_on_and_only_administrators_choose"
+limits = "One organization."
+
+[[claim]]
+supports = ["QUAL-14"]
+claim = "An administrator sees which parts send content to a model, what each sends and to whom, and turns one off and on with one press, after which it is or is not asked."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/what-models-get.spec.ts"
+check = "someone decides what a model provider gets, and sees what each part sends"
+limits = "Answers to questions only, with a stand-in for the model. The sentences about what is sent are written by hand beside the code that sends it."
+
+[[claim]]
+supports = ["FAC-37"]
+claim = "A person sees that agents undo each other's changes and wait for each other, sees one of the two end by itself, and tells the agents what holds in the other."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-trouble.spec.ts"
+check = "a person sees that agents undo each other's changes and wait for each other, and tells them what holds"
+limits = "Two of the seven kinds. The others are tested without a screen. The agents work from outside, so nothing shows what a model makes of the answer."
+
+[[claim]]
+supports = ["FAC-32"]
+claim = "A person corrects an agent on the page of its run, chooses where that is kept from what each place would reach, and the next run is given it and says so."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-corrections.spec.ts"
+check = "a person corrects an agent once, chooses where that is kept, and the next task is given it"
+limits = "Kept in the agent's instructions. The other places are tested without a screen. The model is a stand-in that follows what it is told, which a real one may not."
+
+[[claim]]
+supports = ["FAC-33", "FAC-22"]
+claim = "A person sets how much is drawn, is asked to look at a change that merged with nobody having seen it, says why they would not have accepted it, and is told that one look says nothing about the rest."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-spotchecks.spec.ts"
+check = "a person who took no part looks at work of an agent that merged without anyone having seen it"
+limits = "The share is 100 percent, so that the change is drawn for certain. That the draw is fair and can be verified is tested apart."
+
+[[claim]]
+supports = ["FAC-31"]
+claim = "A person gets an agent of their own, talks with it in its conversation and from the box, sees each text before it goes to a new place, turns one down, and has it look out for something."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-mine.spec.ts"
+check = "a person asks an agent of their own, and only the words they wrote or agreed to go to others"
+limits = "The model is a stand-in with fixed answers. How well a real one divides up work is not shown."
+
+[[claim]]
+supports = ["FAC-35"]
+claim = "An agent's page says that its record speaks for more, a person gives it that, two changes that had to be taken back end it, and the person gives it back with a reason."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-freedom.spec.ts"
+check = "an agent's record speaks for more freedom, a person gives it, and bad results take it away again"
+limits = "Changes with a low risk in one repository. Closing tickets and other risks are tested without a screen."
+
+[[claim]]
+supports = ["FAC-38"]
+claim = "A person reads the whole conversation, plan and ticket that their own client sent, with a credential taken out, lets it go on, and follows the run that finishes it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-moved.spec.ts"
+check = "work with an agent on someone's machine goes on in Plumbline once they have read what goes along"
+limits = "The work is sent as the command line sends it, and not by the command line itself, which is tested apart. Taking work along is not on screen."
+
+[[claim]]
+supports = ["FAC-39"]
+claim = "A person adds an agent program by its exact contents, is refused one by a name that can change, and sets an agent to work with it."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-program.spec.ts"
+check = "a person adds an agent program by its exact contents, and an agent is set to work with it"
+limits = "The program does not run here. The runner's tests run one."

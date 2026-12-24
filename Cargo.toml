@@ -18,6 +18,12 @@ access = { path = "crates/access" }
 import = { path = "crates/import" }
 inbox = { path = "crates/inbox" }
 exchanges = { path = "crates/exchanges" }
+trouble = { path = "crates/trouble" }
+assistants = { path = "crates/assistants" }
+moves = { path = "crates/moves" }
+freedom = { path = "crates/freedom" }
+spotchecks = { path = "crates/spotchecks" }
+corrections = { path = "crates/corrections" }
 find = { path = "crates/find" }
 identity = { path = "crates/identity" }
 admin = { path = "crates/admin" }

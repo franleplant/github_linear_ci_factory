@@ -100,6 +100,10 @@ pub trait Code: Send + Sync {
     fn brought(&self, _: &View, _repo: &str, _commits: &[String]) -> Result<Vec<Brought>, Fault> {
         Ok(Vec::new())
     }
+    /// Whether what came with these commits waits for a person who has to look at it first (FAC-30).
+    fn is_held(&self, _: &View, _repo: &str, _commits: &[String]) -> Result<bool, Fault> {
+        Ok(false)
+    }
 }
 /// A pull request that a version contains, named as events name it. Only what the reader can see.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]

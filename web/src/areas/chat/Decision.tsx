@@ -6,7 +6,7 @@ import type { Decision, DecisionOut, MessageShown, Need, Silence } from "../../a
 import { plural, rich, t } from "../../text";
 import { Holding } from "./Holding";
 import { OfferStanding, SettledBy, WouldDo } from "./Standing";
-import { EVERYONE, Act, By, CheckField, Dialog, Form, InShort, Loaded, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, Written } from "../../ui";
+import { EVERYONE, Act, AskedFor, By, CheckField, Dialog, Form, InShort, Loaded, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, Written } from "../../ui";
 
 function silence(s: Silence, options: Decision["options"]): string {
   if (s === "wait") return t("If nobody answers in time, it stays open.");
@@ -54,7 +54,7 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
   const approval = approvalOf(d);
   // Its own page shows what is approved above the question.
   const there = useLocation().pathname.includes("/agents/approval/");
-  const about = d.about.filter((o) => o !== approval || !there);
+  const about = d.about.filter((o) => (o !== approval || !there) && o !== p.out.for.ticket);
   return (
     <div role="group" className="decision" data-decision={d.id} data-state={d.state} aria-label={t("Decision")}>
       <header>
@@ -96,6 +96,7 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
           {d.comment && <bdi className="comment">{d.comment}</bdi>}
         </p>
       )}
+      <AskedFor of={p.out.for} />
       {p.out.offer && <OfferStanding offer={p.out.offer} />}
       {about.length > 0 && (
         <p className="small became">

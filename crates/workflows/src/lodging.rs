@@ -125,6 +125,7 @@ pub fn ask(tx: &mut Tx, a: &Attempt, lent: &Lent, what: &What) -> Result<Option<
         done_here: 0,
         had_one: false,
         closing: None,
+        taken: None,
         wanted_by: Some(a.clone()),
     };
     tx.put(&desk)?;

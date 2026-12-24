@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRead, useStart } from "../../api/client";
 import type { Model, Ops } from "../../api/ops.gen";
 import { fromServer, list, number, t } from "../../text";
-import { Act, By, FormButton, Loaded, Notice, Section, StatusMark, TextField, Time, toast } from "../../ui";
+import { Act, By, FormButton, Loaded, Notice, Section, SelectField, StatusMark, TextField, Time, toast } from "../../ui";
 import { AreaPage } from "./Agents";
 import { dollars } from "./parts";
 
@@ -180,6 +180,97 @@ function ConnectOther(p: { first?: boolean; provider?: Provider }) {
   );
 }
 
+type Program = Ops["agent_programs.list"]["output"]["items"][number];
+
+const claudeCode = 'claude -p "$(cat "$TASK_FILE")" --append-system-prompt "$(cat "$SYSTEM_FILE")" --mcp-config "$MCP_FILE" --strict-mcp-config --dangerously-skip-permissions --model "$MODEL"';
+
+function SetProgram(p: { program?: Program }) {
+  const known = p.program;
+  return (
+    <FormButton
+      op="agent_programs.set"
+      editing={known && `agent_program:${known.name}`}
+      label={known ? t("Change version") : t("Add a program")}
+      submit={known ? t("Save") : t("Add")}
+      input={(form) => ({
+        name: known?.name ?? String(form.get("name")),
+        image: String(form.get("image")).trim(),
+        command: String(form.get("command")),
+        speaks: form.get("speaks") === "compatible" ? "compatible" : "anthropic",
+      })}
+    >
+      {!known && <TextField name="name" label={t("What agents call it")} required autoFocus mono defaultValue="claude-code" pattern="[a-z0-9-]+" maxLength={60} />}
+      <TextField name="image" label={t("Container image, by its exact contents")} required mono autoFocus={Boolean(known)} defaultValue={known?.image ?? ""} placeholder={t("registry.example.com/agent@sha256:…")} hint={t("A tag can change what it stands for, so it is not enough.")} />
+      <TextField name="command" label={t("Command that does a task")} required mono defaultValue={known?.command ?? claudeCode} hint={t("It finds the task in $TASK_FILE. This one is for Claude Code.")} />
+      <SelectField
+        name="speaks"
+        label={t("How it talks with its model")}
+        defaultValue={known?.speaks ?? "anthropic"}
+        options={[
+          { value: "anthropic", name: t("Claude Messages") },
+          { value: "compatible", name: t("Chat completions") },
+        ]}
+      />
+    </FormButton>
+  );
+}
+
+/** Programs of the organization's own that agents can work with in place of the built-in one (FAC-39). */
+function Programs(p: { can: boolean }) {
+  const read = useRead("agent_programs.list", {});
+  const items = read.data?.items ?? [];
+  if (!read.data || (items.length === 0 && !p.can)) return null;
+  return (
+    <section className="provider" aria-label={t("Agent programs")}>
+      <header>
+        <h2>{t("Agent programs")}</h2>
+        {p.can && (
+          <div className="actions">
+            <SetProgram />
+          </div>
+        )}
+      </header>
+      {items.length === 0 ? (
+        <p className="small muted">{t("Agents work with the built-in program. You can add another, such as Claude Code.")}</p>
+      ) : (
+        <div className="scroll" role="region" aria-label={t("Programs that agents can work with")} tabIndex={0}>
+          <table className="models">
+            <thead>
+              <tr>
+                <th>{t("Program")}</th>
+                <th>{t("Exact version")}</th>
+                <th>{t("Chosen by")}</th>
+                {p.can && <th><span className="unseen">{t("Change")}</span></th>}
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((x) => (
+                <tr key={x.name}>
+                  <td className="mono">{x.name}</td>
+                  <td className="mono small" title={x.image}>
+                    <bdi>{x.image.slice(0, x.image.indexOf("@sha256:") + 20)}</bdi>
+                  </td>
+                  <td>
+                    <By of={x.set_by} />
+                  </td>
+                  {p.can && (
+                    <td>
+                      <div className="actions">
+                        <SetProgram program={x} />
+                        <Act op="agent_programs.remove" input={{ name: x.name }} label={t("Remove")} />
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
 /** Whether it answers, as far as anyone knows. */
 function Standing(p: { provider: Provider }) {
   const { trouble, tried } = p.provider;
@@ -242,6 +333,7 @@ export function Models() {
               <ModelTable models={p.models} />
             </section>
           ))}
+          <Programs can={can} />
           <Uses providers={x.items} can={can} />
           </>
         )}

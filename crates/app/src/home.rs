@@ -1,13 +1,15 @@
 //! What needs someone in each area. An area where something can wait for a person adds it here. See
 //! `inbox::home`.
 
+use crate::objects;
+use ::chat::Serves;
 use ::chat::alike::together;
 use ::chat::decisions::may_answer;
 use ::chat::model::{Decision, Outcome, Why};
 use ::chat::text::excerpt;
 use ::fleet::steer::SteerKind;
 use ::inbox::home::{
-    Action, AgentNow, AgentWork, AllFinished, Desk, Finished, GivenBefore, Need, NeedKind, SameQuestion,
+    Action, AgentNow, AgentWork, AllFinished, Desk, Finished, GivenBefore, Need, NeedFor, NeedKind, SameQuestion,
 };
 use ::pulls::model::Review;
 use ::pulls::ready::{Asking, Waits, standing};
@@ -64,6 +66,10 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     let known: BTreeSet<String> = all.iter().map(|n| n.about.clone()).collect();
     all.extend(nobody_asked(v, &me, teams)?.into_iter().filter(|n| !known.contains(&n.about)));
     all.extend(flags(v)?);
+    all.extend(checks(v, &me)?);
+    all.extend(passed_on(v, &me)?);
+    all.extend(moved(v, &me)?);
+    all.extend(freedom(v)?);
     all.extend(rules(v, &me)?);
     all.extend(steering(v)?);
     all.extend(deployments(v, &me)?);
@@ -144,6 +150,7 @@ fn customers(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             about: c.subject(),
             title: Some(c.name),
             place: tickets::customers::place(),
+            serves: None,
             kind: NeedKind::Request,
             what: "What this customer asked for is done, and a message to them waits.".into(),
             // The whole letter: nobody should send what they have not read.
@@ -242,6 +249,7 @@ fn question(v: &View, me: &str, same: &[Decision]) -> Result<Need, Fault> {
         part_of: if one { part_of(v, &tickets)? } else { vec![] },
         said: None,
         work: open(v, tickets)?.len() as u64,
+        serves: Some(serves(v, same)?),
         holds_up: holds_up.into_iter().collect(),
         urgent: day.is_some_and(|day| day <= dates::of(v.now())),
         due: day.map(dates::text),
@@ -251,6 +259,133 @@ fn question(v: &View, me: &str, same: &[Decision]) -> Result<Need, Fault> {
     })
 }
 
+/// What questions that are one are for: what they have in common, and all that waits for the answer.
+fn serves(v: &View, same: &[Decision]) -> Result<NeedFor, Fault> {
+    let all = same.iter().map(|d| objects::serves(v, d)).collect::<Result<Vec<_>, _>>()?;
+    let common =
+        |of: fn(&Serves) -> &Option<String>| of(&all[0]).clone().filter(|_| all.iter().all(|s| of(s) == of(&all[0])));
+    let waits: BTreeSet<String> = all.iter().flat_map(|s| s.waits.iter().cloned()).collect();
+    Ok(NeedFor {
+        ticket: common(|s| &s.ticket),
+        within: common(|s| &s.within),
+        goal: common(|s| &s.goal),
+        waits: waits.into_iter().collect(),
+    })
+}
+
+/// Work that nobody looked at, picked for them (FAC-33).
+fn checks(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    let need = |c: ::spotchecks::Check| Need {
+        about: c.subject.clone(),
+        title: None,
+        place: c.place.clone(),
+        kind: NeedKind::Request,
+        what:
+            "No person looked at this before it was done. It was picked for a spot check: would you have accepted it?"
+                .into(),
+        said: None,
+        work: 0,
+        part_of: vec![],
+        serves: None,
+        holds_up: vec![],
+        urgent: false,
+        due: None,
+        since: c.at,
+        actions: vec![Action {
+            label: Some("I would have accepted it".into()),
+            op: "spotchecks.look".into(),
+            input: json!({ "subject": c.subject, "version": c.version, "accept": true }),
+            then: None,
+            recommended: false,
+            before: None,
+        }],
+        same: vec![],
+    };
+    Ok(::spotchecks::asked(v, me, MOST)?.into_iter().map(need).collect())
+}
+/// Work that a client of theirs sent here (FAC-38). They read it before it goes on.
+fn moved(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    let need = |o: ::moves::MoveOut| Need {
+        about: o.moved.subject(),
+        title: Some(format!("Let {} go on with your work?", o.agent_name)),
+        place: o.moved.scope(),
+        kind: NeedKind::Request,
+        what: "Your client sent this from your own machine. Read it first. Nothing starts before you accept it.".into(),
+        said: Some(excerpt(&o.moved.work.next, BEGINNING)).filter(|s| !s.is_empty()),
+        work: 0,
+        part_of: vec![],
+        serves: None,
+        holds_up: vec![],
+        urgent: false,
+        due: None,
+        since: o.moved.at,
+        actions: vec![],
+        same: vec![],
+    };
+    Ok(::moves::waiting(v, me)?.into_iter().map(need).collect())
+}
+/// Texts of their own agent that they have to agree to (FAC-31).
+fn passed_on(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    let need = |o: ::assistants::HandedOut| {
+        let h = o.handed;
+        let answer = |label: &str, agree: bool| Action {
+            label: Some(label.into()),
+            op: "assistant.answer".into(),
+            input: json!({ "handed": h.id, "text": h.text, "agree": agree }),
+            then: None,
+            recommended: false,
+            before: None,
+        };
+        Need {
+            about: format!("agent:{}", h.agent),
+            title: Some(format!("Pass this on to {}?", o.to_name)),
+            place: h.scope(),
+            kind: NeedKind::Request,
+            what: "Your agent wants to send exactly this. Others can read it there.".into(),
+            said: Some(h.text.clone()),
+            work: 0,
+            part_of: vec![],
+            serves: None,
+            holds_up: vec![],
+            urgent: false,
+            due: None,
+            since: h.at,
+            // A long one is read in full on the page of the agent first.
+            actions: if h.text.len() > 500 {
+                vec![]
+            } else {
+                vec![answer("Send it", true), answer("Do not send it", false)]
+            },
+            same: vec![],
+        }
+    };
+    Ok(::assistants::waiting(v, me)?.into_iter().map(need).collect())
+}
+/// Agents that a policy stopped holding for, or that changed since a person agreed to it (FAC-35).
+fn freedom(v: &View) -> Result<Vec<Need>, Fault> {
+    let need = |s: ::freedom::Standing| Need {
+        about: format!("agent:{}", s.agent),
+        title: None,
+        place: s.place.clone(),
+        kind: NeedKind::Request,
+        what: match &s.lost {
+            Some(l) => format!("It may not work alone any more. {}", l.why),
+            None => "It changed since a person let it work alone. Is that still all right?".into(),
+        },
+        said: None,
+        work: 0,
+        part_of: vec![],
+        serves: None,
+        holds_up: vec![],
+        urgent: false,
+        due: None,
+        since: s.lost.as_ref().map(|l| l.at).or(s.changed).unwrap_or_default(),
+        // They look at its record first, on its page.
+        actions: vec![],
+        same: vec![],
+    };
+    Ok(::freedom::waiting(v, MOST)?.into_iter().map(need).collect())
+}
 /// Flags on work of agents that they may decide about. They have to look at what happened first.
 fn flags(v: &View) -> Result<Vec<Need>, Fault> {
     let open = <agents::flags::List as Query>::run(v, agents::flags::FlagsIn { run: None, decided: false })?.items;
@@ -268,6 +403,7 @@ fn flags(v: &View) -> Result<Vec<Need>, Fault> {
         part_of: vec![],
         said: None,
         work: 0,
+        serves: None,
         holds_up: if f.holds { f.flag.agents.into_iter().collect() } else { vec![] },
         urgent: false,
         due: None,
@@ -306,6 +442,7 @@ fn steering(v: &View) -> Result<Vec<Need>, Fault> {
                 }
                 .into(),
                 said: None,
+                serves: None,
                 work: 0,
                 part_of: Some(s.of.clone())
                     .filter(|of| !of.starts_with("repo:") && !of.starts_with("agent:"))
@@ -341,6 +478,7 @@ fn rules(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             part_of: vec![],
             said: Some(format!("{}\n\n{}", p.reads.says.join(" "), excerpt(&p.proposal.reason, BEGINNING))),
             work: 0,
+            serves: None,
             holds_up: Some(p.proposal.by.member).into_iter().filter(|m| m != me).collect(),
             urgent: false,
             due: None,
@@ -353,11 +491,17 @@ fn rules(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         needs.push(Need {
             about: r.rule.subject(),
             title: Some(r.reads.title),
-            what: "Nobody stands behind this rule any more. Keep it, with a reason, or end it.".into(),
+            what: if r.rule.last().is_some_and(|s| s.reason.is_none()) {
+                "Nobody said why this rule is there. Keep it, with a reason, or end it."
+            } else {
+                "Nobody stands behind this rule any more. Keep it, with a reason, or end it."
+            }
+            .into(),
             part_of: vec![],
             said: None,
             kind: NeedKind::Request,
             work: 0,
+            serves: None,
             holds_up: vec![],
             urgent: false,
             due: None,
@@ -397,6 +541,7 @@ fn directions(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             holds_up: Some(o.direction.by.member).into_iter().filter(|m| m != me).collect(),
             urgent: false,
             due: None,
+            serves: None,
             since: o.direction.at,
             actions: vec![],
             same: vec![],
@@ -440,6 +585,7 @@ fn conversations(v: &View) -> Result<Vec<Need>, Fault> {
             said: Some(excerpt(&said.text, BEGINNING)).filter(|s| !s.is_empty()),
             holds_up: holds_up.into_iter().collect(),
             work: 0,
+            serves: None,
             urgent: c.alerts.iter().any(|(_, m)| m.urgent),
             due: None,
             since: first.at,
@@ -470,6 +616,7 @@ fn deployments(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             part_of: vec![],
             said: Some(excerpt(&brings.join(", "), BEGINNING)).filter(|s| !s.is_empty()),
             work: 0,
+            serves: None,
             holds_up: Some(d.asked_by.member.clone()).into_iter().filter(|m| !m.is_empty() && m != me).collect(),
             urgent: d.urgent,
             due: None,
@@ -512,6 +659,7 @@ fn failures(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             .into(),
             said: Some(excerpt(&d.note, BEGINNING)).filter(|s| !s.is_empty()),
             work: 0,
+            serves: None,
             holds_up: Some(d.asked_by.member).into_iter().filter(|m| !m.is_empty() && m != me).collect(),
             urgent: false,
             due: None,
@@ -551,6 +699,7 @@ fn astray(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
             said: None,
             part_of: vec![],
             work: 0,
+            serves: None,
             holds_up: vec![],
             urgent: false,
             due: None,
@@ -595,6 +744,7 @@ fn reviews(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
             };
             let work = open(v, p.closes.clone())?.len() as u64;
             all.push(Need {
+                serves: None,
                 about: p.subject(),
                 place: p.scope(),
                 kind: NeedKind::Review,
@@ -645,6 +795,7 @@ fn nobody_asked(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault
                     said: None,
                     work: open(v, p.closes)?.len() as u64,
                     holds_up: vec![p.author.member],
+                    serves: None,
                     urgent: false,
                     due: None,
                     since: p.updated_at,
@@ -686,6 +837,7 @@ fn own(v: &View, me: &str, p: Pull) -> Result<Need, Fault> {
         part_of: part_of(v, &p.closes)?,
         said: None,
         work: open(v, p.closes)?.len() as u64,
+        serves: None,
         holds_up: p.asked_by.into_iter().filter(|m| m != me).collect(),
         urgent: false,
         due: None,
@@ -727,6 +879,7 @@ fn ticket(v: &View, me: &str, t: Ticket) -> Result<Option<Need>, Fault> {
         said: None,
         holds_up: waiting.into_iter().collect(),
         work: after.len() as u64,
+        serves: None,
         urgent: t.priority == 0 || is_due,
         since: t.updated_at,
         due: t.due,

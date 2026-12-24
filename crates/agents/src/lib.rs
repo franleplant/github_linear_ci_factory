@@ -23,6 +23,7 @@ pub mod owed;
 pub mod own;
 pub mod pause;
 pub mod people;
+pub mod program;
 pub mod providers;
 pub mod quality;
 pub mod reach;
@@ -32,6 +33,7 @@ pub mod think;
 pub mod transcript;
 pub mod tryout;
 pub mod uses;
+pub mod weakened;
 pub mod work;
 
 use kernel::Registry;
@@ -76,10 +78,13 @@ pub fn register(r: Registry) -> Registry {
     let r = connections::register(r);
     let r = transcript::register(r);
     let r = flow::register(r);
+    let r = program::register(r);
     let r = flags::register(r);
+    let r = weakened::register(r);
     r.reaction(work::on_event)
         .timer(work::BEGIN, work::on_begin)
         .timer(work::BACK, work::on_back)
+        .timer(work::HANDED, work::on_handed)
         .timer(own::HEARD, own::on_heard)
         .timer(own::GONE, own::on_gone)
         .event::<work::Moved>()

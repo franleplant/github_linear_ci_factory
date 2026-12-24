@@ -237,6 +237,31 @@ export function Facts(p: { facts: [string, ReactNode][]; named?: boolean }) {
   );
 }
 
+/** The ticket and goal that a question is for, and what waits for an answer (FAC-8). Nothing if nothing is known. */
+export function AskedFor(p: { of: { ticket?: string | null; within?: string | null; goal?: string | null; waits?: string[] } }) {
+  const { ticket, within, goal } = p.of;
+  const waits = (p.of.waits ?? []).filter((w) => w !== ticket);
+  const facts: [string, ReactNode][] = [];
+  if (ticket) facts.push([t("Asked for"), <Reference key="ticket" subject={ticket} />]);
+  if (goal)
+    facts.push([
+      t("Goal"),
+      <span key="goal">
+        <span dir="auto">{goal}</span> {within && <Reference subject={within} plain />}
+      </span>,
+    ]);
+  if (waits.length > 0)
+    facts.push([
+      t("Waits for the answer"),
+      <span key="waits">
+        {waits.map((w) => (
+          <Reference key={w} subject={w} />
+        ))}
+      </span>,
+    ]);
+  return facts.length > 0 ? <Facts facts={facts} /> : null;
+}
+
 /**
  * A part of an object with its own permanent address: a comment, an evidence item, a log line
  * (NAV-9). Opening the address unfolds it, scrolls to it and marks it.

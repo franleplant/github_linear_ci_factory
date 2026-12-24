@@ -472,6 +472,12 @@ fn rule(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             let Some(p) = tx.get::<Proposal>(&text(h, "proposal"))? else { return Ok(()) };
             let what = match p.state {
                 ProposalState::Agreed => "A person agreed to the rule that you proposed. It counts now.",
+                ProposalState::CarriedOut => "A person agreed to end the rule, as you proposed. It no longer counts.",
+                // They took it back themselves.
+                ProposalState::Dropped if tx.actor().member == p.by.member => return Ok(()),
+                ProposalState::Dropped => {
+                    "The rule that you proposed to change is another one by now, so your proposal was dropped. Propose it again if it is still needed."
+                }
                 _ => "The rule that you proposed was declined.",
             };
             tell(tx, h, &p.by.member, Why::Yours, &notice(h, Kind::Outcome, what))
@@ -1023,15 +1029,13 @@ fn automation(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "agent.changed_by_agent" => {
             let new = "An agent added this agent, and you answer for it.";
             let what = if e.data["new"] == true { new } else { "An agent changed this agent, and you answer for it." };
-            let Some(sponsor) = tx.get::<Member>(&text(h, "agent"))?.and_then(|m| m.sponsor) else { return Ok(()) };
-            let (to, why) = match sponsor {
-                Subject::Member(m) => (vec![m], Why::Yours),
-                Subject::Team(t) => (team(tx, &t)?, Why::Team(t)),
-            };
-            for m in to {
-                tell(tx, h, &m, why.clone(), &notice(h, Kind::Outcome, what))?;
-            }
-            Ok(())
+            tell_sponsor(tx, h, what)
+        }
+        "agent.freedom_lost" => {
+            tell_sponsor(tx, h, "Your agent may not do some of its work alone any more. Its page says why.")
+        }
+        "agent.freedom_asked" => {
+            tell_sponsor(tx, h, "Your agent changed, so a person has to agree again to what it does alone.")
         }
         "workflow.paused_with_agent" => {
             let what = "This workflow was paused, because an agent that added or changed it is paused or gone.";
@@ -1079,6 +1083,18 @@ fn automation(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         }
         _ => Ok(()),
     }
+}
+/// Tells whoever answers for the agent that this is about.
+fn tell_sponsor(tx: &mut Tx, h: &Happened, what: &str) -> Result<(), Fault> {
+    let Some(sponsor) = tx.get::<Member>(&text(h, "agent"))?.and_then(|m| m.sponsor) else { return Ok(()) };
+    let (to, why) = match sponsor {
+        Subject::Member(m) => (vec![m], Why::Yours),
+        Subject::Team(t) => (team(tx, &t)?, Why::Team(t)),
+    };
+    for m in to {
+        tell(tx, h, &m, why.clone(), &notice(h, Kind::Outcome, what))?;
+    }
+    Ok(())
 }
 
 /// Tells whoever answers for a workflow, in the item about the workflow.

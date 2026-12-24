@@ -98,6 +98,7 @@ const handNames: [AgentHand, string][] = [
   ["read", t("Read and search files")],
   ["change", t("Change files, and push them where it may change code")],
   ["run", t("Run commands")],
+  ["browse", t("Use a browser, and see its pages")],
 ];
 const sizes: { value: MachineSize; name: string }[] = [
   { value: "small", name: t("Small: 2 processors, 4 GB") },
@@ -122,6 +123,7 @@ function Fields(p: { d: AgentDefinition; providers: Provider[]; problems: AgentP
   const { d } = p;
   const hands = d.hands ?? [];
   const set = (more: Partial<AgentDefinition>) => p.onChange({ ...d, ...more });
+  const programs = useRead("agent_programs.list", {}).data?.items ?? [];
   const problem = (field: string) => p.problems.find((x) => x.field === field)?.message;
   const models = p.providers.flatMap((x) => x.models.map((m) => ({ value: m.name, name: m.title || m.name, by: x.name })));
   const model = (field: "model" | "fallback", none: string) => (id: string) => (
@@ -186,6 +188,15 @@ function Fields(p: { d: AgentDefinition; providers: Provider[]; problems: AgentP
             <Choose label={t("Size")} value={d.machine?.size ?? "small"} options={sizes} onChange={(size) => set({ machine: { ...d.machine, size } })} />
           </div>
         )}
+        {programs.length > 0 && hands.includes("run") && (
+          <Choose
+            label={t("Program that does the work")}
+            value={d.program ?? ""}
+            options={[{ value: "", name: t("The built-in one") }, ...programs.map((x) => ({ value: x.name, name: x.name }))]}
+            onChange={(program) => set({ program: program || null })}
+          />
+        )}
+        {problem("program") && <p className="refusal">{problem("program")}</p>}
         {problem("machine") && <p className="refusal">{problem("machine")}</p>}
       </fieldset>
       <fieldset>

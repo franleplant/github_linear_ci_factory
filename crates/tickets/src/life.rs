@@ -262,6 +262,19 @@ pub fn take_over(tx: &mut Tx, mut t: Ticket, to: String, minutes: Option<u64>) -
     Ok(t)
 }
 
+/// Gives a ticket to whoever goes on with the work on it, whether someone holds it or not. The caller checked
+/// that whoever holds it now gave the work away, or that it can be started.
+pub fn hand_on(tx: &mut Tx, mut t: Ticket, to: String) -> Result<Ticket, Fault> {
+    if t.hold.is_some() {
+        return take_over(tx, t, to, None);
+    }
+    let length = duration(tx, &t, &to, None)?;
+    give(tx, &mut t, to.clone(), length, false)?;
+    enter(tx, &mut t, Category::InProgress, Cause::Claimed, None)?;
+    tx.emit(&t.scope(), &t.subject(), &said::Claimed { ticket: t.id.clone(), holder: to, epoch: t.claims })?;
+    Ok(t)
+}
+
 /// Ends what someone who is no longer here has to do with an open ticket, and leaves it to someone
 /// else or to nobody. Whoever gets it still has to claim it. Call as the system.
 pub fn pass_on(tx: &mut Tx, mut t: Ticket, to: Option<String>) -> Result<(), Fault> {

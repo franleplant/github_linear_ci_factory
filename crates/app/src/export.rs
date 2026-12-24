@@ -234,6 +234,16 @@ fn automation() -> Vec<Kind> {
         "agent-flag-rules" a::flags::Policy, "", "What happens when an agent behaves oddly, now and before.";
         "agent-quality" a::quality::Change, "", "How the work of agents turned out.";
         "agent-memory" a::memory::Entry, "", "What agents remember.";
+        "agent-programs" a::program::AgentProgram, "set_by", "Programs that agents work with, such as Claude Code.";
+        "agent-program-versions" a::program::Version, "set_by", "The same as it was before.";
+        "agent-corrections" corrections::Correction, "by", "What people told agents to do differently from then on.";
+        "agent-corrections-given" corrections::Given, "", "Which run was told which correction.";
+        "agent-trouble" trouble::Trouble, "", "Where agents got in each other's way.";
+        "agent-freedom" freedom::Standing, "", "Which agents lost or got back what they may do without a person, and why.";
+        "agent-outcomes" freedom::Outcome, "", "What became of the work of agents.";
+        "spot-checks" spotchecks::Check, "", "Finished work that was drawn for a person to look at, and what they said.";
+        "spot-check-shares" spotchecks::Policy, "set_by", "How much finished work is drawn.";
+        "assistant-policy" assistants::AssistantPolicy, "", "Whether people may have an agent of their own.";
     };
     all.push(Kind::new::<w::logs::StepLog>(
         "logs",
@@ -292,6 +302,10 @@ fn personal() -> Vec<Kind> {
         "following" i::model::Follow, "member", "What you follow and what you muted.";
         "questions" ::find::ask::Question, "member", "What you asked, with the answers.";
         "pinned-views" t::views::Pin, "member", "Lists of tickets that you pinned.";
+        "own-agent" assistants::Assistant, "member", "Your own agent, and where you talk with it.";
+        "own-agent-asked" assistants::Handed, "member", "What your own agent asked of others.";
+        "own-agent-watches" assistants::Standing, "member", "What your own agent looks at for you.";
+        "moved-work" moves::Move, "member", "Work that you moved between here and your own machine.";
     }
 }
 
@@ -354,6 +368,13 @@ const UNPUSHED: &str =
 /// Tables that are not in any export, each with the reason, which is in the archive too.
 const LEFT_OUT: &[(&str, &str)] = &[
     ("agent_counts", ADDED),
+    ("agent_change_failed", AGAIN),
+    ("agent_thought", AGAIN),
+    ("move_pushed", AGAIN),
+    ("trouble_failures", AGAIN),
+    ("trouble_forbids", AGAIN),
+    ("trouble_turns", AGAIN),
+    ("trouble_waits", AGAIN),
     ("added_from_outside", AGAIN),
     ("advised", AGAIN),
     ("branch_rule_trial", AGAIN),

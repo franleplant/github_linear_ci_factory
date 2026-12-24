@@ -29,7 +29,9 @@ TRIAGE=$(plumbline agents save --text - --only agent.id < triage.toml)
 plumbline agents list
 ```
 
-`tools` names single operations such as `tickets.get`, or a whole area. `may` names the places it can `read`, `write` or `manage`. You answer for an agent that you create, and it can never do more than you can. Which models there are is up to the [providers](providers.md) your organization connected.
+`tools` names single operations such as `tickets.get`, or a whole area. `may` names the places it can `read`, `write` or `manage`. List `"*"` under `read` for every place that it is let in to. You answer for an agent that you create, and it can never do more than you can. Which models there are is up to the [providers](providers.md) your organization connected.
+
+`hands` says what it can do on a machine of its own: `read` and `change` files, `run` commands, and `browse`, which gives it a browser. It sees each page as a picture and as text, clicks and types, and hears of errors that the page reported. The browser reaches what the agent serves on its machine, and outside only what the workflow allows. The last page it saw is shown with its work.
 
 ## Change one
 
@@ -91,6 +93,13 @@ While it works, you can tell it something, or change what it may cost. This one 
 ```sh
 plumbline agents tell $RUN 0 "Only look at open tickets."   # refused
 plumbline agents set-limit $RUN 0 1   # refused
+```
+
+If it works on a machine and is stuck there, a person who may steer it can take the machine over. A terminal opens with its files and its network, but without its access, and no secrets are there. The agent waits until the machine is handed back, is told who was there, and looks at what changed. If the step is given secrets, only someone who manages the place can do this. Handing back ends what was started in the terminal and keeps the files. The time limit of the step goes on meanwhile.
+
+```sh
+plumbline agents take-machine $RUN 0 --minutes 30   # refused
+plumbline agents hand-back $RUN 0   # refused
 ```
 
 ## Answer what one asks
@@ -176,6 +185,16 @@ Only a person can put it in force, on the page of the comparison, and only once 
 
 ```sh
 plumbline agents apply-improvement k3f9a   # refused
+```
+
+A workflow is improved in the same way, from the runs that failed or whose agents did only a part. Both versions do past runs again: agents rehearse, commands run without secrets, and every other step only says what it would do. If the workflow is kept in a repository, copy the proposed text into its file there.
+
+```sh
+FLOW=$(plumbline workflows list --only items.0.id)
+plumbline agents quality --workflow $FLOW
+plumbline agents improve-workflow $FLOW   # refused
+plumbline agents compare-workflow $FLOW 1 --second 2   # refused
+plumbline agents workflow-comparisons $FLOW
 ```
 
 ## Pause one

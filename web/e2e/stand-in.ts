@@ -45,6 +45,18 @@ export class Machine {
     this.parts.set(attempt, part + 1);
     await this.owner.use("machines_say", { ...this.me, attempt, part, text });
   }
+  /** Waits until the agent that works here wants something of its machine. */
+  async errand(attempt: Attempt): Promise<{ number: number; what: { run?: { command: string }; browse?: { steps: { do: string; on: string }[] } } }> {
+    for (let tries = 0; tries < 200; tries++) {
+      const { errand } = await this.owner.use("machines_errand", { ...this.me, attempt });
+      if (errand) return errand;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    throw new Error("The agent wanted nothing.");
+  }
+  async did(attempt: Attempt, number: number, text: string, picture?: { media: string; data: string }, failed = false): Promise<void> {
+    await this.owner.use("machines_errand_done", { ...this.me, attempt, number, text, failed, ...(picture && { picture }) });
+  }
   /** The proofs of who the step is, by the variable that says where each is. */
   async proofs(attempt: Attempt): Promise<Record<string, string>> {
     return (await this.owner.use("machines_secrets", { ...this.me, attempt })).proofs;

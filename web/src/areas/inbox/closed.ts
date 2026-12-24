@@ -33,9 +33,14 @@ async function subscribe(key: string, whole?: boolean): Promise<Devices> {
   const old = await pushManager.getSubscription();
   if (old && inBase64(old.options.applicationServerKey) !== key) await old.unsubscribe();
   const s = await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromBase64(key) });
-  const kept = await call("inbox.add_device", { name: name(), address: s.endpoint, key: inBase64(s.getKey("p256dh")), secret: inBase64(s.getKey("auth")), ...(whole === undefined ? {} : { whole }) });
+  // Marked first: the list on screen is read again as soon as the server has it, and has to know this one.
   localStorage.setItem(mark(), await idOf(s.endpoint));
-  return kept;
+  try {
+    return await call("inbox.add_device", { name: name(), address: s.endpoint, key: inBase64(s.getKey("p256dh")), secret: inBase64(s.getKey("auth")), ...(whole === undefined ? {} : { whole }) });
+  } catch (e) {
+    noLongerHere();
+    throw e;
+  }
 }
 /** What the server calls the browser at an address. */
 const idOf = async (address: string): Promise<string> => (await hashOf(address)).slice(0, 12);

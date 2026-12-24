@@ -100,7 +100,7 @@ test("a project is pushed with git, then read, explained and compared on screen"
   await say(page, "Every line can say which commit wrote it, and why.");
   await page.getByRole("link", { name: "Browse files" }).click();
   await expect(page.getByRole("button", { name: "Find a file" })).toBeVisible();
-  await page.keyboard.press("f");
+  await page.keyboard.press("t");
   await page.getByRole("textbox", { name: "Find a file" }).fill("pay.rs");
   await look(page);
   await page.keyboard.press("Enter");

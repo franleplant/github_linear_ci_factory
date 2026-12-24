@@ -1162,14 +1162,25 @@ fn a_flag_takes_its_pull_request_out_of_the_queue_until_a_person_decided() {
     let accept = json!({ "flag": second, "version": theirs.1 });
     assert!(o.no(&bot, "flags.accept", accept.clone()).contains("person"));
     assert!(o.no(&o.boss, "flags.accept", json!({ "flag": first, "version": theirs.1 })).contains("problem"));
-    o.ok(&o.boss, "flags.accept", accept);
+    assert!(o.no(&o.boss, "flags.accept", accept).contains("cannot be the repair"));
+    assert!(o.no(&o.boss, "flags.accept", json!({ "flag": second, "version": "f00d" })).contains("no version"));
+    let repaired = o.push(&o.boss, "theirs", Some(theirs.1), &[theirs.1], &[("a", "1"), ("b", "4")]);
+    o.settle();
+    o.ok(&o.boss, "flags.accept", json!({ "flag": second, "version": repaired }));
     assert!(!needs(theirs.0));
-    o.push(&o.boss, "theirs", Some(theirs.1), &[theirs.1], &[("a", "1"), ("b", "4")]);
+    let input = json!({ "flag": second, "harmless": true, "reason": "Never mind." });
+    assert!(o.no(&o.boss, "flags.decide", input).contains("problem again"));
+    let later = o.push(&o.boss, "theirs", Some(repaired), &[repaired], &[("a", "1"), ("b", "5")]);
     o.settle();
     assert!(needs(theirs.0), "a later version is not what they accepted");
-    // Judged again, what was accepted before no longer counts.
+    o.ok(&o.boss, "flags.accept", json!({ "flag": second, "version": later }));
+    assert!(!needs(theirs.0));
+    // Judged again, what was accepted before no longer counts, and cannot be accepted again.
     decide(&second, false);
     assert!(needs(theirs.0));
+    for v in [repaired, later] {
+        o.no(&o.boss, "flags.accept", json!({ "flag": second, "version": v }));
+    }
 }
 
 /// Rules that ask for evidence, and a workflow that makes some for every push to a branch.

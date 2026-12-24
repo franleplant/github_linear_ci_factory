@@ -45,14 +45,16 @@ export function ProposedRule(p: { of: ProposalOut }) {
         {t("Proposed by")} <By of={x.by} /> <Time at={x.at} />
       </p>
       {x.state === "agreed" && <StatusMark mark="done" tone="good">{t("Agreed")}</StatusMark>}
+      {x.state === "carried_out" && <StatusMark mark="done" tone="good">{t("Agreed, and the rule ended")}</StatusMark>}
       {x.state === "declined" && <StatusMark mark="failed">{t("Declined")}</StatusMark>}
+      {x.state === "dropped" && <StatusMark mark="crossed">{t("Dropped")}</StatusMark>}
       {x.closed && (
         <div className="small">
           <By of={x.closed.by} /> <Time at={x.closed.at} />
           {x.closed.reason && <Said text={x.closed.reason} />}
         </div>
       )}
-      {x.out_of_date && <p>{t("The rule that this changes is not the same any more. Whoever proposed it has to bring it up to date.")}</p>}
+      {x.out_of_date && <p>{t("What this is about is not there any more, so nobody can agree to it.")}</p>}
       {x.can_agree && (
         <span className="actions">
           <Act op="rules.agree" input={{ proposal: x.id, version: x.version }} label={t("Agree")} />
@@ -119,7 +121,7 @@ function RuleRow(p: { of: RuleOut }) {
         )}
         {asked === 0 && !x.to_confirm && x.stopped.length > 0 && <span className="muted">{plural(x.stopped.length, { one: "Stopped {n}", other: "Stopped {n}" })}</span>}
       </span>
-      <span className="rule-who">{last && <Who id={last.agreed_by} />}</span>
+      <span className="rule-who">{last && <Agreed by={last.agreed_by} />}</span>
       <span className="rule-age muted">{last && <Time at={last.at} style="age" />}</span>
     </li>
   );
@@ -151,6 +153,17 @@ export function RuleList() {
                 </Rows>
               )}
             </Section>
+            <details className="built-in-rules">
+              <summary>{t("Built in, for everyone")}</summary>
+              <dl>
+                {x.built_in.map((one) => (
+                  <div key={one.says}>
+                    <dt>{fromServer(one.says)}</dt>
+                    <dd className="muted">{fromServer(one.reason)}</dd>
+                  </div>
+                ))}
+              </dl>
+            </details>
           </>
         )}
       </Loaded>
@@ -163,6 +176,11 @@ function What(p: { about: string }) {
   const branch = /^ref:[^/]+\/refs\/(?:heads|tags)\/(.+)$/.exec(p.about)?.[1];
   return branch ? <span dir="auto">{t("Change to {branch}", { branch })}</span> : <Reference subject={p.about} />;
 }
+/** The person behind a rule. One from a file can have none until someone stands behind it. */
+function Agreed(p: { by: string }) {
+  return p.by ? <Who id={p.by} /> : <span className="muted">{t("Nobody yet")}</span>;
+}
+
 /** What can be done about a rule, beside its title. */
 function RuleActions(p: { of: RuleOut }) {
   const x = p.of;
@@ -202,7 +220,7 @@ function Standing(p: { of: RuleOut }) {
           facts={[
             [t("Why"), last.reason ? <Said key="why" text={last.reason} /> : t("No reason given")],
             [t("Proposed by"), <By key="by" of={last.proposed_by} />],
-            [t("Agreed by"), <span key="agreed" className="rule-agreed"><Who id={last.agreed_by} /> <Time at={last.at} /></span>],
+            [t("Agreed by"), <span key="agreed" className="rule-agreed"><Agreed by={last.agreed_by} /> <Time at={last.at} /></span>],
           ]}
         />
       )}
@@ -256,7 +274,7 @@ function Standing(p: { of: RuleOut }) {
               <li key={i}>
                 <Time at={s.at} />
                 <div>
-                  <Who id={s.agreed_by} />
+                  <Agreed by={s.agreed_by} />
                   <Said text={s.reason ?? t("No reason given")} />
                 </div>
               </li>

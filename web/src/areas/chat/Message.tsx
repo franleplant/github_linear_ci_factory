@@ -6,6 +6,7 @@ import { Refused, fileUrl, useAll, useStart } from "../../api/client";
 import type { Card, OpName, Ops, MessageShown } from "../../api/ops.gen";
 import { clock, number, plural, rich, t } from "../../text";
 import { EVERYONE, Asked, Avatar, type Choice, Dialog, Emoji, Form, Menu, Preview, Reference, RefusalText, Said, SaveDialog, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, toast, useEmoji, useKinds } from "../../ui";
+import { Correct } from "../agents/Corrections";
 import { AskDecision, DecisionCard } from "./Decision";
 import { HiddenNote, useModeration } from "../moderation/parts";
 import { EMOJI, QUICK } from "./emoji";
@@ -354,7 +355,7 @@ export const Message = memo(function Message(p: { m: MessageShown; place: Place;
   const react = useReact();
   const go = useNavigate();
   const me = useMe();
-  const [doing, setDoing] = useState<"edit" | "delete" | "ticket" | "document" | "decision" | "save" | null>(null);
+  const [doing, setDoing] = useState<"edit" | "delete" | "ticket" | "document" | "decision" | "correct" | "save" | null>(null);
   const close = () => setDoing(null);
   const mine = m.by === me && !m.automatic;
   const alive = !m.deleted_by && !m.private;
@@ -377,6 +378,7 @@ export const Message = memo(function Message(p: { m: MessageShown; place: Place;
         ...(place.canWrite && !m.shows ? [{ name: t("Make a ticket"), run: () => setDoing("ticket") }] : []),
         ...(place.canWrite && !m.shows ? [{ name: t("Make a document"), run: () => setDoing("document") }] : []),
         ...(place.canWrite && !m.shows ? [{ name: t("Ask for a decision"), run: () => setDoing("decision") }] : []),
+        ...(m.author.kind === "agent" && !m.workflow ? [{ name: t("Correct for good"), run: () => setDoing("correct") }] : []),
         ...(place.canWrite ? [{ name: m.pinned ? t("Unpin") : t("Pin"), run: () => act("chat.pin", { message: m.id, pinned: !m.pinned }) }] : []),
         { name: t("Mark as unread from here"), run: () => act("chat.mark_unread", { message: m.id }) },
         { name: t("Save for later"), run: () => setDoing("save") },
@@ -478,6 +480,9 @@ export const Message = memo(function Message(p: { m: MessageShown; place: Place;
       </Dialog>
       <Dialog open={doing === "decision"} label={t("Ask for a decision")} onClose={close} wide>
         <AskDecision conversation={m.conversation} from={m} onClose={close} />
+      </Dialog>
+      <Dialog open={doing === "correct"} label={t("Correct for good")} onClose={close}>
+        <Correct about={`message:${m.id}`} onClose={close} />
       </Dialog>
     </article>
   );

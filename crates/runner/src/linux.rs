@@ -20,6 +20,8 @@ fn listed(text: &str) -> Vec<String> {
 
 /// Has what most builds need, so that a first workflow works without choosing one.
 const IMAGE: &str = "docker.io/library/buildpack-deps:bookworm";
+/// Chromium without a screen, and little else. Fetched when an agent first uses it.
+const BROWSER: &str = "docker.io/chromedp/headless-shell:160.0.8195.45";
 
 pub fn knows(first: &str, rest: &[&str]) -> bool {
     match (first, rest) {
@@ -111,6 +113,7 @@ fn prepare(o: &Options, dir: &Path, url: &str, org: &str, reach: Reach, code: Op
             images: Images::open(&dir.join("images"), users, o.get("mirror").map(|m| (*m).to_owned()))?,
             limits,
             image: o.get("image").copied().unwrap_or(IMAGE).to_owned(),
+            browser: o.get("browser").copied().unwrap_or(BROWSER).to_owned(),
             reach,
         })),
         users,
