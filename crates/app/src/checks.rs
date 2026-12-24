@@ -296,6 +296,12 @@ impl Code for Trust {
         let head = v.get::<Ref>(&(r.id.clone(), format!("{HEADS}{}", r.default_branch)))?;
         Ok(head.map(|h| h.target().to_string()))
     }
+    fn branch(&self, v: &View, repo: &str, name: Option<&str>) -> Result<(String, Option<String>), Fault> {
+        let r = v.get::<Repo>(&repo.to_owned())?.ok_or_else(|| Fault::not_found("such repository"))?;
+        let name = name.map_or(r.default_branch, str::to_owned);
+        let at = v.get::<Ref>(&(r.id, format!("{HEADS}{name}")))?;
+        Ok((name, at.and_then(|b| b.id().map(str::to_owned))))
+    }
     fn between(&self, v: &View, repo: &str, old: Option<&str>, commit: &str) -> Result<Vec<String>, Fault> {
         let (Some(r), Ok(id)) = (v.get::<Repo>(&repo.to_owned())?, commit.parse::<Oid>()) else {
             return Ok(Vec::new());

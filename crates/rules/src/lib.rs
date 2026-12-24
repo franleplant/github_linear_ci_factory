@@ -21,6 +21,7 @@ pub mod inbox;
 pub mod lease;
 pub mod pace;
 pub mod plan;
+pub mod proofs;
 pub mod pulls;
 pub mod queue;
 pub mod reads;

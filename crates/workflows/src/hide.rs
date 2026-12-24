@@ -15,6 +15,8 @@ pub const SHORTEST: usize = 8;
 /// Hides `values` in a stream of bytes.
 pub struct Hider {
     find: Option<AhoCorasick>,
+    /// Every form of every value.
+    all: Vec<Vec<u8>>,
     longest: usize,
     /// Not shown yet, because a value may have started in it. With each byte, whether to hide it.
     held: Vec<(u8, bool)>,
@@ -72,15 +74,23 @@ fn forms(value: &str) -> Vec<Vec<u8>> {
 
 impl Hider {
     pub fn new<'a>(values: impl IntoIterator<Item = &'a str>) -> Result<Self, String> {
-        let all: Vec<Vec<u8>> = values.into_iter().flat_map(forms).collect();
-        let longest = all.iter().map(Vec::len).max().unwrap_or(0);
-        let find = (!all.is_empty()).then(|| AhoCorasick::new(&all).map_err(|e| e.to_string())).transpose()?;
-        Ok(Hider { find, longest, held: Vec::new(), hiding: false })
+        let mut h = Hider::none();
+        h.add(values)?;
+        Ok(h)
+    }
+    /// Hides these too, in what comes from now on and in what is not shown yet.
+    pub fn add<'a>(&mut self, values: impl IntoIterator<Item = &'a str>) -> Result<(), String> {
+        self.all.extend(values.into_iter().flat_map(forms));
+        self.longest = self.all.iter().map(Vec::len).max().unwrap_or(0);
+        if !self.all.is_empty() {
+            self.find = Some(AhoCorasick::new(&self.all).map_err(|e| e.to_string())?);
+        }
+        Ok(())
     }
 
     /// Hides nothing.
     pub fn none() -> Self {
-        Hider { find: None, longest: 0, held: Vec::new(), hiding: false }
+        Hider { find: None, all: Vec::new(), longest: 0, held: Vec::new(), hiding: false }
     }
 
     /// Takes more of the stream, and gives back what can be shown by now.
@@ -184,6 +194,18 @@ mod tests {
             prop_assert!(contains(&out, INSTEAD.as_bytes()));
             // Cutting it differently changes nothing.
             prop_assert_eq!(String::from_utf8_lossy(&out), Hider::text(std::slice::from_ref(&value), &text).unwrap());
+        }
+
+        /// One that is added while the stream runs is hidden as if it had been known from the start.
+        #[test]
+        fn a_value_can_be_added_later(value in "[a-z]{8,20}", other in "[A-Z]{8,20}", before in "[ -~]{0,30}") {
+            let mut h = Hider::new([other.as_str()]).unwrap();
+            let mut out = h.feed(before.as_bytes());
+            h.add([value.as_str()]).unwrap();
+            out.extend(h.feed(format!(" {value} {other}").as_bytes()));
+            out.extend(h.finish());
+            let expected = Hider::text(&[value, other], &before).unwrap() + " *** ***";
+            prop_assert_eq!(String::from_utf8_lossy(&out), expected);
         }
 
         #[test]

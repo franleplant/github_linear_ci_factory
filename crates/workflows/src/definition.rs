@@ -263,6 +263,10 @@ pub struct May {
     /// Secrets that its steps can name.
     #[serde(default, skip_serializing_if = "is_default")]
     pub secrets: Vec<String>,
+    /// Services to which its steps can prove which workflow they are, such as `sts.amazonaws.com`, so
+    /// that no key for them has to be kept as a secret.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub prove: Vec<String>,
     /// Targets that it can deploy to, such as `production`.
     #[serde(default, skip_serializing_if = "is_default")]
     pub deploy: Vec<String>,
@@ -399,6 +403,11 @@ pub struct Step {
     /// Secrets given to this step only, as environment variables of the same name.
     #[serde(default, skip_serializing_if = "is_default")]
     pub secrets: Vec<String>,
+    /// Proofs of which workflow it is, each for one service. The environment variable of this name says
+    /// in which file the step finds it, for example `AWS_WEB_IDENTITY_TOKEN_FILE = "sts.amazonaws.com"`.
+    /// It lasts 10 minutes, and the file is kept fresh while the step runs.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub prove: BTreeMap<String, String>,
     /// The name of the environment it runs in. What the step itself says wins.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub environment: Option<String>,
@@ -1038,6 +1047,11 @@ pub fn problems(d: &Definition, known: &Known) -> Vec<Problem> {
     c.between("limits.per_hour", d.limits.per_hour, 1, 100_000);
     c.between("limits.paused_hours", d.limits.paused_hours, 1, 24 * 90);
     c.dollars("limits.dollars", d.limits.dollars);
+    let exact =
+        |s: &&String| s.is_empty() || s.len() > 600 || s.contains(|c: char| c.is_whitespace() || "*{}".contains(c));
+    if let Some(s) = d.may.prove.iter().find(exact) {
+        c.say("may.prove", format!("{s} is not the exact name of a service, such as sts.amazonaws.com. The service says which name it expects, often as its audience."));
+    }
     for a in d.may.reach.iter().filter(|a| !is_address(a)) {
         c.say("may.reach", format!("{a} is not an address such as registry.npmjs.org or *.npmjs.org."));
     }
@@ -1205,7 +1219,21 @@ fn step_problems(c: &mut Checker, s: &Step, before: &BTreeSet<String>, known: &K
     for name in s.secrets.iter().filter(|n| !c.d.may.secrets.contains(n)).cloned().collect::<Vec<_>>() {
         c.say("secrets", format!("Add {name} to may.secrets, so that whoever turns this on sees it."));
     }
+    for (name, service) in &s.prove {
+        if !is_name(name) || name.contains('-') {
+            c.say("prove", format!("{name} cannot be the name of an environment variable."));
+        }
+        if s.env.contains_key(name) || s.secrets.contains(name) {
+            c.say("prove", format!("{name} is also given in env or secrets. Give one of them another name."));
+        }
+        if !c.d.may.prove.contains(service) {
+            c.say("prove", format!("Add {service} to may.prove, so that whoever turns this on sees it."));
+        }
+    }
     let on_machine = s.has_machine() || s.kind() == Kind::Agent;
+    if !on_machine && !s.prove.is_empty() {
+        c.say("prove", "Only commands and agents can prove who they are.");
+    }
     if !on_machine && !(s.env.is_empty() && s.image.is_none() && s.setup.is_none() && s.machines.is_none()) {
         c.say("env", "Only commands and agents have an environment.");
     }
@@ -1422,6 +1450,7 @@ mod tests {
             ("\"*.example.com\"", "\"other.org\"", "call.url: Add api.example.com to may.reach"),
             ("\"*.example.com\"", "\"*\"", "may.reach: * is not an address"),
             (", secrets = [\"KEY\"]", "", "secrets: Add KEY to may.secrets"),
+            ("needs = []", "prove = { AT = \"a.example\" }", "prove: Add a.example to may.prove"),
             ("api.example.com", "{{ event.subject }}", "call.url: Start with https:// and a fixed address."),
             ("each = [\"a\", \"b\"]", "", "act.input: Only a step with each has an item to read."),
             ("== 'done'", "= 'done'", "on: = has no meaning in a condition."),

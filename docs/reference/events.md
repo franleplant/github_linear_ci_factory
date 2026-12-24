@@ -181,6 +181,7 @@ Commits were pushed or merged to a branch, or a branch was created.
 | `from` | text | Optional. Absent when the branch is new. |
 | `to` | text |  |
 | `rewritten` | yes or no | Commits that were on the branch no longer are. |
+| `id` | text | The branch itself. Another one of the same name later has another id. |
 
 
 ## branch_rule.changed
@@ -1265,6 +1266,18 @@ Someone said how a project is going.
 |---|---|---|
 | `project` | text |  |
 | `health` | on_track\|at_risk\|off_track |  |
+
+
+## proof.given
+
+A step of a run was given a proof of who it is, for one service. It is renewed while the step runs.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `workflow` | text |  |
+| `step` | text |  |
+| `service` | text | The one service that it is for. |
 
 
 ## proposal.asked
