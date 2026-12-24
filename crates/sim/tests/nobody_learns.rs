@@ -342,7 +342,10 @@ fn history(seed: u64, met: &mut Met) {
         // A connection that was private is opened to everyone, with the name it was given before.
         let opened = op.name == "connections.connect" && input["private"] == false;
         // Everyone is told of an export with private conversations, and what it is for (ACC-13).
+        // A word from something hidden that an owner gives as the reason is hidden no more.
         if op.name == "exports.start" && input["private"] == true {
+            let given = words(&input.to_string());
+            org.hidden.iter_mut().for_each(|h| h.retain(|w| !given.contains(w)));
             continue;
         }
         for i in 0..2 {
