@@ -1,5 +1,5 @@
 /-!
-# Lifecycles (LIFE-1 to LIFE-7)
+# Lifecycles (LIFE-1 to LIFE-10)
 
 The tables of section 7.16 as data. A move that is not listed is refused.
 Who may make a move, and under what condition, is not in these tables.
@@ -96,7 +96,32 @@ def deployment : Table where
   moves := [(0, [1, 2, 10]), (1, [2, 9, 0, 10]), (2, [3, 4, 5, 7]), (3, [2, 5, 7]), (4, [5, 8]),
     (5, [6, 7]), (8, [4])]
 
-def all : List Table := [pullRequest, queueEntry, ticket, run, runStep, decision, deployment]
+/-- LIFE-8. Paused stays paused while one of several causes remains. -/
+def agent : Table where
+  name := "agent"
+  states := ["waiting", "active", "paused", "retired"]
+  start := [0, 1]
+  final := [3]
+  moves := [(0, [1, 3]), (1, [2, 3]), (2, [1, 2, 3])]
+
+/-- LIFE-9 -/
+def rule : Table where
+  name := "rule"
+  states := ["proposed", "in_force", "declined", "dropped", "replaced", "ended", "carried_out"]
+  start := [0, 1]
+  final := [2, 3, 4, 5, 6]
+  moves := [(0, [1, 2, 3, 6]), (1, [4, 5])]
+
+/-- LIFE-10. A person can change the outcome at any time, so no state is final. -/
+def flag : Table where
+  name := "flag"
+  states := ["open", "harmless", "problem", "repaired"]
+  start := [0]
+  final := []
+  moves := [(0, [1, 2]), (1, [2]), (2, [1, 3]), (3, [2, 3])]
+
+def all : List Table :=
+  [pullRequest, queueEntry, ticket, run, runStep, decision, deployment, agent, rule, flag]
 
 theorem pullRequest_sound : pullRequest.sound = true := by decide
 theorem queueEntry_sound : queueEntry.sound = true := by decide
@@ -105,6 +130,10 @@ theorem run_sound : run.sound = true := by decide
 theorem runStep_sound : runStep.sound (rest := [4, 5]) = true := by decide
 theorem decision_sound : decision.sound = true := by decide
 theorem deployment_sound : deployment.sound (rest := [4, 8]) = true := by decide
+
+theorem agent_sound : agent.sound = true := by decide
+theorem rule_sound : rule.sound = true := by decide
+theorem flag_sound : flag.sound (rest := [1, 3]) = true := by decide
 
 /-- Check a move by the names of the states. -/
 def allowed (table a b : String) : Option Bool := do

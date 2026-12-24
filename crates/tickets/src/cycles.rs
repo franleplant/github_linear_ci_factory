@@ -56,7 +56,7 @@ crate::events! {
 const AHEAD: usize = 3;
 
 /// The latest first.
-fn all(v: &View, team: &str, most: usize) -> Result<Vec<Cycle>, Fault> {
+pub(crate) fn all(v: &View, team: &str, most: usize) -> Result<Vec<Cycle>, Fault> {
     Ok(v.by::<Cycle>("team", &(team,), None, most)?.items)
 }
 /// The cycle a team is in now.
@@ -132,7 +132,7 @@ fn first_after(plan: &CyclePlan, day: i64) -> Result<i64, Fault> {
     Ok(first + ((day - first) / length + 1) * length)
 }
 /// Rings when the current cycle is over.
-fn next_bell(tx: &mut Tx, team: &str) -> Result<(), Fault> {
+pub(crate) fn next_bell(tx: &mut Tx, team: &str) -> Result<(), Fault> {
     let open = all(tx, team, usize::MAX)?.into_iter().rev().find(|c| c.ended.is_none());
     if let Some(c) = open {
         let due = dates::start(dates::parse(&c.end)? + 1);

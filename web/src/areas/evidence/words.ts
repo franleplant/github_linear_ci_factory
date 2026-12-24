@@ -95,12 +95,15 @@ export function named(check: string): { tool: string; name: string } {
   return at < 0 ? { tool: "", name: check } : { tool: check.slice(0, at), name: check.slice(at + 1) };
 }
 
+type Standing = { standing: { failing: boolean; supported: boolean; matched: boolean }; state: { disputed?: unknown } };
 /** How claims stand, in the words that agents also get from the server. */
-export function summary(claims: { standing: { failing: boolean; supported: boolean; matched: boolean }; state: { disputed?: unknown } }[], hidden = 0): string {
+export const summary = (claims: Standing[], hidden = 0): string => sentences(claims, hidden).join(" ");
+/** The same, sentence by sentence. The first is the one that matters most. */
+export function sentences(claims: Standing[], hidden = 0): string[] {
   const n = claims.length;
   const beyond = hidden ? plural(hidden, { one: "{n} claim comes from a ticket that you cannot see, so ask someone who can how it stands.", other: "{n} claims come from tickets that you cannot see, so ask someone who can how they stand." }) : "";
-  if (n === 0 && beyond) return beyond;
-  if (n === 0) return t("This change makes no claims, so nothing says what it should do or whether it does.");
+  if (n === 0 && beyond) return [beyond];
+  if (n === 0) return [t("This change makes no claims, so nothing says what it should do or whether it does.")];
   const count = (f: (c: (typeof claims)[number]) => unknown) => claims.filter(f).length;
   const failing = count((c) => c.standing.failing);
   const supported = count((c) => c.standing.supported);
@@ -116,7 +119,7 @@ export function summary(claims: { standing: { failing: boolean; supported: boole
   if (asserted && asserted < n) said.push(plural(asserted, { one: "{n} is only asserted.", other: "{n} are only asserted." }));
   if (disputed) said.push(plural(disputed, { one: "{n} is disputed.", other: "{n} are disputed." }));
   if (beyond) said.push(beyond);
-  return said.join(" ");
+  return said;
 }
 
 /** A measured value with its unit, in as many digits as mean something. */

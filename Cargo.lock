@@ -173,6 +173,7 @@ dependencies = [
  "chat",
  "code",
  "connect",
+ "convert",
  "docs",
  "evidence",
  "exchanges",
@@ -205,6 +206,12 @@ dependencies = [
  "password-hash",
  "zeroize",
 ]
+
+[[package]]
+name = "arraydeque"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7d902e3d592a523def97af8f317b08ce16b7ab854c1985a0c671e6f15cebc236"
 
 [[package]]
 name = "asn1-rs"
@@ -812,6 +819,20 @@ name = "const-oid"
 version = "0.10.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
+
+[[package]]
+name = "convert"
+version = "0.1.0"
+dependencies = [
+ "kernel",
+ "proptest",
+ "rules",
+ "saphyr-parser",
+ "schemars",
+ "serde",
+ "serde_json",
+ "workflows",
+]
 
 [[package]]
 name = "convert_case"
@@ -1439,6 +1460,15 @@ name = "email_address"
 version = "0.2.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5ab6bbd053d3cdc62ba3de82aae11530a97bbd5b3a572fbdbcd0f0e545e3ff21"
+
+[[package]]
+name = "emojis"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "589871e639330783bc20ad89d32ac1b049e02c273d96c907ca27478c8bc674a2"
+dependencies = [
+ "phf",
+]
 
 [[package]]
 name = "enum_dispatch"
@@ -2115,13 +2145,19 @@ dependencies = [
 name = "import"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
+ "emojis",
  "files",
  "jiff",
  "kernel",
+ "pulldown-cmark",
  "rules",
  "schemars",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
+ "workflows",
+ "zip",
 ]
 
 [[package]]
@@ -3193,6 +3229,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "pulldown-cmark"
+version = "0.13.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3db2be46835f013dd3f4fa7f5f7402c537787b54ebb6fe2b94bbdd7e2669bb7b"
+dependencies = [
+ "bitflags",
+ "memchr",
+ "unicase",
+]
+
+[[package]]
 name = "pulls"
 version = "0.1.0"
 dependencies = [
@@ -3719,6 +3766,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 
 [[package]]
+name = "saphyr-parser"
+version = "0.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8af5472a0fd13242ab1e30a2ae6290d5b875a095dd17b21c26d01d556cf766bd"
+dependencies = [
+ "arraydeque",
+ "thiserror",
+]
+
+[[package]]
 name = "schannel"
 version = "0.1.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3924,6 +3981,7 @@ dependencies = [
  "app",
  "axum",
  "base64 0.22.1",
+ "chat",
  "cli",
  "code",
  "connect",
@@ -3939,6 +3997,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "identity",
+ "import",
  "inbox",
  "jiff",
  "kernel",
@@ -3949,6 +4008,7 @@ dependencies = [
  "outgoing",
  "packages",
  "postgres",
+ "pulls",
  "rcgen",
  "ring",
  "roxmltree",
@@ -4107,6 +4167,7 @@ dependencies = [
  "find",
  "hmac 0.12.1",
  "identity",
+ "import",
  "inbox",
  "kernel",
  "objects",
@@ -4122,6 +4183,7 @@ dependencies = [
  "signatures",
  "tickets",
  "workflows",
+ "zip",
 ]
 
 [[package]]
