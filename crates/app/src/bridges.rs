@@ -58,7 +58,7 @@ fn step_asks(tx: &mut Tx, a: &Attempt) -> Result<(), Fault> {
         options: ask
             .options
             .into_iter()
-            .map(|label| PollChoice { label, consequence: String::new(), approves: false })
+            .map(|label| PollChoice { label, consequence: String::new(), approves: false, does: None })
             .collect(),
         ask: ask.of,
         // Both end at the same moment.

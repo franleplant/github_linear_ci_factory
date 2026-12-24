@@ -176,3 +176,4 @@
 .rules .so-far ul { list-style: disc; padding-inline-start: var(--s4); }
 .rules .so-far details ul { list-style: none; padding: 0; margin-block-start: var(--s2); gap: var(--s2); }
 .so-far details li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); }
+.rule-missing { display: grid; justify-items: start; gap: var(--s1); }

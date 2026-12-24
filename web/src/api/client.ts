@@ -243,9 +243,8 @@ function sent(client: QueryClient, data: string): void {
   }
 }
 
-/** One function, because the types of all inputs together are more than TypeScript can compare. */
+/** All inputs together are too many for the type of a pair with one of them, so here they are only something. */
 const keyOf = (op: OpName, input: unknown): QueryKey => [op, input];
-
 const reading = <O extends OpName>(op: O, input: Ops[O]["input"], enabled: boolean) => ({
   queryKey: keyOf(op, input),
   queryFn: async ({ client, queryKey }: { client: QueryClient; queryKey: QueryKey }) => (await read(client, queryKey)) as Ops[O]["output"],
