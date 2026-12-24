@@ -5138,10 +5138,13 @@ export type RunForDoor = {
   /** The step's position in the workflow. */
   at: number;
 };
+/** A run goes on when nothing keeps it paused any more (LIFE-4). The first cause is `cause`. */
 export type RunPause = {
   cause: RunPauseCause;
   by?: Author | null;
   at: number;
+  /** What else keeps it paused, in the order it came. */
+  also?: (RunPausedBy)[];
   /** When it is cancelled if nobody resumes it. The clock stands still in an emergency stop. */
   until: number;
   was_cancelling: boolean;
@@ -5149,6 +5152,12 @@ export type RunPause = {
   told?: boolean;
 };
 export type RunPauseCause = "person" | "budget" | "emergency" | "owner" | "parent" | "author";
+/** One of the things that keep a run paused. */
+export type RunPausedBy = {
+  cause: RunPauseCause;
+  by?: Author | null;
+  at: number;
+};
 export type RunStartedBy = "event" | "schedule" | "request" | "hand" | "workflow" | "plumbline";
 export type RunState = "running" | "paused" | "succeeded" | "failed" | "cancelled" | "queued" | "waiting" | "cancelling";
 /** What makes a run a test. */
@@ -6424,6 +6433,8 @@ export type Workflow = {
   shared?: boolean;
   /** It is paused because an agent is that added or changed it, and goes on with that agent. */
   held?: boolean;
+  /** Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it. */
+  paused_by?: Author | null;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -7687,7 +7698,7 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
-  /** Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost. An agent can lower a budget, and cannot raise one that its own work may count against. */
+  /** Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost, and goes on when you raise the budget. An agent can lower a budget, and cannot raise one that its own work may count against. */
   "budgets.set": { input: {
   /** `org`, `team:…`, `repo:…`, `workflow:…`, `agent:…` or `run:…`. */
   budget: string;
@@ -15464,7 +15475,7 @@ export interface Ops {
   /** When it next looks at its own time limits. */
   alarm?: number | null;
 } };
-  /** Lets a paused run go on from where it was. */
+  /** Lets a paused run go on from where it was. If something else keeps it paused too, it goes on once that is gone, and the answer says what it is. */
   "runs.resume": { input: {
   run: string;
 }; output: {
@@ -17668,6 +17679,8 @@ export interface Ops {
   shared?: boolean;
   /** It is paused because an agent is that added or changed it, and goes on with that agent. */
   held?: boolean;
+  /** Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it. */
+  paused_by?: Author | null;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -17744,6 +17757,8 @@ export interface Ops {
   shared?: boolean;
   /** It is paused because an agent is that added or changed it, and goes on with that agent. */
   held?: boolean;
+  /** Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it. */
+  paused_by?: Author | null;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -17840,6 +17855,8 @@ export interface Ops {
   shared?: boolean;
   /** It is paused because an agent is that added or changed it, and goes on with that agent. */
   held?: boolean;
+  /** Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it. */
+  paused_by?: Author | null;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -18004,6 +18021,8 @@ export interface Ops {
   shared?: boolean;
   /** It is paused because an agent is that added or changed it, and goes on with that agent. */
   held?: boolean;
+  /** Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it. */
+  paused_by?: Author | null;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -18060,6 +18079,8 @@ export interface Ops {
   shared?: boolean;
   /** It is paused because an agent is that added or changed it, and goes on with that agent. */
   held?: boolean;
+  /** Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it. */
+  paused_by?: Author | null;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -18142,7 +18163,7 @@ export interface Ops {
   /** When it next looks at its own time limits. */
   alarm?: number | null;
 } };
-  /** Makes you accountable for a workflow. From then on it can do no more than you can. */
+  /** Makes you accountable for a workflow. From then on it can do no more than you can, and runs go on that waited because its owner had left. */
   "workflows.take_over": { input: {
   workflow: string;
 }; output: {
@@ -18174,6 +18195,8 @@ export interface Ops {
   shared?: boolean;
   /** It is paused because an agent is that added or changed it, and goes on with that agent. */
   held?: boolean;
+  /** Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it. */
+  paused_by?: Author | null;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -18303,6 +18326,8 @@ export interface Ops {
   shared?: boolean;
   /** It is paused because an agent is that added or changed it, and goes on with that agent. */
   held?: boolean;
+  /** Whoever paused it by hand. Then it waits for someone to turn it on, whatever else held it. */
+  paused_by?: Author | null;
   /** Someone can start it with a run that failed, for an agent to look at (CI-9). */
   repairs?: boolean;
   /** Events that matched while it was paused. */
@@ -18404,7 +18429,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "agents.work": { title: "Agent at work", about: "How far an agent is with its step of a run: its plan, what it does now, and what it cost so far.", query: true, destructive: false, needs: ["run","at"], fields: {"run":"text","at":"json","item":"json"} },
   "budgets.get": { title: "Budget", about: "What a team, repository, workflow, agent, run or the organization may spend, and has spent. Amounts are in millionths of a dollar.", query: true, destructive: false, needs: ["budget"], fields: {"budget":"text"} },
   "budgets.list": { title: "Budgets", about: "The budgets of teams, repositories, workflows and the organization that you can see. Those of single runs are on the run.", query: true, destructive: false, needs: [], fields: {"place":"text","after":"text"} },
-  "budgets.set": { title: "Set budget", about: "Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost. An agent can lower a budget, and cannot raise one that its own work may count against.", query: false, destructive: false, needs: ["budget","dollars"], fields: {"budget":"text","dollars":"json","days":"json"} },
+  "budgets.set": { title: "Set budget", about: "Limits what a team, repository, workflow, agent, run or the organization may spend. Work that does not fit is paused, not lost, and goes on when you raise the budget. An agent can lower a budget, and cannot raise one that its own work may count against.", query: false, destructive: false, needs: ["budget","dollars"], fields: {"budget":"text","dollars":"json","days":"json"} },
   "chat.add_emoji": { title: "Add emoji", about: "Adds a picture that everyone in the organization can use as an emoji.", query: false, destructive: false, needs: ["name","base64"], fields: {"name":"text","base64":"text"} },
   "chat.add_members": { title: "Add to channel", about: "Adds members or whole teams to a channel. In a private channel, or for a guest or a team, this needs manage access.", query: false, destructive: false, needs: ["channel"], fields: {"channel":"text","members":"texts","teams":"texts"} },
   "chat.archive_channel": { title: "Archive channel", about: "Closes a channel to new messages, or opens it again. Everything in it stays and can be searched.", query: false, destructive: false, needs: ["channel","archived"], fields: {"channel":"text","archived":"flag"} },
@@ -18808,7 +18833,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "runs.pause": { title: "Pause run", about: "Stops a run for now. What was being done starts again when it is resumed.", query: false, destructive: false, needs: ["run"], fields: {"run":"text"} },
   "runs.record_step": { title: "Say what happened", about: "For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.", query: false, destructive: false, needs: ["run","at","done"], fields: {"run":"text","at":"json","item":"json","done":"flag"} },
   "runs.rerun": { title: "Run again", about: "Makes a new run like a finished one, from the start or only from what did not succeed. The first run's record does not change.", query: false, destructive: false, needs: ["run"], fields: {"run":"text","from_failed":"flag"} },
-  "runs.resume": { title: "Resume run", about: "Lets a paused run go on from where it was.", query: false, destructive: false, needs: ["run"], fields: {"run":"text"} },
+  "runs.resume": { title: "Resume run", about: "Lets a paused run go on from where it was. If something else keeps it paused too, it goes on once that is gone, and the answer says what it is.", query: false, destructive: false, needs: ["run"], fields: {"run":"text"} },
   "search.answer": { title: "Answer", about: "The answer to a question you asked, as far as it is known, with the sources of everything it says.", query: true, destructive: false, needs: ["question"], fields: {"question":"text"} },
   "search.ask": { title: "Ask a question", about: "Asks a question in plain language about anything you can read, such as why something was changed. A model answers from what it finds, with its sources, or says that they do not answer it. Read the answer with search.answer.", query: false, destructive: false, needs: ["question"], fields: {"question":"text","about":"text"} },
   "search.find": { title: "Search everything", about: "Finds tickets, pull requests, documents, runs, people and everything else that you can read, by their words. What is written now is found within a minute.", query: true, destructive: false, needs: [], fields: {"text":"text","kinds":"texts","place":"text","who":"text","open":"flag","since":"json","about":"text","after":"text","limit":"json"} },
@@ -18907,7 +18932,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "workflows.rewrite": { title: "Change a workflow as data", about: "Gives the text of a workflow that was changed as data, such as on the canvas. Only what changed is written again, so comments and order stay. Saves nothing.", query: true, destructive: false, needs: ["place","text","definition"], fields: {"place":"text","text":"text","definition":"json"} },
   "workflows.save": { title: "Save workflow", about: "Creates a workflow, or saves a new version of one. A new one does nothing until it is turned on.", query: false, destructive: false, needs: ["text"], fields: {"workflow":"text","place":"text","text":"text","on":"flag"} },
   "workflows.start": { title: "Start", about: "Starts a workflow by hand with values for its inputs, if the workflow allows that.", query: false, destructive: false, needs: ["workflow"], fields: {"workflow":"text","inputs":"json","contents":"json"} },
-  "workflows.take_over": { title: "Take over", about: "Makes you accountable for a workflow. From then on it can do no more than you can.", query: false, destructive: false, needs: ["workflow"], fields: {"workflow":"text"} },
+  "workflows.take_over": { title: "Take over", about: "Makes you accountable for a workflow. From then on it can do no more than you can, and runs go on that waited because its owner had left.", query: false, destructive: false, needs: ["workflow"], fields: {"workflow":"text"} },
   "workflows.tests": { title: "Tests of a workflow", about: "The tests of a workflow, newest first. They are not among its runs.", query: true, destructive: false, needs: ["workflow"], fields: {"workflow":"text","after":"text"} },
   "workflows.try": { title: "Test workflow", about: "Shows what a workflow would do for a past or a made-up event, without doing it. Each step only says what it would do and cost, unless you let it act or give it a result.", query: false, destructive: false, needs: ["workflow"], fields: {"workflow":"text","text":"text","event":"json","inputs":"json","contents":"json","steps":"json"} },
   "workflows.turn_on": { title: "Turn on", about: "Lets a workflow start runs. Whoever first turns it on becomes accountable for it.", query: false, destructive: false, needs: ["workflow"], fields: {"workflow":"text"} },
@@ -19119,6 +19144,7 @@ export const events: Record<string, string> = {
   "rule.questioned": "Someone asked about a rule, or was answered.",
   "run.changed": "A run was queued, started, or is waiting, paused or stopping.",
   "run.finished": "A run succeeded, failed, or was cancelled.",
+  "run.pause_changed": "Something else keeps a paused run from going on too, or one of several causes is gone. It is still paused.",
   "search.answered": "Looking for the answer to a question came further, or ended.",
   "search.asked": "Someone asked a question about what they can read.",
   "search.suggested": "Working out an action from someone's words came further, or ended.",
