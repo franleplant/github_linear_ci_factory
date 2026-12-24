@@ -70,6 +70,13 @@ fn whoever_took_no_part_is_asked_to_look_at_work_that_nobody_saw() {
     let look = |x: &Value, accept: bool, why: &str| json!({ "subject": x["subject"], "version": x["version"], "accept": accept, "why": why });
     let now = l.ask(&person(&boss), "spotchecks.look", look(one, true, "")).unwrap();
     assert_eq!(now["seen"]["took_part"], true);
+    // The page of the work finds it, also once someone looked, however much was picked since.
+    let of = |l: &mut Lab, subject: &str| {
+        l.ask(&boss, "spotchecks.list", json!({ "subject": subject })).unwrap()["items"].clone()
+    };
+    assert_eq!(of(&mut l, "pull:2").as_array().map(Vec::len), Some(1));
+    assert_eq!(of(&mut l, "pull:2")[0]["seen"]["accept"], true);
+    assert_eq!((of(&mut l, "pull:1"), of(&mut l, "pull:")), (json!([]), json!([])));
 
     // With someone else, that one is asked, and the other may not.
     let cat = l.member("Cat", "person", "write");

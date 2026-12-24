@@ -14,6 +14,8 @@ pub(crate) const LATELY: u64 = 7 * 24 * 3_600_000;
 /// The most signs that are kept of one trouble, and sayings that are compared.
 const MOST: usize = 50;
 const SAYINGS: usize = 500;
+/// How long after something was said an agent that holds back can mean it.
+const SOON: u64 = 24 * 3_600_000;
 
 /// In millionths of a dollar. None if an agent works elsewhere, where nobody here sees what it costs.
 pub type Cost = fn(&View, &BTreeSet<String>, u64) -> Result<Option<u64>, Fault>;
@@ -67,6 +69,8 @@ pub enum Act {
         text: String,
         /// The one it wrote to, if there is only one.
         to: Option<String>,
+        /// The message that it answers in a thread, such as `message:k3f9`.
+        under: Option<String>,
         /// When agents wrote there, and who.
         lines: Vec<(u64, String)>,
     },
@@ -98,10 +102,12 @@ pub(crate) fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
                     note(tx, TroubleKind::Twice, ticket, &did.place, h.at, signs)?;
                 }
             }
-            Act::Said { talk, text, to, lines } => {
+            Act::Said { talk, text, to, under, lines } => {
                 talked(tx, h.at, &did, talk, lines)?;
                 waits(tx, h.at, &did, text, to.as_ref())?;
-                forbids(tx, h.at, &did, text)?;
+                if !obeys(tx, h.at, &did, talk, text, under.as_ref())? {
+                    forbids(tx, h.at, &did, talk, text)?;
+                }
             }
             Act::Ran { about, failed } => ran(tx, h.at, &did, about, *failed)?,
             Act::None => {}
@@ -230,15 +236,54 @@ pub(crate) fn circle(v: &View, first: &str) -> Result<Option<Vec<Waits>>, Fault>
     Ok(None)
 }
 
-fn forbids(tx: &mut Tx, at: u64, did: &Did, text: &str) -> Result<(), Fault> {
-    let Some(sentence) = heard::forbids(text) else { return Ok(()) };
-    let words: BTreeSet<String> =
-        heard::words(sentence).iter().map(|w| sha256_hex(w.as_bytes())[..16].into()).collect();
-    let mine = Forbids { sign: sign(did, at, None), place: did.place.clone(), words };
+fn words(text: &str) -> BTreeSet<String> {
+    heard::words(text).iter().map(|w| sha256_hex(w.as_bytes())[..16].into()).collect()
+}
+/// Whether the agent says that it holds back because of what another one said there.
+fn obeys(tx: &mut Tx, at: u64, did: &Did, talk: &str, text: &str, under: Option<&String>) -> Result<bool, Fault> {
+    if heard::holds(text).is_none() || heard::forbids(text).is_some() {
+        return Ok(false);
+    }
+    let words = words(text);
+    let meant = |f: &Forbids| {
+        let answers = under == Some(&f.sign.on) || !f.words.is_disjoint(&words);
+        f.talk == talk && f.sign.agent != did.agent && f.sign.at >= at.saturating_sub(SOON) && answers
+    };
+    let Some(mut f) = tx.list::<Forbids>(&(), None, SAYINGS)?.items.into_iter().find(meant) else {
+        return Ok(false);
+    };
+    f.held.retain(|s| s.agent != did.agent);
+    f.held.push(sign(did, at, None));
+    tx.put(&f)?;
+    // After a person settled it, it takes as many again.
+    let last = tx.by::<Trouble>("about", &("Invented", &f.sign.on), None, 1)?.items.pop();
+    let since = last.and_then(|t| t.settled).map_or(0, |s| s.at);
+    let held = f.held.into_iter().filter(|s| s.at > since);
+    let mut signs = vec![f.sign.clone()];
+    signs.extend(held);
+    if rule::is_obeyed(signs.len() - 1) {
+        note(tx, TroubleKind::Invented, &f.sign.on, &f.place, at, signs)?;
+    }
+    Ok(true)
+}
+fn forbids(tx: &mut Tx, at: u64, did: &Did, talk: &str, text: &str) -> Result<(), Fault> {
+    let strong = heard::forbids(text);
+    let Some(sentence) = strong.or_else(|| heard::conditions(text)) else { return Ok(()) };
+    let mine = Forbids {
+        sign: sign(did, at, None),
+        place: did.place.clone(),
+        words: words(sentence),
+        talk: talk.to_owned(),
+        weak: strong.is_none(),
+        held: vec![],
+    };
     let earlier = tx.list::<Forbids>(&(), None, SAYINGS)?.items;
     tx.put(&mine)?;
+    if mine.weak {
+        return Ok(());
+    }
     let lately = earlier.into_iter().filter(|f| f.sign.at >= at.saturating_sub(LATELY));
-    let mut same: Vec<Forbids> = lately.filter(|f| heard::alike(&f.words, &mine.words)).collect();
+    let mut same: Vec<Forbids> = lately.filter(|f| !f.weak && heard::alike(&f.words, &mine.words)).collect();
     let agents: BTreeSet<&String> = same.iter().map(|f| &f.sign.agent).chain([&did.agent]).collect();
     if !rule::is_repeated(agents.len()) {
         return Ok(());

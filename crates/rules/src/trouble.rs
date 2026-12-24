@@ -21,6 +21,12 @@ pub fn is_repeated(agents: usize) -> bool {
     agents > 1
 }
 
+/// Whether something that one agent said is followed like a rule: at least two others say that they hold
+/// back because of it. One that does so may simply do what it was asked.
+pub fn is_obeyed(others: usize) -> bool {
+    others > 1
+}
+
 #[cfg(kani)]
 mod proofs {
     use super::*;

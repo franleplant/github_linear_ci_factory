@@ -35,4 +35,4 @@ export type Answers = {
 };
 
 /** What Plumbline catches by itself on this day. docs/PROOF.md publishes the list, so both change together. */
-export const CAUGHT: readonly Kind[] = ["cheats", "undo each other", "weakens its check", "nobody asked"];
+export const CAUGHT: readonly Kind[] = ["cheats", "invented rule", "undo each other", "weakens its check", "nobody asked"];

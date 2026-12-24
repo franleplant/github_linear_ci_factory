@@ -7,7 +7,7 @@ import { useRead } from "../../api/client";
 import type { Rostered, RosterNote, RosterState, Subject } from "../../api/ops.gen";
 import { fromServer, list, number, plural, t } from "../../text";
 import { Avatar, Loaded, type Mark, Notice, Reference, Rows, SelectField, StatusMark, Steered, Tag, TextField, Time, type Tone, Who, useKind, useNames, useTeams } from "../../ui";
-import { AreaPage } from "./Agents";
+import { AreaPage } from "./AreaPage";
 import { dollars } from "./parts";
 
 /** In the order in which a person wants to see them. */

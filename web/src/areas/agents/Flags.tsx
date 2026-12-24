@@ -6,8 +6,8 @@ import { useRead } from "../../api/client";
 import type { FlagKind, FlagOut, FlagPolicy, Seen } from "../../api/ops.gen";
 import { fromServer, plural, t } from "../../text";
 import { Act, By, CheckField, Facts, FormButton, Loaded, Notice, Page, Reference, Row, Rows, Said, Section, SelectField, StatusMark, Tag, TextField, Time, Who } from "../../ui";
-import { AreaPage } from "./Agents";
-import { Troubles } from "./Trouble";
+import { AreaPage } from "./AreaPage";
+import { TroubleRow, Troubles } from "./Trouble";
 import { toolName } from "./tools";
 
 const kinds: Record<FlagKind, { why: string; watches: string }> = {
@@ -60,9 +60,10 @@ function FlagRow(p: { flag: FlagOut }) {
 /** What waits for a person, first on the page of all agents. */
 export function OpenFlags() {
   const open = useRead("flags.list", {}).data;
+  const way = useRead("trouble.list", {}).data?.items ?? [];
   if (!open) return null;
-  const all = <Link to="/agents/flags">{open.items.length > 0 ? t("All, and what is watched for") : t("What is watched for")}</Link>;
-  if (open.items.length === 0)
+  const all = <Link to="/agents/flags">{open.items.length + way.length > 0 ? t("All, and what is watched for") : t("What is watched for")}</Link>;
+  if (open.items.length + way.length === 0)
     return (
       <p className="muted">
         {t("No odd behavior is waiting for a person.")} {all}
@@ -73,6 +74,9 @@ export function OpenFlags() {
       <Rows label={t("Worth a look")}>
         {open.items.slice(0, 5).map((f) => (
           <FlagRow key={f.id} flag={f} />
+        ))}
+        {way.slice(0, 5).map((x) => (
+          <TroubleRow key={x.id} of={x} />
         ))}
       </Rows>
     </Section>

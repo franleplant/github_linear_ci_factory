@@ -3,7 +3,7 @@ import { lazy } from "react";
 import { call, callAll } from "../../api/client";
 import { t } from "../../text";
 import { type Area, screen } from "../../ui";
-import { DecisionState } from "./Decision";
+import { DecisionState } from "./DecisionState";
 import { excerpt } from "./parts";
 
 export const chat: Area = {

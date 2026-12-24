@@ -3,9 +3,9 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { useRead } from "../../api/client";
 import type { SpotCheckCounts, SpotCheckOut, SpotCheckPolicy, WorkRisk } from "../../api/ops.gen";
-import { plural, t } from "../../text";
+import { number, plural, t } from "../../text";
 import { Act, By, FormButton, Loaded, Notice, Row, Rows, Section, SelectField, StatusMark, TextField, Time, Who, useKind, useGlance, usePlaces } from "../../ui";
-import { AreaPage } from "./Agents";
+import { AreaPage } from "./AreaPage";
 import { CorrectForGood } from "./Corrections";
 
 const risks: Record<WorkRisk, string> = { low: t("Low risk"), medium: t("Medium risk"), high: t("High risk") };
@@ -18,6 +18,7 @@ export function CheckCounts(p: { of: SpotCheckCounts }) {
     <p>
       {plural(n.unseen, { one: "{n} piece of work ended without a person having looked at it.", other: "{n} pieces of work ended without a person having looked at them." })}{" "}
       {n.looked === 0 ? t("{picked} picked, none looked at yet.", { picked: n.picked }) : t("{picked} picked, {looked} looked at, {accepted} of those would have been accepted.", { picked: n.picked, looked: n.looked, accepted: n.accepted })}{" "}
+      {n.cut && t("Only the latest are counted.")}{" "}
       {n.too_few && n.looked > 0 && <span className="muted">{t("Too few were looked at to say anything about the rest.")}</span>}
     </p>
   );
@@ -54,16 +55,15 @@ function CheckRow(p: { of: SpotCheckOut }) {
 
 /** On the page of the work: whether you would have accepted it, and what can follow. */
 export function SpotCheck(p: { subject: string }) {
-  const x = useRead("spotchecks.list", { which: "open" }).data?.items.find((c) => c.subject === p.subject);
-  const done = useRead("spotchecks.list", { which: "done" }).data?.items.find((c) => c.subject === p.subject);
-  if (done?.seen)
+  const x = useRead("spotchecks.list", { subject: p.subject }).data?.items[0];
+  if (x?.seen)
     return (
-      <Notice title={done.seen.accept ? t("Looked at afterwards, and it would have been accepted") : t("Looked at afterwards, and it would not have been accepted")}>
-        {done.seen.why && <p dir="auto">{done.seen.why}</p>}
+      <Notice title={x.seen.accept ? t("Looked at afterwards, and it would have been accepted") : t("Looked at afterwards, and it would not have been accepted")}>
+        {x.seen.why && <p dir="auto">{x.seen.why}</p>}
         <p className="small muted">
-          <By of={done.seen.by} /> <Time at={done.seen.at} /> {done.seen.took_part && t("They took part in it. Nobody else could look.")}
+          <By of={x.seen.by} /> <Time at={x.seen.at} /> {x.seen.took_part && t("They took part in it. Nobody else could look.")}
         </p>
-        {!done.seen.accept && <CorrectForGood about={p.subject} />}
+        {!x.seen.accept && <CorrectForGood about={p.subject} />}
       </Notice>
     );
   if (!x) return null;
@@ -84,12 +84,13 @@ export function SpotCheck(p: { subject: string }) {
   );
 }
 
-function PolicyForm(p: { of?: SpotCheckPolicy; places: { value: string; name: string }[] }) {
+function PolicyForm(p: { of?: SpotCheckPolicy; places: { value: string; name: string }[]; first?: boolean }) {
   const s = p.of?.shares ?? { low: 5, medium: 20, high: 100 };
   const share = (form: FormData, name: string) => Number(form.get(name));
   return (
     <FormButton
       op="spotchecks.set_policy"
+      primary={p.first ?? false}
       label={p.of ? t("Change") : t("Set shares")}
       submit={t("Save")}
       editing={p.of && `rule:spot_checks:${p.of.place}`}
@@ -105,41 +106,59 @@ function PolicyForm(p: { of?: SpotCheckPolicy; places: { value: string; name: st
 }
 
 export function SpotChecks() {
-  const [which, setWhich] = useState<"open" | "done">("open");
-  const read = useRead("spotchecks.list", { which });
-  const policies = useRead("spotchecks.policies", {}).data?.items ?? [];
+  const [opened, setOpened] = useState(false);
+  const read = useRead("spotchecks.list", {});
+  const done = useRead("spotchecks.list", { which: "done" }, opened);
+  const set = useRead("spotchecks.policies", {}).data?.items;
+  const policies = set ?? [];
   const places = [{ value: "org", name: t("Everywhere") }, ...usePlaces()];
   const name = (place: string) => places.find((x) => x.value === place)?.name ?? place;
   const free = places.filter((x) => !policies.some((o) => o.place === x.value));
+  // Without a share nothing is counted either, so there is nothing true to say about the work.
+  if (set?.length === 0)
+    return (
+      <AreaPage at="/agents/checks">
+        <Notice title={t("Nobody is asked to look yet")}>
+          <p>{t("Agents finish work that no person has seen. Say how much of it should be picked, and Plumbline asks someone who took no part in it whether they would have accepted it. So you learn how good the rest is without reading all of it.")}</p>
+          <p className="muted">{t("It covers changes that merged and tickets that agents closed. The server picks at random once the work has ended, so no agent can know it before.")}</p>
+          <PolicyForm places={places} first />
+        </Notice>
+      </AreaPage>
+    );
   return (
     <AreaPage at="/agents/checks">
       <Loaded read={read}>
         {(x) => (
           <Section title={t("Work that nobody looked at")}>
             <CheckCounts of={x.counts} />
-            <div className="actions">
-              <button type="button" className="inline-choice" aria-pressed={which === "open"} onClick={() => setWhich("open")}>
-                {t("To look at")}
-              </button>
-              <button type="button" className="inline-choice" aria-pressed={which === "done"} onClick={() => setWhich("done")}>
-                {t("Looked at")}
-              </button>
-            </div>
             {x.items.length === 0 ? (
-              <p className="muted">{which === "open" ? t("Nothing waits for a look.") : t("Nobody has looked at any yet.")}</p>
+              <p className="muted">{t("Nothing waits for a look.")}</p>
             ) : (
-              <Rows label={t("Spot checks")}>
+              <Rows label={t("To look at")}>
                 {x.items.map((c) => (
                   <CheckRow key={`${c.subject} ${c.version}`} of={c} />
                 ))}
               </Rows>
+            )}
+            {x.counts.looked > 0 && (
+              <details onToggle={(e) => setOpened(e.currentTarget.open)}>
+                <summary>{t("{n} looked at", { n: number(x.counts.looked) })}</summary>
+                <Loaded read={done}>
+                  {(all) => (
+                    <Rows label={t("Looked at")}>
+                      {all.items.map((c) => (
+                        <CheckRow key={`${c.subject} ${c.version}`} of={c} />
+                      ))}
+                    </Rows>
+                  )}
+                </Loaded>
+              </details>
             )}
           </Section>
         )}
       </Loaded>
       <Section title={t("How much is picked")} actions={<PolicyForm places={free} />}>
         <p className="muted">{t("Changes that merged and tickets that agents closed. The server picks at random once the work has ended, so no agent can know it before.")}</p>
-        {policies.length === 0 && <p>{t("Nothing is picked yet.")}</p>}
         <ul className="plain">
           {policies.map((o) => (
             <li key={`${o.place} ${o.version}`}>

@@ -3,7 +3,7 @@ import { Bot, Hand, MessageCircleQuestion, Search } from "lucide-react";
 import { type ReactNode, useDeferredValue, useEffect, useId, useState } from "react";
 import { useNavigate } from "react-router";
 import { useRead } from "../api/client";
-import { useSaying } from "../areas/agents/Mine";
+import { useSaying } from "../areas/agents/saying";
 import { useAsking } from "../areas/search/Answer";
 import { useTelling } from "../areas/search/Suggestion";
 import { t } from "../text";
