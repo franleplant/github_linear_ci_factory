@@ -234,6 +234,8 @@ export type AgentExchange = {
   flags: (string)[];
   /** The first sentence of the latest retelling, written by a model. */
   says?: string | null;
+  /** The beginning of the latest message that you can read, as it was written. */
+  last?: string | null;
 };
 /** A file in a repository that says how to work there. */
 export type AgentGuide = {
@@ -6936,6 +6938,14 @@ export type TargetNow = {
   waiting: (Deployment)[];
 };
 export type TaskState = "working" | "done" | "failed";
+/** A team, and what you may do in it. */
+export type TeamView = {
+  scope: Scope;
+  name: string;
+  visibility: VisibilityName;
+  /** Your own level: `read`, `write` or `manage`. */
+  access: LevelName;
+};
 export type Template = {
   id: string;
   team: string;
@@ -8648,12 +8658,12 @@ export interface Ops {
   access: (Grant)[];
   can_manage: boolean;
 } };
-  /** The teams you can see. */
+  /** The teams you can see, and what you may do in each. */
   "access.teams": { input: {
   /** The `next` value of the page before. */
   after?: string | null;
 }; output: {
-  items: (Place)[];
+  items: (TeamView)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
@@ -13539,6 +13549,8 @@ export interface Ops {
   flags: (string)[];
   /** The first sentence of the latest retelling, written by a model. */
   says?: string | null;
+  /** The beginning of the latest message that you can read, as it was written. */
+  last?: string | null;
   /** The original messages, in the order they were written. */
   lines: (ExchangeLine)[];
   retelling?: RetoldOut | null;
@@ -13565,6 +13577,8 @@ export interface Ops {
   flags: (string)[];
   /** The first sentence of the latest retelling, written by a model. */
   says?: string | null;
+  /** The beginning of the latest message that you can read, as it was written. */
+  last?: string | null;
   /** The original messages, in the order they were written. */
   lines: (ExchangeLine)[];
   retelling?: RetoldOut | null;
@@ -13603,6 +13617,8 @@ export interface Ops {
   flags: (string)[];
   /** The first sentence of the latest retelling, written by a model. */
   says?: string | null;
+  /** The beginning of the latest message that you can read, as it was written. */
+  last?: string | null;
   /** The original messages, in the order they were written. */
   lines: (ExchangeLine)[];
   retelling?: RetoldOut | null;
@@ -22126,7 +22142,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.single_sign_on": { title: "Single sign-on", about: "How members sign in through the organization's identity provider.", query: true, destructive: false, needs: [], fields: {} },
   "access.start_review": { title: "Review access now", about: "Puts everything that gives access to the people who manage it, to keep or to end. For administrators. What happens to what nobody confirms is said by the rules for reviews.", query: false, destructive: false, needs: [], fields: {"kinds":"texts","days":"json"} },
   "access.team": { title: "Team", about: "One team: who is in it and what it can reach.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
-  "access.teams": { title: "Teams", about: "The teams you can see.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
+  "access.teams": { title: "Teams", about: "The teams you can see, and what you may do in each.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
   "access.tokens": { title: "Access tokens", about: "Access tokens of you or an agent you answer for: what each is limited to and when it was last used.", query: true, destructive: false, needs: [], fields: {"member":"text"} },
   "access.who": { title: "Who did this", about: "The names to show beside something: the member, their sponsor if it is an agent, and the program that acted for them.", query: true, destructive: false, needs: ["member"], fields: {"member":"text","client":"text","run":"text"} },
   "access.withdraw_invitation": { title: "Withdraw invitation", about: "Stops an invitation from being accepted.", query: false, destructive: true, needs: ["invitation"], fields: {"invitation":"text"} },

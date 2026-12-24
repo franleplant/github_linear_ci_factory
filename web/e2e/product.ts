@@ -150,8 +150,8 @@ export class Agent {
   }
 }
 
-/** A second person, at another screen: invited by email, joins, and may write in a team. */
-export async function joinAs(page: Page, request: APIRequestContext, name: string, team: string): Promise<void> {
+/** A second person, at another screen: invited by email, joins, and may write in a team if one is named. Answers with their identifier. */
+export async function joinAs(page: Page, request: APIRequestContext, name: string, team?: string): Promise<string> {
   const boss = Agent.owner(request);
   // Other scripts may invite someone of the same name.
   const email = `${name.toLowerCase()}.${randomBytes(4).toString("hex")}@example.com`;
@@ -163,5 +163,6 @@ export async function joinAs(page: Page, request: APIRequestContext, name: strin
   await page.getByRole("button", { name: `Join ${org}` }).click();
   await expect(page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true })).toBeVisible();
   const { output } = await (await page.request.post(`/api/v1/${org}/access.me`, { data: {} })).json();
-  await boss.use("access_give", { place: `team:${team}`, to: { member: output.id }, level: "write" });
+  if (team) await boss.use("access_give", { place: `team:${team}`, to: { member: output.id }, level: "write" });
+  return output.id;
 }
