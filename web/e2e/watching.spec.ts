@@ -37,7 +37,8 @@ test("a person watches agents work, with who did what and how, and never presses
   // What people do is told apart, and older pages can be reached.
   await open(page, "activity/people");
   await expect(page.getByRole("list", { name: "Activity" })).toBeVisible();
-  // Sam added the agent, and that is here. What the agent did is not.
+  // Sam added the agent, and that is here, in a sentence about it. What the agent did is not.
+  await expect(page.getByRole("list", { name: "Activity" }).getByRole("listitem").filter({ has: page.getByRole("link", { name: `Scout ${mark}` }) }).first()).toContainText("added");
   await expect(page.getByRole("list", { name: "Activity" }).getByRole("link", { name: title })).toHaveCount(0);
 });
 
