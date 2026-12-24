@@ -368,6 +368,7 @@ pub(crate) fn expel(tx: &mut Tx, c: &Channel, who: &str) -> Result<(), Fault> {
     if let Some(j) = &j {
         drop(tx, j)?;
     }
+    crate::order::forget(tx, who, &c.id)?;
     tx.emit(&c.place(), &c.subject(), &ChannelLeft { channel: c.id.clone(), member: who.to_owned() })
 }
 
@@ -598,17 +599,56 @@ fn share_a_channel(v: &View, a: &str, b: &str) -> Result<bool, Fault> {
     Ok(false)
 }
 
-operation!(Channels: ChannelsIn => Page<Channel>, "chat.channels", "Channels", "Channels you can see, by name, whether or not you are in them.");
+operation!(Channels: ChannelsIn => Page<ChannelFound>, "chat.channels", "Channels", "Channels you can see and may join, by name, whether or not you are in them.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ChannelsIn {
     #[serde(default)]
     pub archived: bool,
+    /// Only those with this in the name, topic or purpose.
+    #[serde(default)]
+    pub text: Option<String>,
+    /// Only those you are in, or only those you are not in.
+    #[serde(default)]
+    pub joined: Option<bool>,
     #[serde(default)]
     pub after: Option<String>,
 }
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct ChannelFound {
+    #[serde(flatten)]
+    pub channel: Channel,
+    pub joined: bool,
+    /// How many are in it, people and agents.
+    pub members: usize,
+    /// When something was last said there. 0 for never.
+    pub last_at: u64,
+}
 impl Query for Channels {
-    fn run(v: &View, i: ChannelsIn) -> Result<Page<Channel>, Fault> {
-        v.by::<Channel>("name", &(i.archived,), i.after.as_deref(), 100)
+    fn run(v: &View, i: ChannelsIn) -> Result<Page<ChannelFound>, Fault> {
+        const ENOUGH: usize = 100;
+        let mine: BTreeSet<String> = mine(v, &v.actor().member)?.into_iter().map(|(c, _)| c.id).collect();
+        let text = i.text.unwrap_or_default().trim().trim_start_matches('#').to_lowercase();
+        let fits = |c: &Channel| {
+            i.joined.is_none_or(|j| j == mine.contains(&c.id))
+                && [&c.name, &c.topic, &c.purpose].iter().any(|x| x.to_lowercase().contains(&text))
+        };
+        let (mut items, mut after) = (Vec::new(), i.after);
+        // A page that has nothing that fits is no reason to stop.
+        loop {
+            let page = v.by::<Channel>("name", &(i.archived,), after.as_deref(), ENOUGH)?;
+            for c in page.items.into_iter().filter(|c| fits(c)) {
+                items.push(ChannelFound {
+                    joined: mine.contains(&c.id),
+                    members: everyone(v, &c.id)?.len(),
+                    last_at: crate::reading::line(v, &c.subject())?.map_or(0, |l| l.last_at),
+                    channel: c,
+                });
+            }
+            after = page.next;
+            if after.is_none() || items.len() >= ENOUGH / 2 {
+                return Ok(Page { items, next: after });
+            }
+        }
     }
 }
 

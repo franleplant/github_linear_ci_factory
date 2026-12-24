@@ -26,6 +26,11 @@ export class Machine {
     return { machine: this.machine, key: this.key };
   }
 
+  /** Says what kind of machine it is, as the runner program does when it starts. */
+  async is(system: string, processor: string, processors: number, gigabytes: number): Promise<void> {
+    await this.owner.use("machines_report", { ...this.me, is: { system, processor, processors, memory: gigabytes * 1024 } });
+  }
+
   /** Waits for a step to do besides those it is `doing`, and takes it. */
   async take(...doing: Attempt[]): Promise<Attempt> {
     for (let tries = 0; tries < 50; tries++) {

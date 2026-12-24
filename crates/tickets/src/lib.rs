@@ -121,6 +121,7 @@ pub fn register(r: Registry) -> Registry {
         .command::<memory::Accept>()
         .query::<memory::Find>()
         .query::<views::Show>()
+        .put_again::<model::Ticket>(model::BY_CATEGORY, Some("listed"))
         .query::<views::ShowGraph>()
         .command::<views::Save>()
         .query::<views::Get>()

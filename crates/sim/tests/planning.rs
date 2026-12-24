@@ -409,6 +409,82 @@ fn a_goal_says_whether_it_moves_waits_for_a_person_or_is_stuck() {
     assert_eq!((&got["now"]["stand"], &got["now"]["doubt"]), (&json!("finished"), &Value::Null));
 }
 
+/// A ticket as it was stored before there was an index by category.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+struct Older(tickets::model::Ticket);
+impl Record for Older {
+    const TABLE: &'static str = "ticket";
+    type Key = String;
+    fn key(&self) -> String {
+        self.0.key()
+    }
+    fn scope(&self) -> Scope {
+        self.0.scope()
+    }
+    fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        self.0.indexes().into_iter().filter(|(name, _)| *name != "tickets by category").collect()
+    }
+}
+
+/// A view of some categories reads only those, once the tickets from before the index are in it. It
+/// shows the same before, while, and after that happens.
+#[test]
+fn a_view_of_some_categories_shows_the_same_from_the_index_and_without_it() {
+    let o = Org::new();
+    for n in 0..130 {
+        let id = o.ticket(&format!("Ticket {n}"), json!({ "priority": n % 5 }));
+        match n % 6 {
+            0 => o.finish(&id),
+            1 => drop(o.ok("tickets.claim", json!({ "ticket": id }))),
+            2 => drop(o.ok("tickets.set_status", json!({ "ticket": id, "status": "backlog" }))),
+            3 => drop(o.ok("tickets.set_status", json!({ "ticket": id, "status": "triage" }))),
+            _ => {}
+        }
+    }
+    let some = [
+        json!(["triage"]),
+        json!(["backlog", "triage", "backlog"]),
+        json!(["in_progress", "not_started", "in_review"]),
+        json!(["done"]),
+        json!(["not_started", "done"]),
+        json!([]),
+    ];
+    let shown = || {
+        let looks =
+            some.iter().flat_map(|c| ["priority", "created"].map(|by| (c, by, 7)).into_iter().chain([(c, "due", 0)]));
+        let look = |(c, by, days)| json!({ "look": { "teams": ["core"], "filter": { "categories": c }, "sort": by, "closed_days": days }, "limit": 500 });
+        looks.map(|l| o.ok("views.show", look(l))).collect::<Vec<_>>()
+    };
+    let before = shown();
+    let count = |v: &Value| v["groups"].as_array().unwrap().iter().map(|g| g["count"].as_u64().unwrap()).sum::<u64>();
+    assert!(
+        count(&before[0]) > 15 && count(&before[3]) > count(&before[0]),
+        "{} {}",
+        count(&before[0]),
+        count(&before[3])
+    );
+    let older = |tx: &mut Tx| {
+        for t in tx.list::<tickets::model::Ticket>(&(), None, 1000)?.items {
+            tx.remove(&t)?;
+            tx.put(&Older(t))?;
+        }
+        Ok(Value::Null)
+    };
+    o.engine.system("r", "older", 10, older).unwrap();
+    assert!(shown() == before);
+    let mut steps = 0;
+    while o.engine.registry().workers["put_again"](&o.engine, "r", 10).unwrap() {
+        assert!(shown() == before, "after {steps} steps");
+        steps += 1;
+    }
+    assert!(steps > 1);
+    // From here on the index says it. What moves is where it belongs.
+    let id = ids(&before[0]["groups"][0]["tickets"])[0].clone();
+    o.ok("tickets.set_status", json!({ "ticket": id, "status": "not_started" }));
+    assert!(!ids(&shown()[0]["groups"][0]["tickets"]).contains(&id));
+}
+
 /// PLAN-16.
 #[test]
 fn a_goal_changes_only_as_a_person_was_shown_and_for_what_they_may_change() {

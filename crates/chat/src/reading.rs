@@ -344,9 +344,19 @@ pub struct ChannelLine {
     pub muted: bool,
     pub bots_muted: bool,
     pub last_at: u64,
+    pub favorite: bool,
+    /// The section of yours that it is in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub section: Option<String>,
+    /// Since when something there waits for you to read it, if that is more than a month ago. You
+    /// could leave.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unread_since: Option<u64>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct OverviewOut {
+    /// Your own sections, in your order.
+    pub sections: Vec<crate::order::Section>,
     pub channels: Vec<ChannelLine>,
     pub direct: Vec<ChannelLine>,
     /// Threads and discussions you follow that have replies you have not seen, newest first.
@@ -444,13 +454,18 @@ impl<O: Objects> Query for Overview<O> {
         let my = me(v)?;
         let alerts = waiting(v, &my)?;
         let (mut channels, mut direct) = (Vec::new(), Vec::new());
+        let order = crate::order::of(v, &my)?;
         for (c, j) in mine(v, &my)? {
             if c.archived {
                 continue;
             }
             let (unread, last_at) = unread(v, &c, j.as_ref(), &my)?;
             let with = c.between.iter().filter(|m| **m != my).map(|m| author(v, m)).collect::<Result<_, _>>()?;
+            let upto = own::<Reading>(v, &(my.clone(), c.subject()))?.map_or(0, |r| r.upto);
             let l = ChannelLine {
+                favorite: order.favorites.contains(&c.id),
+                section: order.placed.get(&c.id).cloned(),
+                unread_since: crate::order::unread_since(v, &order, &c, j.as_ref(), upto)?,
                 name: name_for(v, &c)?,
                 with,
                 unread,
@@ -465,7 +480,7 @@ impl<O: Objects> Query for Overview<O> {
         channels.sort_by_key(|l| l.name.to_lowercase());
         direct.sort_by_key(|l| (l.channel.over, std::cmp::Reverse(l.last_at.max(l.channel.created_at))));
         let threads = threads::<O>(v, &my)?.into_iter().map(|(s, ..)| s.id).collect();
-        Ok(OverviewOut { channels, direct, threads, mentions: alerts.values().sum() })
+        Ok(OverviewOut { sections: order.sections, channels, direct, threads, mentions: alerts.values().sum() })
     }
 }
 

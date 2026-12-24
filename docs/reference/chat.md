@@ -93,6 +93,30 @@ It answers:
 plumbline chat archive-channel $OLD true
 ```
 
+## Arrange channels
+
+Marks channels you are in as favorites, or puts them in one of your sections, several at once. Only you see this order.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_arrange_channels` |
+| Command line | `plumbline chat arrange-channels` |
+| API | `POST /api/v1/ORGANIZATION/chat.arrange_channels` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `channels` | list of text | Channels and direct conversations that you are in. |
+| `favorite` | yes or no | Optional. Whether they are among your favorites, at the top. |
+| `section` | text | Optional. The section to put them in, or an empty text for none. |
+
+```sh
+plumbline chat arrange-channels --channels $CHANNEL --channels $NOISE --favorite
+```
+
 ## Catch up
 
 What happened in a conversation since you last read it: who wrote, what was decided or became work, and the messages that matter most. Every item is an original message, and nothing is written by a model.
@@ -206,7 +230,7 @@ plumbline chat channel $ROOM
 
 ## Channels
 
-Channels you can see, by name, whether or not you are in them.
+Channels you can see and may join, by name, whether or not you are in them.
 
 Changes nothing.
 
@@ -221,17 +245,21 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `archived` | yes or no | Optional. |
+| `text` | text | Optional. Only those with this in the name, topic or purpose. |
+| `joined` | yes or no | Optional. Only those you are in, or only those you are not in. |
 | `after` | text | Optional. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, kind, name, purpose, topic, created_by, created_at, archived, keep_days, partner_days, between, sponsors, over} |  |
+| `items` | list of {id, kind, name, purpose, topic, created_by, created_at, archived, keep_days, partner_days, between, sponsors, over, joined, members, last_at} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
 plumbline chat channels
+plumbline chat channels --joined
+plumbline chat channels --text launch
 ```
 
 ## Connect a shared channel
@@ -309,7 +337,7 @@ It answers:
 ```sh
 OLD=$(plumbline chat create-channel old-plans --only id)
 ROOM=$(plumbline chat create-channel prices --private --only id)
-CHANNEL=$(plumbline chat create-channel launch --purpose "Everything about the launch" --teams core --only id)
+NOISE=$(plumbline chat create-channel noise --only id)
 ```
 
 ## Delete message
@@ -354,6 +382,30 @@ It takes:
 
 ```sh
 plumbline chat delete-group designers
+```
+
+## Delete section
+
+Removes one of your sections. You stay in its channels, which go back to the others.
+
+Has consequences that are hard to undo. Preview it first.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_delete_section` |
+| Command line | `plumbline chat delete-section` |
+| API | `POST /api/v1/ORGANIZATION/chat.delete_section` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `section` | text |  |
+
+```sh
+plumbline chat delete-section $SECTION
 ```
 
 ## Leave a shared channel
@@ -620,6 +672,28 @@ It answers:
 plumbline chat join-channel $OLD
 ```
 
+## Stay in channels
+
+Says that you want to stay in channels that you have not read for a while. Leaving them is not suggested again for three months.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_keep_channels` |
+| Command line | `plumbline chat keep-channels` |
+| API | `POST /api/v1/ORGANIZATION/chat.keep_channels` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `channels` | list of text |  |
+
+```sh
+plumbline chat keep-channels $CHANNEL
+```
+
 ## Leave channel
 
 Leaves a channel. You can join a public one again, but have to be invited to a private one.
@@ -638,6 +712,28 @@ It takes:
 
 ```sh
 plumbline chat leave-channel $OLD
+```
+
+## Leave channels
+
+Leaves several channels at once, and says for each that you are still in why that is. You can join public ones again, but have to be invited to private ones.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_leave_channels` |
+| Command line | `plumbline chat leave-channels` |
+| API | `POST /api/v1/ORGANIZATION/chat.leave_channels` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `channels` | list of text |  |
+
+```sh
+plumbline chat leave-channels $NOISE
 ```
 
 ## Mentioned in
@@ -876,6 +972,29 @@ It takes:
 plumbline chat mute-channel $CHANNEL --muted false --bots-muted
 ```
 
+## Mute channels
+
+Mutes several channels you are in at once, or none of them any more. Messages that mention you by name still reach you.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_mute_channels` |
+| Command line | `plumbline chat mute-channels` |
+| API | `POST /api/v1/ORGANIZATION/chat.mute_channels` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `channels` | list of text |  |
+| `muted` | yes or no | False to hear everything from them again. |
+
+```sh
+plumbline chat mute-channels $NOISE --muted
+```
+
 ## New direct message
 
 Opens the direct conversation between you and up to 8 others, and creates it the first time. An agent's sponsor is always part of it.
@@ -930,8 +1049,9 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `channels` | list of {channel, name, with, unread, mentions, muted, bots_muted, last_at} |  |
-| `direct` | list of {channel, name, with, unread, mentions, muted, bots_muted, last_at} |  |
+| `sections` | list of {id, name} | Your own sections, in your order. |
+| `channels` | list of {channel, name, with, unread, mentions, muted, bots_muted, last_at, favorite, section, unread_since} |  |
+| `direct` | list of {channel, name, with, unread, mentions, muted, bots_muted, last_at, favorite, section, unread_since} |  |
 | `threads` | list of text | Threads and discussions you follow that have replies you have not seen, newest first. |
 | `mentions` | number | Mentions and direct messages you have not read, leaving out those held back while you are off. |
 
@@ -1225,6 +1345,39 @@ It answers:
 
 ```sh
 plumbline chat save-group designers Designers $KIM
+```
+
+## Save section
+
+Makes a section for some of your channels, or renames or moves one. Only you see it.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `chat_save_section` |
+| Command line | `plumbline chat save-section` |
+| API | `POST /api/v1/ORGANIZATION/chat.save_section` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `name` | text |  |
+| `section` | text | Optional. The section to rename. A new one, if left out. |
+| `at` | number | Optional. Where it comes among your sections, counted from 0. At the end, if left out. |
+| `channels` | list of text | Optional. Channels to put in it. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `id` | text |  |
+| `name` | text |  |
+
+```sh
+plumbline chat save-section "This quarter" --section $SECTION --at 0
+SECTION=$(plumbline chat save-section "This month" --channels $CHANNEL --only id)
 ```
 
 ## Send later
