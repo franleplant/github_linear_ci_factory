@@ -57,7 +57,8 @@ test("Plumbline carries its own development", { tag: "@film" }, async ({ page, r
   await boss.use("access_give", { place: `repo:${repo}`, to: { team: "plumbline" }, level: "write" });
   await boss.use("access_give", { place: "team:plumbline", to: { member: lena.id }, level: "write" });
   await boss.use("access_give", { place: `repo:${repo}`, to: { member: lena.id }, level: "manage" });
-  await open(page, "pulls?finished=true");
+  await open(page, "pulls/finished");
+  await expect(page.getByRole("list", { name: "Pull requests" }).getByRole("listitem").first()).toBeVisible({ timeout: 60_000 });
   await look(page);
   await page.screenshot({ path: "../evidence-out/own-pulls.png" });
 
