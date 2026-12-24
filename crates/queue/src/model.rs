@@ -71,6 +71,8 @@ pub struct Settings {
     pub failures: Option<u32>,
     /// A test that takes longer than this has failed.
     pub test_minutes: u32,
+    /// How many hours a pause or a freeze by an agent can last. 0 if agents cannot set one.
+    pub agent_hours: u32,
 }
 pub const FAILURES: u32 = 3;
 impl Default for Settings {
@@ -84,6 +86,7 @@ impl Default for Settings {
             overtakes: 3,
             failures: Some(FAILURES),
             test_minutes: 60,
+            agent_hours: 24,
         }
     }
 }
@@ -98,6 +101,9 @@ pub struct Halt {
     /// When it ends by itself. A pause that a person set can go on until someone ends it.
     #[serde(default)]
     pub until: Option<u64>,
+    /// An agent set it. Only a person can make it last longer.
+    #[serde(default)]
+    pub by_agent: bool,
 }
 
 /// The queue of one branch.
@@ -115,6 +121,9 @@ pub struct Line {
     pub paused: Option<Halt>,
     /// Nothing is merged.
     pub frozen: Option<Halt>,
+    /// From when an agent can pause it or freeze merging again, after one did.
+    #[serde(default)]
+    pub agents_from: Option<u64>,
     /// How long the latest tests took that passed, in milliseconds.
     pub took: Vec<u64>,
     /// Removed entries for which it is still being found out what they do not go together with.
@@ -133,6 +142,7 @@ impl Line {
             waiting: vec![],
             paused: None,
             frozen: None,
+            agents_from: None,
             took: vec![],
             searches: vec![],
             alarm: None,
@@ -695,5 +705,6 @@ events! {
     Resumed "queue.resumed" "A paused merge queue goes on." AUDITED { repo: String, branch: String }
     Frozen "queue.frozen" "Merging through a queue was frozen for a time. Testing goes on." AUDITED { repo: String, branch: String, until: u64 }
     Thawed "queue.thawed" "A freeze was ended early." AUDITED { repo: String, branch: String }
+    AgentsLet "queue.agents_let_pause" "Someone let agents pause a merge queue or freeze its merges again, before a day had passed since one did." AUDITED { repo: String, branch: String }
     Changed "queue.changed" "Someone changed how a merge queue works." AUDITED { repo: String, branch: String }
 }

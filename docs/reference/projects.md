@@ -48,6 +48,8 @@ It answers:
 | `created_at` | number |  |
 | `changed_at` | number |  |
 | `ended_at` | number | Optional. |
+| `state_by` | {member, client, run} | Optional. Who set its state, and when. Absent if nobody has since it was created. |
+| `state_at` | number | Optional. |
 | `origin` | {hash, untrusted} |  |
 
 ```sh
@@ -103,6 +105,8 @@ It answers:
 | `created_at` | number |  |
 | `changed_at` | number |  |
 | `ended_at` | number | Optional. |
+| `state_by` | {member, client, run} | Optional. Who set its state, and when. Absent if nobody has since it was created. |
+| `state_at` | number | Optional. |
 | `origin` | {hash, untrusted} |  |
 
 ```sh
@@ -113,7 +117,7 @@ plumbline projects edit $PROJECT --clear target
 
 ## Project
 
-A project with its goal, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates.
+A project with its goal, whether it moves, waits for a person or is stuck, who works on it, how far it has come by merged changes and supported criteria, when it is likely to be done, what is most likely to delay it, and the latest updates.
 
 Changes nothing.
 
@@ -133,7 +137,8 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `project` | {id, name, goal, teams, lead, state, start, target, milestones, initiative, after, health, created_by, created_at, changed_at, ended_at, origin} |  |
+| `project` | {id, name, goal, teams, lead, state, start, target, milestones, initiative, after, health, created_by, created_at, changed_at, ended_at, state_by, state_at, origin} |  |
+| `now` | {stand, workers, waiting, waits_for, ready, blocked, quiet_since, doubt} | Whether it moves, waits for a person or is stuck, and who works on it. |
 | `progress` | {percent, tickets, done, done_without_support, criteria, supported, changes, merged, hidden} |  |
 | `forecast` | {early, late, because, left, weeks, of_teams, once} | Optional. Absent where too little has been finished to say. |
 | `likely_late` | yes or no | It is likely to be later than its target date. |
@@ -171,7 +176,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {project, percent, tickets, forecast, likely_late} |  |
+| `items` | list of {project, now, percent, tickets, forecast, likely_late} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
