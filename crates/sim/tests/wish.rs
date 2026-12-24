@@ -230,6 +230,26 @@ fn work_whose_wish_changed_or_ended_is_listed() {
 }
 
 #[test]
+fn work_whose_goal_changed_is_listed_until_it_has_caught_up() {
+    let o = Org::new();
+    let (out, ana) = (o.member("Out", "agent"), o.member("Ana", "person"));
+    let goal = id(&o.boss("projects.create", json!({ "name": "Harbor", "goal": "Ships.", "teams": ["core"] })));
+    let t = o.ticket(&ana, "Paint it red", json!({ "project": goal }));
+    o.boss("projects.edit", json!({ "project": goal, "goal": "Big ships." }));
+    o.claim(&out, &t);
+    assert!(o.astray(&ana).is_empty(), "it changed before the work began: {:?}", o.astray(&ana));
+    o.boss("projects.edit", json!({ "project": goal, "goal": "Small ships." }));
+    assert_eq!(o.astray(&ana), [(t.clone(), "changed".into())]);
+    assert_eq!(o.wish(&ana, &t)["because"], json!(format!("project:{goal}")));
+    // What someone else says there does not show that the agent knows.
+    let say = |who: &str| o.ask(who, "chat.send", json!({ "conversation": t, "text": "For small ships, then." }));
+    say(&ana);
+    assert_eq!(o.astray(&ana).len(), 1);
+    say(&out);
+    assert!(o.astray(&ana).is_empty(), "{:?}", o.astray(&ana));
+}
+
+#[test]
 fn a_part_that_someone_cannot_read_is_said_and_not_shown() {
     let o = Org::new();
     let (out, ana) = (o.member("Out", "agent"), o.member("Ana", "person"));

@@ -260,7 +260,16 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/wish.rs"
 check = "work_whose_wish_changed_or_ended_is_listed"
-limits = "Tickets and projects. Edits to the text of a project are not noticed, and only the last 50 events of a ticket are looked at."
+limits = "Tickets and projects. Only the last 50 events of a ticket are looked at."
+
+[[claim]]
+supports = ["NAV-15", "PLAN-16"]
+claim = "Work under way is listed when the goal of its project changes, until whoever works on it does something on its ticket."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/wish.rs"
+check = "work_whose_goal_changed_is_listed_until_it_has_caught_up"
+limits = "One ticket. Anything that they do on the ticket counts, so it does not show that they agree with the change or act on it."
 
 [[claim]]
 supports = ["NAV-15", "G8"]
