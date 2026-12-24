@@ -1,5 +1,5 @@
 // The page of one pull request. What shows that it is right comes first, and its code later.
-import { MessageSquare, Pencil, Undo2 } from "lucide-react";
+import { CircleDashed, CircleX, MessageSquare, Pencil, RefreshCw, Undo2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { plainly, useRead } from "../../api/client";
@@ -146,7 +146,12 @@ function Actions(p: { detail: Detail; me: string | undefined }) {
         ) : d.needs_queue ? (
           <Act op="queue.add" input={{ pull: x.id, head: x.head }} primary={brief !== undefined && holdsUp(brief)} />
         ) : (
-          <Act op="pulls.merge" input={{ pull: x.id, head: x.head }} primary={brief !== undefined && holdsUp(brief)} />
+          <Act
+            op="pulls.merge"
+            input={{ pull: x.id, head: x.head }}
+            ahead={t("Its commits go into the branch at once, and the tickets it finishes are done. To take it back later, press Revert on this pull request.")}
+            primary={brief !== undefined && holdsUp(brief)}
+          />
         ))}
     </>
   );
@@ -169,15 +174,15 @@ function MoreActions(p: { detail: Detail; me: string | undefined }) {
         )}
         {mine && open && <SayUnsure pull={x.id} />}
         {open && <HandOver pull={x.id} about="everything" />}
-        {mine && open && <Act op="pulls.catch_up" input={{ pull: x.id }} />}
-        {mine && x.state !== "draft" && open && <Act op="pulls.unready" input={{ pull: x.id }} />}
+        {mine && open && <Act op="pulls.catch_up" icon={RefreshCw} input={{ pull: x.id }} />}
+        {mine && x.state !== "draft" && open && <Act op="pulls.unready" icon={CircleDashed} input={{ pull: x.id }} />}
         {writes(d) && x.state === "open" && waivable && !d.needs_queue && (
           <FormButton op="pulls.merge" label={t("Merge without waiting")} input={(form) => ({ pull: x.id, head: x.head, bypass: String(form.get("reason")) })}>
             <p className="muted">{t("Only those whom the rules of the branch name can do this. Checks cannot be skipped. Your name and the reason stay on the pull request.")}</p>
             <TextField name="reason" label={t("Why it cannot wait")} required autoFocus rows={3} />
           </FormButton>
         )}
-        {mine && open && <Act op="pulls.close" input={{ pull: x.id }} done={t("Closed")} undo={() => ({ op: "pulls.reopen", input: { pull: x.id } })} />}
+        {mine && open && <Act op="pulls.close" icon={CircleX} input={{ pull: x.id }} done={t("Closed")} undo={() => ({ op: "pulls.reopen", input: { pull: x.id } })} />}
         <Moderate on={`pull:${x.id}`} by={x.author.member} mine={x.author.member === p.me} hidden={x.hidden} />
       </div>
     </Side>

@@ -203,7 +203,7 @@ completes = true
 
 [[claim]]
 supports = ["TKT-20"]
-claim = "A proposal can be edited by anyone who can write, creates nothing until someone says so, and creates its tickets once."
+claim = "A proposal is on Now for whoever asked once an agent wrote it. It can be edited by anyone who can write, creates nothing until someone says so, and creates its tickets once."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/ticket_tools.rs"

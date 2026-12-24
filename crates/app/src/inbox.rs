@@ -36,7 +36,7 @@ pub fn sources() -> Sources {
     Sources { hear, title, is_over, same, around, paths }
 }
 
-fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
+pub(crate) fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
     let Some((kind, id)) = subject.split_once(':') else { return Ok(None) };
     let id = id.to_owned();
     Ok(match kind {
@@ -60,6 +60,7 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
         "steering" => v.get::<::fleet::steer::Steering>(&id)?.map(|s| excerpt(&s.why, 120)),
         "flag" => agents::flags::called(v, &id)?,
         "rule" => v.get::<Rule>(&id)?.map(|r| rulebook::rule_out(v, r)).transpose()?.flatten().map(|r| r.reads.title),
+        "proposal" => v.get::<tickets::proposals::Proposal>(&id)?.map(|p| excerpt(&p.goal, 120)),
         "rule_proposal" => {
             v.get::<Proposal>(&id)?.map(|p| rulebook::proposal_out(v, p)).transpose()?.map(|p| p.reads.title)
         }

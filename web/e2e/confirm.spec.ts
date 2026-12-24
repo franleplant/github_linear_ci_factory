@@ -54,7 +54,7 @@ test("an agent asks for what only a person may do, and the person sees it and co
   await page.screenshot({ path: "../evidence-out/confirm.png" });
   await page.getByRole("button", { name: "Set up single sign-on" }).click();
   const sure = page.getByRole("alertdialog");
-  await expect(sure.getByText("What will happen:")).toBeVisible();
+  await expect(sure.getByText("Lets members sign in through an identity provider")).toBeVisible();
   await look(page);
   await sure.getByRole("button", { name: "Set up single sign-on" }).click();
   await expect(page.getByText("Whoever asked can go on.")).toBeVisible();

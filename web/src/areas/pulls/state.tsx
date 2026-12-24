@@ -137,7 +137,8 @@ export function PullRows(p: { label: string; items: Listed[]; repo?: boolean }) 
           </span>
           <span className="pull-repo mono muted">{p.repo !== false && <bdi>{repo_name}</bdi>}</span>
           <span className="pull-by">
-            <By of={pull.author} />
+            {/* The run it came from is on its page. Here it would leave no room for the name. */}
+            <By of={{ ...pull.author, run: null }} />
           </span>
           <PullMark pull={pull} waits />
           <span className="pull-age muted">
