@@ -152,7 +152,12 @@ fn only_what_may_run_directly_does_and_nothing_after_it_gets_a_secret() {
     let why = format!("{:?}", o.ask(&program, "workflows.save", save).unwrap_err());
     assert!(why.contains("run directly on macos-arm64 machines"), "{why}");
     let told = o.ok("workflows.check", json!({ "place": o.place(), "text": text(may, "") })).to_string();
-    assert!(told.contains("Run commands directly on gpu machines, where they can reach anything, and nothing shuts them in"), "{told}");
+    assert!(
+        told.contains(
+            "Run commands directly on gpu machines, where they can reach anything, and nothing shuts them in"
+        ),
+        "{told}"
+    );
     // What needs a container is not taken there.
     refused(step(&start(&o.on(&text(may, "machines = 'gpu'\nimage = 'alpine'"))), 0), "An image and services need");
 
