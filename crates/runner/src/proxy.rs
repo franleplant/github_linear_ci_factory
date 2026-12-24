@@ -388,7 +388,7 @@ mod tests {
         let port = inside.local_addr().unwrap().port();
         let reach = Reach { server: ("localhost".into(), port), ..Reach::default() };
         let (step, ours) = UnixStream::pair().unwrap();
-        std::thread::spawn(move || one(ours, &reach, &|_| true, &|_| ()));
+        std::thread::spawn(move || one(ours, &reach, &|_| true, &std::sync::mpsc::channel().0, &|_| ()));
         write!(&step, "GET http://{HERE}:{port}/health HTTP/1.1\r\nHost: {HERE}:{port}\r\n\r\n").unwrap();
         let (asked, _) = head(&mut inside.accept().unwrap().0).unwrap();
         assert!(
