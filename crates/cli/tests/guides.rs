@@ -210,7 +210,8 @@ fn beside(text: &str) -> impl Iterator<Item = (String, String)> {
         let (name, rest) = b.split_once('\n')?;
         Some((name.to_owned(), rest.split("\n```").next()?.to_owned()))
     };
-    text.split("```jsonl ").skip(1).filter_map(block).collect::<Vec<_>>().into_iter()
+    let named = ["```jsonl ", "```markdown "].into_iter().flat_map(|kind| text.split(kind).skip(1));
+    named.filter_map(block).collect::<Vec<_>>().into_iter()
 }
 fn examples(text: &str) -> impl Iterator<Item = &str> {
     blocks(text, "sh").flat_map(str::lines)
