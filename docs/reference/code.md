@@ -182,6 +182,7 @@ It answers:
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
+| `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
 ```sh
 plumbline code archive my-website
@@ -521,6 +522,7 @@ It answers:
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
+| `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
 ```sh
 plumbline code create web --description "The shop's website" --visibility private
@@ -722,6 +724,53 @@ It answers:
 
 ```sh
 plumbline code dependencies shop
+```
+
+## Describe a part
+
+Says in plain words what a part of a repository does. What a person wrote is only changed by a person. What a program wrote is marked as such, and either is marked as out of date once the code changes.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `code_describe_part` |
+| Command line | `plumbline code describe-part` |
+| API | `POST /api/v1/ORGANIZATION/code.describe_part` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `part` | text | Its folder, as `code.map` gives it. Empty for everything that is in no other part. |
+| `text` | text | What it does, in a few plain sentences. Leave it empty to go back to what the code says. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `path` | text | Its folder. Empty for everything that is in no other part. |
+| `package` | text | Optional. The package it is, if it is one. |
+| `files` | number |  |
+| `does` | {text, written_by, by, at, model, commit, path, line, out_of_date} | Optional. Absent while nobody said, and its code does not either. |
+| `uses` | list of text | The parts it depends on, by their folders. |
+| `used_by` | list of text | The parts that depend on it. |
+| `claims` | {supported, failing, open} | What should always hold for it. |
+| `changes` | number | How many changes it had in the last 30 days, and when the last one was. |
+| `changed_at` | number | Optional. |
+| `looked` | {how, at, by, subject} | Optional. The last time that a person read, reviewed or approved something in it. |
+| `unseen` | number | Optional. It changes often, and no person looked at it for a week or longer: how many changes nobody has seen. |
+| `commit` | text |  |
+| `reading` | yes or no | The code changed, and this is from before. |
+| `uses_at` | list of {part, files, path, line} | Each use, with one place that shows it. |
+| `used_at` | list of {part, files, path, line} |  |
+| `holds` | list of {claim, text, state, good, paths} |  |
+| `latest` | list of {commit, title, at, brought} | The latest changes of the last 90 days, at most 20, with what brought each. |
+| `looks` | list of {how, at, by, subject} | The last time that a person read, reviewed and approved something in it. |
+
+```sh
+plumbline code describe-part web shop "Prices and what is on the menu."
 ```
 
 ## Changed lines
@@ -959,6 +1008,7 @@ It answers:
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
+| `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
 ```sh
 plumbline code edit-repository web --name website --description "What visitors see"
@@ -1164,6 +1214,7 @@ It answers:
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
+| `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
 ```sh
 plumbline code fork website --name my-website
@@ -1365,6 +1416,42 @@ It answers:
 plumbline code look-up shop tea --path src/orders.py
 ```
 
+## Map
+
+The parts of a repository in plain words: what each does, which others it uses, what should always hold for it, how often it changes, and when a person last looked. Read it before working in a repository you do not know.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `code_map` |
+| Command line | `plumbline code map` |
+| API | `POST /api/v1/ORGANIZATION/code.map` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `commit` | text | Optional. The version of the default branch it is from. Absent until the first one was read. |
+| `reading` | yes or no | The code changed, and this is from before. |
+| `parts` | list of {path, package, files, does, uses, used_by, claims, changes, changed_at, looked, unseen} | Those that people should look at first, then by folder. |
+| `whole` | {supported, failing, open} | What should always hold for the whole repository, and not for one part. |
+| `has_model` | yes or no | A model can describe parts, because the organization has connected one. |
+| `writing` | number | How many parts a model is describing now. |
+| `problem` | text | Optional. Why a model could not describe some of them when it was last asked. |
+
+```sh
+plumbline code map web
+```
+
 ## Mirror now
 
 Brings a mirror in step now, without waiting for the next time.
@@ -1426,6 +1513,35 @@ It takes:
 
 ```sh
 plumbline code mirrors my-website
+```
+
+## Note that you read a file
+
+Tells the map of a repository that a person read something there. Plumbline does this by itself while you have a file open. It keeps when, and never who. What a program reads is not noted.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `code_note_read` |
+| Command line | `plumbline code note-read` |
+| API | `POST /api/v1/ORGANIZATION/code.note_read` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `path` | text | The file that was read. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `by_person` | yes or no | Whether it was noted: only what a person reads on screen is, because the map says when people looked. |
+
+```sh
+plumbline code note-read web shop/prices.toml
 ```
 
 ## Transfer repository
@@ -1520,6 +1636,54 @@ It answers:
 
 ```sh
 plumbline code owners shop
+```
+
+## Part of the map
+
+One part of a repository: what it does, the places that show what it uses and what uses it, what should always hold for it, its latest changes, and who last reviewed or approved something there.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `code_part` |
+| Command line | `plumbline code part` |
+| API | `POST /api/v1/ORGANIZATION/code.part` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `part` | text | Its folder, as `code.map` gives it. For a file or folder in it, you get the part it is in. Empty for everything that is in no other part. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `path` | text | Its folder. Empty for everything that is in no other part. |
+| `package` | text | Optional. The package it is, if it is one. |
+| `files` | number |  |
+| `does` | {text, written_by, by, at, model, commit, path, line, out_of_date} | Optional. Absent while nobody said, and its code does not either. |
+| `uses` | list of text | The parts it depends on, by their folders. |
+| `used_by` | list of text | The parts that depend on it. |
+| `claims` | {supported, failing, open} | What should always hold for it. |
+| `changes` | number | How many changes it had in the last 30 days, and when the last one was. |
+| `changed_at` | number | Optional. |
+| `looked` | {how, at, by, subject} | Optional. The last time that a person read, reviewed or approved something in it. |
+| `unseen` | number | Optional. It changes often, and no person looked at it for a week or longer: how many changes nobody has seen. |
+| `commit` | text |  |
+| `reading` | yes or no | The code changed, and this is from before. |
+| `uses_at` | list of {part, files, path, line} | Each use, with one place that shows it. |
+| `used_at` | list of {part, files, path, line} |  |
+| `holds` | list of {claim, text, state, good, paths} |  |
+| `latest` | list of {commit, title, at, brought} | The latest changes of the last 90 days, at most 20, with what brought each. |
+| `looks` | list of {how, at, by, subject} | The last time that a person read, reviewed and approved something in it. |
+
+```sh
+plumbline code part web shop
 ```
 
 ## Move branches
@@ -1656,7 +1820,7 @@ plumbline code remove-rule web $RULE "Nobody needs it any more"   # refused
 
 ## Repositories
 
-The repositories you can read, by name.
+The repositories you can read, by name, and if you ask for it how each is doing.
 
 Changes nothing.
 
@@ -1673,15 +1837,17 @@ It takes:
 | Field | Value | |
 |---|---|---|
 | `after` | text | Optional. |
+| `doing` | yes or no | Optional. Also say how each is doing: its last change, which checks fail, and how many pull requests are open. |
 
 It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, name, description, default_branch, state, created_by, created_at, visibility, access, empty, forked_from, moved_to} |  |
+| `items` | list of {id, name, description, default_branch, state, created_by, created_at, visibility, access, empty, forked_from, moved_to, doing} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
+plumbline code repositories --doing
 plumbline code repositories
 ```
 
@@ -1721,6 +1887,7 @@ It answers:
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
+| `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
 ```sh
 plumbline code repository web
@@ -1762,6 +1929,7 @@ It answers:
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
+| `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
 ```sh
 plumbline code restore $WEB
@@ -2212,6 +2380,7 @@ It answers:
 | `empty` | yes or no | Whether anything has been pushed yet. |
 | `forked_from` | text | Optional. The repository this is a copy of, if you can read that. |
 | `moved_to` | {repo, org, name, at} | Optional. Where it is now, if another organization took it over. |
+| `doing` | {commit, title, changed_at, failing, open_pulls} | Optional. How it is doing, if you asked for that in a list. Nothing while it is empty. |
 
 ```sh
 plumbline code unarchive my-website
@@ -2322,4 +2491,33 @@ It answers:
 
 ```sh
 plumbline code vulnerabilities shop
+```
+
+## Have a model describe parts
+
+Has the organization's model say what parts of a repository do, from their code. The organization pays for it. What it writes is marked, and replaces nothing that a person wrote. If you know the code, use code.describe_part and say it yourself.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `code_write_descriptions` |
+| Command line | `plumbline code write-descriptions` |
+| API | `POST /api/v1/ORGANIZATION/code.write_descriptions` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `parts` | list of text | Optional. The folders of the parts to describe, as `code.map` gives them. If left out, those that nobody has described and whose code does not say, and those where what a model wrote is out of date. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `parts` | list of text | The parts that a model describes now. The map shows each as soon as it is there. |
+
+```sh
+plumbline code write-descriptions web   # refused
 ```

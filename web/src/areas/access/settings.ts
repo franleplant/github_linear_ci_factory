@@ -1,4 +1,4 @@
-import { Settings, User, Users } from "lucide-react";
+import { ClipboardCheck, Settings, User, Users } from "lucide-react";
 import { call } from "../../api/client";
 import { t } from "../../text";
 import { type Area, EVERYONE, screen } from "../../ui";
@@ -10,6 +10,7 @@ export const organization: Area = {
   key: "o",
   page: screen(() => import("./Organization").then((m) => m.Organization)),
   kinds: [
+    { kind: "access_review", name: t("Access review"), icon: ClipboardCheck, to: (id) => `/organization/reviews/${id}`, look: async () => ({ title: t("Access review") }) },
     {
       kind: "member",
       name: t("Member"),

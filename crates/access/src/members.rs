@@ -1,5 +1,6 @@
 use crate::model::*;
 use crate::teams::{Managers, reason, remember};
+use crate::tokens;
 use kernel::access::{TeamMember, names};
 use kernel::tx::Page;
 use kernel::*;
@@ -23,7 +24,8 @@ pub fn found(tx: &mut Tx, organization: &str, owner: &str, how: Founder) -> Resu
     if !tx.list::<Member>(&(), None, 1)?.items.is_empty() {
         return Err(Fault::conflict("This organization already has an owner."));
     }
-    tx.put(&Organization { name: named(organization)?, trusts_members: false })?;
+    let id = tx.new_id();
+    tx.put(&Organization { id, name: named(organization)?, trusts_members: false })?;
     let mut m = Member::new(tx.new_id(), named(owner)?, MemberKind::Person, Role::Owner);
     match how {
         Founder::Account(a) => m.account = Some(a),
@@ -75,7 +77,7 @@ fn circle(view: &View) -> Result<Option<BTreeSet<String>>, Fault> {
         let mut places: BTreeSet<Scope> =
             v.by::<kernel::Place>("public", &(), None, usize::MAX)?.items.into_iter().map(|p| p.scope).collect();
         let mut subjects = vec![Subject::Member(me.clone())];
-        subjects.extend(teams_of(v, &me)?.into_iter().map(Subject::Team));
+        subjects.extend(v.teams_of(&me)?.into_iter().map(Subject::Team));
         for s in subjects {
             places.extend(grants_of(v, &s)?.into_iter().map(|g| g.scope));
         }
@@ -86,17 +88,13 @@ fn circle(view: &View) -> Result<Option<BTreeSet<String>>, Fault> {
                     _ if g.level < Level::Write => {}
                     Subject::Member(m) => drop(known.insert(m)),
                     Subject::Team(t) => {
-                        let team = v.list::<TeamMember>(&(t,), None, usize::MAX)?.items;
-                        known.extend(team.into_iter().map(|t| t.member));
+                        known.extend(v.everyone_in(&t)?);
                     }
                 }
             }
         }
         Ok(Some(known))
     })
-}
-fn teams_of(view: &View, member: &str) -> Result<Vec<String>, Fault> {
-    Ok(view.by::<TeamMember>("member", &(member,), None, usize::MAX)?.items.into_iter().map(|t| t.team).collect())
 }
 fn grants_of(view: &View, who: &Subject) -> Result<Vec<Grant>, Fault> {
     let mut all = view.by::<Grant>("subject", &who.parts(), None, usize::MAX)?.items;
@@ -292,6 +290,7 @@ impl Command for AddMember {
         m.created_by = actor.as_ref().map(|a| a.id.clone());
         check_role(tx, actor.as_ref(), None, role)?;
         if m.is_agent() {
+            is_new_name(tx, &m.name)?;
             m.sponsor = Some(i.sponsor.unwrap_or_else(|| Subject::Member(tx.actor().member.clone())));
             check_sponsor(tx, &m)?;
         }
@@ -445,6 +444,14 @@ impl Command for RemoveMember {
         Ok(removed)
     }
 }
+/// Refuses whoever may not take someone out of the organization.
+pub(crate) fn may_remove(tx: &Tx, member: &str) -> Result<(), Fault> {
+    let m = active(tx, member)?;
+    if m.is_agent() && tokens::answers_for(tx, member)? {
+        return Ok(());
+    }
+    check_role(tx, me(tx)?.as_ref(), Some(&m), Role::Outsider)
+}
 /// Ends whatever membership is left of someone who deleted their account, and calls them `name`
 /// from then on (ACC-10).
 pub fn leave_for_good(tx: &mut Tx, m: Member, name: &str) -> Result<(), Fault> {
@@ -457,6 +464,32 @@ pub fn remove(tx: &mut Tx, m: Member, why: Option<String>) -> Result<Removed, Fa
     let removed = end(tx, m, None)?;
     remember(tx, (&Scope::org(), &from), (had, Level::None), false, why)?;
     Ok(removed)
+}
+/// Whether the actor may retire an agent: whoever answers for it, or manages members (LIFE-8).
+pub fn may_retire(view: &View, agent: &Member) -> Result<bool, Fault> {
+    let Some(a) = me(view)?.filter(|a| a.active && !a.is_agent()) else { return Ok(false) };
+    if !agent.is_agent() || !agent.active {
+        return Ok(false);
+    }
+    let answers = match &agent.sponsor {
+        Some(s) => is_sponsor(view, &a, s)? && view.level(&Scope::member(&a.id))? >= Level::Manage,
+        None => false,
+    };
+    Ok(answers || may_set(view, Some(&a), agent, Role::Outsider)?)
+}
+/// Refuses to call an agent as one that was retired, so that its history is never taken for that
+/// of another (LIFE-8).
+pub fn is_new_name(view: &View, name: &str) -> Result<(), Fault> {
+    let handle = Member::new(String::new(), name.into(), MemberKind::Agent, Role::Member).handle();
+    let retired = view.as_system("only whether the name was used", |v| {
+        Ok(v.by::<Member>("handle", &(handle,), None, usize::MAX)?.items.into_iter().any(|m| m.is_agent() && !m.active))
+    })?;
+    if retired {
+        return Err(Fault::conflict(format!(
+            "There was an agent called {name}, and what it did stays under that name. Choose another one."
+        )));
+    }
+    Ok(())
 }
 fn end(tx: &mut Tx, mut m: Member, name: Option<&str>) -> Result<Removed, Fault> {
     tx.as_system("what comes with leaving, which was allowed", |tx| {
@@ -503,7 +536,7 @@ fn end(tx: &mut Tx, mut m: Member, name: Option<&str>) -> Result<Removed, Fault>
 fn is_sponsor(view: &View, who: &Member, sponsor: &Subject) -> Result<bool, Fault> {
     match sponsor {
         Subject::Member(m) => Ok(*m == who.id),
-        Subject::Team(t) => view.is_taken::<TeamMember>(&(t.clone(), who.id.clone())),
+        Subject::Team(t) => view.is_in_team(&who.id, t),
     }
 }
 fn may_sponsor(view: &View, giver: &Member, agent: &Member, new: &Subject) -> Result<bool, Fault> {
@@ -588,7 +621,11 @@ impl Command for SetProfile {
             ));
         }
         if let Some(name) = &i.name {
-            m.name = named(name)?;
+            let name = named(name)?;
+            if m.is_agent() && name != m.name {
+                is_new_name(tx, &name)?;
+            }
+            m.name = name;
         }
         tx.as_system("decided above", |tx| {
             let old = tx.get::<Profile>(&m.id)?;

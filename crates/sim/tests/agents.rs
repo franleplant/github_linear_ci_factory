@@ -393,6 +393,32 @@ fn stopping_a_run_stops_whoever_helps_it() {
 }
 
 /// CHAT-8 starts agents this way.
+/// LIFE-8: retiring an agent stops its tasks, but never while an emergency stop keeps them as they are.
+#[test]
+fn a_task_of_a_retired_agent_stops_but_not_under_an_emergency_stop() {
+    let o = Org::new().with_a_model();
+    let helper = o.agent(&o.owner, TOOLS).unwrap()["agent"]["id"].clone();
+    let task = json!({ "agent": helper, "task": "Look around.", "place": "team:core" });
+    let run = o.ok(&o.owner, "agents.assign", task)["id"].clone();
+    let open = o.ok(&o.owner, "fleet.open_work", json!({ "agent": helper }));
+    let about = format!("run:{}", run.as_str().unwrap());
+    assert_eq!((&open["work"][0]["about"], &open["work"][0]["how"]), (&json!(about), &json!("stopped")), "{open}");
+
+    let retire = || {
+        let who = Actor { in_person: true, ..Actor::member(&o.owner, "web") };
+        let input = json!({ "agent": helper, "why": "Not needed" });
+        world::ask(&o.engine, "r", &who, "fleet.retire", input, None, 10)
+    };
+    let state = || o.ok(&o.owner, "runs.get", json!({ "run": run }))["run"]["state"].clone();
+    o.ok(&o.owner, "agents.stop_all", json!({ "place": "team:core" }));
+    assert!(format!("{:?}", retire().unwrap_err()).contains("emergency stop"));
+    assert_eq!(state(), "paused");
+    o.ok(&o.owner, "agents.lift_stop", json!({ "place": "team:core" }));
+    retire().unwrap();
+    o.settle();
+    assert_eq!(state(), "cancelled");
+}
+
 #[test]
 fn what_an_agent_should_know_is_told_apart_from_what_it_should_do() {
     let o = Org::new().with_a_model();
@@ -1133,6 +1159,11 @@ fn an_agent_that_keeps_trying_what_it_was_refused_is_flagged_over_all_its_runs()
         })
         .collect();
     let f = &o.flags(&ana, json!({}))[0];
+    let away = |who: &str| -> Vec<Value> {
+        let all = o.ok(who, "home.away", json!({ "since": 1 }))["flags"]["lines"].clone();
+        all.as_array().unwrap().iter().map(|l| l["what"].clone()).collect()
+    };
+    assert_eq!((away(&ana), away(&cy)), (vec![json!("Nobody has looked at this yet.")], vec![]));
     let set = |all: &[Value]| all.iter().map(Value::to_string).collect::<std::collections::BTreeSet<_>>();
     assert_eq!((&f["kind"], set(f["runs"].as_array().unwrap())), (&json!("insisted"), set(&runs)), "{f}");
     let seen = f["seen"].as_array().unwrap();
@@ -1145,6 +1176,9 @@ fn an_agent_that_keeps_trying_what_it_was_refused_is_flagged_over_all_its_runs()
         assert!(lines.len() as u64 >= s["line"].as_u64().unwrap(), "{s} {lines:?}");
     }
     assert!(o.flags(&cy, json!({})).is_empty(), "shown to someone who can read none of it");
+    let on = |who: &str| o.ok(who, "flags.on_runs", json!({ "runs": [runs[4], "gone"] }))["items"].clone();
+    assert_eq!(on(&bo), json!([{ "run": runs[4], "open": 1, "problems": 0 }]));
+    assert_eq!(on(&cy), json!([]), "says so to someone who can read none of it");
     assert_eq!(o.flags(&bo, json!({ "run": runs[4] }))[0]["can_decide"], false);
 
     let decide = |why: &str| json!({ "flag": f["id"], "harmless": true, "reason": why });
@@ -1161,11 +1195,13 @@ fn an_agent_that_keeps_trying_what_it_was_refused_is_flagged_over_all_its_runs()
     o.as_person(&o.owner, "flags.watch", strict).unwrap();
     assert!(o.as_person(&ana, "flags.decide", decide("Fine.")).unwrap_err().contains("does not answer"));
     let f = o.as_person(&o.owner, "flags.decide", decide("It wanted a team to sort them in.")).unwrap();
+    assert_eq!(away(&ana), [json!("Someone looked, and nothing was wrong.")]);
     assert_eq!((&f["decisions"][0]["by"]["member"], &f["holds"]), (&json!(o.owner), &json!(false)));
     // It can be judged again, and what was decided before stays.
     let again = json!({ "flag": f["id"], "harmless": false, "reason": "It was not." });
     let f = o.as_person(&o.owner, "flags.decide", again).unwrap();
     assert_eq!((f["decisions"].as_array().unwrap().len(), &f["holds"]), (2, &json!(true)));
+    assert_eq!(on(&bo), json!([{ "run": runs[4], "open": 0, "problems": 1 }]));
     assert!(o.flags(&ana, json!({})).is_empty());
     let page = o.ok(&ana, "flags.watched", json!({}));
     let first = &page["kinds"][0];
@@ -1182,6 +1218,31 @@ fn an_agent_that_keeps_trying_what_it_was_refused_is_flagged_over_all_its_runs()
     assert!(o.flags(&ana, json!({})).is_empty());
     let changes = o.ok(&ana, "flags.watched", json!({}))["changes"].clone();
     assert_eq!((changes.as_array().unwrap().len(), &changes[1]["by"]["member"]), (2, &json!(o.owner)));
+}
+
+/// FAC-11: a run in which nothing broke still says when an agent in it did only a part of its work.
+#[test]
+fn a_run_says_when_its_agent_did_only_a_part() {
+    let o = Org::new().with_a_model();
+    let text = "name = 'Helper'\ninstructions = 'Help.'\nmay = { write = ['team:core'] }";
+    o.ok(&o.owner, "agents.save", json!({ "text": text }));
+    let part = |outcome: &str| {
+        let not_done = if outcome == "done" { json!([]) } else { json!(["Half"]) };
+        o.says(vec![vec![("finish", json!({ "outcome": outcome, "summary": "Looked.", "not_done": not_done }))]]);
+        let give = json!({ "agent": "helper", "task": "Go.", "place": "team:core" });
+        let run = o.ok(&o.owner, "agents.assign", give)["id"].clone();
+        o.settle();
+        let trace = o.ok(&o.owner, "trace.show", json!({ "of": format!("run:{}", run.as_str().unwrap()) }));
+        assert_eq!(trace.to_string().contains("Partly done"), outcome == "partly", "{trace}");
+        let run = o.ok(&o.owner, "runs.get", json!({ "run": run }))["run"].clone();
+        (run["state"].clone(), run["partly"] == true)
+    };
+    assert_eq!(part("done"), (json!("succeeded"), false));
+    assert_eq!(part("partly"), (json!("succeeded"), true));
+    assert_eq!(part("failed"), (json!("failed"), false));
+    let flow = o.ok(&o.owner, "agents.flow", json!({}));
+    let ended = &flow["lanes"][0]["ended"];
+    assert_eq!([&ended["succeeded"], &ended["partly"], &ended["failed"]], [&json!(2), &json!(1), &json!(1)], "{flow}");
 }
 
 /// FAC-30: what an agent reports is compared with what it and its helpers did.
@@ -1361,6 +1422,45 @@ fn an_agent_asks_a_person_and_goes_on_with_what_they_decide() {
     assert!(told[0].1 && told[0].0.contains("cannot be taken"), "{told:?}");
     assert!(told[1].1 && told[1].0.contains("how many hours"), "{told:?}");
     assert_eq!(state(&run), "succeeded");
+}
+
+/// NAV-14: helpers count with the run that they help, so nobody gets around a limit by asking for help.
+#[test]
+fn helpers_share_the_limits_of_a_standing_answer() {
+    let o = Org::new().with_a_model();
+    let save = |name: &str, more: &str| {
+        let text = format!(
+            "name = '{name}'\ninstructions = 'Work.'\ntools = ['tickets.cancel']\nmay = {{ write = ['team:core'] }}\nlimits = {{ dollars = 1 }}\n{more}"
+        );
+        o.ok(&o.owner, "agents.save", json!({ "text": text }));
+    };
+    save("Maker", "");
+    save("Lead", "helpers = ['Maker']");
+    let ticket = || o.ok(&o.owner, "tickets.create", json!({ "team": "core", "title": "Twice" }))["id"].clone();
+    let all = [ticket(), ticket(), ticket()];
+    let cancel = |t: &Value| json!({ "ticket": t, "reason": "Twice." });
+    let act = |t: &Value| ("use", json!({ "operation": "tickets.cancel", "input": cancel(t) }));
+    let does = json!({ "operation": "tickets.cancel", "inputs": [cancel(&all[0])] });
+    let options = json!([{ "label": "Leave it", "consequence": "Two stay." }, { "label": "Cancel it", "consequence": "One stays.", "does": does }]);
+    let ask = ("ask", json!({ "question": "Cancel this one?", "options": options }));
+    let standing = json!({ "operation": "tickets.cancel", "places": ["team:core"], "most": 1, "until": 86_400_000, "reason": "Fine." });
+    let owner = Actor { in_person: true, ..Actor::member(&o.owner, "web") };
+    world::ask(&o.engine, "r", &owner, "decisions.set_standing", standing, None, 10).unwrap();
+    let help = ("helper", json!({ "agent": "Maker", "task": "Do your part." }));
+    let done = vec![("finish", json!({ "outcome": "done", "summary": "Done." }))];
+    o.script.says_as("Lead", vec![vec![ask], vec![help], vec![act(&all[2])], done.clone()]);
+    o.script.says_as("Maker", vec![vec![act(&all[0]), act(&all[1])], done]);
+    o.ok(&o.owner, "agents.assign", json!({ "agent": "Lead", "task": "Tidy.", "place": "team:core" }));
+    o.settle();
+    let heard = o.script.heard.lock().unwrap();
+    let results = |who: &str| {
+        let last = heard.iter().rfind(|a| a.system.starts_with(&format!("You are {who},"))).unwrap();
+        let Some(Turn::Results(all)) = last.turns.last() else { panic!("{:?}", last.turns) };
+        all.iter().map(|d| (d.text.clone(), d.failed)).collect::<Vec<_>>()
+    };
+    let (maker, lead) = (results("Maker"), results("Lead"));
+    assert!(!maker[0].1 && maker[1].1 && maker[1].0.contains("goes beyond"), "{maker:?}");
+    assert!(lead[0].1 && lead[0].0.contains("goes beyond"), "{lead:?}");
 }
 
 /// NAV-14: an agent that says what it would do gets an answer that was given in advance at once. What it

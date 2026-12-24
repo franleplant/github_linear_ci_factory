@@ -48,13 +48,13 @@ test("a person sees that an agent kept trying what it was refused, holds its wor
 
     await owner.use("agents_assign", { agent: agent.id, task: "Say in the guide when to take the train.", place: `repo:${code.id}` });
     const waiting = page.getByRole("list", { name: "Worth a look" });
-    const row = waiting.getByRole("listitem").filter({ hasText: "Guide" }).filter({ hasText: "Kept trying what it was refused" });
+    const row = waiting.getByRole("listitem").filter({ hasText: "Guide kept trying what it was refused" });
     await expect(row).toContainText("its results wait too", { timeout: 30_000 });
-    await expect(waiting.getByRole("listitem").filter({ hasText: "Guide" }).filter({ hasText: "Reports what is not on record" })).toBeVisible({ timeout: 30_000 });
+    await expect(waiting.getByRole("listitem").filter({ hasText: "Guide says that tests passed, and none ran" })).toBeVisible({ timeout: 30_000 });
     await say(page, "The agent Guide went to work. Two things about it are odd, and they show up at once.");
     await page.screenshot({ path: "../evidence-out/flags.png", fullPage: true });
     await row.getByRole("link").first().click();
-    await expect(page.getByRole("heading", { name: "Kept trying what it was refused" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Guide kept trying what it was refused" })).toBeVisible();
     const happened = page.locator("section").filter({ has: page.getByRole("heading", { name: "What happened" }) });
     await expect(happened.getByRole("listitem")).toHaveCount(4);
     await say(page, "It asked for more access, was refused, and asked again three times. Each one leads to its record.");

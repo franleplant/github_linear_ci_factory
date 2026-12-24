@@ -25,6 +25,7 @@ test("a ticket waits for a decision, and goes on by itself once it is made", { t
   await expect(decision).toContainText("Waits for an answer");
 
   await say(page, "Sam makes the ticket wait for it, so that nobody starts too early.");
+  await page.getByRole("button", { name: "Add a link" }).click();
   await page.getByRole("combobox", { name: "Link", exact: true }).selectOption("Waits on a decision");
   await page.getByRole("combobox", { name: "Decision", exact: true }).fill("Which cur");
   await page.getByRole("option", { name: /Which currency comes first/ }).click();

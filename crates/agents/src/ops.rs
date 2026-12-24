@@ -145,9 +145,7 @@ pub(crate) fn answers_for(v: &View, agent: &Member) -> Result<bool, Fault> {
     let me = &v.actor().member;
     Ok(match &agent.sponsor {
         Some(Subject::Member(s)) => s == me,
-        Some(Subject::Team(t)) => v.as_system("whether they are in the team that answers for it", |v| {
-            Ok(v.get::<kernel::access::TeamMember>(&(t.clone(), me.clone()))?.is_some())
-        })?,
+        Some(Subject::Team(t)) => v.is_in_team(me, t)?,
         None => false,
     })
 }
@@ -237,6 +235,9 @@ impl Command for Save {
             None => (create(tx, &me, &d, i.sponsor)?, None),
         };
         let mut now = Member { name: d.name.trim().to_owned(), ..m.clone() };
+        if now.name != m.name || i.agent.is_none() {
+            ::access::members::is_new_name(tx, &now.name)?;
+        }
         if me.is_agent() && i.agent.is_some() {
             now.changed_by.insert(me.id.clone());
         }

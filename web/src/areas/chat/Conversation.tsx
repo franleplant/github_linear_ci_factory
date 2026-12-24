@@ -210,10 +210,11 @@ function Typed(p: { talk: Talk; at?: number | null; inline: boolean; inThread: b
   const [draftFor, setDraftFor] = useState<{ key: string; text: string } | null>(null);
   const arrived = useRef<number | null>(null);
 
-  // Opens at the message an address names, or at what is new.
+  // Opens at the message an address names, or at what is new. Below something else, such as a ticket,
+  // that comes first, so only an address leads to a message.
   useEffect(() => {
     const to = wanted ?? newFrom;
-    if (!to || arrived.current === to) return;
+    if (!to || arrived.current === to || (p.inline && !wanted)) return;
     if (!messages.some((m) => m.n === to)) {
       if (talk.earlier && !p.busy) void p.earlier(to);
       return;

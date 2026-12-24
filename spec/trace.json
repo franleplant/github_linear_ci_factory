@@ -136,5 +136,11 @@
     "tla": [],
     "requirements": ["ACC-5", "CODE-18", "FAC-34"],
     "stated": "That each cause is noticed and recorded, and ends when it should. That the runs of a paused agent are paused. Retiring during an emergency stop."
+  },
+  "NAV-14": {
+    "lean": ["Standing.settles_only_within", "Standing.held_to_one", "Standing.allowed_when_done"],
+    "tla": [],
+    "requirements": ["LIFE-6", "FAC-28"],
+    "stated": "That trying a question shows all that it would touch, and that everything a run does is compared. That the size counts what helpers and started runs do as well. Things that do not exist yet when a person agrees to them. Combining questions, handing them over, and questions to a team."
   }
 }

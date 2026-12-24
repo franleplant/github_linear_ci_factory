@@ -1,5 +1,4 @@
 use crate::model::*;
-use kernel::access::TeamMember;
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -44,8 +43,7 @@ pub fn answers_for(view: &View, member: &str) -> Result<bool, Fault> {
         Ok(match v.get::<Member>(&member.to_owned())?.filter(Member::is_agent).and_then(|a| a.sponsor) {
             Some(Subject::Member(s)) => s == me,
             Some(Subject::Team(t)) => {
-                v.is_taken::<TeamMember>(&(t, me.clone()))?
-                    && v.get::<Member>(&me)?.is_some_and(|m| m.is_active_person())
+                v.is_in_team(&me, &t)? && v.get::<Member>(&me)?.is_some_and(|m| m.is_active_person())
             }
             None => false,
         })
@@ -157,7 +155,7 @@ impl Command for RevokeToken {
         let allowed = |tx: &View, t: &Token| {
             Ok::<_, Fault>(answers_for(tx, &t.member)? || tx.level(&Scope::org())? >= Level::Manage)
         };
-        let mut left = find(tx, "client", &i.client)?;
+        let left = find(tx, "client", &i.client)?;
         if left.is_empty() || !allowed(tx, &left[0])? {
             return Err(Fault::not_found("such token"));
         }
@@ -166,11 +164,19 @@ impl Command for RevokeToken {
                 "This is a connected program, and not a token of its own. Remove it with programs.remove.",
             ));
         }
-        while let Some(t) = left.pop() {
-            left.extend(find(tx, "made_by", &t.client())?);
-            tx.as_system("decided above, and tokens made with it go too", |tx| tx.remove(&t))?;
-            tx.emit(&Scope::member(&t.member), &subject(&t.member), &TokenRevoked { client: t.client() })?;
-        }
+        revoke(tx, &i.client)?;
         Ok(Nothing {})
     }
+}
+/// Revokes a token, and those made with it. Whether that is allowed is decided before.
+pub(crate) fn revoke(tx: &mut Tx, client: &str) -> Result<(), Fault> {
+    tx.as_system("decided before, and tokens made with it go too", |tx| {
+        let mut left = tx.by::<Token>("client", &(client,), None, usize::MAX)?.items;
+        while let Some(t) = left.pop() {
+            left.extend(tx.by::<Token>("made_by", &(&t.client(),), None, usize::MAX)?.items);
+            tx.remove(&t)?;
+            tx.emit(&Scope::member(&t.member), &subject(&t.member), &TokenRevoked { client: t.client() })?;
+        }
+        Ok(())
+    })
 }

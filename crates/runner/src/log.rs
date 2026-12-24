@@ -18,6 +18,8 @@ pub enum Written {
     Bytes(Vec<u8>),
     /// By the runner, as a line of its own.
     Note(String),
+    /// By the runner: hide these too, from here on.
+    Hide(Vec<String>),
 }
 
 /// Reads what programs write until all of them have ended.
@@ -42,6 +44,9 @@ pub fn send(from: Receiver<Written>, s: &dyn Server, a: &Attempt, mut hider: Hid
         match from.recv_timeout(OFTEN) {
             Ok(Written::Bytes(b)) => ready.extend(hider.feed(&b)),
             Ok(Written::Note(n)) => notes += &format!("[{n}]\n"),
+            // Rather nothing than a secret.
+            Ok(Written::Hide(values)) if hider.add(values.iter().map(String::as_str)).is_err() => sent = MOST + 1,
+            Ok(Written::Hide(_)) => {}
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => {
                 open = false;

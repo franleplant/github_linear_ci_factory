@@ -38,6 +38,10 @@ That includes what a command loads. Once a step was connected to an address in `
 
 Everyone who can change the code that a step runs could make it send the secret somewhere. Limit secrets that matter to protected branches.
 
+## Do without one
+
+The best key is one that nobody has to keep. AWS, Google Cloud, Azure and many other services can let a workflow in because Plumbline vouches for it. See [Clouds without stored keys](clouds.md).
+
 ## Remove it
 
 Steps that name it fail from then on.

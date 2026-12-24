@@ -5,19 +5,21 @@ use ::chat::alike::together;
 use ::chat::decisions::may_answer;
 use ::chat::model::{Decision, Outcome, Why};
 use ::chat::text::excerpt;
-use ::inbox::home::{Action, AgentWork, AllFinished, Desk, Finished, Need, NeedKind, SameQuestion};
+use ::inbox::home::{Action, AgentNow, AgentWork, AllFinished, Desk, Finished, Need, NeedKind, SameQuestion};
 use ::pulls::model::Review;
 use ::pulls::{Pull, State};
-use kernel::access::TeamMember;
 use kernel::*;
 use serde_json::{Value, json};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use tickets::dates;
 use tickets::model::{Block, Category, Ticket};
+use tickets::projects::Project;
 use workflows::deploy;
 
 /// How many of each kind are looked at.
 const MOST: usize = 200;
+/// How many open questions are looked through for those that agents asked.
+const QUESTIONS: usize = 2000;
 /// How many merged pull requests are looked through for those that concern someone.
 const MERGED: usize = 1000;
 
@@ -102,7 +104,7 @@ fn question(v: &View, me: &str, same: &[Decision]) -> Result<Need, Fault> {
         _ => "You and others were asked to decide this. The first answer counts.",
     };
     let about: BTreeSet<&String> = same.iter().flat_map(|d| &d.about).collect();
-    let tickets = about.into_iter().filter_map(|a| a.strip_prefix("ticket:").map(Into::into));
+    let tickets: Vec<String> = about.into_iter().filter_map(|a| a.strip_prefix("ticket:").map(Into::into)).collect();
     let day = same.iter().filter_map(|d| d.deadline).min().map(dates::of);
     let holds_up: BTreeSet<String> = same.iter().map(|d| d.asked_by.member.clone()).filter(|m| m != me).collect();
     let each = same.iter().filter(|_| !one).map(|d| SameQuestion {
@@ -118,6 +120,8 @@ fn question(v: &View, me: &str, same: &[Decision]) -> Result<Need, Fault> {
         place: first.scope(),
         kind: NeedKind::Decision,
         what: what.into(),
+        // Of several, each says it by itself.
+        part_of: if one { part_of(v, &tickets)? } else { vec![] },
         said: None,
         work: open(v, tickets)?.len() as u64,
         holds_up: holds_up.into_iter().collect(),
@@ -134,7 +138,7 @@ fn flags(v: &View) -> Result<Vec<Need>, Fault> {
     let open = <agents::flags::List as Query>::run(v, agents::flags::FlagsIn { run: None, decided: false })?.items;
     let need = |f: agents::flags::FlagOut| Need {
         about: format!("flag:{}", f.flag.id),
-        title: Some(f.flag.kind.title().into()),
+        title: Some(f.title),
         place: f.flag.place,
         kind: NeedKind::Look,
         what: if f.holds {
@@ -143,6 +147,7 @@ fn flags(v: &View) -> Result<Vec<Need>, Fault> {
             "A person should look at what happened."
         }
         .into(),
+        part_of: vec![],
         said: None,
         work: 0,
         holds_up: if f.holds { f.flag.agents.into_iter().collect() } else { vec![] },
@@ -169,6 +174,7 @@ fn rules(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             kind: NeedKind::Request,
             what: "This rule was proposed. It counts only if you or someone else who can set it agrees.".into(),
             // What it asks for, so that nobody agrees to a rule that they have not read.
+            part_of: vec![],
             said: Some(format!("{}\n\n{}", p.reads.says.join(" "), excerpt(&p.proposal.reason, BEGINNING))),
             work: 0,
             holds_up: Some(p.proposal.by.member).into_iter().filter(|m| m != me).collect(),
@@ -184,6 +190,7 @@ fn rules(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             about: r.rule.subject(),
             title: Some(r.reads.title),
             what: "Nobody stands behind this rule any more. Keep it, with a reason, or end it.".into(),
+            part_of: vec![],
             said: None,
             kind: NeedKind::Request,
             work: 0,
@@ -230,6 +237,7 @@ fn conversations(v: &View) -> Result<Vec<Need>, Fault> {
             place: c.place,
             kind: NeedKind::Conversation,
             what: what.into(),
+            part_of: vec![],
             said: Some(excerpt(&said.text, BEGINNING)).filter(|s| !s.is_empty()),
             holds_up: holds_up.into_iter().collect(),
             work: 0,
@@ -260,6 +268,7 @@ fn deployments(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             place: d.place.clone(),
             kind: NeedKind::Decision,
             what: "This deployment waits for someone to approve it.".into(),
+            part_of: vec![],
             said: Some(excerpt(&brings.join(", "), BEGINNING)).filter(|s| !s.is_empty()),
             work: 0,
             holds_up: Some(d.asked_by.member.clone()).into_iter().filter(|m| !m.is_empty() && m != me).collect(),
@@ -295,6 +304,7 @@ fn failures(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             title: Some(format!("{} to {}", d.name, d.target)),
             place: d.place,
             kind: NeedKind::Failure,
+            part_of: vec![],
             what: if paused {
                 "This deployment failed on the way, and stays as it is until someone decides."
             } else {
@@ -340,6 +350,7 @@ fn astray(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
             kind: NeedKind::Request,
             what: w.what,
             said: None,
+            part_of: vec![],
             work: 0,
             holds_up: vec![],
             urgent: false,
@@ -374,8 +385,7 @@ fn reviews(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
             // By them, or by anyone in the team that was asked.
             let mut is_given = false;
             for r in v.list::<Review>(&(p.id,), None, usize::MAX)?.items.into_iter().filter(|r| r.at >= asked) {
-                is_given |= r.by.member == me
-                    || kind == "team" && v.get::<TeamMember>(&(id.to_owned(), r.by.member))?.is_some();
+                is_given |= r.by.member == me || kind == "team" && v.is_in_team(&r.by.member, id)?;
             }
             if is_given {
                 continue;
@@ -390,6 +400,7 @@ fn reviews(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
                 place: p.scope(),
                 kind: NeedKind::Review,
                 what: what.into(),
+                part_of: part_of(v, &p.closes)?,
                 said: None,
                 holds_up: vec![p.author.member],
                 work,
@@ -419,6 +430,7 @@ fn own(v: &View, me: &str, p: Pull) -> Result<Need, Fault> {
         place: p.scope(),
         kind: NeedKind::Change,
         what: what.into(),
+        part_of: part_of(v, &p.closes)?,
         said: None,
         work: open(v, p.closes)?.len() as u64,
         holds_up: p.asked_by.into_iter().filter(|m| m != me).collect(),
@@ -452,11 +464,13 @@ fn ticket(v: &View, me: &str, t: Ticket) -> Result<Option<Need>, Fault> {
         Some(day) => dates::parse(day)? <= dates::of(v.now()),
         None => false,
     };
+    let goal = goal(&part_of(v, std::slice::from_ref(&t.id))?);
     Ok(Some(Need {
         about: format!("ticket:{}", t.id),
         place: t.scope(),
         kind: NeedKind::Ticket,
         what: what.into(),
+        part_of: goal.into_iter().collect(),
         said: None,
         holds_up: waiting.into_iter().collect(),
         work: after.len() as u64,
@@ -469,32 +483,124 @@ fn ticket(v: &View, me: &str, t: Ticket) -> Result<Option<Need>, Fault> {
     }))
 }
 
-fn doing(v: &View, agent: &str) -> Result<Vec<AgentWork>, Fault> {
-    let mut all = Vec::new();
-    for t in v.by::<Ticket>("holder", &(agent,), None, MOST)?.items {
-        let runs = t.hold.as_ref().is_some_and(|h| h.until.is_none_or(|u| u > v.now()));
-        let what = if runs { "It is working on this ticket." } else { "It stopped, and others can take this ticket." };
-        let since = t.updated_at;
-        all.push(AgentWork {
-            about: format!("ticket:{}", t.id),
-            title: Some(t.title),
-            what: what.into(),
-            stuck: !runs,
-            since,
-        });
+/// What each of these agents is doing. The questions are read once for all of them.
+fn doing(v: &View, agents: Vec<String>) -> Result<Vec<AgentNow>, Fault> {
+    if agents.is_empty() {
+        return Ok(vec![]);
     }
+    let mut asked: BTreeMap<String, Vec<Decision>> = BTreeMap::new();
+    for d in v.by::<Decision>("state", &(false,), None, QUESTIONS)?.items {
+        let d = d.at(v.now());
+        if d.state == Outcome::Open {
+            asked.entry(d.asked_by.member.clone()).or_default().push(d);
+        }
+    }
+    let now = |agent: String| Ok(AgentNow { work: one(v, &agent, asked.remove(&agent).unwrap_or_default())?, agent });
+    agents.into_iter().map(now).collect()
+}
+/// Its open pull requests and the tickets it holds, and which of those tickets the pull requests are for.
+pub(crate) fn held(v: &View, agent: &str) -> Result<(Vec<AgentWork>, BTreeSet<String>), Fault> {
+    let mut all = Vec::new();
+    let mut covered = BTreeSet::new();
     for p in v.by::<Pull>("author", &(agent, false), None, MOST)?.items {
+        let waits_for = still_to_review(v, &p)?;
         let (what, stuck) = match p.state {
             State::Draft => ("Its pull request is a draft.", false),
             State::Queued => ("Its pull request is in the merge queue.", false),
             _ if p.needs_work => ("Its pull request needs changes before it can merge.", true),
-            _ if !p.reviewers.is_empty() => ("Its pull request waits for a review.", false),
+            _ if !waits_for.is_empty() => ("Its pull request waits for a review.", false),
             _ => ("Its pull request is open.", false),
         };
-        all.push(AgentWork { about: p.subject(), what: what.into(), stuck, since: p.updated_at, title: Some(p.title) });
+        let part_of = part_of(v, &p.closes)?;
+        covered.extend(p.closes.iter().map(|t| format!("ticket:{t}")));
+        all.push(AgentWork {
+            waits_for: if stuck || p.state != State::Open { vec![] } else { waits_for },
+            goal: goal(&part_of),
+            ..work(p.subject(), Some(p.title), what, stuck, p.updated_at)
+        });
+    }
+    for t in v.by::<Ticket>("holder", &(agent,), None, MOST)?.items {
+        let runs = t.hold.as_ref().is_some_and(|h| h.until.is_none_or(|u| u > v.now()));
+        let what = if runs { "It is working on this ticket." } else { "It stopped, and others can take this ticket." };
+        let goal = goal(&part_of(v, std::slice::from_ref(&t.id))?);
+        all.push(AgentWork { goal, ..work(format!("ticket:{}", t.id), Some(t.title), what, !runs, t.updated_at) });
+    }
+    Ok((all, covered))
+}
+fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fault> {
+    let (mut all, covered) = held(v, agent)?;
+    // What it does for a ticket is shown once, at the step it has come to.
+    all.retain(|w| !covered.contains(&w.about));
+    for r in agents::flow::at_work(v, agent)? {
+        let subject = format!("run:{}", r.run);
+        let known = all.iter_mut().find(|w| r.about.as_ref() == Some(&w.about));
+        match known {
+            Some(w) => {
+                w.at = r.at;
+                if r.blocked {
+                    (w.what, w.stuck) = ("It goes on once a person did something.".into(), true);
+                }
+            }
+            None => {
+                let what = if r.blocked { "It goes on once a person did something." } else { "It is working on this." };
+                all.push(AgentWork { at: r.at, ..work(subject, Some(r.name), what, r.blocked, r.since) });
+            }
+        }
+    }
+    for d in asked {
+        const WAITS: &str = "It asked a question and waits for the answer.";
+        let run = d.run.as_ref().map(|r| format!("run:{r}"));
+        let mut waits_for = d.ask.clone();
+        waits_for.extend(d.told.iter().filter(|m| !d.ask.contains(m)).cloned());
+        let known = all.iter_mut().find(|w| d.about.contains(&w.about) || run.as_ref() == Some(&w.about));
+        match known {
+            Some(w) => {
+                (w.what, w.stuck, w.waits_for, w.asked) = (WAITS.into(), true, waits_for, Some(d.subject()));
+            }
+            None => {
+                let part_of = part_of(v, &tickets_of(&d.about))?;
+                let title = Some(excerpt(&d.question, BEGINNING));
+                let w = work(d.subject(), title, WAITS, true, d.asked_at);
+                all.push(AgentWork { waits_for, asked: Some(d.subject()), goal: goal(&part_of), ..w });
+            }
+        }
     }
     all.sort_by_key(|w| (!w.stuck, w.since));
     Ok(all)
+}
+fn work(about: String, title: Option<String>, what: &str, stuck: bool, since: u64) -> AgentWork {
+    AgentWork { about, title, what: what.into(), stuck, waits_for: vec![], asked: None, at: None, goal: None, since }
+}
+/// The members who were asked to review it and have not done so since.
+fn still_to_review(v: &View, p: &Pull) -> Result<Vec<String>, Fault> {
+    let given = v.list::<Review>(&(p.id,), None, usize::MAX)?.items;
+    let waits = p.reviewers.iter().filter_map(|a| match &a.who {
+        Subject::Member(m) if !given.iter().any(|r| r.by.member == *m && r.at >= a.at) => Some(m.clone()),
+        _ => None,
+    });
+    Ok(waits.collect())
+}
+fn tickets_of(about: &[String]) -> Vec<String> {
+    about.iter().filter_map(|a| a.strip_prefix("ticket:").map(Into::into)).collect()
+}
+/// These tickets, and then the goals that they serve, as far as whoever asks can see them.
+fn part_of(v: &View, tickets: &[String]) -> Result<Vec<String>, Fault> {
+    let (mut all, mut goals) = (Vec::new(), Vec::new());
+    for id in tickets {
+        let Some(t) = v.get::<Ticket>(id)? else { continue };
+        all.push(format!("ticket:{id}"));
+        if let Some(p) = t.project
+            && v.get::<Project>(&p)?.is_some()
+            && !goals.contains(&format!("project:{p}"))
+        {
+            goals.push(format!("project:{p}"));
+        }
+    }
+    all.extend(goals);
+    Ok(all)
+}
+fn goal(part_of: &[String]) -> Option<String> {
+    part_of.iter().find(|s| s.starts_with("project:")).cloned()
 }
 
 /// Pull requests that merged.

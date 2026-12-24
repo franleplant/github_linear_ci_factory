@@ -18,10 +18,11 @@ export function Visibility(p: { repo: RepoView }) {
   return <Tag>{words[p.repo.visibility]}</Tag>;
 }
 
-export function RepoPage(p: { repo: RepoView; at: "files" | "commits" | "branches" | "releases" | "dependencies" | "rules" | "security" | "settings"; version?: string | undefined; /** The file or folder on the page. */ path?: string; actions?: ReactNode; children: ReactNode }) {
+export function RepoPage(p: { repo: RepoView; at: "files" | "map" | "commits" | "branches" | "releases" | "dependencies" | "rules" | "security" | "settings"; version?: string | undefined; /** The file or folder on the page. */ path?: string; actions?: ReactNode; children: ReactNode }) {
   const { name } = p.repo;
   const tabs = [
     { key: "files", to: links.files(name, "", p.version), name: t("Files") },
+    { key: "map", to: links.map(name), name: t("Map") },
     { key: "commits", to: links.view("commits", name, "", p.version), name: t("Commits") },
     { key: "branches", to: `${links.home(name)}/branches`, name: t("Branches") },
     { key: "releases", to: links.releases(name), name: t("Releases") },

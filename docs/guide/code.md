@@ -7,6 +7,7 @@ Plumbline hosts Git repositories. Everything you do with Git works as you know i
 ```sh
 plumbline code create web --description "The shop's website" --visibility private
 plumbline code repositories
+plumbline code repositories --doing
 plumbline code repository web
 ```
 
@@ -79,6 +80,37 @@ plumbline code find-version web --text cak
 ```
 
 A long file or list is cut short for agents, and the answer says how to get the rest.
+
+## The map of a repository
+
+The map says in plain words what each part of a repository does, so that you can find your way in code you did not write. A part is a package, or a folder beside others.
+
+```sh
+plumbline code map web
+plumbline code part web shop
+```
+
+For each part you see what it uses and what uses it, what should always hold for it, how often it changes, and when a person last read, reviewed, or approved something there. A part that changes often and that no person has looked at for a week comes first. The map is a moment behind the main branch, and says so.
+
+What a part does comes from its own code: the first words of its main file, its package file, or its README. You can say it better.
+
+```sh
+plumbline code describe-part web shop "Prices and what is on the menu."
+```
+
+If the organization has connected a model, that can describe the parts that nobody has. The organization pays for it.
+
+```sh
+plumbline code write-descriptions web   # refused
+```
+
+What a program or a model wrote is marked, so that nobody takes it for the word of a person. What a person wrote on screen is only changed by a person. Either is marked as out of date once the code of that part changes.
+
+While a person has a file open in Plumbline, the map notes that someone read there. It keeps when, and never who. What programs read does not count, so this answers that nothing was noted:
+
+```sh
+plumbline code note-read web shop/prices.toml
+```
 
 ## Branches and tags
 

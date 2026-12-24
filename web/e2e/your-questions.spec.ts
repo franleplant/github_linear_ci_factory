@@ -1,5 +1,5 @@
 import { expect, look, say, test } from "./film";
-import { Agent, signIn } from "./product";
+import { Agent, org, signIn } from "./product";
 
 test("the same question from several agents is answered once, and one can be left out", { tag: "@film" }, async ({ page, request }) => {
   const boss = Agent.owner(request);
@@ -20,7 +20,12 @@ test("the same question from several agents is answered once, and one can be lef
   const row = page.locator(".home-row", { hasText: "melt the scrap bronze" });
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("3 ask the same");
-  await row.getByRole("link").click();
+  // Where people talk it is there once as well, and leads to where one answer settles it.
+  await page.goto(`/${org}/chat/decisions`);
+  const talked = page.locator(".decision-row", { hasText: "melt the scrap bronze" });
+  await expect(talked).toContainText("2 more ask the same.");
+  await expect(talked).toHaveCount(1);
+  await talked.getByRole("link", { name: "Answer them together" }).click();
   const open = page.getByRole("article");
   await expect(open).toContainText("One answer settles it for all of them.");
   for (const consequence of Object.values(said)) await expect(open).toContainText(consequence);

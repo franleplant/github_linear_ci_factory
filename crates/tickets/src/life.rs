@@ -253,6 +253,27 @@ pub fn take_over(tx: &mut Tx, mut t: Ticket, to: String, minutes: Option<u64>) -
     Ok(t)
 }
 
+/// Ends what someone who is no longer here has to do with an open ticket, and leaves it to someone
+/// else or to nobody. Whoever gets it still has to claim it. Call as the system.
+pub fn pass_on(tx: &mut Tx, mut t: Ticket, to: Option<String>) -> Result<(), Fault> {
+    if let Some(h) = t.hold.clone() {
+        let home = Some(t.home.clone()).filter(|h| !h.is_empty());
+        enter(tx, &mut t, Category::NotStarted, Cause::HoldEnded, home)?;
+        tx.emit(&t.scope(), &t.subject(), &said::Released { ticket: t.id.clone(), holder: h.holder })?;
+    }
+    if t.assignee == to {
+        return Ok(());
+    }
+    t.assignee.clone_from(&to);
+    tx.put(&t)?;
+    tx.emit(&t.scope(), &t.subject(), &said::Assigned { ticket: t.id.clone(), member: to })
+}
+/// Everything open that a member holds or is assigned to.
+pub fn open_for(v: &View, member: &str) -> Result<Vec<Ticket>, Fault> {
+    let all = v.by::<Ticket>("assignee", &(member, false), None, usize::MAX)?.items;
+    Ok(all.into_iter().map(|t| t.at(v.now())).filter(|t| t.assignee.as_deref() == Some(member)).collect())
+}
+
 /// Sets any status by hand. The caller checked that they manage the team.
 pub fn by_hand(tx: &mut Tx, mut t: Ticket, status: &str, reason: Option<String>) -> Result<Ticket, Fault> {
     let to = Flow::of(tx, &t.team)?.status(status)?.category;

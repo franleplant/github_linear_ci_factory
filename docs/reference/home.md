@@ -3,6 +3,74 @@
 
 Everything that can be done with home. [The guide](../guide/home.md) explains how it fits together.
 
+## Who works on what
+
+What every agent is doing now, and what it waits for: its tickets, its pull requests, the questions it asked, and the runs it works in. Also of agents that Plumbline does not run itself.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `home_agents` |
+| Command line | `plumbline home agents` |
+| API | `POST /api/v1/ORGANIZATION/home.agents` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `agent` | text | Optional. Only this one. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `agents` | list of {agent, work} | Those that do something, those that are stuck first. |
+| `others` | number | How many other agents there are. Nothing that you can see says what they do. |
+
+```sh
+plumbline home agents
+```
+
+## Since you were away
+
+What happened in what you follow or answer for, on one screen: what waits for you now, what was decided without you, how goals moved, what merged or was deployed with no person involved, flags, and what was spent. All of it is from the record, and each part says how much it leaves out.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `home_away` |
+| Command line | `plumbline home away` |
+| API | `POST /api/v1/ORGANIZATION/home.away` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `since` | number | Optional. Milliseconds since 1970. Your last visit, if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `since` | number |  |
+| `waits` | {lines, more, at_least} | What waits for you now, whenever it began. |
+| `decided` | {lines, more, at_least} | What was decided without you, and by whom or by which default. |
+| `goals` | list of {about, title, done, added, open} | The goals you lead or follow, those that moved most first. |
+| `more_goals` | number |  |
+| `alone` | {lines, more, at_least} | What merged or was deployed with no person involved. |
+| `flags` | {lines, more, at_least} | Flags on work of agents that you may see, those still open first. |
+| `spent` | {cost, runs, since} | What the runs that you can see took. |
+
+```sh
+plumbline home away
+```
+
 ## How much needs you
 
 How many things need you now. Quicker than reading them all.
@@ -61,7 +129,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `needs` | list of {about, title, place, kind, what, said, holds_up, work, urgent, due, since, actions, same} | What needs you: open flags and failures in production, then what people wait for, then what agents wait for, then the rest, each by how long. |
+| `needs` | list of {about, title, place, kind, what, part_of, said, holds_up, work, urgent, due, since, actions, same} | What needs you: open flags and failures in production, then what people wait for, then what agents wait for, then the rest, each by how long. |
 | `more` | number | How many more there are. |
 | `agents` | list of {agent, work} | What your agents are doing, those that are stuck first. |
 | `more_agents` | number | How many more agents you answer for. Those shown are the ones that do something, as far as there are any. |

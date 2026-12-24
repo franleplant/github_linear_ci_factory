@@ -1,21 +1,37 @@
 import { expect, look, say, test } from "./film";
+import { type Line, Mind } from "./mind";
 import { Agent, open, signIn } from "./product";
 
 test("a person settles a kind of question in advance, within limits, and is asked about the rest", { tag: "@film" }, async ({ page, request }) => {
   const sam = Agent.owner(request);
   await sam.use("access_create_team", { handle: "shelf", name: "Shelf" });
   const { id: channel } = await sam.use("chat_create_channel", { name: "tidying", purpose: "Keeping the list of work short" });
-  const tidy = await Agent.join(request, "Tidy", "shelf");
-  await sam.use("chat_add_members", { channel, members: [tidy.id] });
   const conversation = `channel:${channel}`;
-  const ask = async (question: string, titles: string[]) => {
-    const inputs = [];
-    for (const title of titles) inputs.push({ ticket: (await sam.use("tickets_create", { team: "shelf", title })).id, reason: "It is there twice" });
+  // Each question is asked by a run of its own, which then does what the script says.
+  const scripts = new Map<string, Line[]>();
+  const mind = new Mind((turn, messages) => {
+    const script = [...scripts].find(([task]) => JSON.stringify(messages).includes(task))?.[1] ?? [];
+    return script[turn] ?? { uses: [["finish", { outcome: "done", summary: "I asked, and did what was decided." }]] };
+  });
+  const provider = await sam.use("providers_connect", { kind: "compatible", name: "Models for the shelf", address: await mind.start(), models: [{ name: "shelf-small", context: 100_000, output: 4000, costs: { input: 1, output: 5 } }] });
+  const { agent: tidy } = await sam.use("agents_save", {
+    text: `name = "Tidy"\nabout = "Finds tickets that are there twice"\nmodel = "shelf-small"\ninstructions = "Ask before you cancel anything."\ntools = ["tickets.cancel", "decisions.ask"]\nmay = { write = ["team:shelf", "${conversation}"] }\nlimits = { dollars = 1 }`,
+  });
+  const runs: string[] = [];
+  const ask = async (question: string, titles: string[], then: string[] = []) => {
+    const cancel = async (title: string) => ({ ticket: (await sam.use("tickets_create", { team: "shelf", title })).id as string, reason: "It is there twice" });
+    const inputs = await Promise.all(titles.map(cancel));
+    const more = await Promise.all(then.map(cancel));
     const options = [
       { label: "Cancel", consequence: "One of each stays", does: { operation: "tickets.cancel", inputs } },
       { label: "Leave", consequence: "Both stay" },
     ];
-    return tidy.use("decisions_ask", { conversation, question, options, recommended: 0 });
+    const use = (operation: string, input: object): Line => ({ uses: [["use", { operation, input }]] });
+    // A question is withdrawn when its run ends, so the run then waits for an answer to another one.
+    const wait: Line = { uses: [["ask", { question: "Shall I look for more?", options: ["Yes", "No"].map((label) => ({ label, consequence: "" })) }]] };
+    scripts.set(question, [use("decisions.ask", { conversation, question, options, recommended: 0 }), ...more.map((input) => use("tickets.cancel", input)), wait]);
+    runs.push((await sam.use("agents_assign", { agent: tidy.id, task: question, place: "team:shelf" })).id);
+    return more.map((m) => m.ticket);
   };
   await signIn(page);
   await open(page, `chat/c/${channel}`);
@@ -48,11 +64,14 @@ test("a person settles a kind of question in advance, within limits, and is aske
   await expect(form).toBeHidden();
   await expect(third).not.toContainText("times in a row");
 
-  const settled = await ask("Cancel the second “Wash the windows”?", ["Wash the windows"]);
-  expect(settled.state).toBe("answered");
+  const more = await ask("Cancel the second “Wash the windows”?", ["Wash the windows"], ["Water the plants", "Wind the clock", "Feed the cat"]);
   await expect(cards.nth(3)).toContainText("Settled in advance by Sam");
   await cards.nth(3).scrollIntoViewIfNeeded();
   await say(page, "The next question is answered at once. Nobody was asked, and it says whose answer that was.");
+  // That run went on to cancel three others. It may do two things in all, whatever it asked about.
+  const closed = async (ticket: string) => (await sam.use("tickets_get", { ticket })).ticket.closed_at != null;
+  await expect.poll(() => mind.heard.some((h) => JSON.stringify(h.messages).includes("This goes beyond that"))).toBe(true);
+  expect(await Promise.all(more.map(closed))).toEqual([true, true, false]);
   await ask("Cancel these three as well?", ["Sort the books", "Dust the shelves", "Label the boxes"]);
   await expect(cards.nth(4)).toContainText("Waits for an answer");
   await cards.nth(4).scrollIntoViewIfNeeded();
@@ -81,5 +100,10 @@ test("a person settles a kind of question in advance, within limits, and is aske
   await page.getByRole("dialog").getByLabel("Why").fill("I want to see these again");
   await page.getByRole("dialog").getByRole("button", { name: "End it" }).click();
   await expect(main).toContainText("Every question goes to a person");
-  expect((await ask("Cancel the second “Fold the maps”?", ["Fold the maps"])).state).toBe("open");
+  await ask("Cancel the second “Fold the maps”?", ["Fold the maps"]);
+  await open(page, `chat/c/${channel}`);
+  await expect(cards.nth(6)).toContainText("Waits for an answer");
+  for (const run of runs) await sam.use("runs_cancel", { run });
+  await sam.use("providers_disconnect", { provider: provider.id });
+  mind.stop();
 });

@@ -76,7 +76,8 @@ pub(crate) fn copy(tx: &mut Tx, from: &Repo, to: &Repo) -> Result<(), Fault> {
         if !tx.is_trusted(&from.scope(), &r.origin)? {
             origin.untrusted = origin.untrusted.or(r.origin.untrusted).or(Some(Untrusted::Author));
         }
-        new.push(Ref { repo: to.id.clone(), moved_by: by.clone(), moved_at: now, origin, ..r });
+        let id = Some(tx.new_id());
+        new.push(Ref { repo: to.id.clone(), moved_by: by.clone(), moved_at: now, origin, id, ..r });
     }
     tx.as_system("whoever can read code can have a copy of it", |tx| {
         for p in packs {
@@ -241,7 +242,7 @@ pub(crate) fn purge(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
     const MOST: usize = 2000;
     let id = payload["repo"].as_str().unwrap_or_default().to_owned();
     let Some(d) = tx.get::<Deleted>(&id)?.filter(|d| json!(d.at) == payload["at"]) else { return Ok(()) };
-    let steps: [Step; 17] = [
+    let steps: [Step; 18] = [
         clear::<Pack>,
         clear::<Ref>,
         clear::<Rule>,
@@ -256,6 +257,7 @@ pub(crate) fn purge(tx: &mut Tx, payload: &Value) -> Result<(), Fault> {
         clear::<Credential>,
         search::forget,
         crate::parts::forget,
+        crate::map::forget,
         crate::packs::forget,
         clear::<Mirror>,
         clear::<Fork>,

@@ -3,12 +3,12 @@ import { type ReactNode, useState } from "react";
 import { useRead } from "../../api/client";
 import type { Run } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Loaded, More, Row, Rows, Tag, Time, WishMark } from "../../ui";
+import { Loaded, More, Row, Rows, RunMark, Tag, Time, WishMark, useRunFlags } from "../../ui";
 import { Cause, Commit, PlaceName, Took, Untrusted } from "./common";
-import { RunMark } from "./marks";
 
 /** One line for each run, saying what it was about before anything else. */
 export function RunRows(p: { runs: Run[]; label: string; place?: boolean }) {
+  const flags = useRunFlags(p.runs);
   return (
     <Rows label={p.label}>
       {p.runs.map((r) => (
@@ -16,7 +16,7 @@ export function RunRows(p: { runs: Run[]; label: string; place?: boolean }) {
           key={r.id}
           to={`/workflows/run/${r.id}`}
           title={r.name}
-          lead={<span className="workflows-lead"><RunMark run={r} /></span>}
+          lead={<span className="workflows-lead"><RunMark run={r} flags={flags} /></span>}
           meta={
             <span className="run-columns" data-place={p.place ? "" : undefined}>
               <span className="run-cause">

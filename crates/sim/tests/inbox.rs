@@ -455,6 +455,73 @@ fn whoever_answers_for_many_agents_sees_those_at_work_and_how_many_more_there_ar
     assert_eq!((&shown[0]["agent"], &shown[1]["agent"]), (&json!(first.member), &json!(last.member)));
 }
 
+/// NAV-2, FAC-6: what an agent does that works in a program elsewhere, step by step, for whoever may see it.
+#[test]
+fn everyone_sees_what_an_agent_is_doing_and_whom_it_waits_for() {
+    let o = Org::new();
+    let (repo, main) = o.repo();
+    let [ada, eve] = ["Ada", "Eve"].map(|n| o.add(n, "person"));
+    let [bot, idle] = ["Scout", "Idler"].map(|n| o.add(n, "agent"));
+    o.ok(&o.boss, "access.create_team", json!({ "name": "Den", "handle": "den", "visibility": "private" }));
+    for a in [&ada, &bot] {
+        o.give(&format!("repo:{repo}"), a, "write");
+        o.give("team:den", a, "write");
+    }
+    let goal = json!({ "name": "Refunds", "teams": ["den"], "goal": "Nobody waits for a refund." });
+    let goal = format!("project:{}", o.ok(&o.boss, "projects.create", goal)["id"].as_str().unwrap());
+    let t = o.ticket(json!({ "team": "den", "project": goal.strip_prefix("project:").unwrap() }));
+    let of = |who: &Actor| {
+        o.sort();
+        let all = o.ok(who, "home.agents", json!({}));
+        assert_eq!(o.ok(who, "home.agents", json!({ "agent": idle.member }))["agents"], json!([]));
+        all
+    };
+    let work = |who: &Actor| of(who)["agents"][0]["work"][0].clone();
+    assert_eq!((&of(&ada)["agents"], &of(&ada)["others"]), (&json!([]), &json!(2)));
+
+    // It takes a ticket. Ada does not answer for it, and sees it all the same.
+    o.ok(&bot, "tickets.claim", json!({ "ticket": t }));
+    assert_eq!(work(&ada)["goal"], Value::Null, "she cannot see the goal yet");
+    o.give(&goal, &ada, "read");
+    let w = work(&ada);
+    assert_eq!(of(&ada)["agents"][0]["agent"], bot.member.as_str());
+    assert_eq!((&w["about"], &w["stuck"], &w["goal"]), (&json!(format!("ticket:{t}")), &json!(false), &json!(goal)));
+
+    // Whoever may see none of it is told of nobody at work (G8).
+    let hidden = of(&eve);
+    assert_eq!((&hidden["agents"], &hidden["others"]), (&json!([]), &json!(2)), "{hidden}");
+
+    // It asks something about it: still one piece of work, which waits for her.
+    let ask = json!({
+        "conversation": format!("ticket:{t}"), "question": "In full?", "options": [{ "label": "Yes" }, { "label": "No" }],
+        "ask": [ada.member], "about": [format!("ticket:{t}")],
+    });
+    let d = o.ok(&bot, "decisions.ask", ask)["id"].as_str().unwrap().to_owned();
+    let w = work(&ada);
+    assert_eq!(of(&ada)["agents"][0]["work"].as_array().unwrap().len(), 1);
+    assert_eq!((&w["about"], &w["stuck"]), (&json!(format!("ticket:{t}")), &json!(true)));
+    assert_eq!((&w["waits_for"], &w["asked"]), (&json!([ada.member]), &json!(format!("decision:{d}"))));
+    // What waits for her says what it is for.
+    let need = o.ok(&ada, "home.show", json!({}))["needs"][0].clone();
+    assert_eq!((&need["kind"], &need["part_of"]), (&json!("decision"), &json!([format!("ticket:{t}"), goal])));
+    o.ok(&ada, "decisions.answer", json!({ "decision": d, "option": 0 }));
+    assert_eq!((&work(&ada)["stuck"], &work(&ada)["asked"]), (&json!(false), &Value::Null));
+
+    // Its pull request takes the place of the ticket, and waits for whoever has not reviewed it yet.
+    o.push(&repo, &bot, "fix", Some(main), &[("a", "2")]);
+    let input = json!({ "repo": repo, "branch": "fix", "title": "A fix", "description": "Why.", "closes": [t] });
+    let p = o.ok(&bot, "pulls.create", input)["pull"].clone();
+    o.ok(&bot, "pulls.ask_review", json!({ "pull": p["id"], "who": [{ "member": ada.member }] }));
+    let all = of(&ada)["agents"][0]["work"].clone();
+    assert_eq!(all.as_array().unwrap().len(), 1, "{all}");
+    assert_eq!((&all[0]["about"], &all[0]["waits_for"]), (&json!(format!("pull:{}", p["id"])), &json!([ada.member])));
+    assert_eq!(all[0]["goal"], json!(goal));
+    o.ok(&ada, "pulls.approve", json!({ "pull": p["id"], "head": p["head"] }));
+    assert_eq!(work(&ada)["waits_for"], Value::Null);
+    // Anyone may see the repository, but not the goal behind the change.
+    assert_eq!(work(&eve)["goal"], Value::Null);
+}
+
 #[test]
 fn what_landed_since_the_last_visit_is_shown_until_the_next() {
     let o = Org::new();
@@ -1228,4 +1295,96 @@ fn the_same_question_from_several_is_one_and_one_answer_settles_it() {
     assert_eq!(state(&same[2])["state"], "open");
     let left = shown().remove(0);
     assert_eq!((&left["about"], left.get("same")), (&json!(format!("decision:{}", same[2])), None));
+}
+
+/// Whoever was away sees on one screen what was decided, merged and moved without them, and only what
+/// they may read.
+#[test]
+fn whoever_was_away_sees_what_happened_without_them() {
+    let o = Org::new();
+    let (repo, main) = o.repo();
+    let [ada, eve] = ["Ada", "Eve"].map(|n| o.add(n, "person"));
+    let bot = o.add("Scout", "agent");
+    for a in [&ada, &bot] {
+        o.give(&format!("repo:{repo}"), a, "write");
+        o.give("team:core", a, "write");
+    }
+    let project =
+        o.ok(&o.boss, "projects.create", json!({ "name": "Speed", "teams": ["core"], "lead": o.boss.member }));
+    let in_it = |title: &str| o.ticket(json!({ "title": title, "project": project["id"] }));
+    let old = in_it("Old");
+    let finish = |who: &Actor, t: &str| {
+        let epoch = o.ok(who, "tickets.claim", json!({ "ticket": t }))["hold"]["epoch"].clone();
+        o.ok(who, "tickets.finish", json!({ "ticket": t, "epoch": epoch }));
+    };
+    let ask = |question: &str, more: Value| {
+        let mut input = json!({
+            "conversation": format!("ticket:{old}"), "question": question,
+            "options": [{ "label": "Yes" }, { "label": "No" }], "ask": [o.boss.member, ada.member],
+        });
+        input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        o.ok(&bot, "decisions.ask", input)["id"].as_str().unwrap().to_owned()
+    };
+    let answer = |who: &Actor, d: &str| o.ok(who, "decisions.answer", json!({ "decision": d, "option": 1 }));
+    let merge = |by: &Actor, writes: &Actor, branch: &str| {
+        let head = o.push(&repo, writes, branch, Some(main), &[(branch, "2")]);
+        let input = json!({ "repo": repo, "branch": branch, "title": branch, "description": "Why." });
+        let p = o.ok(writes, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
+        if by.member == ada.member {
+            o.ok(by, "pulls.approve", json!({ "pull": p, "head": head, "text": "Good." }));
+        }
+        o.ok(&bot, "pulls.merge", json!({ "pull": p, "head": head }));
+        format!("pull:{p}")
+    };
+
+    // Before.
+    let before = ask("Long ago?", json!({}));
+    answer(&ada, &before);
+    let left = in_it("Left");
+    o.now.set(1000);
+    let since = 500;
+    // Meanwhile. What they decided themselves is not news to them.
+    let theirs = ask("Mine?", json!({}));
+    answer(&o.boss, &theirs);
+    let taken = ask("Which one?", json!({}));
+    let late = ask("In time?", json!({ "deadline": 2000, "on_silence": { "take": 0 } }));
+    o.now.set(1500);
+    answer(&ada, &taken);
+    finish(&ada, &old);
+    in_it("New");
+    let alone = merge(&bot, &bot, "alone");
+    merge(&ada, &bot, "approved");
+    o.now.set(3000);
+    let waits = ask("Now?", json!({}));
+
+    let away = |who: &Actor| o.ok(who, "home.away", json!({ "since": since }));
+    let lines = |all: &Value, part: &str| -> Vec<(String, Value, Value)> {
+        let lines = all[part]["lines"].as_array().unwrap().iter();
+        lines
+            .map(|l| (l["about"].as_str().unwrap().to_owned(), l["answer"].clone(), l["by"]["member"].clone()))
+            .collect()
+    };
+    let all = away(&o.boss);
+    let d = |id: &str| format!("decision:{id}");
+    assert_eq!(lines(&all, "waits"), [(d(&waits), Value::Null, Value::Null)]);
+    let decided = [(d(&late), json!("Yes"), Value::Null), (d(&taken), json!("No"), json!(ada.member))];
+    assert_eq!(lines(&all, "decided"), decided);
+    assert_eq!(lines(&all, "alone"), [(alone, Value::Null, json!(bot.member))]);
+    let about = format!("project:{}", project["id"].as_str().unwrap());
+    assert_eq!(all["goals"], json!([{ "about": about, "title": "Speed", "done": 1, "added": 1, "open": 2 }]));
+    assert!(o.ok(&o.boss, "tickets.get", json!({ "ticket": left })).is_object());
+
+    // However much happened, it is cut to what fits, and says so.
+    for i in 0..6 {
+        answer(&ada, &ask(&format!("More {i}?"), json!({})));
+    }
+    let all = away(&o.boss);
+    assert_eq!((all["decided"]["lines"].as_array().unwrap().len(), &all["decided"]["more"]), (4, &json!(4)));
+
+    // Nobody hears of what they cannot read, and what an agent did concerns whoever answers for it.
+    let none = away(&eve);
+    assert!(["waits", "decided", "alone", "flags"].iter().all(|p| lines(&none, p).is_empty()), "{none}");
+    assert_eq!((&none["goals"], &none["more_goals"]), (&json!([]), &json!(0)));
+    assert!(lines(&away(&ada), "alone").is_empty());
+    assert!(o.at(&o.boss, "home.away", json!({ "since": 9_999_999 })).is_err());
 }

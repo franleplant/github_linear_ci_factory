@@ -1366,3 +1366,85 @@ covers = "code"
 file = "crates/server/tests/workflows.rs"
 check = "a_step_after_one_that_reached_outside_is_given_no_secret"
 limits = "One history over the operations that machines use. This relies on the machine's own word, so whoever controls a machine can leave it out. A step that is tried again after it reached outside is refused its secrets too, although the first try left nothing behind."
+
+[[claim]]
+supports = ["CI-21"]
+claim = "What a proof names is decided in one place: a branch only for commits that came to it, never for a pull request or the merge queue, a deployment target only for a deployment that its policy allowed, neither for a test, and an untrusted run has no proof. A proof can be used for at most 11 minutes."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/proofs.rs"
+check = "a_proof_names_only_what_is_certain"
+limits = "All combinations of how a run began, whether it is a test, whether it deploys and whether it is untrusted. That these four are found out rightly is shown by examples only."
+
+[[claim]]
+supports = ["CI-21"]
+claim = "Another service can check a proof with nothing but the address of its issuer: it finds the public keys, the signature holds, and the proof names the organization, repository, workflow and branch by name and by id, the one service it is for, and ends after 10 minutes. It is hidden in what the step puts out, and each use is logged without it."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/proofs.rs"
+check = "another_service_can_check_who_a_step_is"
+limits = "The test does what a service does, by the published standard and with another program library than the one that made the key. No proof was shown to a real cloud, because that needs an account there and an address that the internet can reach."
+
+[[claim]]
+supports = ["CI-21"]
+claim = "Runs for a push, a pull request, the merge queue, and a pull request's run that someone repeats by hand each say what they are for, and only the first and the landed change name the branch."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/proofs.rs"
+check = "a_proof_says_what_its_run_is_for"
+limits = "One repository, with one pull request through the merge queue. Runs that start others across repositories are not in it."
+
+[[claim]]
+supports = ["CI-21"]
+claim = "A branch that takes the name of a deleted one has another subject, and the subject that people are told to enter is the one that comes."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/proofs.rs"
+check = "a_branch_with_the_name_of_an_old_one_is_another_branch"
+limits = "One branch. Repositories, workflows and organizations have ids of the same kind, which are not deleted and made again here."
+
+[[claim]]
+supports = ["CI-21"]
+claim = "Only the step that carries out a deployment names its target. Another step of the same run names the branch, and a branch that the target's policy does not allow gets no proof of the target."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/proofs.rs"
+check = "only_a_deployment_proves_that_it_is_for_a_target"
+limits = "One target of a repository that asks for no approval. Approvals are shown by the claims for deployments."
+
+[[claim]]
+supports = ["CI-21", "G14", "ACC-14", "WF-17"]
+claim = "A proof is given like a secret: the workflow names the service, only a person signed in themselves allows a new one, and after a step was connected to an address outside, later steps get none."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/proofs.rs"
+check = "a_proof_is_given_like_a_secret"
+limits = "Chosen examples. The step that was connected itself goes on getting fresh proofs, unless it is an agent, because it holds one already and using it is such a connection. Whoever can change the code that a step runs can make it use the proof for something else."
+
+[[claim]]
+supports = ["CI-21", "G14"]
+claim = "In a real container, a step finds its proof in the file that its environment variable names, where the programs of the large clouds look for it, and it is hidden in the log and the output, whole or only its signature."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_step_finds_the_proof_of_who_it_is_in_a_file"
+limits = "One image and one proof. The programs of the clouds themselves were not run. That what a proof says is hidden without its signature is not claimed, because nobody can use it."
+
+[[claim]]
+supports = ["CI-21"]
+claim = "While a step runs, a new proof takes the place of the old one in one move, hidden before the step can read it. Once none is given any more, the step keeps the last and the log says so."
+level = "tested"
+covers = "code"
+file = "crates/runner/src/proofs.rs"
+check = "proofs_stay_fresh_until_there_are_none"
+limits = "Three renewals a millisecond apart, with a stand-in for the server. In use there is one every four minutes, which no test waits for."
+
+[[claim]]
+supports = ["CI-21"]
+claim = "The page of a workflow shows what to enter at AWS so that it is let in without a stored key, ready to copy. The subject shown for main is the one in the proof that a run for main is given, and the one shown for pull requests is another. A guide says the same for AWS, Google Cloud and Azure."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "a workflow is let in to a cloud without a stored key"
+limits = "One browser, with AWS chosen and a stand-in for the machine. The commands for the clouds were written from their documentation and not run, because that needs an account at each."
+completes = true

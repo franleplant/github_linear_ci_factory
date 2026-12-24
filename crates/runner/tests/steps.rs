@@ -15,6 +15,7 @@ use server::doors::Doors;
 use server::front::Front;
 use server::mail::Post;
 use server::pictures::Camera;
+use server::proofs::Keys;
 use sim::script::Script;
 use sim::world;
 use std::path::{Path, PathBuf};
@@ -67,7 +68,12 @@ impl Site {
         let front = Front::new(&format!("http://localhost:{port}"), &[[2; 32]]).unwrap();
         let doors = Doors::new(Some(&format!("http://{{}}.localhost:{port}")), None).unwrap();
         let engine = Arc::new(
-            engine.with(Vault::new(vec![[1; 32]]).unwrap()).with(front).with(doors).with(Minds(model.clone())),
+            engine
+                .with(Vault::new(vec![[1; 32]]).unwrap())
+                .with(Keys::new(&[[1; 32]], &format!("http://localhost:{port}")).service())
+                .with(front)
+                .with(doors)
+                .with(Minds(model.clone())),
         );
         let boss = Actor { in_person: true, ..Actor::member(&world::found(&engine, "acme").owner, "api") };
         let host = Host::new(engine.clone(), &folder.join("copies")).unwrap();
@@ -400,6 +406,24 @@ touch /usr/bin/planted && chown 1000:1000 /usr/bin/planted 2>/dev/null || true; 
         "name = 'Next'\non = [{{ by_hand = true }}]\n[[steps]]\nid = 'a'\nimage = '{ALPINE}'\nrun = 'ls /usr/bin/planted'\n"
     ));
     assert!(log.contains("No such file"), "{log}");
+}
+
+/// CI-21: as programs for the large clouds read it, and shown nowhere.
+#[test]
+#[ignore = "fetches container images: scripts/check.sh runner"]
+fn a_step_finds_the_proof_of_who_it_is_in_a_file() {
+    let s = Site::new("proofs");
+    let (r, log) = s.run(&format!(
+        "name = 'W'\non = [{{ by_hand = true }}]\nmay = {{ prove = ['sts.amazonaws.com'] }}\n\
+         [[steps]]\nid = 'a'\nimage = '{ALPINE}'\nprove = {{ AWS_WEB_IDENTITY_TOKEN_FILE = 'sts.amazonaws.com' }}\n\
+         run = \'\'\'\nF=$AWS_WEB_IDENTITY_TOKEN_FILE\necho \"it is $(cat $F), in $F\"\nawk -F. '{{print \"parts\", NF}}' $F\n\
+         ln -s /etc/passwd \"$F.other\" 2>/dev/null || echo cannot add\n\
+         echo \"token=$(cat $F)\" >> $OUTPUT\necho \"end=$(cut -d. -f3 $F)\" >> $OUTPUT\n\
+         echo \"length=$(cut -d. -f3 $F | tr -d '\\n' | wc -c)\" >> $OUTPUT\n\'\'\'\n"
+    ));
+    assert_eq!(r["run"]["state"], "succeeded", "{log}");
+    assert!(log.contains("it is ***, in /.step/proofs/AWS_WEB_IDENTITY_TOKEN_FILE\nparts 3\ncannot add\n"), "{log}");
+    assert_eq!(step(&r, 0)["output"], json!({ "token": "***", "end": "***", "length": "342" }));
 }
 
 /// G14, ACC-14: what a command loads from outside is told before it arrives.

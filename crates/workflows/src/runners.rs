@@ -269,6 +269,10 @@ pub struct Work {
     pub cases: Vec<FailedCase>,
     /// The names of secrets to ask for with `machines.secrets`, and to set in the environment.
     pub secrets: Vec<String>,
+    /// Proofs of who it is, which `machines.secrets` gives too: the environment variable that says where
+    /// each is, and the service it is for.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub prove: BTreeMap<String, String>,
     /// The only network addresses it may reach.
     pub reach: Vec<String>,
     /// The contents to work on.
@@ -377,7 +381,11 @@ impl Command for Take {
                 let at = doing.find(s.at, s.item).ok_or_else(|| Fault::Broken("an offered step is missing".into()))?;
                 let until = tx.now() + HOLD;
                 doing.take(tx, at, &m.id, until)?;
-                let found = match crate::secrets::give(tx, &doing, at)? {
+                let given = match crate::secrets::give(tx, &doing, at)? {
+                    Ok(()) => crate::proofs::give(tx, &doing, at)?,
+                    Err(why) => Err(why),
+                };
+                let found = match given {
                     Ok(()) => work(tx, &doing, at)?,
                     Err(why) => Err(why),
                 };
@@ -467,6 +475,7 @@ pub(crate) fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, Str
         door,
         cases: crate::results::to_repeat(v, &doing.run, s)?,
         secrets: d.secrets.clone(),
+        prove: d.prove.clone(),
         reach: doing.reach(),
         contents: doing.run.contents.clone(),
         only: d.reuse.clone(),
@@ -475,18 +484,25 @@ pub(crate) fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, Str
     }))
 }
 
-operation!(Values: ValuesIn => ValuesOut, "machines.secrets", "Secrets for a step", "For the runner program: the values of the secrets of a step it holds. They are never kept in an answer to a command.");
+operation!(Values: ValuesIn => ValuesOut, "machines.secrets", "Secrets for a step", "For the runner program: the values of the secrets of a step it holds, and proofs of who it is. They are never kept in an answer to a command.");
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "MachineSecretsIn")]
 pub struct ValuesIn {
     #[serde(flatten)]
     pub machine: SignedIn,
     pub attempt: Attempt,
+    /// Only new proofs, for a step that is under way and was given the rest before.
+    #[serde(default)]
+    pub renew: bool,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "MachineSecrets")]
 pub struct ValuesOut {
     pub values: BTreeMap<String, String>,
+    /// Proofs of who the step is, by the environment variable that says in which file it finds each. Ask
+    /// again every few minutes, because each lasts 10.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub proofs: BTreeMap<String, String>,
 }
 impl Query for Values {
     fn run(v: &View, i: ValuesIn) -> Result<ValuesOut, Fault> {
@@ -496,7 +512,10 @@ impl Query for Values {
             if s.and_then(|s| s.hold).is_none_or(|h| h.runner != m.id || h.until <= v.now()) {
                 return Err(Fault::conflict("This step is no longer yours, so its secrets are not either."));
             }
-            Ok(ValuesOut { values: crate::secrets::values(v, &i.attempt)? })
+            Ok(ValuesOut {
+                values: if i.renew { BTreeMap::new() } else { crate::secrets::values(v, &i.attempt)? },
+                proofs: crate::proofs::values(v, &i.attempt)?,
+            })
         })
     }
 }

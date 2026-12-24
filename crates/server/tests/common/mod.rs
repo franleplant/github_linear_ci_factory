@@ -45,7 +45,7 @@ pub struct Side {
 
 /// What says that a person or a program did it, or is worked out from that: what people wrote counts
 /// for more in what is worth reading.
-const DIFFERS: [&str; 9] = [
+const DIFFERS: [&str; 13] = [
     "client",
     "client_name",
     "automatic",
@@ -53,6 +53,10 @@ const DIFFERS: [&str; 9] = [
     "last_by_person",
     "from_people",
     "highlights",
+    "looked",
+    "looks",
+    "unseen",
+    "written_by",
     "device",
     "this",
 ];
