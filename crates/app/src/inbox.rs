@@ -20,6 +20,7 @@ use kernel::*;
 use objects::{Source, diff};
 use rulebook::{Proposal, ProposalState, Question, Rule};
 use serde_json::Value;
+use tickets::customers::Customer;
 use tickets::direction::Direction;
 use tickets::documents::{Doc, DocEdit};
 use tickets::model::Ticket;
@@ -49,6 +50,7 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
             None => None,
         },
         "document" => v.get::<Doc>(&id)?.map(|d| d.title),
+        "customer" => v.get::<Customer>(&id)?.map(|c| c.name),
         "pull" => id.parse().ok().map(|id| v.get::<Pull>(&id)).transpose()?.flatten().map(|p| p.title),
         "claim" => v.by::<Claim>("id", &(&id,), None, 1)?.items.pop().map(|c| excerpt(&c.text, 120)),
         "workflow" => v.get::<Workflow>(&id)?.map(|w| w.name),
@@ -131,6 +133,7 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "access_review" => access_review(tx, h),
         "security" => security(tx, h),
         "overlap" => overlapping(tx, h),
+        "customer" => customer_news(tx, h),
         _ => Ok(()),
     }
 }
@@ -333,6 +336,22 @@ fn overlapping(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     // Whoever began the later of the two should know as well, so nobody counts as having done it.
     let h = Happened { actor: Actor::nobody("system"), ..h.clone() };
     tell(tx, &h, &t.holder, Why::Yours, &Notice { about: t.side.clone(), place: t.place.clone(), ..n })
+}
+
+/// Whoever is in touch with a customer, until the message to them was sent or dropped (PLAN-17).
+fn customer_news(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let waits = format!("news:{}", text(h, "news"));
+    match h.event.kind.as_str() {
+        "customer.news_drafted" => {
+            let what = "What this customer asked for is done. Read the message to them, and send it.";
+            // It waits for them also when they did the work themselves.
+            let h = Happened { actor: Actor::nobody("system"), ..h.clone() };
+            tell(tx, &h, &text(&h, "contact"), Why::Yours, &asks(&h, Kind::Request, what, &waits))
+        }
+        "customer.news_ended" => settled(tx, &h.event.subject, None, |w| w == waits),
+        "customer.removed" => settled(tx, &h.event.subject, None, |_| true),
+        _ => Ok(()),
+    }
 }
 
 /// Changes of a goal, or of work on it, that wait for someone to agree, and those that reached the
@@ -670,6 +689,7 @@ fn decision(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         }
         let n = asks(h, Kind::Decision, "You were asked to decide this.", "answer");
         for to in &d.ask {
+            let to = &::chat::holding::who_has(tx, &d, to)?;
             let quiet = message_by_id(tx, &d.message)?
                 .map(|m| tx.get::<Alert>(&(to.clone(), m.conversation, m.n)))
                 .transpose()?
@@ -677,6 +697,34 @@ fn decision(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             tell_quietly(tx, h, to, Why::Asked, &n, quiet.map_or(0, |a| a.deliver_at))?;
         }
         return Ok(());
+    }
+    let (from, to) = (text(h, "from"), text(h, "to"));
+    match h.event.kind.as_str() {
+        "decision.handed" => {
+            if from.is_empty() {
+                // It moved on, and whoever had it before no longer has to.
+                settled(tx, &h.event.subject, None, |w| w == "answer")?;
+            } else {
+                settled(tx, &h.event.subject, Some(&from), |w| w == "answer")?;
+            }
+            if !::chat::holding::waits_for(tx, &d)?.contains(&to) {
+                return Ok(());
+            }
+            let what = if from.is_empty() {
+                "Nobody took this question in time, so it is your turn to decide it."
+            } else {
+                "This question was handed to you to decide."
+            };
+            return tell(tx, h, &to, Why::Asked, &asks(h, Kind::Decision, what, "answer"));
+        }
+        "decision.taken" => {
+            // The others need not think of it any more.
+            for m in d.ask.iter().chain(&d.told).filter(|m| d.taken.as_ref().is_some_and(|t| t != *m)) {
+                settled(tx, &h.event.subject, Some(m), |w| w == "answer")?;
+            }
+            return Ok(());
+        }
+        _ => {}
     }
     over(tx, &h.event.subject)?;
     let what = match h.event.kind.as_str() {

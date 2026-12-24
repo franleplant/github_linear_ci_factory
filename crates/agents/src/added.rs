@@ -27,6 +27,10 @@ pub(crate) fn budgets(v: &View, agent: &str) -> Result<Vec<String>, Fault> {
 /// Why an agent cannot work now.
 pub(crate) fn why_paused(v: &View, m: &Member) -> Result<String, Fault> {
     if let Some(h) = v.holds(&m.id)?.first() {
+        // Why is for those who can see the agent.
+        if v.level(&Scope::org())? < Level::Read {
+            return Ok(format!("{} is paused. Whoever answers for it can let it go on.", m.name));
+        }
         return Ok(format!("{} is paused: {} Whoever answers for it can let it go on.", m.name, h.why));
     }
     Ok(match v.held_by(m)? {

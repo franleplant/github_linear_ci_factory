@@ -12,6 +12,7 @@ pub mod authors;
 pub mod branch;
 pub mod budget;
 pub mod compare;
+pub mod customers;
 pub mod deploy;
 pub mod direction;
 pub mod evidence;

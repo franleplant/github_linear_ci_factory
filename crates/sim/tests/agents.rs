@@ -1478,6 +1478,13 @@ fn an_agent_asks_a_person_and_goes_on_with_what_they_decide() {
     let q = open(&ana).remove(0);
     assert_eq!((&q["run"], &q["ask"], &q["recommended"]), (&run, &json!([ana]), &json!(0)), "{q}");
     assert!(open(&bo).is_empty());
+    // It counts for the agent, and for the workflow that its run is of.
+    let workflow = o.ok(&ana, "runs.get", json!({ "run": run }))["run"]["workflow"].clone();
+    for by in [format!("workflow:{}", workflow.as_str().unwrap()), q["asked_by"]["member"].as_str().unwrap().to_owned()]
+    {
+        let by = if by.contains(':') { by } else { format!("member:{by}") };
+        assert_eq!(o.ok(&ana, "decisions.questions", json!({ "by": by }))["open"], 1, "{by}");
+    }
     let answer = |who: &str, q: &Value, n: u64| {
         o.at(20, who, "decisions.answer", json!({ "decision": q["id"], "option": n, "comment": "Backed up." }))
     };

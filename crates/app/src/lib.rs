@@ -84,6 +84,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(direction::workers())
         .with(reviews::sources())
         .with(away::away())
+        .with(tickets::customers::WorkflowOf(workflow_of))
         .with(import::targets())
         .with(find::sources())
         .with(export::contents())
@@ -100,6 +101,11 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(ask::thinker())
         .with(ask::ready())
         .with(::find::Indexed(Arc::new(::find::index::InMemory::default())))
+}
+
+/// Which workflow a run belongs to, for what only runs of some workflows may do.
+fn workflow_of(v: &kernel::View, run: &str) -> Result<Option<String>, kernel::Fault> {
+    Ok(v.get::<workflows::model::Run>(&run.to_owned())?.map(|r| r.workflow))
 }
 
 // Each area has a line of its own, the last one too, so that two can be added at once: see .gitattributes.

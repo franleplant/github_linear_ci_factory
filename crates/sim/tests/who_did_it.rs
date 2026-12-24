@@ -72,8 +72,8 @@ const MEANS_SOMETHING_ELSE: [(&str, &str); 33] = [
     ("ApprovalAnswer.by", "As above."),
     ("ImportAccepted.by", "As above."),
     ("AgentTree.held_by", "The agent that is paused or gone, which did nothing here."),
-    ("PausedHold.by", "The pause, which says who made it."),
     ("LastLook.by", "Only a person can, on screen."),
+    ("PausedHold.by", "The pause, not a member."),
     ("FoundItem.by", "What the other service calls them."),
 ];
 

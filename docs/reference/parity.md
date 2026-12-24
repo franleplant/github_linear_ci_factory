@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-682 views and actions. 637 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+688 views and actions. 644 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -25,7 +25,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | What is held up | access | `access_held_up` | `plumbline access held-up` |
 | Invitations | access | `access_invitations` | `plumbline access invitations` |
 | Invite | access | `access_invite` | `plumbline access invite` |
-| Who am I | access, agents, chat, code, everywhere, exports, pulls, tickets, workflows | `access_me` | `plumbline access me` |
+| Who am I | access, agents, chat, code, everywhere, exports, plans, pulls, tickets, workflows | `access_me` | `plumbline access me` |
 | Member | access, agents | `access_member` | `plumbline access member` |
 | Members | access, chat, everywhere | `access_members` | `plumbline access members` |
 | Organization | access, everywhere | `access_organization` | `plumbline access organization` |
@@ -84,7 +84,6 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | Accept what an agent remembers | agents | `agents_accept_memory` | `plumbline agents accept-memory` |
 | Add ready-made workflow | agents | `agents_add_ready_made` | `plumbline agents add-ready-made` |
-| Apply improvement | agents | `agents_apply_improvement` | `plumbline agents apply-improvement` |
 | Assign a task to an agent | agents | `agents_assign` | `plumbline agents assign` |
 | Check an agent | agents | `agents_check` | `plumbline agents check` |
 | Compare versions of an agent | agents | `agents_compare` | `plumbline agents compare` |
@@ -96,32 +95,19 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Make an agent forget | agents | `agents_forget` | `plumbline agents forget` |
 | Agent | agents | `agents_get` | `plumbline agents get` |
 | Read a draft | agents | `agents_get_draft` | `plumbline agents get-draft` |
-| Propose an improvement | agents | `agents_improve` | `plumbline agents improve` |
 | Judge a task | agents | `agents_judge` | `plumbline agents judge` |
 | Lift emergency stop | agents | `agents_lift_stop` | `plumbline agents lift-stop` |
 | Agents | agents, workflows | `agents_list` | `plumbline agents list` |
 | What an agent remembers | agents | `agents_memory` | `plumbline agents memory` |
-| Pause agent | agents | `agents_pause` | `plumbline agents pause` |
 | Quality of work | agents | `agents_quality` | `plumbline agents quality` |
 | Ready-made workflows | agents | `agents_ready_made` | `plumbline agents ready-made` |
-| Let agent go on | agents | `agents_resume` | `plumbline agents resume` |
 | Save agent | agents | `agents_save` | `plumbline agents save` |
 | Change an agent's limit | agents | `agents_set_limit` | `plumbline agents set-limit` |
 | Stop all agents | agents | `agents_stop_all` | `plumbline agents stop-all` |
-| Take over agent | agents | `agents_take_over` | `plumbline agents take-over` |
 | Tell a working agent | agents | `agents_tell` | `plumbline agents tell` |
 | Record of an agent | agents | `agents_transcript` | `plumbline agents transcript` |
 | Versions of an agent | agents | `agents_versions` | `plumbline agents versions` |
 | Agent at work | agents | `agents_work` | `plumbline agents work` |
-
-## approvals
-
-| View or action | On screen | MCP | Command line |
-|---|---|---|---|
-| One approval | agents | `approvals_get` | `plumbline approvals get` |
-| Approvals | agents | `approvals_list` | `plumbline approvals list` |
-| Actions that need approval | agents | `approvals_policies` | `plumbline approvals policies` |
-| Set which actions need approval | agents | `approvals_set_policy` | `plumbline approvals set-policy` |
 
 ## budgets
 
@@ -302,6 +288,21 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Receive from a service | Not on screen | `connections_receive` | `plumbline connections receive` |
 | Services to connect | agents | `connections_services` | `plumbline connections services` |
 
+## customers
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Record a request | plans | `customers_ask` | `plumbline customers ask` |
+| Customer | plans | `customers_get` | `plumbline customers get` |
+| Let a workflow write to customers | plans | `customers_let_send` | `plumbline customers let-send` |
+| Customers | plans | `customers_list` | `plumbline customers list` |
+| Remove customer | plans | `customers_remove` | `plumbline customers remove` |
+| Remove request | plans | `customers_remove_request` | `plumbline customers remove-request` |
+| Save customer | plans | `customers_save` | `plumbline customers save` |
+| Workflows that write to customers | plans | `customers_senders` | `plumbline customers senders` |
+| Tell customer | plans | `customers_tell` | `plumbline customers tell` |
+| Who wants it | plans | `customers_wanting` | `plumbline customers wanting` |
+
 ## cycles
 
 | View or action | On screen | MCP | Command line |
@@ -318,9 +319,15 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Ask for a decision | chat | `decisions_ask` | `plumbline decisions ask` |
 | End a standing answer | chat | `decisions_end_standing` | `plumbline decisions end-standing` |
 | Decision | chat | `decisions_get` | `plumbline decisions get` |
+| Give back | chat | `decisions_give_back` | `plumbline decisions give-back` |
+| Hand over | chat | `decisions_hand_over` | `plumbline decisions hand-over` |
 | Decisions | chat, tickets | `decisions_list` | `plumbline decisions list` |
+| How much it asks | everywhere | `decisions_questions` | `plumbline decisions questions` |
 | Set a standing answer | chat | `decisions_set_standing` | `plumbline decisions set-standing` |
+| Let someone answer for you | chat | `decisions_stand_in` | `plumbline decisions stand-in` |
+| Who answers for whom | chat | `decisions_stand_ins` | `plumbline decisions stand-ins` |
 | Standing answers | chat | `decisions_standing` | `plumbline decisions standing` |
+| Take | chat | `decisions_take` | `plumbline decisions take` |
 | Withdraw | chat | `decisions_withdraw` | `plumbline decisions withdraw` |
 
 ## deployments
@@ -394,7 +401,6 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Piece of evidence | evidence | `evidence_get` | `plumbline evidence get` |
 | Link check to claim | evidence | `evidence_link` | `plumbline evidence link` |
 | Evidence of a repository | evidence | `evidence_list` | `plumbline evidence list` |
-| Say what is not shown | Not on screen | `evidence_not_shown` | `plumbline evidence not-shown` |
 | Open ticket for failing case | evidence | `evidence_open_ticket` | `plumbline evidence open-ticket` |
 | Evidence overview | evidence | `evidence_overview` | `plumbline evidence overview` |
 | Add or remove critical code | evidence | `evidence_pick_code` | `plumbline evidence pick-code` |
@@ -981,7 +987,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | What it considered | workflows | `workflows_history` | `plumbline workflows history` |
 | Workflows in code | workflows | `workflows_in_code` | `plumbline workflows in-code` |
 | How workflows are written | workflows | `workflows_language` | `plumbline workflows language` |
-| Workflows | agents, everywhere, workflows | `workflows_list` | `plumbline workflows list` |
+| Workflows | agents, everywhere, plans, workflows | `workflows_list` | `plumbline workflows list` |
 | Past events for a test | workflows | `workflows_past` | `plumbline workflows past` |
 | Pause workflow | workflows | `workflows_pause` | `plumbline workflows pause` |
 | What fails now | workflows | `workflows_problems` | `plumbline workflows problems` |
@@ -1019,16 +1025,13 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Remove password. Stops your password from signing you in.
 - Get a new recovery code. Replaces the code that gives you your account back if you lose every other way in.
 - Accept what an agent remembers. Says that something an agent learned from outside can be relied on. Until a person does this, trusted runs do not use it.
-- Apply improvement. Puts a proposed change to an agent in force, exactly as it was compared with the version there is. All tasks of the comparison have to be over, and the agent must not have changed since.
 - Judge a task. Says which version did a task better, after reading what both did. That counts instead of how the agents say it went.
-- Let agent go on. Ends every pause of this agent that someone set by hand. If something else holds it, such as a sponsor who left or an agent that added it, it stays paused, and the answer says so.
-- Take over agent. Accepts an agent as it stands. The agents that added or changed it do not count any more, so it no longer pauses with them or spends from their budgets. From then on it can do at most what you can do now.
-- Set which actions need approval. Says which actions of agents and programs wait until a person has approved exactly that action. Only a person who manages the place can do this.
 - Accept change to rules. Accepts exactly one change to a file that decides what automation may do, such as a workflow that asks for more than it had. A person who manages the repository has to do this. Until then the earlier version stays in force.
 - Transfer repository. Makes a code with which someone in another organization can take a repository over, within 7 days. Once they do, it is theirs: code, branches, releases and rules move, old addresses lead there, and nobody here can change it. Pull requests and tickets stay here, and open pull requests are closed.
 - Remove branch rule. Ends a rule, with a reason. The branches it covered can then change without it. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.
 - Set branch rule. Adds a rule for branches, or changes one, with a reason. All rules that cover a branch apply together. Only a person can do this. Anyone else can propose it with `rules.propose`.
 - Take over repository. Brings a repository here from another organization, with the code that someone who manages it there gave you. You manage it, and only those you invite see it. Its workflows start only once someone accepts them. Look at code.arrivals to see when it is here.
+- Let a workflow write to customers. Allows a workflow to send messages to customers without a person looking at each, or no longer. Everything it sends is on the customer's page.
 - Set a standing answer. Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. Changing one ends what it let runs do so far. An agent that works from outside has no run to hold, so its questions go to a person.
 - Approve deployment. Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.
 - Agree to a change of direction. Makes it happen, for everything that you may change yourself. The rest waits for someone who may. Agents at work are told, and go on, stop or start over as agreed. Refused if anything is not as you were shown, and says what.

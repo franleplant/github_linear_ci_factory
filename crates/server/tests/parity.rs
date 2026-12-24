@@ -327,6 +327,7 @@ async fn actions_with_consequences_say_so() {
             "chat.remove_member",
             "code.cancel_transfer",
             "code.offered_transfer",
+            "inbox.remove_device",
         ];
         if mild.contains(&op.name) {
             continue;

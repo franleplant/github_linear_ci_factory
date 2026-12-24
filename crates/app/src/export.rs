@@ -53,6 +53,11 @@ fn organization() -> Vec<Kind> {
         "access-reviews" ::access::reviews::Review, "", "Reviews of who and what has access.";
         "access-review-answers" ::access::reviews::Entry, "", "What each review asked about, and what was answered.";
         "programs" kernel::access::Client, "member", "Programs that are connected for someone.";
+        "let-in" kernel::access::LetIn, "member", "Who was let into one private place, such as a report of a vulnerability.";
+        "agent-pauses" kernel::AgentHold, "by", "Agents that are paused, and why.";
+        "approvals" approvals::Approval, "by", "What agents asked to be approved, and what people answered.";
+        "approval-rules" approvals::Policy, "", "What agents may do only with a person's approval.";
+        "stopped-by-rules" rulebook::Stop, "by", "What a rule stopped someone from doing, and how often.";
         "rules" rulebook::Rule, "", "Rules for how work is done.";
         "rule-proposals" rulebook::Proposal, "by", "Rules that were proposed.";
         "rule-questions" rulebook::Question, "by", "Questions about rules.";
@@ -139,6 +144,7 @@ fn code_and_changes() -> Vec<Kind> {
         "unattended-policies" p::unattended::Policy, "set_by", "What may merge without a person.";
         "unattended-policy-versions" p::unattended::PolicyVersion, "set_by", "The same as it was before.";
         "merge-queues" q::Line, "", "Merge queues.";
+        "vulnerability-reports" security::Report, "by", "Vulnerabilities that were reported in private.";
         "merge-queue-entries" q::Entry, "by", "What was in a merge queue.";
         "merge-queue-tests" q::Test, "", "What a merge queue tested together.";
         "claims" e::Claim, "by", "Claims about the code.";
@@ -146,6 +152,7 @@ fn code_and_changes() -> Vec<Kind> {
         "claim-history" e::Point, "", "How claims stood before.";
         "claim-evidence" e::Match, "by", "Which result speaks for which claim.";
         "claim-vouches" e::Vouch, "by", "Claims that a person vouched for.";
+        "claims-not-shown" evidence::owed::NotShown, "by", "Claims that nothing shows, as someone said, and why.";
         "claim-objections" e::Against, "by", "Reports against claims.";
         "accepted-warnings" e::WarningAccepted, "by", "Warnings about evidence that someone accepted.";
         "critical-code" e::Pick, "by", "Code that is marked as critical.";
@@ -249,6 +256,7 @@ fn conversations() -> Vec<Kind> {
 fn personal() -> Vec<Kind> {
     kinds! {
         "drafts" c::model::Draft, "member", "What you have not sent yet.";
+        "stand-ins" c::holding::StandIn, "member", "Who answers what you are asked, and until when.";
         "scheduled-messages" c::model::Scheduled, "actor", "Messages that are to be sent later.";
         "read-positions" c::model::Reading, "member", "How far you read each conversation.";
         "mentions" c::model::Alert, "member", "Messages that were for you.";
@@ -312,8 +320,11 @@ const AGAIN: &str = "What Plumbline works out by itself from the rest or needs o
 const OTHERS: &str = "What connects this organization with another one: shared channels and offers of repositories. What was written in them is in `messages`.";
 const SENT: &str = "What was sent to outgoing addresses.";
 const RETOLD: &str = "What a model retold of what agents wrote to each other, which is in `messages`, `ticket-notes` and `agent-sessions`.";
+const ADDED: &str =
+    "What the agents that added or changed another agent could do at that time. Who did so is in `history`.";
 /// Tables that are not in any export, each with the reason, which is in the archive too.
 const LEFT_OUT: &[(&str, &str)] = &[
+    ("agent_counts", ADDED),
     ("added_from_outside", AGAIN),
     ("advised", AGAIN),
     ("branch_rule_trial", AGAIN),

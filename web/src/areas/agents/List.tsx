@@ -5,7 +5,7 @@ import { useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { AgentDefinition, Member, Ops, Scope } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Act, By, Facts, FormButton, Loaded, Notice, ObjectPage, Row, Rows, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Time, Who, useNames, usePlaces } from "../../ui";
+import { Act, By, Facts, FormButton, Loaded, Notice, ObjectPage, Questions, Row, Rows, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Time, Who, useNames, usePlaces } from "../../ui";
 import { DoingNow, WorkOf } from "./AtWork";
 import { Comparisons } from "./Compare";
 import { effortNames, levelNames } from "./Editor";
@@ -211,6 +211,7 @@ export function OneAgent() {
                     ]}
                   />
                 </Side>
+                <Questions by={`member:${id}`} />
                 {versions.length > 0 && (
                   <Side title={t("Versions")}>
                     <ul className="plain">

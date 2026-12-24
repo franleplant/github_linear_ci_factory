@@ -264,6 +264,20 @@ pub fn settings() -> Settings {
         ),
         s(
             Of::Organization,
+            "approvals",
+            "Approvals",
+            "What agents may do only after a person approved exactly that.",
+            "approve confirm permission ask risk agent",
+            &["approvals.set_policy"],
+            |v, _| {
+                let n: usize =
+                    v.list::<approvals::Policy>(&(), None, usize::MAX)?.items.iter().map(|p| p.operations.len()).sum();
+                some(n, count(n, "action", "actions", "Nothing needs one"))
+            },
+            |_| "/agents/approvals".into(),
+        ),
+        s(
+            Of::Organization,
             "standing",
             "Standing answers",
             "Kinds of questions from agents that are answered yes in advance, within limits.",

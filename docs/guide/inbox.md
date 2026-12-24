@@ -80,11 +80,11 @@ The company behind the browser passes alerts on. It learns the address of your P
 plumbline inbox devices
 ```
 
-A browser gives the address and the keys that `add_device` takes. These are made up.
+A browser gives the address and the keys that `inbox add-device` takes. These are made up.
 
 ```sh
-DEVICE=$(plumbline inbox add_device --name Phone --address https://push.example/send/k3f9 --key BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4 --secret BTBZMqHH6r4Tts7J_aSIgg --only items.0.id)
-plumbline inbox remove_device $DEVICE
+DEVICE=$(plumbline inbox add-device --name Phone --address https://push.example/send/k3f9 --key BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4 --secret BTBZMqHH6r4Tts7J_aSIgg --only items.0.id)
+plumbline inbox remove-device $DEVICE
 ```
 
 A program that shows notifications at once asks for what arrived since it last asked.
