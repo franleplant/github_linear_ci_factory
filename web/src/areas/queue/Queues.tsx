@@ -8,7 +8,7 @@ import { Act, By, CheckField, FormButton, Loaded, More, Notice, Page, Picker, Ro
 import { OneEntry } from "./Entry";
 import { Measured } from "./Measured";
 import { Settings } from "./Settings";
-import { Checks, type QueueNow, EntryState, Expected, Place, lineAt, numbersOf, pullsNamed, titleOfEntry } from "./state";
+import { Checks, type QueueNow, EntryState, Expected, Missing, Place, lineAt, numbersOf, pullsNamed, titleOfEntry } from "./state";
 import "./queue.css";
 
 function All() {
@@ -232,6 +232,8 @@ function Line(p: { queue: QueueNow }) {
   const { entries, tests, branch, checks, recent } = p.queue;
   const inTests = new Set(tests.flatMap((x) => x.test.entries));
   const waiting = entries.filter((e) => !inTests.has(e.entry.id));
+  // The same check is missing for everyone behind, so it is said once, for the first.
+  const first = tests.find((x) => x.checks.some((c) => c.missing));
   if (entries.length === 0)
     return (
       <>
@@ -243,6 +245,7 @@ function Line(p: { queue: QueueNow }) {
     );
   return (
     <>
+      {first && first.checks.filter((c) => c.missing).map((c) => <Missing key={c.name} check={c} test={first} />)}
       <div>
         <Rows label={t("In line for {branch}", { branch })} className="queue-line">
           <li className="queue-knot">

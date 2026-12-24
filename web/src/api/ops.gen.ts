@@ -884,6 +884,7 @@ export type CheckAssumption = {
   what: string;
 };
 export type CheckEnded = "passed" | "failed" | "undecided";
+export type CheckGiven = "ready" | "nothing" | "off" | "not_for_queue";
 /** The only files a check could read, and what was in them (EV-9). */
 export type CheckInputs = {
   paths: (string)[];
@@ -3779,6 +3780,10 @@ export type Offered = {
 };
 /** A Git object identifier: 40 hexadecimal digits. */
 export type Oid = string;
+export type OneCheckGiven = {
+  check: string;
+  gives: CheckGiven;
+};
 /** Where one piece of content came from. Made by [`crate::Tx::origin`], and kept beside the content. */
 export type Origin = {
   /** Identifies the exact content, which is what someone accepts. */
@@ -4324,6 +4329,8 @@ export type QueueCheckCount = {
   check: string;
   times: number;
 };
+/** How far the workflows of a repository are with a check that a branch asks for. */
+export type QueueCheckGiven = "ready" | "nothing" | "off" | "not_for_queue";
 export type QueueCheckShown = {
   name: string;
   verdict: QueueVerdict;
@@ -4331,6 +4338,8 @@ export type QueueCheckShown = {
   unreliable: boolean;
   /** How many times it failed on exactly these contents in earlier tests. */
   failed_before: number;
+  /** Why nothing will say how it went, if no workflow gives this check here. The entry leaves when the time for its test is over. */
+  missing?: QueueCheckGiven | null;
 };
 export type QueueDay = {
   /** Milliseconds since 1970. */
@@ -8426,6 +8435,14 @@ export interface Ops {
   at: number;
   /** Why it could not be sent at that time. Schedule it again or cancel it. */
   refused?: string | null;
+} };
+  /** Whether a workflow gives the checks that a branch's rules ask for, by name. If none does, nothing that needs the check can merge. Checks that another service reports are not looked at, because it says so only when it does. */
+  "checks.given": { input: {
+  repo: string;
+  /** The names, at most 100. */
+  checks: (string)[];
+}; output: {
+  checks: (OneCheckGiven)[];
 } };
   /** Every check on one exact version of a repository, with all of its results. */
   "checks.list": { input: {
@@ -18321,6 +18338,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "chat.stop_sharing": { title: "Stop sharing", about: "Ends the sharing of a channel with another organization, or takes back the offer. Its members lose access at once. What they wrote stays.", query: false, destructive: true, needs: ["share"], fields: {"share":"text"} },
   "chat.unread": { title: "Unread", about: "Everything you have not read, in one place, by conversation.", query: true, destructive: false, needs: [], fields: {"threads_only":"flag"} },
   "chat.unschedule": { title: "Do not send", about: "Takes back a message that waits for its time. You get its text back.", query: false, destructive: false, needs: ["id"], fields: {"id":"text"} },
+  "checks.given": { title: "Who gives a check", about: "Whether a workflow gives the checks that a branch's rules ask for, by name. If none does, nothing that needs the check can merge. Checks that another service reports are not looked at, because it says so only when it does.", query: true, destructive: false, needs: ["repo","checks"], fields: {"repo":"text","checks":"texts"} },
   "checks.list": { title: "Checks", about: "Every check on one exact version of a repository, with all of its results.", query: true, destructive: false, needs: ["repo","commit"], fields: {"repo":"text","commit":"text"} },
   "checks.report": { title: "Report a check", about: "For another service: says how its check went on one exact version. It is always shown as reported, and is required for a branch only if the branch's rules name it and you.", query: false, destructive: false, needs: ["repo","commit","name","state"], fields: {"repo":"text","commit":"text","name":"text","state":"text","link":"text"} },
   "code.about_path": { title: "Who owns a file", about: "Who owns a file, and which parts of it are critical and why, by what the same version of the repository says.", query: true, destructive: false, needs: ["repo","path"], fields: {"repo":"text","at":"text","path":"text"} },
