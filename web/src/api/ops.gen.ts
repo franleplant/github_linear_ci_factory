@@ -1608,6 +1608,8 @@ export type DeployPolicy = {
   own?: boolean;
   /** Keep older deployments in line when a newer one arrives, instead of withdrawing them. */
   keep_older?: boolean;
+  /** People depend on what runs here, so when a deployment fails, that is the first thing whoever manages the place sees on Now. If this is not said, it is so for a target named `production`. */
+  production?: boolean | null;
 };
 /** Somewhere that software runs, such as production. */
 export type DeployTarget = {
@@ -1663,6 +1665,8 @@ export type Deployment = {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 };
@@ -2428,6 +2432,8 @@ export type FoundThing = {
   place: Scope;
   /** Whether it is still open. Absent for what never ends. */
   open?: boolean | null;
+  /** Whether it is still open, or how it ended. */
+  stands?: ThingStands | null;
   /** When it last changed, in milliseconds since 1970. */
   at: number;
   /** It comes first because it is connected to what you are looking at. */
@@ -3620,6 +3626,8 @@ export type Need = {
   since: number;
   /** What settles it or takes it a step further, the likeliest first. Empty if you have to look at it before you can decide, as with a review. */
   actions: (NeedAction)[];
+  /** Everyone who asks this, if several ask the same. The actions answer all of them. To answer one separately, leave its decision out of the input. */
+  same?: (SameQuestion)[];
 };
 /** Something you can do about it right there. */
 export type NeedAction = {
@@ -3633,7 +3641,7 @@ export type NeedAction = {
   /** Whoever asks would take this one. */
   recommended?: boolean;
 };
-export type NeedKind = "decision" | "review" | "change" | "ticket" | "conversation" | "request";
+export type NeedKind = "decision" | "review" | "change" | "ticket" | "conversation" | "request" | "look" | "failure";
 /** One thing that is still needed. */
 export type Needed = {
   what: NeededWhat;
@@ -5144,6 +5152,19 @@ export type SaidAbout = {
   why: string;
   origin: Origin;
 };
+/** One of several who ask the same question. */
+export type SameQuestion = {
+  /** Its own decision, such as `decision:x7k2`. */
+  about: string;
+  /** Who asks. */
+  by: string;
+  /** What the answer affects there, such as `ticket:k3f9`. */
+  affects: (string)[];
+  /** What this one will do, for each of the `actions`, in the same order. */
+  then: (string)[];
+  /** Milliseconds since 1970. */
+  since: number;
+};
 export type SampleEvent = {
   /** Such as `branch.moved`, or `schedule` or `request`. */
   kind: string;
@@ -5733,6 +5754,8 @@ export type There = {
   /** How long messages are kept: the shorter time of the two organizations. */
   keep_days?: number | null;
 };
+/** How something stands: still open, or how it ended. */
+export type ThingStands = "open" | "merged" | "closed" | "done" | "cancelled" | "answered" | "expired" | "withdrawn" | "refused" | "succeeded" | "failed" | "live" | "replaced" | "rolled_back" | "archived" | "duplicate";
 export type ThreadInfo = {
   /** Read it with `chat.read`. */
   conversation: string;
@@ -9822,6 +9845,19 @@ export interface Ops {
   closed_at?: number | null;
   comment?: string;
 } };
+  /** Gives one answer to the same question from several. They have to ask the same, with the same options, in the same place, and about the same kind of thing. A question that approves something is always answered by itself. */
+  "decisions.answer_together": { input: {
+  /** 1 to 100 open decisions. Leave out any that should have another answer. */
+  decisions: (string)[];
+  /** Counted from 0. */
+  option: number;
+  /** Why, for whoever reads it later. */
+  comment?: string;
+}; output: {
+  answered: (Decision)[];
+  /** Those that were over already, so this answer does not count for them. */
+  over: (Decision)[];
+} };
   /** Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time. */
   "decisions.ask": { input: {
   /** Where to ask: `channel:…`, `thread:…`, or the object it is about, such as `ticket:k3f9`. */
@@ -9987,6 +10023,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10060,6 +10098,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10106,6 +10146,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10153,6 +10195,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10202,6 +10246,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10248,6 +10294,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10295,6 +10343,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -10341,6 +10391,8 @@ export interface Ops {
   began_at?: number | null;
   live_at?: number | null;
   ended_at?: number | null;
+  /** Since when it is paused because something failed. Absent when it goes on. */
+  failed_at?: number | null;
   /** What the steps before it gave, for its commands. Going back to it needs the same again. */
   given: unknown;
 } };
@@ -11350,9 +11402,9 @@ export interface Ops {
   /** When your last visit was, in milliseconds since 1970. */
   last_visit: number;
 } };
-  /** What needs you now: decisions, reviews, your tickets and changes, and what was said to you, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit. */
+  /** What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what landed since your last visit. */
   "home.show": { input: Record<string, never>; output: {
-  /** What needs you, whoever is held up first. */
+  /** What needs you: open flags and failures in production, then what people wait for, then what agents wait for, then the rest, each by how long. */
   needs: (Need)[];
   /** How many more there are. */
   more: number;
@@ -18472,6 +18524,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "cycles.get": { title: "Cycle", about: "One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets.", query: true, destructive: false, needs: ["cycle"], fields: {"cycle":"text"} },
   "cycles.list": { title: "Cycles", about: "The cycles of a team, latest first: the ones to come, the current one, and those before it, with how much is planned and finished in each.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
   "decisions.answer": { title: "Answer", about: "Chooses an option of an open decision. Only the first answer counts, and it cannot be changed.", query: false, destructive: false, needs: ["decision","option"], fields: {"decision":"text","option":"json","comment":"text"} },
+  "decisions.answer_together": { title: "Answer together", about: "Gives one answer to the same question from several. They have to ask the same, with the same options, in the same place, and about the same kind of thing. A question that approves something is always answered by itself.", query: false, destructive: false, needs: ["decisions","option"], fields: {"decisions":"texts","option":"json","comment":"text"} },
   "decisions.ask": { title: "Ask for a decision", about: "Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time.", query: false, destructive: false, needs: ["conversation","question","options"], fields: {"conversation":"text","question":"text","options":"json","recommended":"json","ask":"texts","needs_person":"flag","deadline":"json","on_silence":"json","about":"texts","instead_of":"text","from_message":"text"} },
   "decisions.get": { title: "Decision", about: "A decision, its options, and how it ended.", query: true, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
   "decisions.list": { title: "Decisions", about: "Decisions you can see, newest first: those still open, those waiting on you, or those about an object.", query: true, destructive: false, needs: [], fields: {"mine":"flag","about":"text","closed":"flag","text":"text","after":"text"} },
@@ -18546,7 +18599,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "flags.watched": { title: "What is watched for", about: "Which behavior of agents is flagged and which is not, how often each kind of flag was harmless, and who turned any of them off.", query: true, destructive: false, needs: [], fields: {} },
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
   "home.look": { title: "Look at what needs you", about: "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown.", query: false, destructive: false, needs: [], fields: {} },
-  "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, in the order of who or what is held up, each with what settles it. Also what the agents you answer for are doing, and what landed since your last visit.", query: true, destructive: false, needs: [], fields: {} },
+  "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what landed since your last visit.", query: true, destructive: false, needs: [], fields: {} },
   "imports.accept": { title: "Accept import", about: "Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","only_members":"flag"} },
   "imports.begin": { title: "Import", about: "Writes what an import found, or goes on with one that was stopped. Work goes on meanwhile, and nobody is notified of what arrives.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","twice":"flag"} },
   "imports.conflicts": { title: "Import conflicts", about: "Fields that were changed both here and there since the last import. They stay as they are here until someone decides.", query: true, destructive: false, needs: ["import"], fields: {"import":"text","after":"text"} },
