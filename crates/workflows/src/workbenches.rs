@@ -13,11 +13,12 @@ use crate::engine::{self, Start, version};
 use crate::in_code::Repositories;
 use crate::model::*;
 use crate::ops::{Done, operation};
+use files::File;
 use files::store::Kept;
 use kernel::op::RefusalCode;
 use kernel::tx::Page;
 use kernel::*;
-use rules::workbenches::{Ends, Times, ends, may_open};
+use rules::workbenches::{Ends, Moves, Stays, Times, ends, may_open};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -57,7 +58,7 @@ pub struct Workbench {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kept_until: Option<u64>,
     /// It worked with something from outside that nobody accepted, and so does whatever goes on
-    /// from there.
+    /// from there. Then it cannot push.
     #[serde(default)]
     pub untrusted: bool,
 }
@@ -87,9 +88,66 @@ pub(crate) fn unpushed(v: &View, door: &str) -> Result<Option<String>, Fault> {
     Ok(v.get::<Unpushed>(&door.to_owned())?.map(|u| u.file))
 }
 
-/// The key of a workbench can read its repository, whatever else its opener may do.
-pub(crate) fn caps(place: &Scope) -> Caps {
-    Caps { elsewhere: Level::None, places: BTreeMap::from([(place.clone(), Level::Read)]), operations: None }
+/// What a workbench had that was not pushed, for whoever opened it. They can look at it outside, where
+/// none of the programs of the workbench run, and push it from there. Gives a name for it.
+pub fn take_out(v: &View, id: &str) -> Result<(String, File), Fault> {
+    let d = doors::load(v, id)?;
+    if d.workbench.is_none() {
+        return Err(Fault::not_found("such workbench"));
+    }
+    may_enter(v, &d)?;
+    let nothing = || Fault::not_found("work that was not pushed from it");
+    v.as_system("it is theirs, as decided above", |v| {
+        let file = unpushed(v, &d.id)?.ok_or_else(nothing)?;
+        let f = v.get::<File>(&file)?.ok_or_else(nothing)?;
+        Ok((format!("{}.bundle", d.branch.unwrap_or_default().replace('/', "-")), f))
+    })
+}
+
+/// The key of a workbench can read its repository and push to it, whatever else its opener may do.
+/// What it may move there is in [`may_move`].
+pub(crate) fn caps(v: &View, place: &Scope) -> Caps {
+    let reads = v.registry().ops.iter().filter(|(_, o)| o.is_query()).map(|(name, _)| (*name).to_owned());
+    let operations = reads.chain(["code.receive", "code.push"].map(str::to_owned)).collect();
+    Caps {
+        elsewhere: Level::None,
+        places: BTreeMap::from([(place.clone(), Level::Write)]),
+        operations: Some(operations),
+    }
+}
+/// The workbench that whoever asks works in, if they do.
+pub(crate) fn at_work(v: &View, who: &Actor) -> Result<Option<Door>, Fault> {
+    let Some(run) = &who.run else { return Ok(None) };
+    v.as_system("where someone works decides what they may do there", |v| {
+        let run = v.get::<Run>(run)?;
+        let behind = run.and_then(|r| r.behind).filter(|b| b.kind == DoorKind::Workbench);
+        behind.map(|b| doors::load(v, &b.door)).transpose()
+    })
+}
+/// Refuses what a workbench may not move in a repository. `name` is the whole name of a branch or tag.
+pub fn may_move(v: &View, repo: &Scope, name: &str) -> Result<(), Fault> {
+    let Some(d) = at_work(v, v.actor())? else { return Ok(()) };
+    let own = d.branch.as_deref().unwrap_or_default();
+    let what = match name.strip_prefix("refs/heads/") {
+        Some(b) if b == own && *repo == d.place => Moves::ItsBranch,
+        _ => Moves::Other,
+    };
+    let why = match rules::workbenches::may_move(what, v.level(repo)?, v.in_untrusted_run()) {
+        Ok(()) => return Ok(()),
+        Err(Stays::Untrusted) => {
+            "This workbench worked with something from outside that nobody accepted, so it cannot push.".into()
+        }
+        Err(Stays::NotItsBranch) => format!(
+            "This workbench can push only to its own branch, {own}. For another branch, open a workbench there."
+        ),
+        Err(Stays::NoAccess) => "You cannot change this repository any more. Ask someone who manages it.".into(),
+    };
+    Err(Fault::refuse(RefusalCode::Forbidden, why))
+}
+/// Whether whoever asks works in a workbench that has seen nothing from outside so far. Then it is not
+/// shown what others brought from there, so that it can go on pushing.
+pub fn stays_clean(v: &View) -> Result<bool, Fault> {
+    Ok(at_work(v, v.actor())?.is_some() && !v.in_untrusted_run())
 }
 /// Its step as a command, which is what machines know.
 pub(crate) fn as_command(s: &mut Step) {
@@ -228,6 +286,14 @@ fn begin(tx: &mut Tx, mut d: Door, contents: Contents) -> Result<Door, Fault> {
             w.name
         )));
     }
+    // It does no more for anyone than whoever answers for its workflow could.
+    let owner = Actor::member(&w.owner, "run");
+    if tx.as_system("only whether they still can", |tx| tx.level_for(&owner, &place))? < Level::Write {
+        return Err(Fault::conflict(format!(
+            "Whoever answers for the workflow {} cannot change this repository any more. Someone who manages the repository can take the workflow over.",
+            w.name
+        )));
+    }
     let step = &def.steps[usize::try_from(at).unwrap_or(0)];
     let asked = step.workbench.clone().unwrap_or_default();
     let old = d.workbench.take();
@@ -266,6 +332,9 @@ fn begin(tx: &mut Tx, mut d: Door, contents: Contents) -> Result<Door, Fault> {
         match engine::start(tx, &w, d.version, s)? {
             Ok(r) => {
                 d.run = r.id;
+                if let Some(w) = d.workbench.as_mut() {
+                    w.untrusted |= r.untrusted;
+                }
                 tx.put(&d)?;
                 doors::tell(tx, &d)?;
                 Ok(d)

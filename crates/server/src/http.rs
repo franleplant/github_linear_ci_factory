@@ -142,6 +142,12 @@ pub fn doors() -> Vec<Door> {
             crate::files::exports,
         ),
         Door::new(
+            "/unpushed/{org}/{workbench}",
+            "Gives whoever opened a workbench what they had not pushed from it, as a Git bundle.",
+            "Agents open no workbenches, so there is nothing for them here.",
+            crate::files::from_workbenches,
+        ),
+        Door::new(
             "/raw/{org}/{repo}/{*path}",
             "Gives a file as it is in a repository.",
             "code_file, or this same address with the agent's access token.",

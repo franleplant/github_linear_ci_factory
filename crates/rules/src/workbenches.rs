@@ -1,10 +1,36 @@
-//! Places to work (CI-20): who may open one, and when it stops by itself.
+//! Places to work (CI-20): who may open one, what it may change, and when it stops by itself.
 
 use crate::access::Level;
 
 /// Whoever can change the code can open one. Whoever can only read it needs a policy that says so.
 pub fn may_open(level: Level, readers_may: bool) -> bool {
     level >= Level::Write || (readers_may && level >= Level::Read)
+}
+
+/// What a workbench wants to move in its repository: a branch, or anything else such as a tag.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum Moves {
+    ItsBranch,
+    Other,
+}
+/// Why a workbench may not move something.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stays {
+    /// It worked with something from outside that nobody accepted.
+    Untrusted,
+    NotItsBranch,
+    /// Whoever opened it may not change the repository.
+    NoAccess,
+}
+/// Whether a workbench may move a branch or tag. The rules for the branch come on top of this.
+pub fn may_move(what: Moves, opener: Level, untrusted: bool) -> Result<(), Stays> {
+    match (what, untrusted) {
+        (_, true) => Err(Stays::Untrusted),
+        (Moves::Other, _) => Err(Stays::NotItsBranch),
+        (Moves::ItsBranch, _) if opener < Level::Write => Err(Stays::NoAccess),
+        _ => Ok(()),
+    }
 }
 
 /// Times are in milliseconds.
@@ -48,6 +74,15 @@ mod proofs {
         assert!(!may || level >= Level::Read);
         assert!(!may || readers_may || level >= Level::Write);
         assert!(may || level < Level::Write);
+    }
+
+    /// CI-20, G14: a workbench moves its own branch and nothing else, only for someone who may change the
+    /// code, and nothing at all once it worked with something from outside.
+    #[kani::proof]
+    fn a_workbench_moves_only_its_own_branch() {
+        let (what, opener, untrusted): (Moves, Level, bool) = (kani::any(), kani::any(), kani::any());
+        let may = may_move(what, opener, untrusted).is_ok();
+        assert_eq!(may, what == Moves::ItsBranch && opener >= Level::Write && !untrusted);
     }
 
     /// CI-20: it never stops while somebody uses it, never goes on for longer than it may, and once it

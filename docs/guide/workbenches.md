@@ -19,7 +19,25 @@ plumbline previews get $WORKBENCH
 
 Asking again gives the same one. Its terminal is on its page.
 
-What a workbench can reach is little. It can read this repository, and nothing else that you may see or do. It has no secrets. For now it cannot push. It reaches only the addresses that its workflow names.
+What a workbench can reach is little. It can read this repository and push to its own branch, and nothing else that you may see or do. It has no secrets. It reaches only the addresses that its workflow names.
+
+## Push
+
+`git push` works as on your own computer, for the branch that the workbench is on and if you may push there. The rules for the branch hold as they always do. For another branch, make that one first and open a workbench on it.
+
+Programs that run in a workbench can push there too, because they run as you do. So a workbench that has something from outside that nobody accepted cannot push at all. That is so on a branch that came from someone without access. In any other workbench such branches are not listed, and `git fetch` leaves them out. If you fetch one by the identifier of its commit all the same, nothing stops you.
+
+## Take out what is not pushed
+
+You can go on with your work on your own computer, and for a workbench that cannot push this is the way. Its page has a file to download for you alone, which any Git reads. In a copy of the repository, these commands put the files there as they were:
+
+```text
+git fetch origin
+git fetch ~/Downloads/main.bundle refs/unpushed
+git restore --source FETCH_HEAD --staged --worktree :/
+```
+
+Look at them with `git diff --cached` before you commit and push. Branches that you had are in the file too: `git fetch ~/Downloads/main.bundle 'refs/heads/*:refs/remotes/workbench/*'`. The machine sends the file about once a minute, so what you did just now can still be missing.
 
 ## When it stops
 

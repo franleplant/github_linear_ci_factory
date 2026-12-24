@@ -70,7 +70,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(agents::owed::Owes(evidence::owed))
         .with(pulls::others())
         .with(queue::others())
-        .with(code::gate::Guard(pulls::may_push))
+        .with(code::gate::Guard { may_push: pulls::may_push, stays_clean: workflows::workbenches::stays_clean })
         .with(inbox::sources())
         .with(rulebook::Kinds(vec![
             code::ops::rules::RULES,
