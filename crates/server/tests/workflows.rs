@@ -417,7 +417,7 @@ fn a_test_says_what_every_step_would_do_and_does_none_of_it() {
     let other = s.workflow(
         "name = 'O'\non = [{ event = 'run.finished' }, { event = 'step.changed' }]\n[[steps]]\nid = 'a'\nrun = 'a'\n",
     );
-    s.must("tickets.create", json!({ "team": "core", "title": "It breaks", "kind": "bug" }));
+    s.must("tickets.create", json!({ "team": "core", "title": "It breaks" }));
     let past = s.must("workflows.past", json!({ "workflow": id }))["items"].clone();
     assert_eq!(past.as_array().unwrap().len(), 1, "{past:#}");
     let run = s.test(&s.boss, json!({ "workflow": id, "event": { "past": past[0]["position"] } })).unwrap();
@@ -822,7 +822,7 @@ fn what_a_program_did_for_someone_names_the_program() {
     let paused = s.ask(&program, "runs.pause", json!({ "run": run["id"] })).unwrap();
     assert_eq!(paused["pause"]["by"], through);
     let text = "name = 'W2'\non = [{ by_hand = true }]\n[[steps]]\nid = 'a'\nrun = 'true'\n";
-    s.ask(&program, "workflows.save", json!({ "workflow": id, "after": 1, "text": text })).unwrap();
+    s.ask(&program, "workflows.save", json!({ "workflow": id, "text": text })).unwrap();
     let versions = s.must("workflows.versions", json!({ "workflow": id }))["items"].clone();
     let by: Vec<_> = versions.as_array().unwrap().iter().map(|v| v["by"].clone()).collect();
     assert!(by.contains(&through) && by.contains(&by_hand), "{by:?}");

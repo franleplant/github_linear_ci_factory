@@ -546,7 +546,7 @@ pub fn run(seed: u64, steps: usize) -> Tally {
                 drop(s.ask(&mut rng, &actor, "tickets.cancel", input, now));
             }
             (7 | 8, Some(_)) if can => {
-                let input = json!({ "ticket": ticket, "reason": "Yes." });
+                let input = json!({ "ticket": ticket });
                 drop(s.ask(&mut rng, &actor, "tickets.reopen", input, now));
             }
             (9 | 10, _) => {
