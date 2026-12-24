@@ -48,9 +48,9 @@ test("one page says what every agent works on, for which goal, and which of them
   await say(page, "Sam answers, and Rivet goes on.");
 
   await open(page, "agents/all");
-  const agents = page.getByRole("list", { name: "Agents" });
-  await expect(agents.getByRole("listitem").filter({ hasText: "Rivet" })).toContainText("At work");
-  await expect(agents.getByRole("listitem").filter({ hasText: "Loiter" })).toContainText("Nothing on record");
+  const those = (state: string) => page.getByRole("list", { name: state }).getByRole("listitem");
+  await expect(those("At work").filter({ hasText: "Rivet" })).toBeVisible();
+  await expect(those("Nothing on record").filter({ hasText: "Loiter" })).toBeVisible();
   await open(page, `agents/a/${idler.id}`);
   await expect(page.getByText("Nothing that you can see is on record.")).toBeVisible();
   await open(page, `agents/a/${plank.id}`);
