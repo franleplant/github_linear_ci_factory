@@ -11,7 +11,7 @@ test("someone sees whose wish work serves, and settles what nobody asked for", {
   const goal = (await boss.use("projects_create", { name: "Flour by spring", goal: "The mill grinds again.", teams: ["mill"] })).id;
   const asked = (await boss.use("tickets_create", { team: "mill", title: "Make the sails turn", description: "They have to turn in a light wind too.", project: goal })).id;
   code.push("turn", { "sails.sh": "echo turning\n" }, "Turn the sails");
-  const { pull } = await agent.use("pulls_create", { repo: code.id, branch: "turn", title: "Let the sails turn", description: "They now turn from two knots.", closes: [asked] });
+  const { pull } = await agent.use("pulls_create", { repo: code.id, branch: "turn", title: "Let the sails turn", description: "They now turn from two knots.", unsure: {}, closes: [asked] });
 
   await signIn(page);
   await open(page, `pulls/${pull.id}`);
@@ -33,7 +33,9 @@ test("someone sees whose wish work serves, and settles what nobody asked for", {
   await expect(page.getByRole("article")).toContainText("Nobody asked for this work.");
   await say(page, "It is on Now for whoever answers for the agent. They can stop it, or say that they want it.");
   await page.getByRole("button", { name: "I want this" }).click();
-  await expect(page.getByText("Nobody asked for this work.")).toHaveCount(0);
+  // Other scripts leave work behind that nobody asked for either.
+  const unasked = page.getByRole("listitem").filter({ hasText: "Paint the mill purple" }).filter({ hasText: "Nobody asked for this work." });
+  await expect(unasked).toHaveCount(0);
 
   await open(page, `tickets/t/${own}`);
   await expect(way).toContainText("Said that they want this.");

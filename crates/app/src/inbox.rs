@@ -20,6 +20,7 @@ use kernel::*;
 use objects::{Source, diff};
 use rulebook::{Proposal, ProposalState, Question, Rule};
 use serde_json::Value;
+use tickets::direction::Direction;
 use tickets::documents::{Doc, DocEdit};
 use tickets::model::Ticket;
 use tickets::projects::Project;
@@ -43,6 +44,10 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
         "channel" => v.get::<Channel>(&id)?.map(|c| ::chat::channels::name_for(v, &c)).transpose()?,
         "schedule" => v.get::<Recurring>(&id)?.map(|r| r.title),
         "project" => v.get::<Project>(&id)?.map(|p| p.name),
+        "direction" => match v.get::<Direction>(&id)? {
+            Some(d) => v.get::<Project>(&d.project)?.map(|p| p.name),
+            None => None,
+        },
         "document" => v.get::<Doc>(&id)?.map(|d| d.title),
         "pull" => id.parse().ok().map(|id| v.get::<Pull>(&id)).transpose()?.flatten().map(|p| p.title),
         "claim" => v.by::<Claim>("id", &(&id,), None, 1)?.items.pop().map(|c| excerpt(&c.text, 120)),
@@ -96,6 +101,7 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     match area {
         "ticket" | "project" => ticket(tx, h),
         "document" => document(tx, h),
+        "direction" => direction(tx, h),
         "pull" => pull(tx, h),
         "message" | "chat" => said(tx, h),
         "decision" => decision(tx, h),
@@ -105,6 +111,7 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "deployment" => deployment(tx, h),
         "claim" => evidence_wanted(tx, h),
         "access_review" => access_review(tx, h),
+        "overlap" => overlapping(tx, h),
         _ => Ok(()),
     }
 }
@@ -180,6 +187,57 @@ fn steering(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         }
         _ => Ok(()),
     }
+}
+
+/// Whoever works on something that overlaps with other work (TKT-25).
+fn overlapping(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    if h.event.kind != "overlap.found" {
+        return Ok(());
+    }
+    let Some(t) = tickets::overlap::to_tell(tx, &text(h, "overlap"), &text(h, "side"))? else { return Ok(()) };
+    let n = notice(h, Kind::Outcome, crate::overlap::said(&t));
+    // Whoever began the later of the two should know as well, so nobody counts as having done it.
+    let h = Happened { actor: Actor::nobody("system"), ..h.clone() };
+    tell(tx, &h, &t.holder, Why::Yours, &Notice { about: t.side.clone(), place: t.place.clone(), ..n })
+}
+
+/// Changes of a goal, or of work on it, that wait for someone to agree, and those that reached the
+/// ticket someone holds (PLAN-16).
+fn direction(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let e = &h.event;
+    if e.kind == "direction.carried_out" {
+        let what = match (text(h, "fate").as_str(), text(h, "work").as_str()) {
+            ("cancel", _) => "This ticket was cancelled, because the direction of its project changed.",
+            ("aside", _) => {
+                "This ticket was set aside, because the direction of its project changed. Stop working on it."
+            }
+            (_, "stop") => "The direction of this ticket's project changed. Stop working on it.",
+            (_, "start_over") => "The direction of this ticket's project changed. Start over with it.",
+            ("rewrite", _) => {
+                "The direction of this ticket's project changed, and what it asks for with it. Read it again."
+            }
+            _ => "The direction of this ticket's project changed. Check whether your work still fits.",
+        };
+        return tell(tx, h, &text(h, "holder"), Why::Yours, &notice(h, Kind::Outcome, what));
+    }
+    settled(tx, &e.subject, None, |w| w == "agree")?;
+    let Some(d) = tx.get::<Direction>(&text(h, "direction"))?.filter(Direction::is_open) else { return Ok(()) };
+    let what = match e.kind.as_str() {
+        "direction.proposed" => {
+            "Someone wants to change the direction of this project. Nothing happens until a person agrees."
+        }
+        "direction.agreed" => "Part of a change of direction waits for someone who may make it, such as you.",
+        _ => return Ok(()),
+    };
+    let n = asks(h, Kind::Request, what, "agree");
+    let mut who = std::collections::BTreeSet::new();
+    for place in tickets::direction::waits_at(tx, &d)? {
+        who.extend(managers(tx, &place)?);
+    }
+    if d.goal_done.is_none() {
+        who.extend(tx.get::<Project>(&d.project)?.and_then(|p| p.lead));
+    }
+    who.iter().try_for_each(|m| tell(tx, h, m, Why::Manages, &n))
 }
 
 /// Whoever a review of access was put to, until they answered for all of it (ACC-16).

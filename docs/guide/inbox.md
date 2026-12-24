@@ -57,13 +57,19 @@ plumbline inbox follow ticket:$TICKET automatic
 
 ## Choose how it reaches you
 
-For each kind of thing, and for whether a person, an agent or Plumbline caused it, choose between the app, the browser, email, and one summary a day.
+For each kind of thing, and for whether a person, an agent or Plumbline caused it, choose between the app, the browser, email, and one summary a day or a week.
 
 ```sh
 plumbline inbox settings
 plumbline inbox choose --routes '[{"kind": "request", "source": "agent", "routes": {"app": true, "browser": false, "email": true, "summary": false}}]'
 plumbline inbox choose --summary '{"hour": 7, "zone": "Europe/Lisbon"}'
 plumbline inbox choose --reset
+```
+
+The summary can come on Mondays only, and begin with what happened without you: what waits for you, what was decided, how your goals moved, what merged or was deployed with no person involved, flags, and what was spent. It then comes even if nothing else is in it, unless nothing happened at all.
+
+```sh
+plumbline inbox choose --summary '{"hour": 7, "zone": "Europe/Lisbon", "weekly": true, "away": true}'
 ```
 
 A program that shows notifications at once asks for what arrived since it last asked.

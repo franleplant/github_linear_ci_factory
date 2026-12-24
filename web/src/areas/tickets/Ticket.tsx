@@ -13,8 +13,10 @@ import { AskForTickets } from "./Proposals";
 import { Suggestions } from "./Triage";
 import { TicketFields, cleared, fieldsOf } from "./fields";
 import { sentence } from "./history";
+import { Overlapping } from "./Overlaps";
 import { OwnValue, State, TicketRows, categories, cycleName, dayName, isClosed, priorities, useFlow } from "./state";
 import type { Detail, Ticket } from "./types";
+import "./tickets.css";
 
 const kinds: [LinkKind, string][] = [
   ["blocked_by", t("Waits on")],
@@ -475,6 +477,31 @@ function Actions(p: { detail: Detail; mine: number | undefined }) {
   );
 }
 
+/** What the work is and how far it is, for whoever is about to do it. What it holds up is said beside it. */
+export function TicketInShort(p: { id: string }) {
+  const d = useRead("tickets.get", { ticket: p.id }).data;
+  if (!d) return null;
+  const x = d.ticket;
+  return (
+    <>
+      {x.description && <Said text={x.description} />}
+      <LatestNote detail={d} mine={undefined} />
+      <Criteria ticket={x} pulls={d.pulls} />
+      {d.blocks.length > 0 && (
+        <Section title={t("Holds up")}>
+          <ul className="plain">
+            {d.blocks.map((b) => (
+              <li key={b.id}>
+                <Reference subject={`ticket:${b.id}`} />
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+    </>
+  );
+}
+
 export function One() {
   const { id = "" } = useParams();
   const go = useNavigate();
@@ -561,6 +588,7 @@ export function One() {
             )}
             {x.description ? <Said text={x.description} /> : !d.compact && <p className="muted">{t("No description.")}</p>}
             {x.category === "not_started" && !d.ready && <WhyNot ticket={x} />}
+            <Overlapping about={`ticket:${x.id}`} />
             <Criteria ticket={x} pulls={d.pulls} />
             <EvidenceOf subject={`ticket:${x.id}`} />
             {d.from_outside && <Exchange ticket={x} from={d.from_outside} />}

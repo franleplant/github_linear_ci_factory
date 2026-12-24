@@ -2,9 +2,10 @@
 
 use crate::change;
 use crate::count;
+use crate::doubts::{self, Doubt, Unaddressed, Unsure};
 use crate::life::{self, act, save};
 use crate::model::*;
-use crate::others::{About, others};
+use crate::others::{About, InShort, others};
 use crate::ready::{self, Asking, Counted, Item};
 use code::map::How;
 use code::model::Method;
@@ -109,6 +110,11 @@ pub struct Detail {
     pub hidden_links: u32,
     /// What is still needed before it can merge. Empty when nothing is, or when it is finished.
     pub needed: Vec<Item>,
+    /// Whether it can merge, and how its evidence stands, in one line. That nothing is needed means
+    /// only that the rules are met.
+    pub verdict: String,
+    /// How its evidence stands. `evidence.view` has all of it.
+    pub stands: Option<InShort>,
     /// It merges through the queue.
     pub needs_queue: bool,
     /// How its commits will be put on the branch.
@@ -123,6 +129,10 @@ pub struct Detail {
     pub may_set_aside: Vec<u64>,
     /// The description was written for an earlier version.
     pub description_is_old: bool,
+    /// What its author tried, assumed and is least sure of, and what people said about it.
+    pub unsure: Vec<Doubt>,
+    /// Criteria of its tickets that no evidence addresses, and that the author did not mention.
+    pub unaddressed: Vec<Unaddressed>,
     /// The commits come from outside and nobody has accepted them.
     pub untrusted: bool,
     /// What you may do here: `read`, `write` or `manage`.
@@ -137,9 +147,13 @@ pub fn show(v: &View, p: Pull) -> Result<Detail, Fault> {
         v.as_system("what is missing does not depend on who looks", |v| ready::standing(v, &p, &Asking::default()))?;
     let (pull, hidden_links) = seen(v, p.clone())?;
     let reviews = count::reviews(v, p.id)?;
+    let unsure = doubts::all(v, p.id)?;
     let decide = |r: &&Review| r.set_aside.is_none() && r.verdict != Verdict::Comment && !p.state.is_finished();
     let decide: Vec<&Review> = reviews.iter().filter(decide).collect();
+    let stands = (others(v)?.stands)(v, &p)?;
     Ok(Detail {
+        verdict: s.verdict(&p, stands.as_ref()),
+        stands,
         may_set_aside: count::may_set_aside(v, &p, &decide)?,
         needed: if p.state.is_finished() { vec![] } else { ready::visible(v, s.items)? },
         needs_queue: s.needs_queue,
@@ -148,6 +162,8 @@ pub fn show(v: &View, p: Pull) -> Result<Detail, Fault> {
         evidence: s.evidence,
         reviews,
         description_is_old: p.description_is_old(),
+        unaddressed: doubts::unaddressed(v, &p, &unsure)?,
+        unsure,
         untrusted: !v.is_trusted(&p.scope(), &p.content)?,
         access: v.level(&p.scope())?.into(),
         reverted_by: v.by::<Pull>("reverts", &(p.id,), None, 100)?.items.into_iter().map(|p| p.id).collect(),
@@ -182,6 +198,10 @@ pub struct CreateIn {
     /// Not ready for review yet.
     #[serde(default)]
     pub draft: bool,
+    /// What you tried and gave up, assumed, and are least sure of. An agent has to say this before
+    /// its pull request can be reviewed. Give empty lists if there is nothing to say.
+    #[serde(default)]
+    pub unsure: Option<Unsure>,
 }
 impl Command for Create {
     fn run(tx: &mut Tx, i: CreateIn) -> Result<Detail, Fault> {
@@ -231,6 +251,7 @@ pub(crate) fn open(tx: &mut Tx, i: CreateIn, reverts: Option<u64>) -> Result<Pul
             versions: 0,
             contributors: Default::default(),
             described: head,
+            said_unsure: i.unsure.is_some(),
             closes,
             links_count: write,
             after: vec![],
@@ -239,6 +260,7 @@ pub(crate) fn open(tx: &mut Tx, i: CreateIn, reverts: Option<u64>) -> Result<Pul
             auto: None,
             by_hand: false,
             needs_work: i.draft,
+            waits_for: None,
             rules_accepted: None,
             left_queue: None,
             trial: None,
@@ -256,6 +278,10 @@ pub(crate) fn open(tx: &mut Tx, i: CreateIn, reverts: Option<u64>) -> Result<Pul
     })?;
     let mut p = p;
     p.after = waits(tx, &p, after)?;
+    if !i.draft {
+        doubts::has_to_say(tx, &p)?;
+    }
+    doubts::add(tx, &p, i.unsure.unwrap_or_default())?;
     save(tx, &mut p)?;
     let e = Created { pull: p.id, repo: p.repo.clone(), into: p.into.clone(), draft: i.draft };
     tx.emit(&p.scope(), &p.subject(), &e)?;
@@ -309,6 +335,8 @@ pub struct Listed {
     /// Changes were asked for and not answered yet.
     pub changes_requested: bool,
     pub approvals: u32,
+    /// How its evidence stands. What it waits for is on the pull request.
+    pub stands: Option<InShort>,
 }
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ListIn {
@@ -359,6 +387,7 @@ impl Query for List {
             let now = count::latest(&all);
             let answered = |r: &Review| r.answered || r.head != pull.head;
             items.push(Listed {
+                stands: (others(v)?.stands)(v, &pull)?,
                 repo_name: change::repo(v, &pull.repo)?.name,
                 changes_requested: now.iter().any(|r| r.verdict == Verdict::RequestChanges && !answered(r)),
                 approvals: now.iter().filter(|r| r.verdict == Verdict::Approve).count() as u32,
@@ -593,6 +622,10 @@ fn step(tx: &mut Tx, id: u64, cause: Cause) -> Result<Detail, Fault> {
 operation!(Ready: Which => Detail, "pulls.ready", "Mark ready", "Says that a draft is ready for review.");
 impl Command for Ready {
     fn run(tx: &mut Tx, i: Which) -> Result<Detail, Fault> {
+        let p = get(tx, i.pull)?;
+        if p.is_author(&tx.actor().member) {
+            doubts::has_to_say(tx, &p)?;
+        }
         step(tx, i.pull, Cause::MarkedReady)
     }
 }

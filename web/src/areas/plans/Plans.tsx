@@ -7,6 +7,7 @@ import { dayAt, plural, rich, t } from "../../text";
 import { By, CheckField, FormButton, Loaded, Menu, Notice, ObjectPage, Page, Rows, Said, Section, SelectField, Share, SteerButton, Steered, Tabs, TextField, Timeline, Who } from "../../ui";
 import { dayName } from "../tickets/state";
 import { Cycles, OneCycle, SetUpCycles } from "./Cycles";
+import { OneDirection } from "./Direction";
 import { OneProject } from "./Project";
 import { Insights } from "./Insights";
 import { ProjectFields, fieldsOf, useTeams } from "./fields";
@@ -342,6 +343,7 @@ export function Plans() {
   return (
     <Routes>
       <Route path="p/:id" element={<OneProject />} />
+      <Route path="d/:id" element={<OneDirection />} />
       <Route path="i/:id" element={<OneInitiative />} />
       <Route path="c/:id" element={<OneCycle />} />
       <Route path="projects" element={<Frame at="/plans/projects" actions={create}><Projects /></Frame>} />

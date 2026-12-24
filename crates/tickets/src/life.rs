@@ -196,6 +196,7 @@ pub fn enter(tx: &mut Tx, t: &mut Ticket, to: Category, cause: Cause, status: Op
     }
     if from != to {
         crate::intake::moved(tx, t, from)?;
+        crate::overlap::asks(tx, t)?;
     }
     if to.is_closed() {
         tx.emit(&t.scope(), &t.subject(), &said::Closed { ticket: t.id.clone(), category: to })?;

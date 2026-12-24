@@ -25,6 +25,7 @@ export const tickets: Area = {
         const { ticket } = await call("tickets.get", { ticket: id });
         return { title: ticket.title, status: <State ticket={ticket} /> };
       },
+      brief: lazy(() => import("./Ticket").then((m) => ({ default: m.TicketInShort }))),
       find: async (text) => {
         const teams = await call("access.teams", {});
         const pages = await Promise.all(teams.items.slice(0, 5).map((x) => call("tickets.list", { team: x.scope.slice("team:".length), limit: 500 })));

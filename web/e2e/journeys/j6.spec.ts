@@ -29,7 +29,7 @@ test("J6: a bad combination never lands", { tag: "@film" }, async ({ page, reque
       own.git("checkout", "-q", "-b", branch, "origin/main");
       const head = own.commit(title, change);
       own.git("push", "-q", "origin", branch);
-      return { agent, head, title, id: (await agent.use("pulls_create", { repo, branch, title, description })).pull.id as number };
+      return { agent, head, title, id: (await agent.use("pulls_create", { unsure: {}, repo, branch, title, description })).pull.id as number };
     };
     const whole = await propose("Ada", "whole-tea", "Keep the whole tea in each line of the cart", "The page can show a picture of each tea then.", {
       "src/cart.js": cart.replace("line.name === tea.name", "line.tea.name === tea.name").replace("{ ...tea, count: 1 }", "{ tea, count: 1 }").replace("sum + line.price", "sum + line.tea.price"),

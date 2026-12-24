@@ -14,7 +14,7 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   const its = (await agent.use("access_me", {})).id;
   const add = async (title: string, more: object = {}) => (await boss.use("tickets_create", { team: "quay", title, ...more })).id as string;
   const flag = await add("Hoist the storm flag", { assignee: me, priority: 0 });
-  const winch = await add("Choose a winch for the jetty", { assignee: me });
+  const winch = await add("Choose a winch for the jetty", { assignee: me, description: "The old one slips when it rains. It has to lift two tonnes.", criteria: ["It lifts two tonnes in the rain"] });
   const fit = await add("Fit the winch", { assignee: its });
   await boss.use("tickets_link", { ticket: fit, kind: "blocked_by", other: winch });
   await add("Paint the bollards", { assignee: me });
@@ -24,11 +24,15 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   const waiting = page.getByRole("list", { name: "Agents wait for you" }).getByRole("listitem").filter({ hasText: "Choose a winch" });
   const open = page.getByRole("article");
   // The first one is open beside the list. What other scripts left for Sam can have waited longer.
-  await expect(open.getByRole("heading")).toHaveText((await page.locator("main ul.rows > li").first().locator("a.row-main").textContent()) ?? "");
+  await expect(open.getByRole("heading").first()).toHaveText((await page.locator("main ul.rows > li").first().locator("a.row-main").textContent()) ?? "");
   await waiting.getByRole("link").click();
-  await expect(open.getByRole("heading")).toHaveText("Choose a winch for the jetty");
+  await expect(open.getByRole("heading").first()).toHaveText("Choose a winch for the jetty");
   await expect(open).toContainText("Porter");
   await expect(open).toContainText("1 ticket waits for it");
+  // What the work is stands there too, so Sam need not open the ticket to know.
+  await expect(open).toContainText("The old one slips when it rains.");
+  await expect(open).toContainText("It lifts two tonnes in the rain");
+  await expect(open.getByRole("link", { name: "Fit the winch" })).toBeVisible();
   await expect(page.getByRole("list", { name: "holding nobody up" }).getByRole("listitem").filter({ hasText: "storm flag" })).toContainText("Urgent");
   await say(page, "This is what needs Sam now. An agent, Porter, cannot go on without a decision about the winch, so that comes first.");
   await say(page, "The storm flag is urgent, but it holds nobody up, so it comes after.");
@@ -37,9 +41,9 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   const at = page.locator("main ul.rows a.row-main:focus");
   await page.keyboard.press("j");
   await expect(at).not.toHaveText("Choose a winch for the jetty");
-  await expect(open.getByRole("heading")).toHaveText((await at.textContent()) ?? "");
+  await expect(open.getByRole("heading").first()).toHaveText((await at.textContent()) ?? "");
   await page.keyboard.press("k");
-  await expect(open.getByRole("heading")).toHaveText("Choose a winch for the jetty");
+  await expect(open.getByRole("heading").first()).toHaveText("Choose a winch for the jetty");
 
   await say(page, "Sam chooses a winch, takes the ticket and finishes it, all from here.");
   await open.getByRole("button", { name: "Claim" }).click();
@@ -98,7 +102,7 @@ test("home shows what needs someone, whoever is held up first", { tag: "@film" }
   const code = await Code.create(boss, "jetty", { "winch.txt": "none\n" });
   await boss.use("access_give", { place: `repo:${code.id}`, to: { member: its }, level: "write" });
   const head = code.push("winch", { "winch.txt": "fitted\n" }, "Fit the winch");
-  const { pull } = await agent.use("pulls_create", { repo: code.id, branch: "winch", title: "Fit the winch to the jetty", description: "It lifts.", closes: [fit] });
+  const { pull } = await agent.use("pulls_create", { unsure: {}, repo: code.id, branch: "winch", title: "Fit the winch to the jetty", description: "It lifts.", closes: [fit] });
   await agent.use("pulls_ask_review", { pull: pull.id, who: [{ member: me }] });
   const review = page.getByRole("list", { name: "Agents wait for you" }).getByRole("listitem").filter({ hasText: "Fit the winch to the jetty" });
   await expect(review).toContainText("You were asked to review this pull request.");

@@ -185,6 +185,7 @@ dependencies = [
  "kernel",
  "objects",
  "outgoing",
+ "proptest",
  "pulls",
  "queue",
  "rulebook",

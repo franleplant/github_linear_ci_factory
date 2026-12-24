@@ -337,7 +337,8 @@ impl Query for Asked {
             });
         }
         cases.push(case(Names::Test, None, None));
-        let me = organization(v)?.id;
+        // Guests cannot read the organization's record. Its id is part of a public address.
+        let me = v.as_system(WHY, organization)?.id;
         let issuer = v.service::<Proofs>().ok().filter(|_| known(&me)).map(|p| p.0.issuer(&me));
         Ok(AskedOut { issuer, minutes: rules::proofs::LASTS / 60, services: d.may.prove, cases })
     }

@@ -17,7 +17,7 @@ test("a person sees what came of an agent's changes, and what a merged one cost"
   const code = await Code.create(owner, "office-handbook", { "README.md": "How the office works.\n" });
   for (const [branch, title] of changes) code.push(branch, { [`${branch}.md`]: `${title}.\n` }, title);
   const script: Line[] = [
-    { uses: changes.map(([branch, title]) => ["use", { operation: "pulls.create", input: { repo: code.id, branch, title, description: `${title}.` } }]) },
+    { uses: changes.map(([branch, title]) => ["use", { operation: "pulls.create", input: { unsure: {}, repo: code.id, branch, title, description: `${title}.` } }]) },
     { uses: [["finish", { outcome: "done", summary: "I opened four pull requests for the handbook.", not_done: [] }]] },
   ];
   const mind = new Mind((turn) => script[Math.min(turn, script.length - 1)] as Line, 200);

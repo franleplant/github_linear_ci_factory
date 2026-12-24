@@ -23,8 +23,8 @@ test("the same question from several agents is answered once, and one can be lef
   // Where people talk it is there once as well, and leads to where one answer settles it.
   await page.goto(`/${org}/chat/decisions`);
   const talked = page.locator(".decision-row", { hasText: "melt the scrap bronze" });
-  await expect(talked).toContainText("2 more ask the same.");
   await expect(talked).toHaveCount(1);
+  await expect(talked).toContainText("2 more ask the same.");
   await talked.getByRole("link", { name: "Answer them together" }).click();
   const open = page.getByRole("article");
   await expect(open).toContainText("One answer settles it for all of them.");
