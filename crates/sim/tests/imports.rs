@@ -14,6 +14,13 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+#[path = "imports/in_step.rs"]
+mod in_step;
+#[path = "imports/services.rs"]
+mod services;
+#[path = "imports/slack.rs"]
+mod slack;
+
 struct Org {
     engine: Engine,
     boss: Actor,
@@ -27,7 +34,9 @@ fn list(v: &Value) -> &Vec<Value> {
 }
 impl Org {
     fn on(store: Arc<dyn Store>) -> Self {
-        let engine = app::engine(store, Files::memory());
+        Org::with(app::engine(store, Files::memory()))
+    }
+    fn with(engine: Engine) -> Self {
         let boss = Actor { in_person: true, ..Actor::member(&world::found(&engine, "r").owner, "web") };
         // Later than anything that is imported.
         Org { engine, boss, now: Cell::new(1_800_000_000_000) }
@@ -58,7 +67,8 @@ impl Org {
     }
     /// One worker does one thing. A server that lost its answer leaves the work for later.
     fn work(&self) -> bool {
-        let reading = ["imports: reading", "imports: writing", "imports: accepting"];
+        let reading =
+            ["imports: reading", "imports: files", "imports: writing", "imports: accepting", "imports: sending"];
         reading.iter().any(|w| match self.engine.registry().workers[w](&self.engine, "r", self.now.get()) {
             Ok(did) => did,
             Err(Fault::Store(_)) => true,
@@ -67,12 +77,18 @@ impl Org {
     }
     fn settle(&self) {
         // What a server that stopped had taken is free again after a while, for the next one.
-        for _ in 0..20 {
+        for _ in 0..1000 {
+            let mut did = false;
             while self.work() {
+                did = true;
                 self.now.set(self.now.get() + 1000);
             }
             self.now.set(self.now.get() + 600_000);
+            if !did {
+                return;
+            }
         }
+        panic!("it never comes to an end");
     }
     fn read(&self, issues: &[Value]) -> Value {
         let file = self.upload(issues);
@@ -108,8 +124,9 @@ impl Org {
             match self.engine.look("r", Actor::nobody("system"), self.now.get(), look) {
                 Ok((all, _)) => {
                     let n = all.len();
+                    let titles: Vec<String> = all.iter().map(|t| t.0.clone()).collect();
                     let all: BTreeMap<_, _> = all.into_iter().collect();
-                    assert_eq!(all.len(), n, "a ticket arrived twice");
+                    assert_eq!(all.len(), n, "a ticket arrived twice: {titles:?}");
                     return all;
                 }
                 Err(Fault::Store(_)) => {}

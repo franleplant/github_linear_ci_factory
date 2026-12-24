@@ -31,7 +31,7 @@ pub enum ProjectState {
     Cancelled,
 }
 impl ProjectState {
-    fn over(self) -> bool {
+    pub(crate) fn over(self) -> bool {
         matches!(self, ProjectState::Done | ProjectState::Cancelled)
     }
 }
@@ -225,16 +225,47 @@ fn seen_by(v: &View, teams: &[String]) -> Result<Visibility, Fault> {
     }
     Ok(seen)
 }
-/// Makes a place that these teams can write to and `me` manages. It is private if one of the teams
+/// Makes a place that these teams can write to and `me` manages, if anyone does. It is private if one of the teams
 /// is.
-fn make_place(tx: &mut Tx, scope: &Scope, name: &str, teams: &[String], me: &str) -> Result<(), Fault> {
+pub(crate) fn make_place(
+    tx: &mut Tx,
+    scope: &Scope,
+    name: &str,
+    teams: &[String],
+    me: Option<&str>,
+) -> Result<(), Fault> {
     let visibility = seen_by(tx, teams)?;
     tx.as_system("whoever creates something manages it, and its teams work on it", |tx| {
         tx.put(&Place { scope: scope.clone(), name: name.into(), visibility })?;
         for t in teams {
             tx.put(&Grant { scope: scope.clone(), subject: Subject::Team(t.clone()), level: Level::Write })?;
         }
-        tx.put(&Grant { scope: scope.clone(), subject: Subject::Member(me.into()), level: Level::Manage })
+        if let Some(me) = me {
+            tx.put(&Grant { scope: scope.clone(), subject: Subject::Member(me.into()), level: Level::Manage })?;
+        }
+        Ok(())
+    })
+}
+pub(crate) fn rename_place(tx: &mut Tx, scope: &Scope, name: &str) -> Result<(), Fault> {
+    tx.as_system("the place is called what the project is called", |tx| {
+        if let Some(mut place) = tx.get::<Place>(&scope.0)? {
+            place.name = name.into();
+            tx.put(&place)?;
+        }
+        Ok(())
+    })
+}
+pub(crate) fn leave_milestones(tx: &mut Tx, project: &str, gone: &[String]) -> Result<(), Fault> {
+    if gone.is_empty() {
+        return Ok(());
+    }
+    tx.as_system("tickets of a milestone that is gone stay in the project", |tx| {
+        for t in tx.by::<Ticket>("project", &(project,), None, usize::MAX)?.items {
+            if t.milestone.as_ref().is_some_and(|m| gone.contains(m)) {
+                ops::edit(tx, t, |t| t.milestone = None)?;
+            }
+        }
+        Ok(())
     })
 }
 
@@ -368,7 +399,7 @@ impl Command for Create {
         let me = tx.actor().member.clone();
         let id = tx.new_id()[..8].to_owned();
         let name = name(&i.name)?;
-        make_place(tx, &place(&id), &name, &i.teams, &me)?;
+        make_place(tx, &place(&id), &name, &i.teams, Some(&me))?;
         let mut p = Project {
             origin: tx.origin(&place(&id), &[], None)?,
             id,
@@ -485,26 +516,11 @@ impl Command for Edit {
             return Ok(p);
         }
         if fields.iter().any(|f| f == "name") {
-            tx.as_system("the place is called what the project is called", |tx| {
-                if let Some(mut place) = tx.get::<Place>(&p.scope().0)? {
-                    place.name.clone_from(&p.name);
-                    tx.put(&place)?;
-                }
-                Ok(())
-            })?;
+            rename_place(tx, &p.scope(), &p.name)?;
         }
         let gone: Vec<String> =
             had.into_iter().map(|m| m.id).filter(|id| !p.milestones.iter().any(|m| m.id == *id)).collect();
-        if !gone.is_empty() {
-            tx.as_system("tickets of a milestone that is gone stay in the project", |tx| {
-                for t in tx.by::<Ticket>("project", &(&p.id,), None, usize::MAX)?.items {
-                    if t.milestone.as_ref().is_some_and(|m| gone.contains(m)) {
-                        ops::edit(tx, t, |t| t.milestone = None)?;
-                    }
-                }
-                Ok(())
-            })?;
-        }
+        leave_milestones(tx, &p.id, &gone)?;
         p.origin = tx.origin(&p.scope(), &[&p.name, &p.goal], Some(&p.origin))?;
         p.changed_at = tx.now();
         tx.put(&p)?;
@@ -903,7 +919,7 @@ impl Command for CreateInitiative {
         let me = tx.actor().member.clone();
         let id = tx.new_id()[..8].to_owned();
         let name = name(&i.name)?;
-        make_place(tx, &initiative_place(&id), &name, &i.teams, &me)?;
+        make_place(tx, &initiative_place(&id), &name, &i.teams, Some(&me))?;
         let x = Initiative {
             origin: tx.origin(&initiative_place(&id), &[&name, &i.goal], None)?,
             id,

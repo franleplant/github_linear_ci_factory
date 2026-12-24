@@ -525,7 +525,7 @@ It answers:
 ```sh
 plumbline code create web --description "The shop's website" --visibility private
 REPO=$(plumbline code create web --visibility private --only id)
-SHOP=$(plumbline code create shop --visibility private --only id)
+APP=$(plumbline code create app --visibility private --only id)
 ```
 
 ## New release

@@ -204,7 +204,7 @@ fn onto(v: &View, p: &Pull) -> Result<Option<Oid>, Fault> {
     }
 }
 /// Where the pull request left its target branch. After it merged, as the branch was before that.
-fn base(v: &View, s: &Reader, p: &Pull) -> Result<Option<Oid>, Fault> {
+pub(crate) fn base(v: &View, s: &Reader, p: &Pull) -> Result<Option<Oid>, Fault> {
     match onto(v, p)? {
         Some(onto) => Ok(walk::merge_bases(s, onto, p.head).map_err(fault)?.first().copied()),
         None => Ok(v.get::<Version>(&(p.id, p.versions))?.and_then(|x| x.base)),
