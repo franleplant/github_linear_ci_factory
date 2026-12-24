@@ -308,6 +308,7 @@ fn backwards(v: &Value) -> Value {
 async fn actions_with_consequences_say_so() {
     // Clients offer a preview first for these (MCP-10), so an area has to mark them.
     let telling = ["delete", "remove", "merge", "deploy", "revoke", "give", "purge", "transfer"];
+    let mut silent = Vec::new();
     for op in app::registry().ops.values() {
         let verb = op.name.split_once('.').unwrap().1;
         // These can be taken back, or change nothing that anyone would miss.
@@ -323,10 +324,11 @@ async fn actions_with_consequences_say_so() {
         if mild.contains(&op.name) {
             continue;
         }
-        if telling.iter().any(|t| verb.split('_').any(|w| w == *t)) && !op.is_query() {
-            assert!(op.destructive, "{} needs DESTRUCTIVE = true", op.name);
+        if telling.iter().any(|t| verb.split('_').any(|w| w == *t)) && !op.is_query() && !op.destructive {
+            silent.push(op.name);
         }
     }
+    assert!(silent.is_empty(), "these need DESTRUCTIVE = true: {silent:?}");
 }
 
 #[tokio::test]

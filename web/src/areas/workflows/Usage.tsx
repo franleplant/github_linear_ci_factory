@@ -3,7 +3,7 @@ import { ChartColumn, Lightbulb } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useRead } from "../../api/client";
 import type { CostOf, Ops, UsageOf, UsageOfDay, UsageSum } from "../../api/ops.gen";
-import { fromServer, number, plural, shortDate, t } from "../../text";
+import { dayAt, fromServer, number, plural, shortDate, t } from "../../text";
 import { Loaded, Notice, Reference, Section, Time, Who } from "../../ui";
 import { Lasted, PlaceName, dollars, size, useWhere } from "./common";
 import { Money } from "./Run";
@@ -55,7 +55,7 @@ function Days(p: { days: UsageOfDay[]; span: number }) {
         })}
       </div>
       <div className="day-ends small muted" aria-hidden="true">
-        <time dateTime={new Date(all[0] ?? today).toISOString().slice(0, 10)}>{date(all[0] ?? today)}</time>
+        <time dateTime={dayAt((all[0] ?? today) + DAY / 2)}>{date(all[0] ?? today)}</time>
         <span>{t("Today")}</span>
       </div>
     </figure>
