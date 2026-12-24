@@ -188,7 +188,9 @@ export function PlaceAccess(p: { place: string; actions?: ReactNode }) {
                     lead={<Avatar member={isMember(x.from) ? members.get(x.from.member) : { id: x.from.team, name: nameOf(x.from), kind: "person" }} />}
                     meta={<TakenAway taken={x} />}
                     actions={
-                      x.out_of_team && isMember(x.from) ? (
+                      x.out_of_team && !isMember(x.from) ? (
+                        <Act op="access.place_team" input={{ team: x.from.team, inside: p.place.slice("team:".length) }} label={t("Give it back")} undo={() => ({ op: "access.place_team", input: { team: isMember(x.from) ? "" : x.from.team, why: x.why ?? "" } })} />
+                      ) : x.out_of_team && isMember(x.from) ? (
                         <Act op="access.add_to_team" input={{ team: p.place.slice("team:".length), member: x.from.member }} label={t("Give it back")} undo={() => ({ op: "access.remove_from_team", input: { team: p.place.slice("team:".length), member: isMember(x.from) ? x.from.member : "" } })} />
                       ) : (
                         <Act op="access.give" input={{ place: p.place, to: x.from, level: x.had }} label={t("Give it back")} undo={() => ({ op: "access.give", input: { place: p.place, to: x.from, level: given.find((g) => keyOf(g.subject) === keyOf(x.from))?.level ?? "none", why: x.why ?? "" } })} />

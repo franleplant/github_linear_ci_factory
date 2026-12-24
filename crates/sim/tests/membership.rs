@@ -86,6 +86,19 @@ fn an_invitation_opens_only_for_whom_it_is_meant() {
     assert_eq!(names, ["Ops"]);
     let seen = o.ok(&guest.id, "access.members", json!({}))["items"].as_array().unwrap().len();
     assert_eq!(seen, 2, "the owner, who manages it, and themselves");
+    // In parts of any size, everyone is there once.
+    let everyone = o.ok(&o.owner, "access.members", json!({ "limit": 10_000 }));
+    assert!(everyone["next"].is_null());
+    let (mut parts, mut after) = (Vec::new(), Value::Null);
+    loop {
+        let part = o.ok(&o.owner, "access.members", json!({ "limit": 1, "after": after }));
+        parts.extend(part["items"].as_array().unwrap().clone());
+        after = part["next"].clone();
+        if after.is_null() {
+            break;
+        }
+    }
+    assert_eq!(&parts, everyone["items"].as_array().unwrap());
     assert!(o.no(&guest.id, "access.member", json!({ "member": ana.id })).contains("no such member"));
 
     // Someone who left comes back as who they were, but without what they had been given.
@@ -556,4 +569,165 @@ fn any_number_of_repositories_and_teams_leaves_every_team_to_be_found() {
     let mut all: Vec<_> = (0..150).map(|i| format!("team:t{i}")).chain(["team:core".into()]).collect();
     all.sort();
     assert_eq!(found, all);
+}
+
+/// A chain of teams with a place that the outermost was given: Refunds inside Payments inside Money.
+struct Teams {
+    o: Org,
+    ada: String,
+    bo: String,
+}
+impl Teams {
+    fn new() -> Self {
+        let o = Org::new();
+        let [ada, bo] = ["Ada", "Bo"].map(|n| o.add(n, "person", "member"));
+        for (name, handle, who) in
+            [("Money", "money", None), ("Payments", "payments", Some(&bo)), ("Refunds", "refunds", Some(&ada))]
+        {
+            o.ok(&o.owner, "access.create_team", json!({ "name": name, "handle": handle, "visibility": "private" }));
+            if let Some(who) = who {
+                o.ok(&o.owner, "access.add_to_team", json!({ "team": handle, "member": who }));
+            }
+        }
+        o.ok(&o.owner, "access.create_team", json!({ "name": "Vault", "handle": "vault", "visibility": "private" }));
+        let give = json!({ "place": "team:vault", "to": { "team": "money" }, "level": "write" });
+        o.ok(&o.owner, "access.give", give);
+        Teams { o, ada, bo }
+    }
+    fn place(&self, team: &str, inside: Option<&str>) -> Value {
+        self.o.ok(&self.o.owner, "access.place_team", json!({ "team": team, "inside": inside }))
+    }
+    fn level(&self, who: &str, place: &str) -> String {
+        let look = json!({ "member": who, "object": format!("team:{place}") });
+        self.o.ok(&self.o.owner, "access.explain", look)["level"].as_str().unwrap().into()
+    }
+}
+
+/// ACC-15: what a team was given reaches the teams inside it, however deep, and never the other way.
+#[test]
+fn access_reaches_the_teams_inside_and_never_outward() {
+    let t = Teams::new();
+    let o = &t.o;
+    assert_eq!((t.level(&t.ada, "vault"), t.level(&t.bo, "vault")), ("none".into(), "none".into()));
+    t.place("payments", Some("money"));
+    let said = t.place("refunds", Some("payments"));
+    // The answer names who gains what. Ada already had Refunds.
+    let gained = |place: &str| {
+        let all = said["changes"].as_array().unwrap();
+        let there = all.iter().find(|c| c["place"] == place).unwrap_or_else(|| panic!("{place}: {said}"));
+        assert_eq!(there["lose"], json!([]));
+        there["gain"].clone()
+    };
+    for place in ["team:vault", "team:money", "team:payments"] {
+        assert_eq!(gained(place), json!([{ "member": t.ada, "before": "none", "after": "write" }]));
+    }
+    assert_eq!(said["changes"].as_array().unwrap().len(), 3);
+    assert_eq!((t.level(&t.ada, "vault"), t.level(&t.bo, "vault")), ("write".into(), "write".into()));
+    // Bo is in the outer team, and has nothing of the inner one.
+    assert_eq!(t.level(&t.bo, "refunds"), "none");
+    let why = o.ok(&t.ada, "access.explain", json!({ "member": t.ada, "object": "team:vault" }));
+    assert!(why["because"].as_str().unwrap().contains("the money team was given write access"), "{why}");
+
+    // The page of a team shows where it is, to those who can see that.
+    let page = o.ok(&t.ada, "access.team", json!({ "team": "payments" }));
+    assert_eq!((&page["inside"], &page["teams"]), (&json!("money"), &json!(["refunds"])));
+    let page = o.ok(&t.bo, "access.team", json!({ "team": "payments" }));
+    assert_eq!((&page["inside"], &page["teams"]), (&json!("money"), &json!([])));
+
+    // Out again. Only what came from outside goes, and who did it is kept with the reason.
+    let out = json!({ "team": "payments", "why": "On their own now" });
+    let said = o.ok(&o.owner, "access.place_team", out);
+    let lost = said["changes"].as_array().unwrap().iter().find(|c| c["place"] == "team:vault").unwrap();
+    assert_eq!(lost["lose"].as_array().unwrap().len(), 2);
+    assert_eq!((t.level(&t.ada, "vault"), t.level(&t.ada, "payments")), ("none".into(), "write".into()));
+    let why = o.ok(&o.owner, "access.explain", json!({ "member": t.ada, "object": "team:vault" }));
+    assert_eq!(why["taken"]["why"], "On their own now");
+    t.place("payments", Some("money"));
+    assert_eq!(o.ok(&o.owner, "access.place", json!({ "place": "team:money" }))["taken"], json!([]));
+}
+
+/// ACC-15: a circle is refused and shown, and nobody learns of a team they cannot see.
+#[test]
+fn a_circle_of_teams_is_refused_and_shown() {
+    let t = Teams::new();
+    let o = &t.o;
+    t.place("payments", Some("money"));
+    t.place("refunds", Some("payments"));
+    let no = |who: &str, team: &str, inside: &str| {
+        let i = json!({ "team": team, "inside": inside });
+        o.at(10, &Actor::member(who, "web"), "access.place_team", i).err().unwrap()
+    };
+    let r = no(&o.owner, "money", "refunds");
+    assert_eq!(r.message, "Money cannot go inside Refunds, because Refunds is inside Payments, which is inside Money.");
+    assert_eq!(serde_json::to_value(&r).unwrap()["detail"]["circle"], json!(["money", "refunds", "payments"]));
+    assert_eq!(no(&o.owner, "money", "money").message, "A team cannot be inside itself.");
+
+    // It needs manage access to the outer team. To leave, manage access to either is enough.
+    let give = |team: &str, who: &str| {
+        let i = json!({ "place": format!("team:{team}"), "to": { "member": who }, "level": "manage" });
+        o.ok(&o.owner, "access.give", i);
+    };
+    give("refunds", &t.ada);
+    o.ok(&o.owner, "access.create_team", json!({ "name": "Other", "handle": "other" }));
+    assert_eq!(no(&t.ada, "refunds", "other").code, RefusalCode::Forbidden);
+    assert_eq!(no(&t.bo, "refunds", "money").code, RefusalCode::NotFound);
+    o.ok(&t.ada, "access.place_team", json!({ "team": "refunds" }));
+    t.place("refunds", Some("payments"));
+    give("payments", &t.bo);
+    give("other", &t.bo);
+    // Bo cannot see Refunds, which is private. Once Bo can, Bo takes it out of the team Bo manages.
+    assert_eq!(no(&t.bo, "refunds", "other").code, RefusalCode::NotFound);
+    o.ok(&o.owner, "access.give", json!({ "place": "team:refunds", "to": { "member": t.bo }, "level": "read" }));
+    let said = o.ok(&t.bo, "access.place_team", json!({ "team": "refunds", "inside": "other" }));
+    assert_eq!(said["inside"], "other");
+}
+
+/// ACC-15, ACC-12: an agent does not bring access to itself by moving a team, nor take a person's.
+#[test]
+fn an_agent_does_not_raise_itself_by_moving_teams() {
+    let t = Teams::new();
+    let o = &t.o;
+    let bot = o.add("Bot", "agent", "admin");
+    o.ok(&o.owner, "access.add_to_team", json!({ "team": "refunds", "member": bot }));
+    let refused = o.no(&bot, "access.place_team", json!({ "team": "refunds", "inside": "payments" }));
+    assert!(refused.contains("cannot give more access to itself"), "{refused}");
+    t.place("refunds", Some("payments"));
+    // Nor the one that its own team is inside of.
+    let refused = o.no(&bot, "access.place_team", json!({ "team": "payments", "inside": "money" }));
+    assert!(refused.contains("cannot give more access to itself"), "{refused}");
+    t.place("payments", Some("money"));
+    let out = |why: Value| json!({ "team": "payments", "why": why });
+    assert!(o.no(&bot, "access.place_team", out(Value::Null)).contains("Say in `why`"));
+    o.ok(&o.owner, "access.give", json!({ "place": "team:vault", "to": { "team": "money" }, "level": "manage" }));
+    assert!(
+        o.no(&bot, "access.place_team", out(json!("Tidying"))).contains("cannot take manage access away from a person")
+    );
+    o.ok(&o.owner, "access.place_team", out(Value::Null));
+}
+
+/// ACC-15, CHAT-17: people in the teams inside count as in the team, where it answers for an agent
+/// and where it is told something.
+#[test]
+fn people_in_a_team_inside_count_as_in_the_outer_one() {
+    let t = Teams::new();
+    let o = &t.o;
+    // Nobody but Ada, who is in the inner team, answers for the agent.
+    o.ok(&o.owner, "access.remove_from_team", json!({ "team": "money", "member": o.owner }));
+    o.ok(&o.owner, "access.remove_from_team", json!({ "team": "refunds", "member": o.owner }));
+    let bot = o.add("Bot", "agent", "member");
+    let sponsor = json!({ "agent": bot, "sponsor": { "team": "money" } });
+    assert!(o.at(10, &Actor::member(&o.owner, "web"), "access.set_sponsor", sponsor.clone()).is_err());
+    t.place("refunds", Some("money"));
+    o.ok(&o.owner, "access.set_sponsor", sponsor);
+    assert_eq!(o.ok(&o.owner, "access.member", json!({ "member": bot }))["paused"], false);
+    let direct = o.ok(&t.bo, "chat.open_direct", json!({ "members": [bot] }));
+    let look = json!({ "channel": direct["id"] });
+    let seen = o.ok(&t.ada, "chat.channel", look.clone());
+    let here: Vec<&Value> = seen["members"].as_array().unwrap().iter().map(|m| &m["author"]["id"]).collect();
+    assert!(here.contains(&&json!(t.ada)), "{seen}");
+    assert_eq!(seen["sponsors"][0]["people"], 1);
+    // Out of it, the agent has nobody, and Ada no longer reads the conversation.
+    t.place("refunds", None);
+    assert_eq!(o.ok(&o.owner, "access.member", json!({ "member": bot }))["paused"], true);
+    o.no(&t.ada, "chat.channel", look);
 }

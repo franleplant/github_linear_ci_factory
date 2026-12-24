@@ -9,6 +9,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, HeaderValue};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
+use kernel::engine::Listener;
 use kernel::log::sha256_hex;
 use kernel::op::ACCOUNTS;
 use kernel::{Actor, Fault};
@@ -50,7 +51,8 @@ pub struct After {
     /// Only events about this object.
     subject: Option<String>,
     /// A name for this connection, new each time and hard to guess. Requests that give it in the header
-    /// `page` are answered again here, as events called `read`. See [`crate::pages`].
+    /// `page` are answered again here, as events called `read`. See [`crate::pages`]. Of what happens at
+    /// about the same time, it is told only the newest event, as a sign to look again.
     page: Option<String>,
 }
 pub async fn follow(
@@ -69,12 +71,14 @@ pub async fn follow(
         Ok(n) => n,
         Err(f) => return fault(f),
     };
-    let mut after = from.unwrap_or(end);
+    // A page reads everything it shows once it is connected, so it needs nothing from before.
+    let mut after = if q.page.is_some() { end } else { from.unwrap_or(end) };
     let (send, receive) = channel::<Result<Event, Infallible>>(WAITING);
     let follower = Follower {
         actor: Mutex::new(actor.clone()),
         subject: q.subject,
         to: send,
+        only_newest: q.page.is_some(),
         doubt: Notify::new(),
         end: Notify::new(),
     };
@@ -90,7 +94,9 @@ pub async fn follow(
         // does, a thousand who each run after it would never get there.
         while after < end {
             let (engine, realm, a, now) = (s.clone(), org.clone(), actor.clone(), s.now());
-            let told = work(move || engine.tell(&realm, &[(a, after)], STRETCH, now)).await;
+            let told =
+                work(move || engine.tell(&realm, &[Listener { actor: a, after, only_newest: false }], STRETCH, now))
+                    .await;
             let Ok(told) = told else { return s.pages.close(&org, &name, &f) };
             for happened in told.shown[0].iter().map(|n| &told.happened[*n]) {
                 if follower.subject.as_ref().is_some_and(|s| *s != happened.event.subject) {

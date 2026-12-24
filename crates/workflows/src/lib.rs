@@ -12,6 +12,7 @@ pub mod doors;
 pub mod engine;
 pub mod explain;
 pub mod expr;
+pub mod given;
 pub mod hands;
 pub mod hide;
 pub mod in_code;
@@ -61,6 +62,7 @@ pub fn register(r: Registry) -> Registry {
     let r = origin::register(r);
     let r = quick::register(r);
     let r = reported::register(r);
+    let r = given::register(r);
     let r = components::register(r);
     let r = trouble::register(r);
     let r = hands::register(r);

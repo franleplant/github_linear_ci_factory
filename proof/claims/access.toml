@@ -584,3 +584,66 @@ covers = "code"
 file = "crates/sim/tests/table.rs"
 check = "a_guest_never_manages"
 limits = "Written cases for a team. That it holds for every place and level is proved for the rule by `a_guest_sees_only_public_things_and_invitations`."
+
+[[claim]]
+supports = ["ACC-15"]
+claim = "What a team was given reaches the teams inside it and never the other way, for teams nested in any way without a circle."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/teams.rs"
+check = "access_reaches_inward_only"
+limits = "All ways to nest four teams. That the product asks this rule wherever it decides is covered by simulation."
+
+[[claim]]
+supports = ["ACC-15"]
+claim = "A team is refused a place exactly when it would close a circle."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/teams.rs"
+check = "teams_never_make_a_circle"
+limits = "All ways to nest four teams, moved one at a time. The store keeps two moves at once apart."
+
+[[claim]]
+supports = ["ACC-15", "ACC-12"]
+claim = "Teams are moved into and out of each other only by those who may, an agent never brings access to itself that way or takes a person's away, and what everyone can then do is what a separately written model says, while the store fails."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/simulation.rs"
+check = "access_agrees_with_the_model_through_failures"
+limits = "300 random histories of 70 steps with three teams, which are also the only places."
+
+[[claim]]
+supports = ["ACC-15"]
+claim = "Whoever moves a team is told who gains and who loses access to what, and who lost it can be told who did it and why."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/membership.rs"
+check = "access_reaches_the_teams_inside_and_never_outward"
+limits = "One story with four teams. Only the first 200 changes are listed, and places that whoever moves it cannot see are only counted."
+
+[[claim]]
+supports = ["ACC-15"]
+claim = "A circle of teams is refused and shown, and nobody moves a team they cannot see or into one they do not manage."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/membership.rs"
+check = "a_circle_of_teams_is_refused_and_shown"
+limits = "One story with a circle of three."
+
+[[claim]]
+supports = ["ACC-15", "CHAT-17"]
+claim = "People in a team inside count as in the outer one where that sponsors an agent: they keep the agent running and are in its direct conversations, until the team is taken out."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/membership.rs"
+check = "people_in_a_team_inside_count_as_in_the_outer_one"
+limits = "One story. Reviews, code owners and mentions use the same list of people, and are not tried here with nested teams."
+
+[[claim]]
+supports = ["ACC-15"]
+claim = "Before a team is moved, the screen shows who gains and who loses access to what. A circle is refused with the circle shown, and whoever lost access is told who took it and why."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/who.spec.ts"
+check = "a team inside another has what the other was given, and whoever moves it sees who gains and loses"
+limits = "One team inside one other. Teams that follow a group of the identity provider are not built yet."

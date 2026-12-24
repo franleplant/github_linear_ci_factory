@@ -246,11 +246,11 @@ Every requirement is required. There are no optional or later items. Identifiers
 - **CODE-19 Map of the system.** Each repository has a map of its parts in plain words, so that people go on understanding what agents build.
   - For each part it says what it does, what depends on it, which claims hold for it (EV-23), what changed lately, and when a person last read, reviewed, or approved something there.
   - Parts that change often and that no person has looked at for a time stand out.
-  - Dependencies and dates come from the record. Descriptions written by a model are marked, link to the code they describe, and are marked as out of date once that code changes. People can correct them.
+  - Dependencies and dates come from the record. Descriptions written by a model are marked, link to the code they describe, and are marked as out of date once that code changes. Anyone with write access can correct them.
 - **CODE-20 Security reports.** Anyone can report a vulnerability in a public repository privately. Only the reporter and people with manage access see it, along with those they add.
   - The report has its own conversation, and the fix its own branch, pull request, and checks, all hidden from everyone else. In the merge queue others see only that a private entry is there, and its branch is not served to them. The report is untrusted content (ACC-14).
   - The page says that the fix becomes visible once it merges, and lets the advisory be published at the same moment.
-  - A published advisory says what is affected, how badly, and which version fixes it. It credits the reporter if they wish, and reaches repositories that depend on it through CODE-14.
+  - Only a person with manage access publishes an advisory. It says what is affected, how badly, and which version fixes it. It credits the reporter if they wish, and reaches repositories that depend on it through CODE-14.
 - **CODE-21 Templates.** A repository can be created from another as a template, with its files, policy, workflows, and labels, and without its history. Whoever creates it sees what is copied, and CODE-18 applies to the workflows. A repository can also set templates for pull requests, with parts that must be filled in, by people and agents alike.
 
 ### 7.3 Pull requests (PR)
@@ -274,7 +274,7 @@ Every requirement is required. There are no optional or later items. Identifiers
 - **PR-17 Why it merged.** A merged pull request permanently shows the policy in force, how each condition was met, and by whom or what.
 - **PR-18 Live.** Changes by anyone appear on an open pull request without reloading.
 - **PR-19 What the author was unsure of.** An agent's pull request says what it tried and gave up, what it assumed where nobody had said, and what it is least sure of. A person can add the same.
-  - Assumptions about what people want appear with the intent, at the top of the evidence view. Each can be confirmed or corrected in place. Doing so updates the ticket, and a correction tells the author that the pull request needs work.
+  - Assumptions about what people want appear with the intent, at the top of the evidence view. Each can be confirmed or corrected in place by a person with write access to the ticket. Doing so updates the ticket, and a correction tells the author that the pull request needs work.
   - Plumbline adds assumptions it can see in the record and that the author left out, such as a criterion no claim addresses.
 
 ### 7.4 Evidence (EV)
@@ -439,8 +439,8 @@ Tickets are designed first for agents that work in parallel, forget everything b
 - **PLAN-17 Customer requests.** What customers ask for can be recorded with who asked, how much it matters to them, and where they said it, and linked to tickets and goals.
   - A ticket or goal shows how many customers want it, and planning views can sort by that. Requests can come from chat, email, the public form (PLAN-15), or a connected service.
   - When the work ships, whoever is in touch with each customer is told, with a draft message. Nothing is sent to a customer until a person sends it, or a workflow that a person allowed to.
-  - Who may see customers' names is set separately from who may see the ticket.
-- **PLAN-18 Dashboards.** Chosen numbers and lists from planning, runs, cost, evidence, and the queue can be placed on one page, saved, shared, and shown on a wall screen. Each viewer sees only what they may read, and a number that leaves something out for that reason says so. Any number can be opened to see what is behind it.
+  - Recording and linking them needs write access. Who may see customers' names is set by a person with manage access, separately from who may see the ticket.
+- **PLAN-18 Dashboards.** Chosen numbers and lists from planning, runs, cost, evidence, and the queue can be placed on one page, saved, shared, and shown on a wall screen, by anyone with read access. Only whoever made one, or someone with manage access where it is shared, can change it. Each viewer sees only what they may read, and a number that leaves something out for that reason says so. Any number can be opened to see what is behind it.
 
 ### 7.8 Workflows (WF)
 
@@ -605,7 +605,7 @@ Checks, deployments, and agent automations are all workflows. This section cover
   - The person sees what was asked, what was done, and the evidence, and says whether they would have accepted it, and why if not. A problem can be reverted (PR-16), flagged (FAC-30), or turned into a correction (FAC-32) from there.
   - Results count in FAC-22. They say how much was looked at out of how much, and claim nothing about quality where too little was. Checks that nobody did are shown as not done.
 - **FAC-34 Steer many at once.** A person can pause, resume, stop, or change the priority of all agent work for a goal, project, team, repository, or agent in one action, at once or until a set time.
-  - They first see what it covers, and which of it they may not touch. That part is sent as a proposal to someone who may.
+  - They first see what it covers, and which of it they may not touch: FAC-7 says who may for a run, and write access is needed to change a priority. That part is sent as a proposal to someone who may.
   - Work that has been told of a change, here or under PLAN-16, and has not yet said what it will do about it is shown as not caught up.
   - While paused, new work it covers does not start. Events that would start it keep their place, or the reason they did not start is recorded (G10). Resuming touches only what the same action paused, not what a budget or someone else stopped.
   - Pausing an outside agent stops what it can do in Plumbline and not the program itself, and the page says so.
@@ -655,7 +655,7 @@ Checks, deployments, and agent automations are all workflows. This section cover
   - If the sponsor leaves a group message, the agent can no longer read or post there.
   - When the sponsor is a team, every member of it can read the agent's direct and group messages. The notice before the first message says so and gives the number of people. Someone who joins the team later sees only what is written after they join. The agent can be in a private channel only while the team itself has been added to it, which gives every member access.
   - If an agent gets a new sponsor, its direct and group messages continue in new conversations. The new sponsor cannot read the earlier ones, and neither can the agent. In a private channel, the agent waits until the new sponsor is in it.
-- **CHAT-18 Public questions.** A public repository can have a public place for questions and discussion. Anyone signed in can ask, an answer can be marked as the answer, and a question can become a ticket. ADM-13 applies, and what is written there is untrusted content.
+- **CHAT-18 Public questions.** A public repository can have a public place for questions and discussion, which someone with manage access turns on. Anyone signed in can ask and answer. Whoever asked, or anyone with write access, can mark an answer as the answer or make the question a ticket. ADM-13 applies, and what is written there is untrusted content.
 - **CHAT-19 Many channels.** People can browse the channels they may join, group theirs into sections, mark favorites, and mute or leave several at once. Channels they no longer read are suggested for leaving.
 
 ### 7.12 MCP, API, and command line (MCP)
@@ -705,6 +705,8 @@ Checks, deployments, and agent automations are all workflows. This section cover
 - **NAV-14 Fewer questions.** Questions for people are the scarcest thing agents spend, and Plumbline keeps them few.
   - The same question from several agents or runs is shown as one, with everyone who asked, and one answer settles it for all of them. The person can take one out and answer it separately. Plumbline combines questions only when their options and what they affect are alike, and shows why it did. A combined question lists what each asker will do. Approvals under FAC-9 can be shown together, but each action is listed and agreed to by itself.
   - After several like answers, Plumbline offers a standing answer. It states the kind of action, the places, the largest size or cost it covers, and until when. Plumbline compares these with what will actually be done, taken from the record and not from the asker's words, and holds the run to them. A question that cannot be compared this way goes to a person.
+  - Where a run relies on several standing answers, each action must fit within one of them as a whole. Their limits never add up or mix. The largest size or cost is for each question it settles, and everything the run then does for that question counts together.
+  - When a standing answer ends or is replaced, it no longer covers what has not been done yet, even for a run it already let go on. That run asks again before its next such action, and a person answers unless another standing answer covers it. What was already done stays, and an action in progress finishes.
   - A standing answer is a rule (FAC-28). Only a person can set one, and only for questions they may answer themselves. It ends when they no longer may. Each use is recorded and shown in NAV-13, and a question that a person asks again after one goes to a person (LIFE-6).
   - A standing answer never gives an approval under FAC-9, accepts untrusted content, or stands in where a person's own confirmation is needed.
   - A question to a team is taken by one person, and the others see that. One that nobody takes moves on after a set time to someone else who may answer it, never to an agent.

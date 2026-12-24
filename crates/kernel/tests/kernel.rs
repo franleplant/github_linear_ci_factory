@@ -2,6 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::disallowed_methods)]
 
+use kernel::engine::Listener;
 use kernel::store::{Decide, Heard, Look, MemStore, Store, StoreError};
 use kernel::*;
 use schemars::JsonSchema;
@@ -505,7 +506,8 @@ fn what_a_run_is_told_counts_as_read() {
     let read = || w.engine.look("r", Actor::nobody("system"), 1, |v| v.read_by_run("run1")).unwrap();
     let person = Actor::member("me", "session");
     let run = Actor { run: Some("run1".into()), ..person.clone() };
-    let tell = |who: &Actor| w.engine.tell("r", &[(who.clone(), 0)], 10, 1).unwrap().shown[0].len();
+    let listener = |who: &Actor| Listener { actor: who.clone(), after: 0, only_newest: false };
+    let tell = |who: &Actor| w.engine.tell("r", &[listener(who)], 10, 1).unwrap().shown[0].len();
     assert!(tell(&person) > 0);
     let (before, at) = read();
     assert!(before.is_empty());
