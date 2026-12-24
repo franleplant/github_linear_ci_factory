@@ -195,6 +195,7 @@ fn automation() -> Vec<Kind> {
         "secrets" w::secrets::Secret, "set_by", "Names of secrets and who may use them, without their values.";
         "connections" a::connections::Connection, "connected_by", "Connected services, without their keys.";
         "model-providers" a::providers::Provider, "connected_by", "Connected model providers, without their keys.";
+        "model-uses" a::uses::Uses, "", "Which parts of Plumbline may send content to a model.";
         "agents" a::ops::Agent, "", "How agents are set up.";
         "agent-versions" a::ops::AgentVersion, "by", "The same as it was before.";
         "agent-comparisons" a::compare::Comparison, "by", "Versions of agents that were compared.";

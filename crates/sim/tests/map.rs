@@ -34,7 +34,7 @@ impl Org {
         let script = Arc::new(Script::default());
         let engine = app::engine(Arc::new(MemStore::default()), files.clone())
             .with(Vault::new(vec![[7; 32]]).unwrap())
-            .with(Minds(script.clone()));
+            .with(Minds::new(script.clone()));
         let id = world::found(&engine, "r").owner;
         let boss = Actor { in_person: true, ..Actor::member(&id, "web") };
         let mut o = Org { engine, files, boss, repo: String::new(), tip: None, script };
@@ -275,9 +275,9 @@ fn a_model_describes_what_nobody_has_and_never_replaces_a_person() {
     let ask = |o: &Org, parts: Value| {
         o.ask(&o.boss, "code.write_descriptions", json!({ "repo": "shop", "parts": parts }), NOW)
     };
-    assert!(ask(&o, Value::Null).unwrap_err().message.starts_with("Nobody has connected a model yet"));
+    assert!(ask(&o, Value::Null).unwrap_err().message.starts_with("No model is connected yet"));
     let model = json!({ "name": "big", "context": 400_000, "output": 4000, "costs": { "input": 1, "output": 5 } });
-    let input = json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "a-secret-key", "models": [model] });
+    let input = json!({ "kind": "compatible", "address": "https://models.example.com/v1", "key": "a-secret-key", "models": [model], "uses": ["descriptions"] });
     o.ok(&o.boss, "providers.connect", input, NOW);
 
     // Of what the code does not say itself. Asked twice, it is done once.

@@ -61,6 +61,7 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
         "rule_proposal" => {
             v.get::<Proposal>(&id)?.map(|p| rulebook::proposal_out(v, p)).transpose()?.map(|p| p.reads.title)
         }
+        "vulnerability" => v.get::<security::Report>(&id)?.map(|r| r.title),
         "member" => v.get::<Member>(&id)?.map(|m| m.name),
         "export" => Some("Export".into()),
         "budget" => Some(budget_title(v, &id)?),
@@ -131,9 +132,54 @@ fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "budget" => budget(tx, h),
         "moderation" => report(tx, h),
         "access_review" => access_review(tx, h),
+        "security" => security(tx, h),
         "overlap" => overlapping(tx, h),
         _ => Ok(()),
     }
+}
+
+/// Private reports of vulnerabilities, for those who can do something about them and for whoever
+/// wrote one (CODE-20).
+fn security(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let Some(r) = tx.get::<security::Report>(&text(h, "report"))? else { return Ok(()) };
+    let waits = "an answer to the report";
+    match h.event.kind.as_str() {
+        "security.reported" => {
+            for to in managers(tx, &h.event.scope)? {
+                let n = asks(h, Kind::Request, "Someone reported a vulnerability in private.", waits);
+                tell(tx, h, &to, Why::Manages, &n)?;
+            }
+            Ok(())
+        }
+        "security.people_changed" if h.event.data["let_in"] == true => {
+            let n = notice(h, Kind::News, "You were let into a private report of a vulnerability.");
+            tell(tx, h, &text(h, "member"), Why::Asked, &n)
+        }
+        "security.report_closed" => {
+            settled(tx, &r.subject(), None, |w| w == waits)?;
+            tell(
+                tx,
+                h,
+                &r.by.member,
+                Why::Yours,
+                &notice(h, Kind::Outcome, "Your private report was closed, with a reason."),
+            )
+        }
+        _ => Ok(()),
+    }
+}
+
+/// An answer to a private report, for whoever wrote it. What they write is for those who manage it.
+fn answered(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
+    let about = text(h, "conversation");
+    let Some(id) = about.strip_prefix("vulnerability:") else { return Ok(()) };
+    let Some(r) = tx.get::<security::Report>(&id.to_owned())? else { return Ok(()) };
+    let n = |kind, what: &str| Notice { about: about.clone(), place: r.scope(), ..notice(h, kind, what) };
+    if h.actor.member != r.by.member {
+        return tell(tx, h, &r.by.member, Why::Yours, &n(Kind::Mention, "Someone answered your private report."));
+    }
+    let more = n(Kind::Mention, "Whoever reported this vulnerability wrote more about it.");
+    managers(tx, &r.scope())?.iter().try_for_each(|m| tell(tx, h, m, Why::Manages, &more))
 }
 
 /// Whoever is asked for stronger evidence, until it is there (EV-22). An agent starts to work instead.
@@ -565,6 +611,7 @@ const READ: &str = "read";
 fn said(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
     let e = &h.event;
     match e.kind.as_str() {
+        "message.posted" => answered(tx, h),
         "message.mentioned" => {
             let Some(m) = message_by_id(tx, &text(h, "message"))?.filter(|m| m.deleted_by.is_none()) else {
                 return Ok(());

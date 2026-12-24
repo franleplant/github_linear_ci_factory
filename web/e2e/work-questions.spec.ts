@@ -26,7 +26,7 @@ test("a question is answered from what someone can read, with its sources, or no
   const boss = Agent.owner(request);
   await boss.use("access_create_team", { name: "Ferry", handle: "ferry", visibility: "organization" }).catch(() => undefined);
   const models = [{ name: "reader-large", context: 200_000, output: 16_000, costs: { input: 1, output: 5 } }];
-  const connected = await boss.use("providers_connect", { kind: "compatible", name: "Reading room", address: await mind.start(), key: "a-key-that-is-sealed", models });
+  const connected = await boss.use("providers_connect", { kind: "compatible", name: "Reading room", address: await mind.start(), key: "a-key-that-is-sealed", uses: ["agents", "answers"], models });
   try {
     await boss.use("tickets_create", { team: "ferry", title: "The ferry leaves late", description: "It waits for the last bus. Leave at 8:20 instead." });
     await boss.use("documents_create", { team: "ferry", title: "How the ferry runs", text: "The last bus arrives at 8:20. The ferry should leave at 8:10." });

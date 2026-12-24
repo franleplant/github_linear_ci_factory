@@ -22,6 +22,9 @@ export const part = (repo: string, path: string): string => `${map(repo)}?${new 
 export const questions = (repo: string): string => `${home(repo)}/questions`;
 /** No repository can have a name like this. */
 export const question = (id: string): string => `/code/~question/${id}`;
+/** What could do harm in a repository, and one private report about it. */
+export const security = (repo: string): string => `${home(repo)}/security`;
+export const report = (id: string): string => `/code/~reports/${id}`;
 export const releases = (repo: string): string => `${home(repo)}/releases`;
 export const compare = (repo: string, from?: string, to?: string): string => `${home(repo)}/compare${query({ from, to })}`;
 

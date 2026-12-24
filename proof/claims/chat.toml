@@ -109,7 +109,7 @@ check = "anyone_in_the_organization_can_read_a_public_channel_and_joins_to_write
 limits = "One example through the operations. The screens are not covered."
 
 [[claim]]
-supports = ["CHAT-1", "ACC-3"]
+supports = ["CHAT-1", "ACC-3", "ACC-13"]
 claim = "Nobody outside a private channel can tell that it exists, owners of the organization included."
 level = "tested"
 covers = "code"

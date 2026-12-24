@@ -9,7 +9,7 @@
 use crate::Areas;
 use crate::model::*;
 use crate::ops::{ExchangeLine, ExchangeOut, Group, group, out};
-use find::think::{Prompt, Thinker, Thought, Tool, Use};
+use find::think::{For, Prompt, Thinker, Thought, Tool, Use};
 use kernel::log::sha256_hex;
 use kernel::op::RefusalCode;
 use kernel::*;
@@ -156,8 +156,9 @@ impl Command for Retell {
         }
         let reserve = tx.service::<Thinker>()?.reserve;
         let letters = given.iter().map(|(_, t)| t.len().min(ONE)).sum::<usize>().min(LETTERS);
-        let held =
-            tx.as_system("a retelling is paid for by the organization, as an answer is", |tx| reserve(tx, letters))?;
+        let held = tx.as_system("a retelling is paid for by the organization, as an answer is", |tx| {
+            reserve(tx, For::Retellings, letters)
+        })?;
         let held = held.map_err(Fault::conflict)?;
         let r = Retelling {
             id: tx.new_id(),

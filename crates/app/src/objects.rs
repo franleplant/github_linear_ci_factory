@@ -8,6 +8,7 @@ use access::model::MemberAdded;
 use chat::questions::{Question, QuestionKind, QuestionState};
 use chat::{Card, CardAction, Objects, Tone};
 use kernel::{Command, Fault, Level, Member, MemberKind, Record, Role, Scope, Tx, View};
+use security::Report;
 use serde_json::json;
 use tickets::cycles::Cycle;
 use tickets::documents;
@@ -133,6 +134,11 @@ fn question_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
     let kind = if q.kind == QuestionKind::Question { "Question" } else { "Discussion" };
     Ok(plain(q.subject(), kind, q.title, state, format!("/code/~question/{id}")))
 }
+fn report_card(v: &View, id: &str) -> Result<Option<Card>, Fault> {
+    let Some(r) = v.get::<Report>(&id.to_owned())? else { return Ok(None) };
+    let state = if r.closed.is_some() { ("Closed", Tone::Off) } else { ("Open", Tone::Waiting) };
+    Ok(plain(r.subject(), "Private report", r.title, state, format!("/code/~reports/{id}")))
+}
 /// The page of each kind that has one, and the kind.
 const PAGES: [(&str, &str); 5] = [
     ("/docs/d/", "document"),
@@ -140,6 +146,7 @@ const PAGES: [(&str, &str); 5] = [
     ("/plans/i/", "initiative"),
     ("/plans/c/", "cycle"),
     ("/code/~question/", "topic"),
+    ("/code/~reports/", "vulnerability"),
 ];
 
 /// Pull requests count up from 1.
@@ -272,6 +279,7 @@ impl Objects for Product {
         "initiative",
         "cycle",
         "topic",
+        "vulnerability",
     ];
 
     fn place(v: &View, object: &str) -> Result<Option<Scope>, Fault> {
@@ -286,6 +294,7 @@ impl Objects for Product {
             Some(("initiative", id)) => Ok(v.get::<Initiative>(&id.to_owned())?.map(|i| i.scope())),
             Some(("cycle", id)) => Ok(v.get::<Cycle>(&id.to_owned())?.map(|c| c.scope())),
             Some(("topic", id)) => Ok(v.get::<Question>(&id.to_owned())?.map(|q| q.scope())),
+            Some(("vulnerability", id)) => Ok(v.get::<Report>(&id.to_owned())?.map(|r| r.scope())),
             Some(("evidence", id)) => Ok(glance::result(v, id)?.map(|g| g.scope)),
             Some(("claim", id)) => Ok(glance::claim(v, id)?.map(|g| g.scope)),
             _ => Ok(None),
@@ -304,6 +313,7 @@ impl Objects for Product {
             Some(("initiative", id)) => return initiative_card(v, id),
             Some(("cycle", id)) => return cycle_card(v, id),
             Some(("topic", id)) => return question_card(v, id),
+            Some(("vulnerability", id)) => return report_card(v, id),
             Some(("evidence", id)) => {
                 let g = glance::result(v, id)?;
                 return Ok(g.map(|g| evidence_card(object, "Evidence", &format!("e/{id}"), g)));
