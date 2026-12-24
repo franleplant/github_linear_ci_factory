@@ -1,8 +1,7 @@
 import { Import } from "lucide-react";
-import { lazy } from "react";
 import { call } from "../../api/client";
 import { t } from "../../text";
-import type { Area } from "../../ui";
+import { type Area, screen } from "../../ui";
 import { ImportState } from "./state";
 
 export const imports: Area = {
@@ -10,7 +9,7 @@ export const imports: Area = {
   name: t("Imports"),
   icon: Import,
   key: "j",
-  page: lazy(() => import("./Imports").then((m) => ({ default: m.Imports }))),
+  page: screen(() => import("./Imports").then((m) => m.Imports)),
   kinds: [
     {
       kind: "import",

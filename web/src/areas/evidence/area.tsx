@@ -2,7 +2,7 @@ import { BookCheck, GitCompareArrows, Scale, ShieldCheck } from "lucide-react";
 import { lazy } from "react";
 import { call } from "../../api/client";
 import { t } from "../../text";
-import { type Area, StatusMark } from "../../ui";
+import { type Area, StatusMark, screen } from "../../ui";
 import { ended, named } from "./words";
 
 export const evidence: Area = {
@@ -10,7 +10,7 @@ export const evidence: Area = {
   name: t("Evidence"),
   icon: Scale,
   key: "e",
-  page: lazy(() => import("./Evidence").then((m) => ({ default: m.Evidence }))),
+  page: screen(() => import("./Evidence").then((m) => m.Evidence)),
   evidence: lazy(() => import("./Elsewhere").then((m) => ({ default: m.EvidenceElsewhere }))),
   change: lazy(() => import("./View").then((m) => ({ default: m.EvidenceView }))),
   kinds: [
