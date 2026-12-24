@@ -467,7 +467,7 @@ fn ticket(v: &View, me: &str, t: Ticket) -> Result<Option<Need>, Fault> {
     }))
 }
 
-fn doing(v: &View, agent: &str) -> Result<Vec<AgentWork>, Fault> {
+pub(crate) fn doing(v: &View, agent: &str) -> Result<Vec<AgentWork>, Fault> {
     let mut all = Vec::new();
     for t in v.by::<Ticket>("holder", &(agent,), None, MOST)?.items {
         let runs = t.hold.as_ref().is_some_and(|h| h.until.is_none_or(|u| u > v.now()));
