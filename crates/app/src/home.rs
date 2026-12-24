@@ -692,7 +692,7 @@ fn doing(v: &View, agents: Vec<String>) -> Result<Vec<AgentNow>, Fault> {
     agents.into_iter().map(now).collect()
 }
 /// Its open pull requests and the tickets it holds, and which of those tickets the pull requests are for.
-pub(crate) const PAUSED: &str = "All agent work here is paused, and it keeps this ticket.";
+pub(crate) const PAUSED: &str = "Its work on this is paused, and it keeps the ticket.";
 pub(crate) fn held(v: &View, agent: &str) -> Result<(Vec<AgentWork>, BTreeSet<String>), Fault> {
     let mut all = Vec::new();
     let mut covered = BTreeSet::new();

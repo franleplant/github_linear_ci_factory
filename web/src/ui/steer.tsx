@@ -69,7 +69,7 @@ function Covers(p: { of: string; kind: SteerKind }) {
           {c.asks_unseen > 0 && plural(c.asks_unseen, { one: "Someone is also asked for {n} place that you cannot see.", other: "Someone is also asked for {n} places that you cannot see." })}
         </p>
       )}
-      {c.itself && p.kind === "pause" && <p>{t("You decide over this agent, so it can do nothing at all here until then. So does all that it added.")}</p>}
+      {c.itself && p.kind === "pause" && <p>{t("You decide over this agent. While it is paused it can do nothing at all here, and neither can anything that it added.")}</p>}
       <p className="small muted">{p.of.startsWith("agent:") ? t("If it runs elsewhere, it is kept from going on here, and its own program is not stopped.") : t("Work of people is left alone. An agent that runs elsewhere is kept from going on here, and its own program is not stopped.")}</p>
     </div>
   );
@@ -130,7 +130,7 @@ export function SteeringCard(p: { x: SteeringOut; named?: boolean }) {
         <q dir="auto">{s.why}</q>{" "}
         <span className="muted small">
           <By of={s.by} /> <Time at={s.at} />
-          {holds && s.until != null && <> {rich("until {when}", { when: <Time at={s.until} /> })}</>}
+          {holds && s.until != null && <> {rich("and goes on {when}", { when: <Time at={s.until} /> })}</>}
         </span>
       </p>
       {waits.length > 0 && <p>{t("It waits for someone who manages {places} to agree.", { places: names(waits) })}</p>}
