@@ -5,9 +5,9 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./film";
-import { Agent, open, org, signIn, signInToEmpty } from "./product";
+import { Agent, org, signIn, signInToEmpty } from "./product";
 import { Keys, signUp } from "./person";
-import { fits, settle, shape, views } from "./views";
+import { fits, settle, shape, views, visit } from "./views";
 
 async function accessible(page: Page, where: string): Promise<void> {
   const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
@@ -22,7 +22,7 @@ test.use({ video: "off", contextOptions: { reducedMotion: "reduce" } });
 
 test("every view meets WCAG 2.2 AA as far as a program can tell, light and dark", async ({ page }) => {
   for (const { path } of await views(page)) {
-    await open(page, path);
+    await visit(page, path);
     await settle(page);
     for (const colorScheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme });
@@ -46,7 +46,7 @@ test("every view fits a phone and the narrowest screen, with room for fingers", 
   await signIn(small);
   for (const { path } of all) {
     await small.setViewportSize({ width: 390, height: 800 });
-    await open(small, path);
+    await visit(small, path);
     await settle(small);
     await accessible(small, `${path}, phone`);
     await fits(small, `${path} at 390`);
@@ -131,7 +131,7 @@ test("everything that a view offers on a wide screen, it offers on a phone", asy
     if (seen.has(shape(path))) continue;
     seen.add(shape(path));
     for (const p of [page, small]) {
-      await open(p, path);
+      await visit(p, path);
       await settle(p);
     }
     // Some addresses lead on, such as from an object to its place in the chat.
@@ -145,7 +145,7 @@ test("everything that a view offers on a wide screen, it offers on a phone", asy
     }
     const other = beside(at);
     if (other) {
-      await open(small, other);
+      await visit(small, other);
       await settle(small);
       for (const x of await offers(small)) onPhone.add(x);
     }
@@ -161,7 +161,7 @@ test("everything that a view offers on a wide screen, it offers on a phone", asy
 
 test("a closed part says what it holds, and hides nothing that warns", async ({ page }) => {
   for (const { path } of await views(page)) {
-    await open(page, path);
+    await visit(page, path);
     await settle(page);
     const wrong = await page.evaluate(() => {
       const seen = (e: Element) => e.checkVisibility();
@@ -184,7 +184,7 @@ test("every object has a permanent address, which opens its page, is a link in t
   // One of each kind, with its title.
   const kinds = new Map<string, { subject: string; title: string }>();
   for (const { path } of await views(page)) {
-    await open(page, path);
+    await visit(page, path);
     await settle(page);
     const copy = page.getByRole("button", { name: /Copy link$/ }).and(page.locator(".subject"));
     if ((await copy.count()) === 0) continue;
@@ -207,7 +207,7 @@ test("every object has a permanent address, which opens its page, is a link in t
   const all = [...kinds.values()];
   const description = all.map((x) => `- see ${x.subject} here`).join("\n");
   const ticket = await Agent.owner(request).use("tickets_create", { team: "core", title: "One of everything", description });
-  await open(page, `at/ticket:${ticket.id}`);
+  await visit(page, `at/ticket:${ticket.id}`);
   const lines = page.locator(".said li");
   await expect(lines).toHaveCount(all.length);
   for (const [i, { subject }] of all.entries()) {
@@ -217,7 +217,7 @@ test("every object has a permanent address, which opens its page, is a link in t
   }
   // The menu goes to each by its name.
   for (const { subject, title } of all) {
-    await open(page, "tickets");
+    await visit(page, "tickets");
     await settle(page);
     await page.keyboard.press("ControlOrMeta+k");
     await page.getByRole("combobox", { name: "Find, do or ask" }).fill(subject, { timeout: 15_000 });
@@ -229,7 +229,7 @@ test("every object has a permanent address, which opens its page, is a link in t
 
 test("every view can be used with the keyboard alone, and shows where it is", async ({ page }) => {
   for (const { path } of await views(page)) {
-    await open(page, path);
+    await visit(page, path);
     await settle(page);
     const wanted = await page.evaluate(() => {
       const all = [...document.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, summary, [tabindex='0']")];
@@ -296,7 +296,7 @@ for (let part = 0; part < parts; part++) {
           if (answer === "never") return;
           await (answer ? route.fulfill(answer) : route.abort());
         });
-        await open(page, path);
+        await visit(page, path);
       };
       // The page More reads nothing itself, nor does a search for nothing. What was read there is for the
       // menu, which is on every page.
@@ -342,7 +342,7 @@ test("no text on any view is left out of translation", async ({ page }) => {
   const all = await views(page);
   await prefer(page, { language: "en-XA" });
   for (const { path } of all) {
-    await open(page, path);
+    await visit(page, path);
     await settle(page);
     const left = await page.evaluate(() => {
       const out: string[] = [];
@@ -384,7 +384,7 @@ test("every view works from right to left", async ({ page }) => {
   const all = await views(page);
   await prefer(page, { language: "ar-XB" });
   for (const { path } of all) {
-    await open(page, path);
+    await visit(page, path);
     await settle(page);
     await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
     await fits(page, `${path} from right to left`);
@@ -422,7 +422,7 @@ test("the way in, and a person's own pages, are held to the same", async ({ page
     await check(path);
   }
   // Of an organization they are not in, they learn nothing but that.
-  await open(page, "tickets");
+  await visit(page, "tickets");
   await expect(page.getByText("You are not in this organization")).toBeVisible();
   await check("not in the organization");
 });

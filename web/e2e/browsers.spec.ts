@@ -1,7 +1,7 @@
 // The same work in the engines of the other main browsers, and on a phone (QUAL-7).
 import { expect, test } from "./film";
 import { Agent, open, signIn } from "./product";
-import { fits, settle, views } from "./views";
+import { fits, settle, views, visit } from "./views";
 
 test.describe.configure({ mode: "parallel", timeout: 300_000 });
 test.use({ video: "off" });
@@ -13,7 +13,7 @@ test("every view opens, fits, and reports no error", async ({ page }) => {
     if (!/due to access control checks\.$/.test(e.message)) wrong.push(`${page.url()}: ${e.message}`);
   });
   for (const { path } of await views(page)) {
-    await open(page, path);
+    await visit(page, path);
     await settle(page);
     await expect(page.locator("#main h1").first(), path).toBeVisible();
     await expect(page.locator('#main [data-state="error"], #main [data-state="offline"]'), path).toHaveCount(0);

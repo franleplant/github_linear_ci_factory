@@ -1,6 +1,6 @@
 // The only file that talks to the server, so everything the screen can do is an operation, and
 // every operation is also an MCP tool (G15). `scripts/check.sh` fails if another file calls fetch.
-import { type Query, type QueryClient, type QueryKey, type UseQueryResult, hashKey, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type Query, type QueryClient, type QueryKey, type UseQueryResult, hashKey, keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { fromServer, t } from "../text";
 import { whileNeeded } from "./aside";
@@ -325,6 +325,11 @@ export function useAll<O extends Paged>(op: O, input: Ops[O]["input"], enabled =
   // What goes wrong is always a `Refused`, but queries in a list have no way to say so.
   const combine = joined as (pages: UseQueryResult[]) => UseQueryResult;
   return useQueries({ queries: inputs.map((i) => reading(op, i, enabled)), combine }) as UseQueryResult<Ops[O]["output"], Refused>;
+}
+/** What is there of the answers to several inputs, for more than can be asked about at a time. While one changes, its last answer stays. */
+export function useEach<O extends OpName>(op: O, inputs: Ops[O]["input"][]): Ops[O]["output"][] {
+  const there = (all: UseQueryResult[]) => all.flatMap((r) => (r.data === undefined ? [] : [r.data as Ops[O]["output"]]));
+  return useQueries({ queries: inputs.map((i) => ({ ...reading(op, i, true), placeholderData: keepPreviousData })), combine: there }) as Ops[O]["output"][];
 }
 /** Only so that a mistake in the server cannot make a page ask forever. */
 const MOST_PAGES = 1000;

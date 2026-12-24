@@ -2,9 +2,30 @@
 import { globSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { Page, Request } from "@playwright/test";
+import type { BrowserContext, Page, Request } from "@playwright/test";
 import { expect, test } from "./film";
 import { open, org, signIn } from "./product";
+
+/** How many requests this sign-in has left at once, as the server said last (MCP-15). */
+let left = Number.POSITIVE_INFINITY;
+const heard = new WeakSet<BrowserContext>();
+/**
+ * Opens an address inside the organization. Several scripts go through all views at the same time with
+ * one sign-in, and faster than any person. So each waits while little is left, as every program is told to.
+ */
+export async function visit(page: Page, path: string): Promise<void> {
+  const context = page.context();
+  if (!heard.has(context)) {
+    heard.add(context);
+    context.on("response", (r) => {
+      const said = /;r=(\d+)/.exec(r.headers().ratelimit ?? "")?.[1];
+      if (said) left = Number(said);
+    });
+  }
+  // The others go on meanwhile, so this is longer than it would take alone.
+  if (left < 500) await page.waitForTimeout((500 - left) * 30);
+  await open(page, path);
+}
 
 /** At most this many pages of one shape, such as `tickets/t/…`, because the rest are alike. */
 const ALIKE = 4;
