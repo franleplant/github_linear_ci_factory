@@ -25,6 +25,36 @@ const pauses: Record<RunPauseCause, string> = {
   author: t("Paused, because an agent that added or changed what runs here is paused or gone"),
 };
 
+/** Everything that keeps it paused, which has to be gone before it goes on (LIFE-4). */
+function Paused(p: { pause: NonNullable<Run["pause"]> }) {
+  const all = [p.pause, ...(p.pause.also ?? [])];
+  const one = (c: (typeof all)[number]) => (
+    <>
+      <span>{pauses[c.cause]}</span> {c.by && <By of={c.by} />}
+    </>
+  );
+  return (
+    <div className="notice boxed" role="status">
+      {all.length === 1 ? (
+        <p>{one(p.pause)}</p>
+      ) : (
+        <>
+          <strong>{t("Paused for more than one reason")}</strong>
+          <ul className="workflows-pauses">
+            {all.map((c) => (
+              <li key={c.cause}>{one(c)}</li>
+            ))}
+          </ul>
+          <p>{t("It goes on when none of them is left.")}</p>
+        </>
+      )}
+      {all.every((c) => c.cause !== "emergency") && (
+        <p className="muted">{rich("If nobody resumes it, it is cancelled {when}", { when: <Time at={p.pause.until} /> })}</p>
+      )}
+    </div>
+  );
+}
+
 const causes: Record<LikelyCause["kind"], string> = {
   change: t("Something in this version"),
   before: t("It failed before this version too"),
@@ -385,15 +415,7 @@ export function OneRun() {
             }
           >
             {run.pause && !over(run.state) && (
-              <p className="notice boxed">
-                <span>{pauses[run.pause.cause]}</span>
-                {run.pause.by && <By of={run.pause.by} />}
-                {run.pause.cause !== "emergency" && (
-                  <span className="muted">
-                    {rich("If nobody resumes it, it is cancelled {when}", { when: <Time at={run.pause.until} /> })}
-                  </span>
-                )}
-              </p>
+              <Paused pause={run.pause} />
             )}
             {run.note && !run.pause && (
               <p className="run-note" data-state={run.state}>

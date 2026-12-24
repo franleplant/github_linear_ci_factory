@@ -162,6 +162,14 @@ A repository can show a tool's results on a page of its own, from `.forge/views`
 plumbline evidence custom-view $REPORT.0
 ```
 
+## See what needs a look
+
+For every repository you can read, this names what always held and now fails, became weaker or is no longer checked, and the open pull requests that would make something worse:
+
+```sh
+plumbline evidence overview
+```
+
 ## Change your mind about a claim
 
 ```sh

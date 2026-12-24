@@ -89,18 +89,21 @@ fn owner_is_missing(v: &View, owner: &str) -> Result<Option<PauseCause>, Fault> 
     Ok(Some(if v.held_by(&m)?.is_some() { PauseCause::Author } else { PauseCause::Owner }))
 }
 /// Pauses what is under way for whoever is no longer here (ACC-5). It loses their access by itself,
-/// but a command on a machine asks for none and would go on.
-pub fn on_leaving(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
-    if !matches!(e.kind.as_str(), "member.removed" | "team.left" | "agent.sponsor_changed") {
+/// but a command on a machine asks for none and would go on. It continues once they answer for it again.
+pub fn on_people(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
+    if !matches!(e.kind.as_str(), "member.removed" | "team.left" | "team.joined" | "agent.sponsor_changed") {
         return Ok(());
     }
     for r in tx.by::<Run>("open", &(), None, usize::MAX)?.items {
         let Some(w) = tx.get::<Workflow>(&r.workflow)? else { continue };
-        if r.state == RunState::Queued {
-            continue;
-        }
-        if let Some(cause) = owner_is_missing(tx, &w.owner)? {
+        let missing = owner_is_missing(tx, &w.owner)?;
+        // The new cause comes first, so that the run does not go on in between.
+        if let Some(cause) = missing.filter(|_| r.state != RunState::Queued) {
             pause(tx, &r.id, cause, None)?;
+        }
+        let Some(r) = tx.get::<Run>(&r.id)? else { continue };
+        for cause in [PauseCause::Owner, PauseCause::Author].into_iter().filter(|c| missing != Some(*c)) {
+            over(tx, &r, cause)?;
         }
     }
     Ok(())
@@ -617,9 +620,21 @@ pub fn stop(tx: &mut Tx, run: &str, why: &str) -> Result<bool, Fault> {
     Ok(true)
 }
 
-/// Pauses a run. What was being done stops, and is done again later if that is safe.
+/// Pauses a run. What was being done stops, and is done again later if that is safe. One that is
+/// paused already keeps this cause too. Answers whether that changed anything.
 pub fn pause(tx: &mut Tx, run: &str, cause: PauseCause, by: Option<Author>) -> Result<bool, Fault> {
     let mut doing = Doing::load(tx, run)?;
+    if doing.run.state == RunState::Paused {
+        let at = tx.now();
+        let Some(p) = doing.run.pause.as_mut().filter(|p| !p.has(cause)) else { return Ok(false) };
+        // Only an emergency stops a cleanup.
+        if p.was_cancelling && cause != PauseCause::Emergency {
+            return Ok(false);
+        }
+        p.also.push(PausedBy { cause, by, at });
+        doing.pause_changed(tx)?;
+        return Ok(true);
+    }
     if !doing.pause(tx, cause, by)? {
         return Ok(false);
     }
@@ -634,27 +649,49 @@ pub fn pause(tx: &mut Tx, run: &str, cause: PauseCause, by: Option<Author>) -> R
     Ok(true)
 }
 
-/// Continues a paused run, if what paused it is gone. The answer says why not.
-pub fn resume(tx: &mut Tx, run: &str) -> Result<Result<(), String>, Fault> {
+/// Ends one cause of a pause, if it is over, and continues the run if no other is left.
+pub fn over(tx: &mut Tx, run: &Run, cause: PauseCause) -> Result<(), Fault> {
+    if run.pause.as_ref().is_some_and(|p| p.has(cause)) {
+        let _ = resume(tx, &run.id, runs::End::Over(cause.into()))?;
+    }
+    Ok(())
+}
+/// Whether a person did this themselves or with a program of theirs, and not an agent or a run.
+pub(crate) fn is_by_person(v: &View, a: &Author) -> Result<bool, Fault> {
+    Ok(a.run.is_none() && authors::member(v, &a.member)?.is_none_or(|m| !m.is_agent()))
+}
+
+/// Ends the causes of a pause that can end this way, and continues the run if none is left (LIFE-4).
+/// The answer says why nothing could change.
+pub fn resume(tx: &mut Tx, run: &str, how: runs::End) -> Result<Result<(), String>, Fault> {
     let mut doing = Doing::load(tx, run)?;
-    if doing.run.state != RunState::Paused {
+    let Some(pause) = doing.run.pause.clone().filter(|_| doing.run.state == RunState::Paused) else {
         return Ok(Err("This run is not paused.".into()));
-    }
-    if doing.emergency(tx)? {
-        return Ok(Err("All agent activity here is stopped. Lift the emergency stop first.".into()));
-    }
-    if let Some(cause) = owner_is_missing(tx, &doing.workflow.owner)? {
-        return Ok(Err(if cause == PauseCause::Author {
-            "An agent that added or changed the agent of this run is paused or gone. A person who manages agents has to take the agent over first.".into()
-        } else {
-            "The owner of this workflow has left. Someone who manages it has to take it over first.".into()
-        }));
-    }
-    for (workflow, number) in doing.under() {
-        if authors::away(tx, &workflow, number)?.is_some() {
-            let why = "An agent that added or changed this workflow is paused or gone. Accept the workflow as it stands, and start it again.";
-            return Ok(Err(why.into()));
+    };
+    let mut left = Vec::new();
+    for b in pause.all() {
+        let by_person = b.by.as_ref().map_or(Ok(true), |a| is_by_person(tx, a))?;
+        if !runs::ends(b.cause.into(), by_person, how, doing.holds(tx, b.cause)?) {
+            left.push(b);
         }
+    }
+    let ended = left.len() < pause.all().len();
+    // What would pause it again at once keeps it paused.
+    for cause in [PauseCause::Emergency, PauseCause::Owner, PauseCause::Author] {
+        if !left.iter().any(|b| b.cause == cause) && doing.holds(tx, cause)? {
+            left.push(PausedBy { cause, by: None, at: tx.now() });
+        }
+    }
+    if let Some(first) = left.first() {
+        if !ended {
+            return Ok(Err(first.cause.to_do().into()));
+        }
+        if first.cause != pause.cause {
+            doing.run.note = first.cause.note().into();
+        }
+        doing.run.pause = pause.kept_by(left);
+        doing.pause_changed(tx)?;
+        return Ok(Ok(()));
     }
     let Some(to) = doing.would(tx, RunMove::Resume)? else {
         return Ok(Err("This run cannot be continued now.".into()));
@@ -671,8 +708,8 @@ pub fn resume(tx: &mut Tx, run: &str) -> Result<Result<(), String>, Fault> {
     doing.save(tx)?;
     tx.at(QUEUE, &place, json!({ "workflow": workflow }), tx.now())?;
     for child in children {
-        if tx.get::<Run>(&child)?.and_then(|r| r.pause).is_some_and(|p| p.cause == PauseCause::Parent) {
-            let _ = resume(tx, &child)?;
+        if let Some(child) = tx.get::<Run>(&child)? {
+            over(tx, &child, PauseCause::Parent)?;
         }
     }
     Ok(Ok(()))
@@ -1306,6 +1343,10 @@ impl Doing {
             self.pause(tx, cause, None)?;
             return Ok(());
         }
+        if self.holds(tx, PauseCause::Author)? {
+            self.pause(tx, PauseCause::Author, None)?;
+            return Ok(());
+        }
         // Cleanup is paid for before anything can need it (G16).
         if !self.run.started && self.run.cleanup_aside == 0 {
             let most = self.d.cleanup_cost();
@@ -1321,6 +1362,36 @@ impl Doing {
         self.go(tx)
     }
 
+    /// Whether what a cause of a pause is about is so now.
+    fn holds(&self, tx: &Tx, cause: PauseCause) -> Result<bool, Fault> {
+        Ok(match cause {
+            // Whether a budget can cover the next step shows when that is tried.
+            PauseCause::Person | PauseCause::Budget => false,
+            PauseCause::Emergency => self.emergency(tx)?,
+            PauseCause::Owner => owner_is_missing(tx, &self.workflow.owner)? == Some(PauseCause::Owner),
+            PauseCause::Parent => match &self.run.cause.run {
+                Some(r) => tx.get::<Run>(r)?.is_some_and(|r| r.state == RunState::Paused),
+                None => false,
+            },
+            PauseCause::Author => {
+                if owner_is_missing(tx, &self.workflow.owner)? == Some(PauseCause::Author) {
+                    return Ok(true);
+                }
+                for (workflow, number) in self.under() {
+                    if authors::away(tx, &workflow, number)?.is_some() {
+                        return Ok(true);
+                    }
+                }
+                false
+            }
+        })
+    }
+    /// It stays paused, for other causes than before.
+    fn pause_changed(self, tx: &mut Tx) -> Result<(), Fault> {
+        let (run, workflow, place) = (self.run.id.clone(), self.run.workflow.clone(), self.run.place.clone());
+        self.save(tx)?;
+        tx.emit(&place, &run_subject(&run), &PauseChanged { run: run.clone(), workflow })
+    }
     fn pause(&mut self, tx: &mut Tx, cause: PauseCause, by: Option<Author>) -> Result<bool, Fault> {
         let Some(to) = self.would(tx, RunMove::Pause)? else { return Ok(false) };
         let was_cancelling = self.run.state == RunState::Cancelling;
@@ -1330,19 +1401,12 @@ impl Doing {
             cause,
             by,
             at: now,
+            also: Vec::new(),
             until: now.saturating_add(self.run.limits.paused()),
             was_cancelling,
             told: false,
         });
-        self.run.note = match cause {
-            PauseCause::Person => "Paused by hand.",
-            PauseCause::Budget => "Paused, because its budget cannot cover the next step.",
-            PauseCause::Emergency => "Paused, because all agent activity here was stopped.",
-            PauseCause::Owner => "Paused, because the owner of the workflow has left.",
-            PauseCause::Parent => "Paused together with the run that started it.",
-            PauseCause::Author => "Paused, because an agent that added or changed what runs here is paused or gone.",
-        }
-        .into();
+        self.run.note = cause.note().into();
         for i in 0..self.steps.len() {
             if self.steps[i].state == StepState::Running && !self.is_group(i)? {
                 self.interrupt(tx, i, "The run was paused.")?;
@@ -2114,7 +2178,7 @@ pub fn stop_lifted(tx: &mut Tx, run: &str, since: u64) -> Result<bool, Fault> {
     let now = tx.now();
     let Some(p) = doing.run.pause.as_mut() else { return Ok(false) };
     p.until = p.until.saturating_add(now.saturating_sub(since.max(p.at)));
-    let ours = p.cause == PauseCause::Emergency;
+    let ours = p.has(PauseCause::Emergency);
     doing.save(tx)?;
     Ok(ours)
 }

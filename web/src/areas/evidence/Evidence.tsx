@@ -1,8 +1,8 @@
-import { BookCheck, FolderGit2 } from "lucide-react";
+import { BookCheck, Ellipsis, FolderGit2, GitPullRequest } from "lucide-react";
 import { useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
 import { fileUrl, useAll, useRead } from "../../api/client";
-import type { ClaimPoint, Ops } from "../../api/ops.gen";
+import type { ClaimPoint, ClaimStanding, EvidenceBatch, Ops, RepositoryEvidence } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { Act, By, CheckField, Facts, Form, FormButton, Loaded, More, Notice, ObjectPage, Page, Picker, Reference, Row, Rows, Section, Side, StatusMark, Tabs, Tag, TextField, Time, type Crumb, toast, useMembers, Who } from "../../ui";
 import { BatchRow } from "./Batch";
@@ -23,28 +23,12 @@ const at = (repo: string): Crumb => ({ name: repo, to: `/evidence/r/${repo}` });
 /** A link can name a repository by its identifier, which says nothing to people. */
 const useName = (repo: string): string => useRead("code.repository", { repo }).data?.name ?? repo;
 
-/** What always holds in a repository, and how well it stands on its main branch. */
-function Stands(p: { repo: string }) {
-  const { data } = useRead("evidence.properties", { repo: p.repo });
-  if (!data) return null;
-  if (data.properties.length === 0) return <span className="muted">{t("Nothing is said to always hold")}</span>;
-  const all = data.properties.length;
-  const failing = data.properties.filter((x) => x.standing.failing).length;
-  const open = data.properties.filter((x) => !x.standing.failing && !x.standing.supported).length;
-  const [mark, tone] = failing ? (["failed", "bad"] as const) : open ? (["half", "wait"] as const) : (["done", "good"] as const);
-  return (
-    <StatusMark mark={mark} tone={tone}>
-      {failing
-        ? t("{n} of {all} fail", { n: failing, all })
-        : open
-          ? t("{n} of {all} supported", { n: all - open, all })
-          : plural(all, { one: "{n} claim, supported", other: "All {n} supported" })}
-    </StatusMark>
-  );
-}
+/** Whatever fails is worse than what became weaker, and a property is worse than what is only proposed. */
+const urgency = (r: RepositoryEvidence): number => (r.failing ? 0 : r.to_look_at ? 1 : r.pulls_to_look_at ? 2 : 3);
 
+/** What needs a look in any repository, and then the others (EV-23). */
 function Repositories() {
-  const read = useAll("code.repositories", {});
+  const read = useAll("evidence.overview", {});
   return (
     <Page title={t("Evidence")}>
       <Loaded
@@ -57,14 +41,108 @@ function Repositories() {
           )
         }
       >
-        {(v) => (
-          <Rows label={t("Repositories")}>
-            {v.items.map((r) => (
-              <Row key={r.id} to={`/evidence/r/${r.name}`} title={r.name} lead={<FolderGit2 aria-hidden="true" />} meta={r.description && <span dir="auto">{r.description}</span>} status={<Stands repo={r.name} />} />
-            ))}
-          </Rows>
-        )}
+        {({ items }) => {
+          const look = items.filter((r) => urgency(r) < 3).sort((a, b) => urgency(a) - urgency(b));
+          const fine = items.filter((r) => urgency(r) === 3);
+          return (
+            <>
+              {look.map((r) => (
+                <ToLookAt key={r.repo} of={r} />
+              ))}
+              {fine.length > 0 && (
+                <section className="grouped">
+                  {look.length > 0 && (
+                    <header>
+                      <h2>{t("Nothing to look at")}</h2>
+                    </header>
+                  )}
+                  <Rows label={t("Repositories")}>
+                    {fine.map((r) => (
+                      <Row key={r.repo} to={`/evidence/r/${r.name}`} title={r.name} lead={<FolderGit2 aria-hidden="true" />} status={<Held of={r} />} />
+                    ))}
+                  </Rows>
+                </section>
+              )}
+            </>
+          );
+        }}
       </Loaded>
+    </Page>
+  );
+}
+
+/** How much of what a repository says always holds is supported. */
+function held({ properties: all, supported }: RepositoryEvidence): string {
+  if (supported === 0) return plural(all, { one: "Its property is not supported", other: "None of {n} properties supported" });
+  return all === supported ? plural(all, { one: "{n} property supported", other: "All {n} properties supported" }) : t("{n} of {all} properties supported", { n: supported, all });
+}
+function Held(p: { of: RepositoryEvidence }) {
+  const r = p.of;
+  if (r.properties > 0 && r.properties === r.supported) return <StatusMark mark="done" tone="good">{held(r)}</StatusMark>;
+  return r.properties > 0 ? <StatusMark mark="half" tone="wait">{held(r)}</StatusMark> : <span className="muted">{t("Nothing is said to always hold")}</span>;
+}
+
+/** What fails, became weaker or is no longer checked in one repository, and which open changes would do that. */
+function ToLookAt(p: { of: RepositoryEvidence }) {
+  const r = p.of;
+  const more = r.to_look_at - r.look_at.length;
+  const morePulls = r.pulls_to_look_at - r.pulls.length;
+  return (
+    <section className="grouped">
+      <header>
+        <h2>
+          <Link to={`/evidence/r/${r.name}`}>
+            <bdi>{r.name}</bdi>
+          </Link>
+        </h2>
+        {r.properties > 0 && <span className="muted">{held(r)}</span>}
+      </header>
+      <Rows label={t("To look at in {name}", { name: r.name })}>
+        {r.look_at.map((x) => (
+          <Row key={x.claim} to={`/evidence/c/${x.claim}`} title={x.text} lead={<Weight strength={x.standing.strength} failing={x.standing.failing} />} status={<Worse of={x} />} />
+        ))}
+        {more > 0 && <Row to={`/evidence/r/${r.name}`} title={plural(more, { one: "{n} more property", other: "{n} more properties" })} lead={<Ellipsis aria-hidden="true" />} />}
+        {r.pulls.map((x) => (
+          <Row
+            key={x.on}
+            to={`/evidence/pull/${x.on.slice("pull:".length)}`}
+            title={x.title}
+            lead={<GitPullRequest aria-label={t("Pull request")} />}
+            status={
+              <>
+                {x.position.failing > 0 && <StatusMark mark="failed" tone="bad">{plural(x.position.failing, { one: "{n} claim fails", other: "{n} claims fail" })}</StatusMark>}
+                {x.position.weakened > 0 && <Tag tone="wait">{plural(x.position.weakened, { one: "{n} check weaker", other: "{n} checks weaker" })}</Tag>}
+              </>
+            }
+          />
+        ))}
+        {morePulls > 0 && <Row to={`/evidence/r/${r.name}/compare`} title={plural(morePulls, { one: "{n} more pull request", other: "{n} more pull requests" })} lead={<Ellipsis aria-hidden="true" />} />}
+      </Rows>
+    </section>
+  );
+}
+
+/** Why a property needs a look, in words. */
+function Worse(p: { of: { standing: ClaimStanding; weaker: boolean; stopped: boolean } }) {
+  const x = p.of;
+  return (
+    <>
+      {x.standing.failing && <StatusMark mark="failed" tone="bad">{t("Failing")}</StatusMark>}
+      {x.weaker && <Tag tone="wait">{t("Weaker than before")}</Tag>}
+      {x.stopped && <Tag tone="wait">{t("No longer checked")}</Tag>}
+    </>
+  );
+}
+
+function NotHere() {
+  return (
+    <Page title={t("Evidence")}>
+      <Notice title={t("Not here")}>
+        <p>{t("There is no page of evidence at this address.")}</p>
+        <Link className="button" to="/evidence">
+          {t("Show all repositories")}
+        </Link>
+      </Notice>
     </Page>
   );
 }
@@ -144,8 +222,7 @@ function Properties() {
                     }
                     status={
                       <>
-                        {x.weaker && <Tag tone="wait">{t("Weaker than before")}</Tag>}
-                        {x.stopped && <Tag tone="wait">{t("No longer checked")}</Tag>}
+                        <Worse of={{ ...x, standing: { ...x.standing, failing: false } }} />
                         {x.state.disputed && <Tag tone="wait">{t("Disputed")}</Tag>}
                         {x.history.length > 1 && <Trail points={x.history} />}
                       </>
@@ -265,7 +342,7 @@ function ClaimPage() {
   );
 }
 
-/** What tools said about any version, newest first. */
+/** What tools said about any version, newest first, version by version. */
 function Results() {
   const { repo = "" } = useParams();
   const [pages, setPages] = useState<(string | undefined)[]>([undefined]);
@@ -292,15 +369,34 @@ function ResultsPart(p: { repo: string; after: string | undefined; last: boolean
     >
       {(v) => (
         <>
-          <Rows label={t("Results")}>
-            {v.batches.map((b) => (
-              <BatchRow key={b.id} of={b} repo={p.repo} />
-            ))}
-          </Rows>
+          {[...new Set(v.batches.map((b) => b.commit))].map((c) => (
+            <Version key={c} repo={p.repo} commit={c} said={v.batches.filter((b) => b.commit === c)} />
+          ))}
           {p.last && <More next={v.next} onMore={() => v.next && p.onMore(v.next)} />}
         </>
       )}
     </Loaded>
+  );
+}
+/** What tools said about one version, with whatever did not pass first. */
+function Version(p: { repo: string; commit: string; said: EvidenceBatch[] }) {
+  const bad = (b: EvidenceBatch): number => (b.failed ? 0 : b.undecided ? 1 : 2);
+  const [newest] = p.said;
+  return (
+    <section className="grouped evidence-version">
+      <header>
+        <h2>
+          <Reference subject={`commit:${p.repo}/${p.commit}`} />
+        </h2>
+        <span className="mono muted">{p.commit.slice(0, 7)}</span>
+        {newest && <span className="muted small"><Time at={newest.at} /></span>}
+      </header>
+      <Rows label={t("Results for {commit}", { commit: p.commit.slice(0, 7) })}>
+        {[...p.said].sort((a, b) => bad(a) - bad(b)).map((b) => (
+          <BatchRow key={b.id} of={b} repo={p.repo} same />
+        ))}
+      </Rows>
+    </section>
   );
 }
 
@@ -635,7 +731,8 @@ export function Evidence() {
       <Route path="pull/:pull" element={<Change />} />
       <Route path="compare/*" element={<Comparison />} />
       <Route path="e/:id" element={<One />} />
-      <Route path="*" element={<Repositories />} />
+      <Route index element={<Repositories />} />
+      <Route path="*" element={<NotHere />} />
     </Routes>
   );
 }

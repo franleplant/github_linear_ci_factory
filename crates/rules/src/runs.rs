@@ -203,6 +203,37 @@ pub fn may_start(rule: Overlap, ahead: bool) -> bool {
     rule == Overlap::Both || !ahead
 }
 
+/// Why a run is paused. All its causes are kept, and it goes on when none is left (LIFE-4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum Cause {
+    /// Somebody paused it by hand.
+    Asked,
+    Budget,
+    Emergency,
+    Owner,
+    Parent,
+    Author,
+}
+/// What may end a cause.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
+pub enum End {
+    /// Somebody wants the run to go on, whatever holds it. `person` is false for agents and runs.
+    Wanted { person: bool },
+    /// This one cause is over, and nobody spoke of the others.
+    Over(Cause),
+}
+/// Whether a cause ends now. `holds` says whether what it is about is still so, which does not
+/// apply to what somebody did by hand. What a person paused, only a person continues.
+pub fn ends(cause: Cause, by_person: bool, how: End, holds: bool) -> bool {
+    match how {
+        End::Wanted { person } if cause == Cause::Asked => person || !by_person,
+        End::Wanted { .. } => !holds,
+        End::Over(over) => over == cause && cause != Cause::Asked && !holds,
+    }
+}
+
 /// How deep events may lead to runs that lead to events (WF-13).
 pub const DEPTH: u64 = 8;
 /// The depth of a run started by something that a run at `cause` did, or `None` to stop there.
@@ -298,6 +329,21 @@ mod proofs {
         let (rule, ahead): (Overlap, bool) = (kani::any(), kani::any());
         if may_start(rule, ahead) {
             assert!(!ahead || rule == Overlap::Both);
+        }
+    }
+
+    /// LIFE-4, all cases: what a person paused goes on only when a person wants it, and nothing goes
+    /// on while what holds it is still so. The end of one cause ends no other.
+    #[kani::proof]
+    fn a_pause_ends_only_with_its_cause() {
+        let (cause, by_person, how, holds): (Cause, bool, End, bool) =
+            (kani::any(), kani::any(), kani::any(), kani::any());
+        if ends(cause, by_person, how, holds) {
+            assert!(cause == Cause::Asked || !holds);
+            assert!(!(cause == Cause::Asked && by_person) || how == End::Wanted { person: true });
+            if let End::Over(over) = how {
+                assert!(over == cause);
+            }
         }
     }
 

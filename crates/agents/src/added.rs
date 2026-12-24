@@ -146,10 +146,7 @@ fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         all.iter().try_for_each(|a| workflows::authors::agent_changed(tx, a))?;
     }
     for r in tx.by::<Run>("open", &(), None, usize::MAX)?.items {
-        let ours = r.pause.as_ref().is_some_and(|p| p.cause == PauseCause::Author);
-        if r.pause.is_some() && !ours {
-            continue;
-        }
+        let ours = r.pause.as_ref().is_some_and(|p| p.has(PauseCause::Author));
         // What was given to an agent runs in a workflow of its own.
         let owner = tx.get::<Workflow>(&r.workflow)?.map(|w| tx.get::<Member>(&w.owner)).transpose()?.flatten();
         let owner = owner.filter(|m| m.active && m.is_agent());
@@ -167,8 +164,8 @@ fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         if held && !ours {
             engine::pause(tx, &r.id, PauseCause::Author, None)?;
         } else if works && !held && ours {
-            // It stays as it is if something else holds it.
-            let _ = engine::resume(tx, &r.id)?;
+            // It stays paused if something else holds it.
+            engine::over(tx, &r, PauseCause::Author)?;
         }
     }
     Ok(())
