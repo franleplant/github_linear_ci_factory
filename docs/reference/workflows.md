@@ -475,6 +475,40 @@ It answers:
 plumbline workflows problems --place team:core
 ```
 
+## What it can prove
+
+What to enter at another service, such as a cloud, so that it lets a workflow in without a stored key: who vouches for it, and by which exact subject the service recognises it in each case. Let in only the cases that need it.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `workflows_proofs` |
+| Command line | `plumbline workflows proofs` |
+| API | `POST /api/v1/ORGANIZATION/workflows.proofs` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `workflow` | text |  |
+| `branch` | text | Optional. A branch of its repository to name in the answer. The default branch, if left out. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `issuer` | text | Optional. The address of the issuer, called provider by some. The service has to reach it. Absent where this Plumbline cannot vouch for anything. |
+| `minutes` | number | For how many minutes each proof can be used. |
+| `services` | list of text | The services that the workflow names. Each checks that a proof is for it, as its audience. |
+| `cases` | list of {for, name, subject} |  |
+
+```sh
+plumbline workflows proofs $PUBLISH
+```
+
 ## Propose checks
 
 Looks at the files of a repository and proposes a workflow that tests it. Nothing is saved: to accept it, save the text with `on` set.
