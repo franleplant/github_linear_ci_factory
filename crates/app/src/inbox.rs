@@ -32,7 +32,7 @@ use workflows::deploy::{self, Deployment};
 use workflows::model::{DeploymentState, Run, RunState, Workflow};
 
 pub fn sources() -> Sources {
-    Sources { hear, title, around, paths }
+    Sources { hear, title, is_over, around, paths }
 }
 
 fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
@@ -73,7 +73,7 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
             let repo = v.get::<::code::Repo>(&id.to_owned())?;
             repo.map(|r| path.map_or(r.name.clone(), |p| format!("{}/{p}", r.name)))
         }
-        _ => None,
+        _ => (crate::find::sources().thing)(v, subject)?.map(|t| t.title),
     })
 }
 
@@ -86,6 +86,10 @@ fn budget_title(v: &View, id: &str) -> Result<String, Fault> {
         _ => None,
     };
     Ok(name.map_or_else(|| "The organization's budget".into(), |n| format!("The budget of {n}")))
+}
+fn is_over(v: &View, subject: &str) -> Result<bool, Fault> {
+    let thing = (crate::find::sources().thing)(v, subject)?;
+    Ok(thing.and_then(|t| t.is_open()) == Some(false))
 }
 
 fn around(v: &View, subject: &str) -> Result<Vec<String>, Fault> {

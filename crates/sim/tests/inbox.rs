@@ -1402,3 +1402,78 @@ fn whoever_was_away_sees_what_happened_without_them() {
     assert!(lines(&away(&ada), "alone").is_empty());
     assert!(o.at(&o.boss, "home.away", json!({ "since": 9_999_999 })).is_err());
 }
+
+/// NAV-16, G8: what was saved, and the reminders that were asked for.
+#[test]
+fn what_was_saved_comes_back_at_its_time_or_when_something_happens_to_it() {
+    const HOUR: u64 = 3_600_000;
+    let o = Org::new();
+    let ana = o.add("Ana", "person");
+    o.give("team:core", &ana, "write");
+    let subject = |id: &str| format!("ticket:{id}");
+    let (door, lamp) = (o.ticket(json!({ "title": "Door" })), o.ticket(json!({ "title": "Lamp" })));
+    let post = |to: &str| {
+        let m = o.ok(&o.boss, "chat.post", json!({ "conversation": to, "text": "The key is under the mat" }));
+        m["message"]["id"].as_str().unwrap().to_owned()
+    };
+    let new = json!({ "name": "oven", "members": [ana.member] });
+    let said = post(&format!("channel:{}", o.ok(&o.boss, "chat.create_channel", new)["id"].as_str().unwrap()));
+    o.inbox(&ana);
+    let save = |about: &str, more: Value| {
+        let mut input = json!({ "about": about, "note": "For Ana only" });
+        input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        o.at(&ana, "inbox.save", input)
+    };
+    save(&subject(&door), json!({ "remind_at": o.now.get() + HOUR })).unwrap();
+    save(&subject(&lamp), json!({ "remind_when": "over" })).unwrap();
+    save(&format!("message:{said}"), json!({ "remind_when": "changes" })).unwrap();
+    assert!(save("ticket:none", json!({})).unwrap_err().message.contains("no such object"));
+    assert!(save(&subject(&door), json!({ "remind_at": 1 })).unwrap_err().message.contains("still to come"));
+    // Nobody else sees any of it, and nothing of a note is in the log.
+    assert_eq!(o.ok(&o.boss, "inbox.saved", json!({}))["items"], json!([]));
+
+    // Something happens to the lamp, and it is not over.
+    o.ok(&o.boss, "tickets.update", json!({ "ticket": lamp, "title": "Lamp over the till" }));
+    let ring = || while o.engine.ring("r", "inbox.remind", o.now.get()).unwrap() {};
+    ring();
+    let saved = |who: &Actor| o.ok(who, "inbox.saved", json!({}))["items"].as_array().unwrap().clone();
+    let open = || o.inbox(&ana).into_iter().map(|(about, _)| about).collect::<Vec<_>>();
+    assert_eq!(open(), Vec::<String>::new());
+    assert_eq!(saved(&ana).len(), 3);
+
+    // Her own answer is not news to her. Someone else's is, once.
+    let thread = format!("thread:{said}");
+    o.ok(&ana, "chat.post", json!({ "conversation": thread, "text": "Thanks" }));
+    assert_eq!(open(), Vec::<String>::new());
+    post(&thread);
+    assert!(
+        o.inbox(&ana).iter().any(|(a, w)| *a == format!("message:{said}") && w[0].contains("asked to be reminded"))
+    );
+    let times = || o.part(&ana, "open").iter().filter(|i| i["about"] == format!("message:{said}")).count();
+    let before = o.part(&ana, "open")[0]["notifications"].clone();
+    post(&thread);
+    assert_eq!((times(), &o.part(&ana, "open")[0]["notifications"]), (1, &before), "only once");
+
+    o.ok(&o.boss, "tickets.cancel", json!({ "ticket": lamp, "reason": "It was the bulb." }));
+    assert!(open().contains(&subject(&lamp)));
+    o.now.set(o.now.get() + HOUR);
+    ring();
+    let why = o.part(&ana, "open").iter().find(|i| i["about"] == subject(&door)).unwrap()["notifications"][0].clone();
+    assert_eq!((&why["why"], &why["what"]), (&json!("reminded"), &json!("You asked to be reminded of this now.")));
+
+    // What she can no longer read stays without its name, and reminds her of nothing.
+    let secret =
+        o.ok(&o.boss, "access.create_team", json!({ "name": "Safe", "handle": "safe", "visibility": "private" }));
+    assert!(secret.is_object());
+    o.give("team:safe", &ana, "read");
+    let safe = o.ticket(json!({ "team": "safe", "title": "Change the lock" }));
+    save(&subject(&safe), json!({ "remind_when": "changes" })).unwrap();
+    o.give("team:safe", &ana, "none");
+    o.ok(&o.boss, "tickets.update", json!({ "ticket": safe, "title": "Change every lock" }));
+    assert!(!open().contains(&subject(&safe)));
+    let all = saved(&ana);
+    let one = all.iter().find(|s| s["about"] == subject(&safe)).unwrap();
+    assert!(one["title"].is_null() && one["note"] == "For Ana only", "{one}");
+    o.ok(&ana, "inbox.unsave", json!({ "about": subject(&safe) }));
+    assert_eq!(saved(&ana).len(), 3);
+}

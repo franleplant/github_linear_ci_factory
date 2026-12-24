@@ -18,6 +18,7 @@ export function Why(p: { why: NoticeReason; about: string }) {
   if (why === "asked") return <>{t("You were asked")}</>;
   if (why === "yours") return <>{t("It is yours")}</>;
   if (why === "manages") return <>{t("You manage it")}</>;
+  if (why === "reminded") return <>{t("You asked for it")}</>;
   if (why === "mentioned") return <>{t("You were mentioned")}</>;
   if ("team" in why) return <>{t("The {name} team was asked", { name: teams.get(why.team) ?? why.team })}</>;
   if (why.follows === p.about) return <>{t("You follow it")}</>;

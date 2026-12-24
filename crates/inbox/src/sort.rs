@@ -11,6 +11,8 @@ pub struct Sources {
     pub hear: fn(&mut Tx, &Happened) -> Result<(), Fault>,
     /// What an object is called, for whoever asks. Nothing if they cannot see it.
     pub title: fn(&View, &str) -> Result<Option<String>, Fault>,
+    /// Whether an object is over: merged, done, decided, or closed in any other way.
+    pub is_over: fn(&View, &str) -> Result<bool, Fault>,
     /// What an object is in, from small to large: a ticket's project, a run's workflow. Its
     /// repository is known already.
     pub around: fn(&View, &str) -> Result<Vec<String>, Fault>,
@@ -31,5 +33,7 @@ pub(crate) fn hear(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         return Ok(());
     }
     follow::took_part(tx, h)?;
-    (tx.service::<Sources>()?.hear)(tx, h)
+    (tx.service::<Sources>()?.hear)(tx, h)?;
+    // After what is over was cleared away, because some want to be reminded of just that.
+    crate::saved::happened(tx, h)
 }

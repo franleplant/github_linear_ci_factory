@@ -57,7 +57,7 @@ test("someone is alerted while Plumbline is closed, and answers from the alert",
   );
 
   await signIn(page);
-  await open(page, "/inbox/settings");
+  await open(page, "inbox/settings");
   await say(page, "Sam wants to know of decisions, also while Plumbline is closed.");
   await page.getByRole("button", { name: "Alert me on this device" }).click();
   await expect(page.getByRole("list", { name: "Browsers that alert you" })).toContainText("This one");

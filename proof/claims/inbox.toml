@@ -395,3 +395,21 @@ covers = "code"
 file = "crates/sim/tests/standing.rs"
 check = "the_questions_of_an_agent_are_counted"
 limits = "One agent with four questions. At most the newest 1000 are counted, and it says so. For a workflow one question is tried, in `an_agent_asks_a_person_and_goes_on_with_what_they_decide`."
+
+[[claim]]
+supports = ["NAV-16", "G8"]
+claim = "A saved ticket, pull request or message reminds whoever saved it at the time they chose, when someone else does something to it, or when it is over, once each. One that they can no longer read shows only their own note, and does not remind them."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/inbox.rs"
+check = "what_was_saved_comes_back_at_its_time_or_when_something_happens_to_it"
+limits = "One story with two tickets and a message. Things of other kinds go the same way and were not tried."
+
+[[claim]]
+supports = ["NAV-16"]
+claim = "A person saves something on its page with a note and a reminder, and finds it again among what they saved."
+level = "tested"
+covers = "code"
+file = "web/e2e/your-saved.spec.ts"
+check = "something is saved with a note, and comes back when it is over"
+limits = "One story in one browser."
