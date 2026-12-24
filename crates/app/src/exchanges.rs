@@ -35,7 +35,9 @@ fn wants(v: &View, e: &Event) -> Result<bool, Fault> {
     Ok(match e.kind.as_str() {
         "message.posted" => is_agent(v, &id(e, "by"))?,
         "message.deleted" | "message.became" | "ticket.noted" | "memory.saved" => true,
-        "run.changed" | "run.finished" => v.get::<Run>(&id(e, "run"))?.is_some_and(|r| r.within.is_some()),
+        "run.changed" | "run.finished" => {
+            v.get::<Run>(&id(e, "run"))?.is_some_and(|r| r.within.is_some() && r.behind.is_none())
+        }
         _ => false,
     })
 }
