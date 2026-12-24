@@ -6962,6 +6962,8 @@ export interface Ops {
   after?: string | null;
   /** Those who left as well. */
   left?: boolean;
+  /** How many to look through for one page. 200 if left out, 10,000 at most. */
+  limit?: number | null;
 }; output: {
   items: (Member)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
@@ -18368,7 +18370,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.invite": { title: "Invite", about: "Invites a person to the organization by email, by a link, or both. Whoever manages a place can invite guests to it.", query: false, destructive: false, needs: [], fields: {"email":"text","hash":"text","role":"text","place":"text","level":"text","days":"json"} },
   "access.me": { title: "Who am I", about: "The member you are signed in as.", query: true, destructive: false, needs: [], fields: {} },
   "access.member": { title: "Member", about: "One member: their profile, teams, access, and the agents they answer for.", query: true, destructive: false, needs: ["member"], fields: {"member":"text"} },
-  "access.members": { title: "Members", about: "Everyone in the organization, people and agents. A guest sees those they share a place with.", query: true, destructive: false, needs: [], fields: {"after":"text","left":"flag"} },
+  "access.members": { title: "Members", about: "Everyone in the organization, people and agents. A guest sees those they share a place with.", query: true, destructive: false, needs: [], fields: {"after":"text","left":"flag","limit":"json"} },
   "access.organization": { title: "Organization", about: "The organization's name and settings.", query: true, destructive: false, needs: [], fields: {} },
   "access.picture": { title: "Picture", about: "A member's picture.", query: true, destructive: false, needs: ["member"], fields: {"member":"text"} },
   "access.pictures": { title: "Pictures", about: "Which members have a picture. Get one with access.picture.", query: true, destructive: false, needs: [], fields: {} },

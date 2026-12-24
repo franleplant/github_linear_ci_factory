@@ -79,6 +79,16 @@ pub struct Written {
     pub keys: Option<Vec<Vec<u8>>>,
 }
 
+/// Someone who follows what happens, for [`Engine::tell`].
+#[derive(Clone, Debug)]
+pub struct Listener {
+    pub actor: Actor,
+    /// The last position they know of.
+    pub after: u64,
+    /// The newest event that they can see is enough, because it is only a sign to look again.
+    pub only_newest: bool,
+}
+
 /// What [`Engine::tell`] found.
 #[derive(Clone, Debug)]
 pub struct Told {
@@ -508,12 +518,12 @@ impl Engine {
         Ok(self.store.realms()?)
     }
 
-    /// What happened, for several people at once: each with the last position they know of, who see
-    /// what they can see now. One read of the log serves all of them.
-    pub fn tell(&self, realm: &str, who: &[(Actor, u64)], limit: usize, now: u64) -> Result<Told, Fault> {
+    /// What happened, for several people at once, who see what they can see now. One read of the log
+    /// serves all of them.
+    pub fn tell(&self, realm: &str, who: &[Listener], limit: usize, now: u64) -> Result<Told, Fault> {
         let mut told = Err(Fault::Broken("the store did not read".into()));
         let mut learned = Vec::new();
-        let from = who.iter().map(|(_, after)| *after).min().unwrap_or(0);
+        let from = who.iter().map(|l| l.after).min().unwrap_or(0);
         self.store.read(realm, &mut |snapshot| {
             let state = State::new(realm, snapshot, &self.services);
             told = (|| {
@@ -524,17 +534,22 @@ impl Engine {
                 let access_changed = records.iter().any(|r| about_access(&r.op));
                 let happened: Vec<Happened> = records.into_iter().flat_map(Happened::all).collect();
                 let mut shown = Vec::new();
-                for (actor, after) in who {
-                    let view = View::new(&state, &self.registry, actor.clone(), now)?;
+                for l in who {
+                    let view = View::new(&state, &self.registry, l.actor.clone(), now)?;
                     let before = view.in_untrusted_run();
                     let mut theirs = Vec::new();
-                    for (n, h) in happened.iter().enumerate() {
-                        if h.seq > *after && view.shows(&h.event.scope)? {
+                    // From the newest, which is all that some want.
+                    for (n, h) in happened.iter().enumerate().rev().take_while(|(_, h)| h.seq > l.after) {
+                        if view.shows(&h.event.scope)? {
                             theirs.push(n);
+                            if l.only_newest {
+                                break;
+                            }
                         }
                     }
+                    theirs.reverse();
                     shown.push(theirs);
-                    learned.push((actor, Learned::from(&view, before)));
+                    learned.push((&l.actor, Learned::from(&view, before)));
                 }
                 Ok(Told { happened, shown, at, more, access_changed })
             })();

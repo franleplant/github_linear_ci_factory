@@ -385,3 +385,33 @@ async fn a_limited_token_gets_nothing_through_the_page_of_its_member() {
     let limited = page.ask(0, "limited").await;
     assert!(!limited.unwrap_or_default().to_string().contains("Hidden from the token"));
 }
+
+/// A page only uses it as a sign to look again, so a thousand open pages must not each be sent
+/// everything. A sign for something they cannot see would tell them that it is there.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_page_is_told_only_the_newest_it_can_see() {
+    let s = Side::new().await;
+    let guest = person(&s, "guest").await;
+    act(&s, "access.create_team", json!({ "name": "Open", "handle": "open" })).await;
+    act(&s, "access.give", json!({ "place": "team:open", "to": { "member": guest }, "level": "read" })).await;
+    let mut page = Stream::open_at(&s.router, "guest", "?page=a-page").await;
+    let mut program = Stream::open(&s.router, "guest", None).await;
+    let mut all = Vec::new();
+    for n in 0..60 {
+        let team = if n % 2 == 0 { "open" } else { "core" };
+        act(&s, "tickets.create", json!({ "team": team, "title": format!("Ticket {n}") })).await;
+    }
+    while let Some(e) = program.next(Duration::from_secs(1)).await {
+        all.push(e["seq"].as_u64().unwrap());
+    }
+    let mut told = Vec::new();
+    while let Some(e) = page.next(Duration::from_millis(500)).await {
+        told.push(e["seq"].as_u64().unwrap());
+    }
+    assert!(all.len() >= 30);
+    assert_eq!(told.last(), all.last());
+    assert!(told.iter().all(|n| all.contains(n)) && told.len() * 2 < all.len(), "{told:?} of {all:?}");
+    // Nothing of what the guest cannot see, not even that there was something.
+    act(&s, "tickets.create", json!({ "team": "core", "title": "Hidden" })).await;
+    assert_eq!(page.next(Duration::from_millis(500)).await, None);
+}
