@@ -43,7 +43,7 @@ fn broken(what: &str) -> Fault {
 /// whoever asked for it could do (G9, FAC-26). It can read the code it is about, if its owner can,
 /// without the workflow having to say so. Whoever made the workflow what it is limits it too (CODE-18).
 fn actor_of(w: &Workflow, d: &Definition, run: &Run, held: &Held) -> Actor {
-    let mut caps = d.caps(&w.place);
+    let mut caps = authors::caps_of(w, d, held.heard.as_ref());
     if let Some(c) = &run.contents {
         let has = caps.places.entry(Scope::repo(&c.repo)).or_insert(Level::Read);
         *has = (*has).max(Level::Read);
@@ -330,7 +330,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     };
     let alone = s.deploys.is_some() || s.behind.is_some();
     let made: Vec<_> = made_by(&w.id, number, s.trial.is_some()).chain(s.under.iter().cloned()).collect();
-    let by_agent = || Ok::<_, Fault>(!authors::held(tx, &made, &[])?.agents.is_empty());
+    let by_agent = || Ok::<_, Fault>(!authors::held(tx, &made, &[], None)?.agents.is_empty());
     let has_agent = !alone && (d.steps.iter().any(|s| s.kind() == Kind::Agent) || by_agent()?);
     if has_agent && stopped(tx, &w.place)? {
         return Ok(Err((Reason::Emergency, "All agent activity here is stopped.".into())));
@@ -1075,7 +1075,8 @@ impl Doing {
             made_by(&run.workflow, run.version, run.trial.is_some()).chain(run.under.iter().cloned()).collect();
         let own: Vec<Scope> =
             run.contents.iter().map(|c| Scope::repo(&c.repo)).chain([workflow.place.clone()]).collect();
-        let held = authors::held(tx, &made, &own)?;
+        let heard = crate::triggers::place_heard(tx, &workflow, &d, run.cause.by, &run.cause.event)?;
+        let held = authors::held(tx, &made, &own, heard.as_ref())?;
         Ok(Doing { held, helpers, stored: steps.clone(), stored_run: run.clone(), run, workflow, d, steps, before })
     }
     /// The same for a run that a machine named, which may not exist.

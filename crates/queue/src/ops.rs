@@ -1168,7 +1168,8 @@ fn rule_id(repo: &str, branch: &str) -> String {
     format!("queue:{repo}/{branch}")
 }
 /// These settings, for proposing a change and for the page that lists all rules.
-pub const RULES: rulebook::Kind = rulebook::Kind { name: "queue", ops: &[Set::NAME], about, set, now };
+pub const RULES: rulebook::Kind =
+    rulebook::Kind { name: "queue", ops: &[Set::NAME], about, set, now, copy: Some(copy) };
 
 fn read(input: &Value) -> Result<SetIn, Fault> {
     serde_json::from_value(input.clone())
@@ -1196,6 +1197,30 @@ fn now(v: &View, r: &rulebook::Rule) -> Result<rulebook::Reads, Fault> {
     let (repo, branch) = named.ok_or_else(|| Fault::Broken("queue: a rule names no branch".into()))?;
     let repo = code::ops::find(v, repo)?;
     Ok(reads(&repo, branch, &settings_of(v, &repo, branch)?))
+}
+/// Only those of the default branch, as a new repository has no other.
+fn copy(v: &View, r: &rulebook::Rule, to: &str) -> Result<Option<Value>, Fault> {
+    let Some((repo, branch)) = r.id.strip_prefix("queue:").and_then(|id| id.split_once('/')) else { return Ok(None) };
+    let repo = code::ops::find(v, repo)?;
+    if branch != repo.default_branch {
+        return Ok(None);
+    }
+    let s = settings_of(v, &repo, branch)?;
+    let set = SetIn {
+        repo: to.into(),
+        branch: None,
+        most: Some(s.most),
+        least: Some(s.least),
+        wait_minutes: Some(s.wait_minutes),
+        at_once: Some(s.at_once),
+        retries: Some(s.retries),
+        overtakes: Some(s.overtakes),
+        failures: Some(s.failures.unwrap_or(0)),
+        test_minutes: Some(s.test_minutes),
+        agent_hours: Some(s.agent_hours),
+        reason: String::new(),
+    };
+    Ok(Some(json!(set)))
 }
 fn reads(repo: &Repo, branch: &str, s: &Settings) -> rulebook::Reads {
     let count = |n: u32, one: &str, many: &str| if n == 1 { one.to_owned() } else { format!("{n} {many}") };

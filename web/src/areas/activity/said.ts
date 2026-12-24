@@ -6,6 +6,7 @@
 import { t } from "../../text";
 
 export const said: Record<string, string | null> = {
+  "labels.changed": t("{who} changed the labels it offers for tickets"),
   "access_review.answered": t("{who} confirmed access, or ended it"),
   "access_review.over": t("The review of access is over"),
   "access_review.started": t("A review of who has access started"),

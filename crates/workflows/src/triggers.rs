@@ -11,7 +11,7 @@ use crate::{in_code, schedule, secrets, vault};
 use kernel::access::Member;
 use kernel::op::RefusalCode;
 use kernel::tx::Happened;
-use kernel::{Actor, Command, Event, Fault, Level, Operation, Tx, View};
+use kernel::{Actor, Command, Event, Fault, Level, Operation, Scope, Tx, View};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -76,7 +76,7 @@ pub fn arrived(tx: &mut Tx, kind: &str, subject: &str, scope: &kernel::Scope, da
 /// Every event of the product comes through here once. Faults only when storage or Plumbline itself is
 /// broken: whatever is wrong with a workflow becomes a recorded reason.
 pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
-    let listening = tx.by::<Workflow>("listens", &(&e.kind, &e.scope.0), None, usize::MAX)?.items;
+    let listening = listening(tx, &e.kind, &e.scope)?;
     let waiting = tx.by::<StepRun>("awaits", &(&e.kind,), None, usize::MAX)?.items;
     // What the branch says that the event is about, if it differs from the default branch.
     let branch = e.data["branch"].as_str().or_else(|| e.data["source_branch"].as_str());
@@ -108,23 +108,20 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     if parent.as_ref().is_some_and(|p| p.rehearsal) {
         return Ok(());
     }
-    let on = |w: &Workflow, d: &Definition| -> Vec<Trigger> {
-        let here = |t: &&Trigger| t.event.as_ref() == Some(&e.kind) && *t.place.as_ref().unwrap_or(&w.place) == e.scope;
-        d.on.iter().filter(here).cloned().collect()
-    };
     for w in listening.into_iter().filter(|w| agreed.iter().all(|(id, _)| *id != w.id)) {
         let d = version(tx, &w.id, w.version)?.definition;
+        let on = hearing(tx, &w, &d, &e.kind, &e.scope)?;
         let changed = own.iter().any(|o| o.workflow == w.id && o.widens.is_empty());
         // Where a branch changes a check, both say what they find, and the one that others agreed on
         // is the one that counts (CODE-17). Anything else is done once, as the branch says.
         if !changed || d.steps.iter().any(|s| s.check.is_some()) {
-            consider(tx, &w, &d, (w.version, false), &on(&w, &d), StartedBy::Event, e, &event, parent.as_ref())?;
+            consider(tx, &w, &d, (w.version, false), &on, StartedBy::Event, e, &event, parent.as_ref())?;
         }
     }
     for (id, number) in &agreed {
         let Some(w) = tx.get::<Workflow>(id)? else { continue };
         let d = version(tx, id, *number)?.definition;
-        let on = on(&w, &d);
+        let on = hearing(tx, &w, &d, &e.kind, &e.scope)?;
         if !on.is_empty() {
             consider(tx, &w, &d, (*number, false), &on, StartedBy::Event, e, &event, parent.as_ref())?;
         }
@@ -132,7 +129,7 @@ pub fn on_event(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     for o in own.iter().filter(|o| o.widens.is_empty() && agreed.iter().all(|(id, _)| *id != o.workflow)) {
         let Some(mut w) = tx.get::<Workflow>(&o.workflow)? else { continue };
         let d = version(tx, &w.id, o.version)?.definition;
-        let on = on(&w, &d);
+        let on = hearing(tx, &w, &d, &e.kind, &e.scope)?;
         if on.is_empty() {
             continue;
         }
@@ -164,7 +161,7 @@ fn consider(
 ) -> Result<(), Fault> {
     // First of all, because the reason a condition gives says what was there.
     let (mut outcome, mut event) = (Ok(()), event.clone());
-    if !can_see(tx, w, d, e)? {
+    if !can_see(tx, w, d, by, &event, e)? {
         outcome = Err((Reason::Access, format!("Its owner, or the workflow itself, cannot read {}.", e.scope.0)));
         event["about"].take();
     }
@@ -211,9 +208,73 @@ fn consider(
     tx.put(&considered)
 }
 
+/// Whether something happened inside of a place, as far as whoever listens there is told: everyone who
+/// can read the workflow can read where it happened, and its owner too. Nothing says what was left
+/// out, because that would tell that it happened.
+fn is_inside(v: &View, w: &Workflow, at: &Scope, scope: &Scope) -> Result<bool, Fault> {
+    let inside = match (at.0.strip_prefix("team:"), scope.0.strip_prefix("team:")) {
+        _ if at == scope => return Ok(true),
+        _ if *at == Scope::org() => true,
+        (Some(outer), Some(team)) => v.teams_around(team)?.iter().any(|t| t == outer),
+        _ => false,
+    };
+    let all = Actor { audience: Some(w.place.clone()), ..Actor::member(&w.owner, "run") };
+    Ok(inside && v.level_for(&all, scope)? >= Level::Read)
+}
+/// What of a workflow listens for something that happens here.
+pub(crate) fn hearing(
+    v: &View,
+    w: &Workflow,
+    d: &Definition,
+    kind: &str,
+    scope: &Scope,
+) -> Result<Vec<Trigger>, Fault> {
+    let mut all = Vec::new();
+    for t in d.on.iter().filter(|t| t.event.as_deref() == Some(kind)) {
+        let at = t.at(&w.place);
+        if at == scope || (t.everywhere && is_inside(v, w, at, scope)?) {
+            all.push(t.clone());
+        }
+    }
+    Ok(all)
+}
+/// Every workflow that listens for something that happens here.
+pub fn listening(v: &View, kind: &str, scope: &Scope) -> Result<Vec<Workflow>, Fault> {
+    let mut all = v.by::<Workflow>("listens", &(kind, &scope.0), None, usize::MAX)?.items;
+    for w in v.by::<Workflow>("everywhere", &(kind,), None, usize::MAX)?.items {
+        if all.iter().any(|a| a.id == w.id) {
+            continue;
+        }
+        for (k, at) in &w.everywhere {
+            if k == kind && is_inside(v, &w, at, scope)? {
+                all.push(w.clone());
+                break;
+            }
+        }
+    }
+    Ok(all)
+}
+/// The place inside of another one that a run may read because it was started from there.
+pub(crate) fn place_heard(
+    v: &View,
+    w: &Workflow,
+    d: &Definition,
+    by: StartedBy,
+    event: &Value,
+) -> Result<Option<Scope>, Fault> {
+    let (Some(kind), Some(place)) = (event["kind"].as_str(), event["place"].as_str()) else { return Ok(None) };
+    if by != StartedBy::Event || !d.on.iter().any(|t| t.everywhere && t.event.as_deref() == Some(kind)) {
+        return Ok(None);
+    }
+    let place = Scope(place.into());
+    let on = hearing(v, w, d, kind, &place)?;
+    Ok(on.iter().any(|t| t.everywhere).then_some(place))
+}
+
 /// Whether the workflow, with its owner's present access, can read where the event happened.
-fn can_see(tx: &Tx, w: &Workflow, d: &Definition, e: &Event) -> Result<bool, Fault> {
-    let me = crate::authors::reader(tx, w, d)?;
+fn can_see(tx: &Tx, w: &Workflow, d: &Definition, by: StartedBy, event: &Value, e: &Event) -> Result<bool, Fault> {
+    let heard = place_heard(tx, w, d, by, event)?;
+    let me = crate::authors::reader(tx, w, d, heard.as_ref())?;
     Ok(tx.level_for(&me, &e.scope)? >= Level::Read)
 }
 
