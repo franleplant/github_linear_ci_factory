@@ -75,7 +75,7 @@ impl Site {
                 .with(Keys::new(&[[1; 32]], &format!("http://localhost:{port}")).service())
                 .with(front)
                 .with(doors)
-                .with(Minds(model.clone())),
+                .with(Minds::new(model.clone())),
         );
         let boss = Actor { in_person: true, ..Actor::member(&world::found(&engine, "acme").owner, "api") };
         let host = Host::new(engine.clone(), &folder.join("copies")).unwrap();

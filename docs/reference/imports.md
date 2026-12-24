@@ -45,7 +45,7 @@ It answers:
 | `total` | number | How many were in need of writing and how many of those are written. |
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
-| `problem` | text | Optional. Why it failed, and what to do. |
+| `problem` | text | Optional. Why it failed or does not get on, and what to do. |
 | `accepted` | {by, at, round, only_members, count, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
@@ -98,7 +98,7 @@ It answers:
 | `total` | number | How many were in need of writing and how many of those are written. |
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
-| `problem` | text | Optional. Why it failed, and what to do. |
+| `problem` | text | Optional. Why it failed or does not get on, and what to do. |
 | `accepted` | {by, at, round, only_members, count, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
@@ -184,7 +184,7 @@ It answers:
 | `total` | number | How many were in need of writing and how many of those are written. |
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
-| `problem` | text | Optional. Why it failed, and what to do. |
+| `problem` | text | Optional. Why it failed or does not get on, and what to do. |
 | `accepted` | {by, at, round, only_members, count, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
@@ -271,7 +271,7 @@ It answers:
 | `total` | number | How many were in need of writing and how many of those are written. |
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
-| `problem` | text | Optional. Why it failed, and what to do. |
+| `problem` | text | Optional. Why it failed or does not get on, and what to do. |
 | `accepted` | {by, at, round, only_members, count, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
@@ -485,7 +485,7 @@ It answers:
 | `total` | number | How many were in need of writing and how many of those are written. |
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
-| `problem` | text | Optional. Why it failed, and what to do. |
+| `problem` | text | Optional. Why it failed or does not get on, and what to do. |
 | `accepted` | {by, at, round, only_members, count, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
@@ -594,7 +594,7 @@ It answers:
 | `total` | number | How many were in need of writing and how many of those are written. |
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
-| `problem` | text | Optional. Why it failed, and what to do. |
+| `problem` | text | Optional. Why it failed or does not get on, and what to do. |
 | `accepted` | {by, at, round, only_members, count, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
@@ -646,7 +646,7 @@ It answers:
 | `total` | number | How many were in need of writing and how many of those are written. |
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
-| `problem` | text | Optional. Why it failed, and what to do. |
+| `problem` | text | Optional. Why it failed or does not get on, and what to do. |
 | `accepted` | {by, at, round, only_members, count, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |

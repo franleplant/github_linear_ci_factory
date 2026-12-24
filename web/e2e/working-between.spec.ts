@@ -24,7 +24,7 @@ test("a person reads what agents told each other in plain words, with the messag
   const mind = new Mind(retell, filming ? 3000 : 200);
   const owner = Agent.owner(request);
   await owner.use("access_create_team", { handle: "scanner", name: "Scanner" });
-  const connected = await owner.use("providers_connect", { kind: "compatible", name: "Models for the scanner", address: await mind.start(), models: [{ name: "scanner-large", context: 200_000, output: 16_000, costs: { input: 1, output: 5 } }] });
+  const connected = await owner.use("providers_connect", { kind: "compatible", name: "Models for the scanner", address: await mind.start(), uses: ["agents", "retellings"], models: [{ name: "scanner-large", context: 200_000, output: 16_000, costs: { input: 1, output: 5 } }] });
   try {
     const fern = await Agent.join(request, "Fern", "scanner");
     const moss = await Agent.join(request, "Moss", "scanner");

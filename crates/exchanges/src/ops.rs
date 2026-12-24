@@ -212,12 +212,12 @@ pub(crate) fn out(v: &View, id: &str) -> Result<ExchangeOut, Fault> {
             gone,
         });
     }
-    let ready = (v.service::<find::think::Ready>()?.0)(v)?;
+    let cannot = (v.service::<find::think::Ready>()?.0)(v, find::think::For::Retellings)?;
     Ok(ExchangeOut {
         exchange: exchange(v, &g)?,
         retelling: told.map(|(r, state)| retell::shown(r, &state, &lines)),
         lines,
-        cannot: (!ready).then(|| "No model is connected, so nothing can be retold. Someone who manages the organization can connect one under Agents, Models.".into()),
+        cannot,
         covers: NOT_COVERED.into(),
     })
 }

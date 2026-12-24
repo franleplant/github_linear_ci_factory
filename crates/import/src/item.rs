@@ -102,7 +102,8 @@ impl Item {
             Data::Link { from, to, kind } => format!("{from} {} {to}", kind.words()),
         };
         let line = t.lines().next().unwrap_or_default();
-        line.chars().take(200).collect()
+        // Shown as it is, so what makes words bold would only be in the way.
+        line.replace("**", "").chars().take(200).collect()
     }
 }
 

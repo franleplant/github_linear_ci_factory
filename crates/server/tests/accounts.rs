@@ -703,6 +703,35 @@ async fn a_provider_adds_people_lets_them_in_with_saml_and_removes_them() {
     assert_eq!(scim("DELETE", format!("Users/{id}"), "scim", Value::Null).await.0, StatusCode::NO_CONTENT);
 }
 
+/// ACC-13: whatever the provider says, a person still owns the organization.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_provider_cannot_remove_the_last_owner() {
+    let site = Site::new("last");
+    let (mut boss, _) = Browser::sign_up(&site, "Boss", "boss@example.com").await;
+    boss.create("red").await;
+    boss.op("red", "access.set_provisioning", json!({ "hash": sha256_hex(b"scim") })).await;
+    let scim = |method, path: String, body| provision(&site, method, path, "scim", body);
+    let mut ids = Vec::new();
+    for name in ["ana", "ben"] {
+        let who = json!({ "userName": format!("{name}@corp.example"), "displayName": name, "active": true });
+        let id = scim("POST", "Users".into(), who).await.1["id"].as_str().unwrap().to_owned();
+        boss.op("red", "access.set_role", json!({ "member": id, "role": "owner" })).await;
+        ids.push(format!("Users/{id}"));
+    }
+    let me = boss.op("red", "access.me", json!({})).await["id"].clone();
+    boss.op("red", "access.remove_member", json!({ "member": me })).await;
+    // One of the two can go, and then the other cannot, in any of the ways to say it.
+    assert_eq!(scim("DELETE", ids[0].clone(), Value::Null).await.0, StatusCode::NO_CONTENT);
+    let off = json!({ "Operations": [{ "op": "replace", "path": "active", "value": false }] });
+    let gone = json!({ "userName": "ben@corp.example", "displayName": "ben", "active": false });
+    for (method, body) in [("DELETE", Value::Null), ("PATCH", off), ("PUT", gone)] {
+        let (status, said) = scim(method, ids[1].clone(), body).await;
+        assert_eq!(status, StatusCode::CONFLICT, "{method}: {said}");
+        assert!(said["detail"].as_str().unwrap().contains("the only owner"), "{said}");
+        assert_eq!(scim("GET", ids[1].clone(), Value::Null).await.1["active"], true, "{method}");
+    }
+}
+
 /// ACC-15: a team whose people are those of a group of the provider, whatever way it says so.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_team_follows_a_group_of_the_provider() {

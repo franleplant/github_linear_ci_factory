@@ -19,7 +19,11 @@ pub const READ: &str = "imports.read";
 /// For one part, before another server tries.
 const HOLD: u64 = 3 * 60_000;
 /// How often a service that does not answer is asked again, which goes on for an hour.
-const TRIES: u64 = 20;
+const TRIES: u32 = 16;
+/// Before the second time. It doubles, up to five minutes.
+const PAUSE: u64 = 10_000;
+/// The same when the two are kept in step, where each is a try after `HOLD`.
+const HELD: u64 = 20;
 /// Empty parts that are read at once.
 const TOGETHER: u32 = 10;
 /// Items kept together.
@@ -36,9 +40,12 @@ struct Asked {
     /// Which part, from 0.
     part: u32,
     after: Option<String>,
+    /// How often the service did not answer about this part.
+    #[serde(default)]
+    tries: u32,
 }
 pub fn ask(tx: &mut Tx, i: &Import, part: u32, after: Option<String>) -> Result<(), Fault> {
-    let a = Asked { import: i.id.clone(), round: i.round, part, after };
+    let a = Asked { import: i.id.clone(), round: i.round, part, after, tries: 0 };
     tx.effect(READ, &place(), serde_json::to_value(a)?, 0).map(drop)
 }
 
@@ -67,8 +74,9 @@ pub fn work(engine: &Engine, realm: &str, now: u64) -> Result<bool, Fault> {
         Some(i) => match batches(engine, realm, &i, a.after.clone(), now)? {
             Ok(b) => serde_json::to_value(keep(engine, b, now)?)?,
             // The hold on this part runs out, and then it is tried again.
-            Err(Trouble::Later(_)) if e.attempts < TRIES => return Ok(true),
+            Err(Trouble::Later(_)) if i.since.is_some() && e.attempts < HELD => return Ok(true),
             Err(Trouble::Later(why)) if i.since.is_some() => json!({ "failed": why }),
+            Err(Trouble::Later(why)) if a.tries + 1 < TRIES => json!({ "later": why }),
             Err(Trouble::Later(why)) => {
                 json!({ "failed": format!("{why} Plumbline tried for an hour. Repeat the import later.") })
             }
@@ -257,6 +265,14 @@ pub fn on_read(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), Fault
     if i.state != State::Reading || i.round != a.round || result.is_null() {
         return Ok(());
     }
+    // Someone may be watching, and only they know whether waiting helps.
+    if let Some(why) = result["later"].as_str() {
+        i.problem = Some(format!("{why} Plumbline goes on trying for an hour. If that cannot help, stop it."));
+        tx.put(&i)?;
+        let at = tx.now() + (PAUSE << a.tries).min(HOLD * 5 / 3);
+        let a = Asked { tries: a.tries + 1, ..a };
+        return tx.effect(READ, &place(), serde_json::to_value(a)?, at).map(drop);
+    }
     if let Some(why) = result["failed"].as_str() {
         if i.since.is_some() {
             return crate::step::failed(tx, i, why.into());
@@ -264,6 +280,7 @@ pub fn on_read(tx: &mut Tx, payload: &Value, result: &Value) -> Result<(), Fault
         i.problem = Some(why.into());
         return enter(tx, &mut i, State::Failed);
     }
+    i.problem = None;
     let f: Found = serde_json::from_value(result.clone())?;
     let ordered = a.after.as_deref() == Some(ORDER);
     if ordered {

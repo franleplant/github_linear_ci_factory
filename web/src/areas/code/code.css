@@ -74,6 +74,7 @@
 .map-claim { min-inline-size: 0; overflow-wrap: anywhere; }
 .rules { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
 .rules > section { min-inline-size: 0; }
+.let-in { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .unwritten { display: grid; gap: var(--s2); max-inline-size: 72ch; }
 .owned { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 .owned > * { margin: 0; padding-block: var(--s2); padding-inline-end: var(--s2); border-block-end: 1px solid var(--line); overflow-wrap: anywhere; }
@@ -99,9 +100,10 @@
   .map tr { display: block; padding-block: var(--s3); border-block-end: 1px solid var(--line); }
   .map td, .map :is(th, td):nth-child(n) { display: block; inline-size: auto; padding: var(--s1) 0; text-align: start; border: 0; }
   .map-label { display: inline; color: var(--muted); }
-  .listing td:nth-child(2) { display: none; }
-  .listing td:nth-child(1) { inline-size: auto; }
-  .listing td:nth-child(3) { inline-size: 110px; }
+  /* What changed a file last stands below its name. */
+  .listing tbody tr:has(td + td) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-block-end: 1px solid var(--line); }
+  .listing tr:has(td + td) > td:nth-child(n) { inline-size: auto; block-size: auto; border: 0; padding-block: var(--s2); }
+  .listing tr:has(td + td) > td:nth-child(2) { order: 1; grid-column: 1 / -1; padding-block-start: 0; }
   .file .code-beside { inline-size: 120px; }
   /* There is room for one of the two, and the page of the commit says when. */
   .file .code-beside a > time { display: none; }
