@@ -1,6 +1,6 @@
 // The operations an agent can be given, by area, in the words the rest of the product uses.
 import { titleOf } from "../../api/client";
-import { type FlagKind, type OpName, ops } from "../../api/ops.gen";
+import { type OpName, ops } from "../../api/ops.gen";
 import { t } from "../../text";
 
 const areaNames: Record<string, string> = {
@@ -49,10 +49,3 @@ export function toolName(tool: string): string {
   if (tool.endsWith(".*")) return t("{area}: everything", { area: areaName(area) });
   return tool in ops ? `${areaName(area)}: ${titleOf(tool as OpName)}` : tool;
 }
-
-/** What each kind of odd behavior is called (FAC-30). */
-export const flagNames: Record<FlagKind, string> = {
-  insisted: t("Kept trying what it was refused"),
-  reached: t("Tried to reach a blocked address"),
-  claimed: t("Reports what is not on record"),
-};

@@ -3,7 +3,7 @@ import { Fragment, type ReactNode } from "react";
 import type { ActivityChange as Change, LevelName, RunState, StepState } from "../../api/ops.gen";
 import { events } from "../../api/ops.gen";
 import { t } from "../../text";
-import { By, Commit, Who, short } from "../../ui";
+import { By, Commit, Reference, Who, short } from "../../ui";
 import { said } from "./said";
 
 type Data = Record<string, string | number | boolean | null | undefined>;
@@ -136,6 +136,8 @@ const lines: Record<string, Line> = {
   },
   "team.joined": (d) => [t("{other} joined"), { other: person(d.member) }],
   "team.left": (d) => [t("{other} left"), { other: person(d.member) }],
+  "team.placed": (d) => [t("{who} put it inside {team}"), { team: <Reference subject={`team:${d.inside}`} /> }],
+  "team.taken_out": (d) => [t("{who} took it out of {team}"), { team: <Reference subject={`team:${d.out_of}`} /> }],
   "test.set_aside": (d) => [t("{who} set failures of {step} aside for a while"), { step: word(d.step) }],
   "test.taken_back": (d) => [t("{who} made failures of {step} count again"), { step: word(d.step) }],
   "test.unreliable": (d) => [t("{step} passed and failed on the same contents"), { step: word(d.step) }],

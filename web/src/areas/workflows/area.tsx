@@ -1,8 +1,8 @@
 import { Blocks, Eye, ListChecks, Play, Rocket, SquareTerminal, Workflow } from "lucide-react";
 import { call } from "../../api/client";
 import { t } from "../../text";
-import { type Area, screen } from "../../ui";
-import { CheckMark, DeploymentMark, DoorMark, RunMark, WorkflowMark, percentOut } from "./marks";
+import { type Area, RunMark, screen } from "../../ui";
+import { CheckMark, DeploymentMark, DoorMark, WorkflowMark, percentOut } from "./marks";
 
 const fits = (text: string, ...parts: string[]): boolean =>
   text

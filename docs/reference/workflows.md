@@ -668,6 +668,7 @@ It answers:
 | `contents` | {repo, commit} | Optional. The contents its checks speak about. |
 | `inputs` | JSON |  |
 | `output` | JSON | Optional. What it gives back to a run that started it. |
+| `partly` | yes or no | Optional. It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without. |
 | `depth` | number | How many runs led to this one. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
 | `answers` | {member}\|{team} | Optional. Who answered for its workflow when it started, or for the agent outside Plumbline that asked for it. It stays so when someone takes over, so a run always leads back to the same (G17). |
@@ -873,6 +874,7 @@ It answers:
 | `contents` | {repo, commit} | Optional. The contents its checks speak about. |
 | `inputs` | JSON |  |
 | `output` | JSON | Optional. What it gives back to a run that started it. |
+| `partly` | yes or no | Optional. It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without. |
 | `depth` | number | How many runs led to this one. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
 | `answers` | {member}\|{team} | Optional. Who answered for its workflow when it started, or for the agent outside Plumbline that asked for it. It stays so when someone takes over, so a run always leads back to the same (G17). |
@@ -977,7 +979,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, cases, deploys, behind, trial, workflow, version, place, name, state, note, cause, about, ahead, contents, inputs, output, depth, asked_by, answers, audience, within, under, untrusted, began_untrusted, edited, rehearsal, started, pause, created_at, created_seq, started_at, ended_at, worked, waited, since, limits, draws, cleanup_aside, has_agent, alarm} |  |
+| `items` | list of {id, cases, deploys, behind, trial, workflow, version, place, name, state, note, cause, about, ahead, contents, inputs, output, partly, depth, asked_by, answers, audience, within, under, untrusted, began_untrusted, edited, rehearsal, started, pause, created_at, created_seq, started_at, ended_at, worked, waited, since, limits, draws, cleanup_aside, has_agent, alarm} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -1028,6 +1030,7 @@ It answers:
 | `contents` | {repo, commit} | Optional. The contents its checks speak about. |
 | `inputs` | JSON |  |
 | `output` | JSON | Optional. What it gives back to a run that started it. |
+| `partly` | yes or no | Optional. It succeeded, but an agent in it said that it did only a part of its work, or could not do it at all and the run went on without. |
 | `depth` | number | How many runs led to this one. |
 | `asked_by` | text | Optional. Whoever started it by hand. The run can do nothing they could not, unless the workflow lends its access. |
 | `answers` | {member}\|{team} | Optional. Who answered for its workflow when it started, or for the agent outside Plumbline that asked for it. It stays so when someone takes over, so a run always leads back to the same (G17). |

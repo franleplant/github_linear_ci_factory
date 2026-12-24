@@ -286,3 +286,9 @@
 .workflows-values > summary { cursor: pointer; }
 .workflows-values[open] > summary { margin-block-end: var(--s3); }
 .workflows-values > .field + .field { margin-block-start: var(--s4); }
+||||||| ca60dde0f
+
+/* What a person should look at in a run, and what its agents reported. */
+.workflows-flags { list-style: none; padding: 0; display: grid; gap: var(--s4); }
+:is(.workflows-flags, .workflows-report) h3 { font-size: var(--body); font-weight: 500; margin-block-end: var(--s1); }
+.workflows-report + .workflows-report { margin-block-start: var(--s4); }

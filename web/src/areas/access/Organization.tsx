@@ -149,7 +149,7 @@ function Provisioning(p: { on: boolean }) {
   const [shown, setShown] = useState("");
   return (
     <Section title={t("Members managed by the provider")}>
-      <p className="muted">{t("With SCIM 2.0, the provider adds people when they start and removes them when they leave, by itself.")}</p>
+      <p className="muted">{t("With SCIM 2.0, the provider adds people when they start and removes them when they leave, by itself. A team can also follow one of its groups, which is chosen on the page of the team.")}</p>
       <Copyable label={t("Address for the provider")} value={`${location.origin}/scim/${org()}`} />
       {shown && <Copyable label={t("Secret for the provider")} hint={t("It is not shown again.")} value={shown} />}
       <div className="actions">

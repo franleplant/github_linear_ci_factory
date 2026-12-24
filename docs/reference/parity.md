@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-605 views and actions. 563 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+610 views and actions. 568 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -18,7 +18,9 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Change team | access | `access_change_team` | `plumbline access change-team` |
 | New team | access, tickets | `access_create_team` | `plumbline access create-team` |
 | Why can they do this? | access | `access_explain` | `plumbline access explain` |
+| Follow a group | access | `access_follow_group` | `plumbline access follow-group` |
 | Give access | everywhere | `access_give` | `plumbline access give` |
+| Groups of the identity provider | access | `access_groups` | `plumbline access groups` |
 | What is held up | access | `access_held_up` | `plumbline access held-up` |
 | Invitations | access | `access_invitations` | `plumbline access invitations` |
 | Invite | access | `access_invite` | `plumbline access invite` |
@@ -351,6 +353,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Accept weakened check | evidence | `evidence_accept_warning` | `plumbline evidence accept-warning` |
 | Add claim | evidence | `evidence_add_claim` | `plumbline evidence add-claim` |
 | Ask for stronger evidence | evidence | `evidence_ask` | `plumbline evidence ask` |
+| Evidence in short | everywhere | `evidence_brief` | `plumbline evidence brief` |
 | Claim history | evidence | `evidence_claim_history` | `plumbline evidence claim-history` |
 | Custom view of evidence | evidence | `evidence_custom_view` | `plumbline evidence custom-view` |
 | Dispute claim | evidence | `evidence_dispute_claim` | `plumbline evidence dispute-claim` |
@@ -399,7 +402,8 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Accept a repaired version | agents | `flags_accept` | `plumbline flags accept` |
 | Decide about a flag | agents | `flags_decide` | `plumbline flags decide` |
 | Flag | agents | `flags_get` | `plumbline flags get` |
-| Flags on the work of agents | agents | `flags_list` | `plumbline flags list` |
+| Flags on the work of agents | agents, workflows | `flags_list` | `plumbline flags list` |
+| Flags on runs | everywhere | `flags_on_runs` | `plumbline flags on-runs` |
 | Change what is watched for | agents | `flags_watch` | `plumbline flags watch` |
 | What is watched for | agents | `flags_watched` | `plumbline flags watched` |
 
@@ -415,6 +419,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| Who works on what | agents | `home_agents` | `plumbline home agents` |
 | Since you were away | home | `home_away` | `plumbline home away` |
 | How much needs you | home | `home_count` | `plumbline home count` |
 | Look at what needs you | home | `home_look` | `plumbline home look` |
@@ -966,6 +971,8 @@ An agent cannot do these. It is told what is needed and given a link for the per
 | `/scim/{org}/ResourceTypes` | An identity provider keeps the members of an organization current. | This same address with an access token, or the operations of access, such as access_members. |
 | `/scim/{org}/Users` | An identity provider keeps the members of an organization current. | This same address with an access token, or the operations of access, such as access_members. |
 | `/scim/{org}/Users/{id}` | An identity provider keeps the members of an organization current. | This same address with an access token, or the operations of access, such as access_members. |
+| `/scim/{org}/Groups` | An identity provider keeps the groups that teams follow current. | This same address with an access token, or the operations of access, such as access_groups. |
+| `/scim/{org}/Groups/{id}` | An identity provider keeps the groups that teams follow current. | This same address with an access token, or the operations of access, such as access_groups. |
 | `/machines/{org}/line` | A machine holds a line open for the next visitor of the preview or terminal that it runs. | Only a machine that holds the step can use it, with its own key. An agent visits what it runs. |
 | `/enter/{org}/{door}` | Sends someone who may see a preview on to the preview's own address. | This same address with the agent's access token. It leads to the preview and gives a cookie for it. |
 | `/terminal/{org}/{door}` | A terminal where a step failed, as a WebSocket. | This same address with the agent's access token. What is typed goes in binary messages, and what is shown comes back in them. |
