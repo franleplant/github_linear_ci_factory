@@ -33,7 +33,7 @@ function Gives(p: { repo: string }) {
           {x.labels.length > 0 && (
             <>
               <h3>{t("Labels")}</h3>
-              <p>
+              <p className="labels">
                 {x.labels.map((l) => (
                   <Tag key={l}>
                     <bdi>{l}</bdi>

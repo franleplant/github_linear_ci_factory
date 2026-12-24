@@ -1319,7 +1319,7 @@ test("a new repository begins with what another one has, and says so first", { t
   expect(items).toHaveLength(1);
 
   await page.getByRole("link", { name: "Rules", exact: true }).click();
-  await expect(page.getByText("main", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("1 approval is needed.")).toBeVisible();
   await say(page, "It has the same rules, from its first change on.");
   await look(page);
   await shot(page, "template-rules");

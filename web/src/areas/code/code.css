@@ -209,3 +209,4 @@
 .gives { display: grid; gap: var(--s2); padding-block-start: var(--s3); border-block-start: 1px solid var(--line); }
 .gives h3 { margin-block-start: var(--s2); font-size: var(--small); font-weight: 600; }
 .gives li { padding-block: 2px; }
+.gives .labels { display: flex; flex-wrap: wrap; gap: var(--s1); }
