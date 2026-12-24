@@ -116,6 +116,9 @@ test("an agent proposes a change, a person judges it, and it merges by itself", 
   await open(page, "tickets");
   await say(page, "Lin, an agent, proposes a change. Ana decides whether it goes in.");
   await goTo(page, "Pull requests");
+  // The list says already what it waits for.
+  const row = page.getByRole("listitem").filter({ hasText: "Keep one line for each thing in the cart" });
+  await expect(row).toContainText("Needs 1 more approval");
   await shot(page, "list");
   await page.getByRole("link", { name: "Keep one line for each thing in the cart" }).click();
   await expect(page.getByRole("heading", { name: "Intent" })).toBeVisible();

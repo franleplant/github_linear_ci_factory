@@ -165,7 +165,7 @@ test("a day of work by six people and three hundred agents", async ({ page, requ
           const branch = slug(w.title);
           const checked = w.title.toLowerCase();
           const head = tree.push(who, branch, w.title, { [`src/${branch}.ts`]: `/** ${w.title}. */\nexport function step(x: number): number {\n  return x + ${Math.floor(chance.between(1, 90))};\n}\n`, [`test/${branch}.test.ts`]: `test("${checked}", () => {\n  assert.equal(step(1) > 1, true);\n});\n` });
-          const { pull } = await who.agent.use("pulls_create", { repo, branch, title: w.title, description: chance.pick(["As the ticket asks. The test fails without the change.", "Small and by itself. Nothing else uses this yet.", "The old way stays for a week, in case we have to go back."]), closes: [w.id] });
+          const { pull } = await who.agent.use("pulls_create", { repo, branch, title: w.title, unsure: {}, description: chance.pick(["As the ticket asks. The test fails without the change.", "Small and by itself. Nothing else uses this yet.", "The old way stays for a week, in case we have to go back."]), closes: [w.id] });
           const claim = await who.agent.use("evidence_add_claim", { on: `pull:${pull.id}`, text: `${w.title}, as the ticket says.` });
           day.after(chance.between(3, 8), async () => {
             const file = await ci.upload("tests.xml", Buffer.from(junit(branch, [{ name: checked }, { name: ONCE }])));

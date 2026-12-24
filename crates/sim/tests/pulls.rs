@@ -653,6 +653,56 @@ fn an_agent_does_not_review_what_made_it_or_what_it_made() {
     assert!(o.needs(p).is_empty());
 }
 
+/// PR-6: nobody approves their own change through an agent of theirs, however generous the branch's
+/// rules are. Where a team sponsors the agent, the rules decide.
+#[test]
+fn an_agent_does_not_approve_for_the_person_who_sponsors_it() {
+    let o = Org::new();
+    let set = |same: bool, approvals: u8| {
+        let review = json!({ "agents": "always", "same_sponsor": same });
+        let rule = json!({ "pattern": "main", "approvals": approvals, "review": review });
+        o.ok(&o.boss, "code.set_rule", json!({ "repo": o.repo, "rule": rule, "reason": "To try it" }));
+    };
+    set(true, 2);
+    let [ada, bo] = ["Ada", "Bo"].map(|n| o.add(n, "person", Some("write")));
+    o.ok(&o.boss, "access.create_team", json!({ "name": "Money", "handle": "money" }));
+    o.ok(&o.boss, "access.add_to_team", json!({ "team": "money", "member": ada.member }));
+    let place = format!("repo:{}", o.repo);
+    o.ok(&o.boss, "access.give", json!({ "place": place, "to": { "team": "money" }, "level": "write" }));
+    let agent = |name: &str, sponsor: Value| {
+        let a = o.add(name, "agent", Some("write"));
+        o.ok(&o.boss, "access.set_sponsor", json!({ "agent": a.member, "sponsor": sponsor }));
+        a
+    };
+    let of = |who: &Actor| json!({ "member": who.member });
+    let (hers, second, his) = (agent("Hers", of(&ada)), agent("Second", of(&ada)), agent("His", of(&bo)));
+    let teams = agent("Teams", json!({ "team": "money" }));
+
+    let (p, head) = o.propose(&ada, "one", json!({}));
+    let not = |p: u64, head: Oid, who: &Actor| {
+        o.ok(who, "pulls.approve", json!({ "pull": p, "head": head }));
+        let all = o.get(p)["approvals"].as_array().unwrap().clone();
+        let of = |who: &Actor| all.iter().find(|a| a["by"]["member"] == json!(who.member)).unwrap()["not"].clone();
+        of(who)
+    };
+    assert_eq!(not(p, head, &hers), "sponsor_contributed");
+    assert_eq!(not(p, head, &teams), Value::Null);
+    assert_eq!(not(p, head, &his), Value::Null);
+    assert!(o.needs(p).is_empty());
+    // Bo and Bo's agent are not two reviewers.
+    assert_eq!(not(p, head, &bo), Value::Null);
+    let all = o.get(p)["approvals"].clone();
+    let his_now = all.as_array().unwrap().iter().find(|a| a["by"]["member"] == json!(his.member)).unwrap();
+    assert_eq!(his_now["not"], "sponsor_contributed");
+
+    // Two agents of the same person, and an agent of a team that she is in: the rules decide.
+    let (q, tip) = o.propose(&second, "two", json!({}));
+    assert_eq!(not(q, tip, &hers), Value::Null);
+    set(false, 2);
+    assert_eq!(not(q, tip, &hers), "same_sponsor");
+    assert_eq!(not(p, head, &teams), "same_sponsor");
+}
+
 /// TKT-23: the branch of a held ticket is its holder's, whether the branch has a pull request or
 /// only the ticket's name.
 #[test]

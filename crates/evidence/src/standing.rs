@@ -472,7 +472,7 @@ pub fn judge(v: &View, pool: &Pool, claim: Known) -> Result<Judged, Fault> {
             tied |= passes(&pool.results(t).map_err(damaged)?);
         }
         let same_change = |a: &Accepted| a.on.as_deref() == Some(pool.change.subject.as_str());
-        // Whoever joins in after accepting, or makes or changes an agent that did, is no longer
+        // Whoever joins in after accepting, makes or changes an agent that did, or sponsors it, is no longer
         // independent of this change.
         let lapsed = match m.accepted.as_ref().filter(|a| same_change(a)) {
             Some(a) => producers.contains(&a.by.member) || claims::related(v, &a.by.member, producers)?,
