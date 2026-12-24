@@ -516,6 +516,20 @@ pub fn settings() -> Settings {
         ),
         s(
             Of::Repository,
+            "labels",
+            "Labels",
+            "Which labels are offered for tickets about this repository.",
+            "tag ticket kind category",
+            &["tickets.set_labels"],
+            |v, at| {
+                let own = v.get::<::tickets::labels::RepositoryLabels>(&repo_id(at))?;
+                let n = own.as_ref().map_or(0, |l| l.labels.len());
+                some(n, count(n, "label", "labels", "None"))
+            },
+            |at| repo(at, "settings"),
+        ),
+        s(
+            Of::Repository,
             "unattended",
             "Merging without a person",
             "Which changes merge by themselves, within which limits.",

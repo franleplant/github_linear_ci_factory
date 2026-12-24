@@ -9,13 +9,10 @@ import { Act, By, FormButton, Loaded, Notice, Page, PlaceAccess, Row, Rows, Sect
 import { Mirrors } from "./Mirrors";
 import { Transfer } from "./Transfer";
 import { RepoPage, Visibility } from "./parts";
+import { Labels, NewRepository } from "./Template";
+import { visibilities } from "./visibilities";
 import * as links from "./links";
 
-export const visibilities: [VisibilityName, string][] = [
-  ["private", t("Only those invited")],
-  ["organization", t("Everyone in the organization")],
-  ["public", t("Anyone, also without an account")],
-];
 const asOptions = (all: [VisibilityName, string][]) => all.map(([value, name]) => ({ value, name }));
 
 /** What the change means for this repository, before it is made. */
@@ -191,6 +188,12 @@ export function Settings(p: { repo: RepoView }) {
         </Section>
         <PlaceAccess place={`repo:${repo.id}`} actions={manages && isActive && <ChangeVisibility key={repo.visibility} repo={repo} />} />
         <Mirrors repo={repo} />
+        <Labels repo={repo} />
+        {!repo.empty && !repo.fix_of && (
+          <Section title={t("Use as a template")} actions={<NewRepository from={repo} />}>
+            <p className="muted">{t("A new repository can begin with the files, rules, workflows and labels of this one, and without its history.")}</p>
+          </Section>
+        )}
         <Forks repo={repo} />
         {manages && <Transfer repo={repo} />}
         {manages && (

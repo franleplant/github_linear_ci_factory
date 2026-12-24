@@ -6,7 +6,7 @@ import type { Page } from "@playwright/test";
 import { expect, look, say, test } from "./film";
 import { Project } from "./git";
 import { Keys, member, signUp } from "./person";
-import { Agent, open, org, signIn, goTo } from "./product";
+import { Agent, goTo, inPerson, open, org, signIn } from "./product";
 
 const pay = (tries: number) => `//! Payments, and what happens when one fails.
 
@@ -1197,7 +1197,7 @@ test("a vulnerability is fixed in private, and the queue says only that somethin
   await page.getByRole("link", { name: "Edit", exact: true }).click();
   await page.getByRole("textbox", { name: "Text of points.py" }).click();
   await page.keyboard.press("ControlOrMeta+a");
-  await page.keyboard.type("def set_points(who, to):\n    check(who)\nmove(to)");
+  await page.keyboard.type("def set_points(who, to):\ncheck(who)\nmove(to)");
   await page.getByRole("textbox", { name: "What this changes" }).fill("Ask who sets the points");
   await look(page);
   await expect(page.getByRole("textbox", { name: "Branch" })).not.toHaveValue("main");
@@ -1268,5 +1268,65 @@ test("a vulnerability is fixed in private, and the queue says only that somethin
   await expect(page.getByText(/^Merged into main as/)).toBeVisible();
   await say(page, "The report says where it was merged. Nothing of it was public a moment too soon.");
   await shot(page, "fixed");
+  await look(page);
+});
+
+test("a new repository begins with what another one has, and says so first", { tag: "@film" }, async ({ page, request }) => {
+  // It keeps the form open for as long as a person would to read it.
+  test.slow();
+  const boss = Agent.owner(request);
+  const { id } = await boss.use("code_create", { name: "tram-stop" });
+  const agent = await Agent.at(request, "Conductor", `repo:${id}`);
+  const stop = new Project("tram-stop", "Conductor", agent.token);
+  const plain = 'name = "Tests"\non = [{ event = "branch.moved" }]\n\n[[steps]]\nid = "test"\nrun = "true"\n';
+  const release = `name = "Announce"\non = [{ event = "branch.moved" }]\nmay = { write = ["repo:${id}"] }\n\n[[steps]]\nid = "tell"\nrun = "true"\n`;
+  stop.commit("Try something", { "draft.py": "print('not yet')\n" });
+  stop.commit("Start the tram stop", {
+    "README.md": "# Tram stop\n\nShows when the next tram comes.\n",
+    "stop.py": "def next_tram(times, now):\n    return min(t for t in times if t > now)\n",
+    ".forge/workflows/tests.toml": plain,
+    ".forge/workflows/announce.toml": release,
+  });
+  stop.git("push", "-q", "origin", "main");
+
+  await signIn(page);
+  await say(page, "The next service should start with everything that this one has set up. First, the labels that its tickets use.");
+  await open(page, "code/tram-stop/settings");
+  await page.getByRole("button", { name: "Edit labels" }).click();
+  await page.getByRole("textbox", { name: "Labels for tickets about this repository" }).fill("late: The times shown are wrong.\nscreen: It cannot be read well.");
+  await look(page);
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("The times shown are wrong.")).toBeVisible();
+  await inPerson(page, "code_set_rule", { repo: "tram-stop", rule: { pattern: "main", push: "nobody", approvals: 1 }, reason: "Two people look at every change." });
+
+  await say(page, "New repository from this. Before anything is created, it says what comes along and what stays behind.");
+  await page.getByRole("button", { name: "New repository from this" }).click();
+  await page.getByRole("textbox", { name: "Name" }).fill("bus-stop");
+  const gives = page.getByRole("region", { name: "What comes along" });
+  await expect(gives.getByText("5 files, without their history.")).toBeVisible();
+  await expect(gives.getByRole("listitem").filter({ hasText: "Tests" })).toContainText("Runs at once");
+  await expect(gives.getByRole("listitem").filter({ hasText: "announce" })).toContainText("Waits until a person accepts");
+  await expect(gives.getByText("late", { exact: true })).toBeVisible();
+  await gives.scrollIntoViewIfNeeded();
+  await look(page);
+  await shot(page, "template-gives");
+  await say(page, "One workflow could change something, so here too it waits until a person accepts it.");
+  await page.getByRole("button", { name: "Create repository" }).click();
+  await expect(page.getByRole("link", { name: "stop.py" })).toBeVisible();
+  await say(page, "The new repository has the same files, in one commit of its own. The first tries stayed behind.");
+  await look(page);
+  const { items } = await boss.use("code_commits", { repo: "bus-stop" });
+  expect(items).toHaveLength(1);
+
+  await page.getByRole("link", { name: "Rules", exact: true }).click();
+  await expect(page.getByText("main", { exact: true }).first()).toBeVisible();
+  await say(page, "It has the same rules, from its first change on.");
+  await look(page);
+  await shot(page, "template-rules");
+  const { items: all } = await boss.use("workflows_list", { place: `repo:${(await boss.use("code_repository", { repo: "bus-stop" })).id}` });
+  expect(all.map((w: { status: string }) => w.status).sort()).toEqual(["draft", "on"]);
+  await open(page, "code/bus-stop/settings");
+  await expect(page.getByText("The times shown are wrong.")).toBeVisible();
+  await say(page, "And the same labels for its tickets.");
   await look(page);
 });

@@ -28,6 +28,7 @@ mod settings;
 mod sizes;
 mod steering;
 mod subjects;
+mod template;
 mod trace;
 mod unreliable;
 pub use evidence::links;
@@ -59,6 +60,7 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(pulls::merged())
         .with(pulls::around())
         .with(pulls::proposed())
+        .with(template::along())
         .with(Repositories(Arc::new(checks::Trust)))
         .with(workflows::person::Required(checks::is_required))
         .with(workflows::authors::AgentLimits(agents::ops::limits))

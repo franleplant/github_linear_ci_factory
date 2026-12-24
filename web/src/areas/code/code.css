@@ -206,3 +206,6 @@
 .field.question-find input { padding-inline-start: 34px; }
 .question-answer { padding: var(--s3) var(--s4); border: 1px solid var(--line); border-inline-start: 2px solid var(--good); border-radius: var(--radius); }
 .question-about { display: inline-flex; flex-wrap: wrap; gap: 0 var(--s4); }
+.gives { display: grid; gap: var(--s2); padding-block-start: var(--s3); border-block-start: 1px solid var(--line); }
+.gives h3 { margin-block-start: var(--s2); font-size: var(--small); font-weight: 600; }
+.gives li { padding-block: 2px; }

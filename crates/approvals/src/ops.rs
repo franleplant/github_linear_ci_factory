@@ -170,7 +170,8 @@ impl Query for List {
 }
 
 /// For proposing such a rule, and for the page that lists all rules.
-pub const RULES: rulebook::Kind = rulebook::Kind { name: "approval_policy", ops: &[SetPolicy::NAME], about, set, now };
+pub const RULES: rulebook::Kind =
+    rulebook::Kind { name: "approval_policy", ops: &[SetPolicy::NAME], about, set, now, copy: Some(copy) };
 
 fn read(input: &Value) -> Result<SetPolicyIn, Fault> {
     serde_json::from_value(input.clone())
@@ -189,6 +190,11 @@ fn set(tx: &mut Tx, _: &str, input: Value) -> Result<String, Fault> {
 fn now(v: &View, r: &rulebook::Rule) -> Result<rulebook::Reads, Fault> {
     let p = v.get::<Policy>(&r.place.0)?;
     reads(v, &r.place, &p.map(|p| p.operations).unwrap_or_default())
+}
+fn copy(v: &View, r: &rulebook::Rule, to: &str) -> Result<Option<Value>, Fault> {
+    let own = v.get::<Policy>(&r.place.0)?.filter(|p| p.place != Scope::org());
+    let place = Scope::repo(to);
+    Ok(own.map(|p| serde_json::json!(SetPolicyIn { place, operations: p.operations, reason: String::new() })))
 }
 fn reads(v: &View, place: &Scope, operations: &BTreeSet<String>) -> Result<rulebook::Reads, Fault> {
     let name = v.get::<kernel::access::Place>(&place.0)?.map(|p| p.name);
