@@ -6,7 +6,7 @@
 use crate::messages::{self, New, became, post};
 use crate::model::*;
 use crate::objects::Objects;
-use crate::reading::{Nothing, Writer, author, line, operation};
+use crate::reading::{Writer, author, line, operation};
 use crate::spot::{self, me, save};
 use kernel::access::Place;
 use kernel::record::index;
@@ -108,8 +108,8 @@ impl Record for Question {
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         vec![
-            index("repo", (&self.repo, newest(self.at))),
-            index("state", (&self.repo, self.state() as u8, newest(self.at))),
+            index("repo", (&self.repo.0, newest(self.at))),
+            index("state", (&self.repo.0, self.state() as u64, newest(self.at))),
         ]
     }
 }
@@ -220,7 +220,7 @@ pub struct AskQuestion {
 operation!(Ask: AskQuestion => Question, "questions.ask", "Ask a question", "Asks a question about a public repository, or starts a discussion there. Everyone can read it, also without signing in.");
 impl<O: Objects> Command for Ask<O> {
     fn run(tx: &mut Tx, i: AskQuestion) -> Result<Question, Fault> {
-        let my = me(tx)?;
+        me(tx)?;
         let repo = O::repository(tx, &i.repo)?;
         tx.allow(Action::Comment, &repo)?;
         if !is_open(tx, &repo)? {
@@ -330,8 +330,8 @@ impl<O: Objects> Query for Questions<O> {
         // A page that has nothing that fits is no reason to stop.
         loop {
             let page = match i.state {
-                Some(s) => v.by::<Question>("state", &(&repo, s as u8), after.as_deref(), 50)?,
-                None => v.by::<Question>("repo", &(&repo,), after.as_deref(), 50)?,
+                Some(s) => v.by::<Question>("state", &(&repo.0, s as u64), after.as_deref(), 50)?,
+                None => v.by::<Question>("repo", &(&repo.0,), after.as_deref(), 50)?,
             };
             for q in page.items {
                 if wanted.is_subset(&crate::text::words(&q.title)) {
@@ -391,11 +391,7 @@ impl<O: Objects> Command for Mark<O> {
         };
         save(tx, &q)?;
         let message = q.answer.as_ref().map(|a| a.message.clone());
-        tx.emit(
-            &q.repo,
-            &q.subject(),
-            &QuestionAnswered { question: q.id.clone(), repo: q.repo.0.clone(), message },
-        )?;
+        tx.emit(&q.repo, &q.subject(), &QuestionAnswered { question: q.id.clone(), repo: q.repo.0.clone(), message })?;
         Ok(q)
     }
 }
@@ -474,8 +470,7 @@ pub(crate) fn on_message(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         return Ok(());
     }
     let Some(m) = e.data.get("message").and_then(|m| m.as_str()) else { return Ok(()) };
-    let Some(id) = e.data.get("conversation").and_then(|c| c.as_str()).and_then(|c| c.strip_prefix("topic:"))
-    else {
+    let Some(id) = e.data.get("conversation").and_then(|c| c.as_str()).and_then(|c| c.strip_prefix("topic:")) else {
         return Ok(());
     };
     let Some(mut q) = tx.get::<Question>(&id.to_owned())? else { return Ok(()) };

@@ -2,7 +2,7 @@
 import { MessageCircleQuestion, MessagesSquare, Search } from "lucide-react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
-import type { QuestionLine, QuestionPage, QuestionState, RepoView } from "../../api/ops.gen";
+import type { Ops, QuestionLine, QuestionState, RepoView } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { Act, CheckField, FormButton, Loaded, Notice, ObjectPage, Reference, Row, Rows, Said, Section, SelectField, StatusMark, Tabs, TextField, Time } from "../../ui";
 import * as links from "./links";
@@ -135,7 +135,7 @@ export function Questions(p: { repo: RepoView }) {
 }
 
 /** A ticket for the team that will do something about it. */
-function ToTicket(p: { q: QuestionPage }) {
+function ToTicket(p: { q: Ops["questions.get"]["output"] }) {
   const teams = useAll("access.teams", {});
   const options = teams.data?.items.map((x) => ({ value: x.scope.slice("team:".length), name: x.name })) ?? [];
   if (options.length === 0) return null;

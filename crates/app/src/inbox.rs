@@ -531,8 +531,8 @@ fn topic(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
             // As it is now: the mark may have been taken back, or the message deleted.
             let Some(a) = q.answer.as_ref().filter(|a| a.message == text(h, "message")) else { return Ok(()) };
             let Some(m) = message_by_id(tx, &a.message)?.filter(|m| m.deleted_by.is_none()) else { return Ok(()) };
-            tell(tx, h, &q.by, Why::Yours, &notice(h, Kind::Outcome, "Your question has an answer."))?;
-            if m.by == q.by {
+            tell(tx, h, &q.by.member, Why::Yours, &notice(h, Kind::Outcome, "Your question has an answer."))?;
+            if m.by == q.by.member {
                 return Ok(());
             }
             tell(tx, h, &m.by, Why::Yours, &notice(h, Kind::Outcome, "What you wrote was marked as the answer."))

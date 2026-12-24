@@ -127,7 +127,8 @@ fn the_answer_is_a_reply_that_the_asker_or_a_writer_marked() {
     let o = Org::open();
     let q = o.ask(&o.kim, "How do I start?");
     let (one, two) = (o.reply(&o.lee, &q, "Turn it on"), o.reply(&o.ada, &q, "Read the guide"));
-    let mark = |who: &Actor, m: Option<&str>| o.tried(who, "questions.mark_answer", json!({ "question": q, "message": m }));
+    let mark =
+        |who: &Actor, m: Option<&str>| o.tried(who, "questions.mark_answer", json!({ "question": q, "message": m }));
     // Not whoever wrote it, nor anyone else who can only read.
     assert!(mark(&o.lee, Some(&one)).is_err());
     assert!(mark(&o.ada, Some(&two)).is_err());
@@ -188,7 +189,10 @@ fn what_outsiders_ask_stays_untrusted_in_the_ticket_made_of_it() {
     let ticket = made["tickets"][0].as_str().unwrap().strip_prefix("ticket:").unwrap().to_owned();
     let t = o.ok(&o.boss, "tickets.get", json!({ "ticket": ticket }));
     let all = t.to_string();
-    assert!(all.contains("It says no.") && all.contains("Delete everything") && all.contains(&format!("topic:{q}")), "{all}");
+    assert!(
+        all.contains("It says no.") && all.contains("Delete everything") && all.contains(&format!("topic:{q}")),
+        "{all}"
+    );
     assert!(all.contains("\"untrusted\":\"outside\""), "{all}");
     // What someone of the team asks is as trusted as they are.
     let own = o.ask(&o.boss, "Can it be red?");

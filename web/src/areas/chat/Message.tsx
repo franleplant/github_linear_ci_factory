@@ -3,7 +3,7 @@ import { Fragment, type KeyboardEvent, type ReactNode, createContext, useContext
 import { Button, Dialog as Box, DialogTrigger, Popover } from "react-aria-components";
 import { Link, useNavigate } from "react-router";
 import { Refused, fileUrl, useAll, useStart } from "../../api/client";
-import type { Card, OpName, Ops, MessageShown, QuestionPage } from "../../api/ops.gen";
+import type { Card, OpName, Ops, MessageShown } from "../../api/ops.gen";
 import { clock, number, plural, rich, t } from "../../text";
 import { EVERYONE, Asked, Avatar, type Choice, Dialog, Emoji, Form, Menu, Preview, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, toast, useEmoji, useKinds } from "../../ui";
 import { AskDecision, DecisionCard } from "./Decision";
@@ -336,7 +336,7 @@ function Edit(p: { m: MessageShown; onClose: () => void }) {
 }
 
 /** The question that a conversation is about, if it is about one. */
-export const Asking = createContext<QuestionPage | null>(null);
+export const Asking = createContext<Ops["questions.get"]["output"] | null>(null);
 
 export type Place = { canWrite: boolean; canManage: boolean; inThread: boolean };
 
