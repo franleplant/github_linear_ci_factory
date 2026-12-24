@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-708 views and actions. 665 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+714 views and actions. 671 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -856,15 +856,21 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| Advisories | code | `security_advisories` | `plumbline security advisories` |
+| Advisory | code | `security_advisory` | `plumbline security advisory` |
 | Close private report | code | `security_close_report` | `plumbline security close-report` |
 | Edit private report | code | `security_edit_report` | `plumbline security edit-report` |
 | Private report | code | `security_get` | `plumbline security get` |
+| Do not publish by itself | code | `security_hold_advisory` | `plumbline security hold-advisory` |
 | Let someone in | code | `security_let_in` | `plumbline security let-in` |
+| Publish advisory | code | `security_publish_advisory` | `plumbline security publish-advisory` |
 | Open report again | code | `security_reopen_report` | `plumbline security reopen-report` |
 | Report a vulnerability | code | `security_report` | `plumbline security report` |
 | Private reports | code | `security_reports` | `plumbline security reports` |
 | Choose how you are thanked | code | `security_set_credit` | `plumbline security set-credit` |
 | Start the fix | code | `security_start_fix` | `plumbline security start-fix` |
+| Withdraw advisory | code | `security_withdraw_advisory` | `plumbline security withdraw-advisory` |
+| Write advisory | code | `security_write_advisory` | `plumbline security write-advisory` |
 
 ## settings
 
@@ -1083,6 +1089,8 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Agree to a proposed rule. Makes a proposed rule count from now on, exactly as you read it. Refused if its text changed since, or the rule that it changes did.
 - Confirm a rule. Says that a rule should stay as it is, and that you stand behind it from now on. For rules whose person is gone, and those that were brought in without a reason.
 - Say what happened. For a step whose result nobody knows, such as an interrupted call: records whether it was done, so the run can go on.
+- Publish advisory. Says in public what is affected, how badly, and which version fixes it, now or in the moment in which the fix merges. Everyone who can read the repository can read it, and repositories that use the package are told, also those whose people cannot read this one. Only a person who manages the repository can do this.
+- Withdraw advisory. Says that an advisory was a mistake, with the reason. It stays readable, and no repository is told to change anything because of it any more. Only a person who manages the repository can do this.
 - Accept workflow. Accepts a change to a workflow that waits, and until then the earlier version runs. Where nothing waits, it accepts the version in force as it stands: the agents and people who made it no longer limit it, and what you may do at this moment does.
 - Confirm what a policy reserves for a person.
 

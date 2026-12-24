@@ -1209,7 +1209,22 @@ test("a vulnerability is fixed in private, and the queue says only that somethin
   await look(page);
   await page.getByRole("button", { name: "Add to merge queue" }).click();
   await expect(page.getByText(/in the merge queue|In the merge queue|Queued/).first()).toBeVisible();
-  await say(page, "The fix waits in the same line as every other change to signalbox. That line is paused right now.");
+  await open(page, `code/~reports/${report.id}`);
+  await say(page, "Everyone who uses signalbox has to know which version to take. Sam writes that now, while it is still private.");
+  await page.getByRole("button", { name: "Write advisory" }).click();
+  await page.getByRole("textbox", { name: "What someone could do with it" }).fill("Anyone on the network could send a train onto the wrong track. Until you update, let only the signaller reach the box.");
+  await page.getByRole("combobox", { name: "How bad it is" }).selectOption({ label: "Critical" });
+  await page.getByRole("combobox", { name: "Where others get it from" }).selectOption("PyPI");
+  await page.getByRole("textbox", { name: "Version that fixes it" }).fill("2.4.1");
+  await look(page);
+  await page.getByRole("button", { name: "Save advisory" }).click();
+  await expect(page.getByText("Only those who see this report can read it so far.")).toBeVisible();
+  await page.getByRole("button", { name: "Publish with the fix" }).click();
+  await look(page);
+  await page.getByRole("alertdialog").getByRole("button", { name: "Publish with the fix" }).click();
+  await expect(page.getByText(/agreed that this is published in the moment in which the fix merges/)).toBeVisible();
+  await shot(page, "advisory-agreed");
+  await say(page, "Sam agreed to publish it in the moment in which the fix merges, and not before. The fix waits in the same line as every other change to signalbox. That line is paused right now.");
 
   await page.context().clearCookies();
   await page.context().addCookies(rosa.cookies);
@@ -1225,6 +1240,9 @@ test("a vulnerability is fixed in private, and the queue says only that somethin
   await open(page, "code");
   await expect(page.getByRole("link", { name: "signalbox" }).first()).toBeVisible();
   await expect(page.getByText("private-fix-")).toBeHidden();
+  await open(page, "code/signalbox/security");
+  await expect(page.getByRole("heading", { name: "Known vulnerabilities" })).toBeVisible();
+  await expect(page.getByText(wrong)).toBeHidden();
   await page.goto(pull);
   await expect(page.getByText(/no such pull request/i)).toBeVisible();
   await say(page, "The copy is not in the list of repositories, and the pull request leads nowhere.");
@@ -1236,6 +1254,12 @@ test("a vulnerability is fixed in private, and the queue says only that somethin
     await expect(page.locator(".file")).toContainText("check(who)", { timeout: 1000 });
   }).toPass();
   await say(page, "The line goes on, the fix is tested and merges. In that moment everyone who can read signalbox can read it.");
+  await look(page);
+  await open(page, "code/signalbox/security");
+  await page.getByRole("link", { name: wrong }).click();
+  await expect(page.getByText("Fixed in 2.4.1")).toBeVisible();
+  await say(page, "The advisory is public in the same moment. Rosa reads what is affected, how bad it is, and which version to take.");
+  await shot(page, "advisory");
   await look(page);
 
   await page.context().clearCookies();

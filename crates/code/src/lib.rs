@@ -11,6 +11,7 @@
 //! [`Repo::reader`] for reading code, history and comparisons through the `objects` crate.
 
 pub mod accept;
+pub mod advice;
 pub mod arrive;
 pub mod brought;
 pub mod checks;

@@ -7,11 +7,13 @@ use ::files::store::Files;
 use kernel::store::MemStore;
 use kernel::*;
 use objects::{Oid, Source};
+use packages::Ecosystem;
 use serde_json::{Value, json};
 use sim::inputs::{self, Seen};
 use sim::rng::Rng;
 use sim::world::{self, Pushing};
 use std::cell::Cell;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 const MINUTE: u64 = 60_000;
@@ -211,7 +213,7 @@ impl Org {
                 };
                 let (said, given) = (r.output.to_string(), input.to_string());
                 let id = about.iter().any(|id| said.contains(*id) && !given.contains(*id));
-                if said.contains(WORD) || id {
+                if said.contains(WORD) || said.contains(BREAD) || id {
                     told.push(format!("{} {given}: {said}", op.name));
                 }
             }
@@ -450,4 +452,134 @@ fn a_repository_without_a_queue_gets_the_fix_as_well() {
     let files = o.ok(&o.cleo, "code.files", json!({ "repo": o.repo }))["paths"].clone();
     assert_eq!(files, json!(["a", "b", "zanzibar-door"]));
     assert_eq!(o.tip(&o.repo), o.tip(&o.copy));
+}
+
+/// Nothing is published anywhere else, or that is not known yet.
+struct Elsewhere(bool);
+impl code::parts::Published for Elsewhere {
+    fn stamp(&self) -> u64 {
+        1
+    }
+    fn stands(&self, of: &BTreeSet<Ecosystem>) -> Vec<code::parts::Stand> {
+        of.iter().map(|&ecosystem| code::parts::Stand { ecosystem, at: self.0.then_some(1), problem: None }).collect()
+    }
+    fn about(&self, _: Ecosystem, _: &str) -> Result<Vec<packages::advisory::Advisory>, Fault> {
+        Ok(vec![])
+    }
+}
+const BREAD: &str = "advisory-word";
+
+/// CODE-20 and CODE-14. What a person agreed to is public in the moment in which the fix merges, not
+/// before, and exactly as they read it. Every repository that uses the package is told, and those
+/// who cannot read the advisory are told only what to change.
+#[test]
+fn an_advisory_is_public_with_the_fix_and_reaches_those_who_use_the_package() {
+    for elsewhere in [Elsewhere(true), Elsewhere(false)] {
+        let o = Org::new(json!({ "pattern": "main", "queue": true, "checks": ["test"] }));
+        // Two others use it: one the vulnerable version, and one a later one.
+        let lock = |v: &str| {
+            format!(
+                "version = 3\n\n[[package]]\nname = \"till\"\nversion = \"{v}\"\nsource = \"registry+https://crates.example/index\"\n"
+            )
+        };
+        for (name, v) in [("shop", "1.2.0"), ("stall", "1.4.0")] {
+            let id = text(&o.ok(&o.boss, "code.create", json!({ "name": name, "visibility": "private" }))["id"]);
+            o.push(&o.boss, &id, "main", None, &[], &[("Cargo.lock", &lock(v))]);
+            let to = json!({ "member": o.cleo.member });
+            o.ok(&o.boss, "access.give", json!({ "place": format!("repo:{id}"), "to": to, "level": "write" }));
+        }
+        let mut done = code::parts::Compared::default();
+        let mut compare = || {
+            while code::parts::read(&o.engine, "r", o.now.get()).unwrap()
+                || code::parts::check(&o.engine, "r", o.now.get(), &elsewhere, &mut done).unwrap()
+            {}
+        };
+        let known = |repo: &str| {
+            let all = o.ok(&o.cleo, "code.vulnerabilities", json!({ "repo": repo }));
+            all["items"].as_array().unwrap().clone()
+        };
+        let public = |who: &Actor| {
+            let all = o.ok(who, "security.advisories", json!({ "repo": o.repo }));
+            all["items"].as_array().unwrap().clone()
+        };
+        compare();
+        assert!(known("shop").is_empty());
+
+        let write = |title: &str| {
+            let affected = json!([{ "ecosystem": "crates.io", "name": "till", "from": "1.1.0", "fixed": "1.3.0" }]);
+            let i = json!({ "report": o.report, "title": title, "details": BREAD, "severity": "high", "affected": affected });
+            o.ok(&o.dan, "security.write_advisory", i)["draft"]["version"].clone()
+        };
+        let first = write("Prices");
+        let publish =
+            |version: &Value, with_fix: bool| json!({ "report": o.report, "version": version, "with_fix": with_fix });
+        // Whoever helps writes it, and only a person who manages the repository publishes it.
+        for who in [&o.dan, &o.eve, &o.cleo, &Actor { in_person: false, ..o.boss.clone() }] {
+            assert!(o.at(who, "security.publish_advisory", publish(&first, false)).is_err(), "{}", who.member);
+        }
+        o.ok(&o.boss, "security.publish_advisory", publish(&first, true));
+        // A change after they agreed needs them again, and they cannot agree to what they did not read.
+        o.now.set(o.now.get() + MINUTE);
+        let second = write("Prices can be negative");
+        let now = o.ok(&o.boss, "security.get", json!({ "report": o.report }));
+        assert_eq!(now["draft"]["agreed"], Value::Null);
+        assert!(o.no(&o.boss, "security.publish_advisory", publish(&first, true)).contains("changed"));
+        o.ok(&o.boss, "security.publish_advisory", publish(&second, true));
+        o.ok(&o.eve, "security.set_credit", json!({ "report": o.report, "name": "Eve of Example" }));
+
+        let fix = o.propose(&o.dan, &o.copy, WORD, "zanzibar-door");
+        o.queue(&o.boss, fix);
+        o.settle();
+        compare();
+        assert!(public(&o.cleo).is_empty() && known("shop").is_empty());
+        assert_eq!(o.learns(&o.cleo), Vec::<String>::new());
+        let running = o.running();
+        o.result(&o.copy, running[0].1, true);
+        assert_eq!(o.state(fix.0), "merged");
+
+        let all = public(&o.cleo);
+        assert_eq!((all.len(), &all[0]["title"]), (1, &json!("Prices can be negative")));
+        let said = (&all[0]["credit"], &all[0]["commits"], &all[0]["by"]["member"], &all[0]["report"]);
+        assert_eq!(said, (&json!("Eve of Example"), &json!([running[0].1]), &json!(o.boss.member), &Value::Null));
+        // It is one move: nobody could ever see the fix without the advisory.
+        let moves = o.engine.look("r", o.boss.clone(), o.now.get(), |v| {
+            let log = v.as_system("a test looks at what happened", |v| v.log(0, 100_000))?;
+            let mut moves = Vec::new();
+            for r in log {
+                moves.push(r.events.into_iter().map(|e| (e.kind, e.scope.0)).collect::<Vec<_>>());
+            }
+            Ok(moves)
+        });
+        let place = format!("repo:{}", o.repo);
+        let has = |r: &[(String, String)], kind: &str| r.iter().any(|(k, s)| k == kind && *s == place);
+        let one = moves.unwrap().0.into_iter().find(|r| has(r, "security.advisory_published")).unwrap();
+        assert!(has(&one, "branch.moved"), "{one:?}");
+
+        compare();
+        let told = known("shop");
+        assert_eq!((told.len(), known("stall").len()), (1, 0), "{told:?}");
+        let found = told[0]["found_at"].clone();
+        assert_eq!((&told[0]["uses"][0]["fixed_in"], &told[0]["severity"]), (&json!("1.3.0"), &json!("high")));
+        assert_eq!(told[0]["summary"], "Prices can be negative");
+        // Comparing again changes nothing.
+        o.wait(1);
+        done = code::parts::Compared::default();
+        while code::parts::check(&o.engine, "r", o.now.get(), &elsewhere, &mut done).unwrap() {}
+        assert_eq!(known("shop")[0]["found_at"], found);
+
+        // Those who can no longer read it are told what to change, and not what it says.
+        let hide = json!({ "repo": "till", "visibility": "private", "confirm": "till" });
+        o.ok(&o.boss, "code.set_visibility", hide);
+        let to = json!({ "member": o.cleo.member });
+        o.ok(&o.boss, "access.give", json!({ "place": place, "to": to, "level": "none" }));
+        let told = known("shop");
+        assert_eq!((&told[0]["uses"][0]["fixed_in"], &told[0]["advisory"]), (&json!("1.3.0"), &Value::Null));
+        assert!(!told[0].to_string().contains("Prices"), "{told:?}");
+
+        let a = json!({ "advisory": all[0]["id"], "reason": "It was never negative." });
+        assert!(o.at(&o.dan, "security.withdraw_advisory", a.clone()).is_err());
+        o.ok(&o.boss, "security.withdraw_advisory", a);
+        while code::parts::check(&o.engine, "r", o.now.get(), &elsewhere, &mut done).unwrap() {}
+        assert_ne!(known("shop")[0]["gone_at"], Value::Null);
+    }
 }
