@@ -24,7 +24,7 @@ test("whoever comes back sees on one screen what happened without them", { tag: 
   const code = await Code.create(boss, "lens", { "lens.txt": "dull\n" });
   await boss.use("access_give", { place: `repo:${code.id}`, to: { member: its }, level: "write" });
   const head = code.push("shine", { "lens.txt": "bright\n" }, "Polish the lens");
-  const { pull } = await keeper.use("pulls_create", { repo: code.id, branch: "shine", title: "Make the lens shine", description: "It was dull." });
+  const { pull } = await keeper.use("pulls_create", { repo: code.id, branch: "shine", title: "Make the lens shine", description: "It was dull.", unsure: {} });
   await keeper.use("pulls_merge", { pull: pull.id, head });
 
   await signIn(page);

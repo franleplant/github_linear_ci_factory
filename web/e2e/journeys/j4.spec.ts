@@ -105,7 +105,7 @@ test("J4: a swarm works through a plan", { tag: "@film" }, async ({ page, reques
         own.git("checkout", "-q", "-B", branch, "origin/main");
         const head = own.commit(title, { [`pages/${slug(title)}.md`]: `# ${title}\n\nWritten by ${name}.\n${height ? `It grows at ${height} meters.\n` : ""}` });
         own.git("push", "-q", "origin", branch);
-        const { pull } = await agent.use("pulls_create", { repo, branch, title, description: "One of the pages of the plan.", closes: [id] });
+        const { pull } = await agent.use("pulls_create", { unsure: {}, repo, branch, title, description: "One of the pages of the plan.", closes: [id] });
         await agent.use("tickets_note", { ticket: id, epoch: hold.epoch, progress: "Written, and merged." });
         await agent.use("pulls_merge", { pull: pull.id, head });
         done++;

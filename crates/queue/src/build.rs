@@ -244,6 +244,7 @@ pub fn keeps_out(i: &Item) -> bool {
         What::Draft
         | What::BranchGone
         | What::ChangesRequested
+        | What::Corrected
         | What::Approvals
         | What::Evidence
         | What::Rules

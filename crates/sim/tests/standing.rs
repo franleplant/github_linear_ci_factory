@@ -146,6 +146,11 @@ fn a_standing_answer_settles_what_it_covers_and_nothing_else() {
     let used = o.ok(&ada, "decisions.list", json!({ "standing": s["id"] }));
     assert_eq!(used["items"].as_array().unwrap().len(), 1);
     assert_eq!(used["items"][0]["settled_by"]["name"], "Ada");
+    // Ada sees it when she comes back, although nobody asked her (NAV-13).
+    let away = o.ok(&ada, "home.away", json!({ "since": 1_000_000 }));
+    let line = &away["decided"]["lines"][0];
+    assert!(line["what"].as_str().unwrap().contains("standing answer") && line["by"]["member"] == o.ada, "{away}");
+    assert_eq!(line["about"], format!("decision:{}", used["items"][0]["decision"]["id"].as_str().unwrap()));
 
     // After its time, people are asked again.
     o.now.set(o.now.get() + 31 * DAY);

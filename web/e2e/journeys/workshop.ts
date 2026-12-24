@@ -6,7 +6,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { join, relative } from "node:path";
 import type { APIRequestContext } from "@playwright/test";
 import { expect } from "../film";
 import { Project } from "../git";
@@ -63,7 +63,7 @@ export class Runner {
     const args = ["start", "--server", process.env.E2E_URL ?? "", "--org", org, "--machine", id, "--dir", process.env.RUNNER_DIR ?? "/var/tmp/journeys-runner", "--at-once", String(atOnce)];
     const ca = process.env.SSL_CERT_FILE;
     if (ca && existsSync(ca)) args.push("--ca", ca);
-    const program = spawn(resolve(import.meta.dirname, "../../../target/release/runner"), args, { env: { ...process.env, RUNNER_KEY: key }, stdio: ["ignore", "pipe", "pipe"] });
+    const program = spawn(`${process.env.BUILT}/runner`, args, { env: { ...process.env, RUNNER_KEY: key }, stdio: ["ignore", "pipe", "pipe"] });
     return new Runner(program);
   }
   stop(): void {

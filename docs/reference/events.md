@@ -668,6 +668,58 @@ Something about a deployment changed, but not its state, such as how much of it 
 | `parts` | number |  |
 
 
+## direction.agreed
+
+A person agreed to a change of direction, for what they may change.
+
+| Field | Value | |
+|---|---|---|
+| `direction` | text |  |
+| `project` | text |  |
+| `rest` | yes or no |  |
+
+
+## direction.altered
+
+What a change of direction would do was edited.
+
+| Field | Value | |
+|---|---|---|
+| `direction` | text |  |
+
+
+## direction.carried_out
+
+A change of direction reached a ticket, and those who work on it are told.
+
+| Field | Value | |
+|---|---|---|
+| `direction` | text |  |
+| `ticket` | text |  |
+| `fate` | cancel\|keep\|rewrite\|aside\|back |  |
+| `work` | go_on\|stop\|start_over |  |
+| `holder` | text | Optional. |
+
+
+## direction.dropped
+
+A change of direction was dropped.
+
+| Field | Value | |
+|---|---|---|
+| `direction` | text |  |
+
+
+## direction.proposed
+
+Someone wants to change a goal, stop work on it, or take it up again. Nothing happens until a person agrees.
+
+| Field | Value | |
+|---|---|---|
+| `direction` | text |  |
+| `project` | text |  |
+
+
 ## document.archived
 
 A document was put away, or brought back.
@@ -1225,6 +1277,26 @@ Plumbline stopped sending to an address, because nothing had reached it for days
 | `address` | text |  |
 
 
+## overlap.found
+
+Two pieces of work in progress change the same code or seem to ask for the same thing. Those involved are told what they may know.
+
+| Field | Value | |
+|---|---|---|
+| `overlap` | text |  |
+| `side` | text |  |
+
+
+## overlap.settled
+
+Someone involved looked at an overlap and said how both go on.
+
+| Field | Value | |
+|---|---|---|
+| `overlap` | text |  |
+| `how` | go_on\|link\|put_off |  |
+
+
 ## preview.changed
 
 A preview of a change, or a terminal in a step, was started, opened or closed.
@@ -1407,6 +1479,18 @@ A person accepted content from outside, or a change to the rules for judging cha
 | `pull` | number |  |
 | `repo` | text |  |
 | `head` | text |  |
+
+
+## pull.assumption_settled
+
+A person confirmed or corrected something that a pull request assumed.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
+| `assumption` | number | Its number on the pull request. |
+| `corrected` | yes or no |  |
 
 
 ## pull.auto_merge
@@ -1634,6 +1718,16 @@ The files a pull request would leave on its target branch are ready for checks t
 | `source_branch` | text | Optional. The branch the change comes from, unless that is in another repository. Checks also run as it defines them. It is not called `branch`, because these are not that branch's files: a run on them must not get what only that branch may have. |
 | `head` | text | The last commit of the pull request. |
 | `onto` | text |  |
+
+
+## pull.unsure_said
+
+Someone said what they tried, assumed or were least sure of in a pull request.
+
+| Field | Value | |
+|---|---|---|
+| `pull` | number |  |
+| `repo` | text |  |
 
 
 ## pull.updated
