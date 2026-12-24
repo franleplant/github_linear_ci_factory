@@ -144,6 +144,7 @@ export const said: Record<string, string | null> = {
   "repository.vulnerabilities_gone": t("Known vulnerabilities are gone from it"),
   "repository.vulnerability_dismissed": t("{who} said that a known vulnerability does no harm in it"),
   "rule.proposed": t("{who} proposed it"),
+  "rule.stopped": t("It stopped {who} from doing something"),
   "search.answered": null,
   "search.asked": null,
   "search.suggested": null,
