@@ -11,13 +11,13 @@ test("work with an agent on someone's machine goes on in Plumbline once they hav
   try {
     await owner.use("access_create_team", { handle: "attic", name: "Attic" });
     provider = await owner.use("providers_connect", { kind: "compatible", name: "Models for the attic", address: await mind.start(), models: [{ name: "attic-large", context: 100_000, output: 4000, costs: { input: 3, output: 15 } }] });
-    await owner.use("agents_save", { text: `name = "Sorter"\nabout = "Sorts lists"\nmodel = "attic-large"\ninstructions = "Sort it."\ntools = ["tickets.*"]\nmay = { write = ["team:attic"] }\nlimits = { dollars = 1 }\n` });
+    await owner.use("agents_save", { text: `name = "Stower"\nabout = "Sorts lists"\nmodel = "attic-large"\ninstructions = "Sort it."\ntools = ["tickets.*"]\nmay = { write = ["team:attic"] }\nlimits = { dollars = 1 }\n` });
     const ticket = await owner.use("tickets_create", { team: "attic", title: "Sort what is in the attic" });
     await owner.use("tickets_claim", { ticket: ticket.id });
     // What `plumbline send-work` sends. The key has a form that is known, and is made up.
     const key = `ghp_${"a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"}`;
     const sent = await owner.use("moves_send", {
-      agent: "Sorter",
+      agent: "Stower",
       place: "team:attic",
       work: {
         next: "Sort the second half in the same way.",
