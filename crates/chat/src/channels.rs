@@ -32,10 +32,7 @@ impl Record for TeamJoined {
 }
 
 pub fn teams_of(v: &View, member: &str) -> Result<Vec<String>, Fault> {
-    let all = v.as_system("which teams someone is in decides what reaches them", |v| {
-        v.by::<kernel::access::TeamMember>("member", &(member,), None, usize::MAX)
-    })?;
-    Ok(all.items.into_iter().map(|t| t.team).collect())
+    v.teams_of(member)
 }
 
 /// The channels someone is in, by themselves or through a team, that they can still read. `my` is
@@ -71,10 +68,7 @@ pub fn everyone(v: &View, channel: &str) -> Result<BTreeSet<String>, Fault> {
     })
 }
 pub fn team_members(v: &View, team: &str) -> Result<Vec<String>, Fault> {
-    let all = v.as_system("who a mention of the team reaches", |v| {
-        v.list::<kernel::access::TeamMember>(&(team,), None, usize::MAX)
-    })?;
-    Ok(all.items.into_iter().map(|t| t.member).collect())
+    Ok(v.everyone_in(team)?.into_iter().collect())
 }
 
 /// What a channel is called, for whoever reads it. Direct messages are called after the others.
@@ -132,12 +126,7 @@ pub(crate) fn admit(tx: &mut Tx, c: &Channel, m: &Member, level: Level) -> Resul
     if let Some(s) = sponsor(m) {
         let has = match &s {
             Subject::Member(p) => tx.level_for(&Actor::member(p, "system"), &c.place())?,
-            Subject::Team(_) => tx
-                .as_system("whether the agent can take part", |tx| {
-                    let key = (c.place().0, "team".to_owned(), s_id(&s));
-                    tx.get::<Grant>(&key)
-                })?
-                .map_or(Level::None, |g| g.level),
+            Subject::Team(t) => tx.level_of_team(t, &c.place())?,
         };
         if has < Level::Write {
             match c.kind {
@@ -164,11 +153,6 @@ pub(crate) fn admit(tx: &mut Tx, c: &Channel, m: &Member, level: Level) -> Resul
         tx.emit(&c.place(), &c.subject(), &ChannelJoined { channel: c.id.clone(), member: m.id.clone() })?;
     }
     Ok(())
-}
-fn s_id(s: &Subject) -> String {
-    match s {
-        Subject::Member(x) | Subject::Team(x) => x.clone(),
-    }
 }
 
 macro_rules! operation {
@@ -559,20 +543,33 @@ pub(crate) fn direct(tx: &mut Tx, by: &str, at: u64, members: &[String]) -> Resu
     }
     Ok(c.id)
 }
-/// Notes since when someone who joined a team reads the direct conversations of its agents.
-fn arrive(tx: &mut Tx, team: &str, member: &str) -> Result<(), Fault> {
-    let teams = teams_of(tx, member)?;
-    for t in tx.by::<TeamJoined>("team", &(team,), None, usize::MAX)?.items {
-        if tx.get::<Channel>(&t.channel)?.is_none_or(|c| c.sponsors.is_empty()) {
-            continue;
-        }
-        let mut there = tx.is_taken::<Joined>(&(t.channel.clone(), member.to_owned()))?;
-        for other in teams.iter().filter(|o| *o != team) {
-            there |= tx.is_taken::<TeamJoined>(&(t.channel.clone(), other.clone()))?;
-        }
-        if !there {
-            let at = tx.now();
-            tx.put(&Arrived { channel: t.channel, member: member.to_owned(), at })?;
+/// The teams someone reached before a change: for each team they are in themselves, as much of what is
+/// around it as `kept` says.
+fn reached(tx: &mut Tx, member: &str, kept: impl Fn(&[String]) -> usize) -> Result<BTreeSet<String>, Fault> {
+    let own = tx.by::<kernel::access::TeamMember>("member", &(member,), None, usize::MAX)?.items;
+    let mut all = BTreeSet::new();
+    for t in own {
+        let around = tx.teams_around(&t.team)?;
+        let kept = kept(&around);
+        all.extend(around.into_iter().take(kept));
+    }
+    Ok(all)
+}
+/// Notes since when someone who came into these teams reads the direct conversations of their agents.
+fn arrive(tx: &mut Tx, teams: &[String], member: &str, before: &BTreeSet<String>) -> Result<(), Fault> {
+    for team in teams.iter().filter(|t| !before.contains(*t)) {
+        for t in tx.by::<TeamJoined>("team", &(team,), None, usize::MAX)?.items {
+            if tx.get::<Channel>(&t.channel)?.is_none_or(|c| c.sponsors.is_empty()) {
+                continue;
+            }
+            let mut there = tx.is_taken::<Joined>(&(t.channel.clone(), member.to_owned()))?;
+            for other in before {
+                there |= tx.is_taken::<TeamJoined>(&(t.channel.clone(), other.clone()))?;
+            }
+            if !there {
+                let at = tx.now();
+                tx.put(&Arrived { channel: t.channel, member: member.to_owned(), at })?;
+            }
         }
     }
     Ok(())
@@ -748,7 +745,17 @@ pub fn on_access(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
     }
     if e.kind == "team.joined" {
         let (Some(t), Some(m)) = (e.data["team"].as_str(), e.data["member"].as_str()) else { return Ok(()) };
-        return arrive(tx, t, m);
+        let before = reached(tx, m, |all| if all.first().is_some_and(|x| x == t) { 0 } else { all.len() })?;
+        return arrive(tx, &tx.teams_around(t)?, m, &before);
+    }
+    if e.kind == "team.placed" {
+        let (Some(t), Some(outer)) = (e.data["team"].as_str(), e.data["inside"].as_str()) else { return Ok(()) };
+        let new = tx.teams_around(outer)?;
+        for m in tx.everyone_in(t)? {
+            let before = reached(tx, &m, |all| all.iter().position(|x| x == t).map_or(all.len(), |n| n + 1))?;
+            arrive(tx, &new, &m, &before)?;
+        }
+        return Ok(());
     }
     if e.kind == "member.removed" {
         let Some(m) = e.data["member"].as_str() else { return Ok(()) };

@@ -579,7 +579,9 @@ pub fn agent_changed(tx: &mut Tx, agent: &str) -> Result<(), Fault> {
 }
 /// Someone left, or answers for an agent now or no longer.
 pub(crate) fn on_people(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
-    if !matches!(e.kind.as_str(), "member.removed" | "team.left" | "team.joined" | "agent.sponsor_changed") {
+    const PEOPLE: [&str; 6] =
+        ["member.removed", "team.left", "team.joined", "team.placed", "team.taken_out", "agent.sponsor_changed"];
+    if !PEOPLE.contains(&e.kind.as_str()) {
         return Ok(());
     }
     let all =
