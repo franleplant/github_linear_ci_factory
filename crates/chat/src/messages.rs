@@ -346,6 +346,7 @@ pub fn post<O: Objects>(tx: &mut Tx, who: &Actor, conversation: &str, new: New) 
         urgent: new.urgent,
         edited_at: None,
         deleted_by: None,
+        hidden: None,
         changed: tx.seq(),
         files: new.files,
         objects: refs.objects,

@@ -25,11 +25,12 @@ pub mod sandbox;
 
 use client::{Server, call};
 use job::Here;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::fmt::Display;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use workflows::engine::Attempt;
+use workflows::kinds::Is;
 use workflows::runners::{TakeOut, WaitingOut};
 
 /// What went wrong, in words for the person who reads the step.
@@ -64,6 +65,25 @@ pub fn random() -> Result<String> {
     let mut bytes = [0; 32];
     getrandom::fill(&mut bytes).while_("Making a random token")?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// What this machine is, as steps ask for it.
+pub fn this_machine() -> Result<Is> {
+    let file = std::fs::read_to_string("/proc/meminfo").while_("Reading how much memory there is")?;
+    let total = file.lines().find_map(|l| l.strip_prefix("MemTotal:")?.trim().strip_suffix(" kB")?.parse::<u64>().ok());
+    let total = total.ok_or_else(|| "/proc/meminfo does not say how much memory there is.".to_owned())?;
+    let processors = std::thread::available_parallelism().while_("Counting processors")?.get() as u64;
+    let processor = if std::env::consts::ARCH == "aarch64" { "arm64" } else { std::env::consts::ARCH };
+    Ok(Is { system: std::env::consts::OS.into(), processor: processor.into(), processors, memory: total / 1024 })
+}
+
+/// Goes on saying that this machine is there, for as long as `go_on` says.
+pub fn report(s: &dyn Server, go_on: &dyn Fn() -> bool) -> Result<()> {
+    while go_on() {
+        std::thread::sleep(Duration::from_secs(60));
+        call::<Value>(s, "machines.report", &json!({}), go_on)?;
+    }
+    Ok(())
 }
 
 /// Does one step after another, for as long as `go_on` says. Threads that share `doing` are one machine.

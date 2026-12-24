@@ -10,6 +10,7 @@ use crate::expr;
 use crate::hands::{self, Closing};
 use crate::in_code::Repositories;
 use crate::model::*;
+use crate::spending::{Spent, What};
 use crate::trial::{self, Instead, Trial};
 use crate::trouble;
 use kernel::access::{ForRun, Subject, Token};
@@ -111,7 +112,10 @@ pub fn set_aside(tx: &mut Tx, draws: &[String], most: u64) -> Result<Result<(), 
         let mut m = m.at(tx.now());
         match m.budget().set_aside(most) {
             Some(b) => m.set(b),
-            None => return Ok(Err(id.clone())),
+            None => {
+                tell(tx, &mut m, true)?;
+                return Ok(Err(id.clone()));
+            }
         }
         changed.push(m);
     }
@@ -120,16 +124,31 @@ pub fn set_aside(tx: &mut Tx, draws: &[String], most: u64) -> Result<Result<(), 
     }
     Ok(Ok(()))
 }
-/// Takes back what was set aside, less what it came to.
-pub fn settle(tx: &mut Tx, draws: &[String], most: u64, cost: u64) -> Result<(), Fault> {
+/// Tells those who look after a budget when most of it is spent, and when it is used up (ADM-3).
+fn tell(tx: &mut Tx, m: &mut Money, refused: bool) -> Result<(), Fault> {
+    let now = budget::used(m.budget(), refused);
+    let Some(now) = budget::to_tell(m.told.into(), now) else { return Ok(()) };
+    m.told = now.into();
+    tx.put(m)?;
+    // Whoever starts a run sees on it how its own budget stands.
+    if m.id.starts_with("run:") {
+        return Ok(());
+    }
+    tx.emit(&m.place, &format!("budget:{}", m.id), &BudgetLow { budget: m.id.clone(), used: m.told })
+}
+/// Takes back what was set aside, less what it came to, which is written down for whoever and
+/// whatever it was spent on.
+pub fn settle(tx: &mut Tx, draws: &[String], most: u64, cost: u64, on: &Spent) -> Result<(), Fault> {
     if most == 0 {
         return Ok(());
     }
+    crate::spending::write_down(tx, on, cost.min(most))?;
     for id in draws {
         if let Some(m) = tx.get::<Money>(id)? {
             let mut m = m.at(tx.now());
             m.set(m.budget().settle(most, cost));
             tx.put(&m)?;
+            tell(tx, &mut m, false)?;
         }
     }
     Ok(())
@@ -157,8 +176,11 @@ pub fn reserve(tx: &mut Tx, run: &Run, more: &[String], most: u64) -> Result<Res
     Ok(set_aside(tx, &draws, most)?.map(|()| draws))
 }
 /// Takes back what [`reserve`] set aside, less what it came to, which is added to the step.
-pub fn spend(tx: &mut Tx, a: &Attempt, draws: &[String], most: u64, cost: u64) -> Result<(), Fault> {
-    settle(tx, draws, most, cost)?;
+pub fn spend(tx: &mut Tx, a: &Attempt, agent: &str, draws: &[String], most: u64, cost: u64) -> Result<(), Fault> {
+    if let Some(run) = tx.get::<Run>(&a.run)? {
+        let on = Spent { agent: agent.into(), ..Spent::by_run(tx, &run, What::Model)? };
+        settle(tx, draws, most, cost, &on)?;
+    }
     if let Some(mut s) = tx.get::<StepRun>(&(a.run.clone(), a.at, a.item))?.filter(|_| cost > 0) {
         s.cost += cost.min(most);
         tx.put(&s)?;
@@ -401,6 +423,7 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
         aside: 0,
         period: None,
         since: tx.now(),
+        told: Told::Little,
     };
     tx.put(&money)?;
     tx.put(&run)?;
@@ -736,6 +759,14 @@ pub fn resume(tx: &mut Tx, run: &str, how: runs::End) -> Result<Result<(), Strin
         }
     }
     Ok(Ok(()))
+}
+
+/// Why a step gets no machine.
+pub(crate) enum Unoffered {
+    /// This budget cannot cover one.
+    Short(String),
+    /// Nobody provides what it asks for.
+    Nobody(String),
 }
 
 /// One attempt at a step, as whoever does it knows it.
@@ -1180,28 +1211,46 @@ impl Doing {
     fn size(&self, i: usize) -> Result<Size, Fault> {
         Ok(self.steps[i].size.unwrap_or(self.step(i)?.size))
     }
-    /// Offers a step that runs already to runners, because its agent wants a machine. Names the
-    /// budget that cannot cover one, if there is one.
+    pub(crate) fn wait_for(&mut self, i: usize, kind: String, note: &str) {
+        (self.steps[i].machines, self.steps[i].note) = (kind, note.into());
+    }
+    /// Nobody can take the step any more, so it ends instead of waiting for ever.
+    pub(crate) fn refuse_offer(&mut self, tx: &mut Tx, i: usize, why: &str) -> Result<(), Fault> {
+        self.withdraw(tx, i)?;
+        self.undoable(tx, i, why)
+    }
+    /// Trying again would not help, so it does not.
+    fn undoable(&mut self, tx: &mut Tx, i: usize, why: &str) -> Result<(), Fault> {
+        self.launch(tx, i)?;
+        self.steps[i].failures = self.step(i)?.retries;
+        self.end(tx, i, false, Value::Null, why)
+    }
+    /// Offers a step that runs already to runners, because its agent wants a machine.
     pub(crate) fn offer_running(
         &mut self,
         tx: &mut Tx,
         i: usize,
         least: Size,
         budget: String,
-    ) -> Result<Result<(), String>, Fault> {
+    ) -> Result<Result<(), Unoffered>, Fault> {
         if self.steps[i].offered.is_some() {
             return Ok(Ok(()));
         }
         let size = self.step(i)?.size.max(least);
+        let kind = self.step(i)?.machines.clone().unwrap_or_default();
+        let (kind, note) = match crate::kinds::wanted(tx, &self.run.place, &kind, size)? {
+            Ok(found) => found,
+            Err(why) => return Ok(Err(Unoffered::Nobody(why))),
+        };
         let left = self.steps[i].until.unwrap_or(u64::MAX).saturating_sub(tx.now()).min(self.step(i)?.millis());
         let most = budget::cost(left, size.per_minute());
         self.steps[i].also_pays = Some(budget);
         if let Err(short) = set_aside(tx, &self.payers(i), most)? {
-            return Ok(Err(short));
+            return Ok(Err(Unoffered::Short(short)));
         }
         let s = &mut self.steps[i];
         (s.aside, s.size, s.offered) = (most, Some(size), Some(tx.seq()));
-        s.note = "Waiting for a machine.".into();
+        self.wait_for(i, kind, note);
         Ok(Ok(()))
     }
     /// Pays for the machine of a step that goes on without it.
@@ -1228,7 +1277,10 @@ impl Doing {
             _ => 0,
         };
         self.steps[i].cost += cost;
-        settle(tx, &self.payers(i), most, cost)
+        // The machine of an agent is paid from the agent's budget too.
+        let agent = self.steps[i].also_pays.as_deref().and_then(|b| b.strip_prefix("agent:")).unwrap_or_default();
+        let on = Spent { agent: agent.into(), ..Spent::by_run(tx, &self.run, What::Machine)? };
+        settle(tx, &self.payers(i), most, cost, &on)
     }
 
     pub fn end(&mut self, tx: &mut Tx, i: usize, ok: bool, output: Value, note: &str) -> Result<(), Fault> {
@@ -1806,6 +1858,14 @@ impl Doing {
     }
     /// Sets money aside and lets runners take it.
     fn offer(&mut self, tx: &mut Tx, i: usize, step: &Step, short: &mut Option<String>) -> Result<bool, Fault> {
+        let asked = step.machines.as_deref().unwrap_or_default();
+        let (kind, note) = match crate::kinds::wanted(tx, &self.run.place, asked, step.size)? {
+            Ok(found) => found,
+            Err(why) => {
+                self.undoable(tx, i, &why)?;
+                return Ok(true);
+            }
+        };
         let most = if step.cleanup {
             // Already set aside when the run started.
             let most = step.most();
@@ -1829,7 +1889,8 @@ impl Doing {
         s.aside = most;
         s.offered = Some(tx.seq());
         s.offered_at = Some(tx.now());
-        s.note = "Waiting for a machine.".into();
+        s.size = Some(step.size);
+        self.wait_for(i, kind, note);
         Ok(true)
     }
     /// An agent is done, and the machine it worked on was to keep its files, but did not in time.
@@ -2066,7 +2127,8 @@ impl Doing {
         self.run.ended_at = Some(tx.now());
         let rest = std::mem::take(&mut self.run.cleanup_aside);
         crate::usage::count(tx, &self.run, &self.steps)?;
-        settle(tx, &self.run.draws, rest, 0)
+        let on = Spent::by_run(tx, &self.run, What::Machine)?;
+        settle(tx, &self.run.draws, rest, 0, &on)
     }
 
     /// When something here next reaches a time limit.

@@ -1,0 +1,5 @@
+.export-kinds { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.export-kinds :is(th, td) { padding-block: var(--s2); padding-inline-end: var(--s4); text-align: end; border-block-end: 1px solid var(--line); }
+.export-kinds :is(th, td):first-child { text-align: start; }
+.export-kinds th { font-weight: inherit; }
+.export-kinds thead th { color: var(--muted); font-size: var(--small); }

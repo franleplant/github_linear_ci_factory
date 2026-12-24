@@ -7,6 +7,7 @@ use agents::talk::{Answer, Ask, Block, Effort, Failure, Minds, Tool, Trouble, Tu
 use kernel::*;
 use rules::agents as rule;
 use workflows::engine;
+use workflows::spending::Spent;
 
 const BUDGET: &str = "org";
 /// The most tokens an answer may take, reasoning included, and too few to be of use.
@@ -43,11 +44,11 @@ fn reserve(tx: &mut Tx, letters: usize) -> Result<Result<Held, String>, Fault> {
     if engine::set_aside(tx, &draws, aside)?.is_err() {
         return Ok(Err("What the organization may spend is used up, so nothing can be asked now.".into()));
     }
-    Ok(Ok(Held { provider: provider.id, model: model.name, output, aside, draws }))
+    Ok(Ok(Held { provider: provider.id, model: model.name, output, aside, draws, by: tx.actor().member.clone() }))
 }
 
 fn settle(tx: &mut Tx, h: &Held, cost: u64) -> Result<(), Fault> {
-    engine::settle(tx, &h.draws, h.aside, cost)
+    engine::settle(tx, &h.draws, h.aside, cost, &Spent::asked(&Scope::org(), &h.by))
 }
 
 fn think(e: &Engine, realm: &str, h: &Held, p: &Prompt, now: u64) -> Result<Thought, Fault> {

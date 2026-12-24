@@ -98,7 +98,7 @@ pub struct Milestone {
     pub done: bool,
 }
 /// Something the model asked for, until all of them are done.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Wanted {
     pub what: Use,
     pub result: Option<Done>,
@@ -113,7 +113,7 @@ impl Wanted {
 }
 
 /// An agent at work on a step.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Session {
     pub run: String,
     pub at: u64,
@@ -196,7 +196,7 @@ pub struct Session {
     pub ended_at: Option<u64>,
     pub seq: u64,
 }
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Told {
     pub by: kernel::Author,
     pub text: String,
@@ -551,7 +551,7 @@ fn begin(tx: &mut Tx, a: &Attempt, old: Option<Session>) -> Result<(), Fault> {
     }
     // What the attempt before had set aside for a request nobody waits for any more.
     if let Some(o) = old.filter(|o| o.phase == Phase::Thinking) {
-        engine::spend(tx, &o.attempt(), &o.draws, o.aside, o.aside)?;
+        engine::spend(tx, &o.attempt(), &o.agent, &o.draws, o.aside, o.aside)?;
     }
     s.from = s.entries;
     let mut system = system(&m, &g.definition, &doing) + &guides + &memory;
@@ -873,7 +873,7 @@ pub(crate) fn awaiting(v: &View, w: &Wish) -> Result<Option<Session>, Fault> {
 pub(crate) fn unsent(tx: &mut Tx, w: &Wish) -> Result<(), Fault> {
     let Some(mut s) = awaiting(tx, w)? else { return Ok(()) };
     let (most, draws) = (std::mem::take(&mut s.aside), std::mem::take(&mut s.draws));
-    engine::spend(tx, &s.attempt(), &draws, most, 0)?;
+    engine::spend(tx, &s.attempt(), &s.agent, &draws, most, 0)?;
     s.shift(Move::NoAnswer)?;
     // It may have been continued since.
     ask(tx, s, 0)
@@ -891,7 +891,7 @@ pub(crate) fn answered(tx: &mut Tx, w: &Wish, result: Result<Answer, Failure>) -
         Err(f) if f.may_cost => most,
         Err(_) => 0,
     };
-    engine::spend(tx, &s.attempt(), &std::mem::take(&mut s.draws), most, cost)?;
+    engine::spend(tx, &s.attempt(), &s.agent.clone(), &std::mem::take(&mut s.draws), most, cost)?;
     s.cost += cost;
     let trouble = result.as_ref().err().filter(|f| f.trouble != Trouble::Invalid).map(|f| f.why.clone());
     providers::answered(tx, &s.provider, trouble.as_deref())?;

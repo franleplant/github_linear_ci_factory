@@ -25,7 +25,8 @@ pub struct Section {
     pub id: String,
     pub name: String,
 }
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "ChannelOrder")]
 pub struct Order {
     pub member: String,
     pub sections: Vec<Section>,

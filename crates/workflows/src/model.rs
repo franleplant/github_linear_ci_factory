@@ -573,9 +573,9 @@ pub struct StepRun {
     pub offered: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offered_at: Option<u64>,
-    /// The machines it asks for, or empty for any.
+    /// The kind or group of machines that it waits for, or empty for any that runs Linux.
     pub machines: String,
-    /// How large its machine is, if its agent wanted a larger one than the step names.
+    /// How large its machine has to be. Its agent can want a larger one than the step names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<Size>,
     /// A budget that pays for its machine besides the run's: that of the agent that wanted it.
@@ -654,8 +654,11 @@ impl Record for StepRun {
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         let mut all = Vec::new();
         if let (StepState::Pending | StepState::Running, Some(seq)) = (self.state, self.offered) {
+            let size = self.size.unwrap_or_default().processors();
             all.push(index("offered", (&self.machines, seq)));
             all.push(index("offered_at", (&self.machines, &self.place.0, seq)));
+            all.push(index("offered_size", (&self.machines, size, seq)));
+            all.push(index("offered_size_at", (&self.machines, &self.place.0, size, seq)));
         }
         if let (StepState::Running, Some(h)) = (self.state, &self.hold) {
             all.push(index("held", (&h.runner,)));
@@ -752,6 +755,39 @@ pub struct Money {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub period: Option<u64>,
     pub since: u64,
+    /// What those who look after it were told in this period.
+    #[serde(default)]
+    pub told: Told,
+}
+/// How far a budget is used up.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+#[schemars(rename = "BudgetUsed")]
+pub enum Told {
+    #[default]
+    Little,
+    /// Four fifths are spent.
+    Most,
+    /// Something could not start, because it did not fit.
+    Up,
+}
+impl From<Told> for budget::Used {
+    fn from(t: Told) -> Self {
+        match t {
+            Told::Little => budget::Used::Little,
+            Told::Most => budget::Used::Most,
+            Told::Up => budget::Used::Up,
+        }
+    }
+}
+impl From<budget::Used> for Told {
+    fn from(u: budget::Used) -> Self {
+        match u {
+            budget::Used::Little => Told::Little,
+            budget::Used::Most => Told::Most,
+            budget::Used::Up => Told::Up,
+        }
+    }
 }
 impl Money {
     pub fn budget(&self) -> budget::Budget {
@@ -767,6 +803,7 @@ impl Money {
             if over > 0 {
                 self.since += over * p;
                 self.spent = 0;
+                self.told = Told::Little;
             }
         }
         self
@@ -919,6 +956,7 @@ events! {
     DeploymentWentOn "deployment.went_on" "Something about a deployment changed, but not its state, such as how much of it is out." { deployment: String, target: String, parts: u64 }
     DoorMoved "preview.changed" "A preview of a change, or a terminal in a step, was started, opened or closed." { door: String, kind: crate::doors::DoorKind, about: String, state: crate::doors::DoorState }
     DoorEntered "preview.entered" "Someone went into a preview or a terminal." { door: String }
+    BudgetLow "budget.low" "Most of a budget is spent, or something did not fit in it any more." { budget: String, used: Told }
     BudgetSet "budget.set" "Someone changed how much may be spent." { budget: String }
     PublishingSet "publishing.changed" "Someone allowed a workflow to publish what it reads in a place, or stopped that." { workflow: String, to: Scope, allowed: bool }
     StopSet "emergency.stopped" "All agent activity in a place was stopped at once." { place: Scope }
