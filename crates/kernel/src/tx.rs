@@ -1075,6 +1075,12 @@ impl<'a> Tx<'a> {
         self.forget_levels::<R>();
         Ok(())
     }
+    /// Saves many records, and reads what was there before in one trip.
+    pub fn put_all<'r, R: Record + 'r>(&mut self, all: impl Iterator<Item = &'r R> + Clone) -> Result<(), Fault> {
+        let keys: Vec<Vec<u8>> = all.clone().map(|r| primary::<R>(&r.key())).collect();
+        self.state.read_ahead(&mut keys.iter())?;
+        all.into_iter().try_for_each(|r| self.put(r))
+    }
     /// Saves a place that did not exist before. A run can use what it made, although its workflow
     /// could not name it beforehand. Its other limits stay: the members behind it, the operations it
     /// may use, and what it may tell whom.
