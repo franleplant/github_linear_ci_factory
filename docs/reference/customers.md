@@ -173,6 +173,8 @@ plumbline customers remove $ANN
 
 Removes something that a customer asked for, such as one that was recorded twice.
 
+Has consequences that are hard to undo. Preview it first.
+
 Not settled yet: it can still change without notice.
 
 | Through | Call |
