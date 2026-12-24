@@ -10,8 +10,8 @@ instructions = "Read the change. Say what is wrong with it, and nothing else."
 ```
 
 ```sh
-plumbline agents save --text - < checker.toml
-plumbline freedom show Checker
+CHECKER=$(plumbline agents save --text - --only agent.id < checker.toml)
+plumbline freedom show $CHECKER
 ```
 
 It counts changes that merged and tickets that the agent closed, by place and risk. A change counts as bad if it was taken back, or if a person who looked at it in a [spot check](spotchecks.md) would not have accepted it.

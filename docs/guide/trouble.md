@@ -1,6 +1,8 @@
 # When agents get in each other's way
 
-Agents can waste effort without anything going wrong in a single piece of work. Plumbline points out where that shows in the record:
+Agents can waste effort without anything going wrong in a single piece of work. Plumbline points out where that shows in the record.
+
+It looks for these:
 
 - They change the same lines back and forth.
 - They write to each other a lot and nothing comes of it.
