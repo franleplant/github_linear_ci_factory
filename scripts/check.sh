@@ -5,6 +5,8 @@
 # Docker and tries the images and instructions of docs/OPERATE.md. systems tries the command line
 # program for Windows and macOS. journeys does the journeys of PRODUCT.md with real containers, and
 # needs root and the network. day makes the test day of docs/PROOF.md, with 308 agents.
+# model asks a real model provider with the key in MODEL_KEY: the Claude API, or the one at MODEL_ADDRESS
+# with MODEL_NAME. It costs a small part of a cent.
 # scripts/land.sh runs some of them before a merge. All of them run on main again and again.
 #
 # Checks run side by side, except postgres and e2e, which measure time and so run alone afterwards.
@@ -30,6 +32,12 @@ postgres() {
 install() {
   python3 scripts/try_install.py
   python3 scripts/try_loss.py
+}
+model() {
+  # A proxy that adds the key itself would also add it to the request that has to fail.
+  local only=()
+  if [ -n "${MODEL_KEY_IS_ADDED:-}" ]; then only=(a_real_model); fi
+  cargo test -q -p models --test real -- --ignored --nocapture "${only[@]}"
 }
 speed() { scripts/with-postgres.sh cargo test -q --release -p store-pg -- --ignored --nocapture; }
 systems() { scripts/other_systems.sh; }
@@ -138,7 +146,7 @@ together=() alone=()
 for stage in "$@"; do
   case "$stage" in
     rust | kani | web | spec | runner | evidence) together+=("$stage") ;;
-    postgres | e2e | e2e-1 | e2e-2 | speed | install | systems | journeys | day) alone+=("$stage") ;;
+    postgres | e2e | e2e-1 | e2e-2 | speed | install | systems | journeys | day | model) alone+=("$stage") ;;
     *) echo "No check called $stage" >&2; exit 2 ;;
   esac
 done

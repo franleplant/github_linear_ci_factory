@@ -753,7 +753,9 @@ export type ChangeByRun = {
 export type ChangeImpact = {
   effects: (ImpactEffect)[];
   /** What stands in the way of taking it back: stored data, what was sent outside, and later changes, each found, not found, or not known. None of it says that taking it back is safe. */
-  revert: (RevertObstacle)[];
+  obstacles: (RevertObstacle)[];
+  /** The same in one word. `obstacles` says more. */
+  revert: RevertInAWord;
   /** Repositories, services and teams it is likely to affect. */
   affected: (AffectedPlace)[];
 };
@@ -3512,6 +3514,8 @@ export type ModelProvider = {
   since: number;
   /** The last thing that went wrong with it, in words, until it answers again. */
   trouble?: string | null;
+  /** How it went when someone last tried it with `providers.try`, since its settings changed. */
+  tried?: ProviderTry | null;
 };
 /** An answer exactly as the provider gave it. It goes back unchanged in every later request, which providers check, and which keeps what they have cached usable. */
 export type ModelRaw = {
@@ -4120,6 +4124,18 @@ export type Provider = {
 };
 /** The kind of service a model is reached through. */
 export type ProviderKind = "anthropic" | "compatible";
+/** How trying a model went. */
+export type ProviderTry = {
+  state: ProviderTryState;
+  /** The model that was asked. */
+  model: string;
+  at: number;
+  /** In millionths of a dollar. */
+  cost: number;
+  /** What was set aside for it until it answers. */
+  aside?: number;
+};
+export type ProviderTryState = "asked" | "works" | "failed";
 export type PublishingItem = {
   workflow: string;
   /** Left out if you cannot see the workflow. */
@@ -4788,6 +4804,8 @@ export type RetoldStatement = {
 };
 export type RevertBecause = "data_lost" | "data_changed" | "data_only_added" | "no_statements" | "sends" | "sends_nothing" | "unread" | "built_on" | "stacked" | "not_merged" | "nothing_later" | "cannot_tell";
 export type RevertFinding = "found" | "not_known" | "not_found";
+/** What taking a change back needs, in one word. None of them says that it is safe. */
+export type RevertInAWord = "care" | "loses";
 export type RevertObstacle = {
   what: RevertObstacleKind;
   found: RevertFinding;
@@ -5157,7 +5175,7 @@ export type SameQuestion = {
   /** Its own decision, such as `decision:x7k2`. */
   about: string;
   /** Who asks. */
-  by: string;
+  by: Author;
   /** What the answer affects there, such as `ticket:k3f9`. */
   affects: (string)[];
   /** What this one will do, for each of the `actions`, in the same order. */
@@ -13246,6 +13264,8 @@ export interface Ops {
   since: number;
   /** The last thing that went wrong with it, in words, until it answers again. */
   trouble?: string | null;
+  /** How it went when someone last tried it with `providers.try`, since its settings changed. */
+  tried?: ProviderTry | null;
 } };
   /** Removes a provider and its key. Agents that use its models go on with their fallback, or stop and say what is missing. */
   "providers.disconnect": { input: {
@@ -13263,12 +13283,35 @@ export interface Ops {
   since: number;
   /** The last thing that went wrong with it, in words, until it answers again. */
   trouble?: string | null;
+  /** How it went when someone last tried it with `providers.try`, since its settings changed. */
+  tried?: ProviderTry | null;
 } };
   /** The services whose models agents think with: which models each has, what they cost, and whether it answers. Each receives what the agents that use it read and write. Never their keys. */
   "providers.list": { input: Record<string, never>; output: {
   items: (ModelProvider)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** Asks a connected model one short question, to find out whether its key, address and name are right and whether it can use tools, as agents have to. It costs a small part of a cent at most providers. Read how it went with providers.list, in `tried` and `trouble`. */
+  "providers.try": { input: {
+  provider: string;
+  /** Which of its models to ask. The first if left out. */
+  model?: string | null;
+}; output: {
+  id: string;
+  name: string;
+  kind: ProviderKind;
+  /** Where it is reached. */
+  address: string;
+  models: (Model)[];
+  has_key: boolean;
+  connected_by: Author;
+  /** The position in the log at which it was connected. Earlier ones are preferred. */
+  since: number;
+  /** The last thing that went wrong with it, in words, until it answers again. */
+  trouble?: string | null;
+  /** How it went when someone last tried it with `providers.try`, since its settings changed. */
+  tried?: ProviderTry | null;
 } };
   /** Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets. */
   "pulls.accept_content": { input: {
@@ -18698,6 +18741,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "providers.connect": { title: "Connect model provider", about: "Connects a service whose models agents think with, using your organization's own key, or changes one. The key is sealed and nobody can read it back. The provider receives what agents that use it read and write, and nothing else.", query: false, destructive: false, needs: ["kind"], fields: {"provider":"text","kind":"text","name":"text","address":"text","key":"text","models":"json"} },
   "providers.disconnect": { title: "Disconnect model provider", about: "Removes a provider and its key. Agents that use its models go on with their fallback, or stop and say what is missing.", query: false, destructive: true, needs: ["provider"], fields: {"provider":"text"} },
   "providers.list": { title: "Model providers", about: "The services whose models agents think with: which models each has, what they cost, and whether it answers. Each receives what the agents that use it read and write. Never their keys.", query: true, destructive: false, needs: [], fields: {} },
+  "providers.try": { title: "Try model provider", about: "Asks a connected model one short question, to find out whether its key, address and name are right and whether it can use tools, as agents have to. It costs a small part of a cent at most providers. Read how it went with providers.list, in `tried` and `trouble`.", query: false, destructive: false, needs: ["provider"], fields: {"provider":"text","model":"text"} },
   "pulls.accept_content": { title: "Accept commits from outside", about: "Says that you read these exact commits and that they can be relied on. Checks and agents may then use them with the repository's secrets.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text"} },
   "pulls.accept_rules": { title: "Accept change to rules", about: "Accepts what these exact commits do to code owners, critical paths, or the definitions of checks. For those who manage the repository.", query: false, destructive: true, needs: ["pull","head"], fields: {"pull":"json","head":"text"} },
   "pulls.apply_suggestions": { title: "Apply suggestion", about: "Changes the lines as suggested, in one commit on the pull request's branch, and settles those comments.", query: false, destructive: false, needs: ["pull","head","threads"], fields: {"pull":"json","head":"text","threads":"texts"} },
@@ -19030,6 +19074,7 @@ export const events: Record<string, string> = {
   "proposal.written": "Tickets were proposed for a goal, or the proposal was edited.",
   "provider.connected": "A model provider was connected, or its settings were changed.",
   "provider.disconnected": "A model provider was disconnected.",
+  "provider.tried": "Someone had a model provider tried, or it is known how that went.",
   "publishing.changed": "Someone allowed a workflow to publish what it reads in a place, or stopped that.",
   "pull.accepted": "A person accepted content from outside, or a change to the rules for judging changes.",
   "pull.auto_merge": "Someone asked for a pull request to merge once it is ready, or took that back.",
