@@ -241,13 +241,14 @@ function Text(p: { detail: Detail }) {
   const [text, setText] = useState(version.text);
   const save = useAct("workflows.save", () => ({ expect: { subject: `workflow:${w.id}`, version: base.at } }));
   const changed = text !== base.text;
-  // Someone else saved. Without changes of one's own there is nothing to decide.
+  // Someone else saved, or one's own save is known here before its answer. Without a difference there is
+  // nothing to decide.
   useEffect(() => {
-    if (version.text !== base.text && !changed) {
+    if (version.text !== base.text && (!changed || version.text === text)) {
       setText(version.text);
       setBase({ text: version.text, at });
     } else if (version.text === base.text && at !== base.at) setBase({ text: base.text, at });
-  }, [version.text, at, changed, base]);
+  }, [version.text, at, changed, base, text]);
   if (w.path)
     return (
       <>
@@ -258,7 +259,7 @@ function Text(p: { detail: Detail }) {
         {by === "text" ? <Editor text={version.text} place={w.place} label={t("The workflow as text")} /> : <Canvas place={w.place} definition={version.definition} />}
       </>
     );
-  const theirs = version.text !== base.text;
+  const theirs = version.text !== base.text && version.text !== text && !save.isPending;
   const send = () => {
     if (save.isPending || !changed) return;
     save.mutate(
