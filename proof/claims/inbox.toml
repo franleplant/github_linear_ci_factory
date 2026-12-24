@@ -325,6 +325,15 @@ check = "a_phone_is_alerted_of_what_its_owner_chose_and_can_answer_from_there"
 limits = "One story with a stand-in for the push service. No real phone, and none of the services of Google, Mozilla, Apple and Microsoft, was tried."
 
 [[claim]]
+supports = ["NAV-17", "G8"]
+claim = "An alert says whose doing it is and what kind of thing happened. It shows what it is about only on a device where the person chose that. A test shows whether alerts arrive."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/notice_mail.rs"
+check = "a_phone_is_alerted_of_what_its_owner_chose_and_can_answer_from_there"
+limits = "One story. A name that gives something away, such as that of an agent, is shown."
+
+[[claim]]
 supports = ["NAV-17"]
 claim = "Alerts are sealed exactly as the example in the standard for web push is."
 level = "tested"
