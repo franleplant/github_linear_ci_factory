@@ -4,15 +4,17 @@
 
 use crate::objects::Product;
 use ::pulls::doubts::Answer;
+use ::pulls::model::{Review, Verdict};
 use ::pulls::others::{Chat, InShort, Others, Wait};
 use ::pulls::{Pull, State};
 use agents::quality::Became;
 use chat::model::Message;
 use code::brought::{Included, Merged};
+use code::map::{Around, Holds, How, Seen};
 use code::model::Repo;
 use kernel::*;
 use serde_json::json;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use tickets::links::On;
 use tickets::model::{Pull as Known, PullState, Ticket};
 use tickets::ops::{Fields, UpdateIn};
@@ -144,6 +146,64 @@ fn about(v: &View, subject: &str) -> Result<Option<Included>, Fault> {
         by: p.author,
         tickets: p.closes.iter().map(|t| format!("ticket:{t}")).collect(),
     }))
+}
+
+/// What the map of a repository says beside its code.
+pub fn around() -> Around {
+    let can_write = |v: &View| (v.service::<::find::think::Ready>()?.0)(v);
+    Around { holds, seen, can_write }
+}
+fn holds(v: &View, repo: &Repo) -> Result<Vec<Holds>, Fault> {
+    let all = ::evidence::glance::always(v, &repo.id)?.into_iter();
+    let one = |a: ::evidence::glance::Always| Holds {
+        claim: format!("claim:{}", a.id),
+        text: a.text,
+        state: a.state.into(),
+        good: a.good,
+        paths: a.paths,
+    };
+    Ok(all.map(one).collect())
+}
+/// A person did it themselves, and no program for them.
+fn by_person(v: &View, by: &Author) -> Result<bool, Fault> {
+    let is_person = v.get::<Member>(&by.member)?.is_some_and(|m| !m.is_agent());
+    Ok(is_person && by.client.is_none() && by.run.is_none())
+}
+/// The reviews that people gave themselves, with the files of each pull request.
+fn seen(v: &View, repo: &Repo) -> Result<Vec<Seen>, Fault> {
+    const MOST: usize = 500;
+    let mut out = Vec::new();
+    for p in v.by::<Pull>("repo", &(&repo.id,), None, MOST)?.items {
+        let reviews = v.list::<Review>(&(p.id,), None, usize::MAX)?.items;
+        let mut last: BTreeMap<How, Review> = BTreeMap::new();
+        for r in reviews {
+            if !by_person(v, &r.by)? {
+                continue;
+            }
+            last.insert(if r.verdict == Verdict::Approve { How::Approved } else { How::Reviewed }, r);
+        }
+        if last.is_empty() {
+            continue;
+        }
+        let paths = match &p.landed {
+            Some(l) => ::pulls::change::changed(&repo.reader(v)?, Some(l.before), l.commit),
+            None => ::pulls::change::paths(v, &p),
+        };
+        let paths = match paths {
+            // Its commits are not there any more, so nobody can say what it was about.
+            Err(Fault::Refused(_)) => continue,
+            other => other?,
+        };
+        let one = |(how, r): (How, Review)| Seen {
+            paths: paths.clone(),
+            how,
+            at: r.at,
+            by: r.by.member,
+            subject: p.subject(),
+        };
+        out.extend(last.into_iter().map(one));
+    }
+    Ok(out)
 }
 
 pub fn connect(r: Registry) -> Registry {

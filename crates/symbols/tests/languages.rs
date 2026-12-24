@@ -1,6 +1,6 @@
 //! What is found in a small file of each language, written out by hand.
 
-use symbols::{mentions, symbols};
+use symbols::{imports, mentions, symbols};
 
 /// Each definition as `kind name from-to`.
 fn found(path: &str, text: &str) -> Vec<String> {
@@ -232,6 +232,26 @@ fn a_name_can_be_written_with_what_it_is_inside_of() {
     assert_eq!(lines("BigWallet.pay"), [3]);
 }
 
+#[test]
+fn what_a_file_asks_for_from_elsewhere() {
+    let found = |path: &str, text: &str| -> Vec<String> {
+        imports(path, text).into_iter().map(|i| format!("{} {}", i.line, i.name)).collect()
+    };
+    let rust = "use a::{b::{self, C}, d as e};\nuse f::*;\n// use no::no;\nfn g() { h::i::<J>(k::L::new()); }\n";
+    assert_eq!(found("a.rs", rust), ["1 a::b", "1 a::b::C", "1 a::d", "2 f", "4 h::i", "4 k::L::new"]);
+    let web = "import x from './a';\nexport * from \"../b/c\";\nconst d = await import('e');\nrequire('./f');\nimport './a';\n";
+    for path in ["a.ts", "a.tsx", "a.js"] {
+        assert_eq!(found(path, web), ["1 ./a", "2 ../b/c", "3 e", "4 ./f"], "{path}");
+    }
+    let python = "import a.b, c as d\nfrom . import e\nfrom ..f.g import (h, i as j)\nfrom k import *\n";
+    assert_eq!(found("a.py", python), ["1 a.b", "1 c", "2 .e", "3 ..f.g.h", "3 ..f.g.i", "4 k"]);
+    let go = "package a\nimport \"b/c\"\nimport (\n d \"e/f\"\n)\n";
+    assert_eq!(found("a.go", go), ["2 b/c", "4 e/f"]);
+    let java = "import a.b.C;\nimport static a.D.e;\nimport f.g.*;\nclass H {}\n";
+    assert_eq!(found("H.java", java), ["1 a.b.C", "2 a.D.e", "3 f.g"]);
+    assert_eq!(found("a.lean", "/- import No -/\nimport A.B\nimport C\n"), ["2 A.B", "3 C"]);
+}
+
 proptest::proptest! {
     /// Files are read whatever is in them, also half-written ones.
     #[test]
@@ -244,5 +264,8 @@ proptest::proptest! {
             proptest::prop_assert!(s.from <= s.line && s.line <= s.to && s.to <= lines + 1, "{s:?}");
         }
         mentions(path, &text, "a");
+        for i in imports(path, &text) {
+            proptest::prop_assert!(i.line >= 1 && i.line <= lines + 1, "{i:?}");
+        }
     }
 }

@@ -1,5 +1,5 @@
 use crate::model::*;
-use kernel::access::{Place, TeamMember, names};
+use kernel::access::{Place, TeamMember, Within, names};
 use kernel::tx::Page;
 use kernel::*;
 use rules::access as rule;
@@ -32,13 +32,18 @@ pub struct WhichTeam {
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct TeamPage {
     pub place: Place,
-    /// Who is in it, by member identifier.
+    /// Who is in it, by member identifier. Not those of the teams inside it.
     pub members: Vec<String>,
+    /// The team it is inside of, whose access it also has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inside: Option<String>,
+    /// The teams directly inside it, which have its access too.
+    pub teams: Vec<String>,
     /// What the team was given elsewhere, where you can see it.
     pub access: Vec<Grant>,
     pub can_manage: bool,
 }
-fn team(view: &View, handle: &str) -> Result<Place, Fault> {
+pub(crate) fn team(view: &View, handle: &str) -> Result<Place, Fault> {
     view.get::<Place>(&Scope::team(handle).0)?.ok_or_else(|| Fault::not_found("such team"))
 }
 operation!(GetTeam: WhichTeam => TeamPage, "access.team", "Team", "One team: who is in it and what it can reach.");
@@ -48,7 +53,21 @@ impl Query for GetTeam {
         let members = view.list::<TeamMember>(&(&i.team,), None, usize::MAX)?.items;
         let mut access = view.by::<Grant>("subject", &("team", &i.team), None, usize::MAX)?.items;
         access.retain(|g| g.scope != place.scope && g.level > Level::None);
+        // One that they cannot see is left out.
+        let outer = view.get::<Within>(&i.team)?.map(|w| w.outer);
+        let inside = match outer {
+            Some(o) => view.get::<Place>(&Scope::team(&o).0)?.map(|_| o),
+            None => None,
+        };
+        let mut teams = Vec::new();
+        for w in view.by::<Within>("outer", &(&i.team,), None, usize::MAX)?.items {
+            if view.get::<Place>(&Scope::team(&w.team).0)?.is_some() {
+                teams.push(w.team);
+            }
+        }
         Ok(TeamPage {
+            inside,
+            teams,
             can_manage: view.level(&place.scope)? >= Level::Manage,
             members: members.into_iter().map(|m| m.member).collect(),
             access,
@@ -185,7 +204,7 @@ impl Command for RemoveFromTeam {
     }
 }
 
-const RAISING: &str = "An agent cannot give more access to itself, to a team it is in, or to an agent it created. Ask a person who manages this place.";
+pub(crate) const RAISING: &str = "An agent cannot give more access to itself, to a team it is in, or to an agent it created. Ask a person who manages this place.";
 
 fn member(tx: &View, id: &str) -> Result<Member, Fault> {
     let found = tx.as_system("whoever manages a place may give access to it by identifier", |v| {
@@ -267,9 +286,7 @@ impl Command for GiveAccess {
         let why = reason(tx, i.why.as_deref(), giving.after < giving.before)?;
         let who = match &g.subject {
             Subject::Member(m) => vec![m.clone()],
-            Subject::Team(t) => tx.as_system("only whether one of them loses access", |v| {
-                Ok(v.list::<TeamMember>(&(t,), None, usize::MAX)?.items.into_iter().map(|t| t.member).collect())
-            })?,
+            Subject::Team(t) => tx.everyone_in(t)?.into_iter().collect(),
         };
         let managers = Managers::of(tx, &who, Some(&g.scope))?;
         if g.level == Level::None {
@@ -325,8 +342,11 @@ pub(crate) fn remember(
 }
 /// Forgets it, because they are back.
 pub fn forget(tx: &mut Tx, scope: &Scope, member: &str) -> Result<(), Fault> {
+    forget_of(tx, scope, &Subject::Member(member.to_owned()))
+}
+pub(crate) fn forget_of(tx: &mut Tx, scope: &Scope, who: &Subject) -> Result<(), Fault> {
     tx.as_system("part of a change that was allowed", |tx| {
-        match tx.list::<Taken>(&(&scope.0, "member", member), None, 1)?.items.pop() {
+        match tx.list::<Taken>(&(&scope.0, who.parts().0, who.parts().1), None, 1)?.items.pop() {
             Some(old) => tx.remove(&old),
             None => Ok(()),
         }
@@ -375,8 +395,8 @@ impl Managers {
 /// Where someone may have more than others: the organization, and what was given to them or a team.
 fn given_to(v: &View, member: &str) -> Result<Vec<Scope>, Fault> {
     let mut all = vec![Scope::org()];
-    let teams = v.by::<TeamMember>("member", &(member,), None, usize::MAX)?.items;
-    let teams = teams.iter().map(|t| ("team", t.team.as_str()));
+    let teams = v.teams_of(member)?;
+    let teams = teams.iter().map(|t| ("team", t.as_str()));
     for subject in [("member", member)].into_iter().chain(teams) {
         let given = v.by::<Grant>("subject", &subject, None, usize::MAX)?.items;
         all.extend(given.into_iter().filter(|g| g.level == Level::Manage).map(|g| g.scope));
@@ -384,12 +404,12 @@ fn given_to(v: &View, member: &str) -> Result<Vec<Scope>, Fault> {
     Ok(all)
 }
 
-/// Whether the actor, or an agent it created, is in a team.
-fn holds_own(tx: &View, actor: Option<&Member>, team: &str) -> Result<bool, Fault> {
+/// Whether the actor, or an agent it created, is in a team or in one inside it.
+pub(crate) fn holds_own(tx: &View, actor: Option<&Member>, team: &str) -> Result<bool, Fault> {
     let Some(a) = actor else { return Ok(false) };
     tx.as_system("only whether one of its own is in the team", |v| {
-        for t in v.list::<TeamMember>(&(team,), None, usize::MAX)?.items {
-            if v.get::<Member>(&t.member)?.is_some_and(|m| is_own(a, &m)) {
+        for id in v.everyone_in(team)? {
+            if v.get::<Member>(&id)?.is_some_and(|m| is_own(a, &m)) {
                 return Ok(true);
             }
         }

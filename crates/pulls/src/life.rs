@@ -427,7 +427,9 @@ pub(crate) fn react(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
         | "member.removed"
         | "agent.sponsor_changed"
         | "team.joined"
-        | "team.left" => {
+        | "team.left"
+        | "team.placed"
+        | "team.taken_out" => {
             tx.at("pulls.look", &Scope::org(), json!({}), tx.now())?;
         }
         "repository.moved" => repository_left(tx, &text("repo"))?,

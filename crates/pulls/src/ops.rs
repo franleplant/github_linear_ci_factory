@@ -7,6 +7,7 @@ use crate::life::{self, act, save};
 use crate::model::*;
 use crate::others::{About, InShort, others};
 use crate::ready::{self, Asking, Counted, Item};
+use code::map::How;
 use code::model::Method;
 use kernel::tx::{Happened, Page};
 use kernel::*;
@@ -716,6 +717,11 @@ fn review(tx: &mut Tx, i: ReviewIn, verdict: Verdict) -> Result<Detail, Fault> {
     if p.reviewers.iter().any(|a| a.who == me) {
         p.reviewers.retain(|a| a.who != me);
         save(tx, &mut p)?;
+    }
+    if tx.actor().is_on_screen() {
+        let how = if verdict == Verdict::Approve { How::Approved } else { How::Reviewed };
+        let paths = change::paths(tx, &p)?;
+        code::map::looked(tx, &p.repo, paths.iter().map(String::as_str), how, Some(&p.subject()))?;
     }
     tx.emit(&p.scope(), &p.subject(), &Reviewed { pull: p.id, repo: p.repo.clone(), review: r.id, verdict })?;
     show(tx, get(tx, p.id)?)

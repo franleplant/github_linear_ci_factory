@@ -964,3 +964,86 @@ test("a repository goes to another organization, and its old address leads there
   await expect(page.getByText("Could not be taken over")).toBeVisible();
   await look(page);
 });
+
+test("a map says what each part does, and which part changes while no person looks", { tag: "@film" }, async ({ page, request }) => {
+  // It keeps a file open for as long as a person would to read it.
+  test.slow();
+  const boss = Agent.owner(request);
+  const { id } = await boss.use("code_create", { name: "patisserie" });
+  const agent = await Agent.at(request, "Miller", `repo:${id}`);
+  const shop = new Project("patisserie", "Miller", agent.token);
+  const rust = (name: string, uses: string[]) => `[package]\nname = "${name}"\n\n[dependencies]\n${uses.map((u) => `${u}.workspace = true\n`).join("")}`;
+  const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000);
+  shop.when = daysAgo(20);
+  shop.commit("Open the patisserie", {
+    "Cargo.toml": "[workspace]\nmembers = [\"ovens\", \"orders\", \"tills\"]\n",
+    "README.md": "# Patisserie\n\nBakes what was ordered, and nothing else.\n",
+    "orders/Cargo.toml": rust("orders", []),
+    "orders/src/lib.rs": "//! Takes orders and remembers who wants what, and when.\n\npub struct Order {\n    pub loaves: u32,\n}\n",
+    "ovens/Cargo.toml": rust("ovens", ["orders"]),
+    "ovens/src/lib.rs": "use orders::Order;\n\npub fn heat(o: &Order) -> u32 {\n    180 + o.loaves\n}\n",
+    "tills/Cargo.toml": rust("tills", ["orders"]),
+    "tills/src/lib.rs": "//! Works out what an order costs, and takes the money.\n\nuse orders::Order;\n\npub fn price(o: &Order) -> u32 {\n    o.loaves * 4\n}\n",
+  });
+  for (let n = 1; n <= 6; n++) {
+    shop.when = daysAgo(18 - n);
+    shop.commit(`Bake hotter, step ${n}`, { "ovens/src/lib.rs": `use orders::Order;\n\npub fn heat(o: &Order) -> u32 {\n    ${180 + 10 * n} + o.loaves\n}\n` });
+  }
+  shop.git("push", "-q", "origin", "main");
+  const read = async () => (await boss.use("code_map", { repo: "patisserie" })).commit !== null;
+  await expect.poll(read).toBe(true);
+  await agent.use("code_describe_part", { repo: "patisserie", part: "ovens", text: "Decides how hot the ovens get for an order. The more loaves, the hotter." });
+
+  await signIn(page);
+  await say(page, "An agent has built most of this patisserie's software. The map says what it consists of.");
+  await open(page, "code/patisserie");
+  await page.getByRole("link", { name: "Map", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Look at these first" })).toBeVisible();
+  const first = page.getByRole("table", { name: "Look at these first" });
+  await expect(first.getByRole("link", { name: "ovens" })).toBeVisible();
+  await expect(first.getByText("7 changes that no person has looked at")).toBeVisible();
+  await expect(first.getByText("Written by a program")).toBeVisible();
+  const others = page.getByRole("table", { name: "Parts" });
+  await expect(others.getByText("Works out what an order costs, and takes the money.")).toBeVisible();
+  await expect(others.getByText("Bakes what was ordered, and nothing else.")).toBeVisible();
+  await say(page, "The ovens changed seven times, and no person has looked. So they come first.");
+  await look(page);
+  await shot(page, "map");
+
+  await first.getByRole("link", { name: "ovens" }).click();
+  await expect(page.getByRole("heading", { name: "ovens" })).toBeVisible();
+  await say(page, "The agent described it, and the page says so. It also shows what this part uses, and where.");
+  await expect(page.getByRole("list", { name: "It depends on" }).getByRole("link", { name: "orders" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "What changed lately" }).getByRole("listitem")).toHaveCount(7);
+  await look(page);
+  await shot(page, "map-part");
+  await say(page, "Someone who knows better corrects it. No program can change that again.");
+  await page.getByRole("button", { name: "Correct this" }).click();
+  await page.getByRole("textbox", { name: "What it does" }).fill("Decides how hot the ovens get: 180 degrees, and one more for each loaf.");
+  await look(page);
+  await page.getByRole("button", { name: "Save description" }).click();
+  await expect(page.getByText("one more for each loaf")).toBeVisible();
+  await expect(page.getByText("Written by a program")).toBeHidden();
+  await expect(agent.use("code_describe_part", { repo: "patisserie", part: "ovens", text: "Something else." })).rejects.toThrow("A person wrote this");
+  await look(page);
+
+  await say(page, "Then they read the code itself, starting from the place that the map names.");
+  await page.getByRole("list", { name: "It depends on" }).getByRole("link", { name: "such as lib.rs" }).click();
+  await expect(page.getByText("240 + o.loaves")).toBeVisible();
+  // A file counts as read once it was open for ten seconds.
+  const seen = async () => (await boss.use("code_part", { repo: "patisserie", part: "ovens" })).looks.length;
+  await expect.poll(seen, { timeout: 30_000 }).toBe(1);
+  await say(page, "Now the map knows that a person has looked, and the ovens no longer stand out.");
+  await page.getByRole("link", { name: "Map", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Look at these first" })).toBeHidden();
+  await expect(page.getByRole("row", { name: /ovens/ }).getByText(/^Read/)).toBeVisible();
+  await look(page);
+
+  await say(page, "When the code changes, the page says that the description may no longer be right.");
+  shop.when = undefined;
+  shop.commit("Bake at one heat", { "ovens/src/lib.rs": "pub fn heat() -> u32 {\n    200\n}\n" });
+  shop.git("push", "-q", "origin", "main");
+  await expect(page.getByText("Out of date: the code changed since")).toBeVisible();
+  await look(page);
+  await shot(page, "map-old");
+});

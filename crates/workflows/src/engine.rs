@@ -87,7 +87,9 @@ fn owner_is_here(v: &View, owner: &str) -> Result<bool, Fault> {
 /// Pauses what is under way for whoever is no longer here (ACC-5). It loses their access by itself,
 /// but a command on a machine asks for none and would go on. It continues once they answer for it again.
 pub fn on_people(tx: &mut Tx, e: &Event) -> Result<(), Fault> {
-    if !matches!(e.kind.as_str(), "member.removed" | "team.left" | "team.joined" | "agent.sponsor_changed") {
+    const PEOPLE: [&str; 6] =
+        ["member.removed", "team.left", "team.joined", "team.placed", "team.taken_out", "agent.sponsor_changed"];
+    if !PEOPLE.contains(&e.kind.as_str()) {
         return Ok(());
     }
     for r in tx.by::<Run>("open", &(), None, usize::MAX)?.items {

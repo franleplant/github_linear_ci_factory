@@ -418,6 +418,17 @@ export function usePreview<O extends OpName>(op: O, input: Ops[O]["input"], enab
   });
 }
 
+/** The answer an action would give, without doing it. For actions whose answer says what they change. */
+export function useWouldAnswer<O extends OpName>(op: O, input: Ops[O]["input"], enabled: boolean) {
+  return useQuery<Ops[O]["output"], Refused>({
+    queryKey: ["would answer", op, input] as QueryKey,
+    queryFn: async () => (await ask(op, input, { preview: true })).output as Ops[O]["output"],
+    retry: false,
+    networkMode: "always",
+    enabled,
+  });
+}
+
 /** The reads behind what is on screen now, for showing an agent how to make them (MCP-4). */
 export function useReadsOnScreen(): { op: OpName; input: unknown }[] {
   const cache = useQueryClient().getQueryCache();

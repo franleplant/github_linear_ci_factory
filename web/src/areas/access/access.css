@@ -18,3 +18,4 @@
   .audit-entry { gap: 0; }
 }
 .held-up { list-style: none; padding: 0; display: grid; gap: var(--s1); }
+.reach { display: grid; gap: var(--s3); max-block-size: 40vh; overflow: auto; }

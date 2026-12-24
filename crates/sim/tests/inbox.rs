@@ -1229,3 +1229,95 @@ fn the_same_question_from_several_is_one_and_one_answer_settles_it() {
     let left = shown().remove(0);
     assert_eq!((&left["about"], left.get("same")), (&json!(format!("decision:{}", same[2])), None));
 }
+
+/// Whoever was away sees on one screen what was decided, merged and moved without them, and only what
+/// they may read.
+#[test]
+fn whoever_was_away_sees_what_happened_without_them() {
+    let o = Org::new();
+    let (repo, main) = o.repo();
+    let [ada, eve] = ["Ada", "Eve"].map(|n| o.add(n, "person"));
+    let bot = o.add("Scout", "agent");
+    for a in [&ada, &bot] {
+        o.give(&format!("repo:{repo}"), a, "write");
+        o.give("team:core", a, "write");
+    }
+    let project =
+        o.ok(&o.boss, "projects.create", json!({ "name": "Speed", "teams": ["core"], "lead": o.boss.member }));
+    let in_it = |title: &str| o.ticket(json!({ "title": title, "project": project["id"] }));
+    let old = in_it("Old");
+    let finish = |who: &Actor, t: &str| {
+        let epoch = o.ok(who, "tickets.claim", json!({ "ticket": t }))["hold"]["epoch"].clone();
+        o.ok(who, "tickets.finish", json!({ "ticket": t, "epoch": epoch }));
+    };
+    let ask = |question: &str, more: Value| {
+        let mut input = json!({
+            "conversation": format!("ticket:{old}"), "question": question,
+            "options": [{ "label": "Yes" }, { "label": "No" }], "ask": [o.boss.member, ada.member],
+        });
+        input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        o.ok(&bot, "decisions.ask", input)["id"].as_str().unwrap().to_owned()
+    };
+    let answer = |who: &Actor, d: &str| o.ok(who, "decisions.answer", json!({ "decision": d, "option": 1 }));
+    let merge = |by: &Actor, writes: &Actor, branch: &str| {
+        let head = o.push(&repo, writes, branch, Some(main), &[(branch, "2")]);
+        let input = json!({ "repo": repo, "branch": branch, "title": branch, "description": "Why." });
+        let p = o.ok(writes, "pulls.create", input)["pull"]["id"].as_u64().unwrap();
+        if by.member == ada.member {
+            o.ok(by, "pulls.approve", json!({ "pull": p, "head": head, "text": "Good." }));
+        }
+        o.ok(&bot, "pulls.merge", json!({ "pull": p, "head": head }));
+        format!("pull:{p}")
+    };
+
+    // Before.
+    let before = ask("Long ago?", json!({}));
+    answer(&ada, &before);
+    let left = in_it("Left");
+    o.now.set(1000);
+    let since = 500;
+    // Meanwhile. What they decided themselves is not news to them.
+    let theirs = ask("Mine?", json!({}));
+    answer(&o.boss, &theirs);
+    let taken = ask("Which one?", json!({}));
+    let late = ask("In time?", json!({ "deadline": 2000, "on_silence": { "take": 0 } }));
+    o.now.set(1500);
+    answer(&ada, &taken);
+    finish(&ada, &old);
+    in_it("New");
+    let alone = merge(&bot, &bot, "alone");
+    merge(&ada, &bot, "approved");
+    o.now.set(3000);
+    let waits = ask("Now?", json!({}));
+
+    let away = |who: &Actor| o.ok(who, "home.away", json!({ "since": since }));
+    let lines = |all: &Value, part: &str| -> Vec<(String, Value, Value)> {
+        let lines = all[part]["lines"].as_array().unwrap().iter();
+        lines
+            .map(|l| (l["about"].as_str().unwrap().to_owned(), l["answer"].clone(), l["by"]["member"].clone()))
+            .collect()
+    };
+    let all = away(&o.boss);
+    let d = |id: &str| format!("decision:{id}");
+    assert_eq!(lines(&all, "waits"), [(d(&waits), Value::Null, Value::Null)]);
+    let decided = [(d(&late), json!("Yes"), Value::Null), (d(&taken), json!("No"), json!(ada.member))];
+    assert_eq!(lines(&all, "decided"), decided);
+    assert_eq!(lines(&all, "alone"), [(alone, Value::Null, json!(bot.member))]);
+    let about = format!("project:{}", project["id"].as_str().unwrap());
+    assert_eq!(all["goals"], json!([{ "about": about, "title": "Speed", "done": 1, "added": 1, "open": 2 }]));
+    assert!(o.ok(&o.boss, "tickets.get", json!({ "ticket": left })).is_object());
+
+    // However much happened, it is cut to what fits, and says so.
+    for i in 0..6 {
+        answer(&ada, &ask(&format!("More {i}?"), json!({})));
+    }
+    let all = away(&o.boss);
+    assert_eq!((all["decided"]["lines"].as_array().unwrap().len(), &all["decided"]["more"]), (4, &json!(4)));
+
+    // Nobody hears of what they cannot read, and what an agent did concerns whoever answers for it.
+    let none = away(&eve);
+    assert!(["waits", "decided", "alone", "flags"].iter().all(|p| lines(&none, p).is_empty()), "{none}");
+    assert_eq!((&none["goals"], &none["more_goals"]), (&json!([]), &json!(0)));
+    assert!(lines(&away(&ada), "alone").is_empty());
+    assert!(o.at(&o.boss, "home.away", json!({ "since": 9_999_999 })).is_err());
+}
