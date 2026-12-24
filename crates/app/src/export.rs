@@ -171,6 +171,7 @@ fn code_and_changes() -> Vec<Kind> {
 
 fn automation() -> Vec<Kind> {
     let mut all = kinds! {
+        "steering" ::fleet::steer::Steering, "by", "What paused, stopped or reprioritized the work of many agents.";
         "workflows" w::model::Workflow, "owner", "Workflows.";
         "workflow-versions" w::model::Version, "by", "What each version of a workflow does.";
         "workflows-in-code" w::in_code::InCode, "", "Workflows that a repository defines.";
