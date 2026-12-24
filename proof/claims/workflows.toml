@@ -1574,7 +1574,26 @@ level = "checked_within_limits"
 covers = "code"
 file = "crates/rules/src/workbenches.rs"
 check = "nobody_opens_a_workbench_without_access"
-limits = "The rule alone. No policy says it yet, so for now nobody with only read access can. That the server asks the rule is covered by the test below, for chosen examples."
+limits = "The rule alone. That the server asks the rule is covered by the test below, for chosen examples."
+
+[[claim]]
+supports = ["CI-20", "ADM-2"]
+claim = "People who can only read open workbenches only where the organization or the repository says so, and a no of either holds."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/workbenches.rs"
+check = "readers_open_a_workbench_only_if_policy_says_so"
+limits = "The rule alone, for every input. That opening one asks it is covered by a test, for chosen examples."
+
+[[claim]]
+supports = ["CI-20", "ACC-14", "G14"]
+completes = true
+claim = "Where policy lets readers open workbenches, one of theirs cannot push and gets no secrets, and what is made in it counts as coming from outside, also after they may change the code."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workbenches.rs"
+check = "readers_open_a_workbench_where_policy_says_so"
+limits = "Chosen examples with a simulated machine."
 
 [[claim]]
 supports = ["CI-20"]
@@ -1683,6 +1702,15 @@ covers = "code"
 file = "web/e2e/workflows.spec.ts"
 check = "somebody works on a branch in a workbench, and goes on with it later"
 limits = "One browser, with a stand-in for the machine, so nothing is really kept in it. The test with a real container covers that."
+
+[[claim]]
+supports = ["CI-20", "ADM-2"]
+claim = "On screen, someone who can only read finds no button for a workbench until policy lets them, and then opens one that says that nothing can be pushed from it."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "someone who can only read opens a workbench where policy says so"
+limits = "One browser, with a stand-in for the machine."
 
 [[claim]]
 supports = ["CI-14"]

@@ -401,7 +401,7 @@ fn history(seed: u64, met: &mut Met) {
 #[test]
 fn nobody_learns_or_changes_what_they_have_no_access_to() {
     let mut met = Met::default();
-    for seed in 0..100 {
+    for seed in 0..150 {
         history(seed, &mut met);
     }
     let all: Vec<_> = app::registry().ops.values().filter(|o| !o.personal).map(|o| o.name).collect();

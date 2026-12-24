@@ -729,7 +729,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Policy | settings | `policy_get` | `plumbline policy get` |
+| Policy | code, settings | `policy_get` | `plumbline policy get` |
 | Set policy | settings | `policy_set` | `plumbline policy set` |
 
 ## previews
