@@ -221,6 +221,7 @@ fn directions(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
         Need {
             about: o.direction.subject(),
             title: Some(o.project),
+            part_of: vec![format!("project:{}", o.direction.project)],
             place: o.direction.scope(),
             kind: NeedKind::Decision,
             what: if o.direction.by.member == me && o.direction.state == DirectionState::Open {
