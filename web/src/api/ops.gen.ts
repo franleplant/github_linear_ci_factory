@@ -1777,6 +1777,13 @@ export type CycleStanding = {
   planned: number;
   finished_work: number;
 };
+export type DashboardShort = {
+  id: string;
+  name: string;
+  place: Scope;
+  by: Author;
+  tiles: number;
+};
 /** What a person decided earlier. */
 export type DecidedBefore = {
   /** Such as `decision:k3f9`. */
@@ -7230,6 +7237,89 @@ export type TicketShown = {
   /** Pull requests about it, with their latest commits. */
   pulls?: (string)[];
 };
+export type TileIn = {
+  /** The one that this changes. Leave it out for a new one. */
+  id?: string | null;
+  title?: string;
+  wide?: boolean;
+  /** What it shows. Send back what you were shown to keep it, also where that was nothing. */
+  show?: TileOf | null;
+};
+export type TileNumbers = {
+  number: number;
+  out_of?: number | null;
+  /** How many of them failed, or need a look. */
+  bad: number;
+  /** The oldest first. Days on which nothing happened are left out. */
+  points: (TilePoint)[];
+  /** The first of what is behind the number. */
+  rows: (TileRow)[];
+  /** How many more there are. */
+  more: number;
+  /** Something may be left out, because the reader does not see everything there is. */
+  leaves_out: boolean;
+};
+/** What a tile shows. */
+export type TileOf = {
+  of: "tickets";
+  /** A saved view. What `look` says is then not used. */
+  view?: string | null;
+  look?: Look;
+} | {
+  of: "finished";
+  team: string;
+  /** 1 to 52. */
+  weeks: number;
+} | {
+  of: "project";
+  project: string;
+} | {
+  of: "runs";
+  /** Such as `team:payments` or `repo:k3f9`. Everything the reader can see, if left out. */
+  place?: Scope | null;
+  days: number;
+} | {
+  of: "cost";
+  place?: Scope | null;
+  days: number;
+} | {
+  of: "evidence";
+  /** Only this repository, by its identifier. */
+  repo?: string | null;
+} | {
+  of: "queue";
+  repo?: string | null;
+};
+/** Where a number came from on one day or in one week. */
+export type TilePoint = {
+  /** When the day or week began, in milliseconds since 1970. */
+  at: number;
+  number: number;
+  /** How many of them failed. */
+  bad: number;
+};
+/** One of the things behind a number. */
+export type TileRow = {
+  /** Such as `ticket:k3f9`. */
+  subject: string;
+  name: string;
+  number: number;
+  /** Out of how many. */
+  out_of?: number | null;
+  /** How many of them failed, or need a look. */
+  bad: number;
+};
+/** A tile with what it says to this reader. */
+export type TileSeen = {
+  id: string;
+  title: string;
+  wide: boolean;
+  /** Absent if it is about something that you cannot see. */
+  show?: TileOf | null;
+  /** What it is about, by name, where that is one thing. */
+  about?: string | null;
+  numbers?: TileNumbers | null;
+};
 /** What is shown of a token. Its secret is never kept. */
 export type TokenInfo = {
   /** Names the token, here and beside everything done with it. */
@@ -11773,6 +11863,52 @@ export interface Ops {
   "cycles.list": { input: {
   team: string;
 }; output: (CycleStanding)[] };
+  /** A page of numbers and lists, worked out for you from what you may read. Each says whether it may leave something out. */
+  "dashboards.get": { input: {
+  dashboard: string;
+}; output: {
+  id: string;
+  name: string;
+  place: Scope;
+  by: Author;
+  changed_at: number;
+  tiles: (TileSeen)[];
+  can_change: boolean;
+  /** To be sent with a change, so that nothing newer is overwritten. */
+  version: number;
+} };
+  /** Pages of numbers and lists: your own, and those shared with a place that you can see. */
+  "dashboards.list": { input: {
+  after?: string | null;
+}; output: {
+  items: (DashboardShort)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Removes a page of numbers for everyone who sees it. What it shows stays as it is. */
+  "dashboards.remove": { input: {
+  dashboard: string;
+}; output: Record<string, never> };
+  /** Puts chosen numbers and lists on one page, for yourself or for everyone who can see a place. Each reader sees only what they may read. Only whoever made it, or someone who manages the place, can change it. */
+  "dashboards.save": { input: {
+  /** Changes this one. Leave it out for a new one. */
+  dashboard?: string | null;
+  name: string;
+  /** A place to share it with, such as `team:payments` or `org`. Only you see it otherwise. */
+  share_with?: Scope | null;
+  /** All of its tiles, in order. */
+  tiles: (TileIn)[];
+}; output: {
+  id: string;
+  name: string;
+  place: Scope;
+  by: Author;
+  changed_at: number;
+  tiles: (TileSeen)[];
+  can_change: boolean;
+  /** To be sent with a change, so that nothing newer is overwritten. */
+  version: number;
+} };
   /** Chooses an option of an open decision. Only the first answer counts, and it cannot be changed. */
   "decisions.answer": { input: {
   decision: string;
@@ -22496,6 +22632,10 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "customers.wanting": { title: "Who wants it", about: "How many customers want a ticket or a goal. Those who may see customers also see who, how much it matters to them, and what they said.", query: true, destructive: false, needs: ["about"], fields: {"about":"text"} },
   "cycles.get": { title: "Cycle", about: "One cycle of a team, and how much is planned and finished in it. Use tickets.list with the cycle in the filter for its tickets.", query: true, destructive: false, needs: ["cycle"], fields: {"cycle":"text"} },
   "cycles.list": { title: "Cycles", about: "The cycles of a team, latest first: the ones to come, the current one, and those before it, with how much is planned and finished in each.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
+  "dashboards.get": { title: "Dashboard", about: "A page of numbers and lists, worked out for you from what you may read. Each says whether it may leave something out.", query: true, destructive: false, needs: ["dashboard"], fields: {"dashboard":"text"} },
+  "dashboards.list": { title: "Dashboards", about: "Pages of numbers and lists: your own, and those shared with a place that you can see.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
+  "dashboards.remove": { title: "Remove dashboard", about: "Removes a page of numbers for everyone who sees it. What it shows stays as it is.", query: false, destructive: true, needs: ["dashboard"], fields: {"dashboard":"text"} },
+  "dashboards.save": { title: "Save dashboard", about: "Puts chosen numbers and lists on one page, for yourself or for everyone who can see a place. Each reader sees only what they may read. Only whoever made it, or someone who manages the place, can change it.", query: false, destructive: false, needs: ["name","tiles"], fields: {"dashboard":"text","name":"text","share_with":"text","tiles":"json"} },
   "decisions.answer": { title: "Answer", about: "Chooses an option of an open decision. Only the first answer counts, and it cannot be changed.", query: false, destructive: false, needs: ["decision","option"], fields: {"decision":"text","option":"json","comment":"text"} },
   "decisions.answer_together": { title: "Answer together", about: "Gives one answer to the same question from several. They have to ask the same, with the same options, in the same place, and about the same kind of thing. A question that approves something is always answered by itself.", query: false, destructive: false, needs: ["decisions","option"], fields: {"decisions":"texts","option":"json","comment":"text"} },
   "decisions.ask": { title: "Ask for a decision", about: "Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time.", query: false, destructive: false, needs: ["conversation","question","options"], fields: {"conversation":"text","question":"text","options":"json","recommended":"json","looked_up":"texts","ask":"texts","needs_person":"flag","deadline":"json","on_silence":"json","about":"texts","instead_of":"text","from_message":"text"} },
@@ -23026,6 +23166,8 @@ export const events: Record<string, string> = {
   "cycle.ended": "A cycle of a team ended, and its unfinished tickets went on to the next.",
   "cycle.planned": "The coming cycles of a team were laid out, or changed.",
   "cycle.started": "A cycle of a team began.",
+  "dashboard.removed": "A page of numbers was removed.",
+  "dashboard.saved": "A page of numbers was made or changed.",
   "decision.answered": "A decision was made by choosing an option.",
   "decision.asked": "A decision was asked for.",
   "decision.expired": "Nobody answered a decision in time, and what was announced for that case applies.",

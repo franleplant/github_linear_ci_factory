@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-703 views and actions. 659 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+705 views and actions. 661 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -247,7 +247,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Releases | code | `code_releases` | `plumbline code releases` |
 | Remove key | code | `code_remove_key` | `plumbline code remove-key` |
 | Remove branch rule | code | `code_remove_rule` | `plumbline code remove-rule` |
-| Repositories | agents, code, everywhere, pulls, workflows | `code_repositories` | `plumbline code repositories` |
+| Repositories | agents, code, everywhere, plans, pulls, workflows | `code_repositories` | `plumbline code repositories` |
 | Repository | code, everywhere, evidence, pulls, workflows | `code_repository` | `plumbline code repository` |
 | Restore repository | code | `code_restore` | `plumbline code restore` |
 | Rule history | Not on screen | `code_rule_history` | `plumbline code rule-history` |
@@ -309,6 +309,15 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | Cycle | plans | `cycles_get` | `plumbline cycles get` |
 | Cycles | plans, tickets | `cycles_list` | `plumbline cycles list` |
+
+## dashboards
+
+| View or action | On screen | MCP | Command line |
+|---|---|---|---|
+| Dashboard | plans | `dashboards_get` | `plumbline dashboards get` |
+| Dashboards | plans | `dashboards_list` | `plumbline dashboards list` |
+| Remove dashboard | plans | `dashboards_remove` | `plumbline dashboards remove` |
+| Save dashboard | plans | `dashboards_save` | `plumbline dashboards save` |
 
 ## decisions
 
@@ -521,8 +530,6 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Save for later | everywhere | `inbox_save` | `plumbline inbox save` |
 | Saved | everywhere, inbox | `inbox_saved` | `plumbline inbox saved` |
 | Notification settings | inbox | `inbox_settings` | `plumbline inbox settings` |
-| Choose what alerts show | inbox | `inbox_show_in_alerts` | `plumbline inbox show-in-alerts` |
-| Send a test alert | inbox | `inbox_test_alert` | `plumbline inbox test-alert` |
 | Do not keep | everywhere | `inbox_unsave` | `plumbline inbox unsave` |
 
 ## initiatives
@@ -972,7 +979,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | View | tickets | `views_get` | `plumbline views get` |
 | Graph of tickets | tickets | `views_graph` | `plumbline views graph` |
-| Views | tickets | `views_list` | `plumbline views list` |
+| Views | plans, tickets | `views_list` | `plumbline views list` |
 | Pin view | tickets | `views_pin` | `plumbline views pin` |
 | Remove view | tickets | `views_remove` | `plumbline views remove` |
 | Save view | tickets | `views_save` | `plumbline views save` |
