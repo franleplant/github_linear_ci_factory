@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-706 views and actions. 662 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+707 views and actions. 664 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -530,6 +530,8 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Save for later | everywhere | `inbox_save` | `plumbline inbox save` |
 | Saved | everywhere, inbox | `inbox_saved` | `plumbline inbox saved` |
 | Notification settings | inbox | `inbox_settings` | `plumbline inbox settings` |
+| Choose what alerts show | inbox | `inbox_show_in_alerts` | `plumbline inbox show-in-alerts` |
+| Send a test alert | inbox | `inbox_test_alert` | `plumbline inbox test-alert` |
 | Do not keep | everywhere | `inbox_unsave` | `plumbline inbox unsave` |
 
 ## initiatives
@@ -721,7 +723,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Pull request | agents, everywhere, pulls, queue | `pulls_get` | `plumbline pulls get` |
 | Ask an agent | pulls | `pulls_hand_over` | `plumbline pulls hand-over` |
 | History | pulls | `pulls_history` | `plumbline pulls history` |
-| Pull requests | code, evidence, pulls, queue, tickets | `pulls_list` | `plumbline pulls list` |
+| Pull requests | evidence, pulls, queue, tickets | `pulls_list` | `plumbline pulls list` |
 | Mark as viewed | pulls | `pulls_mark_viewed` | `plumbline pulls mark-viewed` |
 | Merge | pulls | `pulls_merge` | `plumbline pulls merge` |
 | Show to everyone | pulls | `pulls_promote_comment` | `plumbline pulls promote-comment` |
@@ -862,7 +864,6 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Report a vulnerability | code | `security_report` | `plumbline security report` |
 | Private reports | code | `security_reports` | `plumbline security reports` |
 | Choose how you are thanked | code | `security_set_credit` | `plumbline security set-credit` |
-| Start the fix | code | `security_start_fix` | `plumbline security start-fix` |
 
 ## settings
 
@@ -941,7 +942,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Ticket history | tickets | `tickets_history` | `plumbline tickets history` |
 | Link tickets | tickets | `tickets_link` | `plumbline tickets link` |
 | Tickets | tickets, workflows | `tickets_list` | `plumbline tickets list` |
-| Move to another team | Not on screen | `tickets_move` | `plumbline tickets move` |
+| Move to another team | tickets | `tickets_move` | `plumbline tickets move` |
 | Write note | tickets | `tickets_note` | `plumbline tickets note` |
 | Notes | Not on screen | `tickets_notes` | `plumbline tickets notes` |
 | Get tickets for offline use | Not on screen | `tickets_pull` | `plumbline tickets pull` |

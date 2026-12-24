@@ -66,7 +66,7 @@ uses = [["run", { command = "node --test >/dev/null && git add -A && git commit 
 find.pushed = '(pushed)'
 uses = [
   ["plan", { milestones = [{ text = "Understand the report", done = true }, { text = "Repair it", done = true }, { text = "Show that it is repaired", done = false }] }],
-  ["use", { operation = "pulls.create", input = { repo = "<<repo>>", branch = "<<ticket>>-same-tea-twice", title = "Count every tea in the sum", description = "Two of the same tea cost as much as one, because the sum left out how many there are. A new test failed before the repair and passes now.", closes = ["<<ticket>>"] } }],
+  ["use", { operation = "pulls.create", input = { repo = "<<repo>>", branch = "<<ticket>>-same-tea-twice", title = "Count every tea in the sum", description = "Two of the same tea cost as much as one, because the sum left out how many there are. A new test failed before the repair and passes now.", closes = ["<<ticket>>"], unsure = { least_sure = ["Whether the sum was wrong elsewhere too. Only the cart was looked at"] } } }],
 ]
 [[scenes.cart]]
 find.pull = '"id":\s*(\d+)'

@@ -42,6 +42,8 @@ pub fn register(r: Registry) -> Registry {
         .query::<routes::Fetch>()
         .query::<device::List>()
         .command::<device::Add>()
+        .command::<device::Show>()
+        .command::<device::Test>()
         .command::<device::Remove>()
         .effect(device::PUSH, device::sent)
         .timer(routes::GO, routes::go)

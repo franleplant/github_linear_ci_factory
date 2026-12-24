@@ -289,3 +289,111 @@ covers = "code"
 file = "web/e2e/your-ways.spec.ts"
 check = "a branch decides how changes go in, and how long things are kept is a setting"
 limits = "One of the three ways to merge, without a queue, in Chrome. That something is removed once its time is over is shown by tests that move the clock."
+
+[[claim]]
+supports = ["TKT-4"]
+claim = "When a ticket moves to another team, it keeps its short name and its address. Its page says which team it belongs to now, and who moved it from where to where."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/seen-tickets.spec.ts"
+check = "what an agent finds is linked to where it was, its small steps stay out of the way, and a ticket keeps its address"
+limits = "One ticket and two teams. That names stay unique when many are made at once is tested without a screen."
+
+[[claim]]
+supports = ["TKT-14"]
+claim = "A ticket that an agent opens while it works on another is linked to it without being asked, and each of the two pages says so in its own direction."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/seen-tickets.spec.ts"
+check = "what an agent finds is linked to where it was, its small steps stay out of the way, and a ticket keeps its address"
+limits = "One agent that holds one ticket."
+
+[[claim]]
+supports = ["TKT-19"]
+claim = "A temporary ticket of an agent is not in its team's list. It is on its parent's page, and says when it will be gone."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/seen-tickets.spec.ts"
+check = "what an agent finds is linked to where it was, its small steps stay out of the way, and a ticket keeps its address"
+limits = "Its end is not in the film, because it lives for two hours. That it is removed then, and leaves a summary, is tested without a screen."
+
+[[claim]]
+supports = ["PR-6"]
+claim = "Beside each approval stands whether it counts and why not. An agent's approval of a change by another agent of the same person does not count. That person's own approval counts, with a mark that they asked for the work."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/seen-pulls.spec.ts"
+check = "who may judge a change is said beside each review, programs do not repeat themselves, and a changed change leaves the queue"
+limits = "Two of the reasons, and one policy. All of them are tested without a screen."
+
+[[claim]]
+supports = ["PR-9"]
+claim = "A program that reports the same thing again changes its earlier comment, and the conversation still has one."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/seen-pulls.spec.ts"
+check = "who may judge a change is said beside each review, programs do not repeat themselves, and a changed change leaves the queue"
+limits = "One program that says which of its reports it means."
+
+[[claim]]
+supports = ["MQ-14"]
+claim = "A new commit takes a pull request out of the merge queue at once, and its history says so."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/seen-pulls.spec.ts"
+check = "who may judge a change is said beside each review, programs do not repeat themselves, and a changed change leaves the queue"
+limits = "New commits only. The other causes, and a change of policy, are tested without a screen."
+
+[[claim]]
+supports = ["EV-11"]
+claim = "The page of a result shows its command and commit, and makes it again with one press. When the second result differs, both are shown and the result is marked as inconsistent."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/seen-runs.spec.ts"
+check = "evidence is made again with one press, workflows that start each other are stopped, and the page of costs adds it up"
+limits = "A made-up test that fails the second time, on a stand-in for a build machine. Passing after a retry is not in this film."
+
+[[claim]]
+supports = ["WF-13"]
+claim = "A workflow that starts itself is stopped after nine runs. Its page says why the next one did not start, and leads to the whole chain."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/seen-runs.spec.ts"
+check = "evidence is made again with one press, workflows that start each other are stopped, and the page of costs adds it up"
+limits = "One workflow that starts itself, not several that start each other."
+
+[[claim]]
+supports = ["CI-18"]
+claim = "Runs, time worked, time waited, cost and how many succeeded are added up by workflow and by place."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/seen-runs.spec.ts"
+check = "evidence is made again with one press, workflows that start each other are stopped, and the page of costs adds it up"
+limits = "Eleven short runs of one repository. Suggestions for reducing them are not in this film, and neither is a team."
+
+[[claim]]
+supports = ["CODE-17"]
+claim = "A pull request that edits the check it is judged by runs both versions. The one in force failed, and the page says that this keeps it out, until a person who manages the repository accepts the new one there."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/seen-rules.spec.ts"
+check = "an agent keeps its ticket while others look, and a change to a check is judged by the check it changes"
+limits = "One workflow with one step, on a stand-in for a build machine. Changes to owners and critical markings are tested without a screen."
+
+[[claim]]
+supports = ["TKT-24"]
+claim = "The page of a ticket says until when its holder has it, and that this has no end while the pull request waits only on others."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/seen-rules.spec.ts"
+check = "an agent keeps its ticket while others look, and a change to a check is judged by the check it changes"
+limits = "The hold does not run out in this film. What happens then is tested without a screen."
+
+[[claim]]
+supports = ["CI-4"]
+claim = "A step whose files did not change does not run. It is marked as reused and links to the run that did the work."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/seen-rules.spec.ts"
+check = "a step whose files did not change takes the result it had, and says where that is from"
+limits = "One step that names one file. Caches of dependencies are not in this film."
