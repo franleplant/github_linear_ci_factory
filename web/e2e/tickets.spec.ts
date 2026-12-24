@@ -22,6 +22,7 @@ test("a person plans work, and an agent claims and finishes it over MCP while th
 
   await say(page, "The receipt can only change once retries exist, so this ticket has to wait.");
   // The second waits on the first, so only the first is ready.
+  await page.getByRole("button", { name: "Add a link" }).click();
   await page.getByRole("combobox", { name: "Other ticket" }).fill("Retry");
   await page.getByRole("option", { name: /Retry failed payments once/ }).click();
   await expect(page.getByRole("heading", { name: "Why it is not ready" })).toBeVisible();
@@ -68,6 +69,7 @@ test("a circle of waits is refused, and work can be found from the keyboard", as
   await open(page, "tickets/core/closed");
   await page.getByText("Retry failed payments once").click();
   await page.getByRole("button", { name: "Reopen" }).click();
+  await page.getByRole("button", { name: "Add a link" }).click();
   await page.getByRole("combobox", { name: "Other ticket" }).press("ArrowDown");
   await page.getByRole("option", { name: /Show the retry on the receipt/ }).click();
   await expect(page.getByRole("alert")).toContainText("in a circle");

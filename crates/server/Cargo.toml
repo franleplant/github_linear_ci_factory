@@ -56,6 +56,7 @@ hyper-util.workspace = true
 hmac.workspace = true
 identity.workspace = true
 ring.workspace = true
+rsa.workspace = true
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "pool", "rustls-tls", "ring", "webpki-roots"] }
 ureq = { workspace = true, features = ["json"] }
 

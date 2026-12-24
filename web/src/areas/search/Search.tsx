@@ -6,7 +6,7 @@ import { Link, Route, Routes, useSearchParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FoundThing, ThingStands } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Keys, Loaded, More, Notice, Page, Reference, RefusalText, Rows, Tag, Time, useCommand, useKind, useMembers, useTeams } from "../../ui";
+import { Keys, Loaded, More, Notice, Nowhere, Page, Reference, RefusalText, Rows, Tag, Time, useCommand, useKind, useMembers, useTeams } from "../../ui";
 import { CodeResults, InCode } from "../code/Search";
 import { Answer, Before, useAsking } from "./Answer";
 import { Suggestion, useTelling } from "./Suggestion";
@@ -194,6 +194,7 @@ export function Search() {
       <Route index element={<Finding />} />
       <Route path="ask/:id" element={<Answer />} />
       <Route path="do/:id" element={<Suggestion />} />
+      <Route path="*" element={<Nowhere />} />
     </Routes>
   );
 }

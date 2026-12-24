@@ -1,4 +1,24 @@
 .project-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); }
+/* Goals in columns that line up, so that one glance down says which of them stands still. */
+.project-rows > .row { display: grid; grid-template-columns: minmax(0, 1fr) 136px 276px 220px 170px; column-gap: var(--s3); }
+.project-title { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s3); min-inline-size: 0; }
+.project-title > .row-main { flex: 0 1 auto; min-inline-size: 0; }
+.project-workers { display: flex; align-items: center; gap: var(--s2); min-inline-size: 0; white-space: nowrap; }
+.project-workers > .who { flex-wrap: nowrap; min-inline-size: 0; }
+.project-workers .tag, .project-rows .share { white-space: nowrap; }
+.project-workers .tag { flex: none; }
+.project-workers bdi { overflow: hidden; text-overflow: ellipsis; }
+.project-date { text-align: end; }
+@media (max-width: 1240px) {
+  .project-rows > .row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--s4); padding-block: 9px; }
+  .project-rows > .row > * { margin: 0; }
+  .project-rows .project-title, .project-rows .share { grid-column: 1; }
+  .project-rows .project-workers { grid-column: 1 / -1; }
+  .project-rows .status, .project-rows .project-date { grid-column: 2; justify-self: end; }
+  .project-rows .project-title, .project-rows .status { grid-row: 1; }
+  .project-rows .share, .project-rows .project-date { grid-row: 2; }
+  .project-rows .project-workers:empty { display: none; }
+}
 .figures { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s5); color: var(--muted); }
 .forecast { font-size: var(--large); }
 .delays { display: grid; gap: var(--s2); padding-inline-start: var(--s5); }

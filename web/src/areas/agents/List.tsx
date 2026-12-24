@@ -6,6 +6,7 @@ import { useRead } from "../../api/client";
 import type { AgentDefinition, Member, Scope } from "../../api/ops.gen";
 import { t } from "../../text";
 import { By, Facts, FormButton, Loaded, Notice, ObjectPage, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Time, Who, usePlaces } from "../../ui";
+import { DoingNow, WorkOf } from "./AtWork";
 import { Comparisons } from "./Compare";
 import { effortNames, levelNames } from "./Editor";
 import { Memory } from "./Memory";
@@ -80,6 +81,7 @@ export function OneAgent() {
   const go = useNavigate();
   const [version, setVersion] = useState<number>();
   const read = useRead("agents.get", { agent: id, ...(version ? { version } : {}) });
+  const working = useRead("home.agents", { agent: id }).data?.agents[0]?.work;
   const versions = useRead("agents.versions", { agent: id }).data?.items ?? [];
   return (
     <Loaded read={read}>
@@ -90,7 +92,7 @@ export function OneAgent() {
             subject={`agent:${id}`}
             title={x.member.name}
             crumbs={[{ name: t("Agents"), to: "/agents/all" }]}
-            status={!x.member.active ? <StatusMark mark="failed">{t("Retired")}</StatusMark> : x.paused ? <StatusMark mark="paused" tone="wait">{t("Paused, nobody answers for it")}</StatusMark> : <StatusMark mark="done" tone="good">{t("Ready to work")}</StatusMark>}
+            status={!x.member.active ? <StatusMark mark="failed">{t("Retired")}</StatusMark> : x.paused ? <StatusMark mark="paused" tone="wait">{t("Paused, nobody answers for it")}</StatusMark> : <DoingNow work={working} outside={!d} />}
             facts={!d && <Tag>{t("Works elsewhere")}</Tag>}
             actions={
               x.member.active && (
@@ -146,6 +148,7 @@ export function OneAgent() {
           >
             {!x.member.active && <WhyRetired agent={id} />}
             {version !== undefined && <Notice title={t("This is an earlier version")}>{t("The agent works by the latest one. To go back to this one, edit the agent and save this text again.")}</Notice>}
+            {x.member.active && <WorkOf agent={id} />}
             {d ? (
               <>
                 {d.about && <p dir="auto">{d.about}</p>}

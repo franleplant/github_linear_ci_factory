@@ -164,6 +164,7 @@ fn abilities(place: &Scope, d: &Definition) -> Vec<String> {
     }
     all.extend(d.may.reach.iter().map(|a| format!("Reach {a}")));
     all.extend(d.may.secrets.iter().map(|s| format!("Use the secret {s}")));
+    all.extend(d.may.prove.iter().map(|s| format!("Prove to {s} which workflow it is")));
     all.extend(d.may.deploy.iter().map(|t| format!("Deploy to {t}")));
     #[allow(clippy::cast_precision_loss)]
     let dollars = d.limits.cost() as f64 / 1e6;
@@ -310,6 +311,7 @@ impl Command for Save {
             tx.emit(&w.place, &subject(&w.id), &Waiting { workflow: w.id.clone(), version: number })?;
             return Ok(w);
         }
+        crate::proofs::ready(tx, &w.place, &d)?;
         let listens = listens(&w.place, &d);
         let before = w.version;
         w.latest += 1;

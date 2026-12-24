@@ -52,6 +52,10 @@ pub(crate) fn register(r: Registry) -> Registry {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "DeployTarget")]
 pub struct Target {
+    /// No other target ever has it, also not one of the same name later. Empty for one from before
+    /// there were ids, until something needs it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     pub place: Scope,
     pub name: String,
     /// Where it can be seen.
@@ -758,8 +762,9 @@ impl Command for SetTarget {
         }
         let old = tx.get::<Target>(&(i.place.0.clone(), i.name.clone()))?;
         let (live, busy) = old.as_ref().map(|t| (t.live.clone(), t.busy.clone())).unwrap_or_default();
+        let id = old.as_ref().map(|t| t.id.clone()).filter(|id| !id.is_empty()).unwrap_or_else(|| tx.new_id());
         let note = old.map(|t| t.note).unwrap_or_default();
-        let t = Target { place: i.place, name: i.name, url: i.url, policy: i.policy, live, busy, note };
+        let t = Target { id, place: i.place, name: i.name, url: i.url, policy: i.policy, live, busy, note };
         tx.put(&t)?;
         tx.emit(&t.place, &target_subject(&t), &TargetSet { target: t.name.clone() })?;
         // Fewer approvals can be enough for one that waits for them.

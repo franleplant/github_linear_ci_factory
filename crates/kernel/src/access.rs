@@ -149,6 +149,10 @@ pub fn person_behind(v: &View, member: &str) -> Result<Option<String>, Fault> {
 /// What holds for a whole organization. There is one.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Organization {
+    /// No other organization ever has it, also not one that takes over the address later. Empty for
+    /// one from before there were ids, until something needs it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
     pub name: String,
     /// Content by any member counts as trusted, and not only by those who can write where it is
     /// (ACC-14).
@@ -498,6 +502,25 @@ impl Token {
     /// Names the token without helping anyone to use it.
     pub fn client(&self) -> String {
         self.connection.clone().unwrap_or_else(|| self.hash.chars().take(16).collect())
+    }
+}
+
+/// When a member was last here: a person in a browser, or anyone with a token. Close enough for
+/// seeing who has access and does not use it (ACC-16).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Here {
+    pub member: String,
+    pub at: u64,
+}
+impl Record for Here {
+    const TABLE: &'static str = "here";
+    const WRITE: Level = Level::Manage;
+    type Key = String;
+    fn key(&self) -> String {
+        self.member.clone()
+    }
+    fn scope(&self) -> Scope {
+        Scope::member(&self.member)
     }
 }
 

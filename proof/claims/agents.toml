@@ -612,6 +612,24 @@ limits = "Three agents, a stand-in model that follows a script, in Chrome."
 completes = true
 
 [[claim]]
+supports = ["FAC-11"]
+claim = "A run that succeeded says when an agent in it did only a part of its work, and so does the count of what ended."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/agents.rs"
+check = "a_run_says_when_its_agent_did_only_a_part"
+limits = "It is what the agent says about itself. A run that started another one does not take over how that went."
+
+[[claim]]
+supports = ["FAC-11", "FAC-30"]
+claim = "In lists, a run is not shown as a success when only a part was done or a flag on it is open. Its page opens with the flags and with what the agent reported, and a person can decide about a flag from Now."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/working-outcome.spec.ts"
+check = "a run says when only a part of the work was done, and when what its agent says is not on record"
+limits = "A stand-in model, one agent, in Chrome."
+
+[[claim]]
 supports = ["FAC-36", "FAC-21"]
 claim = "The list of all agents says of one that works elsewhere that nothing is on record, that it is at work, that it waits for an answer, or that it has nothing to do, as the record has it, and never that it does nothing while it holds a ticket."
 level = "tested"
