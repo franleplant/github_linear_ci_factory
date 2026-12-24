@@ -4269,6 +4269,8 @@ export type QueueHalt = {
   at: number;
   /** When it ends by itself. A pause that a person set can go on until someone ends it. */
   until?: number | null;
+  /** An agent set it. Only a person can make it last longer. */
+  by_agent?: boolean;
 };
 /** Something that happened to an entry. */
 export type QueueNote = {
@@ -4339,6 +4341,8 @@ export type QueueSettings = {
   failures?: number | null;
   /** A test that takes longer than this has failed. */
   test_minutes?: number;
+  /** How many hours a pause or a freeze by an agent can last. 0 if agents cannot set one. */
+  agent_hours?: number;
 };
 export type QueueShort = {
   repo: string;
@@ -13905,11 +13909,11 @@ export interface Ops {
   /** Tests that failed before and kept it out because they were not tried again, by name, the first 20. They have to pass, or `queue.let_cases_go` accepts that they are gone. */
   lost: (string)[];
 } };
-  /** Merges nothing through the queue until a time you set. Testing goes on, so whatever passed merges when the freeze ends. */
+  /** Merges nothing through the queue until a time you set. Testing goes on, so whatever passed merges when the freeze ends. Freezing again while it lasts changes its end, which only a person can do if an agent is involved. A freeze by an agent ends after a day at most, unless the settings say otherwise, and only a person can let an agent set another within a day of it. */
   "queue.freeze": { input: {
   repo: string;
   branch?: string | null;
-  /** Milliseconds since 1970, at most 90 days from now. */
+  /** Milliseconds since 1970, at most 90 days from now. For an agent, at most as far away as the settings allow, which is a day unless a person changed it. */
   until: number;
   /** Everyone who has something in line sees this. */
   reason: string;
@@ -13924,6 +13928,8 @@ export interface Ops {
   settings: QueueSettings;
   paused?: QueueHalt | null;
   frozen?: QueueHalt | null;
+  /** Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. */
+  agents_from?: number | null;
   /** Everyone in line, the first to merge first. */
   entries: (QueueRow)[];
   /** What is being tested, in the same order. */
@@ -13954,6 +13960,8 @@ export interface Ops {
   settings: QueueSettings;
   paused?: QueueHalt | null;
   frozen?: QueueHalt | null;
+  /** Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. */
+  agents_from?: number | null;
   /** Everyone in line, the first to merge first. */
   entries: (QueueRow)[];
   /** What is being tested, in the same order. */
@@ -13976,6 +13984,38 @@ export interface Ops {
   items: (QueueRow)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
+} };
+  /** Lets an agent pause the queue or freeze its merges once more, though one did so within the last day. Only a person who manages the repository can do this. */
+  "queue.let_agents_pause": { input: {
+  /** The repository, by name or identifier. */
+  repo: string;
+  /** The default branch if left out. */
+  branch?: string | null;
+}; output: {
+  repo: string;
+  repo_name: string;
+  branch: string;
+  /** The branch changes only through the queue. */
+  required: boolean;
+  /** The checks that have to pass. */
+  checks: (string)[];
+  settings: QueueSettings;
+  paused?: QueueHalt | null;
+  frozen?: QueueHalt | null;
+  /** Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. */
+  agents_from?: number | null;
+  /** Everyone in line, the first to merge first. */
+  entries: (QueueRow)[];
+  /** What is being tested, in the same order. */
+  tests: (QueueTestShown)[];
+  /** The latest that merged or left. */
+  recent: (QueueRow)[];
+  /** How long a test usually takes, in milliseconds. */
+  usual?: number | null;
+  /** What you may do here: `read`, `write` or `manage`. */
+  access: LevelName;
+  /** Pass as `expect` when changing it, to be refused if it changed in between. */
+  version: number;
 } };
   /** Accepts that tests which failed before for a pull request can no longer be tried, for example because they were removed on purpose. The pull request can then be queued without them. If one of them fails again later, it has to pass again. */
   "queue.let_cases_go": { input: {
@@ -14010,11 +14050,11 @@ export interface Ops {
   /** Checks that failed and then passed on the same contents, most often first. */
   unreliable: (QueueCheckCount)[];
 } };
-  /** Stops testing and merging until a time you set, or until someone resumes the queue. A pause by an agent needs an end. Everyone keeps their place, and tests that run already go on. */
+  /** Stops testing and merging until a time you set, or until someone resumes the queue. Everyone keeps their place, and tests that run already go on. A pause by an agent ends after a day at most, unless the settings say otherwise. Only a person can make it longer, by pausing again while it lasts, or let an agent set another within a day of it. */
   "queue.pause": { input: {
   repo: string;
   branch?: string | null;
-  /** When the queue goes on by itself, in milliseconds since 1970, at most 90 days from now. An agent has to give this. Left out by a person, the pause lasts until someone ends it. */
+  /** When the queue goes on by itself, in milliseconds since 1970, at most 90 days from now. An agent has to give this, at most as far away as the settings allow, which is a day unless a person changed it. Left out by a person, the pause lasts until someone ends it. */
   until?: number | null;
   /** Everyone who has something in line sees this. */
   reason: string;
@@ -14029,6 +14069,8 @@ export interface Ops {
   settings: QueueSettings;
   paused?: QueueHalt | null;
   frozen?: QueueHalt | null;
+  /** Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. */
+  agents_from?: number | null;
   /** Everyone in line, the first to merge first. */
   entries: (QueueRow)[];
   /** What is being tested, in the same order. */
@@ -14113,6 +14155,8 @@ export interface Ops {
   settings: QueueSettings;
   paused?: QueueHalt | null;
   frozen?: QueueHalt | null;
+  /** Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. */
+  agents_from?: number | null;
   /** Everyone in line, the first to merge first. */
   entries: (QueueRow)[];
   /** What is being tested, in the same order. */
@@ -14146,6 +14190,8 @@ export interface Ops {
   failures?: number | null;
   /** A test that takes longer than this has failed. At most a day. */
   test_minutes?: number | null;
+  /** How many hours a pause or a freeze by an agent can last, up to 2160, which is 90 days. 0 so that agents cannot set one. */
+  agent_hours?: number | null;
   /** Why, for whoever it affects. */
   reason: string;
 }; output: {
@@ -14159,6 +14205,8 @@ export interface Ops {
   settings: QueueSettings;
   paused?: QueueHalt | null;
   frozen?: QueueHalt | null;
+  /** Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. */
+  agents_from?: number | null;
   /** Everyone in line, the first to merge first. */
   entries: (QueueRow)[];
   /** What is being tested, in the same order. */
@@ -14189,6 +14237,8 @@ export interface Ops {
   settings: QueueSettings;
   paused?: QueueHalt | null;
   frozen?: QueueHalt | null;
+  /** Until then no agent can pause it or freeze its merges, because one did so. Absent if they can. */
+  agents_from?: number | null;
   /** Everyone in line, the first to merge first. */
   entries: (QueueRow)[];
   /** What is being tested, in the same order. */
@@ -18105,18 +18155,19 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "queue.add": { title: "Add to merge queue", about: "Puts a pull request in line to merge, once nothing else is missing. It is tested exactly as it will land, together with everything ahead of it.", query: false, destructive: false, needs: ["pull","head"], fields: {"pull":"json","head":"text","stack":"flag","bypass":"text"} },
   "queue.allow_try": { title: "Allow one more try", about: "Lets a pull request into the merge queue once more although it failed too often with the same contents, for example because the machines that run checks had failed. If that try fails too, it is refused again.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text"} },
   "queue.entry": { title: "Queue entry", about: "One entry of a merge queue: where it stands and why, every test it was in, and everything that happened to it.", query: true, destructive: false, needs: [], fields: {"entry":"text","pull":"json"} },
-  "queue.freeze": { title: "Freeze merging", about: "Merges nothing through the queue until a time you set. Testing goes on, so whatever passed merges when the freeze ends.", query: false, destructive: false, needs: ["repo","until","reason"], fields: {"repo":"text","branch":"text","until":"json","reason":"text"} },
+  "queue.freeze": { title: "Freeze merging", about: "Merges nothing through the queue until a time you set. Testing goes on, so whatever passed merges when the freeze ends. Freezing again while it lasts changes its end, which only a person can do if an agent is involved. A freeze by an agent ends after a day at most, unless the settings say otherwise, and only a person can let an agent set another within a day of it.", query: false, destructive: false, needs: ["repo","until","reason"], fields: {"repo":"text","branch":"text","until":"json","reason":"text"} },
   "queue.get": { title: "Merge queue", about: "The merge queue of a branch: who is in line and why, what is being tested on top of what, when each should merge, and what happened last.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
   "queue.history": { title: "Queue history", about: "What merged through a queue and what left it, newest first, with the reasons.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text","after":"text"} },
+  "queue.let_agents_pause": { title: "Let agents pause again", about: "Lets an agent pause the queue or freeze its merges once more, though one did so within the last day. Only a person who manages the repository can do this.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
   "queue.let_cases_go": { title: "Accept lost tests", about: "Accepts that tests which failed before for a pull request can no longer be tried, for example because they were removed on purpose. The pull request can then be queued without them. If one of them fails again later, it has to pass again.", query: false, destructive: false, needs: ["pull","reason"], fields: {"pull":"json","reason":"text"} },
   "queue.list": { title: "Merge queues", about: "The branches that change only through a merge queue, with how many entries wait in each.", query: true, destructive: false, needs: [], fields: {"repo":"text"} },
   "queue.measures": { title: "Queue measures", about: "How a merge queue did over a time: how long merging took, how much failed and why, how often entries were tested again, and what it cost.", query: true, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text","days":"json"} },
-  "queue.pause": { title: "Pause merge queue", about: "Stops testing and merging until a time you set, or until someone resumes the queue. A pause by an agent needs an end. Everyone keeps their place, and tests that run already go on.", query: false, destructive: false, needs: ["repo","reason"], fields: {"repo":"text","branch":"text","until":"json","reason":"text"} },
+  "queue.pause": { title: "Pause merge queue", about: "Stops testing and merging until a time you set, or until someone resumes the queue. Everyone keeps their place, and tests that run already go on. A pause by an agent ends after a day at most, unless the settings say otherwise. Only a person can make it longer, by pausing again while it lasts, or let an agent set another within a day of it.", query: false, destructive: false, needs: ["repo","reason"], fields: {"repo":"text","branch":"text","until":"json","reason":"text"} },
   "queue.preview": { title: "Try another priority", about: "Shows where an entry would go with another priority, or as an urgent fix, and how many entries would have to be tested again. Changes nothing.", query: true, destructive: false, needs: ["entry"], fields: {"entry":"text","priority":"text","urgent":"flag"} },
   "queue.prioritize": { title: "Change queue priority", about: "Gives an entry another priority, or puts an urgent fix ahead of everything, for a reason. An entry passes only those with a lower priority, and each of them only so many times.", query: false, destructive: true, needs: ["entry","reason"], fields: {"entry":"text","priority":"text","urgent":"flag","reason":"text"} },
   "queue.remove": { title: "Remove from merge queue", about: "Takes an entry out of the queue. What is behind it is tested again without it. The pull request stays open.", query: false, destructive: false, needs: ["entry"], fields: {"entry":"text","reason":"text"} },
   "queue.resume": { title: "Resume merge queue", about: "Lets a paused queue go on where it was.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
-  "queue.set": { title: "Change queue settings", about: "Sets how many entries are tested together, how long they wait for company, how often a failed check is tried again, and the other limits. Leave out what stays. Only a person can do this. Anyone else can propose it with `rules.propose`.", query: false, destructive: false, needs: ["repo","reason"], fields: {"repo":"text","branch":"text","most":"json","least":"json","wait_minutes":"json","at_once":"json","retries":"json","overtakes":"json","failures":"json","test_minutes":"json","reason":"text"} },
+  "queue.set": { title: "Change queue settings", about: "Sets how many entries are tested together, how long they wait for company, how often a failed check is tried again, and the other limits. Leave out what stays. Only a person can do this. Anyone else can propose it with `rules.propose`.", query: false, destructive: false, needs: ["repo","reason"], fields: {"repo":"text","branch":"text","most":"json","least":"json","wait_minutes":"json","at_once":"json","retries":"json","overtakes":"json","failures":"json","test_minutes":"json","agent_hours":"json","reason":"text"} },
   "queue.thaw": { title: "End freeze", about: "Lets the queue merge again before the freeze would have ended.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
   "recurring.get": { title: "Repeating ticket", about: "One ticket that a team creates on a schedule: what it says, its days, the tickets it made, and why none came the last time if something has to be changed.", query: true, destructive: false, needs: ["schedule"], fields: {"schedule":"text"} },
   "recurring.list": { title: "Repeating tickets", about: "The tickets a team creates on a schedule, by when the next one comes.", query: true, destructive: false, needs: ["team"], fields: {"team":"text"} },
@@ -18403,6 +18454,7 @@ export const events: Record<string, string> = {
   "pull.tried": "The files a pull request would leave on its target branch are ready for checks to run on.",
   "pull.updated": "A pull request has new commits.",
   "queue.added": "A pull request, or a stack of them, was added to a merge queue.",
+  "queue.agents_let_pause": "Someone let agents pause a merge queue or freeze its merges again, before a day had passed since one did.",
   "queue.cases_let_go": "Someone accepted that tests which failed before for a pull request can no longer be tried again.",
   "queue.changed": "Someone changed how a merge queue works.",
   "queue.explained": "It was found out which other pull request an entry did not go together with.",

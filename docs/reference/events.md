@@ -1585,6 +1585,16 @@ A pull request, or a stack of them, was added to a merge queue.
 | `pulls` | list of number |  |
 
 
+## queue.agents_let_pause
+
+Someone let agents pause a merge queue or freeze its merges again, before a day had passed since one did.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `branch` | text |  |
+
+
 ## queue.cases_let_go
 
 Someone accepted that tests which failed before for a pull request can no longer be tried again.

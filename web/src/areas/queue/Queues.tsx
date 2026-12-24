@@ -1,4 +1,4 @@
-import { Pause, Play, Plus, Snowflake, Sun } from "lucide-react";
+import { Bot, CalendarClock, Pause, Play, Plus, Snowflake, Sun } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Route, Routes, useNavigate, useParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
@@ -129,7 +129,36 @@ function Control(p: { queue: QueueNow }) {
   );
 }
 
-function Halted(p: { halt: QueueHalt; title: string }) {
+/** An agent's pause or freeze, made longer by a person, who then stands behind it. */
+function Extend(p: { queue: QueueNow; op: "queue.pause" | "queue.freeze" }) {
+  const { repo, branch } = p.queue;
+  const name = p.op === "queue.pause" ? t("Extend pause") : t("Extend freeze");
+  return (
+    <FormButton
+      op={p.op}
+      label={name}
+      submit={name}
+      icon={<CalendarClock aria-hidden="true" />}
+      input={(form) => ({ repo, branch, until: new Date(String(form.get("until"))).getTime(), reason: reasonOf(form) })}
+    >
+      <p>{t("An agent set this. From now on it is yours, and your reason is shown.")}</p>
+      <TextField name="until" type="datetime-local" label={t("Until")} hint={t("In your own time zone.")} defaultValue={tomorrow()} required />
+      <TextField name="reason" label={t("Reason")} hint={t("Everyone with something in line sees it.")} maxLength={1000} required />
+    </FormButton>
+  );
+}
+/** After an agent stopped the queue, the others wait a day, unless a person says otherwise. */
+function AgentsWait(p: { queue: QueueNow; from: number }) {
+  const { repo, branch, access } = p.queue;
+  return (
+    <div className="queue-agents-wait">
+      <p className="muted small">{t("An agent stopped this queue lately. No agent can do so again until {time}.", { time: fullTime(p.from) })}</p>
+      {access === "manage" && <Act op="queue.let_agents_pause" input={{ repo, branch }} icon={Bot} />}
+    </div>
+  );
+}
+
+function Halted(p: { halt: QueueHalt; title: string; extend?: ReactNode }) {
   return (
     <div className="notice boxed" role="status">
       <strong>{p.title}</strong>
@@ -138,6 +167,12 @@ function Halted(p: { halt: QueueHalt; title: string }) {
         <By of={p.halt.by} /> <Time at={p.halt.at} />
         {p.halt.until && <> · {t("Until {time}", { time: fullTime(p.halt.until) })}</>}
       </p>
+      <p className="small">
+        {p.halt.by_agent
+          ? t("Whoever manages the repository can end it. Only a person can make it longer.")
+          : t("Whoever manages the repository can end it.")}
+      </p>
+      {p.halt.by_agent && p.extend}
     </div>
   );
 }
@@ -330,8 +365,9 @@ function Branch() {
             />
           }
         >
-          {queue.paused && <Halted halt={queue.paused} title={t("This queue is paused")} />}
-          {queue.frozen && <Halted halt={queue.frozen} title={t("Merging is frozen")} />}
+          {queue.paused && <Halted halt={queue.paused} title={t("This queue is paused")} extend={queue.access === "manage" && <Extend queue={queue} op="queue.pause" />} />}
+          {queue.frozen && <Halted halt={queue.frozen} title={t("Merging is frozen")} extend={queue.access === "manage" && <Extend queue={queue} op="queue.freeze" />} />}
+          {queue.agents_from != null && !queue.paused && !queue.frozen && <AgentsWait queue={queue} from={queue.agents_from} />}
           {!queue.required && (
             <Notice title={t("The branch's rules do not ask for this queue")}>
               <p>{t("What is in line still goes through it. Pull requests can also merge without it.")}</p>
