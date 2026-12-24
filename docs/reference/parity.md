@@ -337,11 +337,11 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Answer | chat | `decisions_answer` | `plumbline decisions answer` |
+| Answer | agents, chat | `decisions_answer` | `plumbline decisions answer` |
 | Answer together | Not on screen | `decisions_answer_together` | `plumbline decisions answer-together` |
 | Ask for a decision | chat | `decisions_ask` | `plumbline decisions ask` |
 | End a standing answer | chat | `decisions_end_standing` | `plumbline decisions end-standing` |
-| Decision | chat | `decisions_get` | `plumbline decisions get` |
+| Decision | agents, chat | `decisions_get` | `plumbline decisions get` |
 | Give back | chat | `decisions_give_back` | `plumbline decisions give-back` |
 | Hand over | chat | `decisions_hand_over` | `plumbline decisions hand-over` |
 | Decisions | chat, tickets | `decisions_list` | `plumbline decisions list` |
@@ -969,7 +969,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | New ticket | tickets, workflows | `tickets_create` | `plumbline tickets create` |
 | Finish | tickets | `tickets_finish` | `plumbline tickets finish` |
 | Needs someone now | tickets | `tickets_flagged` | `plumbline tickets flagged` |
-| Ticket | tickets | `tickets_get` | `plumbline tickets get` |
+| Ticket | agents, tickets | `tickets_get` | `plumbline tickets get` |
 | Repository guidance | Not on screen | `tickets_guidance` | `plumbline tickets guidance` |
 | Hand back for review | tickets | `tickets_hand_back` | `plumbline tickets hand-back` |
 | Ticket history | tickets | `tickets_history` | `plumbline tickets history` |
@@ -992,7 +992,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Send offline edits | Not on screen | `tickets_sync` | `plumbline tickets sync` |
 | Take over | tickets | `tickets_take_over` | `plumbline tickets take-over` |
 | Remove link | tickets | `tickets_unlink` | `plumbline tickets unlink` |
-| Edit ticket | tickets | `tickets_update` | `plumbline tickets update` |
+| Edit ticket | agents, tickets | `tickets_update` | `plumbline tickets update` |
 | Why not ready | tickets | `tickets_why` | `plumbline tickets why` |
 
 ## trace

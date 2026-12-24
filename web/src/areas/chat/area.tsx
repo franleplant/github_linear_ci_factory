@@ -47,6 +47,7 @@ export const chat: Area = {
     },
     {
       kind: "decision",
+      brief: lazy(() => import("./Decision").then((m) => ({ default: m.DecisionInShort }))),
       name: t("Decision"),
       icon: Vote,
       to: (id) => `/chat/d/${id}`,
