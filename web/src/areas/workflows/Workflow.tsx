@@ -22,10 +22,7 @@ import { starters } from "./starters";
 
 type Detail = Ops["workflows.get"]["output"];
 
-/**
- * Checks a text a moment after the last change. The answer before stays until the next: without it the
- * drawing would go for a moment, and with it what is chosen there and what can be undone.
- */
+/** Checks a text a moment after the last change. The answer before stays until the next. */
 function useChecked(place: string, text: string) {
   const [settled, setSettled] = useState(text);
   useEffect(() => {
@@ -33,11 +30,12 @@ function useChecked(place: string, text: string) {
     return () => clearTimeout(timer);
   }, [text]);
   const now = useRead("workflows.check", { place, text: settled });
-  const [before, setBefore] = useState(now.data);
+  // What was found last stays until the next answer. Without it the drawing would close whatever is open in it.
+  const [found, setFound] = useState(now.data);
   useEffect(() => {
-    if (now.data) setBefore(now.data);
+    if (now.data) setFound(now.data);
   }, [now.data]);
-  return { read: now, checked: useDeferredValue(now.data ?? before) };
+  return { read: now, checked: useDeferredValue(now.data ?? found) };
 }
 
 /** What a workflow could do, in words, for whoever turns it on (WF-9). */
