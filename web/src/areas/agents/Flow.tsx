@@ -223,7 +223,7 @@ export function Flow() {
                 <p>{t("A workflow starts work by itself when something happens, such as a new ticket. Once one is on, everything it does is on this page while it happens.")}</p>
               </Notice>
             ) : (
-              <Section title={t("Who works on what")}>
+              <Section title={t("How work goes through each workflow")}>
                 <div className="overview">
                   <Numbers flow={flow} />
                   {days > 1 && <Days days={flow.days} />}

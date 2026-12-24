@@ -77,7 +77,7 @@ test("a person sees the page that an agent sees, takes over its machine, and han
     await open(page, `agents/run/${run}`);
     await expect(page.locator(".machine-taken")).toBeVisible();
     await say(page, "Its page says who has the machine. Sam hands it back.");
-    await page.getByRole("button", { name: "Hand the machine back" }).click();
+    await page.getByRole("button", { name: "Hand its machine back" }).click();
     await expect(page.locator(".machine-taken")).toHaveCount(0);
 
     const third = await machine.errand(at);
