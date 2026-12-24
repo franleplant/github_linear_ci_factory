@@ -6,6 +6,7 @@
 //! in `tell`. So a command never waits for its notifications, nothing is told of a command that
 //! failed, and after a crash the follower goes on exactly where it was.
 
+pub mod away;
 pub mod follow;
 pub mod home;
 pub mod model;
@@ -23,7 +24,9 @@ pub fn register(r: Registry) -> Registry {
     model::register_events(r)
         .query::<home::Show>()
         .query::<home::Count>()
+        .query::<home::AtWork>()
         .command::<home::Look>()
+        .query::<away::Since>()
         .query::<ops::List>()
         .query::<ops::Count>()
         .command::<ops::Clear>()

@@ -14,6 +14,7 @@ pub enum For {
     Answers,
     Suggestions,
     Retellings,
+    Descriptions,
 }
 /// Money and a model for one request.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

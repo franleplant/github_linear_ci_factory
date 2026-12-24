@@ -50,7 +50,7 @@ URL = f"http://localhost:{PORT}"
 IMAGE = "docker.io/library/node:22-bookworm"
 DOLLARS = 10
 # The demo shows all of them. An organization of your own chooses.
-USES = ["agents", "drafts", "answers", "suggestions", "retellings"]
+USES = ["agents", "drafts", "answers", "suggestions", "retellings", "descriptions"]
 
 CHECK = f"""name = "Check"
 about = "Tests the shop."

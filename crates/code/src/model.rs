@@ -97,8 +97,17 @@ pub struct Ref {
     /// Whether what it points at can be relied on (ACC-14). A run that looks at a branch which
     /// cannot be is marked.
     pub(crate) origin: Origin,
+    /// Stays with a branch while it exists. Another one of the same name later has its own. `None` for
+    /// one from before there were ids, until it moves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) id: Option<String>,
 }
 impl Ref {
+    /// What no other branch or tag ever has, also not one of the same name later. None for one that is
+    /// older than such ids and was not moved since.
+    pub fn id(&self) -> Option<&str> {
+        self.id.as_deref()
+    }
     pub fn name(&self) -> &str {
         &self.name
     }
@@ -480,6 +489,8 @@ events! {
         to: Oid,
         /// Commits that were on the branch no longer are.
         rewritten: bool,
+        /// The branch itself. Another one of the same name later has another id.
+        id: String,
     }
     BranchDeleted "branch.deleted" "A branch was deleted." { repo: String, branch: String, from: Oid }
     TagMoved "tag.moved" "A tag was created or moved." { repo: String, tag: String, from: Option<Oid>, to: Oid }
@@ -520,6 +531,10 @@ events! {
         commit: Oid,
     }
     ReleaseChanged "release.changed" "The notes or files of a release changed, or a draft was saved." { repo: String, release: String }
+    PartDescribed "repository.part_described" "What the map of a repository says about one of its parts was written or corrected." {
+        repo: String,
+        by_person: bool,
+    }
     FileLocked "repository.file_locked" "Someone locked a file that cannot be merged." { repo: String, lock: String }
     FileUnlocked "repository.file_unlocked" "A locked file can be changed by others again." {
         repo: String,

@@ -9,16 +9,17 @@ use kernel::store::MemStore;
 use kernel::*;
 use serde_json::{Value, json};
 use sim::script::Script;
-use sim::world;
+use sim::world::{self, Pushing};
 use std::sync::Arc;
 use workflows::vault::Vault;
 
 /// Said by people in what each part would send, and nowhere else.
 const PRIVATE: &str = "Marigold";
-const ALL: [&str; 5] = ["agents", "drafts", "answers", "suggestions", "retellings"];
+const ALL: [&str; 6] = ["agents", "drafts", "answers", "suggestions", "retellings", "descriptions"];
 
 struct Org {
     engine: Engine,
+    files: Files,
     script: Arc<Script>,
     boss: Actor,
 }
@@ -27,7 +28,8 @@ impl Org {
         let script = Arc::new(Script::default());
         // It ends whatever it is asked for, however that part wants to be told.
         script.answers(|ask| {
-            let tool = ask.tools.iter().map(|t| t.name).find(|n| ["finish", "retell", "answer"].contains(n));
+            let tool =
+                ask.tools.iter().map(|t| t.name).find(|n| ["finish", "retell", "answer", "describe"].contains(n));
             vec![match tool {
                 Some("finish") => {
                     ("finish", json!({ "outcome": "done", "summary": "Done.", "not_done": [], "tests": "not_run" }))
@@ -35,15 +37,17 @@ impl Org {
                 Some("retell") => {
                     ("retell", json!({ "statements": [{ "text": "They agree.", "messages": [1] }], "terms": [] }))
                 }
+                Some("describe") => ("describe", json!({ "text": "Knows what is there." })),
                 Some("answer") => ("answer", json!({ "statements": [] })),
                 _ => ("say", json!("I do not know.")),
             }]
         });
-        let engine = app::engine(Arc::new(MemStore::default()), Files::memory())
+        let files = Files::memory();
+        let engine = app::engine(Arc::new(MemStore::default()), files.clone())
             .with(Vault::new(vec![[7; 32]]).unwrap())
             .with(Minds::new(script.clone()));
         let boss = Actor { in_person: true, ..Actor::member(&world::found(&engine, "r").owner, "web") };
-        Org { engine, script, boss }
+        Org { engine, files, script, boss }
     }
     fn at(&self, op: &str, input: Value) -> Result<Value, String> {
         world::ask(&self.engine, "r", &self.boss, op, input, None, 10).map(|r| r.output).map_err(|f| match f {
@@ -74,9 +78,14 @@ impl Org {
         assert!(all.iter().all(|u| u["sends"].as_str().unwrap().len() > 20 && !u["to"].as_array().unwrap().is_empty()));
         all.iter().filter(|u| u["on"] == true).map(|u| u["what"].as_str().unwrap().to_owned()).collect()
     }
-    /// What there is to send: a ticket, an agent, and two agents that wrote to each other.
+    /// What there is to send: a ticket, code, an agent, and two agents that wrote to each other.
     fn furnish(&self) -> String {
         let t = self.ok("tickets.create", json!({ "team": "core", "title": format!("{PRIVATE} is late") }));
+        let repo = self.ok("code.create", json!({ "name": "shop" }))["id"].as_str().unwrap().to_owned();
+        let code = format!("pub struct {PRIVATE};\n");
+        let files = [("stock/Cargo.toml", "[package]\nname = \"stock\"\n"), ("stock/src/lib.rs", code.as_str())];
+        let push = Pushing { repo: &repo, branch: "main", from: None, parents: &[], files: &files };
+        world::push(&self.engine, &self.files, "r", &self.boss, &push, 10).unwrap();
         self.ok("agents.save", json!({ "text": "name = 'Helper'\ninstructions = 'Help.'" }));
         for name in ["Ivy", "Max"] {
             let m = self.ok("access.add_member", json!({ "name": name, "kind": "agent" }))["id"].clone();
@@ -102,6 +111,7 @@ impl Org {
             }
             "answers" => self.at("search.ask", json!({ "question": format!("Why is {PRIVATE} late?") })),
             "suggestions" => self.at("search.suggest", json!({ "words": format!("Close the ticket about {PRIVATE}") })),
+            "descriptions" => self.at("code.write_descriptions", json!({ "repo": "shop" })),
             _ => self.at("exchanges.retell", json!({ "exchange": exchange })),
         }
     }

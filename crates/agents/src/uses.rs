@@ -29,10 +29,12 @@ pub enum ModelUse {
     Suggestions,
     /// Retelling what agents wrote to each other.
     Retellings,
+    /// Saying what the parts of a repository are for.
+    Descriptions,
 }
 use ModelUse::*;
 impl ModelUse {
-    pub const ALL: [ModelUse; 5] = [Agents, Drafts, Answers, Suggestions, Retellings];
+    pub const ALL: [ModelUse; 6] = [Agents, Drafts, Answers, Suggestions, Retellings, Descriptions];
     fn title(self) -> &'static str {
         match self {
             Agents => "Agents",
@@ -40,6 +42,7 @@ impl ModelUse {
             Answers => "Answers to questions",
             Suggestions => "Suggested actions",
             Retellings => "Retellings of what agents wrote",
+            Descriptions => "Descriptions of code",
         }
     }
     fn sends(self) -> &'static str {
@@ -53,6 +56,9 @@ impl ModelUse {
                 "What someone wants done, in their words, and parts of what was found for it that they can read."
             }
             Retellings => "The messages between agents that someone wants retold, as far as that person can read them.",
+            Descriptions => {
+                "What a part of a repository says about itself, the names of its files, and what they define."
+            }
         }
     }
 }

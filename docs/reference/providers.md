@@ -25,7 +25,7 @@ It takes:
 | `address` | text | Optional. Where it is reached, such as `https://models.example.com/v1`. The Claude API's own if left out. |
 | `key` | text | Optional. For the Claude API, an API key from the Claude Console. Leave out to keep the one there is, or if your service asks for none. |
 | `models` | list of {name, title, context, output, costs, long, sees} | Optional. The models agents can use. Known already for the Claude API. |
-| `uses` | list of agents\|drafts\|answers\|suggestions\|retellings | Optional. Which parts of Plumbline may send content to a model from now on. `providers.uses` says what each sends. If left out this stays as it is, and with a first provider only agents may. |
+| `uses` | list of agents\|drafts\|answers\|suggestions\|retellings\|descriptions | Optional. Which parts of Plumbline may send content to a model from now on. `providers.uses` says what each sends. If left out this stays as it is, and with a first provider only agents may. |
 
 It answers:
 
@@ -128,7 +128,7 @@ It takes:
 
 | Field | Value | |
 |---|---|---|
-| `use` | agents\|drafts\|answers\|suggestions\|retellings |  |
+| `use` | agents\|drafts\|answers\|suggestions\|retellings\|descriptions |  |
 | `on` | yes or no |  |
 
 It answers:

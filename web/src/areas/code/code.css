@@ -39,6 +39,23 @@
 .code-choose { display: flex; gap: var(--s1); }
 .code-choose [aria-current="true"] { border-color: var(--text); background: var(--chosen); }
 .tags { display: inline-flex; gap: var(--s1); }
+.map { inline-size: 100%; border-collapse: collapse; }
+.map th { padding: var(--s2); text-align: start; font-size: var(--small); font-weight: 500; color: var(--muted); border-block-end: 1px solid var(--line); }
+.map td { padding: var(--s3) var(--s2); vertical-align: top; border-block-end: 1px solid var(--line); }
+.map tr:hover td { background: var(--hover); }
+.map :is(th, td):nth-child(2) { inline-size: 10rem; text-align: end; padding-inline-end: var(--s5); }
+.map :is(th, td):nth-child(3) { inline-size: 17rem; }
+.map td > * + * { margin-block-start: var(--s1); }
+.map .said { max-inline-size: 72ch; }
+.map td .status { display: flex; }
+.map .mono { font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.map .mono:hover { text-decoration: underline; }
+.map-writing { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); }
+.map-label { display: none; }
+.map-look { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
+.map-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2); }
+.map-does { display: grid; gap: var(--s2); max-inline-size: 72ch; }
+.map-claim { min-inline-size: 0; overflow-wrap: anywhere; }
 .rules { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s5); }
 .rules > section { min-inline-size: 0; }
 .owned { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
@@ -61,6 +78,10 @@
 .rules .status > svg { align-self: start; margin-block-start: 4px; color: var(--muted); }
 
 @media (max-width: 720px) {
+  .map thead { display: none; }
+  .map tr { display: block; padding-block: var(--s3); border-block-end: 1px solid var(--line); }
+  .map td, .map :is(th, td):nth-child(n) { display: block; inline-size: auto; padding: var(--s1) 0; text-align: start; border: 0; }
+  .map-label { display: inline; color: var(--muted); }
   /* What changed a file last stands below its name. */
   .listing tbody tr:has(td + td) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-block-end: 1px solid var(--line); }
   .listing tr:has(td + td) > td:nth-child(n) { inline-size: auto; block-size: auto; border: 0; padding-block: var(--s2); }

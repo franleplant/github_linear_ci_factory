@@ -32,6 +32,7 @@ fn of(what: For) -> ModelUse {
         For::Answers => ModelUse::Answers,
         For::Suggestions => ModelUse::Suggestions,
         For::Retellings => ModelUse::Retellings,
+        For::Descriptions => ModelUse::Descriptions,
     }
 }
 

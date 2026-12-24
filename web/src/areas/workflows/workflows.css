@@ -282,3 +282,8 @@
   flex-wrap: wrap;
   gap: var(--s2);
 }
+
+/* What a person should look at in a run, and what its agents reported. */
+.workflows-flags { list-style: none; padding: 0; display: grid; gap: var(--s4); }
+:is(.workflows-flags, .workflows-report) h3 { font-size: var(--body); font-weight: 500; margin-block-end: var(--s1); }
+.workflows-report + .workflows-report { margin-block-start: var(--s4); }

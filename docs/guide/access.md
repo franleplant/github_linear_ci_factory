@@ -41,6 +41,35 @@ plumbline access change-team payments --name "Payments and billing"
 plumbline access remove-from-team payments $GRACE
 ```
 
+### Teams inside teams
+
+A team can be inside another. Everyone in it then also has what the outer team was given, now and later, and counts as part of the outer team where it is asked for a review, mentioned, or answers for an agent. It never works the other way: the outer team gets nothing of the inner one.
+
+You need manage access to the outer team. The answer says who gains and who loses access to what, so ask for a preview first.
+
+```sh
+plumbline access create-team "Refunds" refunds
+plumbline access place-team refunds --inside payments --preview
+plumbline access place-team refunds --inside payments
+```
+
+A team is inside one other at most. To move it, name the new one. To take it out, name none. Whoever manages either of the two can do that. A circle of teams is refused, and the refusal shows the circle.
+
+```sh
+plumbline access place-team payments --inside refunds   # refused
+plumbline access place-team refunds --why 'They work on their own now'
+```
+
+### Teams that follow a group
+
+If the identity provider tells Plumbline about its groups, a team can follow one. The people in the team are then those in the group, now and whenever it changes, and nobody adds or removes them here. Agents are still added here. A preview says who joins, who leaves, and who gains and loses access.
+
+```sh
+plumbline access groups --team payments
+```
+
+With the `id` of a group from there, `access follow-group` links it. Without one, it stops following, and everyone in the team stays.
+
 ## Invite people
 
 People can be invited by email, or by a link. A guest sees only what they are invited to, and can read or write there, but not manage it.
@@ -118,7 +147,7 @@ plumbline access change-organization --trusts-members=false
 
 ## Single sign-on
 
-Members can sign in through the identity provider your organization already has, over OpenID Connect or SAML. The provider can also add and remove members by itself, over SCIM at `https://YOUR_SERVER/scim/YOUR_ORGANIZATION`.
+Members can sign in through the identity provider your organization already has, over OpenID Connect or SAML. The provider can also add and remove members by itself, over SCIM at `https://YOUR_SERVER/scim/YOUR_ORGANIZATION`. A team can follow a group of the provider: its people are then those in the group, and are changed there.
 
 ```sh
 plumbline access single-sign-on
@@ -141,6 +170,24 @@ Any name in the history can be looked up, with who answers for it. Administrator
 plumbline access who $ADA
 plumbline access audit --limit 10
 plumbline access audit --object team:payments --event access.
+```
+
+## Reviewing who has access
+
+A review puts everything that gives access to the people who manage it: people, guests, agents, access tokens, connections and secrets. They see when each was last used, who added it and what it reaches, and keep it or end it. Nobody confirms their own access, unless there is no one else.
+
+An administrator starts one, or sets how often one starts by itself. If the rule says so, what nobody confirms in time ends. The last owner never loses access that way.
+
+```sh
+plumbline access start-review --days 14
+plumbline access reviews
+plumbline access review-rules
+```
+
+Setting the rule and answering are decisions of a person, so they are confirmed on screen, on the organization's page.
+
+```sh
+plumbline access set-review-rules --every-days 90 --ends --reason "Our auditor asks for it"   # refused
 ```
 
 ## What is held up

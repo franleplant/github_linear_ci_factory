@@ -30,7 +30,7 @@ test("someone decides what a model provider gets, and sees what each part sends"
     // Only with the first provider. The other scripts may have left one.
     const first = (await form.getByRole("group", { name: "What may use it" }).count()) > 0;
     if (first) {
-      await say(page, "Five parts of Plumbline could use it. Each says what it would send.");
+      await say(page, "Six parts of Plumbline could use it. Each says what it would send.");
       await look(page);
       await form.getByLabel(/^Answers to questions/).uncheck();
     }

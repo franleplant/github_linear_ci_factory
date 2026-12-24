@@ -13,6 +13,37 @@ A member or team was given a new access level to a place, higher or lower.
 | `level` | none\|read\|write\|manage |  |
 
 
+## access_review.answered
+
+Someone confirmed access in a review, or ended it.
+
+| Field | Value | |
+|---|---|---|
+| `review` | text |  |
+| `thing` | text |  |
+| `kept` | yes or no |  |
+
+
+## access_review.over
+
+A review of access is over.
+
+| Field | Value | |
+|---|---|---|
+| `review` | text |  |
+| `unanswered` | number |  |
+| `lapsed` | number |  |
+
+
+## access_review.started
+
+A review of who and what has access started.
+
+| Field | Value | |
+|---|---|---|
+| `review` | text |  |
+
+
 ## account.created
 
 Someone signed up.
@@ -181,6 +212,7 @@ Commits were pushed or merged to a branch, or a branch was created.
 | `from` | text | Optional. Absent when the branch is new. |
 | `to` | text |  |
 | `rewritten` | yes or no | Commits that were on the branch no longer are. |
+| `id` | text | The branch itself. Another one of the same name later has another id. |
 
 
 ## branch_rule.changed
@@ -1136,6 +1168,16 @@ Someone reacted to a message, or took a reaction back.
 | `added` | yes or no |  |
 
 
+## organization.access_review_changed
+
+When access is reviewed changed, or what follows if nobody confirms it.
+
+| Field | Value | |
+|---|---|---|
+| `every_days` | number |  |
+| `ends` | yes or no |  |
+
+
 ## organization.changed
 
 A setting of the whole organization changed.
@@ -1265,6 +1307,18 @@ Someone said how a project is going.
 |---|---|---|
 | `project` | text |  |
 | `health` | on_track\|at_risk\|off_track |  |
+
+
+## proof.given
+
+A step of a run was given a proof of who it is, for one service. It is renewed while the step runs.
+
+| Field | Value | |
+|---|---|---|
+| `run` | text |  |
+| `workflow` | text |  |
+| `step` | text |  |
+| `service` | text | The one service that it is for. |
 
 
 ## proposal.asked
@@ -1949,6 +2003,16 @@ The packages that a repository uses changed, and were compared with what is know
 | `repo` | text |  |
 
 
+## repository.part_described
+
+What the map of a repository says about one of its parts was written or corrected.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `by_person` | yes or no |  |
+
+
 ## repository.restored
 
 A deleted repository was brought back.
@@ -2309,6 +2373,16 @@ A team was created.
 | `team` | text |  |
 
 
+## team.follows_group
+
+A team began to follow a group of the identity provider, or stopped.
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `group` | text | Optional. |
+
+
 ## team.joined
 
 A member was added to a team.
@@ -2329,6 +2403,16 @@ A member left a team or was taken out of it.
 | `member` | text |  |
 
 
+## team.placed
+
+A team was put inside another, and has what that one was given.
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `inside` | text |  |
+
+
 ## team.reviews_changed
 
 A team changed how it shares reviews among its members.
@@ -2337,6 +2421,16 @@ A team changed how it shares reviews among its members.
 |---|---|---|
 | `team` | text |  |
 | `each` | number |  |
+
+
+## team.taken_out
+
+A team was taken out of the one it was inside of.
+
+| Field | Value | |
+|---|---|---|
+| `team` | text |  |
+| `out_of` | text |  |
 
 
 ## team.workflow_changed
