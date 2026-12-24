@@ -11,7 +11,7 @@ import { Who, WhoByName } from "./who";
 
 type Node = { type: string; value?: string; url?: string; children?: Node[] };
 
-const NAMED = /\b([a-z]+):([A-Za-z0-9_./-]*[A-Za-z0-9])/;
+const NAMED = /\b([a-z]+):([A-Za-z0-9_./:-]*[A-Za-z0-9])/;
 /** Leaves no doubt which of two people with the same name. */
 const MEMBER = /(?<![\w@./])@member:([A-Za-z0-9]+)/;
 const PICTURE = /:([a-z0-9][a-z0-9_-]*):/;

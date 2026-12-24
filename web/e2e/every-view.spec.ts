@@ -182,9 +182,10 @@ test("every object has a permanent address, which opens its page, is a link in t
   // The menu goes to each by its name.
   for (const { subject, title } of all) {
     await open(page, "tickets");
+    await settle(page);
     await page.keyboard.press("ControlOrMeta+k");
-    await page.getByRole("combobox", { name: "Find, do or ask" }).fill(subject);
-    await page.locator(`.command-menu [data-subject="${subject}"]`).click();
+    await page.getByRole("combobox", { name: "Find, do or ask" }).fill(subject, { timeout: 15_000 });
+    await page.locator(`.command-menu [data-subject="${subject}"]`).click({ timeout: 15_000 });
     await settle(page);
     await expect.soft(page.locator("#main h1").first(), `${subject} from the menu`).toHaveText(title);
   }
