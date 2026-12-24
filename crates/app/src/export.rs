@@ -348,6 +348,8 @@ const SENT: &str = "What was sent to outgoing addresses.";
 const RETOLD: &str = "What a model retold of what agents wrote to each other, which is in `messages`, `ticket-notes` and `agent-sessions`.";
 const ADDED: &str =
     "What the agents that added or changed another agent could do at that time. Who did so is in `history`.";
+const UNPUSHED: &str =
+    "Work in a workbench that was not pushed. It is kept for some days, for whoever opened the workbench.";
 /// Tables that are not in any export, each with the reason, which is in the archive too.
 const LEFT_OUT: &[(&str, &str)] = &[
     ("agent_counts", ADDED),
@@ -458,4 +460,5 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("repo_offer", OTHERS),
     ("visitor", OTHERS),
     ("outgoing_delivery", SENT),
+    ("workbench_unpushed", UNPUSHED),
 ];
