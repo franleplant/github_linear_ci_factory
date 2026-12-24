@@ -677,6 +677,24 @@ A cycle of a team began.
 | `cycle` | text |  |
 
 
+## dashboard.removed
+
+A page of numbers was removed.
+
+| Field | Value | |
+|---|---|---|
+| `dashboard` | text |  |
+
+
+## dashboard.saved
+
+A page of numbers was made or changed.
+
+| Field | Value | |
+|---|---|---|
+| `dashboard` | text |  |
+
+
 ## decision.answered
 
 A decision was made by choosing an option.
