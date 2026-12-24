@@ -175,13 +175,15 @@ let following: QueryClient | undefined;
 const asked = new WeakMap<Query, { round: number; hashes: Set<string> }>();
 const roundOf = (q: Query): number => q.state.dataUpdateCount + q.state.errorUpdateCount;
 const isRead = (q: Query): boolean => q.meta?.read === true;
+/** It asks again by itself, because nothing that happens in the organization changes it. */
+const isApart = (q: Query): boolean => q.meta?.apart === true;
 
 /**
  * Notes who may be asking this. A function cannot know which query called it, so it counts for each
  * that is being fetched. At worst, one of them is then asked again without need. False if there is none.
  */
 function note(client: QueryClient, key: QueryKey): boolean {
-  const asking = client.getQueryCache().findAll({ type: "active", fetchStatus: "fetching", predicate: (q) => !isRead(q) });
+  const asking = client.getQueryCache().findAll({ type: "active", fetchStatus: "fetching", predicate: (q) => !isRead(q) && !isApart(q) });
   for (const q of asking) {
     const known = asked.get(q);
     if (known?.round === roundOf(q)) known.hashes.add(hashKey(key));
@@ -322,7 +324,7 @@ export async function callAll<O extends Paged>(op: O, input: Ops[O]["input"]): P
   return items as Ops[O]["output"]["items"][number][];
 }
 
-/** What is on screen at one moment, to see later whether any of it became another one. */
+/** What is on screen of the organization at one moment, to see later whether any of it became another one. */
 export type Shown = Map<string, unknown>;
 /** Whether all of it is still on screen and unchanged. More may have come. */
 export const unchanged = (before: Shown, now: Shown): boolean => [...before].every(([hash, data]) => now.has(hash) && now.get(hash) === data);
@@ -332,7 +334,8 @@ export function useCurrent(op: OpName): { at: () => number | undefined; refresh:
   const client = useQueryClient();
   return {
     // An answer that is another one in no way stays the same thing in memory, however often it is read.
-    shown: () => new Map(client.getQueryCache().findAll({ type: "active" }).map((q) => [q.queryHash, q.state.data])),
+    // How the server itself is doing is another one each time, and nobody changed that.
+    shown: () => new Map(client.getQueryCache().findAll({ type: "active", predicate: (q) => !isApart(q) }).map((q) => [q.queryHash, q.state.data])),
     at: () => {
       const reads = client.getQueryCache().findAll({ type: "active", predicate: (q) => q.state.status === "success" && ofAccount(q.queryKey[0]) === ofAccount(op) });
       const known = reads.flatMap((q) => readAt.get(q.queryHash) ?? []);
@@ -346,7 +349,8 @@ export function useCurrent(op: OpName): { at: () => number | undefined; refresh:
  * Reads again what is on screen. A first read that is still under way is not started anew by that,
  * and its answer may be from before the change, so it is asked once more when it is there.
  */
-async function readAgain(client: QueryClient, which: (q: Query) => boolean = () => true): Promise<void> {
+async function readAgain(client: QueryClient, some: (q: Query) => boolean = () => true): Promise<void> {
+  const which = (q: Query) => !isApart(q) && some(q);
   const first = client.getQueryCache().findAll({ type: "active", fetchStatus: "fetching", predicate: (q) => q.state.data === undefined });
   await client.invalidateQueries({ predicate: which });
   await Promise.all(first.filter(which).map((q) => client.invalidateQueries({ queryKey: q.queryKey, exact: true })));
@@ -447,6 +451,8 @@ export function useReadsOnScreen(): { op: OpName; input: unknown }[] {
 export function useStatus() {
   return useQuery<Ops["status.get"]["output"], Refused>({
     queryKey: ["status"],
+    // It is about the server, and another one each time.
+    meta: { apart: true },
     queryFn: () => call("status.get", {}),
     refetchInterval: (q) => (q.state.data?.all_working && !q.state.error ? 60_000 : 15_000),
     staleTime: 10_000,
@@ -471,7 +477,7 @@ export function useLive(): boolean {
         timer = undefined;
         last = Date.now();
         // What is about one's own account happens elsewhere. It is read again on coming back to the page.
-        const old = client.getQueryCache().findAll({ type: "active", predicate: (q) => !isCurrent(q) && !(opened && ofAccount(q.queryKey[0])) });
+        const old = client.getQueryCache().findAll({ type: "active", predicate: (q) => !isApart(q) && !isCurrent(q) && !(opened && ofAccount(q.queryKey[0])) });
         // An answer that is on its way may still turn out to be kept current. To ask again before it
         // is there would only add to the work of a server that is slow already.
         const coming = new Set(old.filter((q) => q.state.fetchStatus === "fetching"));
