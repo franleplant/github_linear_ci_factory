@@ -21,8 +21,8 @@
 }
 .brings { list-style: none; padding: 0; display: grid; gap: var(--s2); }
 .brings > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s3); overflow-wrap: anywhere; }
-.workflows-plain, .workflows-steps, .workflows-files, .tests, .workflows-causes, .signs, .earlier, .approvals, .secrets, .budgets, .considered-list, .test-history { list-style: none; padding: 0; }
-.workflows-causes, .signs, .workflows-files, .earlier, .approvals, .test-history { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
+.workflows-plain, .workflows-steps, .workflows-files, .tests, .workflows-causes, .workflows-pauses, .signs, .earlier, .approvals, .secrets, .budgets, .considered-list, .test-history { list-style: none; padding: 0; }
+.workflows-causes, .workflows-pauses, .signs, .workflows-files, .earlier, .approvals, .test-history { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); }
 .workflows-fact-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .run-note { color: var(--muted); overflow-wrap: anywhere; }
 .run-note[data-state="failed"] { color: var(--bad); }

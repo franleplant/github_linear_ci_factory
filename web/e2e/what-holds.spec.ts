@@ -147,7 +147,13 @@ test("a repository says what must always hold, and a bare claim gets its evidenc
   const { shop, property, boss } = await change(page, request, "counter");
   await signIn(page);
   await open(page, "evidence");
-  await expect(page.getByRole("listitem").filter({ has: page.getByRole("link", { name: "counter" }) })).toContainText("1 claim, supported");
+  // The change fails one of its own claims and removes tests, so it is named before anyone opens the repository.
+  const look = page.getByRole("list", { name: "To look at in counter" }).getByRole("listitem");
+  await expect(look).toHaveCount(1);
+  await expect(look).toContainText("Give back a part of an order");
+  await expect(look).toContainText("1 claim fails");
+  await page.screenshot({ path: "../evidence-out/evidence-overview.png" });
+  await say(page, "Evidence opens on what needs a look: here a pull request with a claim that fails.");
   await page.getByRole("link", { name: "counter" }).click();
   await expect(page.getByText("The claim is supported on this version")).toBeVisible();
   await say(page, "Each repository has a list of what must always hold, whatever changes.");
@@ -308,6 +314,11 @@ test("the evidence fits a phone and the dark", async ({ page, request }) => {
 test("a repository's own view shows its evidence, and can do nothing else", async ({ page, request }) => {
   const made = await shop(page, request, "views");
   await signIn(page);
+  // An address that leads nowhere says so, and shows the way.
+  await open(page, "evidence/views");
+  await expect(page.getByText("There is no page of evidence at this address.")).toBeVisible();
+  await page.getByRole("link", { name: "Show all repositories" }).click();
+  await expect(page.getByRole("link", { name: "views", exact: true })).toBeVisible();
   const result = async (tool: RegExp) => {
     await open(page, "evidence/r/views/results");
     await page.getByRole("link", { name: tool }).first().click();

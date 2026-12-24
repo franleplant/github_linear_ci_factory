@@ -70,7 +70,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `workflow` | {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, held, repairs, missed, created_at, created_by} |  |
+| `workflow` | {id, place, owner, name, about, status, version, latest, reviewed, waits, path, of_agent, listens, uses, shared, held, paused_by, repairs, missed, created_at, created_by} |  |
 | `agents` | list of {id, version, definition} | The agents that work in it. Those there already that could do the work are used again. |
 | `waits_for` | list of text | Places its agents cannot reach yet, because you do not manage them. Someone who does can give them access. |
 
@@ -133,7 +133,7 @@ It answers:
 | `edited` | yes or no | Optional. Its version is one that only a branch has, and not the one in force. |
 | `rehearsal` | yes or no | Optional. It only shows what would happen: no other workflow starts because of it. |
 | `started` | yes or no | Any step was started, so stopping it cleans up. |
-| `pause` | {cause, by, at, until, was_cancelling, told} | Optional. |
+| `pause` | {cause, by, at, also, until, was_cancelling, told} | Optional. |
 | `created_at` | number |  |
 | `created_seq` | number |  |
 | `started_at` | number | Optional. |

@@ -34,6 +34,7 @@ pub mod links;
 pub mod measure;
 pub mod model;
 pub mod ops;
+pub mod overview;
 pub mod page;
 pub mod pictures;
 pub mod policy;
@@ -75,6 +76,7 @@ pub fn register(r: Registry) -> Registry {
         .query::<ops::Results>()
         .command::<ops::Repeat>()
         .command::<ops::OpenTicket>()
+        .query::<overview::Look>()
         .query::<ops::Properties>()
         .query::<ops::ClaimHistory>()
         .query::<ops::About>()

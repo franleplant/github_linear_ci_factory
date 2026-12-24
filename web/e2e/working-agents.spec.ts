@@ -111,7 +111,7 @@ test("a person connects a model, describes an agent, and watches it work on a ne
     const run = page.getByRole("dialog");
     await expect(run.getByRole("list", { name: "Its plan" })).toContainText("Open what has to be done first");
     await say(page, "This is live: its plan, what it is doing now, and what it has cost.");
-    await expect(run.getByText("Partly done")).toBeVisible({ timeout: filming ? 60_000 : 15_000 });
+    await expect(run.locator(".outcome").getByText("Partly done")).toBeVisible({ timeout: filming ? 60_000 : 15_000 });
     await expect(run).toContainText("which browser the export fails in");
     await look(page);
     await say(page, "It says plainly what it did, what it did not do, and what a person should look at.");
