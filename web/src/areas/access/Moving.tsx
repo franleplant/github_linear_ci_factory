@@ -1,6 +1,6 @@
 // Putting a team inside another, or taking it out (ACC-15). Whoever does it sees first who gains and
 // who loses access to what.
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useWouldAnswer } from "../../api/client";
 import type { Ops, ReachChange } from "../../api/ops.gen";
 import { plural, t } from "../../text";
@@ -22,14 +22,12 @@ function Changes(p: { title: string; all: ReachChange[] }) {
   );
 }
 
-/** What a move would change, asked of the server. */
-function WhatChanges(p: { input: Ops["access.place_team"]["input"] }) {
-  const would = useWouldAnswer("access.place_team", p.input, true);
-  if (would.error) return <RefusalText error={would.error} />;
-  if (!would.data) return <p className="muted">{t("Working out who gains and who loses access")}</p>;
-  const { changes, more, unseen } = would.data;
+/** Who gains and who loses access to what, as the server worked it out. */
+export function Reach(p: { said: Pick<Ops["access.place_team"]["output"], "changes" | "more" | "unseen">; children?: ReactNode }) {
+  const { changes, more, unseen } = p.said;
   return (
     <div className="reach" role="status">
+      {p.children}
       {changes.length === 0 && unseen === 0 && <p>{t("Nobody's access changes.")}</p>}
       {changes.map((c) => (
         <section key={c.place} aria-label={c.place}>
@@ -46,7 +44,15 @@ function WhatChanges(p: { input: Ops["access.place_team"]["input"] }) {
   );
 }
 
-const Why = () => <TextField name="why" label={t("Why")} hint={t("Whoever loses access is shown this and your name.")} maxLength={500} />;
+/** What a move would change, asked of the server. */
+function WhatChanges(p: { input: Ops["access.place_team"]["input"] }) {
+  const would = useWouldAnswer("access.place_team", p.input, true);
+  if (would.error) return <RefusalText error={would.error} />;
+  if (!would.data) return <p className="muted">{t("Working out who gains and who loses access")}</p>;
+  return <Reach said={would.data} />;
+}
+
+export const Why = () => <TextField name="why" label={t("Why")} hint={t("Whoever loses access is shown this and your name.")} maxLength={500} />;
 
 /** Puts a team inside one that is chosen, or one that is chosen inside this team. */
 export function MoveTeam(p: { name: string } & ({ team: string; from?: string | null | undefined } | { into: string; held: string[] })) {

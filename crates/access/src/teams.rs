@@ -1,3 +1,4 @@
+use crate::groups;
 use crate::model::*;
 use kernel::access::{Place, TeamMember, Within, names};
 use kernel::tx::Page;
@@ -39,6 +40,10 @@ pub struct TeamPage {
     pub inside: Option<String>,
     /// The teams directly inside it, which have its access too.
     pub teams: Vec<String>,
+    /// The group of the identity provider that says who is in it. Then people are added and taken
+    /// out there, and only agents here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follows: Option<groups::GroupOut>,
     /// What the team was given elsewhere, where you can see it.
     pub access: Vec<Grant>,
     pub can_manage: bool,
@@ -68,6 +73,7 @@ impl Query for GetTeam {
         Ok(TeamPage {
             inside,
             teams,
+            follows: groups::followed(view, &i.team)?,
             can_manage: view.level(&place.scope)? >= Level::Manage,
             members: members.into_iter().map(|m| m.member).collect(),
             access,
@@ -165,6 +171,7 @@ impl Command for AddToTeam {
         if tx.get::<TeamMember>(&t.key())?.is_some() {
             return Ok(t);
         }
+        groups::by_hand(tx, &t.team, &t.member)?;
         tx.put(&t)?;
         forget(tx, &place.scope, &t.member)?;
         tx.emit(&place.scope, &place.scope.0, &TeamJoined { team: t.team.clone(), member: t.member.clone() })?;
@@ -193,6 +200,7 @@ impl Command for RemoveFromTeam {
         if tx.get::<TeamMember>(&t.key())?.is_none() {
             return Err(Fault::conflict("They are not in this team."));
         }
+        groups::by_hand(tx, &t.team, &t.member)?;
         let managers = Managers::of(tx, std::slice::from_ref(&t.member), None)?;
         tx.as_system("decided above", |tx| tx.remove(&t))?;
         managers.still(tx)?;

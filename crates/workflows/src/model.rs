@@ -392,6 +392,10 @@ pub struct Run {
     /// What it gives back to a run that started it.
     #[serde(default)]
     pub output: Value,
+    /// It succeeded, but an agent in it said that it did only a part of its work, or could not do it at
+    /// all and the run went on without (FAC-11).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub partly: bool,
     /// How many runs led to this one (WF-13).
     pub depth: u64,
     /// Whoever started it by hand. The run can do nothing they could not, unless the workflow

@@ -1,6 +1,6 @@
 //! Runs operations against a store.
 
-use crate::access::{self, Actor, Scope, Token};
+use crate::access::{self, Actor, Here, Scope, Token};
 use crate::event::Event;
 use crate::key::encode;
 use crate::log::{LogRecord, sha256_hex};
@@ -431,6 +431,7 @@ impl Engine {
                         if let Some(mut t) = tx.get::<Token>(&hash)? {
                             t.last_used = Some(tx.now());
                             tx.put(&t)?;
+                            tx.put(&Here { member: t.member, at: tx.now() })?;
                         }
                         Ok(Value::Null)
                     });

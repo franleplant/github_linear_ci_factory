@@ -4,6 +4,8 @@ import { type Server, createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 
 type Message = { role: string; content: string };
+/** What Plumbline asks of a model that was just connected: to use this one tool, which no agent has. */
+const TRIED = "ready";
 /** What it asks for in one answer: tools with their input. It thinks aloud first if there is a thought. */
 export type Line = { thought?: string; uses: [string, object][] };
 
@@ -18,12 +20,11 @@ export class Mind {
       const parts: Buffer[] = [];
       request.on("data", (part: Buffer) => parts.push(part));
       request.on("end", () => {
-        const asked = JSON.parse(Buffer.concat(parts).toString()) as { model: string; messages: Message[] };
-        // Whoever connects it has it tried at once. That is no conversation, and it does not keep anyone waiting.
-        const tried = asked.messages.at(-1)?.content.startsWith("Call the tool `ready`") ?? false;
-        if (!tried) this.heard.push(asked);
+        const asked = JSON.parse(Buffer.concat(parts).toString()) as { model: string; messages: Message[]; tools?: { function: { name: string } }[] };
+        const isTried = asked.tools?.length === 1 && asked.tools[0]?.function.name === TRIED;
+        if (!isTried) this.heard.push(asked);
         const turn = asked.messages.filter((m) => m.role === "assistant").length;
-        const line = tried ? { uses: [["ready", {}]] as Line["uses"] } : next(turn, asked.messages);
+        const line = isTried ? { uses: [[TRIED, {}]] } satisfies Line : next(turn, asked.messages);
         const tool_calls = line.uses.map(([name, input], n) => ({ id: `${turn}-${n}`, type: "function", function: { name, arguments: JSON.stringify(input) } }));
         const message = { role: "assistant", content: line.thought ?? "", tool_calls };
         const answer = { choices: [{ message, finish_reason: "tool_calls" }], usage: { prompt_tokens: 1800 + turn * 400, completion_tokens: 160 } };

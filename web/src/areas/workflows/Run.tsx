@@ -5,10 +5,10 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { fileUrl, useAll, useRead } from "../../api/client";
 import type { Artifact, LikelyCause, Ops, Run, RunPauseCause, StepRun } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, shortDate, t } from "../../text";
-import { Act, By, EvidenceOf, Facts, Loaded, More, ObjectPage, Reference, Section, Side, StatusMark, Tag, Time, Who, useNow } from "../../ui";
+import { Act, By, EvidenceOf, Facts, Loaded, More, ObjectPage, OutcomeOf, PartlyMark, Preview, Reference, RunMark, Section, Side, StatusMark, Tag, Time, Who, outcomeIn, useNow } from "../../ui";
 import { Cause, Commit, Lasted, PlaceName, PlainLink, Told, Took, Untrusted, dollars, eventOf, itemName, inPlace, size } from "./common";
 import { Log, lineAddress } from "./Log";
-import { RunMark, StepMark } from "./marks";
+import { StepMark } from "./marks";
 import { OpenTerminal } from "./Previews";
 import { TestResults } from "./Tests";
 import { Conditions, WouldDo, expected } from "./Try";
@@ -188,6 +188,7 @@ function Inside(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[] 
   const live = s.state === "running";
   const shown = attempt ?? s.attempt;
   const says = p.detail.definition.steps?.[s.at];
+  const reported = s.kind === "agent" ? outcomeIn(s.output) : undefined;
   const logs = !s.items && !s.would && (s.kind === "command" || s.kind === "agent") && s.attempt > 0;
   return (
     <div className="step-inside">
@@ -237,7 +238,7 @@ function Inside(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[] 
       )}
       {logs && <Log key={shown} run={s.run} at={s.at} item={s.item} attempt={shown} live={live && shown === s.attempt} failed={s.state === "failed"} label={t("Log of {step}", { step: s.name })} />}
       {p.files.length > 0 && <Files files={p.files} />}
-      {!s.items && <Output value={s.output} />}
+      {!s.items && (reported ? <OutcomeOf outcome={reported} /> : <Output value={s.output} />)}
     </div>
   );
 }
@@ -274,7 +275,7 @@ function Step(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[]; f
         <Bar {...p} />
         <span className="step-time small">{s.started_at && <Took from={s.started_at} to={s.ended_at} />}</span>
         <span className="step-cost small">{cost > 0 && <span title={t("What it cost")}>{dollars(cost)}</span>}</span>
-        {s.would && s.state === "succeeded" ? <StatusMark mark="dashed">{t("Not done")}</StatusMark> : <StepMark state={s.state} />}
+        {s.would && s.state === "succeeded" ? <StatusMark mark="dashed">{t("Not done")}</StatusMark> : s.kind === "agent" && s.state === "succeeded" && outcomeIn(s.output)?.outcome === "partly" ? <PartlyMark /> : <StepMark state={s.state} />}
       </button>
       <div id={`${id}-inside`} hidden={!p.open}>
         {p.open && <Inside run={p.run} step={s} detail={p.detail} files={p.files} />}
@@ -350,7 +351,47 @@ function Actions(p: { detail: Detail }) {
   return (
     <>
       {run.state !== "succeeded" && <Act op="runs.rerun" input={{ run: run.id, from_failed: true }} label={t("Run again from the failure")} primary onDone={open} />}
-      <Act op="runs.rerun" input={{ run: run.id }} {...(run.state === "succeeded" ? { primary: true } : { label: t("Run all again") })} onDone={open} />
+      <Act op="runs.rerun" input={{ run: run.id }} {...(run.state === "succeeded" ? {} : { label: t("Run all again") })} onDone={open} />
+    </>
+  );
+}
+
+/** What came of the work of agents, before how it was done: what a person should look at, and what each agent reported. */
+function Went(p: { detail: Detail }) {
+  const { run, steps } = p.detail;
+  const flags = useRead("flags.list", { run: run.id }, run.has_agent).data?.items ?? [];
+  const reports = steps.flatMap((s) => {
+    const outcome = s.kind === "agent" && !s.items ? outcomeIn(s.output) : undefined;
+    return outcome ? [{ s, outcome }] : [];
+  });
+  return (
+    <>
+      {flags.length > 0 && (
+        <Section title={t("Worth a look")}>
+          <ul className="workflows-flags">
+            {flags.map((f) => (
+              <li key={f.id}>
+                <h3>
+                  <Link to={`/agents/flag/${f.id}`} dir="auto">
+                    {f.title}
+                  </Link>
+                </h3>
+                <Preview subject={`flag:${f.id}`} />
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      {reports.length > 0 && (
+        <Section title={reports.length === 1 ? t("What the agent reported") : t("What the agents reported")}>
+          {reports.map(({ s, outcome }) => (
+            <div key={`${s.at}-${s.item}`} className="workflows-report">
+              {reports.length > 1 && <h3 dir="auto">{s.item > 0 ? `${s.name}: ${itemName(s.each) || number(s.item)}` : s.name}</h3>}
+              <OutcomeOf outcome={outcome} unsure={flags.some((f) => f.decisions.at(-1)?.harmless !== true)} />
+            </div>
+          ))}
+        </Section>
+      )}
     </>
   );
 }
@@ -439,6 +480,7 @@ export function OneRun() {
               </nav>
             )}
             <Conditions run={run} definition={definition} />
+            {over(run.state) && <Went detail={d} />}
             {run.state === "failed" && !run.trial && (
               <>
                 <Why run={run} />

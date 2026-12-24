@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Navigate, Route, Routes, useParams } from "react-router";
 import { t } from "../../text";
-import { Page, Tabs } from "../../ui";
+import { Nowhere, Page, Tabs } from "../../ui";
 import { Approvals, OneApproval } from "./Approvals";
 import { BetweenList, OneExchange } from "./Between";
 import { EditAgent, NewAgent } from "./Editor";
@@ -67,6 +67,7 @@ export function Agents() {
       <Route path="connections" element={<Connections />} />
       <Route path="connections/:id" element={<OneConnection />} />
       <Route path="models" element={<Models />} />
+      <Route path="*" element={<Nowhere />} />
     </Routes>
   );
 }

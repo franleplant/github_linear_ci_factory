@@ -1,4 +1,4 @@
-// What needs someone now, (NAV-2). The server decides the order: what may be going
+// What needs someone now (NAV-2). The server decides the order: what may be going
 // wrong, then what people wait for, then agents, then other work, then the rest, each by how long. The one that is open
 // is beside the list, with everything it takes to settle it.
 import { ChevronLeft, CircleHelp } from "lucide-react";
@@ -6,8 +6,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Link, Navigate, Route, Routes, useNavigate, useSearchParams } from "react-router";
 import { useAll, useRead, useStart } from "../../api/client";
 import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops, SameQuestion } from "../../api/ops.gen";
-import { fromServer, plural, t } from "../../text";
-import { Act, By, Day, Keys, Loaded, Notice, Page, Reference, Rows, Said, Section, StatusMark, Tag, Time, Who, WishMark, useCommand, useKind, useMembers, useNames } from "../../ui";
+import { fromServer, plural, rich, t } from "../../text";
+import { Act, By, Day, Keys, Loaded, Notice, Page, Preview, Reference, Rows, Said, Section, Shows, StatusMark, Tag, Time, Who, WishMark, useBrief, useCommand, useGlance, useKind, useMembers, useNames } from "../../ui";
 import { Away } from "./Away";
 import { Line } from "./Line";
 import "./home.css";
@@ -26,13 +26,14 @@ const keyOf = (n: Need): string => `${n.kind}-${n.about}`;
 const wide = () => matchMedia("(min-width: 1001px)").matches;
 
 /** One thing that needs someone. It opens beside the list, or on a phone in place of it. */
-function NeedRow(p: { need: Need; here: boolean; onAgain: () => void }) {
+function NeedRow(p: { need: Need; here: boolean; twin: boolean; onAgain: () => void }) {
   const { need } = p;
   const { kind, id } = useKind(need.about);
   const go = useNavigate();
   const name = useNames();
   // In one line, without anything in it to press.
   const said = need.said?.replace(/@member:([\w-]+)/g, (_, m: string) => name(m)).replace(/\s+/g, " ");
+  const place = useGlance(p.twin ? need.place : "").data?.title;
   const to = `?need=${encodeURIComponent(keyOf(need))}`;
   const Icon = kind?.icon ?? CircleHelp;
   return (
@@ -64,6 +65,8 @@ function NeedRow(p: { need: Need; here: boolean; onAgain: () => void }) {
           </StatusMark>
         )}
         {need.same ? <span>{plural(need.same.length, { one: "{n} asks this", other: "{n} ask the same" })}</span> : <span dir="auto">{fromServer(need.what)}</span>}
+        {/* Two that read alike are told apart by where they were asked. */}
+        {p.twin && place && <span>{rich("in {place}", { place: <bdi key="place">{place}</bdi> })}</span>}
         {need.kind !== "request" && <WishMark subject={need.about} />}
       </span>
       {said && (
@@ -180,6 +183,17 @@ function Open(p: { about: string; primary?: boolean; label?: string }) {
   );
 }
 
+/** What the evidence of a change comes to, so that whoever reviews it knows how much there is to look at. */
+function Evidence(p: { of: string }) {
+  const [brief] = useBrief([p.of]);
+  if (!brief) return null;
+  return (
+    <p className="home-evidence">
+      <Shows brief={brief} />
+    </p>
+  );
+}
+
 /** What needs someone, with all it takes to settle it. */
 function NeedOpen(p: { need: Need }) {
   const { need } = p;
@@ -210,6 +224,15 @@ function NeedOpen(p: { need: Need }) {
         {need.title ?? id}
       </h2>
       <p>{fromServer(need.what)}</p>
+      {need.part_of && need.part_of.length > 0 && (
+        <p className="home-of">
+          {need.part_of.map((s) => (
+            <Reference key={s} subject={s} plain />
+          ))}
+        </p>
+      )}
+      {review && <Evidence of={need.about} />}
+      {need.kind === "look" && <Preview subject={need.about} />}
       {need.said && (
         <blockquote className="home-said">
           <Said text={need.said} />
@@ -224,7 +247,7 @@ function NeedOpen(p: { need: Need }) {
             need.actions.map((a: NeedAction, i) => (
               <Act key={`${a.op} ${a.label ?? ""}`} op={a.op as OpName} input={a.input as Ops[OpName]["input"]} primary={i === 0} {...(a.label ? { label: a.label } : {})} />
             ))}
-          <Open about={need.about} {...(review ? { label: t("Review") } : {})} primary={review || need.actions.length === 0} />
+          <Open about={need.about} {...(review ? { label: t("Review") } : need.kind === "look" ? { label: t("See each step") } : {})} primary={review || (need.kind !== "look" && need.actions.length === 0)} />
         </div>
       )}
       {((need.holds_up.length > 0 && !need.same) || need.work > 0) && (
@@ -286,7 +309,7 @@ function Needs(p: { groups: Group[]; more: number; open: Need | undefined }) {
         <Section key={g.held} title={all[g.held]}>
           <Rows label={all[g.held]}>
             {g.needs.map((n) => (
-              <NeedRow key={keyOf(n)} need={n} here={keyOf(n) === key} onAgain={enter} />
+              <NeedRow key={keyOf(n)} need={n} twin={g.needs.some((o) => o !== n && o.title === n.title)} here={keyOf(n) === key} onAgain={enter} />
             ))}
           </Rows>
         </Section>
@@ -317,7 +340,14 @@ function Agent(p: { now: AgentNow }) {
                 </StatusMark>
               )
             }
-            more={<WishMark subject={w.about} />}
+            more={
+              <>
+                <WishMark subject={w.about} />
+                {(w.waits_for ?? []).map((m) => (
+                  <Who key={m} id={m} />
+                ))}
+              </>
+            }
           />
         ))}
       </Rows>
@@ -328,21 +358,25 @@ function Agent(p: { now: AgentNow }) {
 /** Those at work, each with what it does. Of the others only how many there are, because nobody has to act on them. */
 function Agents(p: { home: Screen }) {
   const working = p.home.agents.filter((a) => a.work.length > 0);
+  // What waits for the reader is above already.
+  const above = new Set(p.home.needs.map((n) => n.about));
+  const shown = working.map((a) => ({ ...a, work: a.work.filter((w) => !above.has(w.about)) })).filter((a) => a.work.length > 0);
+  if (shown.length === 0 && p.home.agents.length + p.home.more_agents === working.length) return null;
   const others = p.home.agents.length - working.length + p.home.more_agents;
   // They come with those at work first, so what is not shown is idle unless all that is shown works.
   const idle = working.length < p.home.agents.length || p.home.more_agents === 0;
   return (
     <Section title={t("Your agents")}>
-      {working.length > 0 && (
+      {shown.length > 0 && (
         <ul className="home-agents">
-          {working.map((a) => (
+          {shown.map((a) => (
             <Agent key={a.agent} now={a} />
           ))}
         </ul>
       )}
       {others > 0 && (
         <p className="muted">
-          {idle ? plural(others, { one: "{n} agent is doing nothing right now.", other: "{n} agents are doing nothing right now." }) : plural(others, { one: "There is {n} more.", other: "There are {n} more." })}{" "}
+          {idle ? plural(others, { one: "{n} agent has nothing on record right now.", other: "{n} agents have nothing on record right now." }) : plural(others, { one: "There is {n} more.", other: "There are {n} more." })}{" "}
           <Link to="/agents/all">{t("See all agents")}</Link>
         </p>
       )}

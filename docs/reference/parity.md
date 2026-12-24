@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-609 views and actions. 565 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+608 views and actions. 565 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -12,12 +12,15 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Add member | access | `access_add_member` | `plumbline access add-member` |
 | Add to team | access, everywhere | `access_add_to_team` | `plumbline access add-to-team` |
 | Create access token | access | `access_add_token` | `plumbline access add-token` |
+| Answer access review | access | `access_answer_review` | `plumbline access answer-review` |
 | Audit log | access | `access_audit` | `plumbline access audit` |
 | Change organization | access | `access_change_organization` | `plumbline access change-organization` |
 | Change team | access | `access_change_team` | `plumbline access change-team` |
 | New team | access, tickets | `access_create_team` | `plumbline access create-team` |
 | Why can they do this? | access | `access_explain` | `plumbline access explain` |
+| Follow a group | access | `access_follow_group` | `plumbline access follow-group` |
 | Give access | everywhere | `access_give` | `plumbline access give` |
+| Groups of the identity provider | access | `access_groups` | `plumbline access groups` |
 | What is held up | access | `access_held_up` | `plumbline access held-up` |
 | Invitations | access | `access_invitations` | `plumbline access invitations` |
 | Invite | access | `access_invite` | `plumbline access invite` |
@@ -31,13 +34,18 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Put team inside another | access, everywhere | `access_place_team` | `plumbline access place-team` |
 | Remove from team | access, everywhere | `access_remove_from_team` | `plumbline access remove-from-team` |
 | Remove from organization | access | `access_remove_member` | `plumbline access remove-member` |
+| Access review | access | `access_review` | `plumbline access review` |
+| When access is reviewed | access | `access_review_rules` | `plumbline access review-rules` |
+| Access reviews | access | `access_reviews` | `plumbline access reviews` |
 | Revoke access token | access | `access_revoke_token` | `plumbline access revoke-token` |
 | Edit profile | access | `access_set_profile` | `plumbline access set-profile` |
 | Let the provider manage members | access | `access_set_provisioning` | `plumbline access set-provisioning` |
+| Set when access is reviewed | access | `access_set_review_rules` | `plumbline access set-review-rules` |
 | Change role | access | `access_set_role` | `plumbline access set-role` |
 | Set up single sign-on | access | `access_set_single_sign_on` | `plumbline access set-single-sign-on` |
 | Become sponsor | access | `access_set_sponsor` | `plumbline access set-sponsor` |
 | Single sign-on | access | `access_single_sign_on` | `plumbline access single-sign-on` |
+| Review access now | access | `access_start_review` | `plumbline access start-review` |
 | Team | access | `access_team` | `plumbline access team` |
 | Teams | access, agents, chat, everywhere, evidence, home, outgoing, plans, programs, pulls, tickets, workflows | `access_teams` | `plumbline access teams` |
 | Access tokens | access | `access_tokens` | `plumbline access tokens` |
@@ -74,7 +82,6 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 |---|---|---|---|
 | Accept what an agent remembers | agents | `agents_accept_memory` | `plumbline agents accept-memory` |
 | Add ready-made workflow | agents | `agents_add_ready_made` | `plumbline agents add-ready-made` |
-| Apply improvement | agents | `agents_apply_improvement` | `plumbline agents apply-improvement` |
 | Assign a task to an agent | agents | `agents_assign` | `plumbline agents assign` |
 | Check an agent | agents | `agents_check` | `plumbline agents check` |
 | Compare versions of an agent | agents | `agents_compare` | `plumbline agents compare` |
@@ -86,32 +93,19 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Make an agent forget | agents | `agents_forget` | `plumbline agents forget` |
 | Agent | agents | `agents_get` | `plumbline agents get` |
 | Read a draft | agents | `agents_get_draft` | `plumbline agents get-draft` |
-| Propose an improvement | agents | `agents_improve` | `plumbline agents improve` |
 | Judge a task | agents | `agents_judge` | `plumbline agents judge` |
 | Lift emergency stop | agents | `agents_lift_stop` | `plumbline agents lift-stop` |
 | Agents | agents, workflows | `agents_list` | `plumbline agents list` |
 | What an agent remembers | agents | `agents_memory` | `plumbline agents memory` |
-| Pause agent | agents | `agents_pause` | `plumbline agents pause` |
 | Quality of work | agents | `agents_quality` | `plumbline agents quality` |
 | Ready-made workflows | agents | `agents_ready_made` | `plumbline agents ready-made` |
-| Let agent go on | agents | `agents_resume` | `plumbline agents resume` |
 | Save agent | agents | `agents_save` | `plumbline agents save` |
 | Change an agent's limit | agents | `agents_set_limit` | `plumbline agents set-limit` |
 | Stop all agents | agents | `agents_stop_all` | `plumbline agents stop-all` |
-| Take over agent | agents | `agents_take_over` | `plumbline agents take-over` |
 | Tell a working agent | agents | `agents_tell` | `plumbline agents tell` |
 | Record of an agent | agents | `agents_transcript` | `plumbline agents transcript` |
 | Versions of an agent | agents | `agents_versions` | `plumbline agents versions` |
 | Agent at work | agents | `agents_work` | `plumbline agents work` |
-
-## approvals
-
-| View or action | On screen | MCP | Command line |
-|---|---|---|---|
-| One approval | agents | `approvals_get` | `plumbline approvals get` |
-| Approvals | agents | `approvals_list` | `plumbline approvals list` |
-| Actions that need approval | agents | `approvals_policies` | `plumbline approvals policies` |
-| Set which actions need approval | agents | `approvals_set_policy` | `plumbline approvals set-policy` |
 
 ## budgets
 
@@ -359,6 +353,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Accept weakened check | evidence | `evidence_accept_warning` | `plumbline evidence accept-warning` |
 | Add claim | evidence | `evidence_add_claim` | `plumbline evidence add-claim` |
 | Ask for stronger evidence | evidence | `evidence_ask` | `plumbline evidence ask` |
+| Evidence in short | everywhere | `evidence_brief` | `plumbline evidence brief` |
 | Claim history | evidence | `evidence_claim_history` | `plumbline evidence claim-history` |
 | Custom view of evidence | evidence | `evidence_custom_view` | `plumbline evidence custom-view` |
 | Dispute claim | evidence | `evidence_dispute_claim` | `plumbline evidence dispute-claim` |
@@ -366,7 +361,6 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Piece of evidence | evidence | `evidence_get` | `plumbline evidence get` |
 | Link check to claim | evidence | `evidence_link` | `plumbline evidence link` |
 | Evidence of a repository | evidence | `evidence_list` | `plumbline evidence list` |
-| Say what is not shown | Not on screen | `evidence_not_shown` | `plumbline evidence not-shown` |
 | Open ticket for failing case | evidence | `evidence_open_ticket` | `plumbline evidence open-ticket` |
 | Evidence overview | evidence | `evidence_overview` | `plumbline evidence overview` |
 | Add or remove critical code | evidence | `evidence_pick_code` | `plumbline evidence pick-code` |
@@ -408,7 +402,8 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Accept a repaired version | agents | `flags_accept` | `plumbline flags accept` |
 | Decide about a flag | agents | `flags_decide` | `plumbline flags decide` |
 | Flag | agents | `flags_get` | `plumbline flags get` |
-| Flags on the work of agents | agents | `flags_list` | `plumbline flags list` |
+| Flags on the work of agents | agents, workflows | `flags_list` | `plumbline flags list` |
+| Flags on runs | everywhere | `flags_on_runs` | `plumbline flags on-runs` |
 | Change what is watched for | agents | `flags_watch` | `plumbline flags watch` |
 | What is watched for | agents | `flags_watched` | `plumbline flags watched` |
 
@@ -424,10 +419,11 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
+| Who works on what | agents | `home_agents` | `plumbline home agents` |
 | Since you were away | home | `home_away` | `plumbline home away` |
 | How much needs you | home | `home_count` | `plumbline home count` |
 | Look at what needs you | home | `home_look` | `plumbline home look` |
-| Now | home | `home_show` | `plumbline home show` |
+| Now | chat, home | `home_show` | `plumbline home show` |
 
 ## imports
 
@@ -890,7 +886,9 @@ An agent cannot do these. It is told what is needed and given a link for the per
 
 - Enter or set up a person's own sign-in: a password, passkey, or second factor.
 - See the value of a new access token. Whoever creates a token makes its secret, and Plumbline never has it.
+- Answer access review. Confirms that someone or something keeps its access, or ends it at once. Nobody confirms their own access, unless there is no one else.
 - Let the provider manage members. Lets the identity provider add and remove members by itself, with SCIM, using a secret you give it.
+- Set when access is reviewed. Decides how often access is reviewed, what is reviewed, and whether what nobody confirms in time ends. The last owner never loses access that way.
 - Set up single sign-on. Lets members sign in through an identity provider, with OpenID Connect or SAML, and can require it.
 - Delete your account. Takes you out of every organization and deletes your account. What you wrote and made stays, under a neutral name.
 - Remove email address. Takes an address off your account. One has to stay, for getting the account back.
@@ -898,11 +896,7 @@ An agent cannot do these. It is told what is needed and given a link for the per
 - Remove password. Stops your password from signing you in.
 - Get a new recovery code. Replaces the code that gives you your account back if you lose every other way in.
 - Accept what an agent remembers. Says that something an agent learned from outside can be relied on. Until a person does this, trusted runs do not use it.
-- Apply improvement. Puts a proposed change to an agent in force, exactly as it was compared with the version there is. All tasks of the comparison have to be over, and the agent must not have changed since.
 - Judge a task. Says which version did a task better, after reading what both did. That counts instead of how the agents say it went.
-- Let agent go on. Ends every pause of this agent that someone set by hand. If something else holds it, such as a sponsor who left or an agent that added it, it stays paused, and the answer says so.
-- Take over agent. Accepts an agent as it stands. The agents that added or changed it do not count any more, so it no longer pauses with them or spends from their budgets. From then on it can do at most what you can do now.
-- Set which actions need approval. Says which actions of agents and programs wait until a person has approved exactly that action. Only a person who manages the place can do this.
 - Accept change to rules. Accepts exactly one change to a file that decides what automation may do, such as a workflow that asks for more than it had. A person who manages the repository has to do this. Until then the earlier version stays in force.
 - Transfer repository. Makes a code with which someone in another organization can take a repository over, within 7 days. Once they do, it is theirs: code, branches, releases and rules move, old addresses lead there, and nobody here can change it. Pull requests and tickets stay here, and open pull requests are closed.
 - Remove branch rule. Ends a rule, with a reason. The branches it covered can then change without it. What it said stays on record. Only a person can do this. Anyone else can propose it with `rules.propose`.
@@ -977,6 +971,8 @@ An agent cannot do these. It is told what is needed and given a link for the per
 | `/scim/{org}/ResourceTypes` | An identity provider keeps the members of an organization current. | This same address with an access token, or the operations of access, such as access_members. |
 | `/scim/{org}/Users` | An identity provider keeps the members of an organization current. | This same address with an access token, or the operations of access, such as access_members. |
 | `/scim/{org}/Users/{id}` | An identity provider keeps the members of an organization current. | This same address with an access token, or the operations of access, such as access_members. |
+| `/scim/{org}/Groups` | An identity provider keeps the groups that teams follow current. | This same address with an access token, or the operations of access, such as access_groups. |
+| `/scim/{org}/Groups/{id}` | An identity provider keeps the groups that teams follow current. | This same address with an access token, or the operations of access, such as access_groups. |
 | `/machines/{org}/line` | A machine holds a line open for the next visitor of the preview or terminal that it runs. | Only a machine that holds the step can use it, with its own key. An agent visits what it runs. |
 | `/enter/{org}/{door}` | Sends someone who may see a preview on to the preview's own address. | This same address with the agent's access token. It leads to the preview and gives a cookie for it. |
 | `/terminal/{org}/{door}` | A terminal where a step failed, as a WebSocket. | This same address with the agent's access token. What is typed goes in binary messages, and what is shown comes back in them. |

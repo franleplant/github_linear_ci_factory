@@ -4,12 +4,13 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import type { FlowDay, FlowItem, FlowLane, FlowStage, Ops } from "../../api/ops.gen";
-import { Act, By, Dialog, FormButton, Loaded, Menu, Notice, Reference, Section, SelectField, Time, Who, useKind, usePlaces } from "../../ui";
+import { Act, By, Dialog, FormButton, Loaded, Menu, Notice, Reference, RunMark, Section, SelectField, Time, Who, useKind, usePlaces, useRunFlags } from "../../ui";
 import { duration, fromServer, fullTime, number, plural, shortDate, t } from "../../text";
 import { AreaPage } from "./Agents";
+import { WhoDoesWhat } from "./AtWork";
 import { LatestBetween } from "./Between";
 import { OpenFlags } from "./Flags";
-import { RunMark, dollars } from "./parts";
+import { dollars } from "./parts";
 import { RulesInShort } from "./Rules";
 import { RunInPlace } from "./Work";
 
@@ -54,12 +55,14 @@ function Days(p: { days: FlowDay[] }) {
 function Numbers(p: { flow: FlowOut }) {
   const items = p.flow.lanes.flatMap((l) => l.items);
   const at = (s: FlowStage) => items.filter((i) => i.stage === s).length;
-  const sum = (of: "succeeded" | "failed" | "cost") => p.flow.days.reduce((n, d) => n + d.ended[of], 0);
-  const all: [string, string, string | undefined][] = [
+  const sum = (of: "succeeded" | "partly" | "failed" | "cost") => p.flow.days.reduce((n, d) => n + d.ended[of], 0);
+  type Cell = [string, string, string | undefined];
+  const all: Cell[] = [
     [t("Waiting"), number(at("waiting")), undefined],
     [t("Running"), number(at("running")), at("running") > 0 ? "active" : undefined],
     [t("Needs a person"), number(at("blocked")), at("blocked") > 0 ? "wait" : undefined],
     [t("Succeeded"), number(sum("succeeded")), undefined],
+    ...(sum("partly") > 0 ? [[t("Of these, partly done"), number(sum("partly")), "wait"] as Cell] : []),
     [t("Failed"), number(sum("failed")), sum("failed") > 0 ? "bad" : undefined],
     [t("Cost"), dollars(sum("cost")), undefined],
   ];
@@ -83,13 +86,13 @@ function About(p: { subject: string }) {
   return branch ? <bdi className="mono small">{branch}</bdi> : null;
 }
 
-function Item(p: { item: FlowItem }) {
+function Item(p: { item: FlowItem; flags: ReturnType<typeof useRunFlags> }) {
   const x = p.item;
   const agent = x.agents[0];
   return (
     <li className="work finger" data-stage={x.stage}>
       <Link to={`/agents/run/${x.run}`} className="work-open">
-        <RunMark state={x.state} />
+        <RunMark run={{ id: x.run, state: x.state, partly: x.partly }} flags={p.flags} />
         <Time at={x.since} style="age" />
       </Link>
       {x.about && !x.about.startsWith("workflow:") && <About subject={x.about} />}
@@ -108,9 +111,11 @@ const busy = (l: FlowLane): boolean => l.items.some((i) => i.stage !== "done");
 
 function Lane(p: { lane: FlowLane }) {
   const { lane } = p;
+  const flags = useRunFlags(lane.items.map((i) => ({ id: i.run, state: i.state })));
   const done = lane.ended.succeeded + lane.ended.failed + lane.ended.cancelled;
   const facts = [
     done > 0 && plural(done, { one: "{n} ended", other: "{n} ended" }),
+    lane.ended.partly > 0 && plural(lane.ended.partly, { one: "{n} partly done", other: "{n} partly done" }),
     lane.ended.failed > 0 && plural(lane.ended.failed, { one: "{n} failed", other: "{n} failed" }),
     lane.usual_time != null && t("usually takes {time}", { time: duration(lane.usual_time) }),
     lane.ended.cost >= 500 && dollars(lane.ended.cost),
@@ -139,7 +144,7 @@ function Lane(p: { lane: FlowLane }) {
               {items.length > 0 && (
                 <ul>
                   {items.map((i) => (
-                    <Item key={i.run} item={i} />
+                    <Item key={i.run} item={i} flags={flags} />
                   ))}
                 </ul>
               )}
@@ -216,6 +221,7 @@ export function Flow() {
             <OpenFlags />
             <LatestBetween />
             <RulesInShort />
+            <WhoDoesWhat />
             {flow.lanes.length === 0 ? (
               <Notice title={t("No work has gone through a workflow yet")}>
                 <p>{t("A workflow starts work by itself when something happens, such as a new ticket. Once one is on, everything it does is on this page while it happens.")}</p>

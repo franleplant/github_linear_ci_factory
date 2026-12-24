@@ -2,11 +2,11 @@
 //! (FAC-21), and how much of it there was.
 
 use crate::operation;
-use crate::work::Session;
+use crate::work::{Phase, Session};
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use workflows::definition::Kind;
 use workflows::model::{Money, Run, RunState, StepRun, StepState, Stop, Workflow};
 
@@ -44,6 +44,8 @@ pub struct FlowItem {
     pub run: String,
     pub stage: FlowStage,
     pub state: RunState,
+    /// It succeeded, but an agent in it did only a part of its work.
+    pub partly: bool,
     pub place: Scope,
     /// What it is about, such as `ticket:k3f9`.
     pub about: Option<String>,
@@ -64,6 +66,8 @@ pub struct FlowAgent {
 #[derive(Default, Serialize, Deserialize, JsonSchema)]
 pub struct FlowCount {
     pub succeeded: u64,
+    /// How many of those did only a part of the work.
+    pub partly: u64,
     pub failed: u64,
     pub cancelled: u64,
     /// In millionths of a dollar.
@@ -156,10 +160,10 @@ impl Query for Flow {
                 let cost = v.get::<Money>(&format!("run:{}", r.id))?.map_or(0, |m| m.spent);
                 if let Some(at) = r.ended_at {
                     took.push(at.saturating_sub(r.started_at.unwrap_or(r.created_at)));
-                    lane.ended.count(r.state, cost);
+                    lane.ended.count(&r, cost);
                     let back = usize::try_from((now - at.min(now)) / DAY).unwrap_or(usize::MAX);
                     if let Some(day) = out.days.iter_mut().rev().nth(back) {
-                        day.ended.count(r.state, cost);
+                        day.ended.count(&r, cost);
                     }
                     done += 1;
                     if done > SHOWN {
@@ -177,14 +181,49 @@ impl Query for Flow {
     }
 }
 impl FlowCount {
-    fn count(&mut self, s: RunState, cost: u64) {
-        match s {
+    fn count(&mut self, r: &Run, cost: u64) {
+        self.partly += u64::from(r.partly);
+        match r.state {
             RunState::Succeeded => self.succeeded += 1,
             RunState::Failed => self.failed += 1,
             _ => self.cancelled += 1,
         }
         self.cost += cost;
     }
+}
+
+/// A run that an agent is at work in now.
+pub struct AtWork {
+    pub run: String,
+    pub name: String,
+    /// What it is about, such as `ticket:k3f9`.
+    pub about: Option<String>,
+    /// What the agent is at, if whoever asks may see that.
+    pub at: Option<String>,
+    /// Goes on only once a person did something.
+    pub blocked: bool,
+    pub since: u64,
+}
+/// The runs an agent is at work in, as far as whoever asks can see them.
+pub fn at_work(v: &View, agent: &str) -> Result<Vec<AtWork>, Fault> {
+    /// The latest pieces of work that are looked at. Older ones have ended.
+    const LATEST: usize = 20;
+    let latest =
+        v.as_system("each is shown only with its run", |v| v.by::<Session>("agent", &(agent,), None, LATEST))?;
+    let mut all = Vec::new();
+    let mut seen = BTreeSet::new();
+    for s in latest.items {
+        if s.phase == Phase::Ended || s.rehearses || !seen.insert(s.run.clone()) {
+            continue;
+        }
+        let Some(r) = v.get::<Run>(&s.run)?.filter(|r| !r.state.is_final()) else { continue };
+        let name = r.name.clone();
+        let i = item(v, r, 0)?;
+        let blocked = i.stage == FlowStage::Blocked;
+        let at = i.agents.into_iter().find(|a| a.agent == agent).and_then(|a| a.at);
+        all.push(AtWork { run: i.run, name, about: i.about, at, blocked, since: i.since });
+    }
+    Ok(all)
 }
 
 fn item(v: &View, r: Run, cost: u64) -> Result<FlowItem, Fault> {
@@ -218,6 +257,7 @@ fn item(v: &View, r: Run, cost: u64) -> Result<FlowItem, Fault> {
         run: r.id,
         stage,
         state: r.state,
+        partly: r.partly,
         place: r.place,
         note: r.note,
         agents,

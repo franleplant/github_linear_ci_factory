@@ -1,5 +1,6 @@
 use crate::model::*;
 use crate::teams::{Managers, reason, remember};
+use crate::tokens;
 use kernel::access::{TeamMember, names};
 use kernel::tx::Page;
 use kernel::*;
@@ -451,6 +452,14 @@ impl Command for RemoveMember {
         managers.still(tx)?;
         Ok(removed)
     }
+}
+/// Refuses whoever may not take someone out of the organization.
+pub(crate) fn may_remove(tx: &Tx, member: &str) -> Result<(), Fault> {
+    let m = active(tx, member)?;
+    if m.is_agent() && tokens::answers_for(tx, member)? {
+        return Ok(());
+    }
+    check_role(tx, me(tx)?.as_ref(), Some(&m), Role::Outsider)
 }
 /// Ends whatever membership is left of someone who deleted their account, and calls them `name`
 /// from then on (ACC-10).
