@@ -25,6 +25,8 @@ test("a person asks an agent of their own, and only the words they wrote or agre
     await joinAs(page, request, "Mira", "pantry");
 
     await open(page, "agents/mine");
+    await expect(page.getByRole("heading", { name: "For everyone here" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Change" })).toHaveCount(0);
     await say(page, "Mira wants one agent to talk to, that then works with all the others.");
     await page.getByRole("button", { name: "Get one" }).click();
     const form = page.getByRole("dialog");
@@ -79,17 +81,16 @@ test("whoever runs the organization sets what a new agent of someone's own may s
   const before = await owner.use("assistant_policy", {});
   await signIn(page);
   await open(page, "agents/mine");
-  const all = page.getByRole("region", { name: "For everyone here" });
+  const all = page.locator("section").filter({ has: page.getByRole("heading", { name: "For everyone here" }) });
   await expect(all).toContainText(`up to ${before.dollars_a_month} dollars`);
-  try {
+  // Then back to what it was, for the other scripts.
+  for (const [dollars, why] of [[7, "We start small."], [before.dollars_a_month, "As it was before."]]) {
     await all.getByRole("button", { name: "Change" }).click();
     const form = page.getByRole("dialog");
-    await form.getByLabel(/^The most a new one may spend/).fill("7");
-    await form.getByLabel("Why").fill("We start small.");
+    await form.getByLabel(/^The most a new one may spend/).fill(String(dollars));
+    await form.getByLabel("Why").fill(String(why));
     await form.getByRole("button", { name: "Save" }).click();
-    await expect(all).toContainText("up to 7 dollars in 30 days");
-    expect((await owner.use("assistant_policy", {})).dollars_a_month).toBe(7);
-  } finally {
-    await owner.use("assistant_set_policy", { allowed: before.allowed, dollars_a_month: before.dollars_a_month, reason: "As it was before." });
+    await expect(all).toContainText(`up to ${dollars} dollars in 30 days`);
+    expect((await owner.use("assistant_policy", {})).dollars_a_month).toBe(dollars);
   }
 });

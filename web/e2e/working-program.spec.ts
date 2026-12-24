@@ -41,6 +41,7 @@ test("a person adds an agent program by its exact contents, and an agent is set 
     await expect(choose).toHaveCount(0);
     for (const hand of ["Read and search files", "Change files, and push them where it may change code", "Run commands"]) await page.getByRole("checkbox", { name: hand }).check();
     await choose.selectOption("claude-code");
+    await page.getByLabel("Model", { exact: true }).selectOption({ label: "coder-large (Models for programs)" });
     await say(page, "An agent with a machine can work with it. It still asks its model through Plumbline, so its limits and its record stay the same.");
     await page.getByRole("button", { name: "Create agent" }).click();
     await expect(page.getByRole("heading", { name: "Coder with a program" })).toBeVisible();

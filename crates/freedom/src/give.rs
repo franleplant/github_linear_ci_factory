@@ -27,7 +27,7 @@ fn found(tx: &mut Tx, i: &FreedomChange) -> Result<Terms, Fault> {
     all.into_iter().find(|t| t.policy == i.policy).ok_or_else(|| Fault::not_found("policy here that is for this agent"))
 }
 
-operation!(Give: FreedomChange => Standing, "freedom.give", "Let it work alone again", "Lets a policy hold for an agent again, after its results took it out or its model, instructions or tools changed. Counting starts anew. The policy itself stays as it is. Only a person who manages the place can do this.", NEEDS_PERSON);
+operation!(Give: FreedomChange => Standing, "freedom.give", "Let it work alone again", "Lets a policy hold for an agent again, after its results took it out or its model, instructions or tools changed. Counting starts anew. The policy itself stays as it is. Only a person who manages the place can do this.", DESTRUCTIVE, NEEDS_PERSON);
 impl Command for Give {
     fn run(tx: &mut Tx, i: FreedomChange) -> Result<Standing, Fault> {
         let t = found(tx, &i)?;

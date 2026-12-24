@@ -111,12 +111,13 @@ function StandingRow(p: { of: Standing }) {
 /** What holds for everyone's (ADM-1). */
 function ForEveryone() {
   const p = useRead("assistant.policy", {}).data;
+  const role = useRead("access.me", {}).data?.role;
   if (!p) return null;
   return (
     <Section title={t("For everyone here")}>
       <p>
         {p.allowed ? t("Each person may have an agent of their own, and a new one may spend up to {n} dollars in 30 days.", { n: number(p.dollars_a_month) }) : t("Nobody may have an agent of their own. Those there are wait.")}{" "}
-        <FormButton
+        {(role === "owner" || role === "admin") && <FormButton
           op="assistant.set_policy"
           label={t("Change")}
           submit={t("Save")}
@@ -126,7 +127,7 @@ function ForEveryone() {
           <CheckField name="allowed" label={t("People may have an agent of their own")} defaultChecked={p.allowed} />
           <TextField name="dollars" type="number" min={0} max={100000} label={t("The most a new one may spend in 30 days, in dollars")} required defaultValue={String(p.dollars_a_month)} />
           <TextField name="reason" label={t("Why")} rows={2} required />
-        </FormButton>
+        </FormButton>}
       </p>
     </Section>
   );

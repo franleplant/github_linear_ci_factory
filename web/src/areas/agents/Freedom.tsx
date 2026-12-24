@@ -59,7 +59,7 @@ function Policy(p: { agent: string; row: FreedomRow; of: FreedomPolicy }) {
       {p.row.can_decide && (
         <div className="actions">
           {(x.stand !== "inside" || x.ask_again) && (
-            <FormButton op="freedom.give" label={t("Let it work alone again")} submit={t("Let it")} input={input}>
+            <FormButton op="freedom.give" label={t("Let it work alone again")} submit={t("Let it")} input={input} lasting={t("This takes effect at once. You can have it work with a person again at any time.")}>
               <p>{t("What counted against it so far does not count again.")}</p>
               <TextField name="why" label={t("Why")} rows={2} required autoFocus />
             </FormButton>

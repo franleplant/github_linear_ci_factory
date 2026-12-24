@@ -7,7 +7,7 @@ import { titleOf, useRead } from "../../api/client";
 import { type AgentWork, type OpName, type StepRun, type ToolResult, type TranscriptEntry, ops } from "../../api/ops.gen";
 import { duration, fromServer, number, plural, rich, t } from "../../text";
 import { Act, By, Copyable, Facts, Form, FormButton, Loaded, OutcomeOf, Reference, RunMark, Said, SelectField, StatusMark, Tag, TextField, Time, Who, useAreas, useNow } from "../../ui";
-import { CorrectForGood, CorrectionsGiven } from "./Corrections";
+import { CorrectionsOfRun } from "./Corrections";
 import { StepMark, dollars } from "./parts";
 
 type Which = { run: string; at: number; item: number };
@@ -384,9 +384,7 @@ export function AgentStep(p: Which) {
                 </ul>
               </details>
             )}
-            <CorrectionsGiven run={p.run} />
             {work.helpers.length > 0 && <Helpers all={work.helpers} />}
-            {work.ended_at && <CorrectForGood about={`run:${p.run}`} />}
             {work.can_steer && <Steer which={which} work={work} />}
             <button type="button" className="button quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
               {open ? t("Hide its record") : t("Show its record")}
@@ -459,6 +457,7 @@ export function RunInPlace(p: { run: string }) {
               ))}
             </ol>
             {run.state !== "waiting" && <Talk run={run.id} />}
+            {run.has_agent && <CorrectionsOfRun run={run.id} over={over} />}
             <div className="actions">
               {run.state === "paused" && <Act op="runs.resume" input={{ run: run.id }} primary />}
               {!over && <Act op="runs.cancel" input={{ run: run.id }} />}

@@ -222,6 +222,13 @@ impl Side {
             let ask = json!({ "repo": "web", "branch": branch, "title": "Go on", "description": "To see it move" });
             made.push(("pulls.create", self.must("pulls.create", ask).await));
         }
+        // A rule that someone proposed, and a comment that waits for an answer.
+        let input = json!({ "repo": "web", "rule": { "pattern": "main", "approvals": 1 } });
+        let rule = json!({ "op": "code.set_rule", "input": input, "reason": "Someone reads what goes in." });
+        made.push(("rules.propose", self.must("rules.propose", rule).await));
+        let document = made.iter().find(|(op, _)| *op == "documents.create").unwrap().1["id"].clone();
+        let comment = json!({ "document": document, "text": "Why in this order?" });
+        made.push(("documents.comment", self.must("documents.comment", comment).await));
         for (op, answer) in made {
             seen.learn_from(op, &Value::from(self.engine.registry().ops[op].output.clone()), &answer);
         }

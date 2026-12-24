@@ -113,8 +113,21 @@ export function CorrectionsAbout(p: { about: string; agent: string }) {
     </Side>
   );
 }
+/** What a run was given, and once it is over, a way to say what should hold from now on. */
+export function CorrectionsOfRun(p: { run: string; over: boolean }) {
+  return (
+    <>
+      <CorrectionsGiven run={p.run} />
+      {p.over && (
+        <div className="actions">
+          <CorrectForGood about={`run:${p.run}`} />
+        </div>
+      )}
+    </>
+  );
+}
 /** The corrections that a run began with. */
-export function CorrectionsGiven(p: { run: string }) {
+function CorrectionsGiven(p: { run: string }) {
   const all = useRead("corrections.list", { run: p.run }).data?.items ?? [];
   if (all.length === 0) return null;
   return (

@@ -6,6 +6,7 @@ import { fileUrl, useAll, useRead } from "../../api/client";
 import type { Artifact, LikelyCause, Ops, Run, RunPauseCause, StepRun } from "../../api/ops.gen";
 import { fromServer, number, plural, rich, shortDate, t } from "../../text";
 import { About, Act, By, EvidenceOf, Facts, Loaded, More, ObjectPage, OutcomeOf, PartlyMark, Preview, Reference, RunMark, Section, Side, StatusMark, Tag, Time, Who, outcomeIn, useNow } from "../../ui";
+import { CorrectionsOfRun } from "../agents/Corrections";
 import { Cause, Commit, Lasted, PlaceName, PlainLink, Told, Took, Untrusted, dollars, eventOf, itemName, inPlace, size } from "./common";
 import { Log, lineAddress } from "./Log";
 import { StepMark } from "./marks";
@@ -395,6 +396,7 @@ function Went(p: { detail: Detail }) {
           ))}
         </Section>
       )}
+      {run.has_agent && <CorrectionsOfRun run={run.id} over={run.ended_at != null} />}
     </>
   );
 }
