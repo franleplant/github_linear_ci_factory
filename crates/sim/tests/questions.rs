@@ -112,8 +112,8 @@ fn anyone_signed_in_asks_and_everyone_reads() {
     assert!(o.no(&nobody, "questions.ask", ask.clone()).contains("Sign in"));
 
     // When it is no longer public, nobody outside sees them, and nobody can ask.
-    let closed = json!({ "repo": "kite", "visibility": "organization" });
-    o.ok(&o.boss, "code.edit_repository", closed);
+    let closed = json!({ "repo": "kite", "visibility": "organization", "confirm": "kite" });
+    o.ok(&o.boss, "code.set_visibility", closed);
     for who in [&nobody, &o.kim] {
         let same = o.no(who, "questions.get", json!({ "question": "none" }));
         assert_eq!(o.no(who, "questions.get", json!({ "question": q })), same);

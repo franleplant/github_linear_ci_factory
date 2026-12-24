@@ -56,13 +56,13 @@ pub enum QuestionState {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct QuestionAnswer {
     pub message: String,
-    pub marked_by: String,
+    pub marked_by: Author,
     /// Milliseconds since 1970.
     pub at: u64,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct QuestionClosed {
-    pub by: String,
+    pub by: Author,
     /// Milliseconds since 1970.
     pub at: u64,
     pub reason: String,
@@ -77,7 +77,7 @@ pub struct Question {
     pub origin: Origin,
     /// The message that says what is asked.
     pub message: String,
-    pub by: String,
+    pub by: Author,
     /// Milliseconds since 1970.
     pub at: u64,
     pub answer: Option<QuestionAnswer>,
@@ -126,7 +126,7 @@ fn question(v: &View, id: &str) -> Result<Question, Fault> {
 fn to_change(tx: &Tx, id: &str) -> Result<Question, Fault> {
     let my = me(tx)?;
     let q = question(tx, id)?;
-    if q.by == my {
+    if q.by.member == my {
         tx.allow(Action::Comment, &q.repo)?;
     } else {
         tx.require(&q.repo, Level::Write)?;
@@ -235,7 +235,7 @@ impl<O: Objects> Command for Ask<O> {
             origin: tx.origin(&repo, &[&title], None)?,
             title,
             message: String::new(),
-            by: my,
+            by: tx.actor().author(),
             at: tx.now(),
             answer: None,
             closed: None,
@@ -283,7 +283,7 @@ fn as_line(v: &View, q: Question) -> Result<QuestionLine, Fault> {
     let l = line(v, &q.subject())?;
     Ok(QuestionLine {
         state: q.state(),
-        asked_by: author(v, &q.by)?,
+        asked_by: author(v, &q.by.member)?,
         replies: l.as_ref().map_or(0, |l| l.count.saturating_sub(1)),
         last_at: l.map_or(q.at, |l| l.last_at),
         question: q,
@@ -301,7 +301,7 @@ impl<O: Objects> Query for Get<O> {
             text: said(&q.message)?.map(|m| m.text).unwrap_or_default(),
             answered_by: answer.as_ref().map(|m| author(v, &m.by)).transpose()?,
             answer_text: answer.map(|m| m.text),
-            can_change: (!my.is_empty() && q.by == *my) || v.level(&q.repo)? >= Level::Write,
+            can_change: (!my.is_empty() && q.by.member == *my) || v.level(&q.repo)? >= Level::Write,
             line: as_line(v, q)?,
         })
     }
@@ -386,7 +386,7 @@ impl<O: Objects> Command for Mark<O> {
                 if m.conversation != q.subject() || m.id == q.message || m.deleted_by.is_some() {
                     return Err(Fault::invalid("The answer is one of the replies to this question."));
                 }
-                Some(QuestionAnswer { message: m.id, marked_by: tx.actor().member.clone(), at: tx.now() })
+                Some(QuestionAnswer { message: m.id, marked_by: tx.actor().author(), at: tx.now() })
             }
         };
         save(tx, &q)?;
@@ -415,7 +415,7 @@ impl<O: Objects> Command for Close<O> {
             return Err(Fault::invalid("Say why in 1 to 500 characters, such as where it was asked before."));
         }
         if q.closed.is_none() {
-            q.closed = Some(QuestionClosed { by: tx.actor().member.clone(), at: tx.now(), reason });
+            q.closed = Some(QuestionClosed { by: tx.actor().author(), at: tx.now(), reason });
             changed(tx, &q)?;
         }
         Ok(q)
@@ -426,7 +426,7 @@ impl<O: Objects> Command for Reopen<O> {
     fn run(tx: &mut Tx, i: WhichQuestion) -> Result<Question, Fault> {
         let mut q = to_change(tx, &i.question)?;
         // Whoever closed a question of someone else decides whether that was right.
-        if q.closed.as_ref().is_some_and(|c| c.by != tx.actor().member) {
+        if q.closed.as_ref().is_some_and(|c| c.by.member != tx.actor().member) {
             tx.require(&q.repo, Level::Write)?;
         }
         if q.closed.take().is_some() {
@@ -444,12 +444,10 @@ pub struct TicketFromQuestion {
     #[serde(default)]
     pub title: Option<String>,
 }
-operation!(ToTicket: TicketFromQuestion => Question, "questions.make_ticket", "Make a ticket of a question", "Creates a ticket in a team from what is asked and from the answer, if there is one. Each links to the other. What someone from outside wrote stays marked as untrusted.");
+operation!(ToTicket: TicketFromQuestion => Question, "questions.make_ticket", "Make a ticket of a question", "Creates a ticket in a team from what is asked and from the answer, if there is one. Each links to the other. Whoever asked can, and everyone who can write to the repository, if they can create tickets in that team. What someone from outside wrote stays marked as untrusted.");
 impl<O: Objects> Command for ToTicket<O> {
     fn run(tx: &mut Tx, i: TicketFromQuestion) -> Result<Question, Fault> {
-        me(tx)?;
-        let mut q = question(tx, &i.question)?;
-        tx.allow(Action::Comment, &q.repo)?;
+        let mut q = to_change(tx, &i.question)?;
         let team = Scope::team(&i.team);
         let mut first = spot::message(tx, &q.message)?;
         let mut said = vec![first.clone()];
