@@ -6,7 +6,7 @@
 use crate::{PgStore, count, unavailable};
 use find::index::{Entry, Hit, Index, Unavailable, VERSION, Wanted};
 use kernel::store::StoreError;
-use postgres::types::ToSql;
+use postgres::{Client, types::ToSql};
 
 pub struct PgIndex(PgStore);
 
@@ -126,8 +126,16 @@ impl Index for PgIndex {
             &after_subject,
             &limit,
         ];
-        let rows =
-            self.0.with(&self.0.reads, |c, _, _| c.query(sql.as_str(), &with).map_err(unavailable)).map_err(why)?;
+        // How to look best depends on the words, so Postgres works it out for each search.
+        let anew = "set local plan_cache_mode = force_custom_plan; set local enable_seqscan = on;
+            set local enable_bitmapscan = on";
+        let search = |c: &mut Client| {
+            let mut tx = c.transaction()?;
+            tx.batch_execute(anew)?;
+            let rows = tx.query(sql.as_str(), &with)?;
+            tx.commit().map(|()| rows)
+        };
+        let rows = self.0.with(&self.0.reads, |c, _, _| search(c).map_err(unavailable)).map_err(why)?;
         let hit = |r: &postgres::Row| Hit {
             fit: u8::try_from(r.get::<_, i32>(0)).unwrap_or(0),
             at: u64::try_from(r.get::<_, i64>(1)).unwrap_or(0),
