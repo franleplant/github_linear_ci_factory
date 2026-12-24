@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { call, useAll, useGathered, useRead } from "../../api/client";
 import type { About, Card, DecisionOut, MessageFound, Has, MessageShown, Unread as Pile, Worth } from "../../api/ops.gen";
 import { fullTime, list, plural, rich, t } from "../../text";
-import { EVERYONE, Act, Loaded, Notice, Page, Tabs, Tag, Time, useGlance, useNames, Reference } from "../../ui";
+import { EVERYONE, Act, Loaded, Notice, Page, Tabs, Tag, Time, useGlance, useNames, Reference, Waiting } from "../../ui";
 import { DecisionRow } from "./Decision";
 import { StandingAnswers } from "./Standing";
 import { Cards, Excerpt, useDo } from "./Message";
@@ -306,7 +306,8 @@ export function Decisions() {
   const input = { closed: view === "closed", mine: view === "", ...(text ? { text } : {}), ...(settledBy ? { standing: settledBy } : {}) };
   const { read, more } = useMore("decisions.list", input, (after) => call("decisions.list", { ...input, after }));
   // The same question from several is there once, as on Now, where one answer settles it for all of them.
-  const groups = useRead("home.show", {}, view === "").data?.needs.filter((n) => n.same) ?? [];
+  const now = useRead("home.show", {}, view === "");
+  const groups = now.data?.needs.filter((n) => n.same) ?? [];
   const groupOf = (d: DecisionOut) => (view === "" ? groups.find((g) => g.same?.some((s) => s.about === `decision:${d.decision.id}`)) : undefined);
   const first = (d: DecisionOut, i: number, all: DecisionOut[]) => {
     const group = groupOf(d);
@@ -366,7 +367,7 @@ export function Decisions() {
             )
           }
         >
-          {(r) => (
+          {(r) => now.isLoading ? <Waiting /> : (
             <>
               <ul className="excerpts">
                 {r.items.filter(first).map((d) => (

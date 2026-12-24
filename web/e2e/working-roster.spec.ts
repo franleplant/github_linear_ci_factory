@@ -5,10 +5,10 @@ test("one list shows every agent, also those that work elsewhere, and what each 
   const boss = Agent.owner(request);
   const me = (await boss.use("access_me", {})).id;
   await boss.use("access_create_team", { name: "Mill", handle: "mill", visibility: "organization" }).catch(() => undefined);
-  const miller = await Agent.join(request, "Miller", "mill");
+  const grinder = await Agent.join(request, "Grinder", "mill");
   const baker = await Agent.join(request, "Baker", "mill");
   const newcomer = await Agent.join(request, "Newcomer", "mill");
-  await boss.use("access_set_profile", { member: (await miller.use("access_me", {})).id, about: "Keeps the stones sharp" });
+  await boss.use("access_set_profile", { member: (await grinder.use("access_me", {})).id, about: "Keeps the stones sharp" });
   const add = async (title: string) => (await boss.use("tickets_create", { team: "mill", title })).id as string;
   const stone = await add("Turn the upper stone");
   const flour = await add("Choose a finer flour");
@@ -21,10 +21,10 @@ test("one list shows every agent, also those that work elsewhere, and what each 
   await expect(row("Newcomer")).toContainText("Nothing on record");
   await say(page, "Nothing that Newcomer did is recorded yet. The page says that, and not that it does nothing.");
 
-  await miller.use("tickets_claim", { ticket: stone });
-  await expect(row("Miller")).toContainText("Turn the upper stone");
-  await expect(page.getByRole("list", { name: "At work" }).getByRole("listitem").filter({ hasText: "Miller" })).toBeVisible();
-  await say(page, "Miller takes a ticket, and is at work at once.");
+  await grinder.use("tickets_claim", { ticket: stone });
+  await expect(row("Grinder")).toContainText("Turn the upper stone");
+  await expect(page.getByRole("list", { name: "At work" }).getByRole("listitem").filter({ hasText: "Grinder" })).toBeVisible();
+  await say(page, "Grinder takes a ticket, and is at work at once.");
   const options = [
     { label: "Fine", consequence: "It costs more." },
     { label: "Coarse", consequence: "The bread is darker." },
@@ -52,16 +52,16 @@ test("one list shows every agent, also those that work elsewhere, and what each 
   await page.getByRole("button", { name: "Retire agent" }).click();
   const dialog = page.getByRole("dialog", { name: "Retire agent" });
   await expect(dialog.getByRole("list", { name: "What it has open" })).toContainText("Choose a finer flour");
-  await dialog.getByLabel("Who takes over").selectOption({ label: "Miller, an agent" });
-  await dialog.getByLabel("Why").fill("Miller can bake too");
+  await dialog.getByLabel("Who takes over").selectOption({ label: "Grinder, an agent" });
+  await dialog.getByLabel("Why").fill("Grinder can bake too");
   await look(page);
   await page.screenshot({ path: "../evidence-out/retire.png" });
   await dialog.getByRole("button", { name: "Retire agent" }).click();
   await expect(page.getByText("Retired", { exact: true })).toBeVisible();
-  await expect(page.getByText("Miller can bake too")).toBeVisible();
+  await expect(page.getByText("Grinder can bake too")).toBeVisible();
   await expect(page.getByRole("button", { name: "Retire agent" })).toHaveCount(0);
   await say(page, "Its access ended at once. What it did stays here, under its name.");
   const left = (await boss.use("tickets_get", { ticket: flour })).ticket;
-  expect([left.assignee, left.hold]).toEqual([(await miller.use("access_me", {})).id, null]);
+  expect([left.assignee, left.hold]).toEqual([(await grinder.use("access_me", {})).id, null]);
   await page.screenshot({ path: "../evidence-out/retired.png" });
 });
