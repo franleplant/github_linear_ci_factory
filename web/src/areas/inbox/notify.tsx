@@ -5,6 +5,7 @@ import { org, useRead } from "../../api/client";
 import type { InboxArrival } from "../../api/ops.gen";
 import { fromServer } from "../../text";
 import { useKinds, useNames } from "../../ui";
+import { canAlert, isAlerted, renew } from "./closed";
 
 export const canNotify = "Notification" in window;
 const listeners = new Set<() => void>();
@@ -32,13 +33,22 @@ async function isLooking(): Promise<boolean> {
 
 /** Shows what arrives. Mounted once, by the shell. */
 export function Arrivals() {
-  const allowed = useMayNotify() === "granted";
+  // Where alerts also come while Plumbline is closed, those are the only ones.
+  const allowed = useMayNotify() === "granted" && !isAlerted();
   const [after, setAfter] = useState<number>();
   const { data } = useRead("inbox.arrived", { after: after ?? null }, allowed);
   const go = useNavigate();
   const kinds = useKinds();
   const names = useNames();
   const shown = useRef(new Set<string>());
+  useEffect(() => {
+    if (!canAlert) return;
+    // Nothing is lost if it fails: it is tried again the next time that Plumbline opens.
+    void renew().catch(() => undefined);
+    const opened = (e: MessageEvent<{ open?: string }>) => e.data.open && void go(e.data.open);
+    navigator.serviceWorker.addEventListener("message", opened);
+    return () => navigator.serviceWorker.removeEventListener("message", opened);
+  }, []);
   useEffect(() => {
     if (!data) return;
     const fresh = data.items.filter((i) => !shown.current.has(`${i.seq} ${i.about} ${i.what}`));

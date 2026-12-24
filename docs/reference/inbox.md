@@ -3,6 +3,38 @@
 
 Everything that can be done with inbox. [The guide](../guide/inbox.md) explains how it fits together.
 
+## Alert me in this browser
+
+Alerts you in a browser or on a phone while Plumbline is closed, about what you chose for the browser in the notification settings. The browser gives the address and the keys. Adding the same one again renews it.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `inbox_add_device` |
+| Command line | `plumbline inbox add-device` |
+| API | `POST /api/v1/ORGANIZATION/inbox.add_device` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `name` | text | What to call it, such as `Phone`. |
+| `address` | text | The `endpoint` of the browser's push subscription. It starts with `https://`. |
+| `key` | text | Its key `p256dh`, in base64url. |
+| `secret` | text | Its secret `auth`, in base64url. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {id, name, added} | Added first, first. |
+| `public_key` | text | Optional. What a browser is given to accept alerts from here. Absent if this installation sends none. |
+
+```sh
+DEVICE=$(plumbline inbox add_device --name Phone --address https://push.example/send/k3f9 --key BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4 --secret BTBZMqHH6r4Tts7J_aSIgg --only items.0.id)
+```
+
 ## What just arrived
 
 What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once.
@@ -142,6 +174,31 @@ It answers:
 
 ```sh
 plumbline inbox count
+```
+
+## Browsers that alert you
+
+The browsers and phones that alert you while Plumbline is closed, about what you chose for the browser in the notification settings.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `inbox_devices` |
+| Command line | `plumbline inbox devices` |
+| API | `POST /api/v1/ORGANIZATION/inbox.devices` |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {id, name, added} | Added first, first. |
+| `public_key` | text | Optional. What a browser is given to accept alerts from here. Absent if this installation sends none. |
+
+```sh
+plumbline inbox devices
 ```
 
 ## Follow or mute
@@ -300,6 +357,35 @@ It answers:
 
 ```sh
 plumbline inbox put-off ticket:$TICKET 4102444800000
+```
+
+## Stop alerts in a browser
+
+Stops the alerts in one of your browsers or phones, such as one you no longer have.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `inbox_remove_device` |
+| Command line | `plumbline inbox remove-device` |
+| API | `POST /api/v1/ORGANIZATION/inbox.remove_device` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `device` | text | From `inbox.devices`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {id, name, added} | Added first, first. |
+| `public_key` | text | Optional. What a browser is given to accept alerts from here. Absent if this installation sends none. |
+
+```sh
+plumbline inbox remove_device $DEVICE
 ```
 
 ## Notification settings
