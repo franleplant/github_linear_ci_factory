@@ -227,13 +227,18 @@ html:has(.object[data-sticky="true"]) { scroll-padding-block: 165px 40px; }
 .object .columns[data-alone="true"] { grid-template-columns: minmax(0, 1fr); }
 .page section { display: grid; gap: var(--s2); min-inline-size: 0; }
 :where(.page section > *) { min-inline-size: 0; }
-.page section > header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s3); min-block-size: var(--control); }
+.page section > header { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); min-block-size: var(--control); }
+@media (max-width: 360px) { .page section > header { flex-wrap: wrap; } }
+/* A command to copy scrolls by itself, and not the page around it. */
+.page section > pre { padding: var(--s3) var(--s4); overflow: auto; border-radius: var(--radius); background: var(--sunk); }
 .main section > .form { padding: 0; margin-block-start: var(--s3); }
-summary { cursor: pointer; min-block-size: 24px; }
+/* It stands by itself, so a finger has to hit it. */
+summary { min-block-size: 24px; align-content: center; cursor: pointer; }
 .side-block h2 { font-weight: 600; }
 .connected { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: var(--s1); }
 /* One that stands by itself is large enough for a finger. In running text it follows the line. */
 .finger a.reference, .connected > .reference { min-block-size: 24px; }
+@media (pointer: coarse) { a.reference { min-block-size: 24px; } }
 .fact-list { display: grid; gap: var(--s2); }
 .fact-list > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: var(--s2); }
 /* The side is narrow: a title may take two lines, and its state goes below. */

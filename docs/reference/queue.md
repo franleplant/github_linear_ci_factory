@@ -315,7 +315,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `queues` | list of {repo, repo_name, branch, waiting, testing, paused, frozen} |  |
+| `queues` | list of {repo, repo_name, branch, waiting, testing, paused, frozen, nobody_runs, stuck_since} |  |
 
 ```sh
 plumbline queue list

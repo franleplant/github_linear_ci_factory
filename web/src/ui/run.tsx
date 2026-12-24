@@ -63,8 +63,10 @@ export function outcomeIn(output: unknown): AgentOutcome | undefined {
   const o = output as Partial<AgentOutcome> | null;
   return o && typeof o === "object" && typeof o.summary === "string" && o.outcome !== undefined && o.outcome in outcomes ? (o as AgentOutcome) : undefined;
 }
-/** How it went, in the agent's own words (FAC-11). It says so itself, so it is no proof. */
-export function OutcomeOf(p: { outcome: AgentOutcome; unsure?: boolean }) {
+/** How it went, in the agent's own words (FAC-11). It says so itself, so it is no proof.
+ *  `heading` is one level below the heading it stands under. */
+export function OutcomeOf(p: { outcome: AgentOutcome; unsure?: boolean; heading?: "h3" | "h4" }) {
+  const Heading = p.heading ?? "h4";
   const o = p.outcome;
   const said = outcomes[o.outcome];
   // What it says it did is not shown as good while someone still has to look whether it is so.
@@ -87,7 +89,7 @@ export function OutcomeOf(p: { outcome: AgentOutcome; unsure?: boolean }) {
       )}
       {o.unproven && o.unproven.length > 0 && (
         <div>
-          <h4>{t("Nothing shows this, and it did not say why")}</h4>
+          <Heading>{t("Nothing shows this, and it did not say why")}</Heading>
           <ul>
             {o.unproven.map((u) => (
               <li key={`${u.on} ${u.claim}`}>
@@ -102,7 +104,7 @@ export function OutcomeOf(p: { outcome: AgentOutcome; unsure?: boolean }) {
           all &&
           all.length > 0 && (
             <div key={title}>
-              <h4>{title}</h4>
+              <Heading>{title}</Heading>
               <ul>
                 {all.map((x) => (
                   <li key={x}>

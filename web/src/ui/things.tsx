@@ -144,7 +144,7 @@ export function About(p: { subject: string; plain?: boolean }) {
 }
 
 /** The name of a place or an object. Its address stays where it has none, or where the reader cannot see it. */
-export function NameOf(p: { of: string }) {
+function NameOf(p: { of: string }) {
   const team = useAll("access.teams", {}, p.of.startsWith("team:")).data?.items.find((x) => x.scope === p.of);
   const glance = useGlance(p.of).data;
   return <bdi>{team?.name ?? glance?.title ?? p.of}</bdi>;

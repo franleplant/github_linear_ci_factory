@@ -53,7 +53,7 @@ function Short(p: { of: TroubleOut }) {
   if (x.kind === "undone" && file) return <bdi className="mono small">{file}</bdi>;
   return x.about.startsWith("ticket:") ? <Reference subject={x.about} plain /> : null;
 }
-function title(x: TroubleOut): string {
+export function troubleTitle(x: TroubleOut): string {
   const says = x.signs.find((s) => s.says)?.says;
   return says ? t("{what}: “{quote}”", { what: kinds[x.kind].name, quote: says }) : kinds[x.kind].name;
 }
@@ -72,7 +72,7 @@ export function TroubleRow(p: { of: TroubleOut }) {
   return (
     <Row
       to={`/agents/trouble/${x.id}`}
-      title={title(x)}
+      title={troubleTitle(x)}
       meta={
         <>
           {x.agents.length > 2 ? plural(x.agents.length, { one: "{n} agent", other: "{n} agents" }) : <Agents of={x} />} <Short of={x} /> · {x.cost != null && <>{dollars(x.cost)} · </>}<Time at={x.last} />
@@ -136,6 +136,42 @@ function Showed(p: { of: SignShown; kind: TroubleKind }) {
   );
 }
 
+function Shown(p: { of: TroubleOut }) {
+  const x = p.of;
+  return (
+    <>
+      <ol className="record">
+        {x.signs.map((s) => (
+          <Showed key={`${s.on} ${s.what ?? ""}`} of={s} kind={x.kind} />
+        ))}
+      </ol>
+      {x.kind === "fruitless" && <Link to={`/agents/between/${encodeURIComponent(x.about)}`}>{t("Read what they wrote")}</Link>}
+    </>
+  );
+}
+function Tell(p: { of: TroubleOut }) {
+  const x = p.of;
+  const quote = x.kind === "invented" ? x.signs.find((s) => s.says)?.says : undefined;
+  return (
+    <FormButton op="trouble.settle" primary editing={`trouble:${x.id}`} label={t("Tell them what holds")} submit={t("Send")} input={(form) => ({ trouble: x.id, say: String(form.get("say")) })}>
+      <TextField name="say" label={kinds[x.kind].end} hint={t("All agents in this get it as a direct message from you.")} rows={3} required defaultValue={quote ? t("This is not a rule, because nobody set it: “{quote}”", { quote }) : ""} />
+    </FormButton>
+  );
+}
+
+/** What shows it and what ends it, on Now. */
+export function TroubleInShort(p: { id: string }) {
+  const x = useRead("trouble.get", { trouble: p.id }).data;
+  if (!x) return null;
+  return (
+    <div className="flag-short">
+      <p className="muted">{kinds[x.kind].why}</p>
+      <Shown of={x} />
+      {x.open && <Tell of={x} />}
+    </div>
+  );
+}
+
 export function OneTrouble() {
   const { id = "" } = useParams();
   const read = useRead("trouble.get", { trouble: id });
@@ -144,29 +180,19 @@ export function OneTrouble() {
     <Loaded read={read}>
       {(x) => {
         const kind = kinds[x.kind];
-        const quote = x.kind === "invented" ? x.signs.find((s) => s.says)?.says : undefined;
         return (
           <Page
             title={kind.name}
             crumbs={[{ name: t("Agents"), to: "/agents" }, { name: t("Odd behavior"), to: "/agents/flags" }]}
             actions={
-              x.open && (
-                <FormButton op="trouble.settle" primary editing={`trouble:${x.id}`} label={t("Tell them what holds")} submit={t("Send")} input={(form) => ({ trouble: x.id, say: String(form.get("say")) })}>
-                  <TextField name="say" label={kind.end} hint={t("All agents in this get it as a direct message from you.")} rows={3} required defaultValue={quote ? t("This is not a rule, because nobody set it: “{quote}”", { quote }) : ""} />
-                </FormButton>
-              )
+              x.open && <Tell of={x} />
             }
           >
             <p className="agent-state">
               {x.open ? <StatusMark mark="half" tone="wait">{t("Goes on")}</StatusMark> : <StatusMark mark="done" tone="good">{t("Over")}</StatusMark>} <span>{kind.why}</span>
             </p>
             <Section title={t("What shows it")}>
-              <ol className="record">
-                {x.signs.map((s) => (
-                  <Showed key={`${s.on} ${s.what ?? ""}`} of={s} kind={x.kind} />
-                ))}
-              </ol>
-              {x.kind === "fruitless" && <Link to={`/agents/between/${encodeURIComponent(x.about)}`}>{t("Read what they wrote")}</Link>}
+              <Shown of={x} />
               {x.kind === "invented" && <Link to="/agents/rules">{t("See the rules that people agreed to, or propose this one")}</Link>}
               {x.hidden && <p className="muted">{t("Some of it is in places that you cannot read.")}</p>}
             </Section>

@@ -242,7 +242,7 @@ function Inside(p: { run: Run; step: StepRun; detail: Detail; files: Artifact[] 
       )}
       {logs && <Log key={shown} run={s.run} at={s.at} item={s.item} attempt={shown} live={live && shown === s.attempt} failed={s.state === "failed"} label={t("Log of {step}", { step: s.name })} />}
       {p.files.length > 0 && <Files files={p.files} />}
-      {!s.items && (reported ? <OutcomeOf outcome={reported} /> : <Output value={s.output} />)}
+      {!s.items && (reported ? <OutcomeOf outcome={reported} heading="h3" /> : <Output value={s.output} />)}
     </div>
   );
 }
@@ -391,7 +391,7 @@ function Went(p: { detail: Detail }) {
           {reports.map(({ s, outcome }) => (
             <div key={`${s.at}-${s.item}`} className="workflows-report">
               {reports.length > 1 && <h3 dir="auto">{s.item > 0 ? `${s.name}: ${itemName(s.each) || number(s.item)}` : s.name}</h3>}
-              <OutcomeOf outcome={outcome} unsure={flags.some((f) => f.decisions.at(-1)?.harmless !== true)} />
+              <OutcomeOf outcome={outcome} heading={reports.length > 1 ? "h4" : "h3"} unsure={flags.some((f) => f.decisions.at(-1)?.harmless !== true)} />
             </div>
           ))}
         </Section>

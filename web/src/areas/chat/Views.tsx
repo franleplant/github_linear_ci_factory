@@ -177,6 +177,7 @@ export function Mentions() {
       >
         {(r) => (
           <WithCards messages={r.items.map((x) => x.found.message)}>
+            <h2 className="unseen">{t("Messages")}</h2>
             <ul className="excerpts">
               {r.items.map(({ alert, found }) => (
                 <Excerpt key={found.message.id} m={found.message} place={found.place_name} note={<Tag {...(alert.why === "mention" || alert.why === "decision" ? { tone: "active" as const } : {})}>{why[alert.why]}</Tag>} />
@@ -277,6 +278,7 @@ export function SearchMessages() {
         >
           {(r) => (
             <WithCards messages={r.items.map((x) => x.message)}>
+              <h2 className="unseen">{t("Messages")}</h2>
               <ul className="excerpts">
                 {r.items.map((f) => (
                   <Excerpt key={f.message.id} m={f.message} place={f.place_name} />
@@ -376,6 +378,7 @@ export function Decisions() {
         >
           {(r) => now.isLoading ? <Waiting /> : (
             <>
+              <h2 className="unseen">{t("Decisions")}</h2>
               <ul className="excerpts">
                 {r.items.filter(first).map((d) => (
                   <DecisionRow key={d.decision.id} out={d} alike={groupOf(d)} />

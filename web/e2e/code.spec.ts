@@ -1050,6 +1050,7 @@ test("a map says what each part does, and which part changes while no person loo
   await page.getByRole("textbox", { name: "What it does" }).fill("Decides how hot the ovens get: 240 degrees, and one more for each loaf.");
   await look(page);
   await page.getByRole("button", { name: "Save description" }).click();
+  // The same words are in the field until it closes.
   await expect(page.getByRole("paragraph").filter({ hasText: "one more for each loaf" })).toBeVisible();
   await expect(page.getByText("Written by a program")).toBeHidden();
   await expect(agent.use("code_describe_part", { repo: "patisserie", part: "ovens", text: "Something else." })).rejects.toThrow("A person wrote this");

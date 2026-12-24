@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Route, Routes, useLocation, useNavigate } from "react-router";
 import { org, useAll } from "../../api/client";
 import type { LevelName, Member, RoleName } from "../../api/ops.gen";
-import { t } from "../../text";
+import { inOrder, number, t } from "../../text";
 import {
   Act,
   Avatar,
@@ -18,10 +18,10 @@ import {
   Picker,
   Row,
   Rows,
+  Section,
   SelectField,
   StatusMark,
   Tabs,
-  Tag,
   TextField,
   Time,
   levelOptions,
@@ -165,21 +165,50 @@ function List() {
   );
 }
 
+/** So many can be looked through without a search. */
+const MANY = 20;
+
 function Everyone() {
   const members = useAll("access.members", EVERYONE);
   const about = useStanding();
-  const order = (m: Member) => (m.kind === "agent" ? 9 : ["owner", "admin", "member", "guest"].indexOf(m.role));
+  const [words, setWords] = useState("");
+  const order = (m: Member) => ["owner", "admin", "member", "guest"].indexOf(m.role);
+  const fits = (m: Member) => {
+    const text = `${m.name} ${about(m)}`.toLowerCase();
+    return words.toLowerCase().split(/\s+/).every((w) => text.includes(w));
+  };
   return (
     <Loaded read={members}>
-      {(page) => (
-        <Rows label={t("Members")}>
-          {page.items
-            .toSorted((a, b) => order(a) - order(b) || a.name.localeCompare(b.name))
-            .map((m) => (
-              <Row key={m.id} to={`/members/m/${m.id}`} lead={<Avatar member={m} />} title={m.name} meta={about(m)} status={m.kind === "agent" && <Tag>{t("Agent")}</Tag>} />
-            ))}
-        </Rows>
-      )}
+      {(page) => {
+        const found = page.items.filter(fits);
+        const people = found.filter((m) => m.kind === "person").toSorted((a, b) => order(a) - order(b) || inOrder(a.name, b.name));
+        const agents = found.filter((m) => m.kind === "agent").toSorted((a, b) => inOrder(a.name, b.name));
+        return (
+          <>
+            {page.items.length > MANY && <TextField type="search" name="words" label={t("Find a member")} placeholder={t("Name, role or sponsor")} onChange={setWords} />}
+            {found.length === 0 && (
+              <p className="muted" role="status">
+                {t("No member fits. Try fewer or other words.")}
+              </p>
+            )}
+            {[
+              { name: t("People"), all: people },
+              { name: t("Agents"), all: agents },
+            ].map(
+              (g) =>
+                g.all.length > 0 && (
+                  <Section key={g.name} title={`${g.name} (${number(g.all.length)})`}>
+                    <Rows label={g.name}>
+                      {g.all.map((m) => (
+                        <Row key={m.id} to={`/members/m/${m.id}`} lead={<Avatar member={m} />} title={m.name} meta={about(m)} />
+                      ))}
+                    </Rows>
+                  </Section>
+                ),
+            )}
+          </>
+        );
+      }}
     </Loaded>
   );
 }

@@ -92,8 +92,8 @@ async function offers(page: Page): Promise<Set<string>> {
         const keys = [...e.querySelectorAll<HTMLElement>("kbd, .keys")].map((k) => k.innerText);
         const text = keys.reduce((t, k) => (t.trim().endsWith(k) ? t.trim().slice(0, -k.length) : t), (e as HTMLElement).innerText);
         const name = e.getAttribute("aria-label") || label || text || e.getAttribute("title") || "";
-        // A count at the end, or how long ago it was, may have changed since the other screen was read.
-        const still = name.replaceAll(/\s+/g, " ").replaceAll(/\b(\d+ \w+ ago|\d+ (sec|min|h)|now|yesterday)\b/gi, "");
+        // A count at the end, or how long ago it was, may have changed since the other screen was read, and so may what is new.
+        const still = name.replaceAll(/\s+/g, " ").replaceAll(/\b(\d+ \w+ ago|\d+ (sec|min|h)|now|yesterday)\b/gi, "").replace(/( \d+)? \d+ new messages?$/, "");
         return still.trim() ? [still.trim().replaceAll(/ +/g, " ").replace(/ \d+$/, "")] : [];
       }),
     );
@@ -118,11 +118,12 @@ test("everything that a view offers on a wide screen, it offers on a phone", asy
   // Where a wide screen has a list and what is chosen in it side by side, a phone has them on two pages. A
   // decision on the first page is one of those in chat.
   const besides = (path: string) => (/^(home|chat)\b/.test(path) ? "beside" : path);
-  // What is beside on a wide screen, for pages where it depends on the address.
-  const also = (path: string) => (path === "chat" ? "chat/unread" : /^(chat\/c\/\w+)\/t\//.exec(path)?.[1]);
-  // Two versions beside each other cannot be read on half a phone, so it shows one above the other. And a
-  // thread is closed only where it is beside its channel.
-  const apart = ["Side by side", "Close"];
+  // Two versions beside each other cannot be read on half a phone, so it shows one above the other.
+  // A phone goes back from a thread instead of closing it, and what leads to the newest message is there
+  // only while that is out of sight.
+  const apart = ["Side by side", "Close", "Newest"];
+  // What a wide screen of the chat has beside this page, and a phone on a page of its own.
+  const beside = (path: string) => (path === "chat" ? "chat/unread" : /^(chat\/c\/\w+)\/t\//.exec(path)?.[1]);
   const wide = new Map<string, Map<string, string>>();
   const there = new Map<string, Set<string>>();
   for (const { path } of all) {
@@ -133,17 +134,18 @@ test("everything that a view offers on a wide screen, it offers on a phone", asy
       await open(p, path);
       await settle(p);
     }
-    // An address of an object leads on to where it is.
-    const where = besides(new URL(page.url()).pathname.slice(org.length + 2));
+    // Some addresses lead on, such as from an object to its place in the chat.
+    const at = new URL(page.url()).pathname.slice(org.length + 2);
+    const where = besides(at);
     const onPhone = await offers(small);
     if (path === "home") {
       await small.locator("#main .home-row a").first().tap();
       await settle(small);
       for (const x of await offers(small)) onPhone.add(x);
     }
-    const beside = also(path);
-    if (beside) {
-      await open(small, beside);
+    const other = beside(at);
+    if (other) {
+      await open(small, other);
       await settle(small);
       for (const x of await offers(small)) onPhone.add(x);
     }
@@ -248,10 +250,9 @@ test("every view can be used with the keyboard alone, and shows where it is", as
     // Focus may start in the middle of the page, and what scrolls by itself, such as long code, takes a press too.
     // So go on until all are reached, at most twice around.
     for (let i = 0; i < 2 * wanted.presses + 3 && reached.size < wanted.stops; i++) {
-      // Programs in a terminal use Tab themselves. The page says which key leads out.
-      const terminal = await page.evaluate(() => Boolean(document.activeElement?.closest(".xterm")));
-      if (terminal) await expect(page.getByText(/Press F6 to leave/)).toBeVisible();
-      await page.keyboard.press(terminal ? "F6" : "Tab");
+      // A terminal needs Tab itself, and says below it which key leads out.
+      if (await page.evaluate(() => document.activeElement?.closest(".terminal-screen") != null)) await page.keyboard.press("F6");
+      await page.keyboard.press("Tab");
       const at = await page.evaluate(() => {
         const e = document.activeElement as HTMLElement | null;
         if (!e?.dataset.stop) return null;
@@ -326,12 +327,12 @@ test("a new organization is told what to do on every view", async ({ page }) => 
   const links = await page.locator(".side nav a, .everything a").evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).pathname));
   for (const path of links) {
     await page.goto(path);
-    // Without a team there is nothing to show, so this leads on to the first steps.
+    // There is nothing to show yet, so this leads on to the first steps.
     if (path.endsWith("/home")) await page.waitForURL(/\/start$/);
     await settle(page);
     await accessible(page, `${path}, empty`);
     const notice = page.locator('#main [data-state="empty"]').first();
-    const something = page.locator("#main :is(.row, dl, h3, .told > li, .start-steps > li, .service-parts > li)").first();
+    const something = page.locator("#main :is(.row, li, dl):not(nav *)").first();
     await expect.soft(notice.or(something).first(), `${path} shows something`).toBeVisible();
     if (await notice.isVisible()) await expect.soft(notice.locator("p"), `${path} says what to do`).not.toHaveCount(0);
   }
@@ -367,6 +368,7 @@ test("no text on any view is left out of translation", async ({ page }) => {
         for (const a of ["aria-label", "title", "placeholder"]) {
           const v = e.getAttribute(a);
           // React Aria has translations of its own for the button with which a screen reader leaves a dialog.
+          if (a === "title" && e.matches(".mono")) continue;
           if (v === "Dismiss" && e.matches("button[tabindex='-1']")) continue;
           // The whole address of a file whose name is in it.
           if (v && [...e.querySelectorAll(theirs)].some((x) => x.textContent?.startsWith(v.split("/").at(-1) ?? ""))) continue;

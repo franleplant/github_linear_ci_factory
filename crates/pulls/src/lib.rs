@@ -23,6 +23,7 @@ macro_rules! operation {
 }
 
 pub mod arrive;
+pub mod branches;
 pub mod change;
 pub mod comments;
 pub mod conflicts;
@@ -52,6 +53,7 @@ pub fn register(r: Registry) -> Registry {
     let parts = [
         ops::register,
         stack::register,
+        branches::register,
         conflicts::register,
         comments::register,
         revert::register,

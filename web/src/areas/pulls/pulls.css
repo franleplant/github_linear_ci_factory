@@ -64,6 +64,7 @@
 
 /* Code */
 .change-page { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--s5); }
+.change-page:not(:has(> .change-list)) { grid-template-columns: minmax(0, 1fr); }
 .change-list { position: sticky; inset-block-start: 160px; align-self: start; max-block-size: calc(100dvh - 180px); overflow-y: auto; font-size: var(--small); }
 .change-jump { display: none; }
 .change-jump > summary { cursor: pointer; }

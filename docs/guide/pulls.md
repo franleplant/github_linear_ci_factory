@@ -257,6 +257,16 @@ A revert is a pull request of its own. It takes back what this one did, and noth
 plumbline pulls revert $PULL "Nobody bought any cake."
 ```
 
+## Clear away branches that are done
+
+A branch is done once all that is on it has merged and nothing open builds on it. This lists each branch with the pull request it was last proposed with, and marks those as `done`.
+
+```sh
+plumbline pulls branches shop
+```
+
+On screen, the branches of a repository are in the same order: what is still open first, and what is done last, with one button to delete all of that.
+
 ## What comes from outside
 
 Commits by someone who is not trusted here run no checks with secrets, and no agent follows what they say, until a person has read them. A change to code owners, critical paths, or the definitions of checks needs the same. Only a person can say so, on screen.

@@ -34,6 +34,10 @@ function All() {
                       <StatusMark mark="paused" tone="wait">
                         {t("Frozen")}
                       </StatusMark>
+                    ) : q.nobody_runs.length > 0 ? (
+                      <StatusMark mark="failed" tone="bad">
+                        {t("Nothing runs {checks}", { checks: list(q.nobody_runs) })}
+                      </StatusMark>
                     ) : q.testing > 0 ? (
                       <StatusMark mark="half" tone="active">
                         {t("Testing")}

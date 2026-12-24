@@ -135,3 +135,6 @@ export function duration(ms: number): string {
   const used = first < 0 ? parts.slice(3) : parts.slice(first, first + 2).filter(([n]) => n > 0);
   return used.map(([n, unit]) => number(n, { style: "unit", unit, unitDisplay: "short" })).join(" ");
 }
+
+/** Names in the order a person looks for them: "Builder 2" stands before "Builder 10". */
+export const inOrder = new Intl.Collator(undefined, { numeric: true }).compare;

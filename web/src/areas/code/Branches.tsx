@@ -1,23 +1,113 @@
 import { GitBranch, GitCompare, Tag as TagIcon } from "lucide-react";
 import { Link } from "react-router";
-import { useAll } from "../../api/client";
-import type { Author, RepoView } from "../../api/ops.gen";
-import { t } from "../../text";
-import { Act, By, Loaded, Notice, Row, Rows, Tag, Time } from "../../ui";
+import { useAll, useRead } from "../../api/client";
+import type { Author, Branch, ProposedBranch, RepoView } from "../../api/ops.gen";
+import { number, plural, t } from "../../text";
+import { Act, By, Loaded, Notice, Reference, Row, Rows, Section, Tag, Time } from "../../ui";
 import { RepoPage, short } from "./parts";
 import { SignedBy } from "./Signing";
 import * as links from "./links";
+
+const at = (id: string, by: Author, when: number) => (
+  <>
+    <span className="mono">{short(id)}</span>, <By of={by} /> <Time at={when} />
+  </>
+);
+const gone = (b: { name: string; commit: string }) => ({ name: `refs/heads/${b.name}`, from: b.commit });
+const back = (b: { name: string; commit: string }) => ({ name: `refs/heads/${b.name}`, to: b.commit });
+/** So many are moved at a time. */
+const MOST = 1000;
+
+/** What is still worked on comes first, and what is done last, with one button to clear it away. */
+function Listed(p: { repo: RepoView; branches: Branch[] }) {
+  const { repo } = p;
+  const proposed = useRead("pulls.branches", { repo: repo.id });
+  const writes = repo.access === "write" || repo.access === "manage";
+  if (proposed.isPending) return null;
+  const pulls = new Map((proposed.data?.items ?? []).map((x) => [x.name, x]));
+  const group = (b: Branch) => {
+    const x = pulls.get(b.name);
+    if (b.default || b.protected || (x && x.state !== "merged" && x.state !== "closed")) return "open";
+    // It may have moved since the other answer.
+    return x?.done && x.commit === b.commit ? "done" : "rest";
+  };
+  const done = p.branches.filter((b) => group(b) === "done").slice(0, MOST);
+  const groups = [
+    { key: "open", name: t("In use"), about: null },
+    { key: "rest", name: t("Without an open pull request"), about: null },
+    { key: "done", name: t("Done"), about: t("All that is on these has merged, and nothing open builds on them.") },
+  ].map((g) => ({ ...g, all: p.branches.filter((b) => group(b) === g.key).toSorted((a, b) => Number(b.default) - Number(a.default) || b.moved_at - a.moved_at) }));
+  return groups.map(
+    (g) =>
+      g.all.length > 0 && (
+        <Section
+          key={g.key}
+          title={`${g.name} (${number(g.all.length)})`}
+          actions={
+            g.key === "done" &&
+            writes &&
+            done.length > 1 && (
+              <Act
+                op="code.push"
+                label={plural(done.length, { one: "Delete {n} branch", other: "Delete all {n}" })}
+                done={t("Branches deleted")}
+                input={{ repo: repo.id, moves: done.map(gone) }}
+                undo={() => ({ op: "code.push", input: { repo: repo.id, moves: done.map(back) } })}
+              />
+            )
+          }
+        >
+          {g.about && <p className="muted">{g.about}</p>}
+          <Rows label={g.name}>
+            {g.all.map((x) => (
+              <OneBranch key={x.name} repo={repo} branch={x} pull={pulls.get(x.name)} writes={writes} />
+            ))}
+          </Rows>
+        </Section>
+      ),
+  );
+}
+function OneBranch(p: { repo: RepoView; branch: Branch; pull: ProposedBranch | undefined; writes: boolean }) {
+  const { repo, branch: x } = p;
+  return (
+    <Row
+      lead={<GitBranch aria-hidden="true" />}
+      title={x.name}
+      to={links.files(repo.name, "", x.name)}
+      meta={
+        p.pull ? (
+          <>
+            <Reference subject={`pull:${p.pull.pull}`} /> · <By of={x.moved_by} /> <Time at={x.moved_at} />
+          </>
+        ) : (
+          at(x.commit, x.moved_by, x.moved_at)
+        )
+      }
+      status={
+        <span className="tags">
+          {x.default && <Tag>{t("Default")}</Tag>}
+          {x.decided_by && <Tag>{t("Decided by {host}", { host: x.decided_by })}</Tag>}
+          {x.protected && <Tag tone="active">{t("Protected")}</Tag>}
+        </span>
+      }
+      actions={
+        !x.default && (
+          <>
+            <Link className="button" to={links.compare(repo.name, repo.default_branch, x.name)}>
+              {t("Compare")}
+            </Link>
+            {p.writes && <Act op="code.push" label={t("Delete")} done={t("Branch deleted")} input={{ repo: repo.id, moves: [gone(x)] }} undo={() => ({ op: "code.push", input: { repo: repo.id, moves: [back(x)] } })} />}
+          </>
+        )
+      }
+    />
+  );
+}
 
 export function Branches(p: { repo: RepoView; tags?: boolean }) {
   const { repo } = p;
   const branches = useAll("code.branches", { repo: repo.id }, !p.tags);
   const tags = useAll("code.tags", { repo: repo.id }, p.tags ?? false);
-  const writes = repo.access === "write" || repo.access === "manage";
-  const at = (id: string, by: Author, when: number) => (
-    <>
-      <span className="mono">{short(id)}</span>, <By of={by} /> <Time at={when} />
-    </>
-  );
   return (
     <RepoPage
       repo={repo}
@@ -67,44 +157,7 @@ export function Branches(p: { repo: RepoView; tags?: boolean }) {
             )
           }
         >
-          {(r) => (
-            <Rows label={t("Branches")}>
-              {r.items.map((x) => (
-                <Row
-                  key={x.name}
-                  lead={<GitBranch aria-hidden="true" />}
-                  title={x.name}
-                  to={links.files(repo.name, "", x.name)}
-                  meta={at(x.commit, x.moved_by, x.moved_at)}
-                  status={
-                    <span className="tags">
-                      {x.default && <Tag>{t("Default")}</Tag>}
-                      {x.decided_by && <Tag>{t("Decided by {host}", { host: x.decided_by })}</Tag>}
-                      {x.protected && <Tag tone="active">{t("Protected")}</Tag>}
-                    </span>
-                  }
-                  actions={
-                    !x.default && (
-                      <>
-                        <Link className="button" to={links.compare(repo.name, repo.default_branch, x.name)}>
-                          {t("Compare")}
-                        </Link>
-                        {writes && (
-                          <Act
-                            op="code.push"
-                            label={t("Delete")}
-                            done={t("Branch deleted")}
-                            input={{ repo: repo.id, moves: [{ name: `refs/heads/${x.name}`, from: x.commit }] }}
-                            undo={() => ({ op: "code.push", input: { repo: repo.id, moves: [{ name: `refs/heads/${x.name}`, to: x.commit }] } })}
-                          />
-                        )}
-                      </>
-                    )
-                  }
-                />
-              ))}
-            </Rows>
-          )}
+          {(r) => <Listed repo={repo} branches={r.items} />}
         </Loaded>
       )}
     </RepoPage>

@@ -261,7 +261,7 @@ function NeedOpen(p: { need: Need }) {
             need.actions.map((a: NeedAction, i) => (
               <Act key={`${a.op} ${a.label ?? ""}`} op={a.op as OpName} input={a.input as Ops[OpName]["input"]} primary={i === 0} {...(a.label ? { label: a.label } : {})} />
             ))}
-          <Open about={need.about} {...(review ? { label: t("Review") } : need.kind === "look" ? { label: t("See each step") } : {})} primary={review || (need.kind !== "look" && need.actions.length === 0)} />
+          <Open about={need.about} {...(review ? { label: t("Review") } : kind?.preview ? { label: t("See each step") } : {})} primary={review || (!kind?.preview && need.actions.length === 0)} />
         </div>
       )}
       {((need.holds_up.length > 0 && !need.same) || need.work > 0) && (

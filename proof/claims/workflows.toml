@@ -1720,3 +1720,57 @@ covers = "code"
 file = "crates/sim/tests/workbenches.rs"
 check = "a_preview_stays_open_for_as_long_as_it_says"
 limits = "One example of three hours, with a simulated machine and clock."
+
+[[claim]]
+supports = ["G11", "LIFE-5"]
+claim = "In whatever order machines die, fail, answer late and miss replies, only the newest attempt at a step counts, once, a silent machine is noticed as soon as its hold runs out, and a run can always still come to an end."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/sim/tests/every_order_of_a_run.rs"
+check = "a_run_goes_on_in_every_order_when_machines_die_fail_or_answer_late"
+limits = "One run of four steps on two machines, with one death, or one lost reply and one failure. The network, the clock and the programs on machines are made up, servers work for one organization with the store in memory, and time moves on only to the next moment at which something is due."
+
+[[claim]]
+supports = ["G11", "WF-16"]
+claim = "Wherever between two commits a server dies, or another cancels, pauses or does the same work, a step that acts does so once, only while its run is running, and only after what it needs succeeded and a person said yes."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/sim/tests/every_order_of_a_run.rs"
+check = "a_step_acts_once_in_every_order_when_servers_die_or_get_in_each_others_way"
+limits = "One run of four steps, with one death and one such meeting. The network, the clock and the programs on machines are made up, servers work for one organization with the store in memory, and time moves on only to the next moment at which something is due."
+
+[[claim]]
+supports = ["G11", "WF-12", "WF-16"]
+claim = "A call that must not be repeated arrives at the other service at most once in any order of events, and where nobody knows whether it did, the run waits for a person to say so."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/sim/tests/every_order_of_a_run.rs"
+check = "a_call_is_made_once_in_every_order_or_a_person_is_asked"
+limits = "One call and one cleanup, with each kind of trouble once. The person says what is true. The network, the clock and the programs on machines are made up, servers work for one organization with the store in memory, and time moves on only to the next moment at which something is due."
+
+[[claim]]
+supports = ["LIFE-4", "WF-15", "G16"]
+claim = "A run can be paused, resumed and cancelled at any moment: what ended stays ended, no step is left open, cleanup is tried once a step was started, and no money stays set aside."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/sim/tests/every_order_of_a_run.rs"
+check = "a_run_can_be_paused_and_cancelled_in_every_order"
+limits = "One pause and one cancellation, and no emergency stop. That a pause ends by itself is tried with a shorter run. The network, the clock and the programs on machines are made up, servers work for one organization with the store in memory, and time moves on only to the next moment at which something is due."
+
+[[claim]]
+supports = ["LIFE-4", "WF-15"]
+claim = "Cancelling a run while its machine dies or answers late leaves nothing open, and cleanup is still tried."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/sim/tests/every_order_of_a_run.rs"
+check = "a_run_can_be_cancelled_in_every_order_while_machines_die"
+limits = "One command and one cleanup, with one death, one lost reply and one cancellation. The network, the clock and the programs on machines are made up, servers work for one organization with the store in memory, and time moves on only to the next moment at which something is due."
+
+[[claim]]
+supports = ["WF-11"]
+claim = "In every order of events, runs about the same thing are under way one at a time unless the author chose both, and one in line starts as soon as nothing is ahead of it."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/sim/tests/every_order_of_a_run.rs"
+check = "runs_about_the_same_thing_take_turns_in_every_order"
+limits = "Two runs of one command, with one pause or one cancellation, for each of the four rules about overlap. The network, the clock and the programs on machines are made up, servers work for one organization with the store in memory, and time moves on only to the next moment at which something is due."
