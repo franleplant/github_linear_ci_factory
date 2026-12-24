@@ -457,6 +457,37 @@ It answers:
 plumbline evidence open-ticket $REPORT.2 core
 ```
 
+## Evidence overview
+
+For each repository you can read, by name: how many of the things it says always hold are supported, which of them fail, became weaker or are no longer checked, and which open pull requests have failing claims or weaken a check.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `evidence_overview` |
+| Command line | `plumbline evidence overview` |
+| API | `POST /api/v1/ORGANIZATION/evidence.overview` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `after` | text | Optional. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `items` | list of {repo, name, properties, supported, failing, weaker, stopped, to_look_at, look_at, pulls_to_look_at, pulls} |  |
+| `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
+
+```sh
+plumbline evidence overview
+```
+
 ## Add or remove critical code
 
 Adds a piece of a change to the code most worth reading, or takes one away. Everyone sees who did it and why.
