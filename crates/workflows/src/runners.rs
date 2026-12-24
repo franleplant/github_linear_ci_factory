@@ -497,7 +497,8 @@ pub(crate) fn work(v: &View, doing: &Doing, i: usize) -> Result<Result<Work, Str
         cases: crate::results::to_repeat(v, &doing.run, s)?,
         secrets: d.secrets.clone(),
         prove: d.prove.clone(),
-        reach: doing.reach(),
+        // What policy no longer allows is out of reach at once, also for what was turned on before.
+        reach: v.policy(&doing.run.place)?.of(&doing.reach()),
         contents: doing.run.contents.clone(),
         only: d.reuse.clone(),
         until: s.until.unwrap_or(u64::MAX),

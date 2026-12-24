@@ -92,7 +92,7 @@ pub enum Why {
 
 /// One thing that happened to the object of an item. The same thing happening again is counted,
 /// not added.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Line {
     /// One sentence, in Plumbline's words.
     pub what: String,
@@ -117,7 +117,7 @@ pub struct Line {
 }
 
 /// All that someone was told about one object (NAV-3).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Item {
     pub member: String,
     /// The object, such as `pull:12`.

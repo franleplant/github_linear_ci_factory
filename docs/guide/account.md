@@ -36,6 +36,12 @@ Someone who invites you sends an email, or gives you a link. Open it, or pass on
 plumbline account join green --secret 5f1c0b7e9a
 ```
 
+An organization that is being [deleted](access.md) says until when an owner can bring it back:
+
+```sh
+plumbline account restore-organization harbour   # refused, as it is not being deleted
+```
+
 ## Devices
 
 ```sh

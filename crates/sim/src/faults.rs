@@ -1,7 +1,7 @@
 //! A store that fails the way real ones do.
 
 use crate::rng::Rng;
-use kernel::store::{Decide, Heard, Look, MemStore, Store, StoreError};
+use kernel::store::{Decide, Heard, Look, MemStore, Store, StoreError, Whether};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -78,6 +78,21 @@ impl Store for FaultyStore {
     }
     fn read(&self, realm: &str, look: &mut Look) -> Result<(), StoreError> {
         self.inner.read(realm, look)
+    }
+    fn erase(&self, realm: &str, whether: &mut Whether) -> Result<bool, StoreError> {
+        let what = {
+            let mut rng = self.rng.lock().unwrap();
+            let fails = self.every > 0 && !self.calm.load(Ordering::Relaxed) && rng.one_in(self.every);
+            if fails { rng.below(2) } else { 9 }
+        };
+        match what {
+            0 => Err(StoreError::Unavailable("simulated".into())),
+            1 => {
+                self.inner.erase(realm, whether)?;
+                Err(StoreError::Unknown("simulated, committed".into()))
+            }
+            _ => self.inner.erase(realm, whether),
+        }
     }
     fn realms(&self) -> Result<Vec<String>, StoreError> {
         self.inner.realms()

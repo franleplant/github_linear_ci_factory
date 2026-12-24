@@ -90,7 +90,7 @@ pub struct Consequences {
     pub invited: usize,
 }
 fn consequences(v: &View, r: &Repo, to: VisibilityName) -> Result<Consequences, Fault> {
-    let now = place(v, &r.id)?.visibility;
+    let now = v.seen(&r.scope())?;
     let (a, b) = (openness(now), openness(to.into()));
     v.as_system("only how many", |v| {
         let mut forks = 0;
@@ -135,6 +135,7 @@ impl Command for SetVisibility {
         if to == Visibility::Sealed {
             return Err(Fault::invalid("A repository is public, visible to the organization, or private."));
         }
+        tx.may_be(&r.scope(), to)?;
         meant(&r, &i.confirm)?;
         let what = consequences(tx, &r, i.visibility)?;
         if what.opens {
@@ -183,7 +184,7 @@ impl Command for MakeFork {
         let who = tx.as_system("their own record", |tx| tx.get::<Member>(&me))?;
         let who =
             who.filter(|m| m.active).ok_or_else(|| Fault::refuse(RefusalCode::SignIn, "Sign in to fork this."))?;
-        let there = place(tx, &from.id)?.visibility;
+        let there = tx.seen(&from.scope())?;
         let to: Visibility = i.visibility.map_or(there, Into::into);
         if to == Visibility::Sealed || openness(to) > openness(there) {
             return Err(Fault::invalid("A copy cannot be open to more people than the original."));

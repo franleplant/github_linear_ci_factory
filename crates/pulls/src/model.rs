@@ -308,6 +308,9 @@ pub struct Pull {
     pub landed: Option<Landed>,
     /// The merged pull request that this one takes back.
     pub reverts: Option<u64>,
+    /// Someone who manages the place hid what it says (ADM-13).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<kernel::moderation::Hidden>,
 }
 impl Pull {
     pub fn subject(&self) -> String {
@@ -340,6 +343,11 @@ impl Record for Pull {
     }
     fn scope(&self) -> Scope {
         Scope::repo(&self.repo)
+    }
+    fn veiled(&self) -> Option<(String, Self)> {
+        self.hidden.as_ref()?;
+        let gone = Pull { title: "Hidden pull request".into(), description: String::new(), ..self.clone() };
+        Some((self.author.member.clone(), gone))
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         let (finished, newest) = (self.state.is_finished(), u64::MAX - self.id);

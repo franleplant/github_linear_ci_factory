@@ -365,6 +365,7 @@ impl BranchRule {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Rule {
     pub id: String,
+    /// `*` if it holds in every repository of the organization.
     pub repo: String,
     /// Goes up by one with each change.
     pub version: u64,
@@ -385,13 +386,19 @@ impl Record for Rule {
         (self.repo.clone(), self.id.clone())
     }
     fn scope(&self) -> Scope {
-        Scope::repo(&self.repo)
+        rules_of(&self.repo)
     }
+}
+/// What stands for all repositories where a rule names one. No repository can have it as a name.
+pub const EVERY: &str = "*";
+fn rules_of(repo: &str) -> Scope {
+    if repo == EVERY { Scope::org() } else { Scope::repo(repo) }
 }
 /// What a version of a rule would have refused while it only reports.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "RuleTrial")]
 pub struct Trial {
+    /// Where the changes were, also if the rule holds for every repository.
     pub repo: String,
     pub rule: String,
     /// The version that this is about. Changing the rule starts again.
@@ -440,7 +447,7 @@ impl Record for RuleVersion {
         (self.0.repo.clone(), self.0.id.clone(), self.0.version)
     }
     fn scope(&self) -> Scope {
-        Scope::repo(&self.0.repo)
+        rules_of(&self.0.repo)
     }
 }
 

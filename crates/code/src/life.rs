@@ -17,13 +17,14 @@ use kernel::record::index;
 use kernel::trust::Untrusted;
 use kernel::*;
 use objects::{Object, Oid, Source, pack::refers_to};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// That a repository began as a copy of another.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Fork {
     pub repo: String,
     pub of: String,

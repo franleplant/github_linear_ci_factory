@@ -5,6 +5,7 @@
 //! Other parts may fail without that (QUAL-4). Anyone can read it, so it names parts and times and
 //! never says why something fails. The reasons are in what the server prints.
 
+use admin::status::{self, How};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -113,6 +114,21 @@ impl Health {
             all_working: parts.values().all(|p| p.state == State::Working),
             parts,
         }
+    }
+
+    /// The same in the words of whoever uses it, for the operation `status.get`.
+    pub fn told(&self) -> status::Parts {
+        let me = self.clone();
+        status::Parts(Box::new(move |now| {
+            let how = |s: &State| match s {
+                State::Working => How::Working,
+                State::Failing => How::Failing,
+                State::Stuck => How::Stuck,
+            };
+            let all = me.report(now).parts;
+            let all: Vec<_> = all.iter().map(|(name, s)| (name.clone(), how(&s.state), s.last_worked)).collect();
+            status::told(&all)
+        }))
     }
 
     /// Looks at the database and the files for as long as the server runs. Each on its own thread,

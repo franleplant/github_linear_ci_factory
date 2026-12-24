@@ -2,10 +2,11 @@
 import { ChartColumn, Lightbulb } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useRead } from "../../api/client";
-import type { UsageOf, UsageOfDay, UsageSum } from "../../api/ops.gen";
+import type { CostOf, Ops, UsageOf, UsageOfDay, UsageSum } from "../../api/ops.gen";
 import { fromServer, number, plural, shortDate, t } from "../../text";
-import { Loaded, Notice, Reference, Section, Time } from "../../ui";
-import { Lasted, PlaceName, dollars, useWhere } from "./common";
+import { Loaded, Notice, Reference, Section, Time, Who } from "../../ui";
+import { Lasted, PlaceName, dollars, size, useWhere } from "./common";
+import { Money } from "./Run";
 
 const rate = (s: UsageSum): string => {
   const ended = s.succeeded + s.failed;
@@ -94,6 +95,107 @@ function Table(p: { title: string; rows: UsageOf[]; name: (u: UsageOf) => ReactN
   );
 }
 
+/** Who or what the money went to. The bar compares each with the first, which cost most. */
+function Costs(p: { title: string; rows: CostOf[]; name: (c: CostOf) => ReactNode }) {
+  const most = Math.max(1, ...p.rows.map((c) => c.cost.models + c.cost.machines));
+  if (p.rows.length === 0) return null;
+  return (
+    <Section title={p.title}>
+      <div className="table-scroll">
+        <table className="usage">
+          <thead>
+            <tr>
+              <th scope="col">{t("Name")}</th>
+              <th scope="col">{t("Models")}</th>
+              <th scope="col">{t("Machines")}</th>
+              <th scope="col">{t("Cost")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {p.rows.map((c) => {
+              const all = c.cost.models + c.cost.machines;
+              return (
+                <tr key={c.id}>
+                  <th scope="row">
+                    {c.id ? p.name(c) : <span className="muted">{t("None in particular")}</span>}
+                    <span className="cost-share" aria-hidden="true" style={{ inlineSize: `${(100 * all) / most}%` }} />
+                  </th>
+                  <td>{dollars(c.cost.models)}</td>
+                  <td>{dollars(c.cost.machines)}</td>
+                  <td>{dollars(all)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Section>
+  );
+}
+
+function Stored(p: { of: Ops["usage.costs"]["output"]["storage"] }) {
+  if (p.of.at == null) return null;
+  return (
+    <Section title={t("Stored")}>
+      <div className="table-scroll">
+        <table className="usage">
+          <thead>
+            <tr>
+              <th scope="col">{t("Name")}</th>
+              <th scope="col">{t("Files")}</th>
+              <th scope="col">{t("Size")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {p.of.places.map((s) => (
+              <tr key={s.id}>
+                <th scope="row">{s.id === "org" ? t("Conversations and all else") : <PlaceName scope={s.id} />}</th>
+                <td>{number(s.used.files)}</td>
+                <td>{size(s.used.bytes)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted small">
+        {t("Measured once a day.")} <Time at={p.of.at} />
+      </p>
+    </Section>
+  );
+}
+
+/** What it costs: who and what the money goes to, how far budgets are used up, and storage (ADM-3). */
+function Spending(p: { days: number; place: string | undefined }) {
+  const read = useRead("usage.costs", { days: p.days, ...(p.place ? { place: p.place } : {}) });
+  return (
+    <Loaded read={read}>
+      {(c) => (
+        <>
+          {c.budgets.length > 0 && (
+            <Section title={t("Budgets")}>
+              <ul className="budgets" aria-label={t("Budgets")}>
+                {c.budgets.map((b) => (
+                  <li key={b.id}>
+                    <div>
+                      <strong>{b.id.startsWith("workflow:") ? <Reference subject={b.id} plain /> : b.id.startsWith("agent:") ? <Who id={b.id.slice(6)} /> : <PlaceName scope={b.id} />}</strong>
+                    </div>
+                    <Money money={b} />
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          )}
+          <Costs title={t("Cost by team")} rows={c.teams} name={(x) => <PlaceName scope={x.id} />} />
+          <Costs title={t("Cost by repository")} rows={c.repositories} name={(x) => <PlaceName scope={x.id} />} />
+          <Costs title={t("Cost by agent")} rows={c.agents} name={(x) => <Who id={x.id} />} />
+          <Costs title={t("Cost by person it was for")} rows={c.people} name={(x) => <Who id={x.id} />} />
+          <Stored of={c.storage} />
+        </>
+      )}
+    </Loaded>
+  );
+}
+
 const spans = [7, 30, 90];
 export function Usage() {
   const place = useWhere();
@@ -105,9 +207,12 @@ export function Usage() {
       empty={(u) =>
         u.all.runs === 0 &&
         days === 30 && (
-          <Notice title={t("Nothing to add up yet")} icon={ChartColumn}>
-            <p>{t("Once runs have ended, this shows what they cost, how long they took and waited, and how many succeeded.")}</p>
-          </Notice>
+          <>
+            <Notice title={t("Nothing to add up yet")} icon={ChartColumn}>
+              <p>{t("Once runs have ended, this shows what they cost, how long they took and waited, and how many succeeded.")}</p>
+            </Notice>
+            <Spending days={days} place={place} />
+          </>
         )
       }
     >
@@ -153,6 +258,7 @@ export function Usage() {
               </ul>
             </Section>
           )}
+          <Spending days={days} place={place} />
           <Table title={t("By workflow")} rows={u.by_workflow} name={(x) => <Reference subject={`workflow:${x.id}`} plain />} />
           <Table title={t("By place")} rows={u.by_place} name={(x) => <PlaceName scope={x.id} />} />
           {u.by_day.length > 0 && (
