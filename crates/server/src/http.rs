@@ -21,6 +21,9 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::path::Path as FilePath;
 use std::sync::Arc;
+use tower_http::compression::predicate::{Predicate, SizeAbove};
+use tower_http::compression::{CompressionLayer, CompressionLevel};
+use tower_http::services::fs::ServeFileSystemResponseBody;
 use tower_http::services::{ServeDir, ServeFile};
 use tower_http::set_header::{SetResponseHeader, SetResponseHeaderLayer};
 
@@ -233,10 +236,28 @@ pub fn router_at(engine: Arc<Engine>, clock: Clock, web: Option<&FilePath>) -> R
             let limits = HeaderValue::from_static(FRAME_MAY);
             let frame =
                 SetResponseHeader::overriding(ServeFile::new(dir.join(FRAME)), header::CONTENT_SECURITY_POLICY, limits);
-            r.route_service(&format!("/{FRAME}"), frame).fallback_service(files)
+            // Their names change with what is in them, so a browser never has to ask for one again.
+            let forever = SetResponseHeader::overriding(
+                ServeDir::new(dir.join("assets")),
+                header::CACHE_CONTROL,
+                |r: &axum::http::Response<ServeFileSystemResponseBody>| {
+                    r.status().is_success().then(|| HeaderValue::from_static("public, max-age=31536000, immutable"))
+                },
+            );
+            r.route_service(&format!("/{FRAME}"), frame).nest_service("/assets", forever).fallback_service(files)
         }
         None => r,
     };
+    // What is sent piece by piece as it happens is not text in this sense, and pictures and packed
+    // files would only take time.
+    let text = |_: StatusCode, _: axum::http::Version, headers: &HeaderMap, _: &axum::http::Extensions| {
+        let kind = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or_default();
+        ["application/json", "text/html", "text/css", "text/javascript", "application/javascript"]
+            .iter()
+            .any(|k| kind.starts_with(k))
+    };
+    let smaller = CompressionLayer::new().quality(CompressionLevel::Fastest);
+    let r = r.layer(smaller.compress_when(SizeAbove::new(1024).and(text)));
     // A file sets a stricter policy of its own.
     let always = |name, value| SetResponseHeaderLayer::if_not_present(name, HeaderValue::from_static(value));
     r.layer(always(header::CONTENT_SECURITY_POLICY, PAGE_MAY))

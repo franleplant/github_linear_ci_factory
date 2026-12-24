@@ -87,6 +87,15 @@ pub fn saved(tx: &mut Tx, s: Saving) -> Result<(), Fault> {
     tx.put(&r)?;
     tx.emit(&r.place, &r.subject(), &RuleChanged { rule: r.id.clone(), version: s.version, ended: s.removed })
 }
+/// Ends a rule that cannot go on by itself, such as one whose person is gone. Call it as the system.
+pub fn ended(tx: &mut Tx, id: &str, why: &str) -> Result<(), Fault> {
+    let Some(mut r) = tx.get::<Rule>(&id.to_owned())? else { return Ok(()) };
+    let Some(last) = r.last().filter(|s| !s.removed).cloned() else { return Ok(()) };
+    let version = last.version + 1;
+    r.steps.push(Step { version, reason: Some(why.to_owned()), at: tx.now(), removed: true, ..last });
+    tx.put(&r)?;
+    tx.emit(&r.place, &r.subject(), &RuleChanged { rule: r.id.clone(), version, ended: true })
+}
 fn reason(text: &str) -> Result<String, Fault> {
     let text = text.trim();
     if text.is_empty() || text.len() > 2000 {

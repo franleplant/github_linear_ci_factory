@@ -29,6 +29,25 @@ AGAIN=$(plumbline decisions ask ticket:$TICKET "Which color, now that the signs 
 plumbline decisions withdraw $AGAIN
 ```
 
+## Settle the same question in advance
+
+If you always say yes to the same kind of question, say so once, with limits. Only a person can, on the page of a decision or under Decisions, Standing answers. Whoever asks then names what an option would do with `does`. Plumbline tries it without keeping anything, shows what it touches, and compares that with your limits. The words of the question count for nothing.
+
+```sh
+UNTIL=$(date -d "30 days" +%s000)
+plumbline decisions set-standing tickets.cancel '["team:core"]' 5 $UNTIL "Duplicates can always be reopened"   # refused, so do it on its page
+STANDING=$(plumbline decisions standing --only 0.id)
+TWICE=$(plumbline tickets create core "Choose a color for the logo" --only id)
+plumbline decisions ask ticket:$TWICE "Cancel this duplicate?" '[{"label": "Leave it"}, {"label": "Cancel it", "does": {"operation": "tickets.cancel", "inputs": [{"ticket": "'$TWICE'", "reason": "Twice"}]}}]'
+plumbline decisions standing
+plumbline decisions list --standing $STANDING
+plumbline decisions end-standing $STANDING "I want to look at these again"   # refused, until a person confirms it
+```
+
+The question is answered at once, says whose standing answer it was, and nobody is told. The run that asked may do no more of it than you allowed, however it goes about it. Anything beyond that goes to a person, and so does a question that a person asks again.
+
+It covers only everyday work that can be put right afterwards, never an approval, and it ends when you could no longer answer such questions yourself. Agents can propose one with `rules propose`. After you say yes three times in a row, Plumbline offers one.
+
 ## Answer several at once
 
 If several ask the same, with the same options, in the same place, and about the same kind of thing, [Now](home.md) shows them as one question, with everyone who asks and what each will do. `same` in `home show` lists them. One answer settles all that you name:

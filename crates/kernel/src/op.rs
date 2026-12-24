@@ -177,6 +177,8 @@ pub struct EventInfo {
 
 /// How one area responds to another's events, inside the same commit.
 pub type Reaction = fn(&mut Tx, &Event) -> Result<(), Fault>;
+/// Looks at what a command itself did, before anything follows from it, and can still refuse it.
+pub type Guard = fn(&mut Tx, operation: &str, did: &[Event]) -> Result<(), Fault>;
 /// What to do with the result of work done outside the log. See [`crate::outbox`].
 pub type OnResult = fn(&mut Tx, payload: &Value, result: &Value) -> Result<(), Fault>;
 
@@ -193,6 +195,7 @@ pub struct Registry {
     pub ops: BTreeMap<&'static str, OpInfo>,
     pub events: BTreeMap<&'static str, EventInfo>,
     pub reactions: Vec<Reaction>,
+    pub guards: Vec<Guard>,
     pub followers: BTreeMap<&'static str, Follower>,
     pub effects: BTreeMap<&'static str, OnResult>,
     pub timers: BTreeMap<&'static str, OnDue>,
@@ -248,6 +251,11 @@ impl Registry {
     /// instead (QUAL-4). See [`crate::follow`].
     pub fn reaction(mut self, r: Reaction) -> Self {
         self.reactions.push(r);
+        self
+    }
+    /// Something that has to be true of every command, whichever it is. It runs in the same commit.
+    pub fn guard(mut self, g: Guard) -> Self {
+        self.guards.push(g);
         self
     }
     pub fn effect(mut self, kind: &'static str, on_result: OnResult) -> Self {

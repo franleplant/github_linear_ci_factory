@@ -133,13 +133,16 @@ test("what people will see is shown before and after, in step", { tag: "@film" }
   await look(page);
   await page.screenshot({ path: "../evidence-out/evidence-before-after.png" });
 
+  // The heading may be in view already, at the very end, and what it is about is not.
+  const first = (name: string) => page.getByRole("heading", { name, exact: true }).evaluate((h) => h.scrollIntoView({ block: "start" }));
+  await first("Critical code");
   await say(page, "The few pieces of code most worth reading follow, each with why it was picked.");
-  await page.getByRole("heading", { name: "Critical code" }).scrollIntoViewIfNeeded();
   await expect(page.getByText(/changed lines in \d+ files not shown/)).toBeVisible();
   await expect(page.getByText("Two clerks can use it at the same time")).toBeVisible();
   await look(page);
+  await first("Impact");
   await say(page, "Last, what else it affects: here it deletes stored data, so it cannot simply be taken back.");
-  await page.getByText("It deletes stored data or gives it another type, which taking it back does not undo.").scrollIntoViewIfNeeded();
+  await expect(page.getByText("It deletes stored data or gives it another type, which taking it back does not undo.")).toBeInViewport();
   await look(page);
   await say(page, "This is how a change is read: by what shows that it works, and then its code.");
 });
