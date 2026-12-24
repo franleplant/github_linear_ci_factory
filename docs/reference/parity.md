@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-616 views and actions. 573 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+610 views and actions. 568 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -411,15 +411,9 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 
 | View or action | On screen | MCP | Command line |
 |---|---|---|---|
-| Agree to steering | everywhere | `fleet_answer_steer` | `plumbline fleet answer-steer` |
-| What it would cover | everywhere | `fleet_covers` | `plumbline fleet covers` |
 | Open work | agents | `fleet_open_work` | `plumbline fleet open-work` |
-| Resume agent work | everywhere | `fleet_resume` | `plumbline fleet resume` |
 | Retire agent | agents | `fleet_retire` | `plumbline fleet retire` |
 | All agents | agents | `fleet_roster` | `plumbline fleet roster` |
-| Steer agent work | everywhere | `fleet_steer` | `plumbline fleet steer` |
-| Steering | agents | `fleet_steering` | `plumbline fleet steering` |
-| Steered work | everywhere | `fleet_steerings` | `plumbline fleet steerings` |
 
 ## home
 
@@ -869,7 +863,7 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Past events for a test | workflows | `workflows_past` | `plumbline workflows past` |
 | Pause workflow | workflows | `workflows_pause` | `plumbline workflows pause` |
 | What fails now | workflows | `workflows_problems` | `plumbline workflows problems` |
-| What it can prove | Not on screen | `workflows_proofs` | `plumbline workflows proofs` |
+| What it can prove | workflows | `workflows_proofs` | `plumbline workflows proofs` |
 | Propose checks | workflows | `workflows_propose` | `plumbline workflows propose` |
 | Allowed publishing | everywhere | `workflows_publishing` | `plumbline workflows publishing` |
 | Receive a web request | Not on screen | `workflows_receive` | `plumbline workflows receive` |
