@@ -252,7 +252,7 @@ def start(real: bool, address: str | None, model: str | None) -> None:
         print(f"\nIt goes on where you left it: {URL}")
         return
     if answers():
-        sys.exit(f"Something else answers at {URL} already. Choose another port with DEMO_PORT.")
+        sys.exit(f"Something else answers at {URL} already. Choose another port with DEMO_PORT. If it is a demo that did not get ready, run scripts/demo.py remove first.")
     compose("--profile", "work", "build")
     compose("up", "--detach", "--no-build", "database", "server", "practice")
     for _ in range(120):

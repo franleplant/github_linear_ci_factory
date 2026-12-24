@@ -79,10 +79,13 @@ test("the demo works without a key, and says at once whether a key is right", { 
     const pull = listed.pull.id as number;
     await open(page, `pulls/${pull}`);
     await expect(page.getByRole("heading", { name: "Count every tea in the sum" })).toBeVisible();
-    await expect(page.getByText("I found nothing wrong. Three green teas and two black ones").first()).toBeVisible({ timeout: 240_000 });
-    await say(page, "Another agent looked at the pull request and tried other numbers of teas.");
     await expect(page.getByRole("listitem").filter({ hasText: "Two of the same tea cost twice as much as one." }).filter({ hasText: "Tested" }).first()).toBeVisible({ timeout: 120_000 });
     await say(page, "What the ticket asked for has a test behind it. Merging is left to a person.");
+    await page.getByRole("link", { name: "Conversation" }).first().click();
+    // What agents say is folded, below what people say.
+    await page.locator("summary").filter({ hasText: "Reviewer" }).click({ timeout: 240_000 });
+    await expect(page.getByText("I found nothing wrong. Three green teas and two black ones").first()).toBeVisible();
+    await say(page, "Another agent, Reviewer, looked at the change by itself and tried other numbers of teas.");
 
     // The other prepared tasks, without the screen.
     const { items } = await boss.use("tickets_list", { team: "tea" });
@@ -94,7 +97,10 @@ test("the demo works without a key, and says at once whether a key is right", { 
     const pulls = async () => (await boss.use("pulls_list", { repo: made.repo })).items.map((x: { pull: { title: string } }) => x.pull.title);
     await expect.poll(pulls, { timeout: 240_000 }).toContain("Say how many teas are in the cart");
     // It has nothing for the other ticket, and says so instead of pretending.
-    const ended = async () => JSON.stringify((await boss.use("runs_list", { place: "team:tea" })).items);
+    const ended = async () => {
+      const { items: runs } = await boss.use("runs_list", { place: "team:tea" });
+      return JSON.stringify(await Promise.all(runs.map((r: { id: string }) => boss.use("runs_get", { run: r.id }))));
+    };
     await expect.poll(ended, { timeout: 60_000 }).toContain("have none for this ticket");
   } finally {
     runner.stop();

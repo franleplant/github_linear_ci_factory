@@ -108,6 +108,12 @@ fn it_says_so_when_it_cannot_go_on() {
 }
 
 #[test]
+fn a_command_keeps_what_only_looks_like_a_place() {
+    let p = part("about = 'x'\nfind.id = 'ticket (\\w+)'\nsays = [{ text = \"cat >>a <<'E'\\n<<id>>\\nE\" }]");
+    assert_eq!(answer(&p, &heard(&["ticket k3"])).text, "cat >>a <<'E'\nk3\nE");
+}
+
+#[test]
 fn a_part_that_could_go_wrong_is_refused() {
     let wrong = |says: &str, why: &str| {
         let e = read("part", &format!("about = 'x'\n{says}")).unwrap_err();
@@ -142,7 +148,8 @@ proptest! {
         let c = Conversation { tools: vec!["use".into(), "run".into(), "edit".into(), "finish".into()], heard: all };
         let a = answer(&parts, &c);
         prop_assert!(!a.text.is_empty() || !a.uses.is_empty());
-        prop_assert!(!json!(a.uses).to_string().contains("<<") && !a.text.contains("<<"), "{:?}", a);
+        let said = format!("{} {}", a.text, json!(a.uses));
+        prop_assert!(!practice::play::PLACE.is_match(&said), "{:?}", a);
         prop_assert_eq!(answer(&parts, &c), a);
     }
 }
