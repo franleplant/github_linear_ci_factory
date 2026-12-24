@@ -61,7 +61,8 @@ impl Org {
         let folder = std::env::temp_dir().join(format!("notice-mail-{name}-{}", std::process::id()));
         let front = Front::new("https://plumbline.example", &[[7; 32]]).unwrap();
         let engine = app::engine(Arc::new(MemStore::default()), Files::memory()).with(front);
-        let start = now();
+        // Always at ten, because the summary comes at eight.
+        let start = now() / DAY * DAY + 10 * 60 * MINUTE;
         let boss = Actor::member(&world::found(&engine, "r").owner, "web");
         let mut o = Org { engine, folder, start, ana: boss.clone(), boss };
         let added = o.ask(&o.boss, start, "access.add_member", json!({ "name": "Ana", "kind": "person" }));

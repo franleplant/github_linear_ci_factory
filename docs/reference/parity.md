@@ -3,7 +3,7 @@
 
 Everything on screen has a counterpart for agents, with the same rules and the same result. This page lists each one, and is made from the product itself.
 
-701 views and actions. 657 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
+703 views and actions. 659 are on screen, and each has an MCP tool, a command, and an API request. The screen can use nothing else, so there are no gaps. The checks refuse a change that would make one.
 
 ## access
 
@@ -521,6 +521,8 @@ Everything on screen has a counterpart for agents, with the same rules and the s
 | Save for later | everywhere | `inbox_save` | `plumbline inbox save` |
 | Saved | everywhere, inbox | `inbox_saved` | `plumbline inbox saved` |
 | Notification settings | inbox | `inbox_settings` | `plumbline inbox settings` |
+| Choose what alerts show | inbox | `inbox_show_in_alerts` | `plumbline inbox show-in-alerts` |
+| Send a test alert | inbox | `inbox_test_alert` | `plumbline inbox test-alert` |
 | Do not keep | everywhere | `inbox_unsave` | `plumbline inbox unsave` |
 
 ## initiatives

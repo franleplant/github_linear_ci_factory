@@ -387,6 +387,8 @@ export type AlertDevice = {
   name: string;
   /** Milliseconds since 1970. */
   added: number;
+  /** Alerts there show the title of what they are about, and the options of a decision. */
+  whole: boolean;
 };
 export type Alerted = {
   alert: Alert;
@@ -14664,6 +14666,8 @@ export interface Ops {
   key: string;
   /** Its secret `auth`, in base64url. */
   secret: string;
+  /** Show there what an alert is about, also on a locked screen, and let a decision be answered from it. Without this, an alert says only what kind of thing it is and whose doing. */
+  whole?: boolean | null;
 }; output: {
   /** Added first, first. */
   items: (AlertDevice)[];
@@ -14855,6 +14859,26 @@ export interface Ops {
   summary: SummaryTime;
   /** When the next summary goes out, in milliseconds since 1970. Absent if there is nothing in it yet. */
   next_summary?: number | null;
+} };
+  /** Chooses whether alerts in one of your browsers or phones show what they are about, which others can then read on a locked screen. If not, they say only what kind of thing it is and whose doing. */
+  "inbox.show_in_alerts": { input: {
+  /** From `inbox.devices`. */
+  device: string;
+  /** Whether alerts there show what they are about. */
+  whole: boolean;
+}; output: {
+  /** Added first, first. */
+  items: (AlertDevice)[];
+  /** What a browser is given to accept alerts from here. Absent if this installation sends none. */
+  public_key?: string | null;
+} };
+  /** Sends an alert to one of your browsers or phones, to see whether it arrives. */
+  "inbox.test_alert": { input: {
+  /** From `inbox.devices`. */
+  device: string;
+}; output: {
+  /** The browser that it was sent to. */
+  name: string;
 } };
   /** Takes something off what you saved, with its note and its reminder. */
   "inbox.unsave": { input: {
@@ -22592,7 +22616,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "imports.sources": { title: "Import sources", about: "Services that Plumbline can import from, what it brings from each, and how to start.", query: true, destructive: false, needs: [], fields: {} },
   "imports.start": { title: "Read import", about: "Reads everything there is in another service, for you to look at. Nothing is written until imports.begin.", query: false, destructive: false, needs: ["from"], fields: {"from":"text","team":"text","file":"text","address":"text","user":"text","key":"text","within":"texts","name":"text"} },
   "imports.stop": { title: "Stop import", about: "Stops an import where it is. What it wrote stays, and imports.begin goes on from there.", query: false, destructive: false, needs: ["import"], fields: {"import":"text"} },
-  "inbox.add_device": { title: "Alert me in this browser", about: "Alerts you in a browser or on a phone while Plumbline is closed, about what you chose for the browser in the notification settings. The browser gives the address and the keys. Adding the same one again renews it.", query: false, destructive: false, needs: ["name","address","key","secret"], fields: {"name":"text","address":"text","key":"text","secret":"text"} },
+  "inbox.add_device": { title: "Alert me in this browser", about: "Alerts you in a browser or on a phone while Plumbline is closed, about what you chose for the browser in the notification settings. The browser gives the address and the keys. Adding the same one again renews it.", query: false, destructive: false, needs: ["name","address","key","secret"], fields: {"name":"text","address":"text","key":"text","secret":"text","whole":"flag"} },
   "inbox.arrived": { title: "What just arrived", about: "What arrived since the last time that you chose to be shown by your browser. For a program that shows it at once.", query: true, destructive: false, needs: [], fields: {"after":"json"} },
   "inbox.bring_back": { title: "Bring back", about: "Puts items that were cleared or put off in front of you again. What was dealt with in the meantime stays done.", query: false, destructive: false, needs: ["about"], fields: {"about":"texts"} },
   "inbox.choose": { title: "Change notification settings", about: "Chooses what reaches you in the app, in the browser, by email and in the summary, when that summary is sent and whether it begins with what happened while you were away, and whether taking part in something follows it.", query: false, destructive: false, needs: [], fields: {"routes":"json","reset":"flag","follow_by_taking_part":"flag","summary":"json"} },
@@ -22608,6 +22632,8 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "inbox.save": { title: "Save for later", about: "Keeps any object or message for later, with a note that only you see. Reminds you of it in your inbox at a time, when anything happens to it, or when it is over. Saving it again replaces the note and the reminder.", query: false, destructive: false, needs: ["about"], fields: {"about":"text","note":"text","remind_at":"json","remind_when":"text"} },
   "inbox.saved": { title: "Saved", about: "What you saved for later, newest first, with your notes and when you will be reminded.", query: true, destructive: false, needs: [], fields: {"about":"text","after":"text"} },
   "inbox.settings": { title: "Notification settings", about: "What reaches you in the app, in the browser, by email and in the daily summary, for each kind of thing and whoever caused it.", query: true, destructive: false, needs: [], fields: {} },
+  "inbox.show_in_alerts": { title: "Choose what alerts show", about: "Chooses whether alerts in one of your browsers or phones show what they are about, which others can then read on a locked screen. If not, they say only what kind of thing it is and whose doing.", query: false, destructive: false, needs: ["device","whole"], fields: {"device":"text","whole":"flag"} },
+  "inbox.test_alert": { title: "Send a test alert", about: "Sends an alert to one of your browsers or phones, to see whether it arrives.", query: false, destructive: false, needs: ["device"], fields: {"device":"text"} },
   "inbox.unsave": { title: "Do not keep", about: "Takes something off what you saved, with its note and its reminder.", query: false, destructive: false, needs: ["about"], fields: {"about":"text"} },
   "initiatives.create": { title: "New initiative", about: "Creates a larger goal that several projects serve.", query: false, destructive: false, needs: ["name","teams"], fields: {"name":"text","goal":"text","teams":"texts","target":"text"} },
   "initiatives.edit": { title: "Edit initiative", about: "Changes what you give and leaves the rest.", query: false, destructive: false, needs: ["initiative"], fields: {"initiative":"text","name":"text","goal":"text","target":"text","over":"flag"} },

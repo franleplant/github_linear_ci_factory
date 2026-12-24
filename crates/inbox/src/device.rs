@@ -123,7 +123,15 @@ pub fn write(engine: &Engine, realm: &str, alert: &Value, now: u64) -> Result<Op
         let Some(to) = v.get::<Device>(&(a.member.clone(), a.device.clone()))? else { return Ok(None) };
         if a.test {
             let what = "Alerts from Plumbline arrive here.".into();
-            return Ok(Some(Shown { to, about: a.about, title: None, from: None, what, answers: vec![], pressing: true }));
+            return Ok(Some(Shown {
+                to,
+                about: a.about.clone(),
+                title: None,
+                from: None,
+                what,
+                answers: vec![],
+                pressing: true,
+            }));
         }
         let out = v.get::<Out>(&(a.member.clone(), a.seq, a.about.clone(), a.what.clone()))?;
         let Some(out) = out.filter(|o| o.browser) else { return Ok(None) };

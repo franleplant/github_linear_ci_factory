@@ -66,7 +66,6 @@ test("someone is alerted while Plumbline is closed, and answers from the alert",
   await expect.poll(() => arrived.length).toBe(1);
   expect(JSON.parse(arrived.shift()!)).toMatchObject({ title: "Plumbline", what: "Alerts from Plumbline arrive here." });
   await look(page);
-  await page.screenshot({ path: "../evidence-out/alerts.png" });
 
   const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent("serviceworker"));
   const cdp = await context.newCDPSession(page);
