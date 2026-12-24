@@ -24,6 +24,7 @@ mod lookout;
 pub mod moderation;
 pub mod op;
 pub mod outbox;
+mod parsed;
 pub mod policy;
 pub mod reads;
 pub mod record;

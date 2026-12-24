@@ -145,6 +145,8 @@ impl Workflow {
         self.status == Status::Paused && (self.paused_by.is_some() || !self.held)
     }
 }
+/// The workflows that someone answers for.
+pub const BY_OWNER: &str = "workflows by owner";
 impl Record for Workflow {
     const TABLE: &'static str = "workflow";
     type Key = String;
@@ -155,10 +157,12 @@ impl Record for Workflow {
         self.place.clone()
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        // Also when it is removed, while its runs end.
+        let mut all = vec![index(BY_OWNER, (&self.owner, &self.id))];
         if self.status == Status::Removed {
-            return Vec::new();
+            return all;
         }
-        let mut all = vec![index("place", (&self.place.0, &self.name))];
+        all.push(index("place", (&self.place.0, &self.name)));
         if self.status != Status::Draft {
             // Once for each event and place, so that finding who listens reads only those.
             all.extend(self.listens.iter().map(|(kind, place)| index("listens", (kind, &place.0))));

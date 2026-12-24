@@ -327,7 +327,7 @@ pub fn give(tx: &mut Tx, doing: &Doing, i: usize) -> Result<Result<(), String>, 
 /// The values themselves, for whoever carries out this attempt and while it lasts. Checked again,
 /// because the run may have read something untrusted since. Runs as the system.
 pub fn values(v: &View, a: &Attempt) -> Result<BTreeMap<String, String>, Fault> {
-    let doing = Doing::named(v, a)?;
+    let doing = Doing::to_look(v, a)?;
     let Some(i) = doing.live(a) else {
         return Err(Fault::conflict("This step is no longer yours, so its secrets are not either."));
     };

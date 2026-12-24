@@ -22,7 +22,6 @@ use rules::workbenches::{Ends, Moves, Stays, Times, ends, may_open};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
 
 /// Rings when what a closed one kept has reached its age.
 const FORGET: &str = "workflows.workbenches";
@@ -111,7 +110,7 @@ pub(crate) fn caps(v: &View, place: &Scope) -> Caps {
     let operations = reads.chain(["code.receive", "code.push"].map(str::to_owned)).collect();
     Caps {
         elsewhere: Level::None,
-        places: BTreeMap::from([(place.clone(), Level::Write)]),
+        places: [(place.clone(), Level::Write)].into(),
         operations: Some(operations),
     }
 }
