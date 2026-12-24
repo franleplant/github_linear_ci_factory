@@ -12,7 +12,6 @@ import { LatestBetween } from "./Between";
 import { OpenFlags } from "./Flags";
 import { dollars } from "./parts";
 import { RulesInShort } from "./Rules";
-import { TroublesInShort } from "./Trouble";
 import { RunInPlace } from "./Work";
 
 type FlowOut = Ops["agents.flow"]["output"];
@@ -214,7 +213,6 @@ export function Flow() {
           <div className="flow">
             <Stopped flow={flow} />
             <OpenFlags />
-            <TroublesInShort />
             <LatestBetween />
             <RulesInShort />
             <WhoDoesWhat />
@@ -223,7 +221,7 @@ export function Flow() {
                 <p>{t("A workflow starts work by itself when something happens, such as a new ticket. Once one is on, everything it does is on this page while it happens.")}</p>
               </Notice>
             ) : (
-              <Section title={t("How work goes through each workflow")}>
+              <Section title={t("What goes through workflows")}>
                 <div className="overview">
                   <Numbers flow={flow} />
                   {days > 1 && <Days days={flow.days} />}

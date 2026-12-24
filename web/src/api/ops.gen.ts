@@ -3568,6 +3568,8 @@ export type ImportAccepted = {
   /** Only what was written by people who are members with write access here. */
   only_members: boolean;
   count: number;
+  /** The code too: its branches, its tags, and the commits of pull requests that merged. */
+  code?: boolean;
   /** Still going through it. */
   going: boolean;
 };
@@ -8757,6 +8759,21 @@ export type Workbench = {
   kept_until?: number | null;
   /** It worked with something from outside that nobody accepted, and so does whatever goes on from there. Then it cannot push. */
   untrusted?: boolean;
+  /** The names of the secrets that it was given when it started, which whoever opened it can read. */
+  secrets?: (string)[];
+};
+/** Someone who may have a secret, as it is now. */
+export type WorkbenchSecret = {
+  place: Scope;
+  member: string;
+  secret: string;
+  name: string;
+  by: Author;
+  at: number;
+  /** A sum of what workbenches of the repository were like when this was allowed. */
+  like: string;
+  /** Workbenches of the repository are still like when it was allowed. If not, they do not have it until someone allows it again. */
+  holds: boolean;
 };
 export type Workflow = {
   id: string;
@@ -16085,7 +16102,7 @@ export interface Ops {
   /** When your last visit was, in milliseconds since 1970. `home.look` begins a new one. */
   last_visit: number;
 } };
-  /** Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included. */
+  /** Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote, which leaves out code. All of it includes branches, tags and pull requests that merged, but not the commits of others, which are accepted by approving them. What others changed since is not included. */
   "imports.accept": { input: {
   import: string;
   /** Only what was written by people who are members with write access where it is now. */
@@ -24194,6 +24211,16 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
+  /** Lets one person have a secret in their workbenches in a repository. They will be able to read its value, and so will every program that runs there. Takes a person who manages the repository and the secret, signed in themselves. */
+  "workbenches.allow_secret": { input: {
+  repo: string;
+  /** Who opens the workbenches. A person who can change the repository. */
+  member: string;
+  /** The name of a secret of the repository, or of the organization. */
+  secret: string;
+  /** Say `true` once you know that they will be able to read the value and keep it. */
+  they_can_read_it?: boolean;
+}; output: Record<string, never> };
   /** Running environments that people opened on a branch, and closed ones whose work is still kept. The newest first. Of every place you can see, if you name none. */
   "workbenches.list": { input: {
   /** Such as `repo:k3f9`. */
@@ -24257,6 +24284,23 @@ export interface Ops {
   /** Removes a closed workbench and what was not pushed from it. */
   "workbenches.remove": { input: {
   workbench: string;
+}; output: Record<string, never> };
+  /** Who may have which secret in their workbenches, and who allowed it. Never the values. Of every repository you can see, if you name none. */
+  "workbenches.secrets": { input: {
+  /** Such as `repo:k3f9`. */
+  place?: Scope | null;
+  after?: string | null;
+}; output: {
+  items: (WorkbenchSecret)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Gives someone a secret in their workbenches no more, from the next time they open one. They may have read its value, so save a new one if they must not know it. */
+  "workbenches.take_secret": { input: {
+  repo: string;
+  member: string;
+  /** The name of the secret. */
+  secret: string;
 }; output: Record<string, never> };
   /** Accepts a change to a workflow that waits, and until then the earlier version runs. Where nothing waits, it accepts the version in force as it stands: the agents and people who made it no longer limit it, and what you may do at this moment does. */
   "workflows.accept": { input: {
@@ -25407,7 +25451,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
   "home.look": { title: "Look at what needs you", about: "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown.", query: false, destructive: false, needs: [], fields: {} },
   "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what landed since your last visit.", query: true, destructive: false, needs: [], fields: {} },
-  "imports.accept": { title: "Accept import", about: "Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","only_members":"flag"} },
+  "imports.accept": { title: "Accept import", about: "Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote, which leaves out code. All of it includes branches, tags and pull requests that merged, but not the commits of others, which are accepted by approving them. What others changed since is not included.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","only_members":"flag"} },
   "imports.begin": { title: "Import", about: "Writes what an import found, or goes on with one that was stopped. Work goes on meanwhile, and nobody is notified of what arrives.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","twice":"flag"} },
   "imports.conflicts": { title: "Import conflicts", about: "Fields that were changed both here and there since the last import. They stay as they are here until someone decides.", query: true, destructive: false, needs: ["import"], fields: {"import":"text","after":"text"} },
   "imports.get": { title: "Import", about: "How far an import is: what it found, what it made and changed here, and what it left out.", query: true, destructive: false, needs: ["import"], fields: {"import":"text"} },
@@ -25754,9 +25798,12 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "work.cancel": { title: "Cancel lengthy work", about: "Stops something that takes a while. What it has done already stays done.", query: false, destructive: false, needs: ["work"], fields: {"work":"text"} },
   "work.get": { title: "Lengthy work", about: "How far something is that takes a while: what is done, whether it goes on, and why it stopped if it failed.", query: true, destructive: false, needs: ["work"], fields: {"work":"text"} },
   "work.list": { title: "All lengthy work", about: "What takes a while and was started in places you can see. What still goes on comes first, then the newest.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
+  "workbenches.allow_secret": { title: "Allow secret in workbenches", about: "Lets one person have a secret in their workbenches in a repository. They will be able to read its value, and so will every program that runs there. Takes a person who manages the repository and the secret, signed in themselves.", query: false, destructive: false, needs: ["repo","member","secret"], fields: {"repo":"text","member":"text","secret":"text","they_can_read_it":"flag"} },
   "workbenches.list": { title: "Workbenches", about: "Running environments that people opened on a branch, and closed ones whose work is still kept. The newest first. Of every place you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text","mine":"flag","after":"text"} },
   "workbenches.open": { title: "Open workbench", about: "Opens a running environment on a branch for you, with the repository's dependencies ready and a terminal. If you had one on that branch, it goes on with what you had not pushed.", query: false, destructive: false, needs: ["repo"], fields: {"repo":"text","branch":"text"} },
   "workbenches.remove": { title: "Remove workbench", about: "Removes a closed workbench and what was not pushed from it.", query: false, destructive: true, needs: ["workbench"], fields: {"workbench":"text"} },
+  "workbenches.secrets": { title: "Secrets in workbenches", about: "Who may have which secret in their workbenches, and who allowed it. Never the values. Of every repository you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text","after":"text"} },
+  "workbenches.take_secret": { title: "Take secret away", about: "Gives someone a secret in their workbenches no more, from the next time they open one. They may have read its value, so save a new one if they must not know it.", query: false, destructive: false, needs: ["repo","member","secret"], fields: {"repo":"text","member":"text","secret":"text"} },
   "workflows.accept": { title: "Accept workflow", about: "Accepts a change to a workflow that waits, and until then the earlier version runs. Where nothing waits, it accepts the version in force as it stands: the agents and people who made it no longer limit it, and what you may do at this moment does.", query: false, destructive: false, needs: ["workflow","version"], fields: {"workflow":"text","version":"json"} },
   "workflows.allow_publishing": { title: "Allow publishing", about: "Lets one workflow put what it reads in a restricted place where people can see it who cannot read that place, or stops letting it. For whoever manages the restricted place.", query: false, destructive: true, needs: ["from","workflow","to"], fields: {"from":"text","workflow":"text","to":"text","allowed":"flag"} },
   "workflows.check": { title: "Check a workflow", about: "Finds the mistakes in a workflow's text without saving it, and says in words what it could do.", query: true, destructive: false, needs: ["place","text"], fields: {"place":"text","text":"text"} },
@@ -26070,8 +26117,10 @@ export const events: Record<string, string> = {
   "search.asked": "Someone asked a question about what they can read.",
   "search.suggested": "Working out an action from someone's words came further, or ended.",
   "search.told": "Someone said in their own words what they want done.",
+  "secret.entrusted": "Someone may have a secret in their workbenches, and read it.",
   "secret.removed": "A secret was removed.",
   "secret.set": "A secret was added, or its value or limits were changed.",
+  "secret.taken": "Someone gets a secret in their workbenches no more.",
   "secret.used": "A step of a run was given a secret.",
   "security.advisory_agreed": "The advisory is published in the moment in which the fix merges, or no longer.",
   "security.advisory_drafted": "Someone wrote or changed what will be said in public about a vulnerability.",

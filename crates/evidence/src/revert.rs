@@ -174,10 +174,13 @@ const SENDS: [&str; 38] = [
     "stripe",
     "publish(",
 ];
-fn sends(line: &str) -> bool {
-    let low = line.to_lowercase();
-    let begins = |at: usize| !low[..at].ends_with(|c: char| c.is_alphanumeric());
-    SENDS.iter().any(|w| low.match_indices(w).any(|(at, _)| begins(at)))
+/// The lines that send something, counted from 1.
+fn sending(bare: &str) -> BTreeSet<u32> {
+    let low = bare.to_ascii_lowercase();
+    let starts: Vec<usize> = low.match_indices('\n').map(|(at, _)| at).collect();
+    let begins = |at: &usize| !low[..*at].ends_with(|c: char| c.is_alphanumeric());
+    let all = SENDS.iter().flat_map(|w| low.match_indices(w).map(|(at, _)| at));
+    all.filter(begins).map(|at| starts.partition_point(|s| *s < at) as u32 + 1).collect()
 }
 /// Files with code in a language that is not read here.
 fn is_other_code(path: &str) -> bool {
@@ -193,28 +196,27 @@ pub fn sent(files: &[FileChange]) -> Obstacle {
     let mut found = Vec::new();
     let mut unread = Vec::new();
     for f in files.iter().filter(|f| !f.generated && !f.is_test()) {
-        let Some(l) = f.language().filter(|l| !matches!(l, Language::Lean | Language::Tla)) else {
+        if f.language().is_none_or(|l| matches!(l, Language::Lean | Language::Tla)) {
             if is_other_code(&f.path) {
                 unread.push(Place { path: f.path.clone(), line: None, text: None });
             }
             continue;
-        };
+        }
         if !f.read {
             unread.push(Place { path: f.path.clone(), line: None, text: None });
             continue;
         }
         let Some(text) = &f.after else { continue };
-        let bare = source::bare(l, text);
-        let (bare, lines): (Vec<&str>, Vec<&str>) = (bare.lines().collect(), text.lines().collect());
+        let sends = sending(f.bare(true));
+        if sends.is_empty() {
+            continue;
+        }
+        let lines: Vec<&str> = text.lines().collect();
         // The whole piece, since what it sends changes with any line of it.
         for p in pieces(f).iter().filter(|p| !p.gone && p.what != Some(source::What::Test)) {
-            for n in p.from..=p.to {
-                let at = n as usize - 1;
-                if bare.get(at).is_some_and(|l| sends(l)) {
-                    let text = lines.get(at).map(|l| hide(l.trim()));
-                    found.push(Place { path: f.path.clone(), line: Some(n), text });
-                    break;
-                }
+            if let Some(n) = sends.range(p.from..=p.to).next() {
+                let text = lines.get(*n as usize - 1).map(|l| hide(l.trim()));
+                found.push(Place { path: f.path.clone(), line: Some(*n), text });
             }
         }
     }
@@ -265,8 +267,8 @@ pub fn built_on(files: &[FileChange], effects: &[Effect], since: &[FileChange]) 
             out.push(Place { path: s.path.clone(), line, text: None });
             continue;
         }
-        let (Some(text), Some(l)) = (&s.after, s.language()) else { continue };
-        let bare = source::bare(l, text);
+        let Some(text) = &s.after else { continue };
+        let bare = s.bare(true);
         let lines: Vec<&str> = text.lines().collect();
         let word = |l: &str| l.split(|c: char| !(c.is_alphanumeric() || c == '_')).any(|w| names.contains(w));
         let changed = |n: u32| s.hunks.iter().any(|h| h.after.contains(&n));

@@ -368,9 +368,7 @@ It answers:
 | `closed_at` | number | Optional. |
 | `command_first` | yes or no | Optional. For a terminal: the step's command runs before anyone can type. |
 | `each` | JSON | Optional. What the item of the step stood for. |
-| `taken_from` | text | Optional. The agent at work whose machine this is. It waits until the person hands the machine back. |
-| `attempt` | number | Optional. Which attempt of its step it is at. |
-| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted} | Optional. |
+| `workbench` | {idle, keep, used_at, stopping, saved_at, kept_until, untrusted, secrets} | Optional. |
 
 ```sh
 TERMINAL=$(plumbline runs open-terminal $RUN 0 --minutes 20 --only id)

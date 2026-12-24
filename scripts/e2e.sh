@@ -33,7 +33,9 @@ if [ "${JOURNEYS:-}" = 1 ]; then
   openssl req -x509 "${ec[@]}" -CA "$files/ca.pem" -CAkey "$files/ca.key" -subj /CN=localhost \
     -addext subjectAltName=DNS:localhost -addext basicConstraints=critical,CA:FALSE \
     -keyout "$ELSEWHERE_KEY" -out "$ELSEWHERE_CERT" 2>/dev/null
-  trust=(env "SSL_CERT_FILE=$files/ca.pem")
+  # Next to those that are trusted anyway, because one journey reads the real GitHub.
+  cat "${SSL_CERT_FILE:-${NIX_SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}}" "$files/ca.pem" >"$files/trusted.pem"
+  trust=(env "SSL_CERT_FILE=$files/trusted.pem")
 fi
 # The stand-in for a model provider and the receiver of outgoing web requests are on this machine too.
 REACH_INSIDE=127.0.0.1,localhost ALLOW_PRIVATE_ADDRESSES=1 ${trust[@]+"${trust[@]}"} "$BUILT/server" serve --listen "127.0.0.1:${E2E_URL##*:}" --web web/dist --files "$files" --copies "$files/copies" --ssh "127.0.0.1:$((${E2E_URL##*:} + 9000))" --ssh-name "localhost:$((${E2E_URL##*:} + 9000))" &

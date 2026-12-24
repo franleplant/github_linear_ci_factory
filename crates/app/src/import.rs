@@ -8,6 +8,7 @@ use ::import::{Ready, Target, Targets};
 use chat::arrive::Seen;
 use chat::model::Message;
 use code::arrive::{self as repositories, ArrivingRelease, Fetched, Source};
+use code::model::Ref;
 use kernel::*;
 use pulls::arrive::{self as proposals, ArrivingReview, LinesThere, MergedThere};
 use serde_json::{Map, Value, json};
@@ -517,6 +518,23 @@ impl Target for Areas {
             What::Comment => chat::spot::message_by_id(v, &id)?.map(|m| (m.place, m.origin)),
             What::Channel | What::Cycle | What::Link => None,
         })
+    }
+
+    fn code(&self, v: &View, subject: &str, until: u64) -> Result<Vec<(Scope, Origin)>, Fault> {
+        let repo = code::ops::find(v, id(subject))?;
+        let mut out = Vec::new();
+        for r in v.list::<Ref>(&(&repo.id,), None, usize::MAX)?.items {
+            // What came with the commits of a pull request that is open or was turned down is
+            // accepted by whoever approves it.
+            let number = r.name().strip_prefix("refs/pull/").and_then(|n| n.strip_suffix("/head"));
+            let pull = number.and_then(|n| n.parse::<u64>().ok()).map(|n| v.get::<pulls::Pull>(&n)).transpose()?;
+            let merged = pull.flatten().is_some_and(|p| p.state == pulls::State::Merged);
+            let ours = r.branch().is_some() || r.tag().is_some() || merged;
+            if ours && r.origin().untrusted == Some(kernel::trust::Untrusted::Outside) && r.moved_at() <= until {
+                out.push((repo.scope(), r.origin().clone()));
+            }
+        }
+        Ok(out)
     }
 
     fn ready(&self, tx: &mut Tx, to: &Into) -> Result<Ready, Fault> {

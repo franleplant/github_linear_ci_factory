@@ -862,6 +862,12 @@ fn a_workbench_goes_on_with_what_was_not_pushed() {
     let moves = json!([{ "name": "refs/heads/evil", "from": null, "to": code["commit"] }]);
     let input = json!({ "repo": code["repo"], "moves": moves });
     world::ask(&s.engine, "acme", &outside, "code.push", input, None, server::now()).unwrap();
+    // From now on it has a secret, which whoever opens it can read.
+    s.must("secrets.set", json!({ "place": place, "name": "SHOP_KEY", "value": "open sesame" }));
+    let allow = json!({
+        "repo": code["repo"], "member": d["opened_by"]["member"], "secret": "SHOP_KEY", "they_can_read_it": true
+    });
+    s.must("workbenches.allow_secret", allow);
     let d = open();
     types(
         &s,
@@ -872,11 +878,14 @@ fn a_workbench_goes_on_with_what_was_not_pushed() {
             ("git push origin main:other\r", "can push only to its own branch, main"),
             ("echo mine > mine.txt; git add .; git commit -qm Mine; git push -q; echo pushed $?\r", "pushed 0"),
             ("echo $(git status --short --branch)\r", "## main...origin/main\r"),
+            ("echo \"$SHOP_KEY\" | tr a-z A-Z\r", "OPEN SESAME"),
         ],
     );
     close(&d);
     let file = s.must("code.file", json!({ "repo": code["repo"], "path": "mine.txt" }));
     assert!(file.to_string().contains("mine"), "{file}");
+    let log = s.log(&d["run"], 0);
+    assert!(!log.to_lowercase().contains("open sesame"), "{log}");
 }
 /// CI-20: people connect their own editor, with the SSH client that they have. What it does here is what
 /// editors do: commands, files, a terminal, and ports.

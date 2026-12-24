@@ -406,13 +406,14 @@ function Acceptance(p: { of: Import }) {
           {a.going
             ? t("Being accepted.")
             : plural(a.count, { one: "{n} text was accepted, so agents may rely on it.", other: "{n} texts were accepted, so agents may rely on them." })}{" "}
+          {!a.going && a.code ? `${t("So was the code: branches, tags, and pull requests that merged.")} ` : null}
           <Who id={a.by} /> <Time at={a.at} />
         </p>
       </Section>
     );
   return (
     <Section title={t("Trust")}>
-      <p>{t("Agents treat what was imported as written by outsiders, until someone accepts it.")}</p>
+      <p>{t("Agents treat what was imported as written by outsiders, until someone accepts it. Code is accepted only with all of it.")}</p>
       <div className="actions">
         <Act op="imports.accept" input={{ import: i.id }} label={t("Accept all of it")} />
         <Act op="imports.accept" input={{ import: i.id, only_members: true }} label={t("Accept only what members wrote")} />

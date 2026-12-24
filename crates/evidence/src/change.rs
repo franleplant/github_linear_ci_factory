@@ -3,12 +3,21 @@
 use crate::source::{self, Language, Symbol, What};
 use objects::diff::{self, Hunk};
 use objects::{Oid, Source};
+use std::cell::OnceCell;
 use std::ops::Range;
 
 /// Text larger than this is counted and not looked into.
 const LARGEST: u64 = 1 << 20;
 /// How much of one change is looked into, so that a page always comes.
 const ALL: u64 = 48 << 20;
+
+/// What was read out of one side of a file. Several parts of a page ask for it, and reading a long
+/// file again for each of them is what made large changes slow.
+#[derive(Default)]
+struct Known {
+    bare: OnceCell<String>,
+    symbols: OnceCell<Vec<Symbol>>,
+}
 
 pub struct FileChange {
     /// Where it is now, or was if it is gone.
@@ -24,6 +33,8 @@ pub struct FileChange {
     pub hunks: Vec<Hunk>,
     /// It is text and was looked into.
     pub read: bool,
+    was: Known,
+    is: Known,
 }
 impl FileChange {
     pub fn language(&self) -> Option<Language> {
@@ -36,14 +47,20 @@ impl FileChange {
     pub fn size(&self) -> (u32, u32) {
         self.hunks.iter().fold((0, 0), |(a, r), h| (a + h.after.len() as u32, r + h.before.len() as u32))
     }
-    fn symbols(&self, text: Option<&String>) -> Vec<Symbol> {
-        text.zip(self.language()).map(|(t, l)| source::symbols(l, t)).unwrap_or_default()
+    fn side(&self, after: bool) -> (&str, &Known) {
+        let (text, known) = if after { (&self.after, &self.is) } else { (&self.before, &self.was) };
+        (text.as_deref().unwrap_or_default(), known)
     }
-    pub fn symbols_before(&self) -> Vec<Symbol> {
-        self.symbols(self.before.as_ref())
+    /// The text before or after, without what comments and strings say. Empty if it is not code.
+    pub fn bare(&self, after: bool) -> &str {
+        let (text, known) = self.side(after);
+        known.bare.get_or_init(|| self.language().map(|l| source::bare(l, text)).unwrap_or_default())
     }
-    pub fn symbols_after(&self) -> Vec<Symbol> {
-        self.symbols(self.after.as_ref())
+    /// Everything named in the file before or after.
+    pub fn symbols(&self, after: bool) -> &[Symbol] {
+        let (text, known) = self.side(after);
+        let read = |l| source::symbols_in(l, text, self.bare(after));
+        known.symbols.get_or_init(|| self.language().map(read).unwrap_or_default())
     }
 }
 
@@ -87,6 +104,8 @@ pub fn files(s: &impl Source, before: Option<Oid>, after: Oid) -> objects::Resul
             generated,
             hunks,
             read,
+            was: Known::default(),
+            is: Known::default(),
         });
     }
     Ok(out)
@@ -114,7 +133,7 @@ fn first(r: &Range<u32>) -> u32 {
 
 pub fn pieces(f: &FileChange) -> Vec<Piece> {
     let gone = !f.stays;
-    let symbols = if gone { f.symbols_before() } else { f.symbols_after() };
+    let symbols = f.symbols(!gone);
     let total = f.after.as_ref().or(f.before.as_ref()).map_or(0, |t| t.lines().count() as u32).max(1);
     let mut out: Vec<Piece> = Vec::new();
     for h in &f.hunks {
@@ -124,7 +143,7 @@ pub fn pieces(f: &FileChange) -> Vec<Piece> {
             if side.is_empty() { first(side).min(total)..=first(side).min(total) } else { first(side)..=side.end };
         let mut removed = h.before.len() as u32;
         for line in lines {
-            let symbol = source::around(&symbols, line);
+            let symbol = source::around(symbols, line);
             let (from, to) = symbol.map_or((line, line), |s| (s.from, s.to));
             let same = |p: &Piece| match symbol {
                 Some(s) => p.from == s.from && p.to == s.to,

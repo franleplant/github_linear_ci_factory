@@ -144,3 +144,21 @@ covers = "code"
 file = "web/e2e/day/monday.spec.ts"
 check = "J11: one person steers many agents"
 limits = "The first half of the journey. Sending one result back with a correction that holds later, and looking at two merged changes picked at random, are not in it yet. A script plays the person, so it does not show that ten minutes are enough for someone who was not there."
+
+[[claim]]
+supports = ["J1", "J8", "ADM-4"]
+claim = "Plumbline's own repository moves into Plumbline from GitHub, with all its commits and pull requests, and is accepted by a person. Someone says in chat that the page for schedules cannot read names of days, which its help suggests. An agent makes a ticket, a failing test and the repair, a second agent reviews it, and it merges by itself after Plumbline's own checks of the web app passed on exactly those files."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/journeys/own.spec.ts"
+check = "Plumbline carries its own development"
+limits = "A script stands in for the model, which knows the repair beforehand. The commits and pull requests are the real ones, but a program of ours hands them out in GitHub's words, since the machine that checks this has no key for GitHub's newer interface. The repository has no issues, so none came along. Only the checks of the web app run there, and not those in Rust, the proofs and the browser scripts. After the repair landed, the script puts the mistake back first."
+
+[[claim]]
+supports = ["ACC-14", "ADM-4"]
+claim = "Accepting an import as a whole includes its code: branches, tags and the commits of pull requests that merged. The commits of a stranger's open pull request stay untrusted. Before that, everything the import brought is."
+level = "tested"
+covers = "code"
+file = "crates/server/tests/moving_in.rs"
+check = "a_repository_moves_here_from_github_with_all_that_belongs_to_it"
+limits = "One small repository with one branch of each kind, against a made-up GitHub. That a branch moved while the import was being accepted is left out is not tried."

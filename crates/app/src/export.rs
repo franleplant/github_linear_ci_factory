@@ -223,6 +223,7 @@ fn automation() -> Vec<Kind> {
         "terminals" w::doors::Door, "opened_by", "When someone opened a terminal in a run.";
         "machines" w::runners::Machine, "added_by", "Machines that run steps, without their keys.";
         "secrets" w::secrets::Secret, "set_by", "Names of secrets and who may use them, without their values.";
+        "workbench-secrets" w::entrusted::Entrusted, "by", "Who may have which secret in their workbenches, without its value.";
         "connections" a::connections::Connection, "connected_by", "Connected services, without their keys.";
         "model-providers" a::providers::Provider, "connected_by", "Connected model providers, without their keys.";
         "model-uses" a::uses::Uses, "", "Which parts of Plumbline may send content to a model.";

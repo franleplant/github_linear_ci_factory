@@ -12,6 +12,8 @@ use schemars::{JsonSchema, Schema, schema_for};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::ops::Deref;
+use std::sync::{Arc, LazyLock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -140,6 +142,32 @@ pub enum Run {
     Query(RunQuery),
 }
 
+/// What an operation takes or gives, worked out when someone reads it. Simulations make engines by
+/// the thousand, and describing every operation each time took most of theirs.
+#[derive(Clone)]
+pub struct Described(Arc<LazyLock<Schema>>);
+impl Described {
+    fn of<T: JsonSchema>() -> Self {
+        Described(Arc::new(LazyLock::new(|| schema_for!(T))))
+    }
+}
+impl Serialize for Described {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        Schema::serialize(self, s)
+    }
+}
+impl From<Described> for Value {
+    fn from(d: Described) -> Value {
+        Schema::clone(&d).into()
+    }
+}
+impl Deref for Described {
+    type Target = Schema;
+    fn deref(&self) -> &Schema {
+        &self.0
+    }
+}
+
 #[derive(Clone)]
 pub struct OpInfo {
     pub name: &'static str,
@@ -148,8 +176,8 @@ pub struct OpInfo {
     pub destructive: bool,
     pub needs_person: bool,
     pub personal: bool,
-    pub input: Schema,
-    pub output: Schema,
+    pub input: Described,
+    pub output: Described,
     pub run: Run,
     /// See [`Command::prepare`].
     pub prepare: Option<Prepare>,
@@ -172,7 +200,7 @@ impl OpInfo {
 pub struct EventInfo {
     pub kind: &'static str,
     pub about: &'static str,
-    pub data: Schema,
+    pub data: Described,
 }
 
 /// How one area responds to another's events, inside the same commit.
@@ -242,8 +270,8 @@ impl Registry {
             destructive: O::DESTRUCTIVE,
             needs_person: O::NEEDS_PERSON,
             personal: O::PERSONAL,
-            input: schema_for!(O::In),
-            output: schema_for!(O::Out),
+            input: Described::of::<O::In>(),
+            output: Described::of::<O::Out>(),
             run,
             prepare,
         };
@@ -253,7 +281,7 @@ impl Registry {
         self
     }
     pub fn event<E: EventType>(mut self) -> Self {
-        let info = EventInfo { kind: E::KIND, about: E::ABOUT, data: schema_for!(E) };
+        let info = EventInfo { kind: E::KIND, about: E::ABOUT, data: Described::of::<E>() };
         if self.events.insert(E::KIND, info).is_some() {
             self.duplicates.push(E::KIND);
         }

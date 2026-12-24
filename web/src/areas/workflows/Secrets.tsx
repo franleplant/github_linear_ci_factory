@@ -1,10 +1,10 @@
 // Values that steps need and nobody can read back (WF-17).
 import { KeyRound } from "lucide-react";
 import { useAll } from "../../api/client";
-import type { Secret } from "../../api/ops.gen";
-import { list, t } from "../../text";
-import { Act, By, FormButton, Loaded, Notice, Reference, Tag, TextField, Time } from "../../ui";
-import { PlaceField, PlaceName, useWhere } from "./common";
+import type { Secret, WorkbenchSecret } from "../../api/ops.gen";
+import { list, rich, t } from "../../text";
+import { Act, By, CheckField, FormButton, Loaded, Notice, Picker, Reference, SelectField, Tag, TextField, Time, Who, useSubjects } from "../../ui";
+import { PlaceField, PlaceName, usePlaces, useWhere } from "./common";
 
 const Trusts = () => <p className="hint">{t("Everyone who can change the code that runs with it, including scripts that a step calls, is trusted with it.")}</p>;
 const listOf = (form: FormData, name: string) =>
@@ -12,7 +12,34 @@ const listOf = (form: FormData, name: string) =>
     .split(/[\s,]+/)
     .filter(Boolean);
 
-function One(p: { secret: Secret; place: boolean }) {
+const repoOf = (place: string) => place.slice("repo:".length);
+
+/** Lets one person have it in their workbenches, who can then read it (CI-20). */
+function Entrust(p: { secret: Secret }) {
+  const people = useSubjects({ teams: false, agents: false });
+  const repos = usePlaces().filter((x) => x.scope.startsWith("repo:"));
+  const of = p.secret.place;
+  return (
+    <FormButton
+      op="workbenches.allow_secret"
+      editing={undefined}
+      label={t("Allow in workbenches")}
+      input={(form) => ({
+        repo: of === "org" ? String(form.get("repo")) : repoOf(of),
+        member: String(form.get("member")).slice("member:".length),
+        secret: p.secret.name,
+        they_can_read_it: form.get("read") !== null,
+      })}
+    >
+      <p>{t("A workbench has no secrets, unless you allow one for the person who opens it. It gets it the next time it is opened.")}</p>
+      <Picker name="member" label={t("Person")} options={people} required />
+      {of === "org" && <SelectField name="repo" label={t("Repository")} options={repos.map((x) => ({ value: repoOf(x.scope), name: x.name }))} />}
+      <CheckField name="read" label={t("This person will be able to read the value and keep it")} hint={t("So will every program that runs in the workbench. Taking the secret away later does not make anyone forget it.")} />
+    </FormButton>
+  );
+}
+
+function One(p: { secret: Secret; place: boolean; workbenches: WorkbenchSecret[] }) {
   const s = p.secret;
   const which = { place: s.place, name: s.name, ...(s.target ? { target: s.target } : {}) };
   return (
@@ -39,8 +66,22 @@ function One(p: { secret: Secret; place: boolean }) {
           <TextField name="value" label={t("New value")} type="password" autoComplete="new-password" required autoFocus />
           <Trusts />
         </FormButton>
+        {!s.target && !s.place.startsWith("team:") && <Entrust secret={s} />}
         <Act op="secrets.remove" input={which} />
       </span>
+      {p.workbenches.length > 0 && (
+        <ul className="workflows-readers" aria-label={t("Who can read {name} in workbenches", { name: s.name })}>
+          {p.workbenches.map((e) => (
+            <li key={`${e.place} ${e.member}`}>
+              <span>
+                {rich("{who} can read it in their workbenches in {place}.", { who: <Who id={e.member} />, place: <PlaceName scope={e.place} /> })}{" "}
+                {!e.holds && t("Not until it is allowed again, because what workbenches there are like has changed.")}
+              </span>
+              <Act op="workbenches.take_secret" input={{ repo: repoOf(e.place), member: e.member, secret: e.name }} label={t("Take away")} />
+            </li>
+          ))}
+        </ul>
+      )}
     </li>
   );
 }
@@ -48,6 +89,7 @@ function One(p: { secret: Secret; place: boolean }) {
 export function Secrets() {
   const place = useWhere();
   const read = useAll("secrets.list", place ? { place } : {});
+  const inWorkbenches = useAll("workbenches.secrets", place?.startsWith("repo:") ? { place } : {}).data?.items ?? [];
   const add = (
     <FormButton
       op="secrets.set"
@@ -85,7 +127,7 @@ export function Secrets() {
         <>
           <ul className="secrets" aria-label={t("Secrets")}>
             {r.items.map((s) => (
-              <One key={s.id} secret={s} place={!place} />
+              <One key={s.id} secret={s} place={!place} workbenches={inWorkbenches.filter((e) => e.secret === s.id)} />
             ))}
           </ul>
           <div>{add}</div>

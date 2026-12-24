@@ -36,6 +36,8 @@ If the value shows up in a log or a result, it is replaced there. A run that has
 
 That includes what a command loads. Once a step was connected to an address in `may.reach`, later steps of the same run get no secrets, cannot deploy, and use a cache of their own. Sources of packages, such as `registry.npmjs.org`, do not count. So use a secret before that, or in the step that needs both. A deployment does each of its parts in a run of its own, so each part starts afresh. `reached` in `runs get` names the addresses for each step.
 
+A workbench gets none, unless a person allows one for whoever opens it. See [Workbenches](workbenches.md).
+
 Everyone who can change the code that a step runs could make it send the secret somewhere. Limit secrets that matter to protected branches.
 
 ## Do without one
