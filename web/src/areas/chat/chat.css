@@ -162,7 +162,6 @@ div.choice { border-color: transparent; padding-inline: 0; min-block-size: 0; pa
 .composer-tools [aria-pressed="true"] { color: var(--warn); background: var(--warn-soft); }
 .composer-tools .send { display: inline-flex; align-items: center; gap: var(--s1); margin-inline-start: auto; }
 .also { display: inline-flex; align-items: center; gap: var(--s1); margin-inline-start: var(--s2); }
-.offers { position: absolute; z-index: 5; inset-block-end: calc(100% + 4px); inset-inline-start: 0; inline-size: min(360px, 100%); padding: var(--s1); }
 .chat-attached { display: flex; flex-wrap: wrap; gap: var(--s1); padding: 0 var(--s3); list-style: none; }
 .chat-attached li { display: inline-flex; align-items: center; gap: 6px; padding-inline-start: var(--s2); border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--small); }
 .chat-attached li[aria-busy="true"] { color: var(--muted); }

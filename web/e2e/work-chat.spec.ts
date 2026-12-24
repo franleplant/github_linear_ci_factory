@@ -257,7 +257,8 @@ test("a ticket's discussion is one conversation, on its page and in a channel", 
   await say(page, "The team would rather follow it in a channel.");
   await open(page, `chat/c/${channel}?show=details`);
   await page.getByRole("button", { name: "Follow in channel" }).click();
-  await page.getByRole("textbox", { name: "Ticket, pull request or run" }).fill(`ticket:${ticket.id}`);
+  await page.getByRole("combobox", { name: "Ticket, pull request or run" }).fill(`ticket:${ticket.id}`);
+  await page.getByRole("listbox").getByRole("option").first().click();
   await page.getByRole("button", { name: "Follow here" }).click();
   const shown = page.locator(".message").first();
   await expect(shown).toContainText("Receipts in the customer's language");

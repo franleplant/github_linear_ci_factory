@@ -2,7 +2,7 @@ import { type FormEvent, useState } from "react";
 import { useRead } from "../../api/client";
 import type { ActionName, Ops, Step } from "../../api/ops.gen";
 import { t } from "../../text";
-import { Loaded, SelectField, StatusMark, SubjectName, TakenAway, TextField, levels } from "../../ui";
+import { Loaded, SelectField, StatusMark, SubjectName, TakenAway, ThingsField, levels } from "../../ui";
 
 const actions: Record<ActionName, string> = {
   view: t("See it"),
@@ -55,7 +55,7 @@ export function Explain(p: { member: string }) {
   return (
     <>
       <form className="ask-why" onSubmit={submit}>
-        <TextField name="object" label={t("Object")} hint={t("Such as {place} or {object}.", { place: "team:core", object: "ticket:k3f9" })} required mono />
+        <ThingsField name="object" label={t("What it is about")} hint={t("A ticket, a repository, a document or anything else. For a team, type {place}.", { place: "team:core" })} one required />
         <SelectField name="action" label={t("What they would do")} options={Object.entries(actions).map(([value, name]) => ({ value, name }))} />
         <button type="submit" className="button" aria-busy={answer.isFetching}>
           {t("Ask")}

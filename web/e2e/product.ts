@@ -1,9 +1,9 @@
 // What a recording needs: signing in, and an agent that works only through MCP.
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
-import type { APIRequestContext, Cookie, Page } from "@playwright/test";
+import { type APIRequestContext, type Cookie, type Page, chromium } from "@playwright/test";
 import { expect, say, test } from "./film";
-import { Keys, type Passkey, mail, signUp } from "./person";
+import { Keys, type Passkey, mail, member, signUp } from "./person";
 
 export const org = process.env.E2E_ORG ?? "acme";
 const owner = process.env.E2E_TOKEN ?? "";
@@ -48,11 +48,27 @@ async function signInTo(page: Page, name: string, path = ""): Promise<void> {
   // and only Chromium has pretend passkeys. The others get a browser where Sam is signed in already.
   const alone = ["scripts", "journeys", "day", "monday"].includes(test.info().project.name);
   if (alone) await bringPasskey(page);
-  else await page.context().addCookies(sam().cookies);
+  else await page.context().addCookies(test.info().project.name === "engine" ? await signedIn(name) : sam().cookies);
   await page.goto(`/${name}/${path}`);
   if (alone) await usePasskey(page);
   await expect(page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true })).toBeVisible();
   if (alone) writeFileSync(lately, JSON.stringify(await page.context().cookies()));
+}
+/** Sam signs in with a passkey in Chromium, for a script in another browser that does what asks for a sign-in of the last minutes. */
+async function signedIn(name: string): Promise<Cookie[]> {
+  const chrome = await chromium.launch({ channel: "chromium" });
+  try {
+    const there = await chrome.newPage({ baseURL: process.env.E2E_URL ?? "" });
+    await bringPasskey(there);
+    await there.goto(`/${name}/`);
+    await usePasskey(there);
+    await expect(there.getByRole("navigation", { name: "Main screens" }).filter({ visible: true })).toBeVisible();
+    const cookies = await there.context().cookies();
+    writeFileSync(lately, JSON.stringify(cookies));
+    return cookies;
+  } finally {
+    await chrome.close();
+  }
 }
 const sam = () => JSON.parse(readFileSync(ownerAt, "utf8")) as Owner;
 async function bringPasskey(page: Page): Promise<void> {
@@ -155,6 +171,14 @@ export async function joinAs(page: Page, request: APIRequestContext, name: strin
   const boss = Agent.owner(request);
   // Other scripts may invite someone of the same name.
   const email = `${name.toLowerCase()}.${randomBytes(4).toString("hex")}@example.com`;
+  const browser = page.context().browser();
+  if (browser && browser.browserType().name() !== "chromium") {
+    const { id, cookies } = await member(browser, name, email);
+    await page.context().addCookies(cookies);
+    await page.goto(`/${org}/`);
+    if (team) await boss.use("access_give", { place: `team:${team}`, to: { member: id }, level: "write" });
+    return id;
+  }
   await boss.use("access_invite", { email });
   const link = /http\S+\/join\/\S+/.exec((await mail(email, /invited you/)).body)?.[0] ?? "";
   await Keys.on(page);

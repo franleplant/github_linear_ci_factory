@@ -35,12 +35,18 @@ const taken = (scripts: Map<string, string>): string[] =>
     const many = (files: string[]) => (what === "repository" || what === "agent" ? files.length : new Set(files).size) > 1;
     return [...by].filter(([, files]) => many(files)).map(([name, files]) => `The ${what} ${name} is in ${[...new Set(files)].join(" and ")}, more than once. Give each script its own.`);
   });
-
+/** An agent that one script describes and another lets join. The name stays taken when it is gone. */
+const described = (scripts: Map<string, string>): string[] => {
+  const names = (code: string, written: RegExp) => new Set([...code.matchAll(written)].map((m) => m[1] ?? ""));
+  const all = [...scripts].map(([file, code]) => ({ file, own: names(code, /name = "([\w ]+)"\\nabout = /g), joined: names(code, /Agent\.join\(request, "([\w ]+)"/g) }));
+  return all.flatMap(({ file, own }) => [...own].flatMap((name) => all.filter((o) => o.file !== file && o.joined.has(name)).map((o) => `The agent ${name} is in ${file} and ${o.file}. Give each script its own.`)));
+};
 test("each script has people, repositories, models and teams of its own", () => {
   const at = join(import.meta.dirname, "../e2e");
   const scripts = readdirSync(at).filter((f) => f.endsWith(".spec.ts"));
   assert.deepEqual(taken(new Map(scripts.map((f) => [f, readFileSync(join(at, f), "utf8")]))), []);
   assert.deepEqual(refused(new Map(scripts.map((f) => [f, readFileSync(join(at, f), "utf8")]))), []);
+  assert.deepEqual(described(new Map(scripts.map((f) => [f, readFileSync(join(at, f), "utf8")]))), []);
 });
 
 test("a script takes away the model it stood in for, so that no other script is offered it", () => {
@@ -63,4 +69,6 @@ test("a name that two scripts use is found", () => {
   assert.equal(refused(new Map([["one", team], ["two", `${team}.catch(() => undefined)`]])).length, 1);
   assert.equal(refused(new Map([["one", `${team}.catch(() => 0)`], ["two", `${team}.catch(() => 0)`]])).length, 0);
   assert.equal(taken(new Map([["one", 'shop(request, "stall")'], ["two", 'change(page, request, "stall")']])).length, 1);
+  const usher = 'text: `name = "Usher"\\nabout = "Leads people in"`';
+  assert.equal(described(new Map([["one", usher], ["two", 'Agent.join(request, "Usher", "door")']])).length, 1);
 });

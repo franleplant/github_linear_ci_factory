@@ -47,7 +47,7 @@ export function wordsIn(text: string): string[] {
 /** Attributes and properties that people read. */
 const READ = new Set(["label", "title", "placeholder", "alt", "aria-label", "aria-description", "aria-roledescription", "hint", "submit", "done", "name", "note"]);
 /** Where `name` and `title` are not text: a form field, or an icon. */
-const FIELD = new Set(["input", "select", "textarea", "TextField", "SelectField", "CheckField", "Picker", "ComboBox"]);
+const FIELD = new Set(["input", "select", "textarea", "TextField", "SelectField", "CheckField", "ThingsField", "Picker", "ComboBox"]);
 const letters = (s: unknown): s is string => typeof s === "string" && /\p{L}{2}/u.test(s);
 
 /** Operations that replace something others can change too. */
