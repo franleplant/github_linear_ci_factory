@@ -214,6 +214,8 @@ pub enum Cause {
     Owner,
     Parent,
     Author,
+    /// All agent work there was paused (FAC-34).
+    Steered,
 }
 /// What may end a cause.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

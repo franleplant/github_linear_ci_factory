@@ -136,6 +136,7 @@ fn engine(
 ) -> Result<(Engine, Files), String> {
     let keys = secret_keys(files.as_ref())?;
     let mut front = Front::new(url, &keys)?;
+    let alerts = server::push::Key::new(&keys)?;
     front.prints_mail = matches!(*post, Post::Print);
     let proofs = server::proofs::Keys::new(&keys, url).service();
     let vault = Vault::new(keys).ok_or("There is no key for secrets.")?;
@@ -153,6 +154,8 @@ fn engine(
     let engine = app::engine(Arc::new(store), files.clone())
         .with(index)
         .with(front)
+        .with(alerts.public())
+        .with(alerts)
         .with(vault)
         .with(proofs)
         .with(outside)

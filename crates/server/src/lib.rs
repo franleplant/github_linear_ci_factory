@@ -32,6 +32,7 @@ pub mod pages;
 pub mod pictures;
 pub mod promise;
 pub mod proofs;
+pub mod push;
 pub mod s3;
 pub mod scim;
 pub mod signing;

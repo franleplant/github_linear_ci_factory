@@ -2,7 +2,7 @@
 import { Server } from "lucide-react";
 import { useEffect, useState } from "react";
 import { org, useAll } from "../../api/client";
-import { plural, t } from "../../text";
+import { number, plural, t } from "../../text";
 import { Act, Dialog, FormButton, Loaded, Notice, Reference, Row, Rows, StatusMark, Tag, TextField, Time } from "../../ui";
 import { PlaceField, PlaceName, useWhere } from "./common";
 
@@ -32,7 +32,7 @@ function AddMachine() {
       >
         <PlaceField hint={t("It does work for this place only. The organization means for everyone.")} />
         <TextField name="name" label={t("Name")} required autoFocus />
-        <TextField name="group" label={t("Group")} hint={t("Steps can ask for it, such as gpu. Without one, it takes steps that ask for nothing.")} mono />
+        <TextField name="group" label={t("Group")} hint={t("Steps can ask for it, such as gpu. They can always ask for what the machine is, such as linux-arm64.")} mono />
       </FormButton>
       <Dialog open={Boolean(added)} label={t("Start the runner on it")} onClose={() => setAdded(undefined)} alert wide>
         <div className="dialog-body">
@@ -92,6 +92,12 @@ export function Machines() {
                       <bdi>{m.group}</bdi>
                     </Tag>
                   )}
+                  {m.is && m.group !== `${m.is.system}-${m.is.processor}` && (
+                    <Tag>
+                      <bdi>{`${m.is.system}-${m.is.processor}`}</bdi>
+                    </Tag>
+                  )}
+                  {m.is && <span>{t("{processors}, {memory} GB", { processors: plural(m.is.processors, { one: "{n} processor", other: "{n} processors" }), memory: number(Math.ceil(m.is.memory / 1024)) })}</span>}
                   {!place && <PlaceName scope={m.place} />}
                   {m.seen_at > 0 && !answering && <Time at={m.seen_at} />}
 </span>}

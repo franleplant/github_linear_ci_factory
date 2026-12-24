@@ -13,6 +13,7 @@ pub mod decisions;
 pub mod messages;
 pub mod model;
 pub mod objects;
+pub mod order;
 pub mod people;
 pub mod reading;
 pub mod search;
@@ -61,6 +62,12 @@ pub fn register<O: Objects>(r: Registry) -> Registry {
         .command::<channels::RemoveMember>()
         .command::<channels::OpenDirect>()
         .command::<channels::MuteChannel>()
+        .command::<order::Arrange>()
+        .command::<order::SaveSection>()
+        .command::<order::DeleteSection>()
+        .command::<order::MuteChannels>()
+        .command::<order::LeaveChannels>()
+        .command::<order::KeepChannels>()
         .command::<sharing::Share>()
         .command::<sharing::StopSharing>()
         .query::<sharing::ListShared>()

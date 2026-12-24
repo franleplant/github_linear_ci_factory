@@ -2,7 +2,7 @@ import { Archive, ArrowLeft, AtSign, CalendarClock, Hash, Inbox, Lock, MessagesS
 import type { ReactNode } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams } from "react-router";
 import { useAll, useRead } from "../../api/client";
-import type { ChannelLine } from "../../api/ops.gen";
+import type { ChannelLine, ChannelSection } from "../../api/ops.gen";
 import { fullTime, moment, plural, t } from "../../text";
 import { Act, Avatar, CheckField, FormButton, Loaded, Notice, TextField, Waiting, useNow } from "../../ui";
 import { Elsewhere, SharedMark } from "./Sharing";
@@ -10,15 +10,17 @@ import { ChannelDetails } from "./Channel";
 import { Conversation } from "./Conversation";
 import { AnsweredFor, NewDirect, Over } from "./Direct";
 import { ChatSettings, MyStatus } from "./Settings";
-import { Browse, CatchUp, DecisionPage, Decisions, Mentions, Pinned, Scheduled, SearchMessages, Threads, Unread } from "./Views";
+import { Browse, Group, LineMenu } from "./Order";
+import { CatchUp, DecisionPage, Decisions, Mentions, Pinned, Scheduled, SearchMessages, Threads, Unread } from "./Views";
 import { useNarrow, useSnug } from "./parts";
 import { useOutboxAtStart } from "./talk";
 import "./chat.css";
 
-function Line(p: { line: ChannelLine }) {
+function Line(p: { line: ChannelLine; sections: ChannelSection[] }) {
   const { line: l } = p;
   const [one, two] = l.with;
   return (
+    <div className="chat-line">
     <NavLink to={`/chat/c/${l.channel.id}`} data-unread={l.unread > 0} data-muted={l.muted}>
       {l.channel.kind === "direct" ? two ? <Users aria-hidden="true" /> : <Avatar member={one} /> : l.channel.kind === "private" ? <Lock aria-hidden="true" /> : <Hash aria-hidden="true" />}
       <bdi>{l.name}</bdi>
@@ -36,6 +38,8 @@ function Line(p: { line: ChannelLine }) {
       )}
       {l.unread > 0 && <span className="unseen">{plural(l.unread, { one: "{n} new message", other: "{n} new messages" })}</span>}
     </NavLink>
+    <LineMenu line={l} sections={p.sections} />
+    </div>
   );
 }
 
@@ -59,7 +63,14 @@ function Sidebar(p: { narrow: boolean }) {
     <div className="chat-side">
       {p.narrow && <h1>{t("Chat")}</h1>}
       <Loaded read={read}>
-        {(o) => (
+        {(o) => {
+          const all = [...o.channels, ...o.direct];
+          const favorites = all.filter((l) => l.favorite);
+          // Each is in one place only, so that nothing new is counted twice.
+          const loose = (l: ChannelLine) => !l.favorite && !l.section;
+          const old = o.channels.filter((l) => l.unread_since).length;
+          const line = (l: ChannelLine) => <Line key={l.channel.id} line={l} sections={o.sections} />;
+          return (
           <>
             {waiting.length > 0 && (
               <Link className="unsent" to={waiting[0]?.conversation.startsWith("channel:") ? `/chat/c/${waiting[0].conversation.slice(8)}` : waiting[0]?.conversation.startsWith("thread:") ? `/chat/t/${waiting[0].conversation.slice(7)}` : `/at/${waiting[0]?.conversation}`}>
@@ -75,6 +86,10 @@ function Sidebar(p: { narrow: boolean }) {
                 </NavLink>
               ))}
             </nav>
+            {favorites.length > 0 && <Group id="favorites" name={t("Favorites")} lines={favorites} sections={o.sections} line={line} />}
+            {o.sections.map((s) => (
+              <Group key={s.id} id={s.id} name={s.name} lines={all.filter((l) => l.section === s.id && !l.favorite)} section={s} sections={o.sections} line={line} />
+            ))}
             <nav aria-label={t("Channels")}>
               <header>
                 <h2>{t("Channels")}</h2>
@@ -90,13 +105,16 @@ function Sidebar(p: { narrow: boolean }) {
                   <CheckField name="private" label={t("Private")} hint={t("Only those who are added can find it.")} />
                 </FormButton>
               </header>
-              {o.channels.map((l) => (
-                <Line key={l.channel.id} line={l} />
-              ))}
+              {o.channels.filter(loose).map(line)}
               <NavLink to="/chat/browse">
                 <Search aria-hidden="true" />
                 <span>{t("All channels")}</span>
               </NavLink>
+              {old > 0 && (
+                <Link className="small" to="/chat/browse?view=mine">
+                  {plural(old, { one: "{n} channel you no longer read", other: "{n} channels you no longer read" })}
+                </Link>
+              )}
             </nav>
             <Elsewhere />
             <nav aria-label={t("Direct messages")}>
@@ -104,9 +122,7 @@ function Sidebar(p: { narrow: boolean }) {
                 <h2>{t("Direct messages")}</h2>
                 <NewDirect />
               </header>
-              {o.direct.filter(own).map((l) => (
-                <Line key={l.channel.id} line={l} />
-              ))}
+              {o.direct.filter((l) => own(l) && loose(l)).map(line)}
             </nav>
             {/* Someone who answers for agents can read what those tell each other. It is not written to them. */}
             {!o.direct.every(own) && (
@@ -114,13 +130,12 @@ function Sidebar(p: { narrow: boolean }) {
                 <header>
                   <h2>{t("Between your agents")}</h2>
                 </header>
-                {o.direct.filter((l) => !own(l)).map((l) => (
-                  <Line key={l.channel.id} line={l} />
-                ))}
+                {o.direct.filter((l) => !own(l) && loose(l)).map(line)}
               </nav>
             )}
           </>
-        )}
+          );
+        }}
       </Loaded>
       <footer>
         <MyStatus />

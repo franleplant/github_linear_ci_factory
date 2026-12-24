@@ -256,6 +256,8 @@ pub enum PauseCause {
     Parent,
     /// An agent that added or changed its workflow is paused or gone (CODE-18).
     Author,
+    /// All agent work for its goal, project, team or repository is paused (FAC-34).
+    Steered,
 }
 impl PauseCause {
     pub fn note(self) -> &'static str {
@@ -266,6 +268,7 @@ impl PauseCause {
             PauseCause::Owner => "Paused, because the owner of the workflow has left.",
             PauseCause::Parent => "Paused together with the run that started it.",
             PauseCause::Author => "Paused, because an agent that added or changed the workflow is paused or gone.",
+            PauseCause::Steered => "Paused together with all agent work here.",
         }
     }
     /// What has to happen before the run can go on.
@@ -285,6 +288,9 @@ impl PauseCause {
             PauseCause::Author => {
                 "An agent that added or changed this workflow is paused or gone. Accept the workflow as it stands, and this run goes on."
             }
+            PauseCause::Steered => {
+                "All agent work here is paused, and this run goes on when that is resumed. See fleet.steerings."
+            }
         }
     }
 }
@@ -297,6 +303,7 @@ impl From<PauseCause> for rules::runs::Cause {
             PauseCause::Owner => Self::Owner,
             PauseCause::Parent => Self::Parent,
             PauseCause::Author => Self::Author,
+            PauseCause::Steered => Self::Steered,
         }
     }
 }
@@ -321,6 +328,9 @@ pub struct Pause {
     /// When it is cancelled if nobody resumes it. The clock stands still in an emergency stop.
     pub until: u64,
     pub was_cancelling: bool,
+    /// The pause of many agents that paused it, as in `fleet.steering`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steering: Option<String>,
     /// Other runs wait because of it, and the owner was told (WF-11).
     #[serde(default, skip_serializing_if = "is_false")]
     pub told: bool,
@@ -563,9 +573,9 @@ pub struct StepRun {
     pub offered: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offered_at: Option<u64>,
-    /// The machines it asks for, or empty for any.
+    /// The kind or group of machines that it waits for, or empty for any that runs Linux.
     pub machines: String,
-    /// How large its machine is, if its agent wanted a larger one than the step names.
+    /// How large its machine has to be. Its agent can want a larger one than the step names.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<Size>,
     /// A budget that pays for its machine besides the run's: that of the agent that wanted it.
@@ -644,8 +654,11 @@ impl Record for StepRun {
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
         let mut all = Vec::new();
         if let (StepState::Pending | StepState::Running, Some(seq)) = (self.state, self.offered) {
+            let size = self.size.unwrap_or_default().processors();
             all.push(index("offered", (&self.machines, seq)));
             all.push(index("offered_at", (&self.machines, &self.place.0, seq)));
+            all.push(index("offered_size", (&self.machines, size, seq)));
+            all.push(index("offered_size_at", (&self.machines, &self.place.0, size, seq)));
         }
         if let (StepState::Running, Some(h)) = (self.state, &self.hold) {
             all.push(index("held", (&h.runner,)));

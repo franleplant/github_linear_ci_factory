@@ -27,9 +27,24 @@ macro_rules! operation {
     };
 }
 pub mod retire;
+pub mod steer;
 
 pub fn register(r: Registry) -> Registry {
-    r.query::<Roster>().query::<retire::OpenWork>().command::<retire::Retire>()
+    r.query::<Roster>()
+        .query::<retire::OpenWork>()
+        .command::<retire::Retire>()
+        .query::<steer::Cover>()
+        .query::<steer::Get>()
+        .query::<steer::List>()
+        .command::<steer::Steer>()
+        .command::<steer::Resume>()
+        .command::<steer::Answer>()
+        .event::<steer::Begun>()
+        .event::<steer::Asked>()
+        .event::<steer::Answered>()
+        .event::<steer::Ended>()
+        .event::<steer::ToldOf>()
+        .timer(steer::OVER, steer::over)
 }
 
 const MINUTE: u64 = 60_000;
