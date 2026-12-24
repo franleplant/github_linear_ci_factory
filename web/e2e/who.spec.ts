@@ -46,7 +46,8 @@ test("an agent is a member with a sponsor, and stops when nobody answers for it"
 
   await say(page, "Can it do this, and why? The answer names the rule that decides.");
   await open(page, `members/m/${iris}`);
-  await page.getByLabel("Object").fill("team:payments");
+  await page.getByLabel("What it is about").fill("team:payments");
+  await page.getByRole("option", { name: /Payments/i }).click();
   await page.getByLabel("What they would do").selectOption("edit");
   await page.getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page.locator(".access-answer")).toContainText("Not more than the sponsor");
@@ -99,7 +100,8 @@ test("whoever loses access is told who took it and why, and gets it back in one 
   await say(page, "Anyone who asks later why Kemal cannot do something gets the same answer.");
   const { id } = (await (await kemal.request.post(`/api/v1/${org}/access.me`, { data: {} })).json()).output;
   await open(page, `members/m/${id}`);
-  await page.getByLabel("Object").fill("team:payments");
+  await page.getByLabel("What it is about").fill("team:payments");
+  await page.getByRole("option", { name: /Payments/i }).click();
   await page.getByLabel("What they would do").selectOption("edit");
   await page.getByRole("button", { name: "Ask", exact: true }).click();
   await expect(page.locator(".access-answer")).toContainText("Moved to the Shop team");
@@ -175,7 +177,7 @@ test("a limited token does only what it was made for, and the log shows who and 
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Name").fill("Weekly report");
   await dialog.getByLabel("At most").selectOption("read");
-  await dialog.getByLabel("Only in").fill("team:payments");
+  await dialog.getByLabel("Only in").selectOption("Payments");
   await dialog.getByLabel("Only these operations").fill("tickets.*");
   await dialog.getByLabel("Works for").selectOption("7");
   await dialog.getByRole("button", { name: "Create access token" }).click();

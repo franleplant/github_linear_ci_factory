@@ -712,7 +712,7 @@ test("a repository is copied, kept up to date, renamed, closed, archived, delete
   await expect(page.getByText("Public", { exact: true })).toBeVisible();
 
   await say(page, "A new name. The old address still leads here.");
-  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   await dialog.getByRole("textbox", { name: "Name" }).fill("pathfinder");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("heading", { name: "pathfinder" })).toBeVisible();

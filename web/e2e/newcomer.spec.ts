@@ -38,4 +38,11 @@ test("whoever may only read is not offered what would be refused, and is once th
   await expect(page.getByText("There is no such place here")).toHaveCount(0);
   await open(page, "settings");
   await expect(page.getByRole("heading", { name: "Your own" })).toBeVisible();
+  // There is no policy of the whole organization for them, and one of their team.
+  await page.getByRole("link", { name: "Policy", exact: true }).click();
+  await expect(page.getByText("Choose a team or repository above")).toBeVisible();
+  await page.getByRole("button", { name: "Choose a place" }).click();
+  await expect(page.getByRole("menuitem", { name: "Organization" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Almanac" }).click();
+  await expect(page.getByRole("heading", { name: "What is allowed at most" })).toBeVisible();
 });

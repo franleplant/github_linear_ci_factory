@@ -6,6 +6,7 @@ import { type OpName, type Ops, ops } from "../api/ops.gen";
 import { t } from "../text";
 import { useCommand } from "./commands";
 import { Dialog } from "./dialog";
+import { NamingArea } from "./naming";
 import { RefusalText } from "./states";
 import { verbOf, verbs } from "./verbs";
 
@@ -60,7 +61,7 @@ export function TextField(
   };
   return (
     <Labelled label={p.label} hint={p.hint} id={id} required={p.required} search={p.type === "search"}>
-      {p.rows ? <textarea {...shared} rows={p.rows} /> : <input {...shared} list={p.known?.length ? `${id}-known` : undefined} type={p.type ?? "text"} pattern={p.pattern} max={p.type === "date" ? LAST_DAY : undefined} step={p.fractions ? "any" : undefined} />}
+      {p.rows ? p.mono ? <textarea {...shared} rows={p.rows} /> : <NamingArea {...shared} rows={p.rows} /> : <input {...shared} list={p.known?.length ? `${id}-known` : undefined} type={p.type ?? "text"} pattern={p.pattern} max={p.type === "date" ? LAST_DAY : undefined} step={p.fractions ? "any" : undefined} />}
       {Boolean(p.known?.length) && (
         <datalist id={`${id}-known`}>
           {p.known?.map((x) => (
@@ -368,18 +369,18 @@ const blank = (op: OpName) => Object.fromEntries(ops[op].needs.map((f) => [f, f.
 
 /** A button that opens a form in a dialog. It has the operation's name and key, like `Act`. */
 /** `short`: what stands on the button where the page around it says the rest. It has to be a part of `label`. */
-export function FormButton<O extends OpName>(p: Omit<FormProps<O>, "onCancel"> & { label?: string; short?: string; primary?: boolean; icon?: ReactNode }) {
+export function FormButton<O extends OpName>(p: Omit<FormProps<O>, "onCancel"> & { label?: string; short?: string; primary?: boolean; icon?: ReactNode; /** Only the icon, on a row that has more of these. */ compact?: boolean }) {
   const [open, setOpen] = useState(false);
-  const { label, short, primary, icon, onDone, ...form } = p;
+  const { label, short, primary, icon, compact, onDone, ...form } = p;
   const name = label ?? titleOf(p.op);
   const verb = verbOf(p.op);
   const keys = verb && verbs[verb].key;
   useCommand({ id: `form:${p.op}:${name}`, name, keys, icon, request: { op: p.op, input: blank(p.op) }, run: () => setOpen(true) });
   return (
     <>
-      <button type="button" className={primary ? "button primary" : "button"} aria-keyshortcuts={keys} aria-haspopup="dialog" {...(short ? { "aria-label": name } : {})} onClick={() => setOpen(true)}>
+      <button type="button" className={compact ? "icon-button" : primary ? "button primary" : "button"} aria-keyshortcuts={keys} aria-haspopup="dialog" {...(short || compact ? { "aria-label": name } : {})} {...(compact ? { title: name } : {})} onClick={() => setOpen(true)}>
         {icon}
-        {short ?? name}
+        {!compact && (short ?? name)}
         {primary && keys && <kbd className="keys">{keys.toUpperCase()}</kbd>}
       </button>
       <Dialog open={open} label={name} onClose={() => setOpen(false)}>

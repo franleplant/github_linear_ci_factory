@@ -26,6 +26,8 @@ plumbline customers wanting ticket:$WISH
 plumbline customers get $ANN
 ```
 
+`plumbline customers list` says for each customer how many of their requests are still open, and how many of those they cannot go on without.
+
 What someone writes to a team by email or through its public form is recorded by itself, if the address is that of a customer. In lists of tickets, sort by `wanted` to see first what most customers want.
 
 ## Tell them that it is there

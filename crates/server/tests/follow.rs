@@ -97,6 +97,19 @@ impl Stream {
     }
 }
 
+/// Firefox takes a connection for open only once something came through it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_connection_says_something_at_once() {
+    let s = Side::new().await;
+    for query in ["", "?page=mine"] {
+        let mut stream = Stream::open_at(&s.router, "owner", query).await;
+        let first = tokio::time::timeout(Duration::from_secs(5), stream.body.next()).await;
+        let first = first.expect("at once, and not with the first sign of life").unwrap().unwrap();
+        // A remark, which no program takes for an event.
+        assert!(first.starts_with(b":"), "{first:?}");
+    }
+}
+
 async fn act(s: &Side, op: &str, input: Value) -> Value {
     s.ask(Way::Api, "owner", op, &input, &How::default()).await.unwrap()
 }

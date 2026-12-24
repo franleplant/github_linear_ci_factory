@@ -11,7 +11,7 @@ test.beforeAll(async ({ request }) => {
 
 test("one search finds everything someone can read, and nothing else", { tag: "@film" }, async ({ page, request }) => {
   const boss = Agent.owner(request);
-  const agent = await Agent.join(request, "Finder", "shed");
+  const agent = await Agent.join(request, "Seeker", "shed");
   const add = async (team: string, title: string, description = "") => (await boss.use("tickets_create", { team, title, description })).id as string;
   await add("shed", "The quayside capstan sticks", "It stops halfway when the wind is strong.");
   const sail = await add("shed", "Order new sailcloth", "Ask the quayside office which colour is allowed.");

@@ -24,6 +24,8 @@ test("a customer's wish is counted, and they hear when it is there", { tag: "@fi
   await say(page, "They asked on the phone for something that there is a ticket for already.");
   await page.getByRole("button", { name: "Record a request" }).click();
   const asked = page.getByRole("dialog", { name: "Record a request" });
+  // It is chosen already where there is only one.
+  await asked.getByLabel("Customer", { exact: true }).selectOption({ label: "Northwind Ferries" });
   await asked.getByLabel("What they ask for").fill("Our guests have no phone at hand when they board. Can they print it?");
   await asked.getByLabel("How much it matters to them").selectOption("blocking");
   await asked.getByRole("button", { name: "Record", exact: true }).click();
@@ -46,6 +48,14 @@ test("a customer's wish is counted, and they hear when it is there", { tag: "@fi
   await expect(page.getByRole("link", { name: /Print a boarding pass/ })).toBeVisible();
   await expect(page.getByText("1 customer wants it")).toBeVisible();
   await say(page, "Lists show it too, and can be sorted by what most customers want.");
+
+  await open(page, "plans/customers");
+  const stuck = page.getByRole("listitem").filter({ hasText: "Northwind Ferries" });
+  await expect(stuck).toContainText("1 open request");
+  await expect(stuck).toContainText("Cannot go on without 1 of them");
+  const most = page.locator("section").filter({ has: page.getByRole("heading", { name: "What most of them want" }) });
+  await expect(most.getByRole("link", { name: /Print a boarding pass/ })).toBeVisible();
+  await say(page, "Customers say who is stuck, and what most of them want.");
 
   await agent.use("tickets_claim", { ticket: wish.id });
   await boss.use("tickets_finish", { ticket: wish.id, anyway: "It is in the app since today" });

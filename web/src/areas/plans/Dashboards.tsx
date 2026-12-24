@@ -1,7 +1,7 @@
 // Pages of chosen numbers and lists, for a team or for a wall screen (PLAN-18). Everything on one is
 // worked out for whoever looks, so it shows nobody more than they may read.
 import { ArrowDown, ArrowUp, Expand, LayoutDashboard, Pencil, Plus, Trash2, X } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { Look, Ops, TileNumbers, TileOf, TileSeen } from "../../api/ops.gen";
@@ -9,6 +9,7 @@ import { number, plural, shortDate, t } from "../../text";
 import { Act, By, CheckField, FormButton, Loaded, Menu, Notice, ObjectPage, Reference, RefusalText, Row, Rows, SelectField, Share, TextField, useTeams } from "../../ui";
 import { money } from "../queue/state";
 import { paramsOf } from "../tickets/Look";
+import { State } from "../tickets/state";
 import "./plans.css";
 
 type DashboardSeen = Ops["dashboards.get"]["output"];
@@ -24,15 +25,18 @@ const kinds: [Kind, string][] = [
   ["evidence", t("What is supported by evidence")],
   ["queue", t("Merge queues")],
 ];
-/** Usual questions about tickets. Any other is a saved view. */
-const which: [string, string, Partial<Look>][] = [
-  ["open", t("Open"), {}],
-  ["ready", t("Ready to start"), { filter: { ready: true } }],
-  ["waiting", t("Waiting on something"), { filter: { waiting: true } }],
-  ["urgent", t("Urgent"), { filter: { priority: 0 } }],
-  ["working", t("In progress"), { filter: { categories: ["in_progress", "in_review"] } }],
-  ["wanted", t("Open, with what most customers want first"), { sort: "wanted" }],
+/** Usual questions about tickets, with what a tile of each is called. Any other is a saved view. */
+const which: [string, string, Partial<Look>, string][] = [
+  ["open", t("Open"), {}, t("Open tickets")],
+  ["ready", t("Ready to start"), { filter: { ready: true } }, t("Tickets ready to start")],
+  ["waiting", t("Waiting on something"), { filter: { waiting: true } }, t("Tickets waiting on something")],
+  ["urgent", t("Urgent"), { filter: { priority: 0 } }, t("Urgent tickets")],
+  ["working", t("In progress"), { filter: { categories: ["in_progress", "in_review"] } }, t("Tickets in progress")],
+  ["wanted", t("Open, with what most customers want first"), { sort: "wanted" }, t("Open tickets, most wanted first")],
 ];
+/** What makes one of those questions different from the others. */
+const asks = (look: Partial<Look>): string => JSON.stringify([look.sort === "wanted", look.filter?.ready ?? false, look.filter?.waiting ?? false, look.filter?.priority ?? null, look.filter?.categories ?? []]);
+const ticketsNamed = (look: Look): string => which.find(([, , x]) => asks(x) === asks(look))?.[3] ?? t("Tickets");
 const text = (form: FormData, name: string): string => String(form.get(name) ?? "").trim();
 
 /** What was chosen in `TileFields`. */
@@ -94,7 +98,7 @@ const titleOf = (x: TileSeen): string => {
   const { show } = x;
   if (x.title) return x.title;
   if (!show) return t("Not for you to see");
-  const what = (kinds.find(([k]) => k === show.of)?.[1] ?? "") + (show.of === "tickets" && show.look?.filter?.ready ? `, ${t("ready to start")}` : "");
+  const what = show.of === "tickets" && !show.view ? ticketsNamed(show.look ?? {}) : (kinds.find(([k]) => k === show.of)?.[1] ?? "");
   return x.about ? t("{what}: {about}", { what, about: x.about }) : what;
 };
 /** Where everything behind the number is. */
@@ -175,7 +179,11 @@ function Numbers(p: { show: TileOf; of: TileNumbers }) {
           {of.rows.map((r, i) => (
             <li key={`${r.subject}${i}`}>
               {show.of === "project" ? <span dir="auto">{r.name}</span> : show.of === "queue" ? <Link to={`/queue/${r.subject.replace(/^repo:/, "")}/${encodeURIComponent(r.name.slice(r.name.lastIndexOf(", ") + 2))}`}>{r.name}</Link> : <Reference subject={r.subject} plain />}
-              {show.of !== "tickets" && (
+              {r.ticket ? (
+                <span className="small">
+                  <State ticket={{ ...r.ticket, holder: null }} />
+                </span>
+              ) : (
                 <span className="tabular">
                   {show.of === "project" ? t("{n}%", { n: r.number }) : r.out_of != null ? t("{n} of {all}", { n: number(r.number), all: number(r.out_of) }) : said(r.number)}
                 </span>
@@ -184,8 +192,9 @@ function Numbers(p: { show: TileOf; of: TileNumbers }) {
           ))}
         </ul>
       )}
+      {show.of === "tickets" && of.number === 0 && <p className="muted">{t("None at the moment.")}</p>}
       {of.more > 0 && (
-        <p className="small">
+        <p className="small tile-more">
           <Link to={behind(show)}>{t("{n} more", { n: number(of.more) })}</Link>
         </p>
       )}
@@ -298,12 +307,57 @@ function Page(p: { of: DashboardSeen }) {
   );
 }
 
+/** From across a room nothing smaller can be read. A small screen is held in the hand, and scrolls. */
+const SMALLEST = 13;
+const READABLE = 18;
+const LARGEST = 40;
+/** How long lists may be, tried in this order until the letters are large enough. The number above a list stays. */
+const LENGTHS = ["", "5", "3", "0"];
+/** The largest letters with which everything fits on the screen, worked out again when either changes. */
+function useFit(what: unknown) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const fit = () => {
+      if (window.innerWidth < 720) {
+        el.style.fontSize = "";
+        delete el.dataset.rows;
+        return;
+      }
+      for (const rows of LENGTHS) {
+        el.dataset.rows = rows;
+        let [low, high] = [SMALLEST, LARGEST];
+        while (high - low > 0.5) {
+          const size = (low + high) / 2;
+          el.style.fontSize = `${size}px`;
+          if (el.scrollHeight > el.clientHeight) high = size;
+          else low = size;
+        }
+        el.style.fontSize = `${low}px`;
+        if (low >= READABLE) return;
+      }
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    // Names of tickets arrive after the numbers.
+    const seen = new ResizeObserver(fit);
+    for (const tile of el.querySelectorAll(".tile")) seen.observe(tile);
+    return () => {
+      window.removeEventListener("resize", fit);
+      seen.disconnect();
+    };
+  }, [what]);
+  return box;
+}
+
 /** The page alone on the whole screen, large enough to read from across a room. It stays up to date by itself. */
 export function Wall() {
   const { id = "" } = useParams();
   const go = useNavigate();
   const read = useRead("dashboards.get", { dashboard: id });
   const leave = () => void go(`/plans/dashboards/${id}`);
+  const box = useFit(read.data);
   useEffect(() => {
     const key = (e: KeyboardEvent) => e.key === "Escape" && leave();
     window.addEventListener("keydown", key);
@@ -312,7 +366,7 @@ export function Wall() {
   return (
     <Loaded read={read}>
       {(d) => (
-        <div className="wall">
+        <div className="wall" ref={box}>
           <header>
             <h1 dir="auto">{d.name}</h1>
             <button type="button" className="button" onClick={() => void document.documentElement.requestFullscreen()}>

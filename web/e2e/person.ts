@@ -2,7 +2,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { type Browser, type BrowserContext, type CDPSession, type Page, request } from "@playwright/test";
+import { type Browser, type BrowserContext, type CDPSession, type Page, chromium, request } from "@playwright/test";
 import { expect } from "./film";
 import { Agent, org } from "./product";
 
@@ -109,7 +109,9 @@ export async function member(browser: Browser, name: string, email = `${name.toL
   const boss = Agent.owner(await request.newContext({ baseURL: process.env.E2E_URL ?? "" }));
   await boss.use("access_invite", { email });
   const link = /http\S+\/join\/\S+/.exec((await mail(email, /invited you/)).body)?.[0] ?? "";
-  const context = await browser.newContext();
+  // Only Chromium has pretend passkeys, so people join there also when the script runs in another browser.
+  const other = browser.browserType().name() === "chromium" ? undefined : await chromium.launch({ channel: "chromium" });
+  const context = await (other ?? browser).newContext({ baseURL: process.env.E2E_URL ?? "" });
   const page = await context.newPage();
   await Keys.on(page);
   await page.goto(link);
@@ -119,5 +121,6 @@ export async function member(browser: Browser, name: string, email = `${name.toL
   const { output } = await (await page.request.post(`/api/v1/${org}/access.me`, { data: {} })).json();
   const cookies = await context.cookies();
   await context.close();
+  await other?.close();
   return { id: output.id, cookies };
 }
