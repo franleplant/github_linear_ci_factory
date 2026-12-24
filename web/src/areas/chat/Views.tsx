@@ -6,6 +6,7 @@ import type { About, Card, MessageFound, Has, MessageShown, Unread as Pile, Wort
 import { fullTime, list, plural, rich, t } from "../../text";
 import { EVERYONE, Act, Loaded, Notice, Page, Row, Rows, Tabs, Tag, Time, useGlance, useNames, Reference } from "../../ui";
 import { DecisionRow } from "./Decision";
+import { StandingAnswers } from "./Standing";
 import { Cards, Excerpt, useDo } from "./Message";
 import { excerpt } from "./parts";
 import { visits } from "./talk";
@@ -295,11 +296,15 @@ export function SearchMessages() {
   );
 }
 
+/** The questions, and in a list of its own what people have settled in advance. */
 export function Decisions() {
   const [params, setParams] = useSearchParams();
   const view = params.get("view") ?? "";
   const text = params.get("q") ?? "";
-  const input = { closed: view === "closed", mine: view === "", ...(text ? { text } : {}) };
+  const standing = view === "standing";
+  // Only what one standing answer settled, for whoever comes from there.
+  const settledBy = params.get("standing");
+  const input = { closed: view === "closed", mine: view === "", ...(text ? { text } : {}), ...(settledBy ? { standing: settledBy } : {}) };
   const { read, more } = useMore("decisions.list", input, (after) => call("decisions.list", { ...input, after }));
   return (
     <Page
@@ -312,11 +317,12 @@ export function Decisions() {
             { to: "/chat/decisions", name: t("Waiting on you") },
             { to: "/chat/decisions?view=open", name: t("Open") },
             { to: "/chat/decisions?view=closed", name: t("Closed") },
+            { to: "/chat/decisions?view=standing", name: t("Standing answers") },
           ]}
         />
       }
     >
-      {view !== "" && (
+      {view !== "" && !standing && (
         <div className="field chat-with-icon">
           <Search aria-hidden="true" />
           <input
@@ -336,27 +342,36 @@ export function Decisions() {
           />
         </div>
       )}
-      <Loaded
-        read={read}
-        empty={(r) =>
-          r.items.length === 0 && (
-            <Notice title={view === "" ? t("Nothing waits on you") : t("No decisions here")}>
-              <p>{t("Ask for one from any conversation. The question, the answer and who gave it stay here.")}</p>
-            </Notice>
-          )
-        }
-      >
-        {(r) => (
-          <>
-            <ul className="excerpts">
-              {r.items.map((d) => (
-                <DecisionRow key={d.decision.id} out={d} />
-              ))}
-            </ul>
-            <MoreButton next={r.next} onMore={more} />
-          </>
-        )}
-      </Loaded>
+      {settledBy && (
+        <p className="muted">
+          {t("Only what one standing answer settled.")} <Link to="/chat/decisions?view=closed">{t("Show all")}</Link>
+        </p>
+      )}
+      {standing ? (
+        <StandingAnswers />
+      ) : (
+        <Loaded
+          read={read}
+          empty={(r) =>
+            r.items.length === 0 && (
+              <Notice title={view === "" ? t("Nothing waits on you") : t("No decisions here")}>
+                <p>{t("Ask for one from any conversation. The question, the answer and who gave it stay here.")}</p>
+              </Notice>
+            )
+          }
+        >
+          {(r) => (
+            <>
+              <ul className="excerpts">
+                {r.items.map((d) => (
+                  <DecisionRow key={d.decision.id} out={d} />
+                ))}
+              </ul>
+              <MoreButton next={r.next} onMore={more} />
+            </>
+          )}
+        </Loaded>
+      )}
     </Page>
   );
 }

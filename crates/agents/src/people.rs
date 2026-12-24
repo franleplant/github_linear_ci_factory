@@ -15,6 +15,8 @@ pub(crate) const ASK: &str = "decisions.ask";
 pub(crate) const TOOL: &str = "ask";
 pub(crate) const SILENCE: &str = "Nobody answered its question in time, so it stopped as it had said.";
 
+const SETTLED: &str = "Nobody had to be asked, because a person settled questions like this in advance. Do no more than you said. The answer is:";
+
 #[derive(Clone, Copy, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Silence {
@@ -37,6 +39,27 @@ struct Question {
     on_silence: Silence,
 }
 
+/// Any agent may ask in the discussion of its own run, whatever else it was given. If it says what an
+/// option would do, that is tried with what it was given, so its limits stay and only this is added.
+pub(crate) fn may_ask(v: &View, s: &Session, what: &Use, actor: &mut Actor) -> Result<(), Fault> {
+    let says = what.input["options"].as_array().is_some_and(|all| all.iter().any(|o| !o["does"].is_null()));
+    if !says {
+        (actor.caps, actor.when_untrusted) = (Vec::new(), None);
+        return Ok(());
+    }
+    let run = v.get::<Run>(&s.run)?.ok_or_else(|| Fault::Broken("agents: no run".into()))?;
+    for c in &mut actor.caps {
+        let level = c.at(&run.place).max(Level::Write);
+        c.places.insert(run.place.clone(), level);
+        c.operations.iter_mut().for_each(|o| {
+            o.insert(ASK.into());
+        });
+    }
+    actor.when_untrusted.iter_mut().for_each(|o| {
+        o.insert(ASK.into());
+    });
+    Ok(())
+}
 /// What the operation takes. The agent asks in the discussion of its own run, where nothing it was not
 /// given can be told, so asking is not an ability that a workflow has to list.
 pub(crate) fn question(v: &View, s: &Session, what: &Use) -> Result<Result<Value, String>, Fault> {
@@ -94,6 +117,11 @@ fn whoever(v: &View, s: &Session, run: &Run) -> Result<Vec<String>, Fault> {
 /// The question was asked. In the same commit, the agent waits for the answer or goes on.
 pub(crate) fn asked(tx: &mut Tx, w: &Wish, decision: &Value) -> Result<(), Fault> {
     let Some((s, what)) = work::undone(tx, w)? else { return Ok(()) };
+    if decision["state"] == "answered" {
+        let chosen = decision["chosen"].as_u64().and_then(|c| usize::try_from(c).ok()).unwrap_or_default();
+        let option = decision["options"][chosen]["label"].as_str().unwrap_or_default();
+        return work::did(tx, w, &format!("{SETTLED} {option}."), false);
+    }
     let id = format!("decision:{}", decision["id"].as_str().unwrap_or_default());
     tx.put(&Awaited { id: id.clone(), session: s.key(), aside: 0 })?;
     if what.input["wait"] == false {
