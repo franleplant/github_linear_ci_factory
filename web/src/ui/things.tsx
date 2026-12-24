@@ -9,6 +9,7 @@ import { Link, Navigate, useLocation, useParams } from "react-router";
 import { type Refused, useAll } from "../api/client";
 import type { Happened } from "../api/ops.gen";
 import { t } from "../text";
+import type { Screen } from "./screen";
 import { Notice, Waiting } from "./states";
 
 /** What is known about an object at a glance. */
@@ -43,7 +44,7 @@ export type Area = {
   icon: LucideIcon;
   /** The second key of `g` and then this, which goes there. */
   key: string;
-  page: ComponentType;
+  page: Screen;
   /** Shown beside its name in the menu, such as how much waits there. */
   badge?: ComponentType;
   /** Pages under this address are for anyone, without signing in. */

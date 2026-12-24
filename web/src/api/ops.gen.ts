@@ -1518,6 +1518,12 @@ export type Decision = {
   step?: string | null;
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
+  /** A person asked again what was settled before, so only a person settles it now. */
+  asked_again?: boolean;
+  /** What the options would do, for those that say so. */
+  would?: (DecisionWould)[];
+  /** It was settled by a standing answer, and nobody was asked. */
+  settled?: DecisionSettled | null;
   state: Outcome;
   /** The option that was chosen, or taken when nobody answered. */
   chosen?: number | null;
@@ -1525,12 +1531,47 @@ export type Decision = {
   closed_at?: number | null;
   comment?: string;
 };
+/** One operation, done once with each of these inputs. */
+export type DecisionDoes = {
+  /** Such as `tickets.cancel`. */
+  operation: string;
+  /** What it is given each time. 1 to 100. */
+  inputs: (unknown)[];
+};
 export type DecisionOut = {
   decision: Decision;
   /** Whether you can answer it now. */
   can_answer: boolean;
   asked_by: Writer;
   closed_by?: Writer | null;
+  /** Whose standing answer settled it, if one did. */
+  settled_by?: Writer | null;
+  /** You have answered this kind of question the same way several times. This would settle it from now on. Set it with `decisions.set_standing`, with these limits or your own. */
+  offer?: StandingOffer | null;
+};
+/** The standing answer that settled a question. */
+export type DecisionSettled = {
+  answer: string;
+  version: number;
+  /** The person whose answer it is. */
+  set_by: string;
+};
+export type DecisionTouch = {
+  /** Such as `ticket:k3f9`. */
+  about: string;
+  place: Scope;
+  /** It is not there yet, so `about` only says what kind of thing it would be. */
+  is_new?: boolean;
+};
+/** What came of trying what an option would do. This is Plumbline's own finding. */
+export type DecisionWould = {
+  /** The option, counted from 0. */
+  option: number;
+  operation: string;
+  /** What it would change or make. None if it could not be worked out, because whoever asks may not do it now. */
+  touches?: (DecisionTouch)[] | null;
+  /** It would accept something from outside. */
+  accepts?: boolean;
 };
 /** What kind of thing a name stands for. */
 export type Defines = "function" | "method" | "type" | "interface" | "alias" | "module" | "constant" | "variable" | "field" | "macro" | "theorem";
@@ -3988,6 +4029,8 @@ export type PollChoice = {
   consequence?: string;
   /** Choosing it approves something. It then cannot be what happens when nobody answers. */
   approves?: boolean;
+  /** What would be done if it is chosen, exactly. Plumbline tries it without keeping anything, and shows whoever decides what it touches. Only a question that says this can be settled by a standing answer. */
+  does?: DecisionDoes | null;
 };
 /** What others see about someone now. */
 export type PresenceNow = {
@@ -5441,6 +5484,47 @@ export type Stand = {
   at?: number | null;
   /** Why newer ones could not be fetched, if so. */
   problem?: string | null;
+};
+/** A standing answer that someone could set, worked out from what they answered. */
+export type StandingOffer = {
+  operation: string;
+  places: (Scope)[];
+  /** What those are called, in the same order. */
+  place_names: (string)[];
+  /** The most that one of those questions was about. */
+  most: number;
+  until: number;
+  /** How many times in a row they said yes. */
+  times: number;
+};
+/** Which questions are answered without asking. */
+export type StandingOut = {
+  id: string;
+  /** Goes up by one with each change. */
+  version: number;
+  /** The kind of action, such as `tickets.cancel`. */
+  operation: string;
+  /** All that is touched has to be in one of these places. */
+  places: (Scope)[];
+  /** The most things that one run may change or make under it. */
+  most: number;
+  /** Milliseconds since 1970. */
+  until: number;
+  /** The person whose answer it is. It ends when they could no longer give it themselves. */
+  set_by: string;
+  set_at: number;
+  removed?: boolean;
+  set_by_member: Writer;
+  /** What the places are called, in the same order. */
+  place_names: (string)[];
+  /** Why it was set, in their words. */
+  reason?: string | null;
+  /** Its time is over, so it settles nothing any more. */
+  over: boolean;
+  /** How many questions it settled, and when the last one. */
+  times: number;
+  last?: number | null;
+  can_change: boolean;
 };
 export type StatusDef = {
   /** Lower case, such as `ready_for_design`. Permanent, unlike the name. */
@@ -6971,6 +7055,8 @@ export interface Ops {
   after?: string | null;
   /** Those who left as well. */
   left?: boolean;
+  /** How many to look through for one page. 200 if left out, 10,000 at most. */
+  limit?: number | null;
 }; output: {
   items: (Member)[];
   /** Pass as `after` to get the next page. Absent when this is the last one. */
@@ -9895,6 +9981,12 @@ export interface Ops {
   step?: string | null;
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
+  /** A person asked again what was settled before, so only a person settles it now. */
+  asked_again?: boolean;
+  /** What the options would do, for those that say so. */
+  would?: (DecisionWould)[];
+  /** It was settled by a standing answer, and nobody was asked. */
+  settled?: DecisionSettled | null;
   state: Outcome;
   /** The option that was chosen, or taken when nobody answered. */
   chosen?: number | null;
@@ -9964,12 +10056,39 @@ export interface Ops {
   step?: string | null;
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
+  /** A person asked again what was settled before, so only a person settles it now. */
+  asked_again?: boolean;
+  /** What the options would do, for those that say so. */
+  would?: (DecisionWould)[];
+  /** It was settled by a standing answer, and nobody was asked. */
+  settled?: DecisionSettled | null;
   state: Outcome;
   /** The option that was chosen, or taken when nobody answered. */
   chosen?: number | null;
   closed_by?: Author | null;
   closed_at?: number | null;
   comment?: string;
+} };
+  /** Asks people again from now on. What was settled before stays, and anyone can ask a settled question again. */
+  "decisions.end_standing": { input: {
+  id: string;
+  reason: string;
+}; output: {
+  id: string;
+  /** Goes up by one with each change. */
+  version: number;
+  /** The kind of action, such as `tickets.cancel`. */
+  operation: string;
+  /** All that is touched has to be in one of these places. */
+  places: (Scope)[];
+  /** The most things that one run may change or make under it. */
+  most: number;
+  /** Milliseconds since 1970. */
+  until: number;
+  /** The person whose answer it is. It ends when they could no longer give it themselves. */
+  set_by: string;
+  set_at: number;
+  removed?: boolean;
 } };
   /** A decision, its options, and how it ended. */
   "decisions.get": { input: {
@@ -9980,6 +10099,10 @@ export interface Ops {
   can_answer: boolean;
   asked_by: Writer;
   closed_by?: Writer | null;
+  /** Whose standing answer settled it, if one did. */
+  settled_by?: Writer | null;
+  /** You have answered this kind of question the same way several times. This would settle it from now on. Set it with `decisions.set_standing`, with these limits or your own. */
+  offer?: StandingOffer | null;
 } };
   /** Decisions you can see, newest first: those still open, those waiting on you, or those about an object. */
   "decisions.list": { input: {
@@ -9987,6 +10110,8 @@ export interface Ops {
   mine?: boolean;
   /** Only those that affect this object, such as `ticket:k3f9`, open or not. */
   about?: string | null;
+  /** Only those that this standing answer settled. */
+  standing?: string | null;
   /** Those that are over, instead of those still open. */
   closed?: boolean;
   /** Only those with all of these words in the question, an option or the comment. */
@@ -9997,6 +10122,39 @@ export interface Ops {
   /** Pass as `after` to get the next page. Absent when this is the last one. */
   next?: string | null;
 } };
+  /** Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits. */
+  "decisions.set_standing": { input: {
+  /** The one to change. A new one, if left out. */
+  id?: string | null;
+  /** The kind of action that is agreed to, such as `tickets.cancel`. */
+  operation: string;
+  /** Where: the organization, teams or repositories, such as `team:core`. You have to manage them. */
+  places: (Scope)[];
+  /** The most things that one run may change or make under it. */
+  most: number;
+  /** Until when, in milliseconds since 1970. At most a year from now. */
+  until: number;
+  /** Why, for whoever wonders later that nobody was asked. */
+  reason: string;
+}; output: {
+  id: string;
+  /** Goes up by one with each change. */
+  version: number;
+  /** The kind of action, such as `tickets.cancel`. */
+  operation: string;
+  /** All that is touched has to be in one of these places. */
+  places: (Scope)[];
+  /** The most things that one run may change or make under it. */
+  most: number;
+  /** Milliseconds since 1970. */
+  until: number;
+  /** The person whose answer it is. It ends when they could no longer give it themselves. */
+  set_by: string;
+  set_at: number;
+  removed?: boolean;
+} };
+  /** The questions that people have settled in advance, where you can see them: which action, where, how much, until when, whose answer it is and how often it was used. To see the questions that one settled, use decisions.list. */
+  "decisions.standing": { input: Record<string, never>; output: (StandingOut)[] };
   /** Closes a decision you asked for that is no longer needed. */
   "decisions.withdraw": { input: {
   decision: string;
@@ -10026,6 +10184,12 @@ export interface Ops {
   step?: string | null;
   /** An earlier decision that this one replaces. */
   instead_of?: string | null;
+  /** A person asked again what was settled before, so only a person settles it now. */
+  asked_again?: boolean;
+  /** What the options would do, for those that say so. */
+  would?: (DecisionWould)[];
+  /** It was settled by a standing answer, and nobody was asked. */
+  settled?: DecisionSettled | null;
   state: Outcome;
   /** The option that was chosen, or taken when nobody answered. */
   chosen?: number | null;
@@ -18385,7 +18549,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.invite": { title: "Invite", about: "Invites a person to the organization by email, by a link, or both. Whoever manages a place can invite guests to it.", query: false, destructive: false, needs: [], fields: {"email":"text","hash":"text","role":"text","place":"text","level":"text","days":"json"} },
   "access.me": { title: "Who am I", about: "The member you are signed in as.", query: true, destructive: false, needs: [], fields: {} },
   "access.member": { title: "Member", about: "One member: their profile, teams, access, and the agents they answer for.", query: true, destructive: false, needs: ["member"], fields: {"member":"text"} },
-  "access.members": { title: "Members", about: "Everyone in the organization, people and agents. A guest sees those they share a place with.", query: true, destructive: false, needs: [], fields: {"after":"text","left":"flag"} },
+  "access.members": { title: "Members", about: "Everyone in the organization, people and agents. A guest sees those they share a place with.", query: true, destructive: false, needs: [], fields: {"after":"text","left":"flag","limit":"json"} },
   "access.organization": { title: "Organization", about: "The organization's name and settings.", query: true, destructive: false, needs: [], fields: {} },
   "access.picture": { title: "Picture", about: "A member's picture.", query: true, destructive: false, needs: ["member"], fields: {"member":"text"} },
   "access.pictures": { title: "Pictures", about: "Which members have a picture. Get one with access.picture.", query: true, destructive: false, needs: [], fields: {} },
@@ -18587,8 +18751,11 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "decisions.answer": { title: "Answer", about: "Chooses an option of an open decision. Only the first answer counts, and it cannot be changed.", query: false, destructive: false, needs: ["decision","option"], fields: {"decision":"text","option":"json","comment":"text"} },
   "decisions.answer_together": { title: "Answer together", about: "Gives one answer to the same question from several. They have to ask the same, with the same options, in the same place, and about the same kind of thing. A question that approves something is always answered by itself.", query: false, destructive: false, needs: ["decisions","option"], fields: {"decisions":"texts","option":"json","comment":"text"} },
   "decisions.ask": { title: "Ask for a decision", about: "Asks a question with options where people talk. Say what happens for each option, which you recommend, and what happens if nobody answers in time.", query: false, destructive: false, needs: ["conversation","question","options"], fields: {"conversation":"text","question":"text","options":"json","recommended":"json","ask":"texts","needs_person":"flag","deadline":"json","on_silence":"json","about":"texts","instead_of":"text","from_message":"text"} },
+  "decisions.end_standing": { title: "End a standing answer", about: "Asks people again from now on. What was settled before stays, and anyone can ask a settled question again.", query: false, destructive: false, needs: ["id","reason"], fields: {"id":"text","reason":"text"} },
   "decisions.get": { title: "Decision", about: "A decision, its options, and how it ended.", query: true, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
-  "decisions.list": { title: "Decisions", about: "Decisions you can see, newest first: those still open, those waiting on you, or those about an object.", query: true, destructive: false, needs: [], fields: {"mine":"flag","about":"text","closed":"flag","text":"text","after":"text"} },
+  "decisions.list": { title: "Decisions", about: "Decisions you can see, newest first: those still open, those waiting on you, or those about an object.", query: true, destructive: false, needs: [], fields: {"mine":"flag","about":"text","standing":"text","closed":"flag","text":"text","after":"text"} },
+  "decisions.set_standing": { title: "Set a standing answer", about: "Says yes in advance to a kind of question, within limits: which action, where, how much, and until when. Questions that would do exactly that are then settled without asking anyone, each one is recorded, and the run that asked is held to the limits.", query: false, destructive: false, needs: ["operation","places","most","until","reason"], fields: {"id":"text","operation":"text","places":"texts","most":"json","until":"json","reason":"text"} },
+  "decisions.standing": { title: "Standing answers", about: "The questions that people have settled in advance, where you can see them: which action, where, how much, until when, whose answer it is and how often it was used. To see the questions that one settled, use decisions.list.", query: true, destructive: false, needs: [], fields: {} },
   "decisions.withdraw": { title: "Withdraw", about: "Closes a decision you asked for that is no longer needed.", query: false, destructive: false, needs: ["decision"], fields: {"decision":"text"} },
   "deployments.approve": { title: "Approve deployment", about: "Approves or refuses exactly this deployment: its version, its target, and the parts it goes out in.", query: false, destructive: false, needs: ["deployment","commit","approve"], fields: {"deployment":"text","commit":"text","approve":"flag","why":"text"} },
   "deployments.get": { title: "Deployment", about: "One deployment: what it changes, how far it is, who approved it, and what it would go back to.", query: true, destructive: false, needs: ["deployment"], fields: {"deployment":"text"} },

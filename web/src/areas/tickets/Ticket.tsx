@@ -238,27 +238,29 @@ function Circle(p: { error: Refused | null }) {
 }
 
 /** What a ticket can be linked to in this way: only what is not over, for things to wait on. */
-function useOthers(kind: LinkKind, ticket: Ticket): { value: string; name: string; note?: string }[] {
+function useOthers(kind: LinkKind, ticket: Ticket, wanted: boolean): { value: string; name: string; note?: string }[] | undefined {
   const outside = kind === "decision" || kind === "pull_request" || kind === "run";
   // The first page of each, which has the newest. What is older cannot be chosen here yet.
-  const tickets = useRead("tickets.list", { team: ticket.team, limit: 500 }, !outside).data;
-  const decisions = useRead("decisions.list", {}, kind === "decision").data;
-  const pulls = useRead("pulls.list", {}, kind === "pull_request").data;
-  const runs = useRead("runs.list", { open: true }, kind === "run").data;
-  if (kind === "decision") return decisions?.items.map(({ decision: d }) => ({ value: d.id, name: d.question })) ?? [];
-  if (kind === "pull_request") return pulls?.items.map(({ pull, repo_name }) => ({ value: String(pull.id), name: pull.title, note: `${repo_name} #${pull.id}` })) ?? [];
-  if (kind === "run") return runs?.items.map((r) => ({ value: r.id, name: r.name, note: r.id })) ?? [];
-  return tickets?.items.filter((x) => x.id !== ticket.id).map((x) => ({ value: x.id, name: x.title, note: x.id })) ?? [];
+  const tickets = useRead("tickets.list", { team: ticket.team, limit: 500 }, wanted && !outside).data;
+  const decisions = useRead("decisions.list", {}, wanted && kind === "decision").data;
+  const pulls = useRead("pulls.list", {}, wanted && kind === "pull_request").data;
+  const runs = useRead("runs.list", { open: true }, wanted && kind === "run").data;
+  if (kind === "decision") return decisions?.items.map(({ decision: d }) => ({ value: d.id, name: d.question }));
+  if (kind === "pull_request") return pulls?.items.map(({ pull, repo_name }) => ({ value: String(pull.id), name: pull.title, note: `${repo_name} #${pull.id}` }));
+  if (kind === "run") return runs?.items.map((r) => ({ value: r.id, name: r.name, note: r.id }));
+  return tickets?.items.filter((x) => x.id !== ticket.id).map((x) => ({ value: x.id, name: x.title, note: x.id }));
 }
 
 function AddLink(p: { ticket: Ticket }) {
   const [kind, setKind] = useState<LinkKind>("blocked_by");
   const link = useAct("tickets.link");
-  const others = useOthers(kind, p.ticket);
+  // The lists are long, and most who read a ticket add no link. They are read when someone comes near.
+  const [wanted, setWanted] = useState(false);
+  const others = useOthers(kind, p.ticket, wanted);
   const here = useRef<HTMLDivElement>(null);
   useCommand({ id: "add-link", name: t("Add a link"), keys: "l", icon: <Link2 aria-hidden="true" />, run: () => here.current?.querySelector("select")?.focus() });
   return (
-    <div className="add-link" ref={here}>
+    <div className="add-link" ref={here} onFocusCapture={() => setWanted(true)} onPointerEnter={() => setWanted(true)}>
       <label className="field">
         <span className="label">{t("Link")}</span>
         <select value={kind} onChange={(e) => setKind(e.target.value as LinkKind)}>
@@ -273,7 +275,8 @@ function AddLink(p: { ticket: Ticket }) {
         key={kind}
         label={kind === "decision" ? t("Decision") : kind === "pull_request" ? t("Pull request") : kind === "run" ? t("Run") : t("Other ticket")}
         busy={link.isPending}
-        options={others}
+        options={others ?? []}
+        waiting={!others}
         onPick={(other) => link.mutate({ ticket: p.ticket.id, kind, other })}
       />
       <RefusalText error={link.error} />
