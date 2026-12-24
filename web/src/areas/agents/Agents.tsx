@@ -13,6 +13,7 @@ import { Connections, OneConnection } from "./Connections";
 import { Ready } from "./Ready";
 import { AgentList } from "./Roster";
 import { OneRule, RuleList } from "./Rules";
+import { OneSteering } from "./Steering";
 import "./agents.css";
 
 /** Workflows are made and changed on their own pages. This keeps the addresses from before. */
@@ -54,6 +55,7 @@ export function Agents() {
       <Route path="flag/:id" element={<OneFlag />} />
       <Route path="between" element={<BetweenList />} />
       <Route path="between/:id" element={<OneExchange />} />
+      <Route path="steering/:id" element={<OneSteering />} />
       <Route path="rules" element={<RuleList />} />
       <Route path="rule/:id" element={<OneRule />} />
       <Route path="compare/:id" element={<OneComparison />} />

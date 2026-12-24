@@ -24,6 +24,7 @@ mod reviews;
 pub mod sample;
 mod settings;
 mod sizes;
+mod steering;
 mod subjects;
 mod trace;
 mod unreliable;
@@ -88,6 +89,9 @@ pub fn over(registry: Registry, store: Arc<dyn Store>, files: Files) -> Engine {
         .with(moderation::contents())
         .with(sample::look())
         .with(fleet::areas())
+        .with(steering::areas())
+        .with(::tickets::life::Pauses(steering::ticket_paused))
+        .with(workflows::engine::Pauses(steering::run_paused))
         .with(trace::links())
         .with(wish::wishes())
         .with(ask::thinker())

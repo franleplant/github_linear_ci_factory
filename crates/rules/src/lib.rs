@@ -36,6 +36,7 @@ pub mod reviews;
 pub mod rulebook;
 pub mod runs;
 pub mod splice;
+pub mod steering;
 pub mod sync;
 pub mod target;
 pub mod teams;
