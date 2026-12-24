@@ -5,12 +5,13 @@ test("a list is read to its end, and not only its first page", async ({ page, re
   const boss = Agent.owner(request);
   for (const [name, handle] of [["Aspen", "aspen"], ["Zelkova", "zelkova"]]) await boss.use("access_create_team", { name, handle, visibility: "organization" });
   const all = (await boss.use("access_teams", {})).items as { name: string }[];
-  // The server gives a hundred at a time. Here it is one, so that nobody has to create a hundred.
+  // The server gives a hundred at a time. Here it takes three pages, so that nobody has to create a hundred.
+  const size = Math.ceil(all.length / 3);
   await page.route(`**/api/v1/${org}/access.teams`, async (route) => {
     const at = Number(route.request().postDataJSON().after ?? 0);
     const answer = await (await route.fetch({ postData: "{}" })).json();
-    const next = at + 1 < all.length ? String(at + 1) : null;
-    await route.fulfill({ json: { ...answer, current: null, output: { items: answer.output.items.slice(at, at + 1), next } } });
+    const next = at + size < all.length ? String(at + size) : null;
+    await route.fulfill({ json: { ...answer, current: null, output: { items: answer.output.items.slice(at, at + size), next } } });
   });
   await signIn(page);
   await open(page, "workflows/new");

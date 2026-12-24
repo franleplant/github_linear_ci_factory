@@ -569,7 +569,7 @@ test("whoever has a file finds out what made it, and a changed file is not known
 
 test("a repository without checks is offered some that fit it, and one action turns them on", { tag: "@film" }, async ({ page, request }) => {
   const owner = Agent.owner(request);
-  const repo = await Repository.create(owner, "bakery");
+  const repo = await Repository.create(owner, "pastry");
   const machine = await Machine.attach(request, owner, "tester", `repo:${repo.id}`);
   repo.push("Start", {
     "shop/package.json": JSON.stringify({ name: "bakery", scripts: { build: "vite build", test: "node --test" }, engines: { node: ">=24" } }),

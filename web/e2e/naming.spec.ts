@@ -44,16 +44,16 @@ test("what a customer asked for is linked by the words of a ticket, or by its pa
 
 test("a document and a message offer tickets by their words and people by their names", async ({ page, request }) => {
   const owner = Agent.owner(request);
-  await owner.use("access_create_team", { handle: "foundry", name: "Foundry" });
-  const cupola = await owner.use("tickets_create", { team: "foundry", title: "Reline the cupola furnace", unrelated: true });
-  const smith = await Agent.join(request, "Tapper", "foundry");
+  await owner.use("access_create_team", { handle: "casting", name: "Casting" });
+  const cupola = await owner.use("tickets_create", { team: "casting", title: "Reline the cupola furnace", unrelated: true });
+  const smith = await Agent.join(request, "Tapper", "casting");
   expect(smith).toBeTruthy();
   const part = (name: string) => `## ${name}\n\n${"The iron is poured before it cools, and never after.\n\n".repeat(12)}`;
-  const doc = await owner.use("documents_create", { title: "How we pour", team: "foundry", text: `# Pouring\n\n${part("Melting")}${part("Moulds")}${part("Cooling")}` });
+  const doc = await owner.use("documents_create", { title: "How we pour", team: "casting", text: `# Pouring\n\n${part("Melting")}${part("Moulds")}${part("Cooling")}` });
 
   await signIn(page);
   await open(page, "docs");
-  await expect(page.getByRole("listitem").filter({ hasText: "How we pour" })).toContainText("Foundry");
+  await expect(page.getByRole("listitem").filter({ hasText: "How we pour" })).toContainText("Casting");
   await open(page, `docs/d/${doc.id}`);
   const text = page.getByRole("textbox", { name: "Text of the document" });
   // A long text says what is in it, and leads there.

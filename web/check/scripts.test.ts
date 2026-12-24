@@ -31,12 +31,26 @@ const taken = (scripts: Map<string, string>): string[] =>
     for (const [file, code] of scripts) for (const m of code.matchAll(written)) by.set(m[1] ?? "", (by.get(m[1] ?? "") ?? new Set()).add(file));
     return [...by].filter(([, files]) => files.size > 1).map(([name, files]) => `The ${what} ${name} is in ${[...files].join(" and ")}. Give each script its own.`);
   });
+/** An agent that a script describes. Its name stays taken when it is gone, also for those that join by it. */
+const described = (scripts: Map<string, string>): string[] => {
+  const names = (code: string, written: RegExp) => new Set([...code.matchAll(written)].map((m) => m[1] ?? ""));
+  const all = [...scripts].map(([file, code]) => ({ file, own: names(code, /name = "([\w ]+)"\\nabout = /g), joined: names(code, /Agent\.join\(request, "([\w ]+)"/g) }));
+  return all.flatMap(({ file, own }) => [...own].flatMap((name) => all.filter((o) => o.file !== file && (o.joined.has(name) || (o.own.has(name) && o.file > file))).map((o) => `The agent ${name} is in ${file} and ${o.file}. Give each script its own.`)));
+};
+/** A repository that one script creates twice. */
+const twice = (scripts: Map<string, string>): string[] =>
+  [...scripts].flatMap(([file, code]) => {
+    const all = [...code.matchAll(only.repository as RegExp)].map((m) => m[1] ?? "");
+    return all.filter((name, i) => all.indexOf(name) !== i).map((name) => `${file} creates the repository ${name} twice.`);
+  });
 
 test("each script has people, repositories, models and teams of its own", () => {
   const at = join(import.meta.dirname, "../e2e");
   const scripts = readdirSync(at).filter((f) => f.endsWith(".spec.ts"));
   assert.deepEqual(taken(new Map(scripts.map((f) => [f, readFileSync(join(at, f), "utf8")]))), []);
   assert.deepEqual(refused(new Map(scripts.map((f) => [f, readFileSync(join(at, f), "utf8")]))), []);
+  assert.deepEqual(described(new Map(scripts.map((f) => [f, readFileSync(join(at, f), "utf8")]))), []);
+  assert.deepEqual(twice(new Map(scripts.map((f) => [f, readFileSync(join(at, f), "utf8")]))), []);
 });
 
 test("a script takes away the model it stood in for, so that no other script is offered it", () => {
@@ -56,4 +70,9 @@ test("a name that two scripts use is found", () => {
   assert.equal(refused(new Map([["one", team], ["two", `${team}.catch(() => undefined)`]])).length, 1);
   assert.equal(refused(new Map([["one", `${team}.catch(() => 0)`], ["two", `${team}.catch(() => 0)`]])).length, 0);
   assert.equal(taken(new Map([["one", 'shop(request, "stall")'], ["two", 'change(page, request, "stall")']])).length, 1);
+  const agent = 'text: `name = "Usher"\\nabout = "Leads people in"`';
+  assert.equal(described(new Map([["one", agent], ["two", 'Agent.join(request, "Usher", "door")']])).length, 1);
+  assert.equal(described(new Map([["one", agent], ["two", agent]])).length, 1);
+  assert.equal(described(new Map([["one", agent], ["two", agent.replace("Usher", "Porter")]])).length, 0);
+  assert.equal(twice(new Map([["one", 'Repository.create(owner, "till"); Repository.create(owner, "till")']])).length, 1);
 });
