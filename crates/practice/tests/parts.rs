@@ -1,5 +1,6 @@
 //! The parts that come with the practice model fit the product as it is now, and the player goes
 //! through a conversation the same way however often it is asked.
+#![allow(clippy::unwrap_used)]
 
 use practice::part::{Line, Part, read};
 use practice::play::{Answer, Conversation, PATIENCE, answer};
@@ -149,7 +150,7 @@ proptest! {
         let a = answer(&parts, &c);
         prop_assert!(!a.text.is_empty() || !a.uses.is_empty());
         let said = format!("{} {}", a.text, json!(a.uses));
-        prop_assert!(!practice::play::PLACE.is_match(&said), "{:?}", a);
+        prop_assert_eq!(practice::play::put(&said, |_, _| "left".into()), said.clone(), "a place is left");
         prop_assert_eq!(answer(&parts, &c), a);
     }
 }

@@ -1,5 +1,6 @@
 //! Plumbline's own way to model providers, over a real connection, to the practice model: the same
 //! conversation goes the same way over both protocols, and what goes wrong is told apart.
+#![allow(clippy::unwrap_used)]
 
 use agents::talk::{Answer, Ask, Block, Connection, Done, Effort, Failure, Kind, Models, Stop, Tool, Trouble, Turn};
 use models::Providers;

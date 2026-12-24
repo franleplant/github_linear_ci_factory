@@ -1,5 +1,6 @@
 //! A real provider, with a real key. Only runs when named, with `scripts/check.sh model`, because it
 //! needs a key and costs a small part of a cent. The key comes from MODEL_KEY and is never printed.
+#![allow(clippy::unwrap_used)]
 
 use agents::talk::{Ask, Block, Connection, Done, Effort, Kind, Models, Stop, Tool, Trouble, Turn};
 use models::Providers;

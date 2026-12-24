@@ -125,8 +125,12 @@ fn lines(p: &Part, all: &[Line], mut known: BTreeSet<String>, seen: &mut BTreeSe
 }
 /// What stands between `<<` and `>>`.
 fn names(text: &str) -> BTreeSet<String> {
-    let inside = |p: regex::Match| p.as_str().trim_matches(['<', '>']).to_owned();
-    crate::play::PLACE.find_iter(text).map(inside).collect()
+    let mut all = BTreeSet::new();
+    crate::play::put(text, |name, how| {
+        all.insert(if how.is_empty() { name.to_owned() } else { format!("{name}|{how}") });
+        String::new()
+    });
+    all
 }
 fn in_value(v: &Value, all: &mut BTreeSet<String>) {
     match v {

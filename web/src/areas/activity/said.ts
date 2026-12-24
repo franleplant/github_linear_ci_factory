@@ -107,6 +107,7 @@ export const said: Record<string, string | null> = {
   "proposal.written": t("{who} proposed tickets"),
   "provider.connected": t("{who} connected it, or changed how"),
   "provider.disconnected": t("{who} disconnected it"),
+  "provider.tried": null,
   "queue.added": null,
   "queue.cases_let_go": t("{who} accepted that some tests cannot be tried again"),
   "queue.changed": t("{who} changed how it works"),

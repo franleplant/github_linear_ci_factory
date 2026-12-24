@@ -1,10 +1,8 @@
 //! Works out what comes next in a conversation. A pure function of the parts and the conversation.
 
 use crate::part::{Line, Part};
-use regex::{Captures, Regex};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::sync::LazyLock;
 
 /// A conversation, the same for both protocols.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -53,12 +51,28 @@ fn change(text: &str, how: &str) -> String {
 }
 
 type Found = BTreeMap<String, String>;
-/// `<<name>>` or `<<name|change>>`, and not a `<<` that belongs to a command.
-pub static PLACE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<<(\w+)(?:\|(\w+))?>>").expect("it is a pattern"));
+/// Puts something in each `<<name>>` or `<<name|change>>`, and leaves a `<<` that belongs to a command.
+pub fn put(text: &str, mut what: impl FnMut(&str, &str) -> String) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once(">>") {
+        let place = before
+            .rsplit_once("<<")
+            .filter(|(_, n)| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '|')));
+        if let Some((start, name)) = place {
+            let (name, how) = name.split_once('|').unwrap_or((name, ""));
+            out += start;
+            out += &what(name, how);
+        } else {
+            out += before;
+            out += ">>";
+        }
+        rest = after;
+    }
+    out + rest
+}
 fn fill(text: &str, found: &Found) -> String {
-    let put =
-        |c: &Captures| found.get(&c[1]).map(|v| change(v, c.get(2).map_or("", |m| m.as_str()))).unwrap_or_default();
-    PLACE.replace_all(text, put).into_owned()
+    put(text, |name, how| found.get(name).map(|v| change(v, how)).unwrap_or_default())
 }
 fn fill_all(v: &Value, found: &Found) -> Value {
     match v {
