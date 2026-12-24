@@ -145,8 +145,9 @@ pub fn ask(tx: &mut Tx, a: &Attempt, lent: Lent, what: What) -> Result<Asked, Fa
     let has = doing.steps[i].hold.is_some();
     let mut nobody = None;
     if !has {
-        let budget = format!("agent:{}", lent.member);
-        match doing.offer_running(tx, i, lent.size, budget)? {
+        let more = tx.added_by(&lent.member)?;
+        let budgets = std::iter::once(&lent.member).chain(&more).map(|a| format!("agent:{a}")).collect();
+        match doing.offer_running(tx, i, lent.size, budgets)? {
             Ok(()) => {}
             Err(Unoffered::Short(short)) => return Ok(Asked::Short(short)),
             Err(Unoffered::Nobody(why)) => nobody = Some(why),

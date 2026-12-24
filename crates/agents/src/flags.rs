@@ -834,7 +834,7 @@ impl Command for Watch {
     }
 }
 
-const RULE: &str = "flag_policy:org";
+const RULE: &str = rulebook::FLAGS;
 /// What is watched for, for proposing a change and for the page that lists all rules.
 pub const RULES: rulebook::Kind = rulebook::Kind { name: "flag_policy", ops: &[Watch::NAME], about, set, now };
 

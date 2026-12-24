@@ -90,6 +90,21 @@ function Exchanges(p: { items: Exchange[] }) {
   );
 }
 
+/** The latest of it, on the first page of the area. Nothing is shown while there is none. */
+export function LatestBetween() {
+  const talks = useRead("exchanges.list", { limit: 200 }).data?.items.filter(isTalk) ?? [];
+  if (talks.length === 0) return null;
+  return (
+    <Section title={t("What agents told each other")} actions={<Link to="/agents/between">{t("All of it")}</Link>}>
+      <Rows label={t("What agents told each other")}>
+        {talks.slice(0, 4).map((one) => (
+          <ExchangeRow key={one.id} of={one} />
+        ))}
+      </Rows>
+    </Section>
+  );
+}
+
 export function BetweenList() {
   // All there are: a talk between two agents is rare among the notes, and must not fall off the end.
   const read = useRead("exchanges.list", { limit: 200 });

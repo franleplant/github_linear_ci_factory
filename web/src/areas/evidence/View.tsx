@@ -411,14 +411,23 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
               </ol>
               {v.claims_not_shown > 0 && <p className="muted">{plural(v.claims_not_shown, { one: "{n} claim is not shown here. It counts all the same.", other: "{n} claims are not shown here. They count all the same." })}</p>}
             </Section>
-            {previews.length + v.scenes.length + v.measurements.length > 0 && (
-              <Section id="before-and-after" title={v.scenes.length + v.measurements.length > 0 ? t("Before and after") : t("Try it")}>
+            {(previews.length + v.scenes.length + v.measurements.length > 0 || v.no_scenes) && (
+              <Section id="before-and-after" title={v.scenes.length + v.measurements.length > 0 || v.no_scenes ? t("Before and after") : t("Try it")}>
                 {previews.map((d) => (
                   <p key={d.id}>
                     <Reference subject={`preview:${d.id}`} />
                     {d.contents && d.contents.commit !== v.change.head && d.contents.commit !== v.change.together && <Tag tone="wait">{t("Out of date")}</Tag>}
                   </p>
                 ))}
+                {v.no_scenes && v.scenes.length === 0 && (
+                  <div className="aside" data-tone="wait">
+                    <StatusMark mark="half" tone="wait">
+                      {t("Not recorded")}
+                    </StatusMark>
+                    <By of={v.no_scenes.by} />
+                    <span dir="auto">{v.no_scenes.why}</span>
+                  </div>
+                )}
                 {v.scenes.map((s) => (
                   <Scene key={`${s.kind} ${s.name}`} scene={s} subject={p.subject} />
                 ))}

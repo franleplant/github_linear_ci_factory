@@ -210,7 +210,8 @@ fn beside(text: &str) -> impl Iterator<Item = (String, String)> {
         let (name, rest) = b.split_once('\n')?;
         Some((name.to_owned(), rest.split("\n```").next()?.to_owned()))
     };
-    text.split("```jsonl ").skip(1).filter_map(block).collect::<Vec<_>>().into_iter()
+    let named = ["```jsonl ", "```markdown "].into_iter().flat_map(|kind| text.split(kind).skip(1));
+    named.filter_map(block).collect::<Vec<_>>().into_iter()
 }
 fn examples(text: &str) -> impl Iterator<Item = &str> {
     blocks(text, "sh").flat_map(str::lines)
@@ -236,6 +237,8 @@ const NOT_YET: &[(&str, &str)] = &[
     ("tickets.hand_back", "needs a pull request, and there are none yet"),
     ("pulls.approve", "needs a change by someone else, and only one person is here"),
     ("flags.get", "needs an agent that did something odd, and guides have no model"),
+    ("agents.improve", "needs a task of an agent that went wrong, and guides have no model"),
+    ("approvals.get", "needs something that waits for an approval, and only a person on screen can set which does"),
     ("exchanges.get", "needs something that an agent wrote, and only a person is here"),
     ("exchanges.retell", "needs something that an agent wrote, and a model"),
     ("queue.allow_try", "needs a change that failed too often, and nothing fails here"),

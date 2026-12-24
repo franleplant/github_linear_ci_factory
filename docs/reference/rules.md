@@ -35,6 +35,7 @@ It answers:
 | `to_confirm` | yes or no | Whoever can change it is asked to say why it is there, or to end it: it came without a reason, or the person who agreed to it is gone. |
 | `can_change` | yes or no |  |
 | `questions` | list of {id, rule, place, text, by, at, answer} | What was asked about it, the latest last. |
+| `stopped` | list of {rule, about, by, times, at, place} | Whom it stopped from what, as far as you may see that, the latest first. |
 
 ```sh
 plumbline rules agree $PROPOSAL 2   # refused
@@ -116,6 +117,7 @@ It answers:
 | `to_confirm` | yes or no | Whoever can change it is asked to say why it is there, or to end it: it came without a reason, or the person who agreed to it is gone. |
 | `can_change` | yes or no |  |
 | `questions` | list of {id, rule, place, text, by, at, answer} | What was asked about it, the latest last. |
+| `stopped` | list of {rule, about, by, times, at, place} | Whom it stopped from what, as far as you may see that, the latest first. |
 
 ```sh
 plumbline rules answer $RULE $ASKED "Yes, because the examples in it are run."
@@ -153,6 +155,7 @@ It answers:
 | `to_confirm` | yes or no | Whoever can change it is asked to say why it is there, or to end it: it came without a reason, or the person who agreed to it is gone. |
 | `can_change` | yes or no |  |
 | `questions` | list of {id, rule, place, text, by, at, answer} | What was asked about it, the latest last. |
+| `stopped` | list of {rule, about, by, times, at, place} | Whom it stopped from what, as far as you may see that, the latest first. |
 
 ```sh
 plumbline rules confirm $RULE   # refused
@@ -226,7 +229,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `rule` | {id, place, steps, reads, to_confirm, can_change, questions} | Optional. |
+| `rule` | {id, place, steps, reads, to_confirm, can_change, questions, stopped} | Optional. |
 | `proposal` | {id, place, version, op, input, reason, rule, written_for, by, at, state, closed, reads, now, out_of_date, can_agree} | Optional. |
 
 ```sh
@@ -258,7 +261,7 @@ It answers:
 | Field | Value | |
 |---|---|---|
 | `proposed` | list of {id, place, version, op, input, reason, rule, written_for, by, at, state, closed, reads, now, out_of_date, can_agree} | Rules that are proposed and bind nobody yet, the latest first. |
-| `rules` | list of {id, place, steps, reads, to_confirm, can_change, questions} | Rules in force, those that need someone to confirm them first. |
+| `rules` | list of {id, place, steps, reads, to_confirm, can_change, questions, stopped} | Rules in force, those that need someone to confirm them first. |
 
 ```sh
 RULE=$(plumbline rules list --only rules.0.id)
@@ -309,7 +312,7 @@ It answers:
 ```sh
 OTHER=$(plumbline rules propose code.set_rule '{"repo": "web", "rule": {"pattern": "main", "signed": true}}' "To be sure who wrote what" --only id)
 PROPOSAL=$(plumbline rules propose code.set_rule '{"repo": "web", "rule": {"pattern": "main", "approvals": 1}}' "Two mistakes got in last week" --only id)
-plumbline rules propose code.set_rule '{"repo": "web", "rule": {"pattern": "main", "checks": ["test"], "approvals": 1}}' "So that main always works"
+plumbline rules propose approvals.set_policy '{"place": "team:core", "operations": ["tickets.*"]}' "Tickets were closed by mistake"
 ```
 
 ## Question a rule
@@ -342,6 +345,7 @@ It answers:
 | `to_confirm` | yes or no | Whoever can change it is asked to say why it is there, or to end it: it came without a reason, or the person who agreed to it is gone. |
 | `can_change` | yes or no |  |
 | `questions` | list of {id, rule, place, text, by, at, answer} | What was asked about it, the latest last. |
+| `stopped` | list of {rule, about, by, times, at, place} | Whom it stopped from what, as far as you may see that, the latest first. |
 
 ```sh
 ASKED=$(plumbline rules question $RULE "Does this hold for documentation too?" --only questions.0.id)

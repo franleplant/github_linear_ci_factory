@@ -851,3 +851,30 @@ file = "web/e2e/code.spec.ts"
 check = "a vulnerability is fixed in private, and the queue says only that something is there"
 limits = "One advisory about one package, in a repository without checks."
 completes = true
+
+[[claim]]
+supports = ["CODE-21"]
+claim = "A repository says in files which parts a pull request has to fill in. People and agents are refused until each has words of their own below its heading: when they open one, mark it ready, open it again, or change what it says. What counts is the file on the branch that the change goes to, so nobody gets around a part by taking it out in the same change."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/pull_templates.rs"
+check = "everyone_fills_in_what_the_target_branch_asks_for"
+limits = "One history with a person and an agent. Whether the words make sense is for whoever reviews. A pull request that takes back another is not asked, and one that was open before is asked only once its description changes."
+
+[[claim]]
+supports = ["CODE-21"]
+claim = "Whatever the order of the parts and whatever else a description says, exactly the parts that are empty are named as missing."
+level = "tested"
+covers = "code"
+file = "crates/pulls/src/templates.rs"
+check = "what_is_left_out_is_named"
+limits = "Random descriptions with up to five parts."
+
+[[claim]]
+supports = ["CODE-21"]
+claim = "On screen, the form for a new pull request asks for the parts of the template that was chosen, and whoever reads it finds each under its heading."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/work-pulls.spec.ts"
+check = "a repository says what every pull request has to tell, and the form asks for it"
+limits = "One repository with two templates."

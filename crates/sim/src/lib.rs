@@ -9,6 +9,8 @@ pub mod inputs;
 
 pub mod access;
 pub mod accounts;
+pub mod added;
+pub mod approvals;
 pub mod code;
 pub mod contract;
 pub mod deployments;

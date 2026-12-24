@@ -181,13 +181,22 @@ fn noticing(tx: &mut Tx, told: &Noted, f: impl FnOnce(&mut Tx) -> Result<Value, 
     output
 }
 
-/// Carries out a command and has what it did looked at.
-fn guarded(tx: &mut Tx, op: &str, f: impl FnOnce(&mut Tx) -> Result<Value, Fault>) -> Result<Value, Fault> {
+/// Carries out a command and has what it did looked at: whether something forbids it, and only then
+/// whether a person has to approve it.
+fn guarded(
+    tx: &mut Tx,
+    op: &'static str,
+    input: Value,
+    f: impl FnOnce(&mut Tx, Value) -> Result<Value, Fault>,
+) -> Result<Value, Fault> {
     let from = tx.events.len();
-    let output = f(tx)?;
+    let output = f(tx, input.clone())?;
     let did = tx.events[from..].to_vec();
     for g in tx.registry().guards.clone() {
         tx.as_system("whether something forbids it, whoever did it", |tx| g(tx, op, &did))?;
+    }
+    for c in tx.registry().checks.clone() {
+        tx.as_system("what a command did is checked for others", |tx| c(tx, op, &input))?;
     }
     Ok(output)
 }
@@ -227,7 +236,7 @@ impl Engine {
                 })
                 .map(|(output, seq)| Reply { seq, output, events: Vec::new(), repeated: false }),
             Run::Command(f) => {
-                let actor = request.actor.clone();
+                let (actor, preview) = (request.actor.clone(), request.preview);
                 let prepared = match op.prepare.filter(|_| !request.preview) {
                     Some(prepare) => self.prepare(realm, &op, prepare, &request, now)?,
                     None => Value::Null,
@@ -243,9 +252,26 @@ impl Engine {
                 // A refusal or a preview commits nothing, but what it says was still read.
                 let learned = lock(&learned).clone();
                 self.remember(realm, &actor, learned, now)?;
+                if !preview {
+                    self.refused(realm, &actor, &answer, now)?;
+                }
                 answer
             }
         }
+    }
+
+    /// Tells whoever keeps track of such refusals. If that fails, the refusal stands all the same, and
+    /// only the record of it is missing, unless the refusal promises it.
+    fn refused(&self, realm: &str, who: &Actor, answer: &Answer, now: u64) -> Result<(), Fault> {
+        let Err(Fault::Refused(r)) = answer else { return Ok(()) };
+        for on in self.registry.refusals.iter().filter(|on| (on.wants)(r)) {
+            let (keep, who, r) = (on.keep, who.author(), r.clone());
+            let kept = self.system(realm, "refusal.kept", now, move |tx| keep(tx, &who, &r).map(|()| Value::Null));
+            if on.promised {
+                kept?;
+            }
+        }
+        Ok(())
     }
 
     /// What a command does before it waits for its turn. If it is refused here, it gets its answer
@@ -318,7 +344,7 @@ impl Engine {
             }
             tx.as_system("keeping track of who asked for this", before)?;
             let output = noticing(tx, &told, |tx| match run {
-                Run::Command(f) => guarded(tx, name, |tx| f(tx, input)),
+                Run::Command(f) => guarded(tx, name, input, f),
                 Run::Query(f) => f(tx, input),
             })?;
             tx.as_system("keeping track of who asked for this", |tx| after(tx, &output))?;
@@ -330,6 +356,7 @@ impl Engine {
         );
         let learned = lock(&learned).clone();
         self.remember(realm, &who, learned, now)?;
+        self.refused(realm, &who, &answer, now)?;
         answer
     }
 
@@ -743,7 +770,7 @@ impl Engine {
                 }
             }
             tx.prepared = prepared;
-            let output = noticing(tx, told, |tx| guarded(tx, op.name, |tx| f(tx, input)))?;
+            let output = noticing(tx, told, |tx| guarded(tx, op.name, input, f))?;
             // What someone does with their own inbox or settings is no matter for others.
             if tx.events.iter().any(|e| !e.scope.0.starts_with("member:")) {
                 crate::moderation::count(tx)?;

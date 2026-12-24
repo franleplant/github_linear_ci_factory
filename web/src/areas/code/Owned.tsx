@@ -169,3 +169,45 @@ export function AboutFile(p: { owners: Subject[]; critical: CriticalCode[] }) {
     </div>
   );
 }
+
+const form = "# Change to the product\nFor anything that people notice.\n\n## What changes (required)\nIn plain words, for someone who does not read code.\n\n## How to undo it";
+/** What pull requests here have to say (CODE-21). */
+export function TemplatesOf(p: { repo: RepoView }) {
+  const { repo } = p;
+  const read = useRead("pulls.templates", { repo: repo.id }, !repo.empty);
+  return (
+    <section>
+      <header>
+        <h2>{t("What pull requests say")}</h2>
+      </header>
+      <Loaded
+        read={read}
+        empty={(all) =>
+          all.length === 0 && (
+            <Unwritten title={t("No templates yet.")} example={form}>
+              {t("Say what people and agents have to write in every pull request. Write it in a file such as .forge/pull-requests/product.md on the default branch.")}
+            </Unwritten>
+          )
+        }
+      >
+        {(all) =>
+          all.map((x) => (
+            <Fragment key={x.file}>
+              <p>
+                <Link to={links.files(repo.name, x.file)}><bdi>{x.title}</bdi></Link> {x.about && <span className="muted">{x.about}</span>}
+              </p>
+              <dl className="owned">
+                {x.parts.map((y) => (
+                  <Fragment key={y.name}>
+                    <dt><bdi>{y.name}</bdi></dt>
+                    <dd>{y.required ? t("Has to be filled in") : <span className="muted">{t("Can be left out")}</span>}</dd>
+                  </Fragment>
+                ))}
+              </dl>
+            </Fragment>
+          ))
+        }
+      </Loaded>
+    </section>
+  );
+}

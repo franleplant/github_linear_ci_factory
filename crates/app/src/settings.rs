@@ -280,6 +280,20 @@ pub fn settings() -> Settings {
         ),
         s(
             Of::Organization,
+            "approvals",
+            "Approvals",
+            "What agents may do only after a person approved exactly that.",
+            "approve confirm permission ask risk agent",
+            &["approvals.set_policy"],
+            |v, _| {
+                let n: usize =
+                    v.list::<approvals::Policy>(&(), None, usize::MAX)?.items.iter().map(|p| p.operations.len()).sum();
+                some(n, count(n, "action", "actions", "Nothing needs one"))
+            },
+            |_| "/agents/approvals".into(),
+        ),
+        s(
+            Of::Organization,
             "standing",
             "Standing answers",
             "Kinds of questions from agents that are answered yes in advance, within limits.",
@@ -556,19 +570,6 @@ pub fn settings() -> Settings {
                 Ok(Some(Now { value: format!("{retries}, {kept}"), from }))
             },
             |at| format!("/evidence/r/{}/settings", at.name),
-        ),
-        s(
-            Of::Repository,
-            "questions",
-            "Questions from everyone",
-            "Whether anyone who is signed in can ask about this repository, when it is public.",
-            "ask answer public community help",
-            &["questions.set_place"],
-            |v, at| {
-                let open = v.get::<::chat::questions::QuestionPlace>(&at.scope.0)?.is_some_and(|p| p.open);
-                Ok(Some(Now::own(open, yes(open, "Taken", "Not taken"))))
-            },
-            |at| repo(at, "questions"),
         ),
         s(
             Of::Repository,

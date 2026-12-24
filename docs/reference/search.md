@@ -113,6 +113,36 @@ plumbline search find --text crane --about ticket:$CRANE
 plumbline search find --place team:core --who $ME
 ```
 
+## Already written about it
+
+Passages in documents, tickets, messages and goals that have most of the telling words of an open question, where both you and whoever asked can read them. The answer may be there already. They are found by their words, so read them before you rely on them.
+
+Changes nothing.
+
+Not settled yet: it can still change without notice.
+
+| Through | Call |
+|---|---|
+| MCP | `search_known` |
+| Command line | `plumbline search known` |
+| API | `POST /api/v1/ORGANIZATION/search.known` |
+
+It takes:
+
+| Field | Value | |
+|---|---|---|
+| `question` | text | A question that is still open, such as `decision:k3f9`. |
+
+It answers:
+
+| Field | Value | |
+|---|---|---|
+| `passages` | list of {about, title, text, stands, at} | Those that share the most words with the question first. |
+
+```sh
+plumbline search known decision:$Q
+```
+
 ## Your questions
 
 What you asked in the last 90 days. Nobody else sees it.

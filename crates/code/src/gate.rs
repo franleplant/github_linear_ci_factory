@@ -353,6 +353,8 @@ pub struct Verdict {
     pub missing: Vec<Need>,
     /// What rules that only report would have asked for, with the rule.
     pub reported: Vec<(String, Vec<Need>)>,
+    /// The rules that ask for some of it, each with what it asks for.
+    pub asked_by: Vec<(String, Vec<Need>)>,
     pub rules: Vec<Rule>,
     kind: Kind,
 }
@@ -377,7 +379,8 @@ pub fn judge_in(
     let main = current(v, repo, &format!("{HEADS}{}", repo.default_branch))?.map(|r| r.target);
     let f = facts(v, s, (repo, main), (branch, &rules), from, to)?;
     let mut missing = against(v, repo, None, &f, through)?;
-    let mut reported = Vec::new();
+    let (mut reported, mut asked_by) = (Vec::new(), Vec::new());
+    let built_in = missing.clone();
     for r in &rules {
         let found = against(v, repo, Some(r), &f, through)?;
         if r.rule.report_only {
@@ -387,6 +390,10 @@ pub fn judge_in(
                 reported.push((r.id.clone(), own));
             }
         } else {
+            let own: Vec<Need> = found.iter().filter(|n| !built_in.contains(n)).cloned().collect();
+            if !own.is_empty() {
+                asked_by.push((r.id.clone(), own));
+            }
             for n in found {
                 if !missing.contains(&n) {
                     missing.push(n);
@@ -394,7 +401,7 @@ pub fn judge_in(
             }
         }
     }
-    Ok(Verdict { missing, reported, rules, kind: f.kind })
+    Ok(Verdict { missing, reported, asked_by, rules, kind: f.kind })
 }
 
 fn say(n: &Need, branch: &str) -> String {
@@ -585,7 +592,10 @@ pub fn move_ref(tx: &mut Tx, repo: &Repo, m: &Move, through: &Through) -> Result
         }
         let verdict = judge(tx, repo, b, m.to, through)?;
         if !verdict.missing.is_empty() {
-            return Err(refusal(&verdict.missing, b));
+            let e = refusal(&verdict.missing, b);
+            let about = subject(repo, &m.name);
+            let rules: Vec<String> = verdict.asked_by.iter().map(|(r, _)| crate::ops::rules::rule_id(r)).collect();
+            return Err(rulebook::because(tx, e, &rules, &about, &repo.scope())?);
         }
         for (rule, missing) in verdict.reported {
             note(tx, (repo, &verdict.rules), &rule, (b, m.to), &missing)?;

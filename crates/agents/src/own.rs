@@ -262,7 +262,8 @@ impl Command for Assign {
 pub(crate) fn known(v: &View, name: &str) -> Result<Result<(Member, Agent), String>, Fault> {
     Ok(match v.as_system("only to find it", |v| work::agent(v, name))? {
         Some((m, a)) if m.active && !v.is_paused(&m)? => Ok((m, a)),
-        Some((m, _)) => Err(format!("{} cannot work now, because nobody answers for it.", m.name)),
+        Some((m, _)) if m.active => Err(crate::added::why_paused(v, &m)?),
+        Some((m, _)) => Err(format!("{} was removed.", m.name)),
         None => Err(format!("There is no agent called {name} that Plumbline runs.")),
     })
 }
@@ -326,7 +327,7 @@ pub(crate) fn help(tx: &mut Tx, s: &Session, what: &Use) -> Result<Result<Helper
         replays: None,
     };
     let mut draws = run.draws.clone();
-    draws.push(work::budget_of(&s.agent));
+    draws.extend(crate::added::budgets(tx, &s.agent)?);
     let start = Start {
         inputs: task(part),
         contents: run.contents.clone(),

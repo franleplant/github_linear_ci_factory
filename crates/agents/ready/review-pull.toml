@@ -1,7 +1,7 @@
 name = "Review a pull request"
 about = "Reads each pull request that is ready, and each new version of it. Points out what is wrong, with the line, and never approves."
 group = "review"
-asks = ["repo"]
+asks = ["team", "repo"]
 at = "repo"
 
 [[agents]]
@@ -27,6 +27,7 @@ Ask for changes if something has to be fixed before this merges. Otherwise leave
 found nothing. You do not approve. That is for people.
 """
 [may]
+read = ["<<team>>"]
 write = ["<<repo>>"]
 [limits]
 dollars = 4
@@ -48,6 +49,7 @@ dollars = 4
 overlap = "cancel_older"
 
 [may]
+read = ["<<team>>"]
 write = ["<<repo>>"]
 # It can still say what it found in a change from outside.
 when_untrusted = ["pulls.remark", "pulls.request_changes"]
