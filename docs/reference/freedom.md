@@ -11,8 +11,6 @@ Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `freedom_give` |
@@ -49,8 +47,6 @@ How an agent's work turned out, by place, kind and risk, next to what it may do 
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `freedom_show` |
@@ -80,8 +76,6 @@ plumbline freedom show $CHECKER
 ## Have it work with a person
 
 Takes an agent out of a policy that lets its work go on without a person. The policy goes on for the others. Only a person can put the agent back.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

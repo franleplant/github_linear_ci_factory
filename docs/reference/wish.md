@@ -9,8 +9,6 @@ Open work of agents that nobody asked for, or whose ticket or goal was closed or
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `wish_astray` |
@@ -40,8 +38,6 @@ plumbline wish astray
 Whose request a piece of work serves: a person's own words or a workflow and who answers for it, then everyone who passed it on, and the ticket and goals that it is for. It says so if nobody asked, or if what it is for was closed or changed.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -75,8 +71,6 @@ plumbline wish show ticket:$LAMP
 ## I want this
 
 Says that you want a piece of work to go on, although nobody had asked for it, or what it was for was closed or changed. From then on it counts as your wish. Only a person can say so.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

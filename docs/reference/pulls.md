@@ -1277,8 +1277,6 @@ plumbline pulls revert $PULL "Nobody bought any cake."
 
 Adds what you tried and gave up, what you assumed because nobody had said, and what you are least sure of. People see your assumptions first, and confirm or correct them.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `pulls_say_unsure` |
@@ -1438,8 +1436,6 @@ plumbline pulls set-unattended shop --id $POLICY --policy '{"pattern": "main", "
 Says whether something the author assumed is right. The ticket then says so too, and a correction becomes one of its acceptance criteria and sends the pull request back to its author. Takes a person who can write to the ticket.
 
 A person has to confirm it with their own sign-in.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -1643,8 +1639,6 @@ plumbline pulls team-reviews core
 What a repository wants to be told in a pull request: the headings of its description, which of them have to be filled in, and what belongs there. Read this before you open one. They are files in .forge/pull-requests.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

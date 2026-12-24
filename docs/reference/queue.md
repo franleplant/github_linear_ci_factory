@@ -228,8 +228,6 @@ plumbline queue history web
 
 Lets an agent pause the queue or freeze its merges once more, though one did so within the last day. Only a person who manages the repository can do this.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `queue_let_agents_pause` |

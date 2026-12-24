@@ -351,3 +351,53 @@ fn behind(all: &[(Rostered, Known)], waits: &[Waits], now: u64) -> Vec<BehindSpo
     behind.sort_by_key(|b| std::cmp::Reverse(b.waiting.len()));
     behind
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DOLLAR: u64 = 1_000_000;
+
+    fn agent(cost: u64, tickets: u64) -> (Rostered, Known) {
+        let member = Member::new("a".into(), "A".into(), MemberKind::Agent, Role::Member);
+        let record = Record { tickets, ..Record::default() };
+        let known = Known {
+            purpose: None,
+            instructions: None,
+            places: BTreeSet::new(),
+            work: vec![],
+            last: None,
+            cost: Some(cost),
+            record: record.clone(),
+        };
+        let shown = Rostered {
+            member,
+            purpose: None,
+            teams: vec![],
+            outside: false,
+            state: RosterState::Idle,
+            work: vec![],
+            more: 0,
+            last: None,
+            cost: Some(cost),
+            record,
+            notes: vec![],
+        };
+        (shown, known)
+    }
+    fn costly(all: &[(u64, u64)]) -> Vec<usize> {
+        let mut all: Vec<_> = all.iter().map(|(cost, tickets)| agent(*cost, *tickets)).collect();
+        point_out(&mut all, 0);
+        (0..all.len()).filter(|i| all[*i].0.notes.contains(&RosterNote::Costly)).collect()
+    }
+
+    #[test]
+    fn an_agent_that_costs_much_for_what_comes_of_it_is_pointed_out() {
+        // A ticket usually costs one dollar here. The one before last had many for its money, the last none.
+        let usual = [(4 * DOLLAR, 4), (2 * DOLLAR, 2), (DOLLAR, 1)];
+        assert_eq!(costly(&[&usual[..], &[(8 * DOLLAR, 2), (40 * DOLLAR, 40), (5 * DOLLAR, 0)]].concat()), [3, 5]);
+        assert_eq!(costly(&[&usual[..], &[(3 * DOLLAR, 1), (DOLLAR, 0)]].concat()), [0; 0]);
+        // With too few to compare, nobody stands out.
+        assert_eq!(costly(&[(DOLLAR, 1), (90 * DOLLAR, 1)]), [0; 0]);
+    }
+}

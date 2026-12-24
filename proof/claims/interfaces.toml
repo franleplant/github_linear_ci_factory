@@ -353,12 +353,13 @@ limits = "One server. Several servers each count for themselves. Requests withou
 
 [[claim]]
 supports = ["MCP-15"]
-claim = "A change to a promised operation that would break programs fails the checks."
+completes = true
+claim = "A change to a promised operation that would break programs fails the checks. Every operation there is was promised on 2026-12-24."
 level = "tested"
 covers = "code"
 file = "crates/server/tests/promise.rs"
 check = "nothing_that_was_promised_breaks"
-limits = "Only operations in docs/api/promised.json, which is not all of them yet. It compares the form of requests and answers, and not what they mean."
+limits = "Compares the form of requests and answers, and not what they mean. An operation that is added later can still change until someone promises it, and its description says so."
 
 [[claim]]
 supports = ["MCP-15"]

@@ -9,8 +9,6 @@ What shows it, in order, with where to read each part, and what the agents spent
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `trouble_get` |
@@ -50,8 +48,6 @@ Where agents that you answer for waste effort: they undo each other, do the same
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `trouble_list` |
@@ -82,8 +78,6 @@ plumbline trouble list
 Sends the agents involved a direct message from you, such as which of two results stands or that something is no rule, and ends this. If it shows again, it is listed again.
 
 A person has to confirm it with their own sign-in.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

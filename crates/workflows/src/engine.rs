@@ -777,6 +777,14 @@ fn steered(
 ) -> Result<Option<String>, Fault> {
     v.service::<Pauses>().map(|p| p.0).map_or(Ok(None), |held| held(v, place, about, run, agent))
 }
+/// Why an agent cannot begin with a step of a run now, because its work there is paused. One that
+/// cleans up is let through.
+pub fn agent_paused(v: &View, run: &Run, agent: &str) -> Result<Option<String>, Fault> {
+    if run.state == RunState::Cancelling {
+        return Ok(None);
+    }
+    steered(v, &run.place, &run.about, None, Some(agent))
+}
 /// Pauses a run together with all agent work there. Answers whether it did. One that cleans up goes
 /// on with that.
 pub fn pause_with(tx: &mut Tx, run: &str, steering: &str, by: Author) -> Result<bool, Fault> {

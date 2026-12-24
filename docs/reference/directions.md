@@ -9,8 +9,6 @@ Makes it happen, for everything that you may change yourself. The rest waits for
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `directions_agree` |
@@ -48,8 +46,6 @@ plumbline directions agree $CHANGE "$SEEN"   # refused
 ## Alter a change of direction
 
 Changes what would happen before anyone agrees: the goal, the reason, what becomes of each ticket and of the work on it, and which tickets are created.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -91,8 +87,6 @@ plumbline directions alter $CHANGE --tickets "[{\"ticket\": \"$DOLLAR\", \"fate\
 ## Drop a change of direction
 
 Gives up what has not happened yet. What someone agreed to before stays as it is.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -137,8 +131,6 @@ What a change of direction does to each ticket, with who holds it, the runs and 
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `directions_get` |
@@ -179,8 +171,6 @@ What was wanted of a project over time: each version of its goal, who changed it
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `directions_list` |
@@ -208,8 +198,6 @@ plumbline directions list $PROJECT
 ## Change direction
 
 Says that a project's goal should become another, that work on it should stop, or that it should be taken up again. Shows what that means for each ticket, run and pull request. Nothing changes until a person agrees with `directions.agree`.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

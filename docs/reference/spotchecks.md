@@ -9,8 +9,6 @@ One piece of work that no person had looked at: whether it was picked, how that 
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `spotchecks_get` |
@@ -55,8 +53,6 @@ Work that ended without a person having looked at it and was picked for one, and
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `spotchecks_list` |
@@ -87,8 +83,6 @@ plumbline spotchecks list
 Says whether you would have accepted work that was picked for a spot check, and why if not. It changes nothing about the work. To take it back, revert it. To have the agent do it differently, correct it for good.
 
 A person has to confirm it with their own sign-in.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -136,8 +130,6 @@ The share of the work that no person looked at which is picked for a person to l
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `spotchecks_policies` |
@@ -159,8 +151,6 @@ plumbline spotchecks policies
 Has a share of the work that no person looked at picked at random, for a person to look at afterwards. Riskier work is picked at least as often. Give 0 to stop. Only a person can set it. Anyone else can propose it with `rules.propose`.
 
 A person has to confirm it with their own sign-in.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

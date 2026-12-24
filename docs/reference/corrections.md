@@ -9,8 +9,6 @@ Gives a correction another text, also where it is kept. In the guidance of a rep
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `corrections_change` |
@@ -57,8 +55,6 @@ One correction: its exact text, where it can be kept and which agents it would r
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `corrections_get` |
@@ -103,8 +99,6 @@ plumbline corrections get CORRECTION   # refused, as there is none yet
 Agrees to exactly this text and puts it where you say: what the agent remembers, its instructions, or the guidance of a repository, which opens a pull request. Needs the right to change that place.
 
 A person has to confirm it with their own sign-in.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -153,8 +147,6 @@ What people said that agents should do from now on: what is proposed, what is ke
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `corrections_list` |
@@ -184,8 +176,6 @@ plumbline corrections list
 ## Correct an agent for good
 
 Says what an agent should do from now on, because of something it did. Answers with where that can be kept and which agents it would reach there. Nothing changes until someone who may change that place agrees with corrections.keep.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -232,8 +222,6 @@ plumbline corrections propose pull:12 'Always round prices to whole cents.'   # 
 Ends a correction, with a reason, and takes it out where it is kept. In the guidance of a repository that is a pull request. Also declines one that nobody agreed to yet. It stays on record.
 
 A person has to confirm it with their own sign-in.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

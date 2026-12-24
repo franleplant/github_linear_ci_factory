@@ -9,8 +9,6 @@ What was spent on models and machines, by team, repository, workflow, agent and 
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `usage_costs` |
@@ -48,8 +46,6 @@ plumbline usage costs
 Time, cost, waiting time and results of runs, by workflow, place and day, with suggestions for reducing them.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

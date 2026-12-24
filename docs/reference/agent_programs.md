@@ -9,8 +9,6 @@ The programs that agents here can work with in place of the built-in one, each w
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `agent_programs_list` |
@@ -31,8 +29,6 @@ Agents cannot begin work with it any more. What is under way goes on.
 Has consequences that are hard to undo. Preview it first.
 
 A person has to confirm it with their own sign-in.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -65,8 +61,6 @@ It answers:
 Lets agents work with a program of your own, such as a command line coding agent, in place of the built-in one. You choose its exact version, and it stays at that until a person chooses another. Only a person who manages the organization can do this.
 
 A person has to confirm it with their own sign-in.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

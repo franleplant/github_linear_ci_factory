@@ -9,8 +9,6 @@ Lets your own agent send exactly this text to where it says, or not. From then o
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `assistant_answer` |
@@ -55,8 +53,6 @@ Makes an agent that works for you, and opens the direct conversation with it. It
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `assistant_begin` |
@@ -89,8 +85,6 @@ Ends the agent that works for you. What it has under way stops, what others do f
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `assistant_end` |
@@ -110,8 +104,6 @@ plumbline assistant end   # refused, as only a person may
 ## End a standing request
 
 Has your own agent stop looking out for this.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -148,8 +140,6 @@ plumbline assistant end-standing STANDING   # refused until you have one
 ## Hand on work
 
 For an agent that works for one person: gives a part of what they want to another agent or a workflow. Use the person's own words where you can. The first time something goes to a place, and whenever the words are not the person's, they are shown the exact text and have to agree. You are told how it went in the conversation, so do not wait for it.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -195,8 +185,6 @@ Whether people here may have an agent of their own, and the most a new one may s
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `assistant_policy` |
@@ -222,8 +210,6 @@ plumbline assistant policy
 Lets people have an agent of their own, up to an amount a month, or not. Turned off, those there are wait until it is on again. Only a person can set it. Anyone else can propose it with `rules.propose`.
 
 A person has to confirm it with their own sign-in.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -256,8 +242,6 @@ plumbline assistant set-policy true 20 'We try it first.'   # refused, as only a
 ## Set a standing request
 
 Has your own agent look out for something from now on, every hour, day or week, and write to you when there is something to say. Changes one if you name it.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -298,8 +282,6 @@ plumbline assistant set-standing 'Tell me when a customer reports a payment prob
 The agent that works for you across Plumbline: where you talk with it, whom it asked for what in which words, what waits for you to agree, and what you told it to look out for.
 
 Changes nothing.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|

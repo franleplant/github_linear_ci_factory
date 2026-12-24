@@ -9,8 +9,6 @@ Makes a proposed rule count from now on, exactly as you read it. Refused if its 
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `rules_agree` |
@@ -44,8 +42,6 @@ plumbline rules agree $PROPOSAL 2   # refused
 ## Change a proposed rule
 
 Changes the text of a proposal that is open. Whoever looks at it has to look again.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -90,8 +86,6 @@ plumbline rules amend $PROPOSAL '{"repo": "web", "rule": {"pattern": "main", "ap
 
 Answers someone who asked about a rule. To change the rule, do that where it is set.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `rules_answer` |
@@ -129,8 +123,6 @@ Says that a rule should stay as it is, and that you stand behind it from now on.
 
 A person has to confirm it with their own sign-in.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `rules_confirm` |
@@ -164,8 +156,6 @@ plumbline rules confirm $RULE   # refused
 ## Decline a proposed rule
 
 Closes a proposal without making it a rule, with a reason. Whoever proposed it can take it back in the same way.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -211,8 +201,6 @@ A rule or a proposed rule: what it says, why, who proposed it, which person agre
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `rules_get` |
@@ -242,8 +230,6 @@ The rules that people set for organizations, teams and repositories, each in pla
 
 Changes nothing.
 
-Not settled yet: it can still change without notice.
-
 | Through | Call |
 |---|---|
 | MCP | `rules_list` |
@@ -272,8 +258,6 @@ plumbline rules list
 ## Propose a rule
 
 Proposes a new rule, or a change to one, stricter or looser. It binds nobody until a person who may set that rule agrees to exactly this text. Until then the rule in force stays as it is.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
@@ -319,8 +303,6 @@ plumbline rules propose approvals.set_policy '{"place": "team:core", "operations
 ## Question a rule
 
 Asks whoever can change a rule about it. The rule stays in force meanwhile.
-
-Not settled yet: it can still change without notice.
 
 | Through | Call |
 |---|---|
