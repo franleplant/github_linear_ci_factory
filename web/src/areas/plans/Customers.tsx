@@ -5,8 +5,9 @@ import { type ReactNode, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useAct, useAll, useRead } from "../../api/client";
 import type { Customer, CustomerNews, CustomerRequest, HowTold, Matters, Ops, SaidIn } from "../../api/ops.gen";
-import { plural, t } from "../../text";
+import { number, plural, t } from "../../text";
 import { Act, By, Facts, FormButton, Loaded, Notice, ObjectPage, PlaceAccess, Reference, RefusalText, Row, Rows, Said, Section, SelectField, Side, StatusMark, Tag, TextField, ThingsField, Time, Who, useMembers } from "../../ui";
+import { TicketRows } from "../tickets/state";
 import "./plans.css";
 
 type CustomerDetail = Ops["customers.get"]["output"];
@@ -73,9 +74,10 @@ function OneRequest(p: { of: CustomerRequest; who?: ReactNode; canEdit: boolean 
     <li>
       <header>
         {p.who}
-        <Tag {...(r.matters === "blocking" ? { tone: "wait" as const } : {})}>{matters[r.matters]}</Tag>
+        {r.matters === "blocking" ? <Tag tone="wait">{matters.blocking}</Tag> : <span className="muted small">{matters[r.matters]}</span>}
+        <span className="muted small">{saidIn[r.said_in]}</span>
         <span className="muted small">
-          {saidIn[r.said_in]} <Time at={r.at} />
+          <Time at={r.at} />
         </span>
         {r.link?.startsWith("message:") && <Reference subject={r.link} />}
         {r.link?.startsWith("http") && (
@@ -83,27 +85,34 @@ function OneRequest(p: { of: CustomerRequest; who?: ReactNode; canEdit: boolean 
             {t("Where they said it")}
           </a>
         )}
-      </header>
-      <Said text={r.text} />
-      <footer>
-        {!p.who && r.about.map((s) => <Reference key={s} subject={s} />)}
-        {!p.who && r.about.length === 0 && <span className="muted">{t("Not linked to a ticket or project yet")}</span>}
         {p.canEdit && (
-          <>
-            <FormButton op="customers.ask" label={t("Edit request")} icon={<Pencil aria-hidden="true" />} submit={t("Save")} input={(form) => ({ ...edit, ...requestOf(form), about: p.who ? r.about : links(form) })}>
+          <span className="wish-actions">
+            <FormButton op="customers.ask" compact label={t("Edit request")} icon={<Pencil aria-hidden="true" />} submit={t("Save")} input={(form) => ({ ...edit, ...requestOf(form), about: p.who ? r.about : links(form) })}>
               <RequestFields of={r} />
               {!p.who && <ThingsField name="about" label={t("Tickets and projects")} kinds={["ticket", "project"]} defaultValue={r.about} />}
             </FormButton>
-            <Act op="customers.remove_request" input={{ request: r.id }} />
-          </>
+            <Act op="customers.remove_request" compact icon={Trash2} input={{ request: r.id }} />
+          </span>
         )}
-      </footer>
+      </header>
+      <Said text={r.text} />
+      {!p.who && (
+        <footer>
+          {r.about.map((s) => (
+            <Reference key={s} subject={s} />
+          ))}
+          {r.about.length === 0 && <span className="muted">{t("Not linked to a ticket or project yet")}</span>}
+        </footer>
+      )}
     </li>
   );
 }
 
+/** So many are shown at once beside the work. What matters most to them comes first. */
+const FEW = 3;
 /** On a ticket or a goal: how many customers want it, and who, for those who may know. */
 export function WantedBy(p: { about: string }) {
+  const [everyone, setEveryone] = useState(false);
   const all = useRead("customers.wanting", { about: p.about }).data;
   if (!all || (all.customers === 0 && !all.can_ask)) return null;
   return (
@@ -118,11 +127,18 @@ export function WantedBy(p: { about: string }) {
       }
     >
       {all.requests?.length ? (
-        <ul className="wishes-of-customers">
-          {all.requests.map((r) => (
-            <OneRequest key={r.request.id} of={r.request} who={<Reference subject={`customer:${r.request.customer}`} />} canEdit={all.can_ask} />
-          ))}
-        </ul>
+        <>
+          <ul className="wishes-of-customers">
+            {all.requests.slice(0, everyone ? undefined : FEW).map((r) => (
+              <OneRequest key={r.request.id} of={r.request} who={<Reference subject={`customer:${r.request.customer}`} plain />} canEdit={all.can_ask} />
+            ))}
+          </ul>
+          {!everyone && all.requests.length > FEW && (
+            <button type="button" className="button" onClick={() => setEveryone(true)}>
+              {t("Show all {n} requests", { n: number(all.requests.length) })}
+            </button>
+          )}
+        </>
       ) : (
         <p className="muted">{all.customers > 0 ? t("Who they are is shown to those who may see customers.") : t("Nobody has asked for it.")}</p>
       )}
@@ -276,6 +292,29 @@ function Senders() {
   );
 }
 
+/** Open tickets of every team that customers asked for, what most of them want first. */
+function MostWanted() {
+  const [limit, setLimit] = useState(5);
+  const read = useRead("views.show", { look: { sort: "wanted" }, limit: 100 });
+  const wanted = (read.data?.groups.flatMap((g) => g.tickets) ?? []).filter((x) => (x.wanted ?? 0) > 0);
+  if (wanted.length === 0) return null;
+  return (
+    <Section title={t("What most of them want")}>
+      <TicketRows label={t("What most of them want")} tickets={wanted.slice(0, limit)} />
+      {wanted.length > limit && (
+        <button type="button" className="button wanted-more" onClick={() => setLimit(wanted.length)}>
+          {t("Show all {n} tickets", { n: number(wanted.length) })}
+        </button>
+      )}
+    </Section>
+  );
+}
+
+const waits = (c: Ops["customers.list"]["output"]["items"][number]): string => {
+  if (c.drafts > 0) return plural(c.drafts, { one: "1 message waits to be sent", other: "{n} messages wait to be sent" });
+  return c.blocking > 0 ? plural(c.blocking, { one: "Cannot go on without 1 of them", other: "Cannot go on without {n} of them" }) : "";
+};
+
 export function Customers() {
   const read = useAll("customers.list", {});
   if (read.error?.refusal.code === "not_found")
@@ -301,16 +340,28 @@ export function Customers() {
                   title={c.customer.name}
                   meta={
                     <span className="project-meta">
-                      {plural(c.requests, { one: "1 request", other: "{n} requests" })} <Who id={c.customer.contact} />
+                      {c.open > 0 ? plural(c.open, { one: "1 open request", other: "{n} open requests" }) : c.requests > 0 ? t("Nothing open") : t("Nothing asked yet")} <Who id={c.customer.contact} />
                     </span>
                   }
-                  status={c.drafts > 0 && <StatusMark mark="empty" tone="wait">{plural(c.drafts, { one: "1 message waits to be sent", other: "{n} messages wait to be sent" })}</StatusMark>}
+                  status={
+                    waits(c) && (
+                      <StatusMark mark="empty" tone="wait">
+                        {waits(c)}
+                      </StatusMark>
+                    )
+                  }
                 />
               ))}
             </Rows>
           )}
-          <Senders />
-          {all.items.length > 0 && <PlaceAccess place="customers" />}
+          {all.items.length > 0 && <MostWanted />}
+          {all.items.length > 0 && (
+            <details className="fold">
+              <summary>{t("Who may see customers, and who writes to them")}</summary>
+              <Senders />
+              <PlaceAccess place="customers" />
+            </details>
+          )}
         </>
       )}
     </Loaded>

@@ -36,7 +36,11 @@ test("chosen numbers are on one page, and on a wall screen", { tag: "@film" }, a
   const work = page.getByRole("region", { name: "Open work" });
   await expect(work.locator(".tile-number")).toHaveText("3");
   await expect(work.getByRole("link", { name: /Replace the lamp/ })).toBeVisible();
+  await expect(work.getByText("Not started").first()).toBeVisible();
   await say(page, "A tile is a number with the first of what is behind it.");
+  // Left without a title, tiles about tickets still say which.
+  await add("Tickets", "Beacon", (form) => form.getByLabel("Which tickets").selectOption("Urgent"));
+  await expect(page.getByRole("region", { name: "Urgent tickets: Beacon" })).toContainText("None at the moment.");
   await add("Tickets finished by week", "Beacon");
   await add("Runs by day", "Beacon");
   await add("Merge queues", "Everything you can see");
@@ -47,10 +51,12 @@ test("chosen numbers are on one page, and on a wall screen", { tag: "@film" }, a
   await look(page);
   await page.getByRole("button", { name: "Change Runs by day: Beacon" }).click();
   await page.getByRole("menuitem", { name: "Move forward" }).click();
-  await expect(page.locator(".tile h2").nth(1)).toHaveText("Runs by day: Beacon");
+  await expect(page.locator(".tile h2").nth(2)).toHaveText("Runs by day: Beacon");
 
   await page.getByRole("link", { name: "Wall screen" }).click();
   await say(page, "On a wall screen it is large enough to read from across the room.");
+  // Nobody scrolls a wall.
+  await expect.poll(() => page.locator(".wall").evaluate((x) => x.scrollHeight <= x.clientHeight)).toBe(true);
   await boss.use("tickets_claim", { ticket: lamp });
   await boss.use("tickets_finish", { ticket: lamp, anyway: "It shines" });
   await expect(page.getByRole("region", { name: "Open work" }).locator(".tile-number")).toHaveText("2");

@@ -362,18 +362,18 @@ const blank = (op: OpName) => Object.fromEntries(ops[op].needs.map((f) => [f, f.
 
 /** A button that opens a form in a dialog. It has the operation's name and key, like `Act`. */
 /** `short`: what stands on the button where the page around it says the rest. It has to be a part of `label`. */
-export function FormButton<O extends OpName>(p: Omit<FormProps<O>, "onCancel"> & { label?: string; short?: string; primary?: boolean; icon?: ReactNode }) {
+export function FormButton<O extends OpName>(p: Omit<FormProps<O>, "onCancel"> & { label?: string; short?: string; primary?: boolean; icon?: ReactNode; /** Only the icon, on a row that has more of these. */ compact?: boolean }) {
   const [open, setOpen] = useState(false);
-  const { label, short, primary, icon, onDone, ...form } = p;
+  const { label, short, primary, icon, compact, onDone, ...form } = p;
   const name = label ?? titleOf(p.op);
   const verb = verbOf(p.op);
   const keys = verb && verbs[verb].key;
   useCommand({ id: `form:${p.op}:${name}`, name, keys, icon, request: { op: p.op, input: blank(p.op) }, run: () => setOpen(true) });
   return (
     <>
-      <button type="button" className={primary ? "button primary" : "button"} aria-keyshortcuts={keys} aria-haspopup="dialog" {...(short ? { "aria-label": name } : {})} onClick={() => setOpen(true)}>
+      <button type="button" className={compact ? "icon-button" : primary ? "button primary" : "button"} aria-keyshortcuts={keys} aria-haspopup="dialog" {...(short || compact ? { "aria-label": name } : {})} {...(compact ? { title: name } : {})} onClick={() => setOpen(true)}>
         {icon}
-        {short ?? name}
+        {!compact && (short ?? name)}
         {primary && keys && <kbd className="keys">{keys.toUpperCase()}</kbd>}
       </button>
       <Dialog open={open} label={name} onClose={() => setOpen(false)}>

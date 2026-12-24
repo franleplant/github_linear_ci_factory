@@ -5,7 +5,7 @@
 //! out for those who cannot see that place.
 
 use crate::insights;
-use crate::model::Ticket;
+use crate::model::{Brief, Ticket};
 use crate::operation;
 use crate::ops::Changed;
 use crate::projects;
@@ -88,6 +88,8 @@ pub struct Row {
     pub out_of: Option<u64>,
     /// How many of them failed, or need a look.
     pub bad: u64,
+    /// How far it is, if it is a ticket.
+    pub ticket: Option<Brief>,
 }
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[schemars(rename = "TileNumbers")]
@@ -226,10 +228,16 @@ fn numbers(v: &View, show: &Show) -> Result<Numbers, Fault> {
             };
             let (mut all, cut) = views::find(v, &look)?;
             views::sort(&mut all, look.sort, look.reverse);
-            let row = |t: &Ticket| Row { subject: t.subject(), name: t.title.clone(), ..Row::default() };
+            let row = |t: &Ticket| Row {
+                subject: t.subject(),
+                name: t.title.clone(),
+                ticket: Some(t.brief(v.now())),
+                ..Row::default()
+            };
             let n = all.len() as u64;
             let shown = Numbers { number: n, leaves_out: cut, ..Numbers::default() };
-            shown.with_rows(all.iter().map(row).collect())
+            let more = all.len().saturating_sub(ROWS) as u64;
+            Numbers { rows: all.iter().take(ROWS).map(row).collect(), more, ..shown }
         }
         Show::Finished { team, weeks } => {
             let i = insights::ReportIn { team: team.clone(), weeks: Some(*weeks), project: None, cycle: None };
@@ -245,7 +253,7 @@ fn numbers(v: &View, show: &Show) -> Result<Numbers, Fault> {
                 name: m.milestone.name.clone(),
                 number: m.progress.percent.into(),
                 out_of: Some(100),
-                bad: 0,
+                ..Row::default()
             };
             let hidden = p.progress.hidden > 0;
             let number = p.progress.percent.into();

@@ -197,6 +197,7 @@ crate::events! {
     SenderSet "customer.sender_changed" "A person said whether a workflow may send messages to customers." { workflow: String, allowed: bool }
 }
 
+const OPEN: &str = "whoever sees customers may know which of their requests are done, as the messages to them say it";
 const WHY: &str = "how many customers want something may be known where that is, and their names not";
 
 fn customer(v: &View, id: &str) -> Result<Customer, Fault> {
@@ -525,6 +526,10 @@ fn seen(v: &View, mut r: CustomerRequest) -> Result<CustomerRequest, Fault> {
 pub struct CustomerRow {
     pub customer: Customer,
     pub requests: u32,
+    /// Those that are not done yet.
+    pub open: u32,
+    /// Those that are not done yet and that they cannot go on without.
+    pub blocking: u32,
     /// Messages that wait to be sent.
     pub drafts: u32,
 }
@@ -537,7 +542,7 @@ pub struct ListIn {
     #[serde(default)]
     pub after: Option<String>,
 }
-operation!(List: ListIn => tx::Page<CustomerRow>, "customers.list", "Customers", "Customers by name, with how much each has asked for and whether a message to them waits.");
+operation!(List: ListIn => tx::Page<CustomerRow>, "customers.list", "Customers", "Customers by name, with how much each has asked for, what of it is still open and what they cannot go on without, and whether a message to them waits.");
 impl Query for List {
     fn run(v: &View, i: ListIn) -> Result<tx::Page<CustomerRow>, Fault> {
         // Whoever can add the first customer sees that there are none yet.
@@ -551,8 +556,18 @@ impl Query for List {
         for c in page.items.into_iter().filter(|c| c.name.to_lowercase().contains(&text)) {
             let size = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
             let news = v.by::<CustomerNews>("customer", &(&c.id,), None, usize::MAX)?.items;
+            let requests = v.by::<CustomerRequest>("customer", &(&c.id,), None, usize::MAX)?.items;
+            // A message says that something is there wherever that was done, and so does this.
+            let mut open = Vec::new();
+            for r in &requests {
+                if !v.as_system(OPEN, |v| is_there(v, r))? {
+                    open.push(r.matters);
+                }
+            }
             items.push(CustomerRow {
-                requests: size(v.by::<CustomerRequest>("customer", &(&c.id,), None, usize::MAX)?.items.len()),
+                requests: size(requests.len()),
+                open: size(open.len()),
+                blocking: size(open.iter().filter(|m| **m == Matters::Blocking).count()),
                 drafts: size(news.iter().filter(|n| n.state == NewsState::Draft).count()),
                 customer: c,
             });

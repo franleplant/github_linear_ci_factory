@@ -49,6 +49,14 @@ test("a customer's wish is counted, and they hear when it is there", { tag: "@fi
   await expect(page.getByText("1 customer wants it")).toBeVisible();
   await say(page, "Lists show it too, and can be sorted by what most customers want.");
 
+  await open(page, "plans/customers");
+  const stuck = page.getByRole("listitem").filter({ hasText: "Northwind Ferries" });
+  await expect(stuck).toContainText("1 open request");
+  await expect(stuck).toContainText("Cannot go on without 1 of them");
+  const most = page.locator("section").filter({ has: page.getByRole("heading", { name: "What most of them want" }) });
+  await expect(most.getByRole("link", { name: /Print a boarding pass/ })).toBeVisible();
+  await say(page, "Customers say who is stuck, and what most of them want.");
+
   await agent.use("tickets_claim", { ticket: wish.id });
   await boss.use("tickets_finish", { ticket: wish.id, anyway: "It is in the app since today" });
   await open(page, "home");

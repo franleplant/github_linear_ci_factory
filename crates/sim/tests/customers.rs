@@ -131,12 +131,21 @@ fn what_customers_ask_for_is_counted_for_all_and_named_for_few() {
     o.at(&sue, "customers.remove_request", json!({ "request": twice["id"] })).unwrap();
     assert_eq!(wanting(&bob)["customers"], 2);
 
+    // Whoever sees customers sees whom to think of first: who has something open, and who is stuck.
+    let row = |name: &str| {
+        let all = o.ok("customers.list", json!({ "text": name }));
+        let r = &list(&all["items"])[0];
+        [r["requests"].clone(), r["open"].clone(), r["blocking"].clone()]
+    };
+    assert_eq!((row("Acorn"), row("Birch")), ([json!(1), json!(1), json!(1)], [json!(1), json!(1), json!(1)]));
+
     // It is done: Acorn's draft waits, and Birch waits for the project as well.
     o.finish(&cheap);
     let news = |id: &str| list(&o.ok("customers.get", json!({ "customer": id }))["news"]).clone();
     let draft = news(&acorn)[0].clone();
     assert_eq!((news(&acorn).len(), news(&birch).len(), &draft["state"]), (1, 0, &json!("draft")));
     assert!(text(&draft["text"]).contains("> Too dear"), "{draft}");
+    assert_eq!((row("Acorn"), row("Birch")), ([json!(1), json!(0), json!(0)], [json!(1), json!(1), json!(1)]));
     let waits = o.ok("home.show", json!({}));
     // All of the message is there, not only how it begins.
     assert!(waits.to_string().contains("Acorn") && waits.to_string().contains("It is there now."), "{waits}");
