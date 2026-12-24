@@ -185,7 +185,7 @@ fn about(v: &View, s: &Spot) -> Result<About, Fault> {
         name,
         last: c.as_ref().map_or(0, |c| c.last),
         changed: c.as_ref().map_or(0, |c| c.changed),
-        upto: r.as_ref().map_or(0, |r| r.upto),
+        upto: r.as_ref().map_or(0, |r| r.upto).max(c.as_ref().map_or(0, |c| c.imported)),
         follows: r.is_some_and(|r| r.follows == Some(true)),
         can_write: level >= s.needs
             && !v.actor().member.is_empty()
@@ -412,7 +412,8 @@ pub fn to_you<O: Objects>(v: &View) -> Result<Vec<ToYou>, Fault> {
 fn unread(v: &View, c: &Channel, j: Option<&Joined>, my: &str) -> Result<(u64, u64), Fault> {
     let id = c.subject();
     let Some(l) = line(v, &id)? else { return Ok((0, 0)) };
-    let upto = own::<Reading>(v, &(my.to_owned(), id))?.map_or(0, |r| r.upto).max(spot::first_kept(v, &l)? - 1);
+    let upto = own::<Reading>(v, &(my.to_owned(), id))?.map_or(0, |r| r.upto);
+    let upto = upto.max(l.imported).max(spot::first_kept(v, &l)? - 1);
     let n = match (is_quiet(c, j), j.is_some_and(|j| j.bots_muted)) {
         (true, _) => 0,
         // Not counting bots means looking at each, so only say whether there is any.
@@ -427,10 +428,11 @@ fn threads<O: Objects>(v: &View, my: &str) -> Result<Vec<(Spot, Conversation, u6
     let mut found = Vec::new();
     let all = v.as_system("the actor's own", |v| v.by::<Reading>("follows", &(my,), None, 1000))?;
     for r in all.items {
-        let Some(l) = line(v, &r.conversation)?.filter(|l| l.last > r.upto) else { continue };
+        let Some(l) = line(v, &r.conversation)?.filter(|l| l.last > r.upto.max(l.imported)) else { continue };
         // They may have lost access since they began to follow it.
         if let Ok(s) = spot::spot::<O>(v, v.actor(), &r.conversation) {
-            found.push((s, l, r.upto));
+            let upto = r.upto.max(l.imported);
+            found.push((s, l, upto));
         }
     }
     found.sort_by_key(|(_, l, _)| std::cmp::Reverse(l.last_at));
@@ -493,6 +495,7 @@ impl<O: Objects> Query for AllUnread<O> {
             for (c, j) in mine(v, &my)? {
                 if !c.archived && unread(v, &c, j.as_ref(), &my)?.0 > 0 {
                     let upto = own::<Reading>(v, &(my.clone(), c.subject()))?.map_or(0, |r| r.upto);
+                    let upto = upto.max(line(v, &c.subject())?.map_or(0, |l| l.imported));
                     waiting.push((spot::spot::<O>(v, v.actor(), &c.subject())?, upto, j.is_some_and(|j| j.bots_muted)));
                 }
             }
