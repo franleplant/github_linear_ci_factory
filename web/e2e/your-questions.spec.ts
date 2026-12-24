@@ -54,6 +54,18 @@ test("the same question from several agents is answered once, and one can be lef
   await expect(known).toContainText("Cast the handles");
   await say(page, "Asked again, the question brings the earlier answers, and says where the agent looked first.");
   await page.screenshot({ path: "../evidence-out/known-already.png" });
+  // What someone wrote down answers the next one, on Now and on its own page.
+  await boss.use("documents_create", { team: "foundry", title: "Rules of the foundry", text: "Aprons hang by the door.\n\nThe furnace never burns overnight without a watchman." });
+  const { id: night } = await boss.use("tickets_create", { team: "foundry", title: "Cast the long beam" });
+  const third = await agents.Bellows!.use("decisions_ask", { conversation: `ticket:${night}`, question: "May the furnace burn overnight without a watchman?", options: [{ label: "Let it burn" }, { label: "Put it out" }], ask: [me] });
+  await expect.poll(async () => (await boss.use("search_known", { question: `decision:${third.id}` })).passages.length).toBe(1);
+  await page.goto(`/${org}/home?need=decision-decision:${third.id}`);
+  await expect(page.locator(".home-open .told-already")).toContainText("never burns overnight without a watchman");
+  await say(page, "The next question is answered already, in a document that the agent could have read.");
+  await page.screenshot({ path: "../evidence-out/written-now.png" });
+  await page.goto(`/${org}/at/decision:${third.id}`);
+  await expect(page.locator(".decision .told-already").getByRole("link", { name: /Rules of the foundry/ })).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/written-card.png" });
   await page.goto(`/${org}/agents/a/${(await agents.Anvil!.use("access_me", {})).id}`);
   const side = page.locator(".side-block", { hasText: "Its questions in 12 weeks" });
   await expect(side).toContainText("2 times");

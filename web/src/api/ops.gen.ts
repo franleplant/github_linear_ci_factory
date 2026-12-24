@@ -4769,6 +4769,18 @@ export type PartView = {
   /** It changes often, and no person looked at it for a week or longer: how many changes nobody has seen. */
   unseen?: number | null;
 };
+/** A place where something is written about it. */
+export type Passage = {
+  /** Its name, such as `document:k3f9`. */
+  about: string;
+  title: string;
+  /** What it says there. The words of the question are marked. */
+  text: (ExtractPiece)[];
+  /** Whether it is still open, or how it ended. */
+  stands?: ThingStands | null;
+  /** When it last changed, in milliseconds since 1970. */
+  at: number;
+};
 export type Passed = {
   check: string;
   run: string;
@@ -19859,6 +19871,14 @@ export interface Ops {
   /** Pass as `after` to go on. Absent when nothing else fits. */
   next?: string | null;
 } };
+  /** Passages in documents, tickets, messages and goals that have most of the telling words of an open question, where both you and whoever asked can read them. The answer may be there already. They are found by their words, so read them before you rely on them. */
+  "search.known": { input: {
+  /** A question that is still open, such as `decision:k3f9`. */
+  question: string;
+}; output: {
+  /** Those that share the most words with the question first. */
+  passages: (Passage)[];
+} };
   /** What you asked in the last 90 days. Nobody else sees it. */
   "search.questions": { input: Record<string, never>; output: {
   /** The latest first, at most 20. */
@@ -23916,6 +23936,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "search.answer": { title: "Answer", about: "The answer to a question you asked, as far as it is known, with the sources of everything it says.", query: true, destructive: false, needs: ["question"], fields: {"question":"text"} },
   "search.ask": { title: "Ask a question", about: "Asks a question in plain language about anything you can read, such as why something was changed. A model answers from what it finds, with its sources, or says that they do not answer it. Read the answer with search.answer.", query: false, destructive: false, needs: ["question"], fields: {"question":"text","about":"text"} },
   "search.find": { title: "Search everything", about: "Finds tickets, pull requests, documents, runs, people and everything else that you can read, by their words. What is written now is found within a minute.", query: true, destructive: false, needs: [], fields: {"text":"text","kinds":"texts","place":"text","who":"text","open":"flag","since":"json","about":"text","after":"text","limit":"json"} },
+  "search.known": { title: "Already written about it", about: "Passages in documents, tickets, messages and goals that have most of the telling words of an open question, where both you and whoever asked can read them. The answer may be there already. They are found by their words, so read them before you rely on them.", query: true, destructive: false, needs: ["question"], fields: {"question":"text"} },
   "search.questions": { title: "Your questions", about: "What you asked in the last 90 days. Nobody else sees it.", query: true, destructive: false, needs: [], fields: {} },
   "search.suggest": { title: "Suggest an action", about: "Works out from your own words which one action you mean. A model picks it and Plumbline checks that you could do it. Nothing is carried out until you agree. Read what came of it with search.suggestion.", query: false, destructive: false, needs: ["words"], fields: {"words":"text","about":"text"} },
   "search.suggestion": { title: "Suggested action", about: "The action that was worked out from your words: the operation, its exact input, what would happen and what it touches, or why there is none. Nothing has changed until you carry it out.", query: true, destructive: false, needs: ["suggestion"], fields: {"suggestion":"text"} },

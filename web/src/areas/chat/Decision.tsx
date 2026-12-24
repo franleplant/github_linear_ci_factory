@@ -6,7 +6,7 @@ import type { Decision, DecisionOut, MessageShown, Need, Silence } from "../../a
 import { plural, rich, t } from "../../text";
 import { Holding } from "./Holding";
 import { OfferStanding, SettledBy, WouldDo } from "./Standing";
-import { EVERYONE, Act, By, CheckField, Dialog, Form, Loaded, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time } from "../../ui";
+import { EVERYONE, Act, By, CheckField, Dialog, Form, Loaded, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, Written } from "../../ui";
 
 function silence(s: Silence, options: Decision["options"]): string {
   if (s === "wait") return t("If nobody answers in time, it stays open.");
@@ -50,6 +50,7 @@ export function DecisionBody(p: { out: DecisionOut; alone?: boolean }) {
       </header>
       {p.alone ? <Said text={d.question} /> : <div className="question"><Said text={d.question} /></div>}
       {open && <Known out={p.out} />}
+      {open && <Written question={`decision:${d.id}`} />}
       <ol className="choices-of">
         {d.options.map((o, i) => (
           <li key={i} data-chosen={d.chosen === i}>

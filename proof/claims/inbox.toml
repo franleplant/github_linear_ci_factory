@@ -263,7 +263,7 @@ limits = "One person and three agents. Questions that mean the same in other wor
 
 [[claim]]
 supports = ["NAV-14"]
-claim = "On screen, a person answers two of three agents at once, and the third separately."
+claim = "On screen, a person answers two of three agents at once, and the third separately. A question whose answer is in a document is shown with that passage."
 level = "tested"
 covers = "code"
 file = "web/e2e/your-questions.spec.ts"
@@ -436,12 +436,12 @@ completes = true
 
 [[claim]]
 supports = ["NAV-13", "NAV-15"]
-claim = "Among the changes that merged with no person involved, those that nobody asked for come first and say so, and the whole list can be read."
+claim = "Among the changes that merged with no person involved, those that nobody asked for come first and say so, then those that claim nothing, then large ones, and the whole list can be read."
 level = "tested"
 covers = "code"
 file = "crates/sim/tests/inbox.rs"
 check = "whoever_was_away_sees_what_happened_without_them"
-limits = "Two changes. Only the first 50 changes are measured for their size, and what merged long ago is not looked through."
+limits = "Four changes. Only the first 50 changes are measured for their size, and what merged long ago is not looked through."
 
 [[claim]]
 supports = ["NAV-2"]
@@ -459,7 +459,16 @@ level = "tested"
 covers = "code"
 file = "crates/sim/tests/standing.rs"
 check = "a_question_comes_with_what_is_known_already"
-limits = "One story. Questions are compared by their words, so one that says the same in other words is missed, and only the last 300 decisions are looked through. Answers that are written elsewhere, such as in a document, are not found."
+limits = "One story. Questions are compared by their words, so one that says the same in other words is missed, and only the last 300 decisions are looked through."
+
+[[claim]]
+supports = ["NAV-14", "G8"]
+claim = "An open question comes with what documents, tickets, messages and goals say about it, if both the reader and whoever asks can read that. What was put away, what whoever asks said themselves, and other questions are left out."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/standing.rs"
+check = "a_question_comes_with_the_answer_that_is_written_down"
+limits = "One story with four documents. A passage is found by its words: two of three of the telling words of the question have to be in it, so an answer in other words or another language is missed, and one that shares the words can be about something else. Everyday words are only known in English. Code and pull requests are not looked through."
 
 [[claim]]
 supports = ["NAV-14", "NAV-2"]
