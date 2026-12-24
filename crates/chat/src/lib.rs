@@ -10,6 +10,7 @@ pub mod arrive;
 pub mod cards;
 pub mod channels;
 pub mod decisions;
+pub mod holding;
 pub mod messages;
 pub mod model;
 pub mod objects;
@@ -107,6 +108,12 @@ pub fn register<O: Objects>(r: Registry) -> Registry {
         .timer(people::SEND, people::on_send::<O>)
         .timer(people::EXPIRE, people::on_expire)
         .timer(decisions::DEADLINE, decisions::on_deadline)
+        .command::<holding::Take>()
+        .command::<holding::GiveBack>()
+        .command::<holding::HandOver>()
+        .query::<holding::ShowStandIns>()
+        .command::<holding::SetStandIn>()
+        .timer(holding::MOVE_ON, holding::on_move)
         .reaction(channels::on_access);
     model::events(r)
 }

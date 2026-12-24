@@ -67,7 +67,7 @@ const BEGINNING: usize = 200;
 /// once, and one answer settles it for all of them (NAV-14).
 fn decisions(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
     let mut open = Vec::new();
-    for d in v.by::<Decision>("asked", &(me,), None, MOST)?.items {
+    for d in ::chat::holding::waiting(v, me, MOST)? {
         let d = d.at(v.now());
         if d.state == Outcome::Open && may_answer(v, &d)? {
             open.push(d);
@@ -102,6 +102,12 @@ fn question(v: &View, me: &str, same: &[Decision]) -> Result<Need, Fault> {
         (false, _) => {
             "Several ask the same, with the same options, in the same place and about the same kind of thing. One answer settles it for all of them."
         }
+        (true, _) if first.taken.is_some() => "You took this, so it waits only for you.",
+        (true, _) if first.handed.last().is_some_and(|h| h.to == me && h.from.is_none()) => {
+            "Nobody took this in time, so it is your turn to decide it."
+        }
+        (true, _) if first.handed.last().is_some_and(|h| h.to == me) => "This was handed to you to decide.",
+        (true, n) if n > 0 && !first.ask.iter().any(|m| m == me) => "You answer this for someone who is away or busy.",
         (true, 1) => "Only you were asked to decide this.",
         _ => "You and others were asked to decide this. The first answer counts.",
     };

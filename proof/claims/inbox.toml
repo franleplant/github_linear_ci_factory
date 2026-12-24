@@ -332,3 +332,48 @@ covers = "code"
 file = "web/e2e/your-alerts.spec.ts"
 check = "someone is alerted while Plumbline is closed, and answers from the alert"
 limits = "One story in Chromium. A stand-in passes the alerts on, and the press on the alert is made by the script, because a test cannot press what the system shows."
+
+[[claim]]
+supports = ["NAV-14", "LIFE-6"]
+claim = "A question is handed on only by someone who may answer it, to a person who could have answered it had it named nobody, and who may answer it then."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/decision.rs"
+check = "whoever_is_handed_a_question_may_answer_it"
+limits = "All inputs, for one step. That the level of access is the right one is checked elsewhere."
+
+[[claim]]
+supports = ["NAV-14"]
+claim = "Only an open question that nobody took moves on, and not before its time."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/decision.rs"
+check = "a_question_that_someone_took_stays_with_them"
+limits = "All inputs, for one step."
+
+[[claim]]
+supports = ["NAV-14", "LIFE-6"]
+claim = "A question that was handed on leaves the one who had it, waits for the other, and can be answered by them. Someone who cannot write there, an agent, and whoever was not asked are refused."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/standing.rs"
+check = "a_question_is_handed_to_someone_who_may_answer_it"
+limits = "One story."
+
+[[claim]]
+supports = ["NAV-14"]
+claim = "All questions of a person who is away go to the one they chose, where that one may answer, and come back when the time is over."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/standing.rs"
+check = "someone_answers_for_another_for_a_while"
+limits = "One story. When two people stand in for each other one after the other, the second question waits for someone who is away."
+
+[[claim]]
+supports = ["NAV-14"]
+claim = "A question to a team is taken by one person. One that nobody takes goes to each person who may answer it, one after the other, and never to an agent."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/standing.rs"
+check = "a_question_to_a_team_is_taken_by_one_person_or_moves_on"
+limits = "One team with three people who can write. The time is always 4 hours."

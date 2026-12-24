@@ -1,6 +1,7 @@
 //! Decisions: a question with options, asked where people talk, that work can wait on (LIFE-6,
 //! CHAT-9, FAC-8, TKT-6). The rule is `rules::decision`.
 
+use crate::holding;
 use crate::messages::{New, became, post, touch};
 use crate::model::*;
 use crate::objects::Objects;
@@ -150,6 +151,8 @@ pub fn ask<O: Objects>(
         asked_again,
         would,
         settled: None,
+        taken: None,
+        handed: Vec::new(),
         state: Outcome::Open,
         chosen: None,
         closed_by: None,
@@ -159,6 +162,9 @@ pub fn ask<O: Objects>(
     save(tx, &d)?;
     if let Some(due) = d.deadline {
         tx.at(DEADLINE, &d.place, json!({ "decision": d.id }), due)?;
+    }
+    if d.ask.is_empty() && settled.is_none() {
+        tx.at(holding::MOVE_ON, &d.place, json!({ "decision": d.id }), tx.now().saturating_add(holding::WAIT))?;
     }
     let ask = if settled.is_some() { Vec::new() } else { d.ask.clone() };
     let e = DecisionAsked { decision: d.id.clone(), about: d.about.clone(), ask, run: d.run.clone() };
@@ -185,11 +191,14 @@ impl<O: Objects> Command for Ask<O> {
     }
 }
 
-fn answerer(v: &View, d: &Decision) -> Result<Answerer, Fault> {
+pub(crate) fn answerer(v: &View, d: &Decision) -> Result<Answerer, Fault> {
     let my = &v.actor().member;
     Ok(Answerer {
         level: v.level(&d.place)?,
-        named: (!d.ask.is_empty()).then(|| d.ask.contains(my)),
+        named: match d.ask.is_empty() {
+            true => None,
+            false => Some(d.ask.contains(my) || holding::stands_in_for(v, d, my)?),
+        },
         in_person: v.actor().in_person,
     })
 }
@@ -201,12 +210,12 @@ pub fn may_answer(v: &View, d: &Decision) -> Result<bool, Fault> {
     Ok(known && rule::answer(d.rule(), d.deadline, v.now(), d.options.len(), 0, d.needs_person, who).is_ok())
 }
 
-fn decision(v: &View, id: &str) -> Result<Decision, Fault> {
+pub(crate) fn decision(v: &View, id: &str) -> Result<Decision, Fault> {
     spot::decision(v, id)?.ok_or_else(|| Fault::not_found("such decision"))
 }
 
 /// Tells later comers how it ended.
-fn over(v: &View, d: &Decision) -> Result<Fault, Fault> {
+pub(crate) fn over(v: &View, d: &Decision) -> Result<Fault, Fault> {
     let option = d.chosen.and_then(|c| d.options.get(c)).map_or("nothing", |o| o.label.as_str());
     let how = match d.state {
         Outcome::Answered if d.settled.is_some() => {
@@ -377,6 +386,9 @@ pub struct DecisionOut {
     pub can_answer: bool,
     pub asked_by: crate::reading::Writer,
     pub closed_by: Option<crate::reading::Writer>,
+    /// Who has it now: whoever took it, or else those it was asked of, or who stands in for them.
+    /// Empty if anyone who can write may answer, and once it is over.
+    pub waits_for: Vec<crate::reading::Writer>,
     /// Whose standing answer settled it, if one did.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settled_by: Option<crate::reading::Writer>,
@@ -392,6 +404,7 @@ fn out<O: Objects>(v: &View, d: Decision) -> Result<DecisionOut, Fault> {
         can_answer: may_answer(v, &d)?,
         asked_by: author(v, &d.asked_by.member)?,
         closed_by: d.closed_by.as_ref().map(|c| author(v, &c.member)).transpose()?,
+        waits_for: holding::waits_for(v, &d)?.iter().map(|m| author(v, m)).collect::<Result<_, _>>()?,
         decision: d,
     })
 }

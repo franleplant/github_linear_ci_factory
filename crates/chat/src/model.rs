@@ -6,6 +6,7 @@ use rules::decision;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeSet;
 
 /// Messages are stored and read in blocks of this many, so a page of a conversation is always the
 /// same messages, whatever is added after it.
@@ -676,6 +677,18 @@ pub struct Settled {
     /// The person whose answer it is.
     pub set_by: String,
 }
+/// A question went from one person to another (NAV-14).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "DecisionHanded")]
+pub struct Handed {
+    /// Whose it was. Absent if it was a team's and nobody took it in time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    pub to: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub why: String,
+    pub at: u64,
+}
 /// What happens when the deadline passes without an answer. Silence never approves anything.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -736,6 +749,12 @@ pub struct Decision {
     /// It was settled by a standing answer, and nobody was asked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settled: Option<Settled>,
+    /// Who said that they will answer it. The others are not reminded of it any more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken: Option<String>,
+    /// How it came to whoever has it now, if not by being asked. Oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub handed: Vec<Handed>,
     pub state: Outcome,
     /// The option that was chosen, or taken when nobody answered.
     pub chosen: Option<usize>,
@@ -795,9 +814,8 @@ impl Record for Decision {
             if let Some(run) = &self.run {
                 all.push(index("run", (run,)));
             }
-            for m in self.ask.iter().chain(self.told.iter().filter(|m| !self.ask.contains(m))) {
-                all.push(index("asked", (m, newest(self.asked_at))));
-            }
+            let who: BTreeSet<&String> = self.ask.iter().chain(&self.told).chain(&self.taken).collect();
+            all.extend(who.into_iter().map(|m| index("asked", (m, newest(self.asked_at)))));
         }
         all
     }
@@ -843,6 +861,9 @@ events! {
     MessagesExpired "message.expired" "Messages reached the end of the time they are kept, and were removed." { conversation: String, upto: u64 }
     DecisionAsked "decision.asked" "A decision was asked for." { decision: String, about: Vec<String>, ask: Vec<String>, run: Option<String> }
     DecisionAnswered "decision.answered" "A decision was made by choosing an option." { decision: String, about: Vec<String>, option: usize, run: Option<String>, step: Option<String>, standing: Option<String> }
+    DecisionTaken "decision.taken" "Someone said that they will answer a decision, or gave it back." { decision: String, by: Option<String> }
+    DecisionHanded "decision.handed" "A decision was handed to someone else to answer, or moved on to them because nobody took it." { decision: String, from: Option<String>, to: String }
+    StandInChanged "decision.stand_in" "Someone chose who answers what they are asked for a while, or ended that." { member: String, to: Option<String> }
     DecisionExpired "decision.expired" "Nobody answered a decision in time, and what was announced for that case applies." { decision: String, about: Vec<String>, option: Option<usize>, stop: bool, run: Option<String>, step: Option<String> }
     DecisionWithdrawn "decision.withdrawn" "A decision is no longer needed." { decision: String, about: Vec<String>, run: Option<String>, step: Option<String> }
 }

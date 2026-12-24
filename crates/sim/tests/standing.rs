@@ -1,5 +1,5 @@
-//! Standing answers: a person settles a kind of question in advance, within limits, and only that
-//! (NAV-14, LIFE-6).
+//! Fewer questions (NAV-14, LIFE-6): a person settles a kind of question in advance, within limits, and
+//! only that; and a question goes to whoever can answer it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -364,4 +364,112 @@ fn after_like_answers_one_is_offered() {
     );
     o.set(&ada, json!({ "most": offer["most"], "until": offer["until"] })).unwrap();
     assert_eq!(state(&o.ask(&o.in_run("x"), &core[..3], json!({}))), "answered");
+}
+
+impl Org {
+    /// Asks something plain, of those named or of the team.
+    fn question(&self, ask: &[&str]) -> String {
+        self.question_in("core", ask)
+    }
+    fn question_in(&self, team: &str, ask: &[&str]) -> String {
+        let t = &self.tickets(team, 1)[0];
+        let q = json!({ "conversation": format!("ticket:{t}"), "question": format!("Shall we do {t}?"), "options": [{ "label": "Yes" }, { "label": "No" }], "ask": ask });
+        id(&self.ok(&self.in_run("q"), "decisions.ask", q))
+    }
+    /// The questions that Now has for someone.
+    fn now_for(&self, who: &str) -> Vec<String> {
+        let all = self.ok(&self.me(who), "home.show", json!({}));
+        let needs = all["needs"].as_array().unwrap().iter().map(|n| n["about"].as_str().unwrap().to_owned());
+        needs.filter_map(|a| a.strip_prefix("decision:").map(Into::into)).collect()
+    }
+    fn waits_for(&self, d: &str) -> Vec<String> {
+        let d = self.ok(&self.in_run("q"), "decisions.get", json!({ "decision": d }));
+        d["waits_for"].as_array().unwrap().iter().map(|w| w["name"].as_str().unwrap().to_owned()).collect()
+    }
+    fn person(&self, name: &str, level: &str) -> String {
+        let p = id(&self.ok(&self.me(&self.owner), "access.add_member", json!({ "name": name, "kind": "person" })));
+        self.give(&p, "core", level);
+        p
+    }
+}
+
+/// NAV-14: one question goes from one person to another, who can then answer it, and to nobody else.
+#[test]
+fn a_question_is_handed_to_someone_who_may_answer_it() {
+    let o = Org::new();
+    let (ben, eve) = (o.person("Ben", "write"), o.person("Eve", "read"));
+    let d = o.question(&[&o.ada]);
+    assert_eq!((o.now_for(&o.ada), o.now_for(&ben)), (vec![d.clone()], vec![]));
+    let hand = |from: &str, to: &str| {
+        o.tried(&o.me(from), "decisions.hand_over", json!({ "decision": d, "to": to, "why": "Ben knows the oven." }))
+    };
+    assert!(hand(&o.ada, &eve).unwrap_err().contains("cannot write"), "she could not have answered it");
+    assert!(hand(&o.ada, &o.bot).unwrap_err().contains("Only a person"));
+    assert!(hand(&ben, &o.owner).unwrap_err().contains("Only someone who may answer"), "it is not his to give");
+    hand(&o.ada, &ben).unwrap();
+    assert_eq!((o.now_for(&o.ada), o.now_for(&ben), o.waits_for(&d)), (vec![], vec![d.clone()], vec!["Ben".into()]));
+    let answer = json!({ "decision": d, "option": 0 });
+    assert!(o.tried(&o.me(&o.ada), "decisions.answer", answer.clone()).is_err(), "it is no longer hers");
+    o.ok(&o.me(&ben), "decisions.answer", answer);
+}
+
+/// NAV-14: all of someone's questions go to another person for a while, and come back after it.
+#[test]
+fn someone_answers_for_another_for_a_while() {
+    let o = Org::new();
+    let ben = o.person("Ben", "write");
+    let before = o.question(&[&o.ada]);
+    o.ok(&o.me(&o.ada), "decisions.stand_in", json!({ "to": ben, "until": o.now.get() + DAY }));
+    let after = o.question(&[&o.ada]);
+    // One where Ben cannot write stays with Ada.
+    let elsewhere = o.question_in("ops", &[&o.ada]);
+    assert_eq!(o.now_for(&ben), [before.clone(), after.clone()]);
+    assert_eq!(o.now_for(&o.ada), [elsewhere]);
+    assert_eq!(o.waits_for(&after), ["Ben"]);
+    let e = o.tried(&o.me(&ben), "decisions.stand_in", json!({ "to": o.ada, "until": o.now.get() + DAY }));
+    assert!(e.unwrap_err().contains("someone else answer"), "or nobody would be left");
+    o.ok(&o.me(&ben), "decisions.answer", json!({ "decision": after, "option": 1 }));
+
+    o.now.set(o.now.get() + 2 * DAY);
+    assert_eq!((o.now_for(&ben), o.waits_for(&before)), (vec![], vec!["Ada".into()]));
+    let late = o.tried(&o.me(&ben), "decisions.answer", json!({ "decision": before, "option": 1 }));
+    assert!(late.is_err(), "his time is over");
+}
+
+/// NAV-14: a team's question is taken by one person, and moves on to each other one if nobody does.
+#[test]
+fn a_question_to_a_team_is_taken_by_one_person_or_moves_on() {
+    let o = Org::new();
+    let ben = o.person("Ben", "write");
+    o.person("Eve", "read");
+    let ring = |hours: u64| {
+        o.now.set(o.now.get() + hours * 3_600_000);
+        while o.engine.ring("r", "decisions.move_on", o.now.get()).unwrap() {}
+    };
+    let (taken, left) = (o.question(&[]), o.question(&[]));
+    o.ok(&o.me(&ben), "decisions.take", json!({ "decision": taken }));
+    let twice = o.tried(&o.me(&o.ada), "decisions.take", json!({ "decision": taken }));
+    assert!(twice.unwrap_err().contains("Ben took this"));
+    ring(3);
+    assert_eq!((o.waits_for(&taken), o.waits_for(&left)), (vec!["Ben".into()], vec![]));
+    // It goes round everyone who can answer, and never to Eve, who cannot, or to the agent.
+    let mut had = Vec::new();
+    for _ in 0..5 {
+        ring(4);
+        had.extend(o.waits_for(&left));
+    }
+    had.dedup();
+    let mut names = had.clone();
+    names.sort();
+    names.dedup();
+    assert_eq!((had.len(), names.len()), (3, 3), "{had:?}");
+    assert!(names.contains(&"Ada".into()) && names.contains(&"Ben".into()), "{names:?}");
+    assert_eq!(o.waits_for(&taken), ["Ben"]);
+    // Anyone who may can still answer, and what was given back moves on again.
+    o.ok(&o.me(&ben), "decisions.give_back", json!({ "decision": taken }));
+    ring(4);
+    assert_eq!(o.waits_for(&taken).len(), 1);
+    o.ok(&o.me(&o.ada), "decisions.answer", json!({ "decision": taken, "option": 0 }));
+    ring(4);
+    assert_eq!(o.waits_for(&taken).len(), 0);
 }
