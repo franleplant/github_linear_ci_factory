@@ -167,7 +167,7 @@ impl Command for SaveSection {
         };
         let same = |x: &Section| x.name.to_lowercase() == name.to_lowercase() && Some(&x.id) != i.section.as_ref();
         if o.sections.iter().any(same) {
-            return Err(Fault::conflict(format!("You already have a section called {name}.")));
+            return Err(Fault::conflict(format!("You already have a section called {name}. Choose another name.")));
         }
         if was.is_none() && o.sections.len() >= SECTIONS {
             return Err(Fault::conflict(format!("You can have {SECTIONS} sections. Delete one first.")));

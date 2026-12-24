@@ -14,12 +14,14 @@ export default defineConfig({
   projects: [
     // Whoever installs Plumbline: everything else needs their account and organization.
     { name: "setup", testMatch: "setup.spec.ts" },
-    { name: "scripts", testIgnore: ["setup.spec.ts", "crawl.spec.ts", "every-view.spec.ts", "browsers.spec.ts", "journeys/**", "day/**"], workers: 1, dependencies: ["setup"] },
+    { name: "scripts", testIgnore: ["setup.spec.ts", "crawl.spec.ts", "every-view.spec.ts", "browsers.spec.ts", "journeys/**", "day/**", "reader/**"], workers: 1, dependencies: ["setup"] },
     ...(process.env.JOURNEYS === "1" ? [{ name: "journeys", testMatch: "journeys/**/*.spec.ts", workers: 1, timeout: 900_000, dependencies: ["setup"], use: { actionTimeout: 15_000 } }] : []),
     // The test day of QUAL-15, whose server has a clock of its own: scripts/day.sh.
     ...(process.env.DAY === "1" ? [{ name: "day", testMatch: "day/day.spec.ts", dependencies: ["setup"], use: { actionTimeout: 15_000 } }, { name: "monday", testMatch: "day/monday.spec.ts", timeout: 900_000, use: { actionTimeout: 15_000 } }] : []),
+    // The product through a screen reader, in a window on a desktop of its own: scripts/reader.sh.
+    ...(process.env.HEARD ? [{ name: "reader", testMatch: "reader/**/*.spec.ts", workers: 1, timeout: filming ? 900_000 : 240_000, dependencies: ["setup"], use: { launchOptions: { headless: false, args: ["--force-renderer-accessibility"] } } }] : []),
     // The scripts again in another engine: ENGINE=firefox or ENGINE=webkit, with --project engine. What needs a pretend passkey or the clipboard works in Chromium alone.
-    ...(engine ? [{ name: "engine", testIgnore: ["setup.spec.ts", "crawl.spec.ts", "every-view.spec.ts", "browsers.spec.ts", "journeys/**", "day/**"], workers: 1, timeout: 60_000, dependencies: ["setup"], use: { browserName: engine, channel: "", permissions: [] } }] : []),
+    ...(engine ? [{ name: "engine", testIgnore: ["setup.spec.ts", "crawl.spec.ts", "every-view.spec.ts", "browsers.spec.ts", "journeys/**", "day/**", "reader/**"], workers: 1, timeout: 60_000, dependencies: ["setup"], use: { browserName: engine, channel: "", permissions: [] } }] : []),
     { name: "crawl", testMatch: "crawl.spec.ts", dependencies: ["scripts"] },
     { name: "every view", testMatch: "every-view.spec.ts", dependencies: ["crawl"] },
     // The engines behind the main browsers (QUAL-7). Chrome and Edge share the one used above.

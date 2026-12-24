@@ -616,7 +616,10 @@ pub fn move_ref(tx: &mut Tx, repo: &Repo, m: &Move, through: &Through) -> Result
     if let Some(to) = m.to {
         let kind = repo.reader(tx)?.kind(to)?;
         if kind.is_none() || (branch.is_some() && kind != Some(ObjectKind::Commit)) {
-            return Err(Fault::invalid(format!("{} is not a commit in this repository.", to.short())));
+            return Err(Fault::invalid(format!(
+                "{} is not a commit in this repository. Push it first, or name another one.",
+                to.short()
+            )));
         }
         if at.is_none() {
             tx.as_system("a run that pushes has not read some other branch by this", |v| in_the_way(v, repo, &m.name))?;

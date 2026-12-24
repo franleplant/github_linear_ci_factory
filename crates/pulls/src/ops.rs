@@ -300,7 +300,10 @@ pub(crate) fn open(tx: &mut Tx, i: CreateIn, reverts: Option<u64>) -> Result<Pul
         };
         life::take_up(tx, &mut p, head, Why::Opened)?;
         if p.trial.as_ref().is_some_and(|t| t.base == Some(head)) {
-            return Err(Fault::conflict(format!("{} already has every commit of this branch.", p.into)));
+            return Err(Fault::conflict(format!(
+                "{} already has every commit of this branch. Push something new to it first.",
+                p.into
+            )));
         }
         Ok(p)
     })?;

@@ -328,7 +328,11 @@ fn hex(b: &[u8]) -> String {
     b.iter().map(|b| format!("{b:02x}")).collect()
 }
 fn unhex(s: &str) -> Result<Vec<u8>, Fault> {
-    let bad = || Fault::invalid("`after` is not a value that a previous page returned.");
+    let bad = || {
+        Fault::invalid(
+            "`after` is not a value that a previous page returned. Pass `next` from that page exactly as it was, or leave it out to begin again.",
+        )
+    };
     if !s.is_ascii() || !s.len().is_multiple_of(2) {
         return Err(bad());
     }

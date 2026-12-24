@@ -119,7 +119,7 @@ async fn begin(State(e): State<Shared>, Path(org): Path<String>, Query(q): Query
         let origin = front(v.engine(), |f| Ok(f.site.origin.clone()))?;
         let provider = settings_of(v.engine(), &org)?
             .provider
-            .ok_or_else(|| Fault::conflict("This organization has not set up single sign-on."))?;
+            .ok_or_else(|| Fault::conflict("This organization has not set up single sign-on. Sign in another way."))?;
         // Only somewhere in the web app.
         let then = q.then.filter(|t| t.starts_with('/') && !t.starts_with("//") && !t.contains(['\\', '\r', '\n']));
         let then = then.unwrap_or_else(|| format!("/{org}/"));
@@ -160,7 +160,9 @@ async fn begin(State(e): State<Shared>, Path(org): Path<String>, Query(q): Query
 fn go(to: &str) -> Response {
     match HeaderValue::from_str(to) {
         Ok(to) => (StatusCode::SEE_OTHER, [(header::LOCATION, to)]).into_response(),
-        Err(_) => fault(Fault::conflict("The provider's address cannot be used.")),
+        Err(_) => fault(Fault::conflict(
+            "The provider's address cannot be used. An owner can correct it in the settings for single sign-on.",
+        )),
     }
 }
 fn escaped(s: &str) -> String {
@@ -256,7 +258,7 @@ fn finished(v: &Visit, f: &BTreeMap<String, String>) -> Result<Response, Fault> 
             let name = p.name.or_else(|| p.email.clone()).unwrap_or_else(|| p.subject.clone());
             (Vouched { subject: p.subject, name, at: p.at, answer: Some(p.assertion) }, p.email)
         }
-        None => return Err(Fault::conflict("This organization no longer uses single sign-on.")),
+        None => return Err(Fault::conflict("This organization no longer uses single sign-on. Sign in another way.")),
     };
     let (cookie, b) = v.browser()?;
     let (subject, name) = (person.subject.clone(), person.name.clone());

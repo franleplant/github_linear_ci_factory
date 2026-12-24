@@ -116,7 +116,7 @@ impl Desk {
                 Mode::Link => "link to another path",
                 _ => "commit of another repository",
             };
-            return Err(Fault::conflict(format!("{path} is a {what}, not a file with text.")));
+            return Err(Fault::conflict(format!("{path} is a {what}, not a file with text. Name a file.")));
         }
         let id = self.keep(Object::new(Kind::Blob, data));
         self.put(path, Some((mode, id)))
@@ -178,7 +178,7 @@ fn change(tx: &mut Tx, d: &mut Desk, c: FileEdit) -> Result<(), Fault> {
             let (p, to) = (path(&p)?, path(&to)?);
             let what = d.there(&p)?;
             if to.starts_with(&format!("{p}/")) {
-                return Err(Fault::invalid(format!("{p} cannot move into itself.")));
+                return Err(Fault::invalid(format!("{p} cannot move into itself. Choose another folder.")));
             }
             d.free(&to)?;
             d.put(&p, None)?;
@@ -253,7 +253,9 @@ impl Command for Edit {
             }
         }
         if d.root == root {
-            return Err(Fault::conflict("This changes nothing."));
+            return Err(Fault::conflict(
+                "This changes nothing, so there is no commit to make. Change something first.",
+            ));
         }
         let new = NewCommit { tree: d.root, parents: parent.into_iter().collect(), message, author: None };
         let commit = commits::make(tx, new)?;

@@ -369,7 +369,10 @@ async fn password_check(State(e): State<Shared>, h: HeaderMap, Json(i): Json<Wit
         let argon = v.change("account.try_password", move |tx| ways::try_password(tx, &email))?;
         let right = password::is_right(&i.password, argon.as_deref().unwrap_or(password::NOBODY));
         let Some(argon) = argon.filter(|_| right) else {
-            return Err(Fault::refuse(RefusalCode::SignIn, "The address or the password is not right."));
+            return Err(Fault::refuse(
+                RefusalCode::SignIn,
+                "The address or the password is not right. Try again, or sign in another way.",
+            ));
         };
         v.change("account.password_right", move |tx| ways::password_right(tx, &flow, &i.email, &argon))?;
         Ok(v.going_on(answer(json!({}))))
@@ -443,7 +446,9 @@ async fn recover(State(e): State<Shared>, h: HeaderMap, Json(i): Json<Recover>) 
         match v.change("account.recover", move |tx| ways::recover(tx, &flow, code.as_deref()))? {
             Recovery::Ready => Ok(answer(json!({ "ready": true }))),
             Recovery::Wait(at) => Ok(answer(json!({ "ready": false, "at": at }))),
-            Recovery::WrongCode => Err(Fault::invalid("That is not your recovery code.")),
+            Recovery::WrongCode => Err(Fault::invalid(
+                "That is not your recovery code. Look for the newest one, because a new code replaces the one before.",
+            )),
         }
     })
     .await

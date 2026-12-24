@@ -84,10 +84,10 @@ export function useKeys(): void {
 }
 
 const mac = /Mac|iPhone|iPad/.test(navigator.platform);
-/** Keys as printed on them. */
-export function Keys(p: { keys: string }) {
+/** Keys as printed on them. `seen`: only for the eye, on a button that says its keys to a screen reader already. */
+export function Keys(p: { keys: string; seen?: boolean }) {
   return (
-    <kbd className="keys">
+    <kbd className="keys" aria-hidden={p.seen}>
       {p.keys.split(" ").map((k, i) => (
         <span key={i}>{k.startsWith("mod+") ? `${mac ? "⌘" : "Ctrl "}${k.slice(4).toUpperCase()}` : k.toUpperCase()}</span>
       ))}

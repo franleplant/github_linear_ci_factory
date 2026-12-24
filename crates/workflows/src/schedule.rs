@@ -83,7 +83,7 @@ pub fn read(text: &str, zone: Option<&str>) -> Result<Schedule, String> {
     };
     let longest = |m: &i8| if *m == 2 { 29 } else { 30 + i8::from([1, 3, 5, 7, 8, 10, 12].contains(m)) };
     if !s.either_day && s.months.iter().all(|m| s.days.iter().all(|d| *d > longest(m))) {
-        return Err("There is no such day in these months.".into());
+        return Err("There is no such day in these months. Choose a day that at least one of them has.".into());
     }
     Ok(s)
 }

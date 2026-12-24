@@ -138,7 +138,7 @@ export function Meta(p: { ticket: Brief; fields?: string[] }) {
 /** Three bars, as many of them filled as it matters. Urgent stands out. */
 function Priority(p: { of: number }) {
   return (
-    <svg className="priority" viewBox="0 0 14 14" role="img" aria-label={priorities[p.of]} data-urgent={p.of === 0}>
+    <svg className="priority" viewBox="0 0 14 14" role="img" aria-label={t("Priority: {name}", { name: priorities[p.of] ?? "" })} data-urgent={p.of === 0}>
       <title>{priorities[p.of]}</title>
       {p.of === 0 ? (
         <>

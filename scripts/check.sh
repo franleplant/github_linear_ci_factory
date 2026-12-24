@@ -5,7 +5,7 @@
 # Docker and tries the images and instructions of docs/OPERATE.md. stranger installs with only what that
 # page says and does J1 there. cut-off is e2e without any network, and needs root. systems tries the command line
 # program and the runner for Windows and macOS. journeys does the journeys of PRODUCT.md with real containers, and
-# needs root and the network. day makes the test day of docs/PROOF.md, with 308 agents.
+# needs root and the network. reader works with the product through Orca, a screen reader, on Linux. day makes the test day of docs/PROOF.md, with 308 agents.
 # model asks a real model provider with the key in MODEL_KEY: the Claude API, or the one at MODEL_ADDRESS
 # with MODEL_NAME. It costs a small part of a cent. A model on this computer needs its host in REACH_INSIDE.
 # scripts/land.sh runs some of them before a merge. All of them run on main again and again.
@@ -82,6 +82,7 @@ e2e-1() { scripts/e2e.sh --shard=1/2; }
 e2e-2() { scripts/e2e.sh --shard=2/2; }
 journeys() { JOURNEYS=1 scripts/e2e.sh; }
 day() { scripts/day.sh; }
+reader() { scripts/reader.sh; }
 spec() {
   # The models and proofs are slow and read few files. The mark sits next to the oracle they build,
   # so that skipping them never leaves an oracle from another version.
@@ -156,7 +157,7 @@ together=() alone=()
 for stage in "$@"; do
   case "$stage" in
     rust | kani | web | spec | runner | evidence) together+=("$stage") ;;
-    postgres | e2e | e2e-1 | e2e-2 | speed | install | stranger | cut-off | systems | journeys | day | model) alone+=("$stage") ;;
+    postgres | e2e | e2e-1 | e2e-2 | speed | install | stranger | cut-off | systems | journeys | day | reader | model) alone+=("$stage") ;;
     *) echo "No check called $stage" >&2; exit 2 ;;
   esac
 done

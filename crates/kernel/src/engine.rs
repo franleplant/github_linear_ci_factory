@@ -470,7 +470,7 @@ impl Engine {
             }
             None => Err(Fault::refuse(
                 RefusalCode::SignIn,
-                "This access token is not valid. It may have expired or been revoked.",
+                "This access token is not valid. It may have expired or been revoked. Create a new one.",
             )),
         }
     }

@@ -321,7 +321,7 @@ fn apply(tx: &mut Tx, p: &mut Project, f: ProjectFields) -> Result<(), Fault> {
     if let (Some(s), Some(t)) = (&p.start, &p.target)
         && s > t
     {
-        return Err(Fault::invalid("The start is after the target date."));
+        return Err(Fault::invalid("The start is after the target date. Correct one of them."));
     }
     if let Some(all) = f.milestones {
         if all.len() > 50 {
@@ -349,7 +349,7 @@ fn apply(tx: &mut Tx, p: &mut Project, f: ProjectFields) -> Result<(), Fault> {
             let other = load(tx, a)?;
             if waits_on(tx, a, &p.id)? {
                 return Err(Fault::conflict(format!(
-                    "{} already waits on {}, so neither could be done first.",
+                    "{} already waits on {}, so neither could be done first. Remove that link before you add this one.",
                     other.name, p.name
                 )));
             }

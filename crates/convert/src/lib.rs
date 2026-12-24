@@ -59,7 +59,10 @@ pub fn convert(path: &str, text: &str) -> Result<Vec<Converted>, String> {
     } else if y.has("version") {
         circle::convert(&y)?
     } else {
-        return Err("This is no workflow of GitHub Actions or CircleCI.".into());
+        return Err(
+            "This is no workflow of GitHub Actions or CircleCI. Give a file from .github/workflows or .circleci."
+                .into(),
+        );
     };
     all.into_iter().map(|(name, (d, notes))| finish(&name, d, notes)).collect()
 }

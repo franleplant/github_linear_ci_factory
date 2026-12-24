@@ -213,7 +213,7 @@ impl Command for Share {
     fn run(tx: &mut Tx, i: Sharing) -> Result<Sharing, Fault> {
         tx.require(&i.scope(), Level::Manage)?;
         if i.each > 10 {
-            return Err(Fault::invalid("At most 10 members review one pull request."));
+            return Err(Fault::invalid("At most 10 members review one pull request. Take someone off first."));
         }
         tx.put(&i)?;
         let e = SharingChanged { team: i.team.clone(), each: i.each };

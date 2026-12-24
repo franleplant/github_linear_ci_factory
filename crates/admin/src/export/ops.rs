@@ -192,7 +192,9 @@ pub fn download(v: &View, id: &str) -> Result<(Export, Archive), Fault> {
     }
     v.may_do(v.actor(), Get::NAME)?;
     if !matches!(e.state, State::Ready { .. }) {
-        return Err(Fault::conflict("This export cannot be downloaded: it is not ready, or not there any more."));
+        return Err(Fault::conflict(
+            "This export cannot be downloaded: it is not ready, or not there any more. See among the exports how far it is, or ask for a new one.",
+        ));
     }
     let parts = v.list::<Part>(&(id,), None, usize::MAX)?.items;
     let files = v.service::<Files>()?.clone();

@@ -346,7 +346,10 @@ pub fn start(tx: &mut Tx, w: &Workflow, number: u64, s: Start) -> Result<Result<
     let by_agent = || Ok::<_, Fault>(!authors::held(tx, &made, &[], None)?.agents.is_empty());
     let has_agent = !alone && (d.steps.iter().any(|s| s.kind() == Kind::Agent) || by_agent()?);
     if has_agent && stopped(tx, &w.place)? {
-        return Ok(Err((Reason::Emergency, "All agent activity here is stopped.".into())));
+        return Ok(Err((
+            Reason::Emergency,
+            "All agent activity here is stopped. Someone who manages this place can lift the stop.".into(),
+        )));
     }
     if let Ok(r) = tx.service::<Repositories>()
         && r.0.is_at_rest(tx, &w.place)?
@@ -848,7 +851,7 @@ pub fn resume(tx: &mut Tx, run: &str, how: runs::End) -> Result<Result<(), Strin
         return Ok(Err(why));
     }
     let Some(to) = doing.would(tx, RunMove::Resume)? else {
-        return Ok(Err("This run cannot be continued now.".into()));
+        return Ok(Err("This run cannot be continued now. Look at its page for what holds it.".into()));
     };
     doing.run.pause = None;
     doing.run.note = String::new();
@@ -2106,7 +2109,7 @@ impl Doing {
         };
         let Value::Array(list) = list else { return Ok(Err("What each goes through is not a list.".into())) };
         if list.len() > crate::definition::MOST || self.steps.len() + list.len() > MOST_STEPS {
-            return Ok(Err(format!("There are too many items: {}.", list.len())));
+            return Ok(Err(format!("There are too many items: {}. Divide them among several runs.", list.len())));
         }
         let at = self.steps[i].at;
         // Items that a repeat kept. They are only good for the same item of the same list.

@@ -152,7 +152,7 @@ fn apply(tx: &mut Tx, t: &mut Ticket, title: Option<String>, f: Fields) -> Resul
     if let (Some(s), Some(d)) = (&t.start, &t.due)
         && s > d
     {
-        return Err(Fault::invalid("The start date is after the due date."));
+        return Err(Fault::invalid("The start date is after the due date. Correct one of them."));
     }
     if let Some(p) = f.project
         && t.project.as_ref() != Some(&p)
@@ -878,7 +878,7 @@ pub fn link(tx: &mut Tx, i: LinkIn) -> Result<Changed, Fault> {
     let other = tx.get::<Ticket>(&i.other)?.ok_or_else(|| Fault::not_found("such other ticket"))?;
     if let Some(kind) = i.kind.relation() {
         if other.id == t.id {
-            return Err(Fault::invalid("A ticket cannot be linked to itself."));
+            return Err(Fault::invalid("A ticket cannot be linked to itself. Choose another one."));
         }
         let new = Relation { ticket: t.id.clone(), kind, other: other.id.clone(), team: t.team.clone() };
         if tx.get::<Relation>(&new.key())?.is_none() {

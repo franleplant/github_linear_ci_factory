@@ -290,7 +290,7 @@ pub(crate) fn ask(tx: &mut Tx, doing: &Doing, i: usize, d: &Deploy) -> Result<Re
     if run.untrusted || tx.is_untrusted_run(&run.id)? {
         let before = doing.steps.iter().find_map(|s| Some((s, s.reached.first()?)));
         return Ok(Err(before.map_or_else(
-            || "This run has worked with content from outside that nobody accepted, so it cannot deploy.".into(),
+            || "This run has worked with content from outside that nobody accepted, so it cannot deploy. Someone who may accept that content can do so, and then run all of it again.".into(),
             |(s, host)| {
                 format!(
                     "The step {} was connected to {host} before, and what comes from there can be anything, so this \
@@ -541,7 +541,9 @@ impl Site {
     fn start(&mut self, tx: &mut Tx, d: &mut Deployment) -> Result<Result<(), String>, Fault> {
         let from = match (d.next, &d.previous) {
             (Phase::Back, Some(p)) => load(tx, p)?,
-            (Phase::Back, None) => return Ok(Err("There is no earlier version to go back to.".into())),
+            (Phase::Back, None) => {
+                return Ok(Err("There is no earlier version to go back to. Deploy a repaired one instead.".into()));
+            }
             _ => d.clone(),
         };
         let out = usize::try_from(d.done).unwrap_or(usize::MAX);
@@ -1204,7 +1206,9 @@ impl Command for RollBack {
             };
             // Asking for it never turns into giving up on what runs.
             if !can {
-                return Err(Fault::conflict("There is no earlier version to go back to."));
+                return Err(Fault::conflict(
+                    "There is no earlier version to go back to. Deploy a repaired one instead.",
+                ));
             }
             if s.back(tx, d, &why)? { Ok(()) } else { Err(cannot("rolled back", d)) }
         })

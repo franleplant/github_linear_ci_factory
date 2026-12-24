@@ -217,7 +217,7 @@ impl Command for Settle {
             let mode = || c.ours.or(c.theirs).map_or(Mode::File, |s| s.0);
             edits.push(match answer {
                 Choice::Text(t) if t.lines().any(|l| l.starts_with("<<<<<<< ") || l.starts_with(">>>>>>> ")) => {
-                    return Err(Fault::invalid(format!("{} still has conflict markers in it.", c.path)));
+                    return Err(Fault::invalid(format!("{} still has conflict markers in it. Take out the lines that begin with <<<<<<<, ======= and >>>>>>>.", c.path)));
                 }
                 Choice::Text(t) => (c.path, Some((mode(), t.into_bytes()))),
                 Choice::Here => {

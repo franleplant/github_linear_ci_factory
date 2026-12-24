@@ -334,7 +334,9 @@ impl Command for Try {
         };
         for (id, how) in &i.steps {
             let Some(step) = d.step(id) else {
-                return Err(Fault::invalid(format!("This workflow has no step called {id}.")));
+                return Err(Fault::invalid(format!(
+                    "This workflow has no step called {id}. Name one that is in its text."
+                )));
             };
             match how {
                 How::Act => may_act(tx, &w, &d, step, changed)?,

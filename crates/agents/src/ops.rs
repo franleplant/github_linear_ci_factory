@@ -321,7 +321,7 @@ fn create(tx: &mut Tx, me: &Member, d: &Definition, sponsor: Option<Subject>) ->
     if tx.in_untrusted_run() {
         return Err(Fault::refuse(
             RefusalCode::Forbidden,
-            "This run has read something from outside that nobody accepted, so it cannot create an agent.",
+            "This run has read something from outside that nobody accepted, so it cannot create an agent. Ask a person to accept it, or to create the agent.",
         ));
     }
     let mut m = Member::new(tx.new_id(), d.name.trim().to_owned(), MemberKind::Agent, Role::Member);

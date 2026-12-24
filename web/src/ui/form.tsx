@@ -1,10 +1,10 @@
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, TriangleAlert } from "lucide-react";
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { ComboBox, Input, Button as Press, ListBox, ListBoxItem, Popover } from "react-aria-components";
 import { type Asking, Refused, type Shown, titleOf, unchanged, useAct, useCurrent } from "../api/client";
 import { type OpName, type Ops, ops } from "../api/ops.gen";
 import { t } from "../text";
-import { useCommand } from "./commands";
+import { Keys, useCommand } from "./commands";
 import { Dialog } from "./dialog";
 import { NamingArea } from "./naming";
 import { RefusalText } from "./states";
@@ -192,6 +192,7 @@ const setValue = (c: Control, value: string): void => {
   if (isCheck(c)) c.checked = value === "true";
   else c.value = value;
 };
+const nameOf = (c: Control): string => c.labels?.[0]?.firstChild?.textContent?.trim() || (c.getAttribute("aria-label") ?? c.name);
 type Clash = { control: Control; label: string; theirs: string };
 
 /**
@@ -208,7 +209,7 @@ function bringIn(form: HTMLFormElement): Clash[] {
     if (mine === base) setValue(control, theirs);
     else if (theirs !== base && theirs !== mine) {
       const shown = control instanceof HTMLSelectElement ? ([...control.options].find((o) => o.value === theirs)?.text ?? theirs) : theirs;
-      clashes.push({ control, label: control.labels?.[0]?.firstChild?.textContent?.trim() ?? control.name, theirs: shown });
+      clashes.push({ control, label: nameOf(control), theirs: shown });
       continue;
     }
     control.dataset.base = theirs;
@@ -230,6 +231,8 @@ const whole = (form: HTMLFormElement): boolean => !form.querySelector("[data-own
 export function Form<O extends OpName>(p: FormProps<O>) {
   const [clashes, setClashes] = useState<Clash[]>([]);
   const [overtaken, setOvertaken] = useState(false);
+  // Each try is a message of its own, so that a screen reader says it again.
+  const [missing, setMissing] = useState({ text: "", tries: 0 });
   const form = useRef<HTMLFormElement>(null);
   const saving = useRef(false);
   // Counts the times it was asked to save. One that led to a question ends there.
@@ -300,6 +303,7 @@ export function Form<O extends OpName>(p: FormProps<O>) {
   };
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    setMissing({ text: "", tries: 0 });
     if (saving.current || clashes.length > 0) return;
     saving.current = true;
     setOvertaken(false);
@@ -308,10 +312,22 @@ export function Form<O extends OpName>(p: FormProps<O>) {
       if (turn.current === mine) saving.current = false;
     });
   };
+  // What the browser would say in a bubble of its own, which screen readers miss, and which is in the browser's language.
+  const refuse = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const c = e.target as Control;
+    if (c !== form.current?.querySelector(":is(input, textarea, select):invalid")) return;
+    c.setAttribute("aria-invalid", "true");
+    c.addEventListener("input", () => c.removeAttribute("aria-invalid"), { once: true });
+    c.focus();
+    const text = c.validity.valueMissing ? t("Fill in “{field}” first.", { field: nameOf(c) }) : `${nameOf(c)}: ${c.validationMessage}`;
+    setMissing((before) => ({ text, tries: before.tries + 1 }));
+  };
   return (
     <form
       ref={form}
       className="form"
+      onInvalidCapture={refuse}
       onSubmit={(e) => void submit(e)}
       onKeyDown={(e) => {
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) form.current?.requestSubmit();
@@ -349,6 +365,12 @@ export function Form<O extends OpName>(p: FormProps<O>) {
         </div>
       )}
       <RefusalText error={act.error} />
+      {missing.text && (
+        <p key={missing.tries} className="refusal" role="alert">
+          <TriangleAlert aria-hidden="true" />
+          <span>{missing.text}</span>
+        </p>
+      )}
       {ops[p.op].destructive && <p className="muted">{p.lasting ?? t("This takes effect at once, and there is no undo.")}</p>}
       <div className="end">
         {p.onCancel && (
@@ -381,7 +403,7 @@ export function FormButton<O extends OpName>(p: Omit<FormProps<O>, "onCancel"> &
       <button type="button" className={compact ? "icon-button" : primary ? "button primary" : "button"} aria-keyshortcuts={keys} aria-haspopup="dialog" {...(short || compact ? { "aria-label": name } : {})} {...(compact ? { title: name } : {})} onClick={() => setOpen(true)}>
         {icon}
         {!compact && (short ?? name)}
-        {primary && keys && <kbd className="keys">{keys.toUpperCase()}</kbd>}
+        {primary && keys && <Keys keys={keys} seen />}
       </button>
       <Dialog open={open} label={name} onClose={() => setOpen(false)}>
         <Form

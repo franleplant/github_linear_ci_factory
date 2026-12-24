@@ -8,7 +8,7 @@ level = "tested"
 covers = "code"
 file = "web/e2e/every-view.spec.ts"
 check = "every view meets WCAG 2.2 AA as far as a program can tell, light and dark"
-limits = "A program finds only part of what WCAG asks. Not tried with a real screen reader. Dialogs are checked only where a script opens them. Up to four pages of one kind."
+limits = "A program finds only part of what WCAG asks. What a screen reader makes of it is another claim. Dialogs are checked only where a script opens them. Up to four pages of one kind."
 
 [[claim]]
 supports = ["QUAL-6"]
@@ -26,7 +26,16 @@ level = "tested"
 covers = "code"
 file = "web/e2e/ui.spec.ts"
 check = "whoever opens another page with the keyboard is told its title"
-limits = "Shows where the focus is, in Chrome. Not tried with a real screen reader."
+limits = "Shows where the focus is, in Chrome. What a screen reader says there is another claim."
+
+[[claim]]
+supports = ["QUAL-6"]
+claim = "With the keyboard alone and by what a screen reader says, someone answers an agent's question, writes a ticket and hears what was left out, follows a channel, and finds out what speaks for a change."
+level = "demonstrated"
+covers = "code"
+file = "web/e2e/reader/by-ear.spec.ts"
+check = "someone who cannot see the screen works by ear, with the keyboard alone"
+limits = "One course, with Orca and Chromium on Linux, and by a script that knows what to listen for. Not tried with NVDA, JAWS or VoiceOver, nor by anyone who works with a screen reader every day. It runs only when named."
 
 [[claim]]
 supports = ["QUAL-6"]
