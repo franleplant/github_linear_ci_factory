@@ -26,6 +26,7 @@ pub mod ready;
 pub mod talk;
 pub mod think;
 pub mod transcript;
+pub mod tryout;
 pub mod work;
 
 use kernel::Registry;
@@ -61,7 +62,7 @@ pub fn register(r: Registry) -> Registry {
     let r = compare::register(r);
     let r = own::register(r);
     let r = memory::register(r);
-    let r = providers::register(r);
+    let r = tryout::register(providers::register(r));
     let r = quality::register(r);
     let r = ready::register(r);
     let r = connections::register(r);

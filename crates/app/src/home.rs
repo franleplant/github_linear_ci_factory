@@ -1,10 +1,11 @@
 //! What needs someone in each area. An area where something can wait for a person adds it here. See
 //! `inbox::home`.
 
+use ::chat::alike::together;
 use ::chat::decisions::may_answer;
 use ::chat::model::{Decision, Outcome, Why};
 use ::chat::text::excerpt;
-use ::inbox::home::{Action, AgentWork, AllFinished, Desk, Finished, Need, NeedKind};
+use ::inbox::home::{Action, AgentWork, AllFinished, Desk, Finished, Need, NeedKind, SameQuestion};
 use ::pulls::model::Review;
 use ::pulls::{Pull, State};
 use kernel::access::TeamMember;
@@ -40,6 +41,7 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
     all.extend(flags(v)?);
     all.extend(rules(v, &me)?);
     all.extend(deployments(v, &me)?);
+    all.extend(failures(v, &me)?);
     for p in v.by::<Pull>("author", &(&me, false), None, MOST)?.items {
         if p.needs_work && matches!(p.state, State::Open | State::Draft) {
             all.push(own(v, &me, p)?);
@@ -57,49 +59,74 @@ fn needs(v: &View, teams: &[String]) -> Result<Vec<Need>, Fault> {
 /// How much of a question or a message is shown.
 const BEGINNING: usize = 200;
 
-/// Decisions that name them, with the options to choose from.
+/// Decisions that name them, with the options to choose from. The same question from several is there
+/// once, and one answer settles it for all of them (NAV-14).
 fn decisions(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
-    let mut all = Vec::new();
+    let mut open = Vec::new();
     for d in v.by::<Decision>("asked", &(me,), None, MOST)?.items {
         let d = d.at(v.now());
-        if d.state != Outcome::Open || !may_answer(v, &d)? {
-            continue;
+        if d.state == Outcome::Open && may_answer(v, &d)? {
+            open.push(d);
         }
-        let mut actions: Vec<Action> = d
-            .options
-            .iter()
-            .enumerate()
-            .map(|(i, o)| Action {
-                label: Some(o.label.clone()),
-                op: "decisions.answer".into(),
-                input: json!({ "decision": d.id, "option": i }),
-                then: Some(o.consequence.clone()).filter(|c| !c.trim().is_empty()),
-                recommended: d.recommended == Some(i),
-            })
-            .collect();
-        actions.sort_by_key(|a| !a.recommended);
-        let what = match d.ask.len() {
-            1 => "Only you were asked to decide this.",
-            _ => "You and others were asked to decide this. The first answer counts.",
-        };
-        let tickets = d.about.iter().filter_map(|a| a.strip_prefix("ticket:").map(Into::into));
-        let day = d.deadline.map(dates::of);
-        all.push(Need {
-            about: d.subject(),
-            title: Some(excerpt(&d.question, BEGINNING)),
-            place: d.scope(),
-            kind: NeedKind::Decision,
-            what: what.into(),
-            said: None,
-            work: open(v, tickets)?.len() as u64,
-            holds_up: Some(d.asked_by.member).into_iter().filter(|m| m != me).collect(),
-            urgent: day.is_some_and(|day| day <= dates::of(v.now())),
-            due: day.map(dates::text),
-            since: d.asked_at,
-            actions,
-        });
     }
-    Ok(all)
+    together(open).into_iter().map(|same| question(v, me, &same)).collect()
+}
+fn question(v: &View, me: &str, same: &[Decision]) -> Result<Need, Fault> {
+    let first = &same[0];
+    let one = same.len() == 1;
+    let mut options: Vec<usize> = (0..first.options.len()).collect();
+    // What all of them would take comes first.
+    let recommended = first.recommended.filter(|r| same.iter().all(|d| d.recommended == Some(*r)));
+    options.sort_by_key(|i| Some(*i) != recommended);
+    let ids: Vec<&String> = same.iter().map(|d| &d.id).collect();
+    let actions = options.iter().map(|&i| {
+        let o = &first.options[i];
+        let (op, input) = match one {
+            true => ("decisions.answer", json!({ "decision": first.id, "option": i })),
+            false => ("decisions.answer_together", json!({ "decisions": ids, "option": i })),
+        };
+        let alike = same.iter().all(|d| d.options[i].consequence == o.consequence);
+        Action {
+            label: Some(o.label.clone()),
+            op: op.into(),
+            input,
+            then: Some(o.consequence.clone()).filter(|c| alike && !c.trim().is_empty()),
+            recommended: recommended == Some(i),
+        }
+    });
+    let what = match (one, first.ask.len()) {
+        (false, _) => {
+            "Several ask the same, with the same options, in the same place and about the same kind of thing. One answer settles it for all of them."
+        }
+        (true, 1) => "Only you were asked to decide this.",
+        _ => "You and others were asked to decide this. The first answer counts.",
+    };
+    let about: BTreeSet<&String> = same.iter().flat_map(|d| &d.about).collect();
+    let tickets = about.into_iter().filter_map(|a| a.strip_prefix("ticket:").map(Into::into));
+    let day = same.iter().filter_map(|d| d.deadline).min().map(dates::of);
+    let holds_up: BTreeSet<String> = same.iter().map(|d| d.asked_by.member.clone()).filter(|m| m != me).collect();
+    let each = same.iter().filter(|_| !one).map(|d| SameQuestion {
+        about: d.subject(),
+        by: d.asked_by.clone(),
+        affects: d.about.clone(),
+        then: options.iter().map(|&i| d.options[i].consequence.clone()).collect(),
+        since: d.asked_at,
+    });
+    Ok(Need {
+        about: first.subject(),
+        title: Some(excerpt(&first.question, BEGINNING)),
+        place: first.scope(),
+        kind: NeedKind::Decision,
+        what: what.into(),
+        said: None,
+        work: open(v, tickets)?.len() as u64,
+        holds_up: holds_up.into_iter().collect(),
+        urgent: day.is_some_and(|day| day <= dates::of(v.now())),
+        due: day.map(dates::text),
+        since: first.asked_at,
+        actions: actions.collect(),
+        same: each.collect(),
+    })
 }
 
 /// Flags on work of agents that they may decide about. They have to look at what happened first.
@@ -109,7 +136,7 @@ fn flags(v: &View) -> Result<Vec<Need>, Fault> {
         about: format!("flag:{}", f.flag.id),
         title: Some(f.flag.kind.title().into()),
         place: f.flag.place,
-        kind: NeedKind::Request,
+        kind: NeedKind::Look,
         what: if f.holds {
             "What came of this work waits until a person has looked."
         } else {
@@ -123,6 +150,7 @@ fn flags(v: &View) -> Result<Vec<Need>, Fault> {
         due: None,
         since: f.flag.at,
         actions: vec![],
+        same: vec![],
     };
     Ok(open.into_iter().filter(|f| f.can_decide).map(need).collect())
 }
@@ -148,6 +176,7 @@ fn rules(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             due: None,
             since: p.proposal.at,
             actions: vec![agree],
+            same: vec![],
         });
     }
     for r in all.rules.into_iter().filter(|r| r.to_confirm && r.can_change) {
@@ -164,6 +193,7 @@ fn rules(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             since: r.rule.last().map_or(0, |s| s.at),
             place: r.rule.place,
             actions: vec![],
+            same: vec![],
         });
     }
     Ok(needs)
@@ -207,6 +237,7 @@ fn conversations(v: &View) -> Result<Vec<Need>, Fault> {
             due: None,
             since: first.at,
             actions: vec![action("chat.mark_read", json!({ "conversation": c.conversation, "upto": last.n }))],
+            same: vec![],
         });
     }
     Ok(all)
@@ -236,9 +267,51 @@ fn deployments(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
             due: None,
             since: d.began_at.unwrap_or(d.created_at),
             actions: vec![option("Approve", true), option("Refuse", false)],
+            same: vec![],
         });
     }
     Ok(all)
+}
+
+/// Deployments to production that failed, for whoever manages the place and so can settle it.
+fn failures(v: &View, me: &str) -> Result<Vec<Need>, Fault> {
+    let need = |f: deploy::Trouble| {
+        let d = f.deployment;
+        let paused = d.state == workflows::model::DeploymentState::Paused;
+        let mut actions = Vec::new();
+        if f.can_go_back {
+            let input = json!({ "deployment": d.id, "why": "" });
+            actions.push(Action {
+                label: Some("Go back to the version before".into()),
+                ..action("deployments.roll_back", input)
+            });
+        }
+        if paused {
+            let input = json!({ "deployment": d.id });
+            actions.push(Action { label: Some("Try it again".into()), ..action("deployments.resume", input) });
+        }
+        Need {
+            about: deploy::subject(&d.id),
+            title: Some(format!("{} to {}", d.name, d.target)),
+            place: d.place,
+            kind: NeedKind::Failure,
+            what: if paused {
+                "This deployment failed on the way, and stays as it is until someone decides."
+            } else {
+                "This deployment failed, and it is not certain what runs there now."
+            }
+            .into(),
+            said: Some(excerpt(&d.note, BEGINNING)).filter(|s| !s.is_empty()),
+            work: 0,
+            holds_up: Some(d.asked_by.member).into_iter().filter(|m| !m.is_empty() && m != me).collect(),
+            urgent: false,
+            due: None,
+            since: f.since,
+            actions,
+            same: vec![],
+        }
+    };
+    Ok(deploy::in_trouble(v)?.into_iter().map(need).collect())
 }
 
 /// Work of agents they answer for that nobody asked for, or that is for something that is over or was
@@ -273,6 +346,7 @@ fn astray(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
             due: None,
             since: w.since,
             actions,
+            same: vec![],
         });
     }
     Ok(all)
@@ -324,6 +398,7 @@ fn reviews(v: &View, me: &str, teams: &[String]) -> Result<Vec<Need>, Fault> {
                 since: asked,
                 // Nobody should approve what they have not looked at.
                 actions: vec![],
+                same: vec![],
                 title: Some(p.title),
             });
         }
@@ -351,6 +426,7 @@ fn own(v: &View, me: &str, p: Pull) -> Result<Need, Fault> {
         due: None,
         since: p.updated_at,
         actions: again.into_iter().collect(),
+        same: vec![],
         title: Some(p.title),
     })
 }
@@ -388,6 +464,7 @@ fn ticket(v: &View, me: &str, t: Ticket) -> Result<Option<Need>, Fault> {
         since: t.updated_at,
         due: t.due,
         actions: vec![next],
+        same: vec![],
         title: Some(t.title),
     }))
 }

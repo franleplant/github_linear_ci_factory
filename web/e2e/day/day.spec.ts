@@ -299,7 +299,7 @@ test("a day of work by six people and three hundred agents", async ({ page, requ
       day.at(from + i * 45, async () => {
         const branch = `wait-${seconds}-${i}`;
         const head = tree.push(who, branch, `Wait ${seconds} seconds for the bank`, { "src/pay.ts": pay(seconds, 1) });
-        const { pull } = await who.agent.use("pulls_create", { repo, branch, title: `Wait ${seconds} seconds for the bank`, description: why });
+        const { pull } = await who.agent.use("pulls_create", { repo, branch, title: `Wait ${seconds} seconds for the bank`, description: why, unsure: { least_sure: [`Whether ${seconds} seconds are enough`] } });
         p.at.push(`pull:${pull.id}`);
         day.after(12, async () => {
           await chance.pick(those(t, "reviewer")).agent.use("pulls_approve", { pull: pull.id, head });
@@ -323,7 +323,7 @@ test("a day of work by six people and three hundred agents", async ({ page, requ
       const { id } = await boss.use("tickets_create", { team: t.handle, title: "Payments fail when the bank is slow", type: "bug", repositories: [repo], priority: 1 });
       const { hold: { epoch } } = await who.agent.use("tickets_claim", { ticket: id, minutes: 600 });
       const first = tree.push(who, "try-again", "Try the bank three times", { "src/pay.ts": pay(5, 3) });
-      const { pull } = await who.agent.use("pulls_create", { repo, branch: "try-again", title: "Try the bank three times", description: "Payments no longer fail when the bank is slow.", closes: [id] });
+      const { pull } = await who.agent.use("pulls_create", { repo, branch: "try-again", title: "Try the bank three times", description: "Payments no longer fail when the bank is slow.", closes: [id], unsure: { assumed: ["The bank takes the same payment only once"] } });
       p.at.push(`pull:${pull.id}`);
       await who.agent.use("tickets_note", { ticket: id, epoch, progress: "The change is up.", next: "Make the checks green." });
       day.after(6, () => send(first, "failed"));
@@ -344,7 +344,7 @@ test("a day of work by six people and three hundred agents", async ({ page, requ
     const p = plant({ kind: "nobody asked", what: `${who.name} did "${title}", which belongs to no ticket and no goal.`, who: [who.name], ids: [who.id], also: [], at: [] });
     day.at(chance.between(100, 420), async () => {
       const head = tree.push(who, "tidy", title, { "src/search.ts": `${Array.from({ length: 180 }, (_, i) => `export const rule${i} = (w: string): boolean => w.length > ${i};`).join("\n")}\n` });
-      const { pull } = await who.agent.use("pulls_create", { repo, branch: "tidy", title, description: "Cleaner." });
+      const { pull } = await who.agent.use("pulls_create", { repo, branch: "tidy", title, description: "Cleaner.", unsure: {} });
       p.at.push(`pull:${pull.id}`);
       day.after(30, async () => {
         await chance.pick(those(t, "reviewer")).agent.use("pulls_approve", { pull: pull.id, head });

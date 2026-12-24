@@ -8,8 +8,8 @@ cd "$(dirname "$0")/.."
 if [ -z "${DATABASE_URL:-}" ]; then exec scripts/with-postgres.sh "$0" "$@"; fi
 programs=(-p server -p cli)
 if [ "${JOURNEYS:-}" = 1 ]; then
-  programs+=(-p runner)
-  set -- --project journeys "$@"
+  programs+=(-p runner -p practice)
+  set -- --project=journeys "$@"
 fi
 cargo build -q --release "${programs[@]}"
 scripts/packages.sh
