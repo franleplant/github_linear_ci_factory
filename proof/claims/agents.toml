@@ -1717,7 +1717,7 @@ check = "a person sees that agents hold back because of a rule that one of them 
 limits = "Three agents that work from outside, with texts written for this. Nothing shows what a model makes of the answer."
 
 [[claim]]
-supports = ["G11", "FAC-3", "FAC-8"]
+supports = ["G11", "FAC-8"]
 claim = "Wherever between two commits a server dies, or is so slow that another does its work, an agent does what it wants once, only while its run is running, and asks people the same thing once."
 level = "checked_within_limits"
 covers = "code"
@@ -1726,7 +1726,7 @@ check = "an_agent_does_and_asks_everything_once_in_every_order"
 limits = "One agent that asks a question and makes a ticket at once, with one death and one such meeting. The model answers from a fixed list, the network and the clock are made up, the store is the one in memory, and time moves on only to the next moment at which something is due. Helpers, machines and approvals are not in it."
 
 [[claim]]
-supports = ["G11", "G16", "FAC-3"]
+supports = ["G11", "G16"]
 claim = "In whatever order its model fails, an answer is lost or a server dies, an agent's run can still come to an end, and no money stays set aside for a request."
 level = "checked_within_limits"
 covers = "code"
