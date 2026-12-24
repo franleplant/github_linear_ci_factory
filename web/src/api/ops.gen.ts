@@ -6095,6 +6095,45 @@ export type Whose = "people" | "agents" | "plumbline";
 export type Why = "mention" | "group" | "everyone" | "direct" | "decision" | "answer" | "not_sent";
 /** Why evidence does not raise what is said about a claim. */
 export type WhyNotCounted = "failed" | "undecided" | "inconsistent" | "out_of_date" | "retried" | "reported" | "model_only" | "by_producer";
+/** Open work of an agent that someone should look at. */
+export type WishAstray = {
+  /** The work, such as `pull:12`. */
+  about: string;
+  title: string;
+  /** The agent, or whoever answers for the workflow. */
+  by: string;
+  trouble: WishTrouble;
+  /** In one sentence, why. */
+  what: string;
+  /** What ended or changed, such as `ticket:k3f9`. */
+  because?: string | null;
+  /** When the work began, in milliseconds since 1970. */
+  since: number;
+};
+/** Where the way back ends. */
+export type WishEnd = "nobody" | "gone" | "hidden" | "workflow" | "goal" | "person";
+/** A ticket or goal that work is for. */
+export type WishServed = {
+  /** Such as `ticket:k3f9`, `project:harbor` or `initiative:growth`. */
+  about: string;
+  title: string;
+  over: boolean;
+};
+/** One step on the way from a wish to the work. */
+export type WishStep = {
+  /** The object, such as `ticket:k3f9`. Absent if you cannot read it or it is gone. */
+  about?: string | null;
+  title: string;
+  /** What happened here, in one sentence. */
+  what: string;
+  by?: Author | null;
+  /** The beginning of what was asked for here, in the words of whoever asked. Comparing one step with the next shows how the request changed. */
+  words?: string | null;
+  /** Milliseconds since 1970. Absent if you cannot read it. */
+  at?: number | null;
+};
+/** Why someone should look at work that goes on. */
+export type WishTrouble = "unasked" | "over" | "changed";
 /** A claim that no longer counts, with who said so and why. */
 export type WithdrawnClaim = {
   claim: ClaimText;
@@ -16925,6 +16964,54 @@ export interface Ops {
   /** There was too much to look at everything. Narrow it down. */
   cut: boolean;
 } };
+  /** Open work of agents that nobody asked for, or whose ticket or goal was closed or changed since it began, so that you can stop it, redirect it, or say that you want it. */
+  "wish.astray": { input: {
+  /** Only the work of agents and workflows that you, or a team of yours, answer for. */
+  mine?: boolean;
+}; output: {
+  /** What began last comes first. */
+  items: (WishAstray)[];
+  /** How many more there are. */
+  more: number;
+} };
+  /** Whose request a piece of work serves: a person's own words or a workflow and who answers for it, then everyone who passed it on, and the ticket and goals that it is for. It says so if nobody asked, or if what it is for was closed or changed. */
+  "wish.show": { input: {
+  /** The work, such as `run:9x2c`, `pull:12`, `ticket:k3f9` or `decision:7hd2`. */
+  of: string;
+}; output: {
+  end: WishEnd;
+  /** From the wish to what you asked about, which is last. */
+  steps: (WishStep)[];
+  /** Whom to ask about it: whoever asked, or who answers for the workflow or the agent. */
+  accountable?: Subject | null;
+  /** The tickets and goals that it is for, the nearest first, as far as you can read them. */
+  serves: (WishServed)[];
+  /** Why someone should look at it, if it is not done yet. */
+  trouble?: WishTrouble | null;
+  /** What ended or changed. */
+  because?: string | null;
+  /** More leads here than was looked at. */
+  cut: boolean;
+} };
+  /** Says that you want a piece of work to go on, although nobody had asked for it, or what it was for was closed or changed. From then on it counts as your wish. Only a person can say so. */
+  "wish.want": { input: {
+  /** The work, such as `run:9x2c`, `pull:12`, `ticket:k3f9` or `decision:7hd2`. */
+  of: string;
+}; output: {
+  end: WishEnd;
+  /** From the wish to what you asked about, which is last. */
+  steps: (WishStep)[];
+  /** Whom to ask about it: whoever asked, or who answers for the workflow or the agent. */
+  accountable?: Subject | null;
+  /** The tickets and goals that it is for, the nearest first, as far as you can read them. */
+  serves: (WishServed)[];
+  /** Why someone should look at it, if it is not done yet. */
+  trouble?: WishTrouble | null;
+  /** What ended or changed. */
+  because?: string | null;
+  /** More leads here than was looked at. */
+  cut: boolean;
+} };
   /** Stops something that takes a while. What it has done already stays done. */
   "work.cancel": { input: {
   work: string;
@@ -18214,6 +18301,9 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "views.remove": { title: "Remove view", about: "Removes a saved view for everyone who uses it. The tickets stay as they are.", query: false, destructive: true, needs: ["view"], fields: {"view":"text"} },
   "views.save": { title: "Save view", about: "Keeps a way of looking at tickets, for yourself or for a team.", query: false, destructive: false, needs: ["name","look"], fields: {"view":"text","name":"text","share_with":"text","look":"json"} },
   "views.show": { title: "Look at tickets", about: "Tickets of one or more teams, filtered, grouped and sorted as you say. Give the identifier of a saved view, or say what you want to see.", query: true, destructive: false, needs: [], fields: {"view":"text","look":"json","limit":"json"} },
+  "wish.astray": { title: "Work without a wish", about: "Open work of agents that nobody asked for, or whose ticket or goal was closed or changed since it began, so that you can stop it, redirect it, or say that you want it.", query: true, destructive: false, needs: [], fields: {"mine":"flag"} },
+  "wish.show": { title: "Whose wish this is", about: "Whose request a piece of work serves: a person's own words or a workflow and who answers for it, then everyone who passed it on, and the ticket and goals that it is for. It says so if nobody asked, or if what it is for was closed or changed.", query: true, destructive: false, needs: ["of"], fields: {"of":"text"} },
+  "wish.want": { title: "I want this", about: "Says that you want a piece of work to go on, although nobody had asked for it, or what it was for was closed or changed. From then on it counts as your wish. Only a person can say so.", query: false, destructive: false, needs: ["of"], fields: {"of":"text"} },
   "work.cancel": { title: "Cancel lengthy work", about: "Stops something that takes a while. What it has done already stays done.", query: false, destructive: false, needs: ["work"], fields: {"work":"text"} },
   "work.get": { title: "Lengthy work", about: "How far something is that takes a while: what is done, whether it goes on, and why it stopped if it failed.", query: true, destructive: false, needs: ["work"], fields: {"work":"text"} },
   "work.list": { title: "All lengthy work", about: "What takes a while and was started in places you can see. What still goes on comes first, then the newest.", query: true, destructive: false, needs: [], fields: {"after":"text"} },
@@ -18518,6 +18608,7 @@ export const events: Record<string, string> = {
   "view.pinned": "Someone pinned or unpinned a view.",
   "view.removed": "A view of tickets was removed.",
   "view.saved": "A view of tickets was saved or changed.",
+  "wish.wanted": "A person said that they want a piece of work to go on.",
   "work.ended": "Something that takes a while finished, failed or was cancelled.",
   "work.started": "Something that takes a while was started.",
   "workflow.accepted": "Someone accepted a change to a workflow that waited.",

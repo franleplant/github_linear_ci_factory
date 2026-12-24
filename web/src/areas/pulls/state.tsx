@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import type { FileKind, Listed, Needed, NeededFrom, PullRequest, Subject, Verdict } from "../../api/ops.gen";
 import { useAll } from "../../api/client";
 import { fromServer, plural, t } from "../../text";
-import { By, type Mark, Rows, StatusMark, Tag, Time, type Tone, Who } from "../../ui";
+import { By, type Mark, Rows, StatusMark, Tag, Time, type Tone, Who, WishMark } from "../../ui";
 import type { Detail } from "./types";
 
 export const home = (id: number): string => `/pulls/${id}`;
@@ -106,6 +106,7 @@ export function PullRows(p: { label: string; items: Listed[]; repo?: boolean }) 
             </Link>
             {pull.state === "open" && approvals > 0 && <Tag tone="good">{plural(approvals, { one: "{n} approval", other: "{n} approvals" })}</Tag>}
             {pull.state === "open" && changes_requested && <Tag tone="bad">{t("Changes requested")}</Tag>}
+            {!isFinished(pull) && <WishMark subject={`pull:${pull.id}`} />}
             {pull.auto && !isFinished(pull) && <Tag tone="active">{t("Merges when ready")}</Tag>}
           </span>
           <span className="pull-repo mono muted">{p.repo !== false && <bdi>{repo_name}</bdi>}</span>
