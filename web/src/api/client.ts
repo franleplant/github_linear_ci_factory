@@ -243,8 +243,8 @@ function sent(client: QueryClient, data: string): void {
   }
 }
 
-/** Its parts are any, because the compiler cannot write out every input beside every name. */
-const keyOf = (...parts: unknown[]): QueryKey => parts;
+/** All inputs together are too many for the type of a pair with one of them, so here they are only something. */
+const keyOf = (op: OpName, input: unknown): QueryKey => [op, input];
 const reading = <O extends OpName>(op: O, input: Ops[O]["input"], enabled: boolean) => ({
   queryKey: keyOf(op, input),
   queryFn: async ({ client, queryKey }: { client: QueryClient; queryKey: QueryKey }) => (await read(client, queryKey)) as Ops[O]["output"],
@@ -410,7 +410,7 @@ export async function hashOf(secret: string): Promise<string> {
 /** What an action would do, without doing it (MCP-10). */
 export function usePreview<O extends OpName>(op: O, input: Ops[O]["input"], enabled: boolean) {
   return useQuery<Happening[], Refused>({
-    queryKey: keyOf("preview", op, input),
+    queryKey: ["preview", op, input] as QueryKey,
     queryFn: async () => (await ask(op, input, { preview: true })).events,
     retry: false,
     networkMode: "always",

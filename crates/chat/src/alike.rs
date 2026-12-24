@@ -21,6 +21,8 @@ struct Kind {
     question: String,
     /// In the order in which they are given, because an answer names one by its number.
     options: Vec<String>,
+    /// What each option would carry out. The same words can stand for another action.
+    does: Vec<Option<String>>,
     /// Where it is asked, and what kinds of things the answer affects.
     place: Scope,
     affects: BTreeSet<String>,
@@ -34,6 +36,7 @@ fn kind(d: &Decision) -> Option<Kind> {
     (!d.needs_person && !d.options.iter().any(|o| o.approves)).then(|| Kind {
         question: plain(&d.question),
         options: d.options.iter().map(|o| plain(&o.label)).collect(),
+        does: d.options.iter().map(|o| o.does.as_ref().map(|x| x.operation.clone())).collect(),
         place: d.place.clone(),
         affects: d.about.iter().map(|a| a.split(':').next().unwrap_or_default().to_owned()).collect(),
     })
