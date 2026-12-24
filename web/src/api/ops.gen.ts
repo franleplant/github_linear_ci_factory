@@ -3331,6 +3331,8 @@ export type ImportAccepted = {
   /** Only what was written by people who are members with write access here. */
   only_members: boolean;
   count: number;
+  /** The code too: its branches, its tags, and the commits of pull requests that merged. */
+  code?: boolean;
   /** Still going through it. */
   going: boolean;
 };
@@ -14877,7 +14879,7 @@ export interface Ops {
   /** When your last visit was, in milliseconds since 1970. `home.look` begins a new one. */
   last_visit: number;
 } };
-  /** Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included. */
+  /** Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote, which leaves out code. All of it includes branches, tags and pull requests that merged, but not the commits of others, which are accepted by approving them. What others changed since is not included. */
   "imports.accept": { input: {
   import: string;
   /** Only what was written by people who are members with write access where it is now. */
@@ -23805,7 +23807,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "home.count": { title: "How much needs you", about: "How many things need you now. Quicker than reading them all.", query: true, destructive: false, needs: [], fields: {} },
   "home.look": { title: "Look at what needs you", about: "Says that you are looking at what needs you. After half an hour without this, the next look begins a new visit, and what landed since the last one is shown.", query: false, destructive: false, needs: [], fields: {} },
   "home.show": { title: "Now", about: "What needs you now: decisions, reviews, your tickets and changes, and what was said to you, each with what settles it. Open flags and failures in production come first, then what people wait for, then what agents wait for, each by how long. Also what the agents you answer for are doing, and what landed since your last visit.", query: true, destructive: false, needs: [], fields: {} },
-  "imports.accept": { title: "Accept import", about: "Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","only_members":"flag"} },
+  "imports.accept": { title: "Accept import", about: "Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote, which leaves out code. All of it includes branches, tags and pull requests that merged, but not the commits of others, which are accepted by approving them. What others changed since is not included.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","only_members":"flag"} },
   "imports.begin": { title: "Import", about: "Writes what an import found, or goes on with one that was stopped. Work goes on meanwhile, and nobody is notified of what arrives.", query: false, destructive: false, needs: ["import"], fields: {"import":"text","twice":"flag"} },
   "imports.conflicts": { title: "Import conflicts", about: "Fields that were changed both here and there since the last import. They stay as they are here until someone decides.", query: true, destructive: false, needs: ["import"], fields: {"import":"text","after":"text"} },
   "imports.get": { title: "Import", about: "How far an import is: what it found, what it made and changed here, and what it left out.", query: true, destructive: false, needs: ["import"], fields: {"import":"text"} },

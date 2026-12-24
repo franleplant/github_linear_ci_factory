@@ -18,5 +18,11 @@ test("Sunday has two numbers and is one day", () => {
 });
 
 test("what a short sentence cannot say is left as it is", () => {
-  for (const s of ["*/7 * * * *", "5 * * * *", "0 9 1 1 *", "0 9 1 * 1", "0 9 * * MON", "0 9-17 * * *", "0 */6 * * 1", "61 9 * * *", "0 9 * *", "0 9 * * * 2027", ""]) assert.equal(readSchedule(s), undefined, s);
+  for (const s of ["*/7 * * * *", "5 * * * *", "0 9 1 1 *", "0 9 1 * 1", "0 9 * * MO", "0 9-17 * * *", "0 */6 * * 1", "61 9 * * *", "0 9 * *", "0 9 * * * 2027", ""]) assert.equal(readSchedule(s), undefined, s);
+});
+
+test("days can be named, as in what the server suggests", () => {
+  assert.deepEqual(readSchedule("0 9 * * mon-fri"), readSchedule("0 9 * * 1-5"));
+  assert.deepEqual(readSchedule("0 9 * * SAT,sun"), readSchedule("0 9 * * 6,0"));
+  assert.equal(readSchedule("0 9 * * someday"), undefined);
 });

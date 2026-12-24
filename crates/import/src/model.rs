@@ -183,6 +183,9 @@ pub struct Accepted {
     /// Only what was written by people who are members with write access here.
     pub only_members: bool,
     pub count: u64,
+    /// The code too: its branches, its tags, and the commits of pull requests that merged.
+    #[serde(default)]
+    pub code: bool,
     /// Still going through it.
     pub going: bool,
 }

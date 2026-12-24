@@ -142,7 +142,7 @@ fn place(v: &View, repo: &Repo, s: &impl Source, tips: &[Oid], f: &CredentialAt)
     if s.header(f.object).map_err(fault)?.is_some_and(|h| h.0 == Kind::Commit) {
         return Ok(Whereabouts { path: None, commit: Some(f.object) });
     }
-    let refs = v.list::<Ref>(&(&repo.id,), None, 1000)?.items;
+    let refs = v.as_system("only where its commits are is needed", |v| v.list::<Ref>(&(&repo.id,), None, 1000))?.items;
     let old: Vec<Oid> =
         refs.iter().filter(|r| r.name.starts_with(HEADS)).map(Ref::target).filter(|t| !tips.contains(t)).collect();
     let known: Vec<Oid> = old.into_iter().filter(|o| matches!(s.header(*o), Ok(Some(_)))).collect();
@@ -164,7 +164,7 @@ pub(crate) fn origin(v: &View, repo: &Repo, s: &Reader, object: Oid) -> Result<W
     if s.kind(object)? == Some(Kind::Commit) {
         return Ok(Whereabouts { path: None, commit: Some(object) });
     }
-    let refs = v.list::<Ref>(&(&repo.id,), None, 1000)?.items;
+    let refs = v.as_system("only where its commits are is needed", |v| v.list::<Ref>(&(&repo.id,), None, 1000))?.items;
     let tips: Vec<Oid> = refs.iter().map(Ref::target).collect();
     brought(s, &tips, &[], object)
 }

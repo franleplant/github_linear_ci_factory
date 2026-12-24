@@ -491,6 +491,23 @@ pub fn current(v: &View, repo: &Repo, name: &str) -> Result<Option<Ref>, Fault> 
     v.get(&(repo.id.clone(), name.to_owned()))
 }
 
+/// The branches and tags for which `wanted` holds. A run that reads them has read nothing of the
+/// others, such as the commits of a stranger's pull request, which are kept under names of
+/// Plumbline's own (ACC-14).
+pub fn names(v: &View, repo: &Repo, wanted: impl Fn(&Ref) -> bool) -> Result<Vec<Ref>, Fault> {
+    let all = v.as_system("only what is wanted is read as whoever asks, below", |v| {
+        let all = v.list::<Ref>(&(&repo.id,), None, usize::MAX)?.items;
+        Ok(all.into_iter().filter(|r| (r.branch().is_some() || r.tag().is_some()) && wanted(r)).collect::<Vec<_>>())
+    })?;
+    all.iter().filter_map(|r| v.get::<Ref>(&(repo.id.clone(), r.name.clone())).transpose()).collect()
+}
+/// Whether nothing was ever pushed to it.
+pub fn is_empty(v: &View, repo: &Repo) -> Result<bool, Fault> {
+    v.as_system("only whether there is anything is learned from it", |v| {
+        Ok(v.list::<Ref>(&(&repo.id,), None, 1)?.items.is_empty())
+    })
+}
+
 /// One move, as asked for.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Move {
@@ -734,7 +751,9 @@ fn in_the_way(v: &View, repo: &Repo, name: &str) -> Result<(), Fault> {
     let inside = format!("{name}/");
     let mut after = None;
     loop {
-        let page = v.list::<Ref>(&(&repo.id,), after.as_deref(), 500)?;
+        let page = v.as_system("only a name that is in the way is told", |v| {
+            v.list::<Ref>(&(&repo.id,), after.as_deref(), 500)
+        })?;
         if let Some(r) = page.items.iter().find(|r| r.name.starts_with(&inside)) {
             return clash(&r.name);
         }

@@ -1,6 +1,7 @@
 use super::browse::CommitView;
 use super::find;
 use crate::checks::{CheckResult, ReportedResult, labelled};
+use crate::gate;
 use crate::model::*;
 use crate::transfer::{MovedTo, moved};
 use kernel::access::{Place, names::VisibilityName};
@@ -87,7 +88,7 @@ pub fn show(v: &View, repo: Repo) -> Result<RepoView, Fault> {
         moved_to: moved(v, &repo)?,
         visibility: v.seen(&place.scope)?.into(),
         access: v.level(&repo.scope())?.into(),
-        empty: v.list::<Ref>(&(&repo.id,), None, 1)?.items.is_empty(),
+        empty: gate::is_empty(v, &repo)?,
         repo,
         doing: None,
     })

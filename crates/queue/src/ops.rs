@@ -6,7 +6,7 @@ use crate::model::*;
 use crate::others::{Gives, others};
 use code::Repo;
 use code::gate;
-use code::model::{HEADS, Ref};
+use code::model::HEADS;
 use kernel::access::Author;
 use kernel::op::RefusalCode;
 use kernel::tx::Page;
@@ -290,7 +290,7 @@ impl Query for List {
         };
         let one = i.repo.map(|r| code::ops::find(v, &r)).transpose()?;
         if let Some(repo) = &one {
-            for r in v.list::<Ref>(&(&repo.id,), None, usize::MAX)?.items {
+            for r in code::gate::names(v, repo, |r| r.branch().is_some())? {
                 if let Some(branch) = r.name().strip_prefix(HEADS)
                     && needs_queue(v, repo, branch)?
                 {
