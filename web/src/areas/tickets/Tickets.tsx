@@ -60,8 +60,8 @@ function TeamPage(p: Showing & { actions?: ReactNode; children: ReactNode }) {
   const toDecide = useTriage(team).data?.groups.reduce((n, g) => n + g.tickets.length, 0) ?? 0;
   const counts: Record<string, number> = { conflicts: waiting, ...(toDecide ? { triage: toDecide } : {}) };
   const tabs: [string, string][] = [
-    ["ready", t("Ready")],
     ["open", t("Open")],
+    ["ready", t("Ready")],
     ["closed", t("Closed")],
     ["triage", t("Triage")],
     ["views", t("Views")],
@@ -160,6 +160,7 @@ function Listed(p: { team: string; view: string }) {
         <>
           {p.view === "open" ? (
             <Selecting team={p.team} tickets={r.items}>
+              <Flagged team={p.team} />
               {shown(r.items, p.view)}
             </Selecting>
           ) : (
@@ -173,7 +174,7 @@ function Listed(p: { team: string; view: string }) {
 }
 
 function Team(p: { teams: Place[]; team?: string; view?: string }) {
-  const { team = p.team ?? "", view = p.view ?? "ready" } = useParams();
+  const { team = p.team ?? "", view = p.view ?? "open" } = useParams();
   const page = (children: ReactNode, actions: ReactNode = <NewTicket team={team} />) => (
     <TeamPage key={team} teams={p.teams} team={team} view={view} actions={actions}>
       {children}

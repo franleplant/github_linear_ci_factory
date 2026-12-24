@@ -43,6 +43,8 @@ function Sidebar(p: { narrow: boolean }) {
   const read = useRead("chat.overview", {});
   const later = useRead("chat.scheduled", {});
   const mine = useAll("decisions.list", { mine: true });
+  const me = useRead("access.me", {}).data?.id;
+  const own = (l: ChannelLine) => me === undefined || !l.channel.between || l.channel.between.includes(me);
   const waiting = useOutboxAtStart().filter((w) => w.problem);
   const go = useNavigate();
   const views = (o: { threads: string[]; mentions: number; channels: ChannelLine[]; direct: ChannelLine[] }): [string, ReactNode, string, number][] => [
@@ -102,10 +104,21 @@ function Sidebar(p: { narrow: boolean }) {
                 <h2>{t("Direct messages")}</h2>
                 <NewDirect />
               </header>
-              {o.direct.map((l) => (
+              {o.direct.filter(own).map((l) => (
                 <Line key={l.channel.id} line={l} />
               ))}
             </nav>
+            {/* Someone who answers for agents can read what those tell each other. It is not written to them. */}
+            {!o.direct.every(own) && (
+              <nav aria-label={t("Between your agents")}>
+                <header>
+                  <h2>{t("Between your agents")}</h2>
+                </header>
+                {o.direct.filter((l) => !own(l)).map((l) => (
+                  <Line key={l.channel.id} line={l} />
+                ))}
+              </nav>
+            )}
           </>
         )}
       </Loaded>

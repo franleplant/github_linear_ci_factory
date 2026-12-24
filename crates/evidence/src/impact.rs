@@ -1,4 +1,4 @@
-//! What a change can affect beyond itself (EV-18), and whether it can be taken back.
+//! What a change can affect beyond itself (EV-18). What stands in the way of taking it back is in `revert`.
 
 use crate::change::FileChange;
 use crate::source::{self, Language, Symbol, What};
@@ -34,19 +34,6 @@ pub struct Effect {
     pub breaking: bool,
 }
 
-/// Whether taking the change back restores how things were.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "snake_case")]
-#[schemars(rename = "RevertSafety")]
-pub enum Revert {
-    /// Nothing was found that would outlast it.
-    Safe,
-    /// It changes stored data or infrastructure, which stay as they are when code goes back.
-    Care,
-    /// It deletes something that taking it back does not bring back.
-    Loses,
-}
-
 pub fn effects(files: &[FileChange]) -> Vec<Effect> {
     let mut out = Vec::new();
     for f in files.iter().filter(|f| !f.generated || is_manifest(&f.path)) {
@@ -58,17 +45,6 @@ pub fn effects(files: &[FileChange]) -> Vec<Effect> {
     out.sort();
     out.dedup();
     out
-}
-
-pub fn revert(effects: &[Effect]) -> Revert {
-    let data = || effects.iter().filter(|e| e.affects == Affects::StoredData);
-    if data().any(|e| e.breaking) {
-        Revert::Loses
-    } else if data().next().is_some() || effects.iter().any(|e| e.affects == Affects::Cost) {
-        Revert::Care
-    } else {
-        Revert::Safe
-    }
 }
 
 /// The declaration without its body, in one line.
@@ -393,7 +369,7 @@ fn configuration(f: &FileChange, out: &mut Vec<Effect>) {
     }
 }
 /// A value that looks like a secret is not repeated where more people may look.
-fn hide(l: &str) -> String {
+pub(crate) fn hide(l: &str) -> String {
     let low = l.to_lowercase();
     match l.split_once(['=', ':']) {
         Some((k, _)) if ["secret", "password", "token", "key"].iter().any(|w| low.contains(w)) => format!("{k} …"),
