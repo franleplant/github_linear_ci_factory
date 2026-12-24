@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { type Leaving, Outbox } from "../src/areas/chat/outbox.ts";
-import { type Changes, Stream } from "../src/areas/chat/stream.ts";
+import { type Changes, Stream, reacted } from "../src/areas/chat/stream.ts";
 
 type Said = { id: string; n: number; text: string };
 
@@ -210,5 +210,32 @@ test("shows a conversation as it is after any mix of pages, changes, and answers
     // Until an answer comes, a device cannot know that something expired. One always does.
     s.take(s.at, server.changes(s.at, 2));
     assert.deepEqual(s.all, server.stored.slice(Math.max(s.from, server.first) - 1), `seed ${seed}`);
+  }
+});
+
+/** What `show` in `crates/chat/src/reading.rs` answers for these reactions, in the order they are kept. */
+function shown(by: Map<string, string[]>, me: string) {
+  const emojis = [...by].filter(([, who]) => who.length > 0).sort(([a], [b]) => (a < b ? -1 : 1));
+  return emojis.map(([emoji, who]) => ({ emoji, count: who.length, mine: who.includes(me), names: who.slice(0, 10) }));
+}
+
+test("a reaction shows at once what the server will answer", () => {
+  for (let seed = 1; seed <= 500; seed++) {
+    const roll = dice(seed);
+    const pick = <T>(all: T[]): T => all[Math.floor(roll() * all.length)] as T;
+    const emojis = ["👍", "🎉", ":shipit:", "☕"];
+    const others = Array.from({ length: 14 }, (_, n) => `other ${n}`);
+    const by = new Map(emojis.map((e) => [e, others.filter(() => roll() < 0.4)]));
+    let m = { id: "m", reactions: shown(by, "zoe") };
+    for (let n = 0; n < 6; n++) {
+      const [emoji, on] = [pick(emojis), roll() < 0.5];
+      const who = (by.get(emoji) ?? []).filter((w) => w !== "zoe");
+      by.set(emoji, on ? [...who, "zoe"] : who);
+      m = reacted(m, emoji, on, "zoe");
+      const plain = (all: typeof m.reactions) => all.map(({ names: _, ...r }) => r);
+      assert.deepEqual(plain(m.reactions), plain(shown(by, "zoe")), `seed ${seed}`);
+      // Names after the tenth are not known here, so only that nobody is named who is not there.
+      for (const r of m.reactions) assert.ok(r.names.every((w) => by.get(r.emoji)?.includes(w)) && r.names.length <= r.count);
+    }
   }
 });
