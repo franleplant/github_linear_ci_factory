@@ -3,6 +3,7 @@ import { lazy } from "react";
 import { call } from "../../api/client";
 import { t } from "../../text";
 import { type Area, StatusMark, screen } from "../../ui";
+import { BatchStatus } from "./Batch";
 import { ended, named } from "./words";
 
 export const evidence: Area = {
@@ -21,6 +22,11 @@ export const evidence: Area = {
       to: (id) => `/evidence/e/${id}`,
       preview: lazy(() => import("./Shared").then((m) => ({ default: m.SharedResult }))),
       look: async (id) => {
+        // What an agent sent in is a whole report, and one result of it has a number behind a dot.
+        if (!id.includes(".")) {
+          const { report } = await call("evidence.results", { report: id });
+          return { title: [report.tool, report.version].filter(Boolean).join(" "), status: <BatchStatus of={report} /> };
+        }
         const { result } = await call("evidence.get", { evidence: id });
         const [mark, tone] = result.ended === "passed" ? (["done", "good"] as const) : result.ended === "failed" ? (["failed", "bad"] as const) : (["dashed", "wait"] as const);
         return {

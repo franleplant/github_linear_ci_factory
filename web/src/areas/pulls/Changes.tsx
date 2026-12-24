@@ -325,15 +325,17 @@ function Files(p: { detail: Detail; me: string | undefined; out: Out; since: num
   if (written.length > 0) groups.set(t("Written by programs"), written);
   const list = [...groups].map(([group, of]) => (
     <Fragment key={group}>
-      {group && <h3>{group}</h3>}
+      {group && <h2>{group}</h2>}
       <ul>{of.map(line)}</ul>
     </Fragment>
   ));
   return (
     <div className="change-page">
-      <nav className="change-list" aria-label={t("Changed files")}>
-        {list}
-      </nav>
+      {files.length > 1 && (
+        <nav className="change-list" aria-label={t("Changed files")}>
+          {list}
+        </nav>
+      )}
       <div className="changes">
         {p.tools(viewed, own.length)}
         <p className="muted small">

@@ -89,8 +89,8 @@ async function offers(page: Page): Promise<Set<string>> {
         const keys = [...e.querySelectorAll<HTMLElement>("kbd, .keys")].map((k) => k.innerText);
         const text = keys.reduce((t, k) => (t.trim().endsWith(k) ? t.trim().slice(0, -k.length) : t), (e as HTMLElement).innerText);
         const name = e.getAttribute("aria-label") || label || text || e.getAttribute("title") || "";
-        // A count at the end, or how long ago it was, may have changed since the other screen was read.
-        const still = name.replaceAll(/\s+/g, " ").replaceAll(/\b(\d+ \w+ ago|\d+ (sec|min|h)|now|yesterday)\b/gi, "");
+        // A count at the end, or how long ago it was, may have changed since the other screen was read, and so may what is new.
+        const still = name.replaceAll(/\s+/g, " ").replaceAll(/\b(\d+ \w+ ago|\d+ (sec|min|h)|now|yesterday)\b/gi, "").replace(/( \d+)? \d+ new messages?$/, "");
         return still.trim() ? [still.trim().replaceAll(/ +/g, " ").replace(/ \d+$/, "")] : [];
       }),
     );
@@ -116,7 +116,11 @@ test("everything that a view offers on a wide screen, it offers on a phone", asy
   // decision on the first page is one of those in chat.
   const besides = (path: string) => (/^(home|chat)\b/.test(path) ? "beside" : path);
   // Two versions beside each other cannot be read on half a phone, so it shows one above the other.
-  const apart = ["Side by side"];
+  // A phone goes back from a thread instead of closing it, and what leads to the newest message is there
+  // only while that is out of sight.
+  const apart = ["Side by side", "Close", "Newest"];
+  // What a wide screen of the chat has beside this page, and a phone on a page of its own.
+  const beside = (path: string) => (path === "chat" ? "chat/unread" : /^(chat\/c\/\w+)\/t\//.exec(path)?.[1]);
   const wide = new Map<string, Map<string, string>>();
   const there = new Map<string, Set<string>>();
   for (const { path } of all) {
@@ -127,10 +131,18 @@ test("everything that a view offers on a wide screen, it offers on a phone", asy
       await open(p, path);
       await settle(p);
     }
-    const where = besides(path);
+    // Some addresses lead on, such as from an object to its place in the chat.
+    const at = new URL(page.url()).pathname.slice(org.length + 2);
+    const where = besides(at);
     const onPhone = await offers(small);
     if (path === "home") {
       await small.locator("#main .home-row a").first().tap();
+      await settle(small);
+      for (const x of await offers(small)) onPhone.add(x);
+    }
+    const other = beside(at);
+    if (other) {
+      await open(small, other);
       await settle(small);
       for (const x of await offers(small)) onPhone.add(x);
     }
@@ -264,8 +276,8 @@ test("a new organization is told what to do on every view", async ({ page }) => 
   const links = await page.locator(".side nav a, .everything a").evaluateAll((all) => all.map((a) => (a as HTMLAnchorElement).pathname));
   for (const path of links) {
     await page.goto(path);
-    // Without a team there is nothing to show, so this leads on to creating one.
-    if (path.endsWith("/home")) await page.waitForURL(/\/tickets$/);
+    // There is nothing to show yet, so this leads on to the first steps.
+    if (path.endsWith("/home")) await page.waitForURL(/\/start$/);
     await settle(page);
     await accessible(page, `${path}, empty`);
     const notice = page.locator('#main [data-state="empty"]').first();
