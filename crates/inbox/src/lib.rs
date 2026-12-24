@@ -7,6 +7,7 @@
 //! failed, and after a crash the follower goes on exactly where it was.
 
 pub mod away;
+pub mod device;
 pub mod follow;
 pub mod home;
 pub mod model;
@@ -38,6 +39,10 @@ pub fn register(r: Registry) -> Registry {
         .query::<routes::Get>()
         .command::<routes::Choose>()
         .query::<routes::Fetch>()
+        .query::<device::List>()
+        .command::<device::Add>()
+        .command::<device::Remove>()
+        .effect(device::PUSH, device::sent)
         .timer(routes::GO, routes::go)
         .effect(routes::MAIL, |_, _, _| Ok(()))
         .timer(ops::BACK, ops::is_back)
