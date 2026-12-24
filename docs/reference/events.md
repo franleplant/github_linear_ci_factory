@@ -2702,6 +2702,45 @@ A step of a run was given a secret.
 | `step` | text |  |
 
 
+## security.advisory_agreed
+
+The advisory is published in the moment in which the fix merges, or no longer.
+
+| Field | Value | |
+|---|---|---|
+| `report` | text |  |
+| `agreed` | yes or no |  |
+
+
+## security.advisory_drafted
+
+Someone wrote or changed what will be said in public about a vulnerability.
+
+| Field | Value | |
+|---|---|---|
+| `report` | text |  |
+
+
+## security.advisory_published
+
+A repository published an advisory about a vulnerability, or corrected one.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `advisory` | text |  |
+
+
+## security.advisory_withdrawn
+
+A repository took an advisory back.
+
+| Field | Value | |
+|---|---|---|
+| `repo` | text |  |
+| `advisory` | text |  |
+
+
 ## security.fix_merged
 
 The fix of a reported vulnerability was merged, so everyone who can read the repository sees it.
@@ -2750,6 +2789,16 @@ A private report was closed without a fix.
 | Field | Value | |
 |---|---|---|
 | `report` | text |  |
+
+
+## security.report_published
+
+The advisory for a private report was published.
+
+| Field | Value | |
+|---|---|---|
+| `report` | text |  |
+| `advisory` | text |  |
 
 
 ## security.report_reopened

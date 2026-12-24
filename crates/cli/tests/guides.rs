@@ -229,6 +229,8 @@ const NOT_YET: &[(&str, &str)] = &[
     ("chat.disconnect_channel", "needs a channel of a second organization"),
     ("chat.set_shared_members", "needs a channel of a second organization"),
     ("account.restore_organization", "needs one that is being deleted, which only a person does"),
+    ("security.advisory", "needs an advisory, which only a person publishes"),
+    ("security.hold_advisory", "needs a person who agreed to publish one"),
     ("start.remove_sample", "needs a sample that is made, which takes a while"),
     ("account.cancel_recovery", "needs someone recovering the account, and nobody is"),
     ("tickets.hand_back", "needs a pull request, and there are none yet"),

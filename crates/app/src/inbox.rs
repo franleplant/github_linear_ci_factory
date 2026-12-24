@@ -69,6 +69,7 @@ fn title(v: &View, subject: &str) -> Result<Option<String>, Fault> {
         "budget" => Some(budget_title(v, &id)?),
         "report" => Some("Reported content".into()),
         "hold" => Some("Legal hold".into()),
+        "advisory" => v.get::<code::advice::Advice>(&id)?.map(|a| a.text.title),
         "access_review" => v.get::<::access::reviews::Review>(&id)?.map(|_| "Access review".into()),
         "deployment" => v.get::<Deployment>(&id)?.map(|d| format!("{} to {}", d.name, d.target)),
         "repo" => {
@@ -172,6 +173,15 @@ fn security(tx: &mut Tx, h: &Happened) -> Result<(), Fault> {
         "security.people_changed" if h.event.data["let_in"] == true => {
             let n = notice(h, Kind::News, "You were let into a private report of a vulnerability.");
             tell(tx, h, &text(h, "member"), Why::Asked, &n)
+        }
+        "security.fix_merged" => {
+            settled(tx, &r.subject(), None, |w| w == waits)?;
+            let n = notice(h, Kind::Outcome, "The vulnerability you reported is fixed.");
+            tell(tx, h, &r.by.member, Why::Yours, &n)
+        }
+        "security.report_published" => {
+            let n = notice(h, Kind::Outcome, "The advisory for the vulnerability you reported is public.");
+            tell(tx, h, &r.by.member, Why::Yours, &n)
         }
         "security.report_closed" => {
             settled(tx, &r.subject(), None, |w| w == waits)?;

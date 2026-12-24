@@ -843,6 +843,7 @@ It answers:
 | `ecosystem` | crates.io\|npm\|Go\|PyPI\|RubyGems\|Packagist\|NuGet\|Maven |  |
 | `package` | text |  |
 | `names` | list of text | Under which it was published, such as its CVE number. |
+| `advisory` | text | Optional. The advisory of a repository here, by identifier, if that is where it was published. |
 | `summary` | text |  |
 | `severity` | unknown\|low\|medium\|high\|notice\|critical |  |
 | `published` | text | When it was published, as in `2026-12-22T09:45:02Z`. |
@@ -2421,6 +2422,7 @@ It answers:
 | `ecosystem` | crates.io\|npm\|Go\|PyPI\|RubyGems\|Packagist\|NuGet\|Maven |  |
 | `package` | text |  |
 | `names` | list of text | Under which it was published, such as its CVE number. |
+| `advisory` | text | Optional. The advisory of a repository here, by identifier, if that is where it was published. |
 | `summary` | text |  |
 | `severity` | unknown\|low\|medium\|high\|notice\|critical |  |
 | `published` | text | When it was published, as in `2026-12-22T09:45:02Z`. |
@@ -2491,7 +2493,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {repo, id, ecosystem, package, names, summary, severity, published, uses, found_at, gone_at, dismissed} | Those that need something done come first, the worst before the others. |
+| `items` | list of {repo, id, ecosystem, package, names, advisory, summary, severity, published, uses, found_at, gone_at, dismissed} | Those that need something done come first, the worst before the others. |
 | `stands` | list of {ecosystem, at, problem} | How far what is published is known, for each place that packages come from. |
 | `checking` | yes or no | Something changed, and is not compared yet. |
 | `has_packages` | yes or no | Whether any file names packages. |
