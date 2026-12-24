@@ -103,6 +103,10 @@ fn work() -> Vec<Kind> {
         "projects" t::projects::Project, "created_by", "Projects.";
         "project-updates" t::projects::ProjectReport, "by", "How projects were said to go.";
         "initiatives" t::projects::Initiative, "owner", "Initiatives.";
+        "customers" t::customers::Customer, "by", "Customers, and who is in touch with them.";
+        "customer-requests" t::customers::CustomerRequest, "by", "What customers asked for.";
+        "customer-messages" t::customers::CustomerNews, "", "Messages to customers that something is there, sent or not.";
+        "customer-senders" t::customers::MaySend, "by", "Workflows that a person let write to customers.";
         "documents" t::documents::Doc, "created_by", "Documents as they are now.";
         "document-edits" t::documents::DocEdit, "by", "Changes of documents.";
         "document-comments" t::remarks::DocComment, "by", "Comments on documents.";
