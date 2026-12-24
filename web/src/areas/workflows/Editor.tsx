@@ -24,6 +24,12 @@ const colors = HighlightStyle.define([
 ]);
 const look = [EditorView.lineWrapping, lineNumbers(), StreamLanguage.define(toml), syntaxHighlighting(colors)];
 
+const clouds: Completion[] = [
+  { label: "sts.amazonaws.com", detail: "AWS" },
+  { label: "https://iam.googleapis.com/projects/NUMBER/locations/global/workloadIdentityPools/POOL/providers/PROVIDER", detail: "Google Cloud" },
+  { label: "api://AzureADTokenExchange", detail: "Azure" },
+];
+
 type Values = Record<string, () => Completion[]>;
 /** What exists here that a field can name, by the field's path. */
 function useValues(place: string, writes: boolean): Values {
@@ -55,6 +61,7 @@ function useValues(place: string, writes: boolean): Values {
       "on.signed_with": secret,
       "may.secrets": secret,
       "steps.secrets": secret,
+      "may.prove": () => clouds,
       "may.deploy": target,
       "steps.deploy.to": target,
       "steps.ask.of": member,

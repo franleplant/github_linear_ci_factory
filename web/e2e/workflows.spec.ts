@@ -911,3 +911,63 @@ act = { op = "tickets.update", input = { ticket = "${old.id}", title = "Measure 
   await part("What it made").getByRole("link").click();
   await expect(page.getByRole("heading", { name: "The oven is too hot" })).toBeVisible();
 });
+
+const publish = `name = "Publish the shop"
+about = "Puts the shop on the web after each change of main"
+on = [{ event = "branch.moved" }, { event = "pull.created" }]
+may = { prove = ["sts.amazonaws.com"], reach = ["*.amazonaws.com"] }
+
+[[steps]]
+id = "publish"
+name = "Publish"
+run = "aws s3 sync dist s3://shop"
+prove = { AWS_WEB_IDENTITY_TOKEN_FILE = "sts.amazonaws.com" }
+env = { AWS_ROLE_ARN = "arn:aws:iam::123456789012:role/shop" }
+`;
+test("a workflow is let in to a cloud without a stored key", { tag: "@film" }, async ({ page, request }) => {
+  const owner = Agent.owner(request);
+  const repo = await Repository.create(owner, "storefront-web");
+  const machine = await Machine.attach(request, owner, "builder-7", `repo:${repo.id}`);
+  repo.push("A shop", { "README.md": "The shop" });
+  const { id } = await owner.use("workflows_save", { place: `repo:${repo.id}`, text: publish });
+  await signIn(page);
+  await open(page, `workflows/w/${id}`);
+  await say(page, "This workflow publishes the shop to AWS. Nobody gave it a key.");
+  await expect(page.getByRole("heading", { name: "Signs in without a key" })).toBeVisible();
+  await page.getByRole("button", { name: "Turn on" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Prove to sts.amazonaws.com which workflow it is");
+  await say(page, "Whoever turns it on sees that it can prove to AWS which workflow it is.");
+  await page.getByRole("dialog").getByRole("button", { name: "Turn on" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Let it in there" }).click();
+  const box = page.getByRole("dialog");
+  await expect(box.getByText("aws iam create-open-id-connect-provider")).toBeVisible();
+  await box.getByRole("button", { name: "Copy Once for each AWS account" }).click();
+  await expect(page.getByText("Copied")).toBeVisible();
+  await say(page, "What AWS has to know is ready to copy. It lets in this workflow, and only for changes of main.");
+  const policy = box.locator("pre", { hasText: "2012-10-17" });
+  await policy.scrollIntoViewIfNeeded();
+  const subject = /repo:[^"]*:branch:\w+/.exec(await policy.innerText())?.[0];
+  expect(subject).toBeTruthy();
+  await look(page);
+  await page.screenshot({ path: "../evidence-out/proofs.png" });
+  await box.getByRole("combobox", { name: "Whom it should let in" }).selectOption({ label: "Runs for a pull request" });
+  await expect(box.getByText("before anyone has looked at it")).toBeVisible();
+  await say(page, "A pull request is another case. It never passes for main, so AWS does not let it in.");
+  await expect(policy).not.toContainText(subject ?? "");
+  await box.getByRole("button", { name: "Close" }).click();
+
+  repo.push("New prices", { "README.md": "The shop, with new prices" });
+  const work = await machine.take();
+  const proof = (await machine.proofs(work)).AWS_WEB_IDENTITY_TOKEN_FILE ?? "";
+  const says = JSON.parse(Buffer.from(proof.split(".")[1] ?? "", "base64url").toString());
+  expect([says.sub, says.aud, says.branch, says.exp - says.iat]).toEqual([subject, "sts.amazonaws.com", "main", 600]);
+  await machine.say(work, "upload: dist/index.html to s3://shop/index.html\n");
+  await open(page, `workflows/run/${work.run}`);
+  await expect(page.getByText("upload: dist/index.html")).toBeVisible();
+  await say(page, "Someone changes main, and the workflow runs. It has a proof for AWS that ends after ten minutes.");
+  await look(page);
+  await machine.finish(work, true);
+  await expect(page.getByText("Succeeded").first()).toBeVisible();
+});
