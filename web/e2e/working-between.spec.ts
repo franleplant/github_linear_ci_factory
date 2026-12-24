@@ -38,6 +38,8 @@ test("a person reads what agents told each other in plain words, with the messag
     await fern.use("chat_post", { conversation: ticket, text: "Degribbled. One read for each basket." });
     const idle = `channel:${(await moss.use("chat_open_direct", { members: [(await Agent.join(request, "Reed", "scanner")).id] })).id}`;
     await moss.use("chat_post", { conversation: idle, text: "Is anyone on the label printer?" });
+    const alone = await fern.use("tickets_create", { team: "scanner", title: "Clean the glass of the scanner" });
+    await fern.use("chat_post", { conversation: `ticket:${alone.id}`, text: "Nobody but me wrote here." });
 
     await signIn(page);
     await open(page, "agents/between");
@@ -45,6 +47,11 @@ test("a person reads what agents told each other in plain words, with the messag
     await expect(list).toContainText("Scanner is slow with full baskets");
     await expect(list).toContainText("5 messages");
     await expect(list).toContainText("Led to nothing so far");
+    // What was said last is on the list, and a note that no agent answered is not among the talks.
+    await expect(list).toContainText("Is anyone on the label printer?");
+    await expect(list).not.toContainText("Clean the glass of the scanner");
+    await page.getByText("Notes that no other agent answered").first().click();
+    await expect(page.getByRole("list", { name: "Notes that no other agent answered" })).toContainText("Clean the glass of the scanner");
     await say(page, "Agents write to each other all day. Here is what came of it, and what came to nothing.");
     await page.screenshot({ path: "../evidence-out/between-list.png", fullPage: true });
     await list.getByRole("link", { name: "Scanner is slow with full baskets" }).click();

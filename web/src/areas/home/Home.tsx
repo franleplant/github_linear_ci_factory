@@ -457,7 +457,7 @@ function Shown(p: { home: Screen }) {
   const groups = useGroups(home.needs);
   const { need, asked } = useOpen(groups.flatMap((g) => g.needs));
   return (
-    <div className="home" data-open={asked}>
+    <div className="home" data-open={asked} data-calm={!need}>
       <div className="home-list">
         <Needs groups={groups} more={home.more} open={need} />
         {home.landed.length > 0 && <Landed home={home} />}
@@ -466,11 +466,20 @@ function Shown(p: { home: Screen }) {
       {need ? (
         <NeedOpen key={keyOf(need)} need={need} />
       ) : (
-        <div className="home-open home-nothing">
+        <div className="home-nothing">
           <Notice title={t("Nobody waits for you")}>
-            <p>
-              {t("Decisions, reviews and tickets that need you appear here, whoever is held up first.")} <Link to="/tickets">{t("Find something to work on")}</Link>
-            </p>
+            <p>{t("Decisions, reviews and tickets that need you appear here, whoever is held up first.")}</p>
+            <div className="actions">
+              <Link className="button" to="/plans">
+                {t("See the goals")}
+              </Link>
+              <Link className="button" to="/agents">
+                {t("See what agents do")}
+              </Link>
+              <Link className="button" to="/tickets">
+                {t("Find a ticket")}
+              </Link>
+            </div>
           </Notice>
         </div>
       )}
