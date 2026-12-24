@@ -4,7 +4,7 @@
 use ::chat::decisions::may_answer;
 use ::chat::model::{Decision, Outcome, Why};
 use ::chat::text::excerpt;
-use ::inbox::home::{Action, AgentWork, AllFinished, Desk, Finished, Need, NeedKind};
+use ::inbox::home::{Action, AgentNow, AgentWork, AllFinished, Desk, Finished, Need, NeedKind};
 use ::pulls::model::Review;
 use ::pulls::{Pull, State};
 use kernel::access::TeamMember;
@@ -366,7 +366,7 @@ fn ticket(v: &View, me: &str, t: Ticket) -> Result<Option<Need>, Fault> {
 }
 
 /// What each of these agents is doing. The questions are read once for all of them.
-fn doing(v: &View, agents: &[String]) -> Result<Vec<Vec<AgentWork>>, Fault> {
+fn doing(v: &View, agents: Vec<String>) -> Result<Vec<AgentNow>, Fault> {
     if agents.is_empty() {
         return Ok(vec![]);
     }
@@ -377,7 +377,8 @@ fn doing(v: &View, agents: &[String]) -> Result<Vec<Vec<AgentWork>>, Fault> {
             asked.entry(d.asked_by.member.clone()).or_default().push(d);
         }
     }
-    agents.iter().map(|a| one(v, a, asked.remove(a).unwrap_or_default())).collect()
+    let now = |agent: String| Ok(AgentNow { work: one(v, &agent, asked.remove(&agent).unwrap_or_default())?, agent });
+    agents.into_iter().map(now).collect()
 }
 fn one(v: &View, agent: &str, asked: Vec<Decision>) -> Result<Vec<AgentWork>, Fault> {
     let mut all = Vec::new();

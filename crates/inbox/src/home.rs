@@ -179,8 +179,8 @@ pub struct Desk {
     pub needs: fn(&View, &[String]) -> Result<Vec<Need>, Fault>,
     /// The kinds of objects that `needs` says everything about.
     pub kinds: &'static [&'static str],
-    /// What each of these agents is doing, as far as whoever asks can see it, in the same order.
-    pub doing: fn(&View, &[String]) -> Result<Vec<Vec<AgentWork>>, Fault>,
+    /// What each of these agents is doing, as far as whoever asks can see it.
+    pub doing: fn(&View, Vec<String>) -> Result<Vec<AgentNow>, Fault>,
     /// What was finished after a time, as far as whoever asks can see it, the latest first.
     pub finished: fn(&View, u64) -> Result<AllFinished, Fault>,
 }
@@ -243,8 +243,7 @@ impl Query for Show {
 
 /// What these agents are doing, those that are stuck first and those that do nothing last.
 fn now(v: &View, agents: Vec<String>) -> Result<Vec<AgentNow>, Fault> {
-    let work = (v.service::<Desk>()?.doing)(v, &agents)?;
-    let mut all: Vec<AgentNow> = agents.into_iter().zip(work).map(|(agent, work)| AgentNow { agent, work }).collect();
+    let mut all = (v.service::<Desk>()?.doing)(v, agents)?;
     all.sort_by_key(|a| (!a.work.iter().any(|w| w.stuck), a.work.is_empty(), a.agent.clone()));
     Ok(all)
 }

@@ -487,6 +487,10 @@ fn everyone_sees_what_an_agent_is_doing_and_whom_it_waits_for() {
     assert_eq!(of(&ada)["agents"][0]["agent"], bot.member.as_str());
     assert_eq!((&w["about"], &w["stuck"], &w["goal"]), (&json!(format!("ticket:{t}")), &json!(false), &json!(goal)));
 
+    // Whoever may see none of it is told of nobody at work (G8).
+    let hidden = of(&eve);
+    assert_eq!((&hidden["agents"], &hidden["others"]), (&json!([]), &json!(2)), "{hidden}");
+
     // It asks something about it: still one piece of work, which waits for her.
     let ask = json!({
         "conversation": format!("ticket:{t}"), "question": "In full?", "options": [{ "label": "Yes" }, { "label": "No" }],
@@ -514,10 +518,8 @@ fn everyone_sees_what_an_agent_is_doing_and_whom_it_waits_for() {
     assert_eq!(all[0]["goal"], json!(goal));
     o.ok(&ada, "pulls.approve", json!({ "pull": p["id"], "head": p["head"] }));
     assert_eq!(work(&ada)["waits_for"], Value::Null);
-
-    // Whoever may see none of it is told of nobody at work (G8).
-    let hidden = of(&eve);
-    assert_eq!((&hidden["agents"], &hidden["others"]), (&json!([]), &json!(2)), "{hidden}");
+    // Anyone may see the repository, but not the goal behind the change.
+    assert_eq!(work(&eve)["goal"], Value::Null);
 }
 
 #[test]
