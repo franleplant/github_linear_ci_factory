@@ -187,12 +187,13 @@ test("a type of ticket starts with a text and says what it needs", { tag: "@film
   await expect(form.getByLabel("Description")).toHaveValue("What happens:\n\nWhat should happen:");
   await expect(form.getByLabel("Acceptance criteria")).toHaveValue("A test fails without the repair");
   await say(page, "Choosing Bug brings the text of the team.");
-  await form.getByRole("button", { name: "Create ticket" }).click();
-  await expect(form.getByText(/needs a description and an estimate/)).toBeVisible();
-  await page.screenshot({ path: "../evidence-out/type-refused.png" });
-  await say(page, "Without what the team asks for, it is not created, and what is missing is named.");
-  await form.getByLabel("Description").fill("What happens: it goes out at noon.\n\nWhat should happen: it stays on.");
+  await expect(form.getByLabel("Estimate")).toHaveAttribute("required");
   await form.getByLabel("Estimate").fill("2");
+  await form.getByRole("button", { name: "Create ticket" }).click();
+  await expect(form.getByText(/needs a description\. Fill that in first/)).toBeVisible();
+  await page.screenshot({ path: "../evidence-out/type-refused.png" });
+  await say(page, "The text of the team alone does not count as a description, so what is missing is named.");
+  await form.getByLabel("Description").fill("What happens: it goes out at noon.\n\nWhat should happen: it stays on.");
   await form.getByRole("button", { name: "Create ticket" }).click();
   await expect(page.getByRole("heading", { name: "The lamp goes out at noon", level: 1 })).toBeVisible();
   await expect(page.getByText("A test fails without the repair")).toBeVisible();
