@@ -5,7 +5,7 @@ Everything that can be done with imports. [The guide](../guide/imports.md) expla
 
 ## Accept import
 
-Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.
+Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote, which leaves out code. All of it includes branches, tags and pull requests that merged, but not the commits of others, which are accepted by approving them. What others changed since is not included.
 
 A person has to confirm it with their own sign-in.
 
@@ -46,7 +46,7 @@ It answers:
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
 | `problem` | text | Optional. Why it failed or does not get on, and what to do. |
-| `accepted` | {by, at, round, only_members, count, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
+| `accepted` | {by, at, round, only_members, count, code, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
 | `began` | number | When writing began this time. |
@@ -99,7 +99,7 @@ It answers:
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
 | `problem` | text | Optional. Why it failed or does not get on, and what to do. |
-| `accepted` | {by, at, round, only_members, count, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
+| `accepted` | {by, at, round, only_members, count, code, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
 | `began` | number | When writing began this time. |
@@ -185,7 +185,7 @@ It answers:
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
 | `problem` | text | Optional. Why it failed or does not get on, and what to do. |
-| `accepted` | {by, at, round, only_members, count, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
+| `accepted` | {by, at, round, only_members, count, code, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
 | `began` | number | When writing began this time. |
@@ -272,7 +272,7 @@ It answers:
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
 | `problem` | text | Optional. Why it failed or does not get on, and what to do. |
-| `accepted` | {by, at, round, only_members, count, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
+| `accepted` | {by, at, round, only_members, count, code, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
 | `began` | number | When writing began this time. |
@@ -486,7 +486,7 @@ It answers:
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
 | `problem` | text | Optional. Why it failed or does not get on, and what to do. |
-| `accepted` | {by, at, round, only_members, count, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
+| `accepted` | {by, at, round, only_members, count, code, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
 | `began` | number | When writing began this time. |
@@ -595,7 +595,7 @@ It answers:
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
 | `problem` | text | Optional. Why it failed or does not get on, and what to do. |
-| `accepted` | {by, at, round, only_members, count, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
+| `accepted` | {by, at, round, only_members, count, code, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
 | `began` | number | When writing began this time. |
@@ -647,7 +647,7 @@ It answers:
 | `written` | number |  |
 | `missed` | number | Lines in the report on what was not imported. |
 | `problem` | text | Optional. Why it failed or does not get on, and what to do. |
-| `accepted` | {by, at, round, only_members, count, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
+| `accepted` | {by, at, round, only_members, count, code, going} | Optional. Who accepted what it brought, so that agents can rely on it. |
 | `elsewhere` | {import, count} | Optional. How many of the items it found were already brought in by another import, and by which. |
 | `next` | list |  |
 | `began` | number | When writing began this time. |

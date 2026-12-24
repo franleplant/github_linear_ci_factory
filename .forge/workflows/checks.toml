@@ -1,0 +1,19 @@
+name = "Checks"
+about = "The checks of the web app that need no database. scripts/check.sh runs all of them, and a few more."
+on = [{ event = "pull.tried" }, { event = "queue.testing" }]
+
+[may]
+reach = ["registry.npmjs.org"]
+
+[[steps]]
+id = "web"
+name = "Web"
+image = "mcr.microsoft.com/playwright:v1.65.2-noble"
+run = """
+mkdir -p out
+(cd web && npm ci --silent --no-audit --no-fund && npx tsc --noEmit -p .)
+node web/check/text.ts
+node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=out/tests.xml 'web/check/*.test.ts'
+"""
+check = "web"
+keep = [{ path = "out/tests.xml", format = "junit" }]

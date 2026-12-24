@@ -621,7 +621,7 @@ impl Command for KeepInStep {
     }
 }
 
-operation!(Accept: AcceptImport => Import, "imports.accept", "Accept import", "Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote. What others changed since is not included.", NEEDS_PERSON);
+operation!(Accept: AcceptImport => Import, "imports.accept", "Accept import", "Says that agents may rely on what an import brought, which otherwise counts as written by outsiders. For all of it, or only for what members with write access wrote, which leaves out code. All of it includes branches, tags and pull requests that merged, but not the commits of others, which are accepted by approving them. What others changed since is not included.", NEEDS_PERSON);
 #[derive(Serialize, Deserialize, JsonSchema)]
 pub struct AcceptImport {
     pub import: String,
@@ -638,7 +638,7 @@ impl Command for Accept {
         let by = tx.actor().member.clone();
         let (at, round) = (tx.now(), i.round);
         i.problem = None;
-        i.accepted = Some(Accepted { by, at, round, only_members: a.only_members, count: 0, going: true });
+        i.accepted = Some(Accepted { by, at, round, only_members: a.only_members, count: 0, code: false, going: true });
         tx.put(&i)?;
         write::accept(tx, &i, None)?;
         Ok(i)

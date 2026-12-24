@@ -7,6 +7,7 @@
 use crate::change;
 use crate::comments::{Lines, Resolved, Side, Thread};
 use crate::model::*;
+use crate::others::others;
 use code::model::Method;
 use code::packs::fault;
 use code::{gate, model::HEADS};
@@ -205,6 +206,8 @@ pub fn save(tx: &mut Tx, id: Option<u64>, b: &Beginning, a: Arriving) -> Result<
     p.origin = tx.origin(&scope, &[&p.title, &p.description], old.as_ref().map(|o| &o.origin))?;
     p.updated_at = if old.is_some() { tx.now() } else { p.closed_at.unwrap_or(b.at) };
     tx.put(&p)?;
+    // Lists show how its evidence stands, and would work that out for it at every look.
+    (others(tx)?.noted)(tx, &p)?;
     let e = Imported { pull: p.id, repo: p.repo.clone(), import: b.import.clone() };
     tx.emit(&scope, &p.subject(), &e)?;
     Ok(p.id)

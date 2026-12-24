@@ -359,6 +359,12 @@ fn a_repository_moves_here_from_github_with_all_that_belongs_to_it() {
     assert_eq!(hello.from.branch, "eve:patch");
 
     // What it changed is what it changed there, though it merged long ago.
+    // What merged there is judged by what it changed, and not by everything that was there then.
+    let seen = s.ask("evidence.view", json!({ "on": sums.subject() }));
+    assert!(seen["change"]["base"].is_string(), "{seen}");
+    // How the evidence of each stands is kept from the start, so that no list has to work it out.
+    let stand = s.all::<evidence::position::Stood>();
+    assert!(pulls.iter().all(|p| stand.iter().any(|x| x.on == p.subject() && x.head == p.head)), "{stand:?}");
     let files = |p: &pulls::Pull| {
         let f = s.ask("pulls.changes", json!({ "pull": p.id }));
         let all = f["files"].as_array().unwrap().iter().map(|f| f["path"].as_str().unwrap().to_owned());
@@ -382,6 +388,29 @@ fn a_repository_moves_here_from_github_with_all_that_belongs_to_it() {
     assert_eq!((release.tag.as_str(), release.files[0].name.as_str(), release.files[0].size), ("v1", "shop.tar", 19));
     let file = s.ask("files.get", json!({ "file": release.files[0].id }));
     assert_eq!(file["base64"], json!(identity::base64(b"what people install")));
+
+    // Accepted as a whole, its code may be relied on too. What a stranger still proposes may not.
+    let relied = |name: &str| {
+        let look = |v: &View| {
+            v.as_system("a test", |v| {
+                let r = code::gate::current(v, &code::ops::find(v, &sums.repo)?, name)?.expect("it is there");
+                v.is_trusted(&kernel::Scope::repo(&sums.repo), r.origin())
+            })
+        };
+        s.engine.look("acme", Actor::nobody("system"), server::now(), look).unwrap().0
+    };
+    let open = pulls.iter().find(|p| p.state == pulls::State::Open).unwrap();
+    let (main, merged, open) =
+        ("refs/heads/main", format!("refs/pull/{}/head", sums.id), format!("refs/pull/{}/head", open.id));
+    assert!(!relied(main) && !relied(&merged) && !relied(&open));
+    s.ask("imports.accept", json!({ "import": id }));
+    while s.engine.registry().workers["imports: accepting"](&s.engine, "acme", server::now()).unwrap() {}
+    let accepted = s.import(id)["accepted"].clone();
+    assert!(
+        accepted["code"] == true && accepted["going"] == false && accepted["count"].as_u64() > Some(0),
+        "{accepted}"
+    );
+    assert!(relied(main) && relied(&merged) && !relied(&open));
 
     // The key went to GitHub and to nobody else.
     let keys = s.there.keys.lock().unwrap().clone();

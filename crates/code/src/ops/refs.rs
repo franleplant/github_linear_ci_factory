@@ -48,30 +48,16 @@ pub struct TagView {
     pub moved_at: u64,
 }
 
-/// One page of the names under `kind`. Names Plumbline keeps for itself come between branches and
-/// tags, so pages are cut by hand.
+/// One page of the names under `kind`.
 fn page(v: &View, repo: &Repo, kind: &str, i: &RefsIn) -> Result<Page<Ref>, Fault> {
     const MANY: usize = 100;
     let start = format!("{kind}{}", i.starting);
-    let mut items = Vec::new();
-    let mut after = None;
-    loop {
-        let page = v.list::<Ref>(&(&repo.id,), after.as_deref(), 1000)?;
-        for r in page.items {
-            if r.name.starts_with(&start) && i.after.as_ref().is_none_or(|a| r.name[kind.len()..] > **a) {
-                if items.len() == MANY {
-                    let last: Option<&Ref> = items.last();
-                    let next = last.map(|r| r.name[kind.len()..].to_owned());
-                    return Ok(Page { items, next });
-                }
-                items.push(r);
-            }
-        }
-        match page.next {
-            Some(n) => after = Some(n),
-            None => return Ok(Page { items, next: None }),
-        }
-    }
+    let wanted = |r: &Ref| r.name.starts_with(&start) && i.after.as_ref().is_none_or(|a| r.name[kind.len()..] > **a);
+    let mut items = gate::names(v, repo, wanted)?;
+    let more = items.len() > MANY;
+    items.truncate(MANY);
+    let next = items.last().filter(|_| more).map(|r| r.name[kind.len()..].to_owned());
+    Ok(Page { items, next })
 }
 
 operation!(Branches: RefsIn => Page<Branch>, "code.branches", "Branches", "A repository's branches, by name, with the commit each is at.");

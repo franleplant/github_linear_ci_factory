@@ -318,14 +318,17 @@ fn is_note(l: Language, real: &str) -> bool {
 
 /// Everything named in a file, in order. What is inside something else comes after it.
 pub fn symbols(l: Language, text: &str) -> Vec<Symbol> {
-    let bare = bare(l, text);
+    symbols_in(l, text, &bare(l, text))
+}
+/// The same, for who has the bare text already.
+pub fn symbols_in(l: Language, text: &str, bare: &str) -> Vec<Symbol> {
     let real: Vec<&str> = text.lines().collect();
     let lines: Vec<&str> = bare.lines().collect();
     let mut starts: Vec<usize> = vec![0];
     starts.extend(bare.char_indices().filter(|(_, c)| *c == '\n').map(|(i, _)| i + 1));
     let line_of = |at: usize| starts.partition_point(|s| *s <= at);
     let mut out: Vec<Symbol> = Vec::new();
-    for (n, line) in lines.iter().enumerate() {
+    for (n, line) in lines.iter().enumerate().filter(|(_, l)| !l.trim().is_empty()) {
         let mut from = n;
         while from > 0 && is_note(l, real[from - 1]) {
             from -= 1;
@@ -375,7 +378,7 @@ pub fn symbols(l: Language, text: &str) -> Vec<Symbol> {
                 }
                 last + 1
             }
-            _ => line_of(end_of(&bare, starts[n])),
+            _ => line_of(end_of(bare, starts[n])),
         };
         let number = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
         out.push(Symbol { name, what, from: number(from + 1), at: number(n + 1), to: number(to) });

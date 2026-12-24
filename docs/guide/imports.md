@@ -163,7 +163,7 @@ plumbline imports keep-in-step $IMPORT # refused: a person confirms this in Plum
 
 ## Let agents rely on it
 
-Text from another service counts as written by an outsider, so that nothing in it can give your agents instructions. Once you have looked at it, accept all of it, or only what was written by people who are members with write access:
+Text from another service counts as written by an outsider, so that nothing in it can give your agents instructions. Once you have looked at it, accept all of it, or only what was written by people who are members with write access. All of it includes the code: branches, tags, and pull requests that merged. The commits of other pull requests are accepted by approving them. Until the code is accepted, an agent that works on it cannot open a pull request:
 
 ```sh
 plumbline imports accept $IMPORT --only-members # refused: a person confirms this in Plumbline

@@ -159,13 +159,13 @@ fn line_with(text: &str, word: &str, skip: usize) -> Option<(u32, String)> {
 
 struct Side<'a> {
     text: &'a str,
-    bare: String,
-    symbols: Vec<Symbol>,
+    bare: &'a str,
+    symbols: &'a [Symbol],
 }
 impl<'a> Side<'a> {
-    fn of(l: Language, text: Option<&'a String>) -> Self {
-        let text = text.map_or("", String::as_str);
-        Side { text, bare: source::bare(l, text), symbols: source::symbols(l, text) }
+    fn of(f: &'a FileChange, after: bool) -> Self {
+        let text = if after { &f.after } else { &f.before };
+        Side { text: text.as_deref().unwrap_or_default(), bare: f.bare(after), symbols: f.symbols(after) }
     }
     fn body(&self, s: &Symbol) -> String {
         source::lines(self.text, s.from, s.to).into_owned()
@@ -184,8 +184,8 @@ pub fn warnings(files: &[FileChange]) -> Vec<Warning> {
     let mut out = Vec::new();
     // A test that moved to another file is still there.
     let tests = |after: bool| -> BTreeSet<String> {
-        let of = |f: &FileChange| if after { f.symbols_after() } else { f.symbols_before() };
-        files.iter().flat_map(of).filter(|s| matches!(s.what, What::Test | What::Theorem)).map(|s| s.name).collect()
+        let all = files.iter().flat_map(|f| f.symbols(after));
+        all.filter(|s| matches!(s.what, What::Test | What::Theorem)).map(|s| s.name.clone()).collect()
     };
     let (had, kept) = (tests(false), tests(true));
     for f in files.iter().filter(|f| !f.generated) {
@@ -270,7 +270,7 @@ fn steps(side: &Side) -> BTreeSet<String> {
     }
 }
 fn code(f: &FileChange, l: Language, had: &BTreeSet<String>, kept: &BTreeSet<String>, out: &mut Vec<Warning>) {
-    let (old, new) = (Side::of(l, f.before.as_ref()), Side::of(l, f.after.as_ref()));
+    let (old, new) = (Side::of(f, false), Side::of(f, true));
     let warn = |kind, line, about: &str, before: Option<String>, after: Option<String>| Warning {
         kind,
         path: f.path.clone(),
@@ -282,13 +282,13 @@ fn code(f: &FileChange, l: Language, had: &BTreeSet<String>, kept: &BTreeSet<Str
     let steps = if l == Language::Tla { steps(&old) } else { BTreeSet::new() };
     let mut same: BTreeMap<(&str, usize), &Symbol> = BTreeMap::new();
     let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
-    for s in &new.symbols {
+    for s in new.symbols {
         let n = seen.entry(&s.name).or_default();
         same.insert((&s.name, *n), s);
         *n += 1;
     }
     let mut seen: BTreeMap<&str, usize> = BTreeMap::new();
-    for s in &old.symbols {
+    for s in old.symbols {
         let n = seen.entry(&s.name).or_default();
         let now = same.get(&(s.name.as_str(), *n)).copied();
         *n += 1;
@@ -340,14 +340,14 @@ fn code(f: &FileChange, l: Language, had: &BTreeSet<String>, kept: &BTreeSet<Str
     // What a test assumes that did not exist before makes nothing weaker, and neither does what is
     // turned off in a new file of tests. If the test only has a new name, the old one is missing.
     let added = |s: &&Symbol| s.what == What::Test && !had.contains(&s.name);
-    let settled = without(&new.bare, new.symbols.iter().filter(added));
+    let settled = without(new.bare, new.symbols.iter().filter(added));
     let turns_off = f.before.is_some() || !f.is_test();
     for (words, kind, comments) in [
         (assumptions(l), Weakened::AssumptionAdded, false),
         (if turns_off { disabling(l) } else { &[] }, Weakened::CheckDisabled, true),
     ] {
         for w in words {
-            let (a, b) = if comments { (old.text, new.text) } else { (old.bare.as_str(), settled.as_str()) };
+            let (a, b) = if comments { (old.text, new.text) } else { (old.bare, settled.as_str()) };
             let (had, has) = (count(a, w), count(b, w));
             if has > had {
                 // The last one, if it is not clear which is new.
@@ -355,7 +355,7 @@ fn code(f: &FileChange, l: Language, had: &BTreeSet<String>, kept: &BTreeSet<Str
                 let line = new_line.map_or_else(|| line_with(b, w, had), |(n, _)| Some((n as u32 + 1, String::new())));
                 let line = line.map(|(n, _)| n);
                 let shown = line.map(|n| source::lines(new.text, n, n).trim().to_owned());
-                let inside = line.and_then(|n| source::around(&new.symbols, n)).map(|s| s.name.clone());
+                let inside = line.and_then(|n| source::around(new.symbols, n)).map(|s| s.name.clone());
                 out.push(warn(
                     kind,
                     line,
@@ -366,7 +366,7 @@ fn code(f: &FileChange, l: Language, had: &BTreeSet<String>, kept: &BTreeSet<Str
             }
         }
     }
-    numbers_down(f, &old.bare, &new.bare, out);
+    numbers_down(f, old.bare, new.bare, out);
 }
 
 fn numbers_down(f: &FileChange, old: &str, new: &str, out: &mut Vec<Warning>) {
