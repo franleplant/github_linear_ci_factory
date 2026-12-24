@@ -19,6 +19,9 @@ export const search = (q: string): string => `/code/~search${query({ q })}`;
 /** The map of a repository, and one part of it. The part without a name is everything else. */
 export const map = (repo: string): string => `${home(repo)}/map`;
 export const part = (repo: string, path: string): string => `${map(repo)}?${new URLSearchParams({ part: path })}`;
+export const questions = (repo: string): string => `${home(repo)}/questions`;
+/** No repository can have a name like this. */
+export const question = (id: string): string => `/code/~question/${id}`;
 /** What could do harm in a repository, and one private report about it. */
 export const security = (repo: string): string => `${home(repo)}/security`;
 export const report = (id: string): string => `/code/~reports/${id}`;

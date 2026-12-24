@@ -2,6 +2,7 @@
 
 use crate::model::{Category, Proof, Ticket};
 use crate::{dates, operation};
+use kernel::op::RefusalCode;
 use kernel::*;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -290,10 +291,25 @@ impl Query for GetFlow {
         Ok(FlowNow { version: v.version(&format!("team:{}", flow.team))?, flow })
     }
 }
-operation!(SetFlow: Flow => Flow, "teams.set_workflow", "Change team workflow", "Replaces how a team works. Read it first, change what you want, and send all of it back.");
+#[derive(Serialize, Deserialize, JsonSchema)]
+pub struct SetFlowIn {
+    #[serde(flatten)]
+    pub flow: Flow,
+    /// The version that you read. If someone changed how the team works since, nothing is replaced.
+    #[serde(default)]
+    pub version: Option<u64>,
+}
+operation!(SetFlow: SetFlowIn => Flow, "teams.set_workflow", "Change team workflow", "Replaces how a team works. Read it first, change what you want, and send all of it back.");
 impl Command for SetFlow {
-    fn run(tx: &mut Tx, flow: Flow) -> Result<Flow, Fault> {
+    fn run(tx: &mut Tx, SetFlowIn { flow, version }: SetFlowIn) -> Result<Flow, Fault> {
         tx.require(&Scope::team(&flow.team), Level::Manage)?;
+        let now = tx.version(&format!("team:{}", flow.team))?;
+        if version.is_some_and(|read| read < now) {
+            return Err(Fault::refuse(
+                RefusalCode::Stale,
+                "Someone changed how this team works since you read it. Read it again, and then make your change.",
+            ));
+        }
         flow.check()?;
         let Flow { cycles, targets, review_hours, .. } = Flow::of(tx, &flow.team)?;
         tx.put(&flow)?;

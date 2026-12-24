@@ -1,6 +1,6 @@
 //! What kinds of machine there are, and whether anyone provides the one that a step asks for (CI-22).
 
-use crate::definition::Size;
+use crate::definition::{Kind, Size, Step};
 use crate::engine::{Attempt, Doing};
 use crate::model::*;
 use crate::runners::Machine;
@@ -24,6 +24,10 @@ pub struct Is {
     pub processors: u64,
     /// In MB.
     pub memory: u64,
+    /// Commands run on it directly, and no container shuts them in. Such a machine only gets steps of
+    /// workflows that may do that, by `may.directly`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bare: bool,
 }
 impl Is {
     /// By which steps ask for it, such as `linux-arm64`.
@@ -46,15 +50,19 @@ fn names(m: &Machine) -> BTreeSet<String> {
 fn seen_by(m: &Machine, kind: &str) -> Has {
     Has {
         named: names(m).contains(kind),
-        usual: m.is.as_ref().is_none_or(|i| i.system == "linux"),
+        usual: m.is.as_ref().is_none_or(|i| i.system == "linux" && !i.bare),
+        bare: is_bare(m),
         processors: m.is.as_ref().map(|i| i.processors),
         megabytes: m.is.as_ref().map(|i| i.memory),
     }
 }
-fn asks(kind: &str, size: Size) -> Asks {
+pub(crate) fn is_bare(m: &Machine) -> bool {
+    m.is.as_ref().is_some_and(|i| i.bare)
+}
+fn asks(kind: &str, size: Size, directly: bool) -> Asks {
     let (processors, gigabytes) = size.holds();
     // A machine with 16 GB says a little less, because its system keeps some for itself.
-    Asks { names: !kind.is_empty(), processors, megabytes: gigabytes * 900 }
+    Asks { names: !kind.is_empty(), directly, processors, megabytes: gigabytes * 900 }
 }
 
 /// The step this machine should do next: what asks for its group first, then for its kind, and then what
@@ -65,13 +73,16 @@ pub(crate) fn next(v: &View, m: &Machine) -> Result<Option<StepRun>, Fault> {
     for kind in group.into_iter().chain(kind).chain([String::new()]) {
         let mut first: Option<StepRun> = None;
         for size in [Size::Small, Size::Medium, Size::Large] {
-            if !can_do(asks(&kind, size), seen_by(m, &kind)) {
+            if !can_do(asks(&kind, size, true), seen_by(m, &kind)) {
                 continue;
             }
+            // Those that may run directly are in lists of their own, too.
+            let (all, there) =
+                if is_bare(m) { ("offered_direct", "offered_direct_at") } else { ("offered_size", "offered_size_at") };
             let page = if m.place == Scope::org() {
-                v.by::<StepRun>("offered_size", &(&kind, size.processors()), None, 1)?
+                v.by::<StepRun>(all, &(&kind, size.processors()), None, 1)?
             } else {
-                v.by::<StepRun>("offered_size_at", &(&kind, &m.place.0, size.processors()), None, 1)?
+                v.by::<StepRun>(there, &(&kind, &m.place.0, size.processors()), None, 1)?
             };
             first = first.into_iter().chain(page.items).min_by_key(|s| s.offered);
         }
@@ -92,16 +103,40 @@ fn here(v: &View, place: &Scope) -> Result<Vec<Machine>, Fault> {
     Ok(all)
 }
 
+/// Why a step may not run directly on a machine, where no container shuts it in.
+fn not_directly(doing: &Doing, step: &Step) -> Option<String> {
+    let kind = step.machines.as_deref().unwrap_or_default();
+    Some(match step.kind() {
+        Kind::Command if doing.run.behind.is_some() => {
+            "Previews and terminals need a machine that runs steps in containers.".into()
+        }
+        Kind::Command if step.image.is_some() || !step.services.is_empty() => {
+            "An image and services need a machine that runs steps in containers. Leave them out, or let the step ask for another kind.".into()
+        }
+        Kind::Command if doing.run.began_untrusted => {
+            "This run is about content from outside that nobody accepted. Someone with write access can accept it. Then run all of it again.".into()
+        }
+        Kind::Command if doing.d.may.directly.iter().any(|k| k == kind) => return None,
+        Kind::Command => format!("Add {kind} to may.directly, so that whoever turns this on sees it."),
+        _ => "An agent needs a machine that runs steps in containers.".into(),
+    })
+}
+pub(crate) fn may_directly(doing: &Doing, step: &Step) -> bool {
+    not_directly(doing, step).is_none()
+}
+
 /// Which kind of machine a step should wait for and what its page says meanwhile, or why it need not wait.
 pub(crate) fn wanted(
     v: &View,
-    place: &Scope,
-    kind: &str,
+    doing: &Doing,
+    step: &Step,
     size: Size,
 ) -> Result<Result<(String, &'static str), String>, Fault> {
+    let (place, kind) = (&doing.run.place, step.machines.as_deref().unwrap_or_default());
+    let why_not = not_directly(doing, step);
     v.as_system("whether any machine can do a step", |v| {
         let all = here(v, place)?;
-        let a = asks(kind, size);
+        let a = asks(kind, size, why_not.is_none());
         let is = |k: &str| {
             all.iter().any(|m| can_do(a, seen_by(m, kind)) && m.is.as_ref().is_some_and(|i| i.kind() == k))
         };
@@ -122,6 +157,10 @@ pub(crate) fn wanted(
                     format!("{asked} There is {}. Attach one under Machines, or let the step ask for another kind.", known.join(", "))
                 })
             }
+            Offer::NotDirectly => Err(format!(
+                "On {kind} here, commands run directly, and nothing shuts them in. This step may not. {}",
+                why_not.unwrap_or_default()
+            )),
             Offer::TooLarge => {
                 let of_kind = all.iter().filter(|m| is_of_kind(a, seen_by(m, kind)));
                 let largest = of_kind.filter_map(|m| m.is.as_ref()).max_by_key(|i| (i.processors, i.memory));
@@ -154,8 +193,7 @@ pub(crate) fn changed(tx: &mut Tx, was: &Machine) -> Result<(), Fault> {
         let mut doing = Doing::load(tx, &s.run)?;
         let Some(i) = doing.find(s.at, s.item) else { continue };
         let step = doing.step(i)?;
-        let (asked, size) = (step.machines.clone().unwrap_or_default(), s.size.unwrap_or(step.size));
-        match wanted(tx, &s.place, &asked, size)? {
+        match wanted(tx, &doing, step, s.size.unwrap_or(step.size))? {
             Ok((kind, note)) => doing.wait_for(i, kind, note),
             Err(why) if s.state == StepState::Running => {
                 let a = Attempt { run: s.run.clone(), at: s.at, item: s.item, attempt: s.attempt };

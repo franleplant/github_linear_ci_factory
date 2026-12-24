@@ -119,12 +119,17 @@ pub fn needs(v: &View, who: &Actor, place: &Scope, level: Level) -> Result<(), F
     ))
 }
 
+/// Refuses where order was called for (ADM-13).
+pub fn may_go_on(v: &View, who: &Actor, s: &Spot) -> Result<(), Fault> {
+    // A thread is locked with the conversation it is in.
+    let above = s.root.as_ref().map_or(s.id.as_str(), |m| m.conversation.as_str());
+    v.may_speak(who, &s.place, &[&s.id, above])
+}
+
 /// Refuses unless `who` can write here now.
 pub fn may_write(v: &View, who: &Actor, s: &Spot) -> Result<(), Fault> {
     needs(v, who, &s.place, s.needs)?;
-    // A thread is locked with the conversation it is in.
-    let above = s.root.as_ref().map_or(s.id.as_str(), |m| m.conversation.as_str());
-    v.may_speak(who, &s.place, &[&s.id, above])?;
+    may_go_on(v, who, s)?;
     if s.channel.as_ref().is_some_and(|c| c.over) {
         return Err(Fault::conflict(
             "An agent in this conversation has a new sponsor, who may not read what was said here. Open a direct message with the same members to go on.",

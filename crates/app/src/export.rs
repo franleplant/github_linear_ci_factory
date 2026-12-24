@@ -232,6 +232,8 @@ fn conversations() -> Vec<Kind> {
         "messages" c::model::Message, "by", "Messages and comments.";
         "reactions" c::model::Reaction, "member", "Reactions to messages.";
         "decisions" c::model::Decision, "asked_by", "Decisions, with who chose what.";
+        "public-questions" c::questions::Question, "by", "Questions and discussions about public repositories.";
+        "question-places" c::questions::QuestionPlace, "", "Which repositories take questions.";
         "statuses" c::model::Presence, "member", "Statuses and working hours.";
         "groups" c::model::Group, "created_by", "Groups of members to mention.";
         "emoji" c::model::Emoji, "by", "The organization's own emoji.";

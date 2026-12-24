@@ -52,13 +52,57 @@ These kinds are built in. The runner program runs on them, and every step has a 
 
 A step that names no kind runs on any Linux machine. Where there are both processors, it is always `linux-x86_64`, so that it builds the same each time. It never gets a machine that is smaller than its size.
 
-Any other kind is a group of your own machines, such as those with a graphics processor. Name the group when you attach one, and ask for it in the same way, with `machines = "gpu"`.
+Any other kind is a group of your own machines. Name the group when you attach one, and ask for it in the same way, with `machines = "gpu"`.
 
 ```sh
 plumbline machines add org "Render machine" $HASH --group gpu
 ```
 
 A step that asks for what nobody here provides fails at once, and says what there is. The same happens to a step that waits, when the last machine that could do it is detached. A machine that is attached and only does not answer is waited for. So is the first machine, by steps that name no kind.
+
+## Macs, Windows, and graphics processors
+
+The runner program also runs on macOS and Windows. Their kinds are `macos-arm64`, `macos-x86_64` and `windows-x86_64`. There are no containers there, so commands run directly on the machine.
+
+Nothing shuts such a command in. It can do whatever the user who started the runner can, use the machine's network, read the machine's key, and leave things behind for the next step. So give the runner a user of its own, on a machine that has nothing else, and attach it only to the place that needs it.
+
+A workflow has to say where it runs commands directly, and a person who manages its place turns that on:
+
+```toml
+# app.toml
+name = "Build the app"
+on = [{ by_hand = true }]
+may = { directly = ["macos-arm64"] }
+
+[[steps]]
+id = "app"
+run = "xcodebuild -scheme Lamp build"
+machines = "macos-arm64"
+keep = [{ path = "build/**" }]
+```
+
+```sh
+APP=$(plumbline workflows save --place team:core - --only id < app.toml)
+plumbline workflows turn-on $APP   # refused, so do it on its page
+```
+
+These never run directly:
+
+- Agents, previews and terminals.
+- Runs about content from outside that nobody accepted.
+- Steps with an `image` or `services`, because those are containers.
+
+What a command reached is not known there. So after one, later steps of the run get no secrets, as if it had been connected to an unknown address.
+
+Commands are read by `bash` on macOS and by PowerShell on Windows. `runner start --shell cmd` changes that. What you install on the machine is what steps have. A path in `cache` has to be inside the step's folder.
+
+A container does not reach a graphics processor. On a Linux machine that has one, start the runner with `--directly yes` and attach it with a group. Workflows then ask for that group, and name it in `may.directly`:
+
+```text
+RUNNER_KEY=$KEY runner start --directly yes --server https://plumbline.example.com --org acme --machine $MACHINE
+```
+
+`cargo build --release -p runner` makes the program on each system.
 
 ## Detach one
 
@@ -95,7 +139,7 @@ plumbline workflows turn-on $FLOW   # refused, so do it on its page
 plumbline workflows start $FLOW
 ```
 
-Say what the machine is, at the start and whenever that changes. Say that it is still there once a minute, without `--is`. A runner that never says what it is gets steps of any size, but none that name a built-in kind.
+Say what the machine is, at the start and whenever that changes. Say that it is still there once a minute, without `--is`. A runner that never says what it is gets steps of any size, but none that name a built-in kind. Add `"bare": true` if nothing shuts a command in there.
 
 ```sh
 plumbline machines report $MACHINE $KEY --is '{"system": "linux", "processor": "x86_64", "processors": 8, "memory": 16000}'

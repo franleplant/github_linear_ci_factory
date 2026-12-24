@@ -3,13 +3,11 @@
 
 use crate::client::{Server, call};
 use crate::log::Written;
-use crate::sandbox::OURS;
 use crate::{Result, Trouble, While, folder};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
@@ -44,11 +42,12 @@ impl Proofs {
 
     /// Writes them into a folder that the step can read and not change, so that it cannot lead this
     /// program to write somewhere else. Gives what to add to the step's environment.
-    pub fn put(&self, folder: &Path) -> Result<Vec<(String, String)>> {
+    /// `seen_at` is where the step finds the folder.
+    pub fn put(&self, folder: &Path, seen_at: &str) -> Result<Vec<(String, String)>> {
         let mut now = self.now();
         now.at = Some(folder.to_owned());
         self.write(&now)?;
-        Ok(now.all.keys().map(|k| (k.clone(), format!("{OURS}/proofs/{k}"))).collect())
+        Ok(now.all.keys().map(|k| (k.clone(), format!("{seen_at}/{k}"))).collect())
     }
     fn write(&self, now: &Now) -> Result<()> {
         let doing = "Writing the proofs of who the step is";
@@ -56,9 +55,11 @@ impl Proofs {
         for (name, proof) in &now.all {
             // In one move, so that a program never reads half of one.
             let new = at.join(".new");
-            let mut f = fs::OpenOptions::new().write(true).create_new(true).mode(0o400).open(&new).while_(doing)?;
+            let mut f =
+                folder::careful(fs::OpenOptions::new().write(true).create_new(true), 0o400).open(&new).while_(doing)?;
             f.write_all(proof.as_bytes()).while_(doing)?;
-            folder::own_open(&f, self.owner).while_(doing)?;
+            drop(f);
+            folder::own(&new, self.owner).while_(doing)?;
             fs::rename(&new, at.join(name)).while_(doing)?;
         }
         Ok(())
@@ -142,7 +143,7 @@ mod tests {
         }))
         .unwrap();
         let p = Proofs::new(BTreeMap::new(), None, Duration::from_millis(1));
-        p.put(&at).unwrap();
+        p.put(&at, "/there").unwrap();
         let (log, said) = std::sync::mpsc::channel();
         let hide = Mutex::new(Vec::new());
         p.renew(&Counts(AtomicU64::new(0)), &w, &AtomicBool::new(false), &|| true, &hide, &log);
@@ -165,7 +166,7 @@ mod tests {
         let _ = fs::remove_dir_all(&at);
         fs::create_dir_all(&at).unwrap();
         let p = Proofs::new(BTreeMap::from([("A".into(), "one".into())]), None, Duration::ZERO);
-        assert_eq!(p.put(&at).unwrap(), [("A".to_owned(), format!("{OURS}/proofs/A"))]);
+        assert_eq!(p.put(&at, "/there").unwrap(), [("A".to_owned(), "/there/A".to_owned())]);
         p.now().all.insert("A".into(), "two".into());
         p.write(&p.now()).unwrap();
         assert_eq!(fs::read_to_string(at.join("A")).unwrap(), "two");

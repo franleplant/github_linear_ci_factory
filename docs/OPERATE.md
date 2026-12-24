@@ -35,7 +35,7 @@ docker run --detach --restart unless-stopped --privileged --env RUNNER_KEY \
   start --server https://plumbline.example.com --org acme --machine ID
 ```
 
-`--privileged` lets it keep each step in a box of its own: a step sees neither the machine nor other steps. Without Docker, `cargo build --release -p runner` makes the program, and `runner --help` says what it needs.
+`--privileged` lets it keep each step in a box of its own: a step sees neither the machine nor other steps. Without Docker, `cargo build --release -p runner` makes the program, and `runner --help` says what it needs. It also runs on macOS and Windows, without containers: read [Machines](guide/machines.md) first.
 
 ## So that no single machine matters
 

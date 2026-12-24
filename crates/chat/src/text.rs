@@ -155,6 +155,9 @@ mod tests {
         fn card(_: &View, _: &str) -> Result<Option<crate::Card>, Fault> {
             Ok(None)
         }
+        fn repository(_: &View, _: &str) -> Result<Scope, Fault> {
+            Err(Fault::not_found("such repository"))
+        }
         fn written(word: &str) -> Option<String> {
             word.strip_prefix('#').map(|id| format!("ticket:{id}"))
         }

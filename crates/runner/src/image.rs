@@ -1,7 +1,7 @@
 //! Container images: fetched once, unpacked, and shared by all steps that use them, who cannot
 //! change them.
 
-use crate::sandbox::{Users, open_to, run};
+use crate::programs::{Users, open_to, run};
 use crate::{Result, Trouble, While};
 use serde_json::Value;
 use std::collections::BTreeMap;
