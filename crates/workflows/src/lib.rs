@@ -86,6 +86,7 @@ pub fn register(r: Registry) -> Registry {
         .reaction(lodging::on_run)
         .timer(engine::QUEUE, engine::on_queue)
         .timer(engine::ALARM, engine::on_alarm)
+        .timer(engine::RENEWED, engine::on_renewed)
         .timer(triggers::SCHEDULE, triggers::on_due)
         .effect(engine::ACT, |_, _, _| Ok(()))
         .effect(engine::CALL, |_, _, _| Ok(()))

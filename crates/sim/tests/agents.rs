@@ -433,16 +433,33 @@ fn an_agent_waits_when_its_month_is_spent_and_goes_on_with_more() {
     assert!(budget.is_some(), "{all}");
     let events = o.engine.look("r", Actor::member(&o.owner, "web"), 10, |v| v.events(0, usize::MAX)).unwrap().0.0;
     assert!(events.iter().any(|e| e.event.kind == "budget.low" && e.event.data["budget"] == id), "nobody was told");
+    // Its page and the list of agents say so, for as long as it holds.
+    let used_up = |now: u64| {
+        let page = o.at(now, &o.owner, "agents.get", json!({ "agent": agent })).unwrap();
+        let list = o.at(now, &o.owner, "agents.list", json!({})).unwrap();
+        let line = list["items"].as_array().unwrap().iter().find(|a| a["member"]["id"] == agent).cloned();
+        (page["used_up"].clone(), line.unwrap()["paused"].clone())
+    };
+    let month = 30 * 86_400_000_u64;
+    assert_eq!(used_up(10), (json!({ "until": 10 + month }), json!(true)));
+    assert_eq!(used_up(11 + month), (json!(null), json!(false)));
     // Work that waited goes on by itself once somebody allows more.
     let asked = || o.script.heard.lock().unwrap().len();
     let before = asked();
     o.ok(&o.owner, "budgets.set", json!({ "budget": id, "dollars": 0.06 }));
     assert_eq!(at(15)["state"], "paused");
     assert!(asked() > before, "nothing went on");
+    // It goes on by itself too once the time is over that the budget is for.
+    o.ok(&o.owner, "budgets.set", json!({ "budget": id, "dollars": 0.06, "days": 1 }));
+    let before = asked();
+    assert_eq!(at(16)["state"], "paused");
+    assert_eq!(asked(), before);
+    assert_eq!(at(20 + 86_400_000)["state"], "paused");
+    assert!(asked() > before, "nothing went on in the next period");
     o.script.answers(|_| finish());
     let more = "name = 'Helper'\ninstructions = 'Help.'\nlimits = { dollars_a_month = 1 }";
     o.ok(&o.owner, "agents.save", json!({ "agent": agent, "text": more }));
-    let later = at(20);
+    let later = at(30 + 86_400_000);
     assert_eq!(later["state"], "succeeded", "{later}");
 }
 
