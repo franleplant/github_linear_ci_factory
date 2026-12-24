@@ -1,7 +1,7 @@
 // How every page is laid out, so that the same thing is in the same place in all areas (NAV-1).
 import { useQueries } from "@tanstack/react-query";
-import { ChevronRight, Link2 } from "lucide-react";
-import { type ReactNode, type RefObject, Suspense, useEffect, useState } from "react";
+import { ChevronRight, Ellipsis, Link2, PanelRight, TriangleAlert } from "lucide-react";
+import { type ReactNode, type RefObject, Suspense, useEffect, useId, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { org } from "../api/client";
 import { t } from "../text";
@@ -11,6 +11,7 @@ import { useHeading } from "./arrival";
 import { Wish, WishTrouble, hasWish } from "./wish";
 import { Follow, canFollow } from "./follow";
 import { Save } from "./save";
+import { setPrefs, usePrefs } from "./prefs";
 import { Notice, Waiting } from "./states";
 import { type Connection, Reference, addressOf, useAreas } from "./things";
 import { toast } from "./toast";
@@ -38,8 +39,46 @@ function Crumbs(p: { crumbs: Crumb[] }) {
   );
 }
 
+/**
+ * What can be done here now and then, behind one button. Its keys and its place in the command menu
+ * work while it is closed. With "Show everything right away" it is all beside the main action.
+ */
+export function Rest(p: { label?: string; children: ReactNode }) {
+  const { full } = usePrefs();
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    // What it opens, such as a dialog, is not in it and keeps it as it is.
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+  if (full) return p.children;
+  return (
+    <div
+      ref={box}
+      className="page-rest"
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !open || !box.current?.contains(e.target as Node)) return;
+        e.stopPropagation();
+        setOpen(false);
+        box.current.querySelector("button")?.focus();
+      }}
+    >
+      <button type="button" className="icon-button" aria-label={p.label ?? t("More actions")} title={p.label ?? t("More actions")} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        <Ellipsis aria-hidden="true" />
+      </button>
+      <div id={id} className="page-rest-list" hidden={!open}>
+        {p.children}
+      </div>
+    </div>
+  );
+}
+
 /** A page of an area: a list, settings, or anything that is not one object. */
-export function Page(p: { title: string; crumbs?: Crumb[]; actions?: ReactNode; tabs?: ReactNode; wide?: boolean; children: ReactNode }) {
+export function Page(p: { title: string; crumbs?: Crumb[]; /** The one that people come for, or two. */ actions?: ReactNode; /** All others, one click away. */ more?: ReactNode; tabs?: ReactNode; wide?: boolean; children: ReactNode }) {
   useTitle(p.title);
   const title = useHeading(p.title);
   return (
@@ -51,7 +90,12 @@ export function Page(p: { title: string; crumbs?: Crumb[]; actions?: ReactNode; 
             <bdi>{p.title}</bdi>
           </h1>
         </div>
-        {p.actions && <div className="actions">{p.actions}</div>}
+        {(p.actions || p.more) && (
+          <div className="actions">
+            {p.actions}
+            {p.more && <Rest>{p.more}</Rest>}
+          </div>
+        )}
       </header>
       {p.tabs}
       {p.children}
@@ -100,9 +144,28 @@ function useGone(title: RefObject<HTMLHeadingElement | null>): boolean {
   return gone;
 }
 
+/** Stands on what is closed, and shows only while something in it is wrong. `parts.css` sees that. */
+const Warns = () => (
+  <span className="warns" title={t("Something in it is wrong")}>
+    <TriangleAlert aria-hidden="true" />
+    <span className="unseen">{t("Something in it is wrong")}</span>
+  </span>
+);
+
+const roomBeside = () => matchMedia("(min-width: 721px)").matches;
+/** Whether details are open. Where there is room beside the page, they stay as someone left them. */
+function useDetails(wide: boolean | undefined, begin: boolean | undefined): [boolean, () => void] {
+  const { full, details } = usePrefs();
+  const [here, setHere] = useState(begin || full);
+  // Beside code there is no room, so there it is opened each time.
+  const [beside, setBeside] = useState(false);
+  if (wide) return [beside, () => setBeside(!beside)];
+  return !begin && roomBeside() ? [details, () => setPrefs({ details: !details })] : [here, () => setHere(!here)];
+}
+
 /**
- * The page of one object. Its state is under its title, what can be done with it is at the top
- * end, facts and connections are at the side, and its conversation is at the bottom.
+ * The page of one object. It shows its title, its state, what someone has to do about it, and what
+ * it is. Everything else that is known about it, and what is rarely done with it, is behind Details.
  */
 export function ObjectPage(p: {
   /** As in events: `ticket:k3f9`. */
@@ -112,9 +175,16 @@ export function ObjectPage(p: {
   title: string;
   crumbs: Crumb[];
   status?: ReactNode;
-  /** Short facts beside the state. */
+  /** Beside the state: only what changes what someone does next. */
   facts?: ReactNode;
+  /** The next step, or two to choose from. */
   actions?: ReactNode;
+  /** Everything else that can be done with it. It is in the details. */
+  more?: ReactNode;
+  /** The details hold what people wait for an answer to, such as comments on a document, so they start open. */
+  begin?: boolean;
+  /** What someone has to act on. It comes first, and is never folded away. */
+  needs?: ReactNode;
   tabs?: ReactNode;
   side?: ReactNode;
   /** Title, state and tabs stay in view, for a page people read far down. */
@@ -135,9 +205,12 @@ export function ObjectPage(p: {
   const copy = () => void copyLink(p.subject);
   const title = useHeading(p.title);
   const gone = useGone(title);
+  const [open, toggle] = useDetails(p.wide, p.begin);
+  const details = useId();
+  useCommand({ id: "details", name: open ? t("Close details") : t("Open details"), keys: ".", icon: <PanelRight aria-hidden="true" />, run: toggle });
   useCommand({ id: "copy-link", name: t("Copy link"), keys: "y", icon: <Link2 aria-hidden="true" />, run: copy });
   return (
-    <article className="page object" data-sticky={p.sticky} data-wide={p.wide}>
+    <article className="page object" data-sticky={p.sticky} data-gone={p.sticky && gone} data-wide={p.wide}>
       {p.sticky && gone && (
         // Only seen on small screens, and says again what the header does.
         <div className="slim" inert>
@@ -158,22 +231,24 @@ export function ObjectPage(p: {
           </h1>
           <div className="facts">
             {p.status}
-            <button type="button" className={id ? "subject mono" : "subject"} onClick={copy} title={t("Copy link")}>
-              {id}
-              <Link2 aria-hidden="true" />
-              <span className={id ? "unseen" : undefined}>{t("Copy link")}</span>
-            </button>
             {p.facts}
-            {canFollow(p.subject) && <Follow subject={p.subject} />}
-            <Save subject={p.subject} />
           </div>
         </div>
-        {p.actions && <div className="actions">{p.actions}</div>}
+        <div className="actions">
+          {p.actions}
+          <button type="button" className="button quiet details-button" aria-expanded={open} aria-controls={details} aria-keyshortcuts="." onClick={toggle}>
+            <PanelRight aria-hidden="true" className="flip" />
+            {t("Details")}
+            <Warns />
+          </button>
+        </div>
         {p.sticky && p.tabs}
       </header>
       {!p.sticky && p.tabs}
-      <div className="columns" data-alone={p.wide}>
+      <div className="columns" data-alone={!open || p.wide}>
         <div className="main">
+          {p.needs}
+          {hasWish(p.subject) && !p.wide && <WishTrouble subject={p.subject} />}
           {Asked && (Discussion || kind === "pull") && (
             <Suspense fallback={null}>
               <Asked subject={p.subject} />
@@ -189,26 +264,54 @@ export function ObjectPage(p: {
             </Section>
           )}
         </div>
-        {!p.wide && (
-          <aside aria-label={t("Details")}>
-            {hasWish(p.subject) && <WishTrouble subject={p.subject} />}
-            {p.side}
-            {hasWish(p.subject) && <Wish subject={p.subject} />}
-            {canTrace(p.subject) && <Trace subject={p.subject} />}
-            <Connected subject={p.subject} />
-          </aside>
-        )}
+        {/* It is there while it is closed, so that keys and the command menu do what is in it. */}
+        <aside id={details} aria-label={t("Details")} hidden={!open}>
+          {hasWish(p.subject) && p.wide && <WishTrouble subject={p.subject} />}
+          {p.side}
+          <div className="stacked more-of">
+            {p.more}
+            <button type="button" className="button" onClick={copy}>
+              <Link2 aria-hidden="true" />
+              {t("Copy link")} {id && <span className="mono muted">{id}</span>}
+            </button>
+            {canFollow(p.subject) && <Follow subject={p.subject} />}
+            <Save subject={p.subject} />
+          </div>
+          {hasWish(p.subject) && <Wish subject={p.subject} />}
+          {canTrace(p.subject) && <Trace subject={p.subject} />}
+          <Connected subject={p.subject} />
+        </aside>
       </div>
     </article>
   );
 }
 
-/** `id` is for links to it from elsewhere on the page. */
-export function Section(p: { title: string; id?: string; actions?: ReactNode; children: ReactNode }) {
+/**
+ * `id` is for links to it from elsewhere on the page. With `folded` only its title shows, and what it
+ * comes to in `note`: for what answers a question that most who come here do not have.
+ */
+export function Section(p: { title: string; id?: string; actions?: ReactNode; folded?: boolean; note?: ReactNode; children: ReactNode }) {
+  const { full } = usePrefs();
+  const { hash } = useLocation();
+  if (p.folded)
+    return (
+      <details id={p.id} className="folded" open={full || (p.id !== undefined && hash === `#${p.id}`)}>
+        <summary>
+          <h2>{p.title}</h2>
+          {p.note !== undefined && p.note !== false && <span className="muted">{p.note}</span>}
+          <Warns />
+        </summary>
+        <section>
+          {p.actions && <div className="actions">{p.actions}</div>}
+          {p.children}
+        </section>
+      </details>
+    );
   return (
     <section id={p.id}>
       <header>
         <h2>{p.title}</h2>
+        {p.note && <span className="noted muted">{p.note}</span>}
         {p.actions}
       </header>
       {p.children}

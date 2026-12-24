@@ -4,8 +4,8 @@ import { type ReactNode, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { type Refused, useAct, useActNow, useAll, useRead, useStart } from "../../api/client";
 import { type LinkKind, type Ops, type Project, type RelationKind } from "../../api/ops.gen";
-import { fromServer, plural, rich, t } from "../../text";
-import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers, useTeams } from "../../ui";
+import { fromServer, number, plural, rich, t } from "../../text";
+import { Act, By, EvidenceOf, Facts, FormButton, Loaded, Menu, Notice, ObjectPage, Picker, Reference, RefusalText, Said, Section, SelectField, Side, StatusMark, Tag, TextField, Through, Time, Who, toast, useCommand, useMembers, usePrefs, useTeams } from "../../ui";
 import { SpotCheck } from "../agents/SpotChecks";
 import { Moderate, Order } from "../moderation/parts";
 import { ConflictsOf } from "./Conflicts";
@@ -188,7 +188,7 @@ function LatestNote(p: { detail: Detail; mine: number | undefined }) {
 function History(p: { ticket: string }) {
   const [before, setBefore] = useState<number[]>([]);
   return (
-    <Section title={t("History")}>
+    <Section title={t("History")} folded>
       <ol className="history">
         {[undefined, ...before].map((b, i) => (
           <Moments key={b ?? "now"} ticket={p.ticket} before={b} {...(i === before.length ? { onMore: (next: number) => setBefore([...before, next]) } : {})} />
@@ -430,14 +430,23 @@ function CopyBranch(p: { ticket: Ticket }) {
   );
 }
 
-function Actions(p: { detail: Detail; mine: number | undefined }) {
+/** The next step for whoever opens it. */
+function Actions(p: { ticket: Ticket; mine: number | undefined }) {
+  const { ticket: x, mine } = p;
+  if (isClosed(x.category)) return <Act op="tickets.reopen" input={{ ticket: x.id }} />;
+  if (mine !== undefined && x.category === "in_review") return <Act op="tickets.hand_back" input={{ ticket: x.id, epoch: mine }} primary />;
+  if (mine !== undefined && x.category === "in_progress") return <Act op="tickets.finish" input={{ ticket: x.id, epoch: mine }} primary />;
+  if (x.category === "not_started") return <Act op="tickets.claim" input={{ ticket: x.id }} primary />;
+  return null;
+}
+function MoreActions(p: { detail: Detail; mine: number | undefined }) {
   const { ticket: x } = p.detail;
   const flow = useFlow(x.team);
   const start = useStart();
   const { mine } = p;
   const closed = isClosed(x.category);
   const epoch = mine ?? null;
-  if (closed) return <Act op="tickets.reopen" input={{ ticket: x.id }} />;
+  if (closed) return null;
   return (
     <>
       <FormButton
@@ -478,9 +487,6 @@ function Actions(p: { detail: Detail; mine: number | undefined }) {
         </FormButton>
       )}
       {mine !== undefined && <Act op="tickets.release" input={{ ticket: x.id, epoch: mine }} />}
-      {mine !== undefined && x.category === "in_review" && <Act op="tickets.hand_back" input={{ ticket: x.id, epoch: mine }} primary />}
-      {mine !== undefined && x.category === "in_progress" && <Act op="tickets.finish" input={{ ticket: x.id, epoch: mine }} primary />}
-      {x.category === "not_started" && <Act op="tickets.claim" input={{ ticket: x.id }} primary />}
     </>
   );
 }
@@ -540,6 +546,7 @@ export function One() {
   const read = useRead("tickets.get", { ticket: id, full });
   const me = useRead("access.me", {});
   const teams = useTeams();
+  const { full: everything } = usePrefs();
   return (
     <Loaded read={read}>
       {(d) => {
@@ -559,43 +566,41 @@ export function One() {
             status={<State ticket={{ ...x, waiting: x.waiting }} />}
             facts={
               <>
+                {everything && d.ready && <Tag tone="active">{t("Ready to start")}</Tag>}
                 {x.temporary_until && (
                   <Tag>
                     <span>{rich("Temporary, gone {when}", { when: <Time at={x.temporary_until} /> })}</span>
                   </Tag>
                 )}
-                {d.ready && <Tag tone="active">{t("Ready to start")}</Tag>}
                 {d.done_without_support && <Tag tone="wait">{t("Done, but not all of it is supported by evidence")}</Tag>}
               </>
             }
-            actions={<Actions detail={d} mine={mine} />}
-            side={
+            actions={<Actions ticket={x} mine={mine} />}
+            more={
               <>
-                <Details detail={d} mine={mine} />
-                <Order on={`ticket:${d.ticket.id}`} by={d.ticket.created_by.member} mine={d.ticket.created_by.member === me.data?.id} hidden={d.ticket.hidden} />
-                <Side title={t("More")}>
-                  <div className="stacked more-of">
-                    {!isClosed(x.category) && <Link className="button" to={`/tickets/t/${x.id}/context`}><BookOpen aria-hidden="true" />{t("What an agent starts with")}</Link>}
-                    {!isClosed(x.category) && <AddLink ticket={x} />}
-                    {!isClosed(x.category) && <CopyBranch ticket={x} />}
-                    <MoveAway ticket={x} epoch={mine} />
-                    {!isClosed(x.category) && <AskForTickets team={x.team} ticket={x} />}
-                    <FormButton
-                      op="templates.save_ticket"
-                      icon={<CopyPlus aria-hidden="true" />}
-                      submit={t("Save")}
-                      input={(form) => ({ ticket: x.id, name: String(form.get("name")) })}
-                      onDone={(made) => void go(`/tickets/template/${made.id}`)}
-                    >
-                      <p className="muted">{t("It keeps this ticket, its parts and the links among them, to create again later.")}</p>
-                      <TextField name="name" label={t("Name")} required autoFocus maxLength={200} defaultValue={x.title} />
-                    </FormButton>
-                    <Moderate on={`ticket:${d.ticket.id}`} by={d.ticket.created_by.member} mine={d.ticket.created_by.member === me.data?.id} hidden={d.ticket.hidden} />
-                  </div>
-                </Side>
+                <MoreActions detail={d} mine={mine} />
+                {!isClosed(x.category) && <Link className="button" to={`/tickets/t/${x.id}/context`}><BookOpen aria-hidden="true" />{t("What an agent starts with")}</Link>}
+                {!isClosed(x.category) && <AddLink ticket={x} />}
+                {!isClosed(x.category) && <CopyBranch ticket={x} />}
+                <MoveAway ticket={x} epoch={mine} />
+                {!isClosed(x.category) && <AskForTickets team={x.team} ticket={x} />}
+                <FormButton
+                  op="templates.save_ticket"
+                  icon={<CopyPlus aria-hidden="true" />}
+                  submit={t("Save")}
+                  input={(form) => ({ ticket: x.id, name: String(form.get("name")) })}
+                  onDone={(made) => void go(`/tickets/template/${made.id}`)}
+                >
+                  <p className="muted">{t("It keeps this ticket, its parts and the links among them, to create again later.")}</p>
+                  <TextField name="name" label={t("Name")} required autoFocus maxLength={200} defaultValue={x.title} />
+                </FormButton>
+                <Moderate on={`ticket:${d.ticket.id}`} by={d.ticket.created_by.member} mine={d.ticket.created_by.member === me.data?.id} hidden={d.ticket.hidden} />
               </>
             }
+            needs={x.category === "not_started" && !d.ready && <WhyNot ticket={x} />}
+            side={<Details detail={d} mine={mine} />}
           >
+            <Order on={`ticket:${d.ticket.id}`} by={d.ticket.created_by.member} mine={d.ticket.created_by.member === me.data?.id} hidden={d.ticket.hidden} />
             <ConflictsOf ticket={x.id} />
             {isClosed(x.category) && <SpotCheck subject={`ticket:${x.id}`} />}
             {d.untrusted && (
@@ -628,7 +633,6 @@ export function One() {
               </Notice>
             )}
             {x.description ? <Said text={x.description} /> : !d.compact && <p className="muted">{t("No description.")}</p>}
-            {x.category === "not_started" && !d.ready && <WhyNot ticket={x} />}
             <Overlapping about={`ticket:${x.id}`} />
             <Criteria ticket={x} pulls={d.pulls} />
             <WantedBy about={`ticket:${x.id}`} />
@@ -650,13 +654,13 @@ export function One() {
             {lists.map(
               ([title, tickets]) =>
                 tickets.length > 0 && (
-                  <Section key={title} title={title}>
+                  <Section key={title} title={title} folded note={number(tickets.length)}>
                     <TicketRows label={title} tickets={tickets} />
                   </Section>
                 ),
             )}
             {d.steps.length > 0 && (
-              <Section title={t("What small steps left")}>
+              <Section title={t("What small steps left")} folded note={number(d.steps.length)}>
                 <p className="muted small">{t("Agents made temporary tickets for these. Only this is kept of them.")}</p>
                 <ul className="plain">
                   {d.steps.map((s) => (

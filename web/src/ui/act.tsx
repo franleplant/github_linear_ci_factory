@@ -119,7 +119,11 @@ export function Act<O extends OpName>(p: ActProps<O>) {
         else if (p.done) toast({ text: p.done });
         p.onDone?.(output);
       },
-      onError: () => setAsking(false),
+      onError: (e) => {
+        setAsking(false);
+        // It was done with a key, and the button that says why not is folded away.
+        if (box.current && !box.current.checkVisibility()) toast({ text: (e as Refused).refusal.message, problem: true });
+      },
     });
   };
   const asks = p.why !== undefined || (ops[p.op].destructive && !p.undo);

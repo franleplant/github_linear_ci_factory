@@ -16,19 +16,21 @@ export type Place = {
   leads: Area;
   /** What it holds besides, one step deeper. */
   holds: Area[];
+  /** Those of them that people go to every day. The menu shows them while someone is there, and the rest are on More. */
+  daily: Area[];
 };
 
 /** The first of `paths` that exists leads, so that a place moves to the better page the day it lands. */
-function place(id: string, name: string, icon: LucideIcon, leads: string[], holds: string[]): Place[] {
-  const known = [...new Set([...leads, ...holds])].flatMap((path) => areas.filter((a) => a.path === path));
+function place(id: string, name: string, icon: LucideIcon, leads: string[], daily: string[], rarely: string[] = []): Place[] {
+  const known = [...new Set([...leads, ...daily, ...rarely])].flatMap((path) => areas.filter((a) => a.path === path));
   const [first, ...rest] = known;
-  return first && leads.includes(first.path) ? [{ id, name, icon, leads: first, holds: rest }] : [];
+  return first && leads.includes(first.path) ? [{ id, name, icon, leads: first, holds: rest, daily: rest.filter((a) => daily.includes(a.path)) }] : [];
 }
 
 /** In the order of the menu. */
 export const places: Place[] = [
-  ...place("now", t("Now"), House, ["home"], ["inbox", "search"]),
-  ...place("work", t("Work"), Rocket, ["plans"], ["tickets", "pulls", "queue", "evidence", "docs", "code"]),
+  ...place("now", t("Now"), House, ["home"], [], ["inbox", "search"]),
+  ...place("work", t("Work"), Rocket, ["plans"], ["tickets", "pulls", "code"], ["queue", "evidence", "docs"]),
   ...place("agents", t("Agents"), Bot, ["agents", "activity"], ["workflows", "activity"]),
   ...place("talk", t("Talk"), MessagesSquare, ["chat"], []),
 ];

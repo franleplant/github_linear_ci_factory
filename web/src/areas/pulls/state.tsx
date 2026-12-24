@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import type { FileKind, Listed, Needed, NeededFrom, PullRequest, Subject, Verdict } from "../../api/ops.gen";
 import { plainly, useAll } from "../../api/client";
 import { plural, t } from "../../text";
-import { By, type Mark, Rows, Shows, StatusMark, Tag, Time, type Tone, Who, WishMark, holdsUp, shows, useBrief } from "../../ui";
+import { By, type Mark, Rows, Shows, StatusMark, Tag, Time, type Tone, Who, WishMark, holdsUp, shows, useBrief, usePrefs } from "../../ui";
 import type { Detail } from "./types";
 
 export const home = (id: number): string => `/pulls/${id}`;
@@ -19,13 +19,13 @@ const states: Record<PullRequest["state"], { mark: Mark; name: string; tone?: To
 
 /** Where it is. While it is open, whether the next step is its author's. */
 /** With `waits`, an open one says what it waits for, which is more than that it is in review. */
-export function PullMark(p: { pull: Pick<PullRequest, "state" | "needs_work" | "waits_for">; waits?: boolean }) {
+export function PullMark(p: { pull: Pick<PullRequest, "state" | "needs_work" | "waits_for">; waits?: boolean; /** Without how much more there is. */ first?: boolean }) {
   const { waits_for: next } = p.pull;
   if (p.waits && p.pull.state === "open" && next)
     return (
       <StatusMark mark={p.pull.needs_work ? "paused" : states.open.mark} tone="wait">
         <span dir="auto">
-          {plainly(next.text)} {next.more > 0 && plural(next.more, { one: "And {n} more thing.", other: "And {n} more things." })}
+          {plainly(next.text)} {!p.first && next.more > 0 && plural(next.more, { one: "And {n} more thing.", other: "And {n} more things." })}
         </span>
       </StatusMark>
     );
@@ -118,8 +118,11 @@ export function Party(p: { who: Subject }) {
 /** Pull requests in columns that line up: where each is, what it is, and who it is from. */
 export function PullRows(p: { label: string; items: Listed[]; repo?: boolean }) {
   const briefs = useBriefs(p.items.map((x) => x.pull));
+  const { full } = usePrefs();
+  // Which repository it is in says something only where there are several.
+  const repo = p.repo !== false && (full || new Set(p.items.map((x) => x.repo_name)).size > 1);
   return (
-    <Rows label={p.label} className="pull-rows">
+    <Rows label={p.label} className={full ? "pull-rows" : "pull-rows few"}>
       {p.items.map(({ pull, repo_name, approvals, changes_requested }, i) => (
         <li className="row" key={pull.id}>
           <span className="mono muted">#{pull.id}</span>
@@ -129,21 +132,23 @@ export function PullRows(p: { label: string; items: Listed[]; repo?: boolean }) 
                 {pull.title}
               </span>
             </Link>
-            {briefs[i] && <Shows brief={briefs[i]} />}
-            {pull.state === "open" && approvals > 0 && <Tag tone="good">{plural(approvals, { one: "{n} approval", other: "{n} approvals" })}</Tag>}
+            {full && briefs[i] && <Shows brief={briefs[i]} />}
+            {full && pull.state === "open" && approvals > 0 && <Tag tone="good">{plural(approvals, { one: "{n} approval", other: "{n} approvals" })}</Tag>}
             {pull.state === "open" && changes_requested && <Tag tone="bad">{t("Changes requested")}</Tag>}
-            {pull.state !== "closed" && <WishMark subject={`pull:${pull.id}`} />}
-            {pull.auto && !isFinished(pull) && <Tag tone="active">{t("Merges when ready")}</Tag>}
+            {full && pull.state !== "closed" && <WishMark subject={`pull:${pull.id}`} />}
+            {full && pull.auto && !isFinished(pull) && <Tag tone="active">{t("Merges when ready")}</Tag>}
           </span>
-          <span className="pull-repo mono muted">{p.repo !== false && <bdi>{repo_name}</bdi>}</span>
+          {(repo || full) && <span className="pull-repo mono muted">{repo && <bdi>{repo_name}</bdi>}</span>}
           <span className="pull-by">
             {/* The run it came from is on its page. Here it would leave no room for the name. */}
-            <By of={{ ...pull.author, run: null }} />
+            {full ? <By of={{ ...pull.author, run: null }} /> : <Who id={pull.author.member} />}
           </span>
-          <PullMark pull={pull} waits />
-          <span className="pull-age muted">
-            <Time at={pull.closed_at ?? pull.created_at} style="age" />
-          </span>
+          <PullMark pull={pull} waits first={!full} />
+          {full && (
+            <span className="pull-age muted">
+              <Time at={pull.closed_at ?? pull.created_at} style="age" />
+            </span>
+          )}
         </li>
       ))}
     </Rows>

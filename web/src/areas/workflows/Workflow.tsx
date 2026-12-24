@@ -534,8 +534,6 @@ function StartByHand(p: { detail: Detail }) {
 
 function Actions(p: { detail: Detail }) {
   const { workflow: w, version, abilities, notes, at } = p.detail;
-  const go = useNavigate();
-  const me = useRead("access.me", {}).data?.id;
   const expect = { subject: `workflow:${w.id}`, version: at };
   if (w.status === "removed") return null;
   const byHand = version.definition.on?.some((x) => x.by_hand);
@@ -550,6 +548,16 @@ function Actions(p: { detail: Detail }) {
           {w.status === "draft" && <p className="muted small">{t("You will be accountable for it, and it can do no more than you can.")}</p>}
         </FormButton>
       )}
+    </>
+  );
+}
+function MoreActions(p: { detail: Detail }) {
+  const { workflow: w } = p.detail;
+  const go = useNavigate();
+  const me = useRead("access.me", {}).data?.id;
+  if (w.status === "removed") return null;
+  return (
+    <>
       {(w.status === "on" || (w.held && !w.paused_by)) && <Act op="workflows.pause" input={{ workflow: w.id }} undo={() => ({ op: "workflows.turn_on", input: { workflow: w.id } })} />}
       {me && me !== w.owner && <Act op="workflows.take_over" input={{ workflow: w.id }} />}
       {!w.path && w.status !== "draft" && !w.waits && (
@@ -717,10 +725,10 @@ export function OneWorkflow() {
         const tabs = [
           { to, name: t("Runs") },
           { to: `${to}/text`, name: t("Steps") },
-          { to: `${to}/test`, name: t("Test") },
-          { to: `${to}/versions`, name: t("Versions") },
-          { to: `/agents/workflow/${w.id}`, name: t("What came of it") },
-          { to: `${to}/events`, name: t("What it considered"), ...(w.missed > 0 ? { count: w.missed } : {}) },
+          { to: `${to}/test`, name: t("Test"), rare: true },
+          { to: `${to}/versions`, name: t("Versions"), rare: true },
+          { to: `/agents/workflow/${w.id}`, name: t("What came of it"), rare: true },
+          { to: `${to}/events`, name: t("What it considered"), ...(w.missed > 0 ? { count: w.missed } : { rare: true }) },
         ];
         const facts: [string, ReactNode][] = [
           [t("Accountable"), <Who key="o" id={w.owner} />],
@@ -738,6 +746,7 @@ export function OneWorkflow() {
             status={<WorkflowMark status={w.status} />}
             facts={w.about && <bdi>{w.about}</bdi>}
             actions={<Actions detail={d} />}
+            more={<MoreActions detail={d} />}
             tabs={<Tabs label={t("About this workflow")} at={tab === "runs" ? to : `${to}/${tab}`} tabs={tabs} />}
             side={
               tab !== "text" && (

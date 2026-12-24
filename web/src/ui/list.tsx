@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router";
 import { t } from "../text";
 import { isFree } from "./arrival";
 import { Repeated, useCommand } from "./commands";
-import { prefs } from "./prefs";
+import { prefs, usePrefs } from "./prefs";
 
 const target = (li: Element): HTMLElement | null => li.querySelector<HTMLElement>("a.row-main, button.row-main");
 
@@ -78,7 +78,8 @@ export function Row(p: { to?: string; id?: string; title: string; lead?: ReactNo
 type TabShown = { to: string; name: string; count?: number | undefined; /** Opened now and then. It waits behind "More", unless it is the one that is open. */ rare?: boolean };
 /** Views of the same thing. Each has its own address. */
 export function Tabs(p: { label: string; at: string; tabs: TabShown[] }) {
-  const rare = p.tabs.filter((x) => x.rare && x.to !== p.at);
+  const { full } = usePrefs();
+  const rare = full ? [] : p.tabs.filter((x) => x.rare && x.to !== p.at);
   return (
     <nav className="tabs" aria-label={p.label}>
       {p.tabs

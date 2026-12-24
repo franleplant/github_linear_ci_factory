@@ -16,7 +16,7 @@ test("what needs someone reaches them once, says why, and leaves when it is deal
   const ask = async (title: string) => (await agent.use("tickets_create", { team: "floor", title, assignee: me })).id as string;
 
   await signIn(page);
-  await page.getByRole("navigation", { name: "Now" }).filter({ visible: true }).getByRole("link", { name: /^Inbox/ }).click();
+  await page.getByRole("main").getByRole("link", { name: "Inbox" }).click();
   await expect(page.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
   await expect(page.getByText("Nothing needs you")).toBeVisible();
   await say(page, "This is the inbox. Nothing needs Sam right now.");
@@ -31,8 +31,6 @@ test("what needs someone reaches them once, says why, and leaves when it is deal
   await expect(row("The price is wrong")).toContainText("You were asked");
   await expect(row("The price is wrong")).toContainText("Waits for you");
   await expect(row("The lamp over")).toContainText("Waits for you");
-  const beside = page.locator(".side").getByRole("link", { name: /^Inbox/ }).locator(".badge");
-  await expect(beside).toHaveText("3");
   await say(page, "Each arrives at once, and says what happened, who did it, and why Sam was told.");
   await page.screenshot({ path: "../evidence-out/inbox.png" });
 
@@ -46,14 +44,20 @@ test("what needs someone reaches them once, says why, and leaves when it is deal
   await page.keyboard.press("l");
   await page.getByRole("button", { name: /Tomorrow morning/ }).click();
   await expect(row("The side door")).toHaveCount(0);
-  await expect(beside).toHaveText("1");
+
+  const now = page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Now" });
+  const inbox = page.getByRole("main").getByRole("link", { name: "Inbox" });
+  await now.click();
+  await expect(inbox.locator(".badge")).toHaveText("1");
+  await say(page, "Beside the inbox stands how many things are left in it.");
+  await inbox.click();
 
   await say(page, "Sam starts to work on the last one, on its own page.");
   await page.getByRole("link", { name: "The price is wrong on the receipt" }).click();
   await page.getByRole("button", { name: /^Claim/ }).first().click();
   await say(page, "The inbox noticed. What is dealt with elsewhere leaves by itself.");
-  await page.getByRole("navigation", { name: "Main screens" }).filter({ visible: true }).getByRole("link", { name: "Now" }).click();
-  await page.getByRole("navigation", { name: "Now" }).filter({ visible: true }).getByRole("link", { name: /^Inbox/ }).click();
+  await now.click();
+  await inbox.click();
   await expect(page.getByText("Nothing needs you")).toBeVisible();
 
   await page.getByRole("link", { name: "Done", exact: true }).click();

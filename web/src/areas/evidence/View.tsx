@@ -3,7 +3,7 @@ import { type ReactNode, useRef } from "react";
 import { plainly, useAll, useRead, useStart } from "../../api/client";
 import type { CheckWarning, CriticalPiece, EvidenceAsked, JudgedClaim, Ops } from "../../api/ops.gen";
 import { fromServer, list, number, plural, t } from "../../text";
-import { Act, Anchored, By, FormButton, Loaded, Picker, Reference, Row, Rows, Section, StatusMark, Tag, TextField, Time } from "../../ui";
+import { Act, Anchored, By, FormButton, Loaded, Picker, Reference, Rest as More, Row, Rows, Section, StatusMark, Tag, TextField, Time, usePrefs } from "../../ui";
 import { Claim } from "./Claim";
 import { compare } from "./compare";
 import { ChangedLines } from "./lines";
@@ -107,7 +107,7 @@ function CodeToRead(p: { of: Page; on: string; here: string }) {
   const unread = left.filter((o) => o.check || o.ran_by.length > 0);
   const untouched = critical.others.filter((o) => !o.check && o.ran_by.length === 0 && !o.unknown);
   return (
-    <Section id="critical-code" title={t("Critical code")}>
+    <Section id="critical-code" title={t("Critical code")} folded note={number(critical.shown.length)}>
       <p className="muted">
         {critical.shown.length === 0 ? t("Nothing in this change stands out as critical.") : plural(critical.shown.length, { one: "{n} piece shown.", other: "{n} pieces shown." })}{" "}
         {critical.lines_not_shown > 0 &&
@@ -189,7 +189,7 @@ function Impact(p: { of: Page["impact"] }) {
   const { effects, affected } = p.of;
   const groups = [...new Set(effects.map((e) => e.affects))];
   return (
-    <Section id="impact" title={t("Impact")}>
+    <Section id="impact" title={t("Impact")} folded>
       <dl className="impact">
         {groups.map((g) => (
           <div key={g}>
@@ -349,6 +349,7 @@ export function BeforeApproving(p: { subject: string }) {
 export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: ReactNode; rest?: ReactNode }) {
   const read = useRead("evidence.view", { on: p.subject });
   const steady = useRef(new Steady());
+  const { full } = usePrefs();
   // A running copy says more than a recording of one.
   const previews = useAll("previews.list", { about: p.subject }).data?.items.filter((d) => d.kind === "preview" && d.state === "open") ?? [];
   return (
@@ -373,7 +374,7 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
               <p className="summary">
                 {first} <span>{others.join(" ")}</span>
               </p>
-              {places.length > 2 && (
+              {full && places.length > 2 && (
                 <nav className="evidence-places" aria-label={t("On this page")}>
                   {places.map(([to, name]) => (
                     <a key={to} href={`#${to}`}>
@@ -397,9 +398,11 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
               id="claims"
               title={t("Claims")}
               actions={
-                <FormButton op="evidence.add_claim" icon={<Plus aria-hidden="true" />} input={(f) => ({ on: p.subject, text: String(f.get("text")) })}>
-                  <TextField name="text" label={t("What should hold")} hint={t("One thing that can be true or not, in plain words.")} rows={3} required autoFocus />
-                </FormButton>
+                <More>
+                  <FormButton op="evidence.add_claim" icon={<Plus aria-hidden="true" />} input={(f) => ({ on: p.subject, text: String(f.get("text")) })}>
+                    <TextField name="text" label={t("What should hold")} hint={t("One thing that can be true or not, in plain words.")} rows={3} required autoFocus />
+                  </FormButton>
+                </More>
               }
             >
               <Asked of={v.asked} />
@@ -440,7 +443,7 @@ export function EvidenceView(p: { subject: string; intent?: ReactNode; people?: 
             {v.files > 0 && <Impact of={v.impact} />}
             {p.people && <Section id="from-people" title={t("From people")}>{p.people}</Section>}
             {(v.other_count > 0 || p.rest) && (
-              <Section title={t("Everything else")}>
+              <Section title={t("Everything else")} folded>
                 <Rest of={v} />
                 {p.rest}
               </Section>

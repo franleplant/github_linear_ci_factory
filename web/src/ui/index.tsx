@@ -14,7 +14,7 @@ export { CheckField, Form, FormButton, type Option, Picker, SelectField, TextFie
 export { Given } from "./given";
 export { More, Row, Rows, Tabs } from "./list";
 export { type Choice, Menu } from "./menu";
-export { Anchored, AskedFor, type Crumb, Facts, Nowhere, ObjectPage, Page, Section, Side, copyLink } from "./page";
+export { Anchored, AskedFor, type Crumb, Facts, Nowhere, ObjectPage, Page, Rest, Section, Side, copyLink } from "./page";
 export { Save, SaveDialog, Unsave } from "./save";
 export { Written } from "./written";
 export { type Screen, screen } from "./screen";

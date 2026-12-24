@@ -181,7 +181,7 @@ function One(p: { report: SecurityReportView }) {
       ]}
       status={<State report={report} />}
       facts={rich("Reported by {who} {when}", { who: <By key="w" of={report.by} />, when: <Time key="t" at={report.at} /> })}
-      actions={
+      more={
         mine && (
           <>
             <FormButton op="security.edit_report" editing={`vulnerability:${report.id}`} label={t("Edit")} submit={t("Save report")} input={(form) => ({ report: report.id, title: String(form.get("title")), description: String(form.get("description")), ...severityOf(form) })}>

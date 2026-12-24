@@ -217,8 +217,34 @@ function described(page: Page, title: string, file: string): { evidence: 1; tool
   return { evidence: 1, tool: "Playwright film", results: [{ name: `${scene}, ${side}`, kind: "video", ended: "passed", recording }] };
 }
 
-export const test = base.extend({
-  page: async ({ page }, use, info) => {
+const showEverything = () => {
+  const prefs = JSON.parse(localStorage.getItem("prefs") ?? "{}");
+  if (!("full" in prefs)) localStorage.setItem("prefs", JSON.stringify({ ...prefs, full: true, details: true }));
+};
+
+/**
+ * Most scripts are about what is inside pages, and open them with all they hold, as for whoever chose
+ * "Show everything right away". A script about what people find at first says `test.use({ full: false })`.
+ */
+export const test = base.extend<{ full: boolean; opened: undefined }>({
+  full: [true, { option: true }],
+  // Also for the other people a script brings in, each with a browser of their own.
+  opened: [
+    async ({ browser, full }, use) => {
+      const newContext = browser.newContext;
+      if (full)
+        browser.newContext = async (...options) => {
+          const context = await newContext.apply(browser, options);
+          await context.addInitScript(showEverything);
+          return context;
+        };
+      await use(undefined);
+      browser.newContext = newContext;
+    },
+    { auto: true },
+  ],
+  page: async ({ page, full }, use, info) => {
+    if (full) await page.addInitScript(showEverything);
     if (filming) {
       slowDown(page);
       stageOf(page);

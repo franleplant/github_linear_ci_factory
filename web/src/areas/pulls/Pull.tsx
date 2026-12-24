@@ -7,7 +7,7 @@ import type { OpName, Ops, PullRequest } from "../../api/ops.gen";
 import { plural, rich, t } from "../../text";
 import { CorrectionsAbout } from "../agents/Corrections";
 import { SpotCheck } from "../agents/SpotChecks";
-import { By, Act, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Side, StatusMark, Tabs, Tag, TextField, Time, Who, holdsUp, useAreas } from "../../ui";
+import { By, Act, Facts, FormButton, Loaded, Notice, ObjectPage, Reference, Section, Side, StatusMark, Tabs, Tag, TextField, Time, Who, holdsUp, useAreas, usePrefs } from "../../ui";
 import { FailingTests } from "../evidence/Failing";
 import { BeforeApproving } from "../evidence/View";
 import { Moderate, Order } from "../moderation/parts";
@@ -51,58 +51,76 @@ function About(p: { it: string; pull: number }) {
   return <span className="mono">{p.it}</span>;
 }
 
-/** Everything that is still needed, whose move it is, and what settles it (PR-4). */
+/** Everything that is still needed, whose move it is, and what settles it (PR-4). Each is one line, and opens to say why. */
 export function Needs(p: { detail: Detail; me: string | undefined }) {
   const { needed, pull, needs_queue } = p.detail;
-  if (isFinished(pull)) return null;
+  if (isFinished(pull) || needed.length === 0) return null;
   return (
-    <Side title={t("Before it can merge")}>
-      {needed.length === 0 ? (
-        <p>
-          <Verdictline detail={p.detail} />
-        </p>
-      ) : (
-        <ul className="needs" id="needed">
-          {needed.map((n, i) => (
-            <li key={`${n.what}:${i}`}>
-              <StatusMark {...needMark(n)}>{plainly(n.text)}</StatusMark>
-              {n.about && n.about.length > 0 && (
-                <ul className="about">
-                  {n.about.slice(0, 5).map((x) => (
-                    <li key={x}><About it={x} pull={pull.id} /></li>
-                  ))}
-                  {n.about.length > 5 && <li className="muted">{t("and {n} more", { n: n.about.length - 5 })}</li>}
-                </ul>
-              )}
-              <Why of={behindOf(p.detail, n)} />
-              {n.what === "check_failed" && <FailingTests on={`pull:${pull.id}`} repo={pull.repo} />}
-              <p className="muted">
-                {n.who && n.who.length > 0
-                  ? rich("Waits on {who}", { who: n.who.slice(0, 3).map((w, k) => ("member" in w ? <Who key={k} id={w.member} /> : <Reference key={k} subject={`team:${w.team}`} />)) })
-                  : waitsOn[n.waits]}
-              </p>
-              <div className="actions">
-                {n.what === "conflicts" && <Link className="button" to={tabOf(pull.id, "conflicts")}>{t("Settle conflicts")}</Link>}
-                {n.resolve && !(n.resolve.op === "pulls.approve" && pull.author.member === p.me) && <Act op={n.resolve.op as OpName} input={n.resolve.input as Ops[OpName]["input"]} />}
-                {n.what === "conflicts" && <HandOver pull={pull.id} about="conflicts" />}
-                {n.what === "check_failed" && n.about?.map((check) => <HandOver key={check} pull={pull.id} about={{ check }} />)}
-                {n.what === "evidence" && n.rule && <HandOver pull={pull.id} about={{ evidence: n.rule }} />}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      {needs_queue && needed.some((n) => n.what !== "left_queue") && <p className="muted">{t("Then it goes through the merge queue.")}</p>}
-    </Side>
+    <section className="needed-first">
+      <h2>{t("Before it can merge")}</h2>
+      <ul className="needs" id="needed">
+        {needed.map((n, i) => (
+          <Need key={`${n.what}:${i}`} detail={p.detail} need={n} me={p.me} />
+        ))}
+      </ul>
+      {needs_queue && needed.some((n) => n.what !== "left_queue") && <p className="muted small">{t("Then it goes through the merge queue.")}</p>}
+    </section>
   );
+}
+function Need(p: { detail: Detail; need: Detail["needed"][number]; me: string | undefined }) {
+  const { need: n } = p;
+  const { pull } = p.detail;
+  const { full } = usePrefs();
+  return (
+    <li>
+      <details open={full}>
+        <summary>
+          <StatusMark {...needMark(n)}>{plainly(n.text)}</StatusMark>
+        </summary>
+        {n.about && n.about.length > 0 && (
+          <ul className="about">
+            {n.about.slice(0, 5).map((x) => (
+              <li key={x}><About it={x} pull={pull.id} /></li>
+            ))}
+            {n.about.length > 5 && <li className="muted">{t("and {n} more", { n: n.about.length - 5 })}</li>}
+          </ul>
+        )}
+        <Why of={behindOf(p.detail, n)} />
+        {n.what === "check_failed" && <FailingTests on={`pull:${pull.id}`} repo={pull.repo} />}
+        <p className="muted">
+          {n.who && n.who.length > 0
+            ? rich("Waits on {who}", { who: n.who.slice(0, 3).map((w, k) => ("member" in w ? <Who key={k} id={w.member} /> : <Reference key={k} subject={`team:${w.team}`} />)) })
+            : waitsOn[n.waits]}
+        </p>
+        <div className="actions">
+          {n.what === "conflicts" && <HandOver pull={pull.id} about="conflicts" />}
+          {n.what === "check_failed" && n.about?.map((check) => <HandOver key={check} pull={pull.id} about={{ check }} />)}
+          {n.what === "evidence" && n.rule && <HandOver pull={pull.id} about={{ evidence: n.rule }} />}
+        </div>
+      </details>
+      <div className="actions">
+        {n.what === "conflicts" && <Link className="button" to={tabOf(pull.id, "conflicts")}>{t("Settle conflicts")}</Link>}
+        {/* What a reviewer does is at the top of the page. */}
+        {n.resolve && !(n.resolve.op === "pulls.approve" && (pull.author.member === p.me || leads(p.detail, p.me, false) === "review")) && <Act op={n.resolve.op as OpName} input={n.resolve.input as Ops[OpName]["input"]} />}
+      </div>
+    </li>
+  );
+}
+
+/** What someone who opens it does next, if anything: only that is a button at the top. `reading` is on its code. */
+function leads(d: Detail, me: string | undefined, reading: boolean): "review" | "merge" | undefined {
+  if (d.pull.state !== "open") return undefined;
+  // Nobody judges their own.
+  const judges = me !== undefined && d.pull.author.member !== me;
+  const said = d.reviews.some((r) => r.by.member === me && r.version === d.pull.versions && r.verdict !== "comment" && !r.set_aside);
+  if (d.needed.length === 0 && writes(d) && !(reading && judges && !said)) return "merge";
+  return judges ? "review" : undefined;
 }
 
 function Review(p: { detail: Detail; me: string | undefined }) {
   const { pull } = p.detail;
   const ready = p.detail.needed.length === 0;
   const seen = plural(pull.versions, { one: "This is about version {n}, the only one so far.", other: "This is about version {n}, the latest one." });
-  // Nobody judges their own.
-  if (pull.author.member === p.me) return null;
   return (
     <>
       <FormButton op="pulls.request_changes" input={(form) => ({ pull: pull.id, head: pull.head, text: String(form.get("text")) })}>
@@ -118,12 +136,28 @@ function Review(p: { detail: Detail; me: string | undefined }) {
   );
 }
 
-function Actions(p: { detail: Detail; me: string | undefined }) {
+function MergeNow(p: { detail: Detail }) {
+  const { detail: d } = p;
+  const x = d.pull;
+  const [brief] = useBriefs([x]);
+  const primary = brief !== undefined && holdsUp(brief);
+  return d.needs_queue ? (
+    <Act op="queue.add" input={{ pull: x.id, head: x.head }} primary={primary} />
+  ) : (
+    <Act
+      op="pulls.merge"
+      input={{ pull: x.id, head: x.head }}
+      ahead={t("Its commits go into the branch at once, and the tickets it finishes are done. To take it back later, press Revert on this pull request.")}
+      primary={primary}
+    />
+  );
+}
+
+function Actions(p: { detail: Detail; me: string | undefined; reading: boolean }) {
   const { detail: d, me } = p;
   const x = d.pull;
   const mine = x.author.member === me || writes(d);
   const go = useNavigate();
-  const [brief] = useBriefs([x]);
   if (x.state === "merged")
     return writes(d) && d.reverted_by.length === 0 ? (
       <FormButton op="pulls.revert" icon={<Undo2 aria-hidden="true" />} input={(form) => ({ pull: x.id, reason: String(form.get("reason")) })} onDone={(r) => void go(home(r.pull.id))}>
@@ -133,59 +167,43 @@ function Actions(p: { detail: Detail; me: string | undefined }) {
     ) : null;
   if (x.state === "closed") return mine ? <Act op="pulls.reopen" input={{ pull: x.id }} /> : null;
   if (x.state === "draft") return mine ? <Act op="pulls.ready" input={{ pull: x.id }} primary /> : null;
-  const auto = (on: boolean) => ({ op: "pulls.auto_merge" as const, input: { pull: x.id, on } });
-  return (
-    <>
-      <Review detail={d} me={me} />
-      {writes(d) &&
-        x.state === "open" &&
-        (x.auto ? (
-          <Act {...auto(false)} label={t("Do not merge by itself")} />
-        ) : d.needed.length > 0 ? (
-          <Act {...auto(true)} done={t("It merges once nothing is missing")} undo={() => auto(false)} />
-        ) : d.needs_queue ? (
-          <Act op="queue.add" input={{ pull: x.id, head: x.head }} primary={brief !== undefined && holdsUp(brief)} />
-        ) : (
-          <Act
-            op="pulls.merge"
-            input={{ pull: x.id, head: x.head }}
-            ahead={t("Its commits go into the branch at once, and the tickets it finishes are done. To take it back later, press Revert on this pull request.")}
-            primary={brief !== undefined && holdsUp(brief)}
-          />
-        ))}
-    </>
-  );
+  const next = leads(d, me, p.reading);
+  if (next === "review") return <Review detail={d} me={me} />;
+  return next === "merge" ? <MergeNow detail={d} /> : null;
 }
 
-function MoreActions(p: { detail: Detail; me: string | undefined }) {
+function MoreActions(p: { detail: Detail; me: string | undefined; reading: boolean }) {
   const { detail: d } = p;
   const x = d.pull;
   const mine = x.author.member === p.me || writes(d);
   const open = !isFinished(x);
   const waivable = d.needed.some((n) => n.what === "approvals" || n.what === "evidence");
+  const next = leads(d, p.me, p.reading);
+  const auto = (on: boolean) => ({ op: "pulls.auto_merge" as const, input: { pull: x.id, on } });
   return (
-    <Side title={t("More")}>
-      <div className="stacked more-of">
-        {mine && <EditPull detail={d} />}
-        {open && (
-          <FormButton op="pulls.remark" icon={<MessageSquare aria-hidden="true" />} input={(form) => ({ pull: x.id, head: x.head, text: String(form.get("text")) })}>
-            <TextField name="text" label={t("What you think of it")} required autoFocus rows={5} />
-          </FormButton>
-        )}
-        {mine && open && <SayUnsure pull={x.id} />}
-        {open && <HandOver pull={x.id} about="everything" />}
-        {mine && open && <Act op="pulls.catch_up" icon={RefreshCw} input={{ pull: x.id }} />}
-        {mine && x.state !== "draft" && open && <Act op="pulls.unready" icon={CircleDashed} input={{ pull: x.id }} />}
-        {writes(d) && x.state === "open" && waivable && !d.needs_queue && (
-          <FormButton op="pulls.merge" label={t("Merge without waiting")} input={(form) => ({ pull: x.id, head: x.head, bypass: String(form.get("reason")) })}>
-            <p className="muted">{t("Only those whom the rules of the branch name can do this. Checks cannot be skipped. Your name and the reason stay on the pull request.")}</p>
-            <TextField name="reason" label={t("Why it cannot wait")} required autoFocus rows={3} />
-          </FormButton>
-        )}
-        {mine && open && <Act op="pulls.close" icon={CircleX} input={{ pull: x.id }} done={t("Closed")} undo={() => ({ op: "pulls.reopen", input: { pull: x.id } })} />}
-        <Moderate on={`pull:${x.id}`} by={x.author.member} mine={x.author.member === p.me} hidden={x.hidden} />
-      </div>
-    </Side>
+    <>
+      {x.state === "open" && x.author.member !== p.me && next !== "review" && <Review detail={d} me={p.me} />}
+      {next === "review" && d.needed.length === 0 && writes(d) && <MergeNow detail={d} />}
+      {x.state === "open" && writes(d) && (x.auto ? <Act {...auto(false)} label={t("Do not merge by itself")} /> : d.needed.length > 0 && <Act {...auto(true)} done={t("It merges once nothing is missing")} undo={() => auto(false)} />)}
+      {mine && <EditPull detail={d} />}
+      {open && (
+        <FormButton op="pulls.remark" icon={<MessageSquare aria-hidden="true" />} input={(form) => ({ pull: x.id, head: x.head, text: String(form.get("text")) })}>
+          <TextField name="text" label={t("What you think of it")} required autoFocus rows={5} />
+        </FormButton>
+      )}
+      {mine && open && <SayUnsure pull={x.id} />}
+      {open && <HandOver pull={x.id} about="everything" />}
+      {mine && open && <Act op="pulls.catch_up" icon={RefreshCw} input={{ pull: x.id }} />}
+      {mine && x.state !== "draft" && open && <Act op="pulls.unready" icon={CircleDashed} input={{ pull: x.id }} />}
+      {writes(d) && x.state === "open" && waivable && !d.needs_queue && (
+        <FormButton op="pulls.merge" label={t("Merge without waiting")} input={(form) => ({ pull: x.id, head: x.head, bypass: String(form.get("reason")) })}>
+          <p className="muted">{t("Only those whom the rules of the branch name can do this. Checks cannot be skipped. Your name and the reason stay on the pull request.")}</p>
+          <TextField name="reason" label={t("Why it cannot wait")} required autoFocus rows={3} />
+        </FormButton>
+      )}
+      {mine && open && <Act op="pulls.close" icon={CircleX} input={{ pull: x.id }} done={t("Closed")} undo={() => ({ op: "pulls.reopen", input: { pull: x.id } })} />}
+      <Moderate on={`pull:${x.id}`} by={x.author.member} mine={x.author.member === p.me} hidden={x.hidden} />
+    </>
   );
 }
 
@@ -342,6 +360,7 @@ export function OnePull() {
   const tab = params.tab ?? "evidence";
   const read = useRead("pulls.get", { pull: id }, Number.isInteger(id));
   const me = useRead("access.me", {}).data?.id;
+  const { full: everything } = usePrefs();
   const { hash } = useLocation();
   const part = decodeURIComponent(hash.slice(1));
   // The permanent address of a part names the pull request, and not the tab that shows it.
@@ -356,8 +375,8 @@ export function OnePull() {
           { key: "evidence", to: home(id), name: t("Evidence") },
           { key: "conversation", to: tabOf(id, "conversation"), name: t("Conversation") },
           { key: "code", to: tabOf(id, "code"), name: t("Code") },
-          { key: "runs", to: tabOf(id, "runs"), name: t("Runs") },
-          { key: "history", to: tabOf(id, "history"), name: t("History") },
+          { key: "runs", to: tabOf(id, "runs"), name: t("Runs"), rare: true },
+          { key: "history", to: tabOf(id, "history"), name: t("History"), rare: true },
         ];
         const body = () => {
           switch (tab) {
@@ -387,23 +406,30 @@ export function OnePull() {
               <>
                 <By of={x.author} />
                 {x.auto && !isFinished(x) && <Tag tone="active">{t("Merges when ready")}</Tag>}
-                {isFinished(x) ? x.closed_at && <Time at={x.closed_at} /> : <Verdictline detail={d} />}
+                {isFinished(x) ? (
+                  x.closed_at && <Time at={x.closed_at} />
+                ) : (
+                  // What is missing stands in full on the first tab, so there it is only said again once that is out of view.
+                  <span className={tab === "evidence" && d.needed.length > 0 ? "once-gone" : undefined}>
+                    <Verdictline detail={d} />
+                  </span>
+                )}
               </>
             }
-            actions={<Actions detail={d} me={me} />}
+            actions={<Actions detail={d} me={me} reading={tab === "code"} />}
+            more={<MoreActions detail={d} me={me} reading={tab === "code"} />}
+            needs={(tab === "evidence" || (everything && tab !== "code")) && <Needs detail={d} me={me} />}
             tabs={<Tabs label={t("Parts of the pull request")} at={tabs.find((k) => k.key === tab)?.to ?? ""} tabs={tabs} />}
             side={
               <>
-                <Needs detail={d} me={me} />
                 <Reviewers detail={d} me={me} />
                 <Stack pull={x} />
                 <Details detail={d} />
                 <CorrectionsAbout about={`pull:${id}`} agent={x.author.member} />
-                <Order on={`pull:${d.pull.id}`} by={d.pull.author.member} mine={d.pull.author.member === me} hidden={d.pull.hidden} />
-                <MoreActions detail={d} me={me} />
               </>
             }
           >
+            <Order on={`pull:${d.pull.id}`} by={d.pull.author.member} mine={d.pull.author.member === me} hidden={d.pull.hidden} />
             {tab !== "code" && <Warnings detail={d} />}
             {x.state === "merged" && tab === "evidence" && <SpotCheck subject={`pull:${id}`} />}
             {(tab === "evidence" || tab === "conversation") && <WhyMerged detail={d} />}

@@ -79,7 +79,7 @@ export function CorrectionsOf(p: { agent: string; ifAny?: boolean }) {
   const read = useRead("corrections.list", { agent: p.agent });
   if (p.ifAny && !read.data?.items.length) return null;
   return (
-    <Section title={t("Corrections")}>
+    <Section title={t("Corrections")} folded>
       <Loaded read={read}>
         {(x) =>
           x.items.length === 0 ? (

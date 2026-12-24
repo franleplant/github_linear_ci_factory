@@ -389,6 +389,33 @@ limits = "Goes by what is marked as bad or as an alert, and by a short list of w
 
 [[claim]]
 supports = ["NAV-12"]
+claim = "A ticket opens with its state, its text and one next step. Its other actions, facts and connections are behind one button, whose key works on every object, and which stays as someone left it. A list of tickets says only what each is, whose it is, and what is urgent."
+level = "tested"
+covers = "code"
+file = "web/e2e/one-click.spec.ts"
+check = "a page shows what someone came for, and keeps the rest one click away"
+limits = "One ticket and one list, on a wide screen in one browser. Whether people find this easier was not measured. Other kinds of object use the same parts, and are only checked for their layout."
+
+[[claim]]
+supports = ["NAV-12"]
+claim = "While details are closed, what a ticket waits for is in plain view, so nobody has to open them to see it."
+level = "tested"
+covers = "code"
+file = "web/e2e/one-click.spec.ts"
+check = "what holds work up is never behind a click"
+limits = "One ticket that waits for another. Refusals of actions behind a closed part are shown as a short message, which this does not try."
+
+[[claim]]
+supports = ["NAV-12"]
+claim = "Whoever wants it can have everything open from the start, with one setting that this browser keeps."
+level = "tested"
+covers = "code"
+file = "web/e2e/one-click.spec.ts"
+check = "whoever wants it has all of it open from the start"
+limits = "One ticket and one list. Older browser scripts, which are about what is inside pages, run with this setting on, so they do not show that people find those things while they are closed."
+
+[[claim]]
+supports = ["NAV-12"]
 claim = "Without a model, the box on a phone still finds pages, and says that it cannot answer a question and who can change that."
 level = "tested"
 covers = "code"

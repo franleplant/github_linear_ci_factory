@@ -39,8 +39,8 @@ const views: Record<string, { name: string; show: () => ReactNode }> = {
   usage: { name: t("Usage"), show: () => <Usage /> },
 };
 
-/** What is set up once. */
-const rare = new Set(["components", "machines", "secrets", "budgets", "usage"]);
+/** What is set up once, or looked for now and then. */
+const rare = new Set(["components", "previews", "workbenches", "tests", "machines", "secrets", "budgets", "usage"]);
 
 function List(p: { lost?: boolean }) {
   const { view = "runs" } = useParams();

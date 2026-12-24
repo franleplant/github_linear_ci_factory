@@ -6,8 +6,9 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Link, Navigate, Route, Routes, useNavigate, useSearchParams } from "react-router";
 import { useAll, useRead, useStart } from "../../api/client";
 import type { AgentNow, LandedThing, LandedWhy, Need, NeedAction, OpName, Ops, SameQuestion } from "../../api/ops.gen";
-import { fromServer, plural, rich, t } from "../../text";
-import { Act, AskedFor, By, Day, InShort, Keys, Loaded, Notice, Page, Preview, Reference, Rows, Said, Section, Shows, StatusMark, Tag, Time, Who, WishMark, Written, useBrief, useCommand, useGlance, useKind, useMembers, useNames } from "../../ui";
+import { fromServer, number, plural, rich, t } from "../../text";
+import { Act, AskedFor, By, Day, InShort, Keys, Loaded, Notice, Page, Preview, Reference, Rows, Said, Section, Shows, StatusMark, Tag, Time, Who, WishMark, Written, useBrief, useCommand, useGlance, useKind, useMembers, useNames, usePrefs } from "../../ui";
+import { Badge as InboxBadge } from "../inbox/Badge";
 import { Away } from "./Away";
 import { Line } from "./Line";
 import "./home.css";
@@ -31,6 +32,7 @@ function NeedRow(p: { need: Need; here: boolean; twin: boolean; onAgain: () => v
   const { kind, id } = useKind(need.about);
   const go = useNavigate();
   const name = useNames();
+  const { full } = usePrefs();
   // In one line, without anything in it to press.
   const said = need.said?.replace(/@member:([\w-]+)/g, (_, m: string) => name(m)).replace(/^- /gm, "· ").replace(/\s+/g, " ");
   const place = useGlance(p.twin ? need.place : "").data?.title;
@@ -64,12 +66,12 @@ function NeedRow(p: { need: Need; here: boolean; twin: boolean; onAgain: () => v
             {t("Urgent")}
           </StatusMark>
         )}
-        {need.same ? <span>{plural(need.same.length, { one: "{n} asks this", other: "{n} ask the same" })}</span> : <span dir="auto">{fromServer(need.what)}</span>}
+        {!full && !need.same ? null : need.same ? <span>{plural(need.same.length, { one: "{n} asks this", other: "{n} ask the same" })}</span> : <span dir="auto">{fromServer(need.what)}</span>}
         {/* Two that read alike are told apart by where they were asked. */}
         {p.twin && place && <span>{rich("in {place}", { place: <bdi key="place">{place}</bdi> })}</span>}
-        {need.kind !== "request" && <WishMark subject={need.about} />}
+        {full && need.kind !== "request" && <WishMark subject={need.about} />}
       </span>
-      {said && (
+      {full && said && (
         <span className="home-brief" dir="auto">
           {said}
         </span>
@@ -205,6 +207,7 @@ function Evidence(p: { of: string }) {
 /** What needs someone, with all it takes to settle it. */
 function NeedOpen(p: { need: Need }) {
   const { need } = p;
+  const { full } = usePrefs();
   const { kind, id } = useKind(need.about);
   const chooses = need.kind === "decision" && need.actions.length > 0;
   // A change is looked at before it is approved.
@@ -261,21 +264,43 @@ function NeedOpen(p: { need: Need }) {
             need.actions.map((a: NeedAction, i) => (
               <Act key={`${a.op} ${a.label ?? ""}`} op={a.op as OpName} input={a.input as Ops[OpName]["input"]} primary={i === 0} {...(a.label ? { label: a.label } : {})} />
             ))}
-          <Open about={need.about} {...(review ? { label: t("Review") } : kind?.preview ? { label: t("See each step") } : {})} primary={review || (!kind?.preview && need.actions.length === 0)} />
+          {/* What has all it takes on this page needs no other. */}
+          {kind?.preview && !full ? null : <Open about={need.about} {...(review ? { label: t("Review") } : kind?.preview ? { label: t("See each step") } : {})} primary={review || need.actions.length === 0} />}
         </div>
       )}
-      {((need.holds_up.length > 0 && !need.same) || need.work > 0) && (
-        <dl className="home-holds">
-          <dt>{t("Waiting for you")}</dt>
-          <dd>
-            {/* Those who ask the same are listed above. */}
-            {!need.same && need.holds_up.map((m) => <Who key={m} id={m} />)}
-            {need.work > 0 && <span>{plural(need.work, { one: "{n} ticket waits for it", other: "{n} tickets wait for it" })}</span>}
-          </dd>
-        </dl>
-      )}
-      {!chooses && <InShort subject={need.about} />}
+      <NeedMore need={need} brief={!chooses} />
     </article>
+  );
+}
+
+/** Who and what waits for it, and what it is about. Most answers need neither. */
+function NeedMore(p: { need: Need; brief: boolean }) {
+  const { need } = p;
+  const { kind } = useKind(need.about);
+  const { full } = usePrefs();
+  const [open, setOpen] = useState(full);
+  const waits = (need.holds_up.length > 0 && !need.same) || need.work > 0;
+  if (!waits && !p.brief) return null;
+  return (
+    <details className="folded" open={full} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>
+        <h3>{t("More about this")}</h3>
+      </summary>
+      <div className="home-more">
+        {kind?.preview && <div><Open about={need.about} label={t("See each step")} /></div>}
+        {waits && (
+          <dl className="home-holds">
+            <dt>{t("Waiting for you")}</dt>
+            <dd>
+              {/* Those who ask the same are listed above. */}
+              {!need.same && need.holds_up.map((m) => <Who key={m} id={m} />)}
+              {need.work > 0 && <span>{plural(need.work, { one: "{n} ticket waits for it", other: "{n} tickets wait for it" })}</span>}
+            </dd>
+          </dl>
+        )}
+        {p.brief && open && <InShort subject={need.about} />}
+      </div>
+    </details>
   );
 }
 
@@ -321,7 +346,7 @@ function Needs(p: { groups: Group[]; more: number; open: Need | undefined }) {
   return (
     <div ref={box} className="home-needs">
       {p.groups.map((g) => (
-        <Section key={g.held} title={all[g.held]}>
+        <Section key={g.held} title={all[g.held]} {...(g.held === "nobody" && p.groups.length > 1 ? { folded: true, note: number(g.needs.length) } : {})}>
           <Rows label={all[g.held]}>
             {g.needs.map((n) => (
               <NeedRow key={keyOf(n)} need={n} twin={g.needs.some((o) => o !== n && o.title === n.title)} here={keyOf(n) === key} onAgain={enter} />
@@ -377,11 +402,12 @@ function Agents(p: { home: Screen }) {
   const above = new Set(p.home.needs.flatMap((n) => [n.about, ...(n.same ?? []).map((s) => s.about)]));
   const shown = working.map((a) => ({ ...a, work: a.work.filter((w) => !above.has(w.about)) })).filter((a) => a.work.length > 0);
   if (shown.length === 0 && p.home.agents.length + p.home.more_agents === working.length) return null;
+  const stuck = shown.filter((a) => a.work.some((w) => w.stuck)).length;
   const others = p.home.agents.length - working.length + p.home.more_agents;
   // They come with those at work first, so what is not shown is idle unless all that is shown works.
   const idle = working.length < p.home.agents.length || p.home.more_agents === 0;
   return (
-    <Section title={t("Your agents")}>
+    <Section title={t("Your agents")} folded note={stuck > 0 ? plural(stuck, { one: "{n} is stuck", other: "{n} are stuck" }) : plural(working.length, { one: "{n} at work", other: "{n} at work" })}>
       {shown.length > 0 && (
         <ul className="home-agents">
           {shown.map((a) => (
@@ -403,7 +429,7 @@ const whys = (): Record<LandedWhy, string> => ({ yours: t("Your work"), your_age
 function Landed(p: { home: Screen }) {
   const why = whys();
   return (
-    <Section title={t("Landed since your last visit")}>
+    <Section title={t("Landed since your last visit")} folded note={p.home.more_landed ? t("more than {n}", { n: p.home.landed.length }) : number(p.home.landed.length)}>
       <Rows label={t("Landed since your last visit")}>
         {p.home.landed.map((l: LandedThing) => (
           <Line key={l.about} about={l.about} title={l.title} what={why[l.why]} since={l.at} more={l.why !== "yours" && <Who id={l.by} />} />
@@ -455,10 +481,16 @@ function Now() {
     <Page
       title={t("Now")}
       wide
-      actions={
-        <Link className="button quiet" to="away">
-          {t("Since you were away")}
-        </Link>
+      more={
+        <>
+          <Link className="button quiet" to="away">
+            {t("Since you were away")}
+          </Link>
+          <Link className="button quiet" to="/inbox">
+            {t("Inbox")}
+            <InboxBadge />
+          </Link>
+        </>
       }
     >
       <Loaded read={read}>{(home) => <Shown home={home} />}</Loaded>
