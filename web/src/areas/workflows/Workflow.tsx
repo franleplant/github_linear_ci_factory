@@ -18,6 +18,7 @@ import { WorkflowMark } from "./marks";
 import { Money } from "./Run";
 import { TryIt } from "./Try";
 import { Failing } from "./Problems";
+import { Trust } from "./Trust";
 import { starters } from "./starters";
 
 type Detail = Ops["workflows.get"]["output"];
@@ -733,6 +734,7 @@ export function OneWorkflow() {
                     <Abilities all={abilities} />
                     {w.shared && w.status !== "removed" && <PlainLink to={`/workflows/component/${w.id}`}>{t("How others use it")}</PlainLink>}
                   </Side>
+                  {(version.definition.may?.prove?.length ?? 0) > 0 && w.status !== "removed" && <Trust workflow={w.id} services={version.definition.may?.prove ?? []} />}
                   <Budget workflow={w.id} run={version.definition.limits?.dollars} />
                 </>
               )

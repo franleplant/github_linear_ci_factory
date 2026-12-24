@@ -4,7 +4,7 @@ import { Link, useLocation } from "react-router";
 import { useRead } from "../../api/client";
 import type { CriticalCode, CriticalMark, Problem, RepoView, Subject } from "../../api/ops.gen";
 import { plural, t } from "../../text";
-import { CodeSnippet, Loaded, Notice, StatusMark, Tag, Who, rangeHash } from "../../ui";
+import { CodeSnippet, Loaded, StatusMark, Tag, Who, rangeHash } from "../../ui";
 import * as links from "./links";
 
 export function Owner(p: { who: Subject }) {
@@ -41,6 +41,18 @@ function Problems(p: { repo: RepoView; file: string; problems: Problem[] }) {
   );
 }
 
+/** A part of the page that has nothing in it yet. Its heading is above, so this is no heading of its own. */
+function Unwritten(p: { title: string; example: string; children: string }) {
+  return (
+    <div className="unwritten">
+      <p>
+        {p.title} <span className="muted">{p.children}</span>
+      </p>
+      <CodeSnippet language="sh" text={p.example} />
+    </div>
+  );
+}
+
 const example = "# The last line that covers a file decides.\n*            @sam\n/billing/    @payments @ana";
 export function OwnersOf(p: { repo: RepoView }) {
   const { repo } = p;
@@ -54,10 +66,9 @@ export function OwnersOf(p: { repo: RepoView }) {
         read={read}
         empty={(o) =>
           !o.file && (
-            <Notice title={t("No owners yet")}>
-              <p>{t("Say who is asked to review changes to which files. Write it in a file called .forge/owners on the default branch.")}</p>
-              <CodeSnippet language="sh" text={example} />
-            </Notice>
+            <Unwritten title={t("No owners yet.")} example={example}>
+              {t("Say who is asked to review changes to which files. Write it in a file called .forge/owners on the default branch.")}
+            </Unwritten>
           )
         }
       >
@@ -104,10 +115,9 @@ export function CriticalOf(p: { repo: RepoView }) {
         empty={(c) =>
           !c.marks.length &&
           !c.problems.length && (
-            <Notice title={t("Nothing is marked as critical")}>
-              <p>{t("Mark the code where a mistake costs most, with the reason. A rule can then ask more of changes to it. Write it in a file called .forge/critical on the default branch.")}</p>
-              <CodeSnippet language="sh" text={sample} />
-            </Notice>
+            <Unwritten title={t("Nothing is marked as critical.")} example={sample}>
+              {t("Mark the code where a mistake costs most, with the reason. A rule can then ask more of changes to it. Write it in a file called .forge/critical on the default branch.")}
+            </Unwritten>
           )
         }
       >

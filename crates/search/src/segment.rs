@@ -194,7 +194,8 @@ impl<B: Bytes> Segment<B> {
         let [places, count, letters, letter_count, names, name_count, ..] = n[..] else { return Err(damaged()) };
         let fits =
             |at: u64, n: u64, each: u64| n.checked_mul(each).and_then(|l| l.checked_add(at)).is_some_and(|e| e <= size);
-        if !fits(places, count + 1, 8) || !fits(letters, letter_count, 16) || !fits(names, name_count, 8) {
+        if !fits(places, count.saturating_add(1), 8) || !fits(letters, letter_count, 16) || !fits(names, name_count, 8)
+        {
             return Err(damaged());
         }
         s.count = u32::try_from(count).map_err(|_| damaged())?;
@@ -203,6 +204,10 @@ impl<B: Bytes> Segment<B> {
         Ok(s)
     }
     fn read(&self, at: u64, n: u64) -> Result<Vec<u8>> {
+        // Asked first, because room for what a damaged length says could be more than there is.
+        if at.checked_add(n).is_none_or(|end| end > self.from.size()) {
+            return Err(damaged());
+        }
         let mut out = vec![0; usize::try_from(n).map_err(|_| damaged())?];
         let mut done = 0;
         while done < out.len() {
