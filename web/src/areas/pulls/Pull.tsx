@@ -1,5 +1,5 @@
 // The page of one pull request. What shows that it is right comes first, and its code later.
-import { Pencil, Undo2 } from "lucide-react";
+import { MessageSquare, Pencil, Undo2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { plainly, useRead } from "../../api/client";
@@ -163,7 +163,7 @@ function MoreActions(p: { detail: Detail; me: string | undefined }) {
       <div className="stacked more-of">
         {mine && <EditPull detail={d} />}
         {open && (
-          <FormButton op="pulls.remark" input={(form) => ({ pull: x.id, head: x.head, text: String(form.get("text")) })}>
+          <FormButton op="pulls.remark" icon={<MessageSquare aria-hidden="true" />} input={(form) => ({ pull: x.id, head: x.head, text: String(form.get("text")) })}>
             <TextField name="text" label={t("What you think of it")} required autoFocus rows={5} />
           </FormButton>
         )}

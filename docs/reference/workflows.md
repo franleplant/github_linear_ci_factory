@@ -119,6 +119,7 @@ It answers:
 
 ```sh
 plumbline workflows check team:core - < follow-up.toml
+plumbline workflows check --place repo:$REPO - < workbenches.toml
 ```
 
 ## Convert workflows

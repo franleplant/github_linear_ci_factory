@@ -9,7 +9,7 @@ export const activity: Area = {
   path: "activity",
   name: t("Activity"),
   icon: Pulse,
-  key: "a",
+  key: "v",
   page: screen(() => import("./Activity").then((m) => m.Activity)),
   kinds: [
     {

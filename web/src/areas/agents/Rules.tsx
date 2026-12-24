@@ -75,7 +75,7 @@ export function RulesInShort() {
   const confirm = x.rules.filter((r) => r.to_confirm).length;
   const parts = [
     { to: "/agents/rules", says: plural(x.rules.length, { one: "{n} rule", other: "{n} rules" }), waits: false },
-    { to: "/agents/rules", says: plural(x.proposed.length, { one: "{n} proposed", other: "{n} proposed" }), waits: x.proposed.length > 0 },
+    { to: "/agents/rules", says: plural(x.proposed.length, { one: "{n} proposed", other: "{n} proposed" }), waits: x.proposed.length > 0, only: true },
     { to: "/agents/rules", says: plural(confirm, { one: "{n} to confirm", other: "{n} to confirm" }), waits: confirm > 0, only: true },
     { to: "/agents/approvals", says: plural(waiting, { one: "{n} action waits for approval", other: "{n} actions wait for approval" }), waits: waiting > 0, only: true },
   ].filter((one) => one.waits || !one.only);

@@ -4,7 +4,7 @@ import { Sparkles } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
 import { useRead } from "../../api/client";
 import { fromServer, plural, t } from "../../text";
-import { FormButton, Loaded, Notice, Page, Said, Section, TextField } from "../../ui";
+import { FormButton, Loaded, Notice, Page, Reference, Said, Section, TextField } from "../../ui";
 import { dollars } from "./parts";
 
 /** Under this many tasks no winner is named. The rule itself is on the server. */
@@ -35,11 +35,9 @@ export function Improve(p: { agent: string } | { workflow: string }) {
       </p>
     );
   return (
-    <p>
-      <FormButton op="agents.improve" submit={t("Propose")} input={() => ({ agent: p.agent })} onDone={(d) => void go(`/agents/improve/${d.id}`)}>
-        <p>{t("A model reads the latest tasks that failed, were done only in part, or whose changes were sent back. It proposes a change to the agent. Nothing changes until you put it in force.")}</p>
-      </FormButton>
-    </p>
+    <FormButton op="agents.improve" submit={t("Propose")} input={() => ({ agent: p.agent })} onDone={(d) => void go(`/agents/improve/${d.id}`)}>
+      <p>{t("A model reads the latest tasks that failed, were done only in part, or whose changes were sent back. It proposes a change to the agent. Nothing changes until you put it in force.")}</p>
+    </FormButton>
   );
 }
 
@@ -87,16 +85,60 @@ export function useOf(of: { agent: string; workflow?: string | null | undefined 
   ];
 }
 
+/** A task by what the agent was told, because its runs all have the agent's name. */
+function Learned(p: { run: string }) {
+  const first = useRead("agents.transcript", { run: p.run, at: 0 }).data?.items[0]?.part;
+  const task = first && "began" in first ? first.began.task.split("\n").find((l) => l.trim()) : undefined;
+  if (!task) return <Reference subject={`run:${p.run}`} />;
+  return (
+    <Link to={`/agents/run/${p.run}`} dir="auto">
+      {task}
+    </Link>
+  );
+}
+
+/** Both versions do past work again, so that a person decides on more than the text. */
+function TryIt(p: { draft: string; of: { agent: string; workflow?: string | null | undefined; version: number } }) {
+  const go = useNavigate();
+  const { of } = p;
+  if (of.workflow)
+    return (
+      <FormButton
+        op="agents.compare_workflow"
+        label={t("Try it on past runs")}
+        submit={t("Try it")}
+        primary
+        input={(form) => ({ workflow: of.workflow ?? "", first: of.version, draft: p.draft, ...counts(form) })}
+        onDone={(c) => void go(`/agents/compare/${c.id}`)}
+      >
+        <p>{t("The version in force and the proposed one do the same past runs again. Agents only rehearse and commands run without secrets, so nothing they do is kept. After that you can put the proposal in force.")}</p>
+        <HowMany />
+      </FormButton>
+    );
+  return (
+    <FormButton
+      op="agents.compare"
+      label={t("Try it on past tasks")}
+      submit={t("Try it")}
+      primary
+      input={(form) => ({ agent: of.agent, first: of.version, draft: p.draft, ...counts(form) })}
+      onDone={(c) => void go(`/agents/compare/${c.id}`)}
+    >
+      <p>{t("The version in force and the proposed one do the same past tasks again. They only rehearse, so nothing they do is kept. After that you can put the proposal in force.")}</p>
+      <HowMany />
+    </FormButton>
+  );
+}
+
 export function Improvement() {
   const { draft = "" } = useParams();
-  const go = useNavigate();
   const read = useRead("agents.get_draft", { draft });
   const of = read.data?.improves;
   const crumbs = useOf(of);
   return (
     <Loaded read={read}>
       {(d) => (
-        <Page title={t("Proposed improvement")} crumbs={crumbs}>
+        <Page title={t("Proposed improvement")} crumbs={crumbs} actions={d.state === "ready" && of && <TryIt draft={d.id} of={of} />}>
           {d.state === "writing" && (
             <p role="status">
               <Sparkles aria-hidden="true" /> {t("{model} is reading what went wrong and writes a proposal.", { model: d.model })}
@@ -108,42 +150,17 @@ export function Improvement() {
             <>
               <Said text={d.said} />
               <Changed agent={of.agent} workflow={of.workflow} version={of.version} text={d.text} />
-              {of.workflow ? (
-                <FormButton
-                  op="agents.compare_workflow"
-                  label={t("Try it on past runs")}
-                  submit={t("Try it")}
-                  primary
-                  input={(form) => ({ workflow: of.workflow ?? "", first: of.version, draft: d.id, ...counts(form) })}
-                  onDone={(c) => void go(`/agents/compare/${c.id}`)}
-                >
-                  <p>{t("The version in force and the proposed one do the same past runs again. Agents only rehearse and commands run without secrets, so nothing they do is kept. After that you can put the proposal in force.")}</p>
-                  <HowMany />
-                </FormButton>
-              ) : (
-                <FormButton
-                  op="agents.compare"
-                  label={t("Try it on past tasks")}
-                  submit={t("Try it")}
-                  primary
-                  input={(form) => ({ agent: of.agent, first: of.version, draft: d.id, ...counts(form) })}
-                  onDone={(c) => void go(`/agents/compare/${c.id}`)}
-                >
-                  <p>{t("The version in force and the proposed one do the same past tasks again. They only rehearse, so nothing they do is kept. After that you can put the proposal in force.")}</p>
-                  <HowMany />
-                </FormButton>
-              )}
             </>
           )}
           {of && (
             <Section title={plural(of.runs.length, { one: "Learned from {n} task that went wrong", other: "Learned from {n} tasks that went wrong" })}>
-              <ol>
+              <ul className="learned-from">
                 {of.runs.map((r, i) => (
                   <li key={r}>
-                    <Link to={of.workflow ? `/workflows/run/${r}` : `/agents/run/${r}`}>{t("Task {n}", { n: i + 1 })}</Link>
+                    {of.workflow ? <Link to={`/workflows/run/${r}`}>{t("Run {n}", { n: i + 1 })}</Link> : <Learned run={r} />}
                   </li>
                 ))}
-              </ol>
+              </ul>
             </Section>
           )}
           {d.cost > 0 && <p className="small muted">{t("Written by {model} for {cost}", { model: d.model, cost: dollars(d.cost) })}</p>}

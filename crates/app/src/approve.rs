@@ -6,6 +6,7 @@ use crate::objects::Product;
 use approvals::Approval;
 use chat::decisions::{self, AskIn};
 use chat::model::{Decision, Outcome, PollChoice, Silence};
+use chat::objects::Objects;
 use kernel::*;
 
 const APPROVE: usize = 0;
@@ -56,20 +57,38 @@ fn deciders(tx: &Tx, a: &Approval) -> Result<Vec<String>, Fault> {
     Ok(found)
 }
 
+/// What the action is about, so that several requests can be told apart. Only what is in the place that
+/// whoever reads the question can read.
+fn name_of(v: &View, a: &Approval, about: Option<&String>) -> Result<Option<String>, Fault> {
+    let Some(about) = about else { return Ok(None) };
+    if Product::place(v, about)?.as_ref() != Some(&a.place) {
+        return Ok(None);
+    }
+    Ok(Product::card(v, about)?.map(|c| chat::text::excerpt(&c.title, 80)))
+}
+
 fn ask(tx: &mut Tx, id: &str) -> Result<(), Fault> {
     let Some(a) = tx.get::<Approval>(&id.to_owned())? else { return Ok(()) };
     let ask = deciders(tx, &a)?;
     let title = tx.registry().ops.get(a.operation.as_str()).map_or(a.operation.as_str(), |o| o.title);
-    let about = a.would.iter().filter_map(|w| w.to.clone()).filter(|t| chat::text::is_object(t));
-    let about = std::iter::once(a.subject()).chain(about).take(20).collect();
+    let mut about = vec![a.subject()];
+    for to in a.would.iter().filter_map(|w| w.to.clone()).filter(|t| chat::text::is_object(t)) {
+        if about.len() < 20 && !about.contains(&to) {
+            about.push(to);
+        }
+    }
+    let action = match name_of(tx, &a, about.get(1))? {
+        Some(name) => format!("{title}: “{name}”?"),
+        None => format!("{title}?"),
+    };
     let input = AskIn {
         conversation: a.subject(),
         question: if a.tells {
             format!(
-                "Let others read exactly this, which may tell them what came from a place they cannot read: {title}?"
+                "Let others read exactly this, which may tell them what came from a place they cannot read: {action}"
             )
         } else {
-            format!("Approve this action: {title}?")
+            action
         },
         options: vec![
             PollChoice {

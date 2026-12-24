@@ -33,3 +33,4 @@
 .search-suggested h2 { font-size: var(--large); }
 .search-suggested ul { display: grid; gap: var(--s1); margin: 0; padding-inline-start: 1.4em; }
 .search-touches { list-style: none; padding: 0 !important; }
+.found-alike { position: relative; z-index: 1; justify-self: start; margin-inline-start: -10px; }

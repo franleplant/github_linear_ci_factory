@@ -12,6 +12,7 @@ use crate::hands::{self, Desk};
 use crate::model::*;
 use crate::ops::{Done, in_places, operation};
 use crate::runners::{self, SignedIn};
+use crate::workbenches::{self, Workbench};
 use kernel::op::RefusalCode;
 use kernel::record::index;
 use kernel::tx::Page;
@@ -45,6 +46,8 @@ pub enum DoorKind {
     Preview,
     /// A command line in the environment of a step.
     Terminal,
+    /// A place to work on a branch, for whoever opened it. See [`crate::workbenches`].
+    Workbench,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -52,6 +55,8 @@ pub enum DoorState {
     /// A machine prepares it, or has yet to take it.
     Starting,
     Open,
+    /// The machine of a workbench sends what is not pushed.
+    Stopping,
     Closed,
 }
 
@@ -106,6 +111,8 @@ pub struct Door {
     /// Which attempt of its step it is at.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attempt: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workbench: Option<Workbench>,
 }
 impl Record for Door {
     const TABLE: &'static str = "door";
@@ -117,6 +124,16 @@ impl Record for Door {
         self.place.clone()
     }
     fn indexes(&self) -> Vec<(&'static str, Vec<u8>)> {
+        if let (DoorKind::Workbench, Some(c), Some(b)) = (self.kind, &self.contents, &self.branch) {
+            let mut all = vec![
+                index("own", (&self.opened_by.member, &c.repo, b)),
+                index("workbenches", (&self.place.0, u64::MAX - self.created_seq)),
+            ];
+            if self.state != DoorState::Closed {
+                all.push(index("branch", (&c.repo, b, self.created_seq)));
+            }
+            return all;
+        }
         let mut all = vec![
             index("place", (&self.place.0, u64::MAX - self.created_seq)),
             index("about", (&self.about, u64::MAX - self.created_seq)),
@@ -134,10 +151,16 @@ impl Record for Door {
     }
 }
 impl Door {
+    /// The most minutes that its run may take. Longer than it is open, by the time to get ready,
+    /// because the end of the run would come without a warning.
+    pub(crate) fn lasts(&self) -> u64 {
+        self.minutes + 60
+    }
     pub fn subject(&self) -> String {
         match self.kind {
             DoorKind::Preview => format!("preview:{}", self.id),
             DoorKind::Terminal => format!("terminal:{}", self.id),
+            DoorKind::Workbench => format!("workbench:{}", self.id),
         }
     }
 }
@@ -165,15 +188,17 @@ pub(crate) fn step_for(d: &Door, s: &Step) -> Step {
         s.prove.clear();
         s.keep.clear();
     }
-    // Longer than the door is open, which ends it in an orderly way, by the time to get ready.
-    s.minutes = Some(d.minutes + 60);
+    if d.kind == DoorKind::Workbench {
+        workbenches::as_command(&mut s);
+    }
+    s.minutes = Some(d.lasts());
     s
 }
 pub(crate) fn load(v: &View, id: &str) -> Result<Door, Fault> {
     v.get::<Door>(&id.to_owned())?.ok_or_else(|| Fault::not_found("such preview or terminal"))
 }
 
-fn tell(tx: &mut Tx, d: &Door) -> Result<(), Fault> {
+pub(crate) fn tell(tx: &mut Tx, d: &Door) -> Result<(), Fault> {
     let e = DoorMoved { door: d.id.clone(), kind: d.kind, about: d.about.clone(), state: d.state };
     tx.emit(&d.place, &d.subject(), &e)
 }
@@ -250,6 +275,7 @@ fn new(tx: &mut Tx, from: &Run, s: &StepRun, kind: DoorKind, name: String) -> Do
         each: s.each.clone(),
         taken_from: None,
         attempt: None,
+        workbench: None,
     }
 }
 
@@ -265,13 +291,16 @@ pub(crate) fn ask(tx: &mut Tx, doing: &Doing, i: usize, p: &Preview) -> Result<R
 }
 
 /// Closes it for a reason that people are shown. What keeps it open is stopped.
-fn close(tx: &mut Tx, mut d: Door, why: &str) -> Result<Door, Fault> {
+pub(crate) fn close(tx: &mut Tx, mut d: Door, why: &str) -> Result<Door, Fault> {
     if d.state == DoorState::Closed {
         return Ok(d);
     }
     let was = d.state;
     (d.state, d.closed_at) = (DoorState::Closed, Some(tx.now()));
     d.note = crate::expr::cut(why, 500);
+    if d.kind == DoorKind::Workbench {
+        workbenches::closing(tx, &mut d)?;
+    }
     tx.put(&d)?;
     tell(tx, &d)?;
     for h in tx.list::<Holder>(&(&d.id,), None, usize::MAX)?.items {
@@ -346,7 +375,7 @@ pub(crate) fn run_ended(tx: &mut Tx, run: &Run, b: &Behind) -> Result<(), Fault>
     let step = tx.list::<StepRun>(&(&run.id,), None, 1)?.items.pop().map(|s| s.note).filter(|n| !n.is_empty());
     let why = match (step, run.state) {
         (Some(n), _) => n,
-        (None, RunState::Succeeded) if d.kind == DoorKind::Terminal => "Its shell was left.".into(),
+        (None, RunState::Succeeded) if d.kind != DoorKind::Preview => "Its shell was left.".into(),
         (None, RunState::Succeeded) => "Its command ended by itself.".into(),
         (None, _) => run.note.clone(),
     };
@@ -369,7 +398,12 @@ pub fn over(tx: &mut Tx, about: &str, why: &str) -> Result<(), Fault> {
 /// The branch that previews were of was deleted.
 pub fn branch_gone(tx: &mut Tx, repo: &str, branch: &str) -> Result<(), Fault> {
     for d in tx.by::<Door>("branch", &(repo, branch), None, usize::MAX)?.items {
-        close(tx, d, "Its branch was deleted.")?;
+        let why = "Its branch was deleted.";
+        if d.kind == DoorKind::Workbench {
+            workbenches::stop(tx, d, why)?
+        } else {
+            close(tx, d, why)?
+        };
     }
     Ok(())
 }
@@ -406,8 +440,11 @@ impl Query for Get {
 
 /// Who may do something with it. A terminal can do whatever its step can, so it takes more.
 fn may(v: &View, d: &Door, level: Level) -> Result<(), Fault> {
-    if d.kind == DoorKind::Preview {
-        return v.require(&d.place, level).map(|_| ());
+    match d.kind {
+        DoorKind::Preview => return v.require(&d.place, level).map(|_| ()),
+        DoorKind::Workbench if level == Level::Read => return workbenches::may_enter(v, d),
+        DoorKind::Workbench => return workbenches::may_end(v, d),
+        DoorKind::Terminal => {}
     }
     let me = v.actor();
     if d.taken_from.is_some() {
@@ -425,20 +462,27 @@ fn may(v: &View, d: &Door, level: Level) -> Result<(), Fault> {
     Ok(())
 }
 
-operation!(Close: WhichDoor => Door, "previews.close", "Close preview", "Ends a preview or terminal now, and gives its machine back.");
+operation!(Close: WhichDoor => Door, "previews.close", "Close preview", "Ends a preview, terminal or workbench now, and gives its machine back. What was not pushed from a workbench is kept.");
 impl Command for Close {
     fn run(tx: &mut Tx, i: WhichDoor) -> Result<Door, Fault> {
         let d = load(tx, &i.preview)?;
         may(tx, &d, Level::Write)?;
         let who = tx.get::<Member>(&tx.actor().member)?.map_or_else(|| "someone".into(), |m| m.name);
         let done = if d.taken_from.is_some() { "Handed back" } else { "Closed" };
-        tx.as_system("allowed above", |tx| close(tx, d, &format!("{done} by {who}.")))
+        let why = format!("{done} by {who}.");
+        tx.as_system("allowed above", |tx| {
+            if d.kind == DoorKind::Workbench { workbenches::stop(tx, d, &why) } else { close(tx, d, &why) }
+        })
     }
 }
 operation!(Again: WhichDoor => Door, "previews.start_again", "Start preview again", "Starts a closed preview again, from the same version of the code.");
 impl Command for Again {
     fn run(tx: &mut Tx, i: WhichDoor) -> Result<Door, Fault> {
         let mut d = load(tx, &i.preview)?;
+        if d.kind == DoorKind::Workbench {
+            workbenches::may_enter(tx, &d)?;
+            return workbenches::again(tx, &d);
+        }
         may(tx, &d, Level::Write)?;
         if d.state != DoorState::Closed {
             return Err(Fault::conflict("It is not closed."));
@@ -503,7 +547,10 @@ impl Command for Enter {
         let d = load(tx, &i.preview)?;
         may(tx, &d, Level::Read)?;
         if d.state != DoorState::Open {
-            let why = if d.state == DoorState::Closed { "It is closed." } else { "It is not ready yet." };
+            let why = match d.state {
+                DoorState::Starting => "It is not ready yet.",
+                _ => "It is closed.",
+            };
             return Err(Fault::conflict(why));
         }
         tx.as_system("allowed above", |tx| tx.emit(&d.place, &d.subject(), &DoorEntered { door: d.id.clone() }))?;
@@ -541,8 +588,15 @@ impl Command for Ready {
             }
             let until = tx.now() + d.minutes * MINUTE;
             (d.state, d.opened_at, d.until) = (DoorState::Open, Some(tx.now()), Some(until));
+            if let Some(w) = d.workbench.as_mut() {
+                w.used_at = tx.now();
+            }
             tx.put(&d)?;
             tell(tx, &d)?;
+            if d.kind == DoorKind::Workbench {
+                // Its machine asks every few seconds whether it has to stop.
+                return Ok(Done {});
+            }
             tx.at(CLOSING, &d.place, json!({ "door": d.id }), until)?;
             if d.kind == DoorKind::Preview {
                 for old in tx

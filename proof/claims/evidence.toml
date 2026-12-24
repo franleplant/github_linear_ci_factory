@@ -784,3 +784,12 @@ covers = "code"
 file = "crates/evidence/src/usual.rs"
 check = "at_most_a_tenth_is_called_complex"
 limits = "Lists of up to 59 functions."
+
+[[claim]]
+supports = ["EV-10"]
+claim = "What a test assumes that is new with the change is no warning, and it hides none: an assumption added to a test that was there, one in code that is not a test, and a test that only got another name are still told."
+level = "tested"
+covers = "code"
+file = "crates/evidence/tests/change.rs"
+check = "an_assumption_beside_a_new_test_is_still_told"
+limits = "One example of each, in Rust. That the new test assumes too much to show anything is for its reader to see, where a claim is matched with it."

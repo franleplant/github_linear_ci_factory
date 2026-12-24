@@ -241,6 +241,8 @@ pub struct Desk {
     pub needs: fn(&View, &[String]) -> Result<Vec<Need>, Fault>,
     /// The kinds of objects that `needs` says everything about.
     pub kinds: &'static [&'static str],
+    /// The agents here that whoever asks may know of.
+    pub agents: fn(&View) -> Result<Vec<String>, Fault>,
     /// What each of these agents is doing, as far as whoever asks can see it.
     pub doing: fn(&View, Vec<String>) -> Result<Vec<AgentNow>, Fault>,
     /// What was finished after a time, as far as whoever asks can see it, the latest first.
@@ -309,12 +311,9 @@ pub struct AgentsAtWork {
 operation!(AtWork: AgentsIn => AgentsAtWork, "home.agents", "Who works on what", "What every agent is doing now, and what it waits for: its tickets, its pull requests, the questions it asked, and the runs it works in. Also of agents that Plumbline does not run itself.");
 impl Query for AtWork {
     fn run(v: &View, i: AgentsIn) -> Result<AgentsAtWork, Fault> {
-        v.require(&Scope::org(), Level::Read)?;
-        let all = match i.agent {
-            Some(id) => vec![v.get::<Member>(&id)?.ok_or_else(|| Fault::not_found("such agent"))?],
-            None => v.list::<Member>(&(), None, usize::MAX)?.items,
-        };
-        let ids = all.into_iter().filter(|m| m.active && m.is_agent()).map(|m| m.id).collect();
+        // A guest sees the agents that work where the guest was invited, and of those what is there.
+        let mut ids = (v.service::<Desk>()?.agents)(v)?;
+        ids.retain(|id| i.agent.as_ref().is_none_or(|one| one == id));
         let mut agents = now(v, ids)?;
         let known = agents.len();
         agents.retain(|a| !a.work.is_empty());

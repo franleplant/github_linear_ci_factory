@@ -1,10 +1,10 @@
 // The code of a pull request: what is most worth reading first, and what programs wrote folded (PR-10).
 import { Check, ChevronDown, Columns2, Rows2 } from "lucide-react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 import { useAct, useRead } from "../../api/client";
 import type { Changed, Line, MovedLines, Ops, TouchedCode } from "../../api/ops.gen";
-import { plural, t } from "../../text";
+import { number, plural, t } from "../../text";
 import { ChangedLines, type ChangedRange, Counts, Loaded, Menu, Notice, Reference, StatusMark, Tag, setPrefs, useCommand, usePrefs } from "../../ui";
 import { CommentOnLines, type Comments, StartComment, Suggestions, ThreadBox, useComments } from "./Comments";
 import { kinds, tabOf } from "./state";
@@ -256,6 +256,12 @@ function Tools(p: { detail: Detail; me: string | undefined; since: number | unde
   );
 }
 
+/** The file names that need their folder beside them to be told apart. */
+function twiceIn(paths: string[]): Set<string> {
+  const names = paths.map((p) => p.slice(p.lastIndexOf("/") + 1));
+  return new Set(names.filter((n, i) => names.indexOf(n) !== i));
+}
+
 function Files(p: { detail: Detail; me: string | undefined; out: Out; since: number | undefined; tools: (viewed: number, of: number) => ReactNode }) {
   const { files, total, moved, mixed } = p.out;
   const pull = p.detail.pull;
@@ -293,21 +299,36 @@ function Files(p: { detail: Detail; me: string | undefined; out: Out; since: num
       }}
     />
   );
-  const list = (
-    <ul>
-      {[...shown, ...written].map((f) => (
+  const twice = twiceIn(files.map((f) => f.path));
+  const line = (f: Changed) => {
+    const [folder, name] = [f.path.slice(0, f.path.lastIndexOf("/") + 1), f.path.slice(f.path.lastIndexOf("/") + 1)];
+    return (
         <li key={f.path} data-viewed={isViewed(f)}>
-          <a href={`#${encodeURIComponent(`file-${f.path}`)}`}>
+          <a href={`#${encodeURIComponent(`file-${f.path}`)}`} title={f.path}>
             <span className="mono" dir="ltr">
-              {f.path.slice(f.path.lastIndexOf("/") + 1)}
+              {name}
+              {twice.has(name) && <span className="change-folder">{folder}</span>}
             </span>
             {isViewed(f) && <Check aria-label={t("Viewed")} />}
             {comments.count(f.path) > 0 && <span className="count">{comments.count(f.path)}</span>}
+            <span className="change-size">{number((f.lines_added ?? 0) + (f.lines_removed ?? 0))}</span>
           </a>
         </li>
-      ))}
-    </ul>
-  );
+    );
+  };
+  // Under the same headings as the files themselves.
+  const groups = new Map<string, Changed[]>();
+  for (const f of shown) {
+    const group = byPath || !many ? "" : groupOf(f);
+    groups.set(group, [...(groups.get(group) ?? []), f]);
+  }
+  if (written.length > 0) groups.set(t("Written by programs"), written);
+  const list = [...groups].map(([group, of]) => (
+    <Fragment key={group}>
+      {group && <h3>{group}</h3>}
+      <ul>{of.map(line)}</ul>
+    </Fragment>
+  ));
   return (
     <div className="change-page">
       <nav className="change-list" aria-label={t("Changed files")}>
@@ -316,7 +337,8 @@ function Files(p: { detail: Detail; me: string | undefined; out: Out; since: num
       <div className="changes">
         {p.tools(viewed, own.length)}
         <p className="muted small">
-          {plural(total, { one: "{n} file", other: "{n} files" })} <Counts added={sum("lines_added")} removed={sum("lines_removed")} />
+          {plural(total, { one: "{n} file", other: "{n} files" })}
+          {written.length > 0 && plural(written.length, { one: ", {n} of them written by a program", other: ", {n} of them written by programs" })} <Counts added={sum("lines_added")} removed={sum("lines_removed")} />
         </p>
         {/* Where there is no room for the list at the side. */}
         {files.length > 1 && (

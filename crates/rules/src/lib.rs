@@ -53,6 +53,7 @@ pub mod trouble;
 pub mod trust;
 pub mod unattended;
 pub mod wish;
+pub mod workbenches;
 
 // What people say to each other, and what they decide.
 pub mod chat;

@@ -1512,3 +1512,84 @@ covers = "code"
 file = "crates/runner/tests/directly.rs"
 check = "a_step_that_is_stopped_ends_with_all_it_started"
 limits = "Chosen examples on Linux, and for Windows under Wine when `scripts/check.sh systems` is named. A program that leaves its process group on purpose is not found on Linux and macOS."
+
+[[claim]]
+supports = ["CI-20"]
+claim = "Only who can change a repository opens a workbench there. Who can only read it does so only if policy says it, and who cannot read it never."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/workbenches.rs"
+check = "nobody_opens_a_workbench_without_access"
+limits = "The rule alone. No policy says it yet, so for now nobody with only read access can. That the server asks the rule is covered by the test below, for chosen examples."
+
+[[claim]]
+supports = ["CI-20"]
+claim = "A workbench that somebody uses goes on until its longest time, one that nobody uses stops after its idle time, and one that has to stop still has to later."
+level = "checked_within_limits"
+covers = "code"
+file = "crates/rules/src/workbenches.rs"
+check = "a_workbench_stops_when_nobody_uses_it_and_never_before"
+limits = "The rule alone, for all times. What counts as used is that somebody typed or something was shown, so a program that prints without end keeps it open until its longest time."
+
+[[claim]]
+supports = ["CI-20"]
+claim = "A workbench starts with the repository's dependencies, stops when nobody used it for half an hour and after 8 hours in any case, and is given what was not pushed when it is opened again."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workbenches.rs"
+check = "a_workbench_stops_when_idle_and_goes_on_where_it_was"
+limits = "Chosen examples, with a simulated machine and clock."
+
+[[claim]]
+supports = ["CI-20"]
+claim = "What was not pushed is kept for the days that the repository says, counted from the last time it stopped, and is gone after that."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workbenches.rs"
+check = "what_was_not_pushed_is_kept_for_the_days_that_were_said"
+limits = "Chosen examples with a simulated clock. That the bytes leave the store is up to its cleaning, which has tests of its own."
+
+[[claim]]
+supports = ["CI-20", "G8"]
+claim = "A workbench is for the person who opened it. Nobody else gets in, not even who manages the organization, and no other machine gets what was not pushed. Who loses access to the repository loses the workbench."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workbenches.rs"
+check = "a_workbench_is_for_one_person_who_may_change_the_code"
+limits = "Chosen examples. Who runs the server or the machine can read what is on it."
+
+[[claim]]
+supports = ["CI-20", "G9"]
+claim = "What runs in a workbench can read its repository in the name of whoever opened it, and can do nothing else that they may do."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workbenches.rs"
+check = "a_workbench_can_do_no_more_than_read_its_repository"
+limits = "Five chosen actions of the owner of the organization. The general rule about limits on a key has its own proofs."
+
+[[claim]]
+supports = ["CI-20", "CI-2"]
+claim = "In a real container, a workbench has its branch and its dependencies. After closing and opening it again, the branch, commits, tag, stash and changed and new files that were not pushed are back, also when others pushed meanwhile. Settings of the repository cannot make the machine run something while it keeps them."
+level = "tested"
+covers = "code"
+file = "crates/runner/tests/steps.rs"
+check = "a_workbench_goes_on_with_what_was_not_pushed"
+limits = "One example on Linux on x86-64, named with `scripts/check.sh runner`. Ignored files, what was staged, and the contents of repositories inside the repository are not kept."
+
+[[claim]]
+supports = ["CI-20"]
+claim = "On screen, a person opens a workbench from the files of a repository, works in its terminal, closes it, reads until when what was not pushed is kept, and opens it again."
+level = "tested"
+covers = "code"
+file = "web/e2e/workflows.spec.ts"
+check = "somebody works on a branch in a workbench, and goes on with it later"
+limits = "One browser, with a stand-in for the machine, so nothing is really kept in it. The test with a real container covers that."
+
+[[claim]]
+supports = ["CI-14"]
+claim = "A preview stays open for as long as its step says, also if that is longer than its workflow allows for a run."
+level = "tested"
+covers = "code"
+file = "crates/sim/tests/workbenches.rs"
+check = "a_preview_stays_open_for_as_long_as_it_says"
+limits = "One example of three hours, with a simulated machine and clock."

@@ -29,7 +29,7 @@ function colors(at: HTMLElement): ITheme {
   return theme;
 }
 
-export default function Terminal(p: { id: string; name: string }) {
+export default function Terminal(p: { id: string; name: string; /** Nobody else gets into it. */ alone?: boolean }) {
   const at = useRef<HTMLDivElement>(null);
   const after = useRef<HTMLParagraphElement>(null);
   const screen = useRef<Screen>(null);
@@ -121,7 +121,7 @@ export default function Terminal(p: { id: string; name: string }) {
     <div className="terminal-frame" data-state={state}>
       <div className="terminal-screen mono" ref={at} />
       <p ref={after} tabIndex={-1} className="muted small" role="status">
-        {state === "connected" ? t("Everyone who opens this page uses the same terminal. Press F6 to leave it with the keyboard.") : state === "connecting" ? t("Connecting to the machine.") : t("The connection was lost. Trying again.")}
+        {state === "connected" ? p.alone ? t("Press F6 to leave the terminal with the keyboard.") : t("Everyone who opens this page uses the same terminal. Press F6 to leave it with the keyboard.") : state === "connecting" ? t("Connecting to the machine.") : t("The connection was lost. Trying again.")}
       </p>
     </div>
   );

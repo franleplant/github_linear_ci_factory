@@ -56,7 +56,7 @@ impl Containers {
 const READY: Duration = Duration::from_secs(30 * 60);
 
 /// A step's environment, and folders of this machine with where the step finds them.
-type Given = (Vec<(String, String)>, Vec<(PathBuf, String)>);
+pub type Given = (Vec<(String, String)>, Vec<(PathBuf, String)>);
 
 impl Step<'_> {
     pub fn in_containers(&self, c: &Containers, room: &Path, secrets: &BTreeMap<String, String>) -> Result<Value> {
@@ -76,7 +76,10 @@ impl Step<'_> {
         let used = used.map(|(n, i)| UsedImage { name: n.to_owned(), digest: i.digest.clone() });
         self.images.lock().unwrap_or_else(PoisonError::into_inner).extend(used);
 
+        let workbench = w.door.as_ref().filter(|d| d.kind == DoorKind::Workbench);
+        let mut keeping = workbench.map(|d| self.check_out_branch(room, d)).transpose()?;
         match &c.code {
+            _ if keeping.is_some() => {}
             Some(code) => self.copy(room, code)?,
             None => self.check_out(room)?,
         }
@@ -117,15 +120,17 @@ impl Step<'_> {
             services.push(self.serve(c, &pod, n, v, image)?);
         }
         let (env, folders) = self.prepare(c, room, &image, &caches, secrets)?;
-        let ended = match w.kind {
-            Kind::Command => {
+        let given = (env, folders);
+        let ended = match (w.kind, &mut keeping) {
+            (_, Some(k)) => self.workbench(c, &pod, room, &image, given, k).map(Some),
+            (Kind::Command, None) => {
                 let command = w.command.as_deref().unwrap_or_default();
-                self.command(c, &pod, room, command, &image, (env, folders)).map(Some)
+                self.command(c, &pod, room, command, &image, given).map(Some)
             }
-            Kind::Agent => {
+            (Kind::Agent, None) => {
                 let hands =
                     Hands { step: self, c, pod: &pod, room, visit: Default::default(), browser: Default::default() };
-                hands.work(&image, env, folders).map(|()| None)
+                hands.work(&image, given.0, given.1).map(|()| None)
             }
             _ => Err(Trouble::Failed("This machine cannot do this kind of step. Update its runner program.".into())),
         }?;
@@ -299,12 +304,12 @@ impl Step<'_> {
                  if command -v bash >/dev/null 2>&1; then exec bash; fi; exec sh"
             );
             let command = vec!["sh".into(), "-c".into(), shell];
-            let (terminal, theirs) = Terminal::new()?;
+            let (terminal, theirs) = Terminal::new(self.signs.clone())?;
             folder::own_open(&theirs, here.users.root()).while_(doing)?;
             let p = Program { command, at: WORK.into(), env, folders, output: At::Terminal(&theirs, &c.program) };
             let mut running = pod.start("command", image, &p)?;
             drop(theirs);
-            let reader = std::thread::spawn(terminal.show(&self.log)?);
+            let reader = std::thread::spawn(terminal.show(Some(&self.log))?);
             let open = terminal.open(self.s, &w.attempt, self.go_on)?;
             let status = running.wait(self.go_on);
             drop(running);

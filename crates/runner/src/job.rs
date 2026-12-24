@@ -13,10 +13,10 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::{BufRead, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::ExitStatus;
+use std::process::{ExitStatus, Output};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use workflows::definition::CacheOf;
 use workflows::engine::OUTPUT;
@@ -66,14 +66,32 @@ const LAPSE: Duration = Duration::from_millis(HOLD - 10_000);
 /// How long the server may be away when a step has ended.
 const PATIENCE: Duration = Duration::from_secs(600);
 
+/// What a workbench and whoever keeps it for this machine tell each other.
+#[derive(Default)]
+pub struct Signs {
+    /// Somebody typed, or something was shown, since the server was last told.
+    used: AtomicBool,
+    /// It has to stop.
+    close: AtomicBool,
+}
+impl Signs {
+    pub fn is_used(&self) {
+        self.used.store(true, Ordering::Relaxed);
+    }
+    pub fn has_to_close(&self) -> bool {
+        self.close.load(Ordering::Relaxed)
+    }
+}
+
 /// Does the work and reports it.
 pub fn work(here: &Here, s: &dyn Server, w: &Work, token: &str) {
     let stop = AtomicBool::new(false);
     let over = AtomicBool::new(false);
+    let signs = Arc::new(Signs::default());
     let images = Mutex::new(Vec::new());
     let result = std::thread::scope(|scope| {
-        let keeper = scope.spawn(|| hold(s, w, &stop, &over));
-        let result = attempt(here, s, w, token, &images, &|| !stop.load(Ordering::Relaxed));
+        let keeper = scope.spawn(|| hold(s, w, &stop, &over, &signs));
+        let result = attempt(here, s, w, token, &images, &signs, &|| !stop.load(Ordering::Relaxed));
         over.store(true, Ordering::Relaxed);
         keeper.thread().unpark();
         result
@@ -100,7 +118,7 @@ fn shortened(text: &str) -> String {
 }
 
 /// Keeps the step for this machine, and notices when it has to stop.
-fn hold(s: &dyn Server, w: &Work, stop: &AtomicBool, over: &AtomicBool) {
+fn hold(s: &dyn Server, w: &Work, stop: &AtomicBool, over: &AtomicBool, signs: &Signs) {
     let mut last = Instant::now();
     loop {
         std::thread::park_timeout(RENEW);
@@ -109,8 +127,12 @@ fn hold(s: &dyn Server, w: &Work, stop: &AtomicBool, over: &AtomicBool) {
         }
         let asked = Instant::now();
         let go_on = || !over.load(Ordering::Relaxed) && last.elapsed() < LAPSE;
-        match call::<Renewed>(s, "machines.renew", &json!({ "attempt": w.attempt }), go_on) {
-            Ok(Renewed { go_on: true, .. }) => last = asked,
+        let used = signs.used.swap(false, Ordering::Relaxed);
+        match call::<Renewed>(s, "machines.renew", &json!({ "attempt": w.attempt, "used": used }), go_on) {
+            Ok(Renewed { go_on: true, close, .. }) => {
+                last = asked;
+                signs.close.fetch_or(close, Ordering::Relaxed);
+            }
             _ => return stop.store(true, Ordering::Relaxed),
         }
     }
@@ -132,6 +154,7 @@ fn attempt(
     w: &Work,
     token: &str,
     images: &Mutex<Vec<UsedImage>>,
+    signs: &Arc<Signs>,
     go_on: &(dyn Fn() -> bool + Sync),
 ) -> Result<Value> {
     let ValuesOut { values: secrets, proofs } = if w.secrets.is_empty() && w.prove.is_empty() {
@@ -168,7 +191,7 @@ fn attempt(
             let (log, proofs, over, hide) = (to.clone(), &proofs, &over, &hide);
             scope.spawn(move || proofs.renew(s, w, over, go_on, hide, &log))
         });
-        let step = Step { here, s, w, token, go_on, log: to, tell, asks, images, hide: &hide, proofs: &proofs };
+        let step = Step { here, s, w, token, go_on, log: to, tell, asks, images, signs, hide: &hide, proofs: &proofs };
         let result = step.run(&secrets);
         over.store(true, Ordering::Relaxed);
         if let Some(r) = renewing {
@@ -229,6 +252,7 @@ pub struct Step<'a> {
     pub asks: Sender<Asked>,
     /// What it runs in, for the record of where its files came from.
     pub images: &'a Mutex<Vec<UsedImage>>,
+    pub signs: &'a Arc<Signs>,
     hide: &'a Mutex<Vec<String>>,
     pub proofs: &'a Proofs,
 }
@@ -345,26 +369,29 @@ impl Step<'_> {
         }
         Ok(())
     }
+    /// Runs Git in the step's folder, before anything of the step has run there. It can sign in to the
+    /// server.
+    pub fn git_with_server(&self, work: &Path, doing: &str, args: &[&str]) -> Result<Output> {
+        // As the step's own user. Git takes its settings from here alone, and the key from its
+        // environment, where other programs do not see it.
+        let mut git = unprivileged(self.here.users, "git");
+        git.args(args).current_dir(work);
+        for v in ["HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy", "GIT_SSL_CAINFO", "SSL_CERT_FILE"] {
+            git.envs(std::env::var_os(v).map(|is| (v, is)));
+        }
+        if let Some(ca) = &self.here.ca {
+            git.env("GIT_SSL_CAINFO", ca);
+        }
+        git.envs(self.git(&self.here.url));
+        git.env("HOME", "/nonexistent").env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_TERMINAL_PROMPT", "0");
+        run(&mut git, doing, self.go_on)
+    }
     /// Puts the commit that the run is about in the step's folder.
     pub fn check_out(&self, room: &Path) -> Result<()> {
         let Some(c) = &self.w.contents else { return Ok(()) };
         let doing = format!("Fetching {}", c.repo);
         let work = room.join("work");
-        // As the step's own user. Git takes its settings from here alone, and the key from its
-        // environment, where other programs do not see it.
-        let git = |args: &[&str]| {
-            let mut git = unprivileged(self.here.users, "git");
-            git.args(args).current_dir(&work);
-            for v in ["HTTPS_PROXY", "https_proxy", "NO_PROXY", "no_proxy", "GIT_SSL_CAINFO", "SSL_CERT_FILE"] {
-                git.envs(std::env::var_os(v).map(|is| (v, is)));
-            }
-            if let Some(ca) = &self.here.ca {
-                git.env("GIT_SSL_CAINFO", ca);
-            }
-            git.envs(self.git(&self.here.url));
-            git.env("HOME", "/nonexistent").env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_TERMINAL_PROMPT", "0");
-            run(&mut git, &doing, self.go_on)
-        };
+        let git = |args: &[&str]| self.git_with_server(&work, &doing, args);
         let address = |url: &str| format!("{url}/git/{}/{}", self.here.org, c.repo);
         git(&["init", "--quiet", "--initial-branch", "main"])?;
         git(&["fetch", "--quiet", "--depth", "1", "--", &address(&self.here.url), &c.commit])?;
@@ -431,7 +458,7 @@ impl Step<'_> {
         Ok(mine.len())
     }
 
-    fn fetch(&self, id: &str, to: &Path) -> Result<()> {
+    pub fn fetch(&self, id: &str, to: &Path) -> Result<()> {
         again(self.go_on, || self.s.fetch(&self.w.attempt, id, to))
     }
     /// Puts a file that an earlier step left behind where it was.

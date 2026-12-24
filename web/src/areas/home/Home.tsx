@@ -224,7 +224,9 @@ function NeedOpen(p: { need: Need }) {
         )}
         {need.due && (
           <Tag>
-            {t("Due")} <Day day={need.due} />
+            <span>
+              {t("Due")} <Day day={need.due} />
+            </span>
           </Tag>
         )}
       </p>
@@ -247,6 +249,8 @@ function NeedOpen(p: { need: Need }) {
         </blockquote>
       )}
       {need.for && <AskedFor of={need.for} />}
+      {/* What is agreed to is read before it is agreed to. */}
+      {chooses && <InShort subject={need.about} />}
       {need.about.startsWith("decision:") && <Written question={need.about} />}
       {chooses ? (
         <Options need={need} />
@@ -270,7 +274,7 @@ function NeedOpen(p: { need: Need }) {
           </dd>
         </dl>
       )}
-      <InShort subject={need.about} />
+      {!chooses && <InShort subject={need.about} />}
     </article>
   );
 }
