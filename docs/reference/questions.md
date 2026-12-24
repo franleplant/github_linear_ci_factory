@@ -1,7 +1,7 @@
 <!-- Written by `cargo xtask generate` from the operation registry. Do not edit. -->
 # Reference: questions
 
-Everything that can be done with questions.
+Everything that can be done with questions. [The guide](../guide/questions.md) explains how it fits together.
 
 ## Ask a question
 
@@ -392,5 +392,5 @@ It answers:
 | `can_manage` | yes or no |  |
 
 ```sh
-plumbline questions set-place kite --open true --about "Say which version you use."
+plumbline questions set-place kite --open --about "Say which version you use."
 ```
