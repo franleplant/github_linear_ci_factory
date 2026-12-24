@@ -103,6 +103,7 @@ test("an agent proposes a change, a person judges it, and it merges by itself", 
   });
   own.git("push", "-q", "origin", "one-line");
   const { pull } = await lin.use("pulls_create", {
+    unsure: {},
     repo,
     branch: "one-line",
     title: "Keep one line for each thing in the cart",
@@ -115,6 +116,9 @@ test("an agent proposes a change, a person judges it, and it merges by itself", 
   await open(page, "tickets");
   await say(page, "Lin, an agent, proposes a change. Ana decides whether it goes in.");
   await goTo(page, "Pull requests");
+  // The list says already what it waits for.
+  const row = page.getByRole("listitem").filter({ hasText: "Keep one line for each thing in the cart" });
+  await expect(row).toContainText("Needs 1 more approval");
   await shot(page, "list");
   await page.getByRole("link", { name: "Keep one line for each thing in the cart" }).click();
   await expect(page.getByRole("heading", { name: "Intent" })).toBeVisible();
@@ -206,8 +210,8 @@ test("pull requests build on each other, and conflicts are settled in the browse
   own.git("checkout", "-q", "-b", "receipt");
   own.commit("Put the total on the receipt", { "src/cart.ts": cart(false).replace("./util", "./money").replace("  receipt(): string {", "  /** What to pay in all. */\n  bill(): string {\n    return `Total ${show(this.total())}`;\n  }\n\n  receipt(): string {") });
   own.git("push", "-q", "origin", "prices", "receipt");
-  const low = (await lin.use("pulls_create", { repo, branch: "prices", title: "Give prices a file of their own", description: "The receipt needs them without the rest." })).pull;
-  const high = (await lin.use("pulls_create", { repo, branch: "receipt", into: "prices", title: "Put the total on the receipt", description: "People asked what they paid in all." })).pull;
+  const low = (await lin.use("pulls_create", { unsure: {}, repo, branch: "prices", title: "Give prices a file of their own", description: "The receipt needs them without the rest." })).pull;
+  const high = (await lin.use("pulls_create", { unsure: {}, repo, branch: "receipt", into: "prices", title: "Put the total on the receipt", description: "People asked what they paid in all." })).pull;
 
   await open(page, `pulls/${high.id}`);
   await say(page, "This pull request builds on another one. The stack at the side shows the order.");
@@ -223,7 +227,7 @@ test("pull requests build on each other, and conflicts are settled in the browse
   main.git("checkout", "-q", "-b", "names");
   main.commit("Name the money helpers", { "src/cart.ts": cart(false).replace("add, show }", "add, show as shown }").replace("show(x.price)", "shown(x.price)") });
   main.git("push", "-q", "origin", "names");
-  const other = (await boss.use("pulls_create", { repo, branch: "names", title: "Name the money helpers", description: "One of them is easy to confuse." })).pull;
+  const other = (await boss.use("pulls_create", { unsure: {}, repo, branch: "names", title: "Name the money helpers", description: "One of them is easy to confuse." })).pull;
   expect((await page.request.post("/api/v1/acme/pulls.approve", { data: { pull: other.id, head: other.head, text: "" } })).ok()).toBe(true);
   await boss.use("pulls_merge", { pull: other.id, head: other.head });
   await open(page, `pulls/${low.id}`);
@@ -248,7 +252,7 @@ test("an agent is asked to settle a comment, and comes back with a commit", { ta
   own.git("checkout", "-q", "-b", "count");
   own.commit("Count what is in the cart", { "src/cart.ts": cart(false).replace("  total(): Price {", "  count(): number {\n    return this.items.length;\n  }\n\n  total(): Price {") });
   own.git("push", "-q", "origin", "count");
-  const { pull } = await lin.use("pulls_create", { repo, branch: "count", title: "Count what is in the cart", description: "The button shows how many things are in the cart." });
+  const { pull } = await lin.use("pulls_create", { unsure: {}, repo, branch: "count", title: "Count what is in the cart", description: "The button shows how many things are in the cart." });
   await open(page, `pulls/${pull.id}/conversation`);
   await say(page, "Ana finds something wrong, and says it.");
   await page.getByRole("textbox", { name: "Add a comment" }).fill("Two teas are two things. This counts them as one.");
@@ -370,7 +374,7 @@ test("critical code comes first with its reason, and its owners are asked", { ta
   const more = Array.from({ length: 40 }, (_, i) => `export const step${i} = ${i};`).join("\n");
   main.commit("Take a tenth off", { "src/cart.ts": cart(false).replace("x.price * x.count), 0)", "x.price * x.count), 0) * 0.9"), "src/steps.ts": `${more}\n` });
   main.git("push", "-q", "origin", "discount");
-  const { pull } = await boss.use("pulls_create", { repo: "fruit-stand", branch: "discount", title: "Take a tenth off", description: "For the opening week." });
+  const { pull } = await boss.use("pulls_create", { unsure: {}, repo: "fruit-stand", branch: "discount", title: "Take a tenth off", description: "For the opening week." });
 
   await open(page, `pulls/${pull.id}`);
   await say(page, "This change touches the total that people pay. The team Core owns that code, so it was asked by itself, and gave the review to Priya.");
@@ -393,7 +397,7 @@ test("the evidence a reviewer had seen is kept, and what counts since is told ap
   const made = await proved(page, request, "refund-desk");
   await made.boss.use("access_give", { place: `repo:${made.shop.repo}`, to: { member: ana.id }, level: "manage" });
   const first = made.shop.push("first", "refund-a-part", "Give back a part of an order");
-  const { pull } = await made.shop.ada.use("pulls_create", { repo: made.shop.repo, branch: "refund-a-part", title: "Give back a part of an order", description: "Customers often return one thing out of several." });
+  const { pull } = await made.shop.ada.use("pulls_create", { unsure: {}, repo: made.shop.repo, branch: "refund-a-part", title: "Give back a part of an order", description: "Customers often return one thing out of several." });
   await claims(made, `pull:${pull.id}`);
   await made.shop.submit("first", first);
 
@@ -455,7 +459,7 @@ test("a failed check, missing evidence and conflicts are handed to an agent", as
   // One file with a change that matters, and one where only spaces differ.
   own.commit("Take cards", { "about.md": "The till takes cards.\n", "drawers.txt": "coins\ncards\n", "open.sh": "for x in *.txt; do\n    cat $x\ndone\n" });
   own.git("push", "-q", "origin", "cards");
-  const { pull } = await kim.use("pulls_create", { repo: code.id, branch: "cards", title: "Take cards at the till", description: "Many people carry nothing else." });
+  const { pull } = await kim.use("pulls_create", { unsure: {}, repo: code.id, branch: "cards", title: "Take cards at the till", description: "Many people carry nothing else." });
 
   await open(page, `pulls/${pull.id}/code`);
   const before = file(page, "open.sh");
@@ -497,7 +501,7 @@ test("a failed check, missing evidence and conflicts are handed to an agent", as
   await shot(page, "check-passed");
   // Meanwhile the same line changes on main.
   code.push("coupons", { "drawers.txt": "coins\ncoupons\nnotes\n" }, "Take coupons");
-  const other = (await boss.use("pulls_create", { repo: code.id, branch: "coupons", title: "Take coupons", description: "From the paper." })).pull;
+  const other = (await boss.use("pulls_create", { unsure: {}, repo: code.id, branch: "coupons", title: "Take coupons", description: "From the paper." })).pull;
   expect(await machine.work()).toBe(true);
   // Nothing shows that coupons work, so only a person whom the rules name can let it through.
   const merged = await page.request.post("/api/v1/acme/pulls.merge", { data: { pull: other.id, head: other.head, bypass: "The till has to open." } });
@@ -512,7 +516,7 @@ test("the title and what is missing stay in view, also on a phone", async ({ pag
   own.git("checkout", "-q", "-b", "list");
   own.commit("List what we sell", { "list.md": Array.from({ length: 200 }, (_, i) => `- Tea number ${i}\n`).join("") });
   own.git("push", "-q", "origin", "list");
-  const { pull } = await lin.use("pulls_create", { repo, branch: "list", title: "List everything we sell", description: "Any list will do." });
+  const { pull } = await lin.use("pulls_create", { unsure: {}, repo, branch: "list", title: "List everything we sell", description: "Any list will do." });
   await open(page, `pulls/${pull.id}/code`);
   await expect(file(page, "list.md")).toContainText("Tea number 150");
   const top = async (what: ReturnType<Page["locator"]>) => {
@@ -580,4 +584,42 @@ test("work on the same code is noticed before it conflicts, and settled once", {
   await say(page, "The tickets are linked. This is not raised again unless more overlaps.");
   await page.screenshot({ path: "../evidence-out/overlap-settled.png", fullPage: true });
   expect((await boss.use("overlaps_list", { about: `ticket:${prices.id}` })).items[0].open).toBe(false);
+});
+
+test("what an agent assumed is confirmed or corrected in place, and the ticket says so", async ({ page, request }) => {
+  const { boss, lin, repo, own } = await shop(request, "gift-cards");
+  const ticket = await boss.use("tickets_create", { team: "core", title: "Sell gift cards", criteria: ["A card can be used in parts"] });
+  own.git("checkout", "-q", "-b", "cards");
+  own.commit("Sell gift cards", { "cards.txt": "A card is good for a year.\n" });
+  own.git("push", "-q", "origin", "cards");
+  const { pull } = await lin.use("pulls_create", {
+    repo, branch: "cards", title: "Sell gift cards", closes: [ticket.id],
+    unsure: { tried: ["Printing cards in the shop, which takes a printer nobody has"], assumed: ["A card is good for a year", "Cards are sold in whole amounts"], least_sure: ["What happens to a card when the shop closes"] },
+  });
+  await open(page, `pulls/${pull.id}`);
+  const assumed = page.getByRole("region", { name: "Assumptions" });
+  await expect(assumed.getByRole("listitem")).toHaveCount(3);
+  await expect(page.getByRole("region", { name: "Least sure of" })).toContainText("when the shop closes");
+  await shot(page, "assumptions");
+  const one = (text: string) => assumed.getByRole("listitem").filter({ hasText: text });
+  await one("whole amounts").getByRole("button", { name: "That is right" }).click();
+  await expect(one("whole amounts")).toHaveCount(0);
+  await one("used in parts").getByRole("button", { name: "It may stay open" }).click();
+  await expect(one("used in parts")).toHaveCount(0);
+
+  await one("good for a year").getByRole("button", { name: "Correct it" }).click();
+  await page.getByRole("dialog").getByRole("textbox").fill("A card never runs out");
+  await page.getByRole("dialog").getByRole("button", { name: "Send back to the author" }).click();
+  await expect(one("A card never runs out")).toContainText("waits on its author");
+  await expect(page.locator("#needed")).toContainText("Something it assumed was corrected.");
+  await expect(page.getByText("2 assumptions are settled")).toBeVisible();
+  await shot(page, "assumption-corrected");
+
+  own.commit("Cards never run out", { "cards.txt": "A card is good for ever.\n" });
+  own.git("push", "-q", "origin", "cards");
+  await expect(page.getByText("3 assumptions are settled")).toBeVisible();
+  await expect(page.locator("#needed")).not.toContainText("corrected");
+  await open(page, `tickets/t/${ticket.id}`);
+  await expect(page.getByText("A card never runs out").first()).toBeVisible();
+  await expect(page.getByText("Cards are sold in whole amounts")).toBeVisible();
 });
