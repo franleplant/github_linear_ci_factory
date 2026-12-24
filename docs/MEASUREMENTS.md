@@ -20,7 +20,7 @@ Measured on 2026-12-24 with the database, the server, and everything that plays 
 
 - 50 million messages. One million was measured, because the disk of the computer holds no more.
 - An action shows its effect within 0.1 s. Making a ticket or posting a message takes longer than that to be saved under this load. Many actions show at once and are taken back if they are refused, but nobody has measured how long that takes on screen.
-- One repository of 10 GB with 200,000 files. One of 1.1 GB with as many files was measured.
+- A repository of 10 GB at the same time as everything else. It was [measured by itself](#large-repositories).
 
 ## How much it varies
 
@@ -42,7 +42,23 @@ This is the middle, and the goal is about 95 of 100. Under load it is slower, an
 
 ## Large repositories
 
-One of 1.1 GB with 200,000 files and 3,000 commits: the first push took 40 s, pages open within 0.4 s, and search knows everything after 7 minutes.
+Made for this: 10.8 GB with 200,000 text files, 1,000 pictures of 4 MB, and 3,000 commits. The server, its database and Git on the same computer as above. Each time was measured once or twice.
+
+| | |
+|---|---|
+| Push all of it at once | 3 min 9 s |
+| Send all of it for a clone, without what the client then does | 35 s |
+| Clone without contents, and check out one folder | 8 s |
+| Push one small commit | 0.12 s |
+| A folder, a file, the history of a file, who wrote each line, 900 commits compared | 0.002 to 0.65 s |
+| Search knows all of it after the first push | 6.5 min |
+| Search knows a new word after a small push | 0.2 s |
+
+The server used at most 2.7 GB of memory. While a push arrives, it needs twice the size of what is pushed on its disk, and afterwards as well: once in the file store and once as its working copy.
+
+Searches were measured in 54,000 files of real code, the libraries that Plumbline uses, with 200 names from it: 95 of 100 took at most 0.14 s, and none more than 0.21 s. Going from a name to where it is defined and used: 95 of 100 within 0.71 s, and none more than 0.91 s.
+
+In the made-up repository a search for a rare name took 0.9 to 2.1 s. Nearly every file there has every three digits, so the index rules out none, and 5,000 files are read before the answer says that there is more. Real code is not like that, but a large collection of numbers would be.
 
 ## What takes long once
 
