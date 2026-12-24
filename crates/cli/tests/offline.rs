@@ -205,3 +205,46 @@ fn what_is_refused_later_is_kept_and_what_needs_a_connection_says_so() {
     assert!(no(&b, &["--offline", "tickets", "list"]).contains("offline start"));
     assert_eq!(std::fs::read_dir(&b.0).unwrap().count(), 0, "nothing is left behind");
 }
+
+/// ADM-8, with the real Git.
+#[test]
+fn a_repository_is_cloned_with_its_tickets() {
+    // Git goes by the real clock, and so does the server then.
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis();
+    let s = Server::start_at(u64::try_from(now).unwrap());
+    s.ask("access.create_team", json!({ "name": "Core", "handle": "core" }), false).unwrap();
+    let repo = s.ask("code.create", json!({ "name": "web", "visibility": "private" }), false).unwrap().output;
+    let file = json!([{ "do": "add", "path": "index.html", "text": "Welcome" }]);
+    s.ask("code.edit", json!({ "repo": "web", "message": "Begin", "changes": file }), false).unwrap();
+    let ticket = |title: &str, more: Value| {
+        let mut input = json!({ "team": "core", "title": title });
+        input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        s.ask("tickets.create", input, false).unwrap();
+    };
+    ticket("About the web", json!({ "repositories": [repo["id"]] }));
+    ticket("About something else", json!({}));
+
+    let at = Folder::new("clone");
+    let said = at.ok(&s, &["clone", "web", "work"]);
+    assert_eq!(said["tickets"], 1, "{said}");
+    let work = Folder(at.0.join("work"));
+    assert_eq!(std::fs::read_to_string(work.0.join("index.html")).unwrap(), "Welcome");
+    let tickets = work.ok(&s, &["--offline", "tickets", "list", "--team", "core"]);
+    assert!(tickets.to_string().contains("About the web") && !tickets.to_string().contains("something else"));
+    // Git leaves the copy alone, and the token is nowhere in it.
+    let git = |args: &[&str]| {
+        let o = std::process::Command::new("git").args(args).current_dir(&work.0).output().unwrap();
+        String::from_utf8(o.stdout).unwrap()
+    };
+    assert_eq!(git(&["status", "--porcelain"]), "");
+    let config = std::fs::read_to_string(work.0.join(".git/config")).unwrap();
+    assert!(!config.contains("Authorization") && !config.contains(common::OWNER));
+    // A second team with tickets for it has to be told apart.
+    s.ask("access.create_team", json!({ "name": "Design", "handle": "design" }), false).unwrap();
+    assert!(at.ok(&s, &["clone", "web", "again"])["tickets"] == 1, "only one of them has any");
+    let other = json!({ "team": "design", "title": "Colors", "repositories": [repo["id"]] });
+    s.ask("tickets.create", other, false).unwrap();
+    assert!(at.run(&s, &["clone", "web", "third"]).err.contains("--team"));
+    assert_eq!(at.ok(&s, &["clone", "web", "third", "--team", "design"])["tickets"], 1);
+    assert_ne!(at.run(&s, &["clone", "nothing-like-it"]).code, 0);
+}

@@ -360,6 +360,17 @@ impl Command for TurnOn {
         // What it refers to may have changed since it was saved.
         sound(tx, &v.text)?;
         may_grant(tx, &w.place, &v.definition)?;
+        let policy = tx.policy(&w.place)?;
+        let allowed = policy.of(&v.definition.may.reach);
+        let kept: Vec<&str> =
+            v.definition.may.reach.iter().filter(|r| !allowed.contains(r)).map(String::as_str).collect();
+        if !kept.is_empty() {
+            return Err(Fault::refuse(
+                RefusalCode::Forbidden,
+                format!("Policy does not let workflows here reach {}. Take that out of may.reach, or ask an administrator to change the policy under Settings.", kept.join(", ")),
+            )
+            .with(json!({ "policy": "reach", "hosts": kept })));
+        }
         if w.status == Status::Draft {
             person::may_use_secrets(tx, &w.place, None, &v.definition)?;
         }
@@ -1145,7 +1156,16 @@ impl Command for SetBudget {
         }
         let limit = (i.dollars * 1e6).round() as u64;
         let period = (!i.budget.starts_with("run:")).then(|| i.days.unwrap_or(30) * 86_400_000);
-        let fresh = Money { id: i.budget.clone(), place, limit, spent: 0, aside: 0, period, since: tx.now() };
+        let fresh = Money {
+            id: i.budget.clone(),
+            place,
+            limit,
+            spent: 0,
+            aside: 0,
+            period,
+            since: tx.now(),
+            told: Told::Little,
+        };
         let old = tx.get::<Money>(&i.budget)?;
         let before = old.as_ref().map(|m| budget::Allowance { limit: m.limit, period: m.period });
         let by_agent = tx.as_system("whether an agent asks", |tx| tx.get::<Member>(&tx.actor().member.clone()))?;
@@ -1161,6 +1181,7 @@ impl Command for SetBudget {
         let mut m = old.map_or(fresh, |m| m.at(tx.now()));
         m.period = period;
         m.set(m.budget().with_limit(limit));
+        m.told = rules::budget::used(m.budget(), false).into();
         tx.put(&m)?;
         tx.emit(&m.place, &format!("budget:{}", m.id), &BudgetSet { budget: m.id.clone() })?;
         if more {

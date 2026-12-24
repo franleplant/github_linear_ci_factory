@@ -16,6 +16,7 @@ pub fn register(r: Registry) -> Registry {
         .query::<ops::ListOrganizations>()
         .command::<ops::CreateOrganization>()
         .command::<ops::Join>()
+        .command::<ops::RestoreOrganization>()
         .query::<ops::Devices>()
         .command::<ops::SignOut>()
         .command::<ops::RemovePasskey>()

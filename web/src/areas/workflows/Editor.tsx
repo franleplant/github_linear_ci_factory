@@ -30,12 +30,19 @@ const clouds: Completion[] = [
   { label: "api://AzureADTokenExchange", detail: "Azure" },
 ];
 
+/** What the runner program can be on. Any other kind is a group of somebody's own machines. */
+const kinds: Completion[] = [
+  { label: "linux-x86_64", detail: "Intel, AMD" },
+  { label: "linux-arm64", detail: "Arm" },
+];
+
 type Values = Record<string, () => Completion[]>;
 /** What exists here that a field can name, by the field's path. */
 function useValues(place: string, writes: boolean): Values {
   const secrets = useAll("secrets.list", { place }).data?.items;
   const targets = useRead("targets.list", { place }).data?.targets;
   const others = useAll("workflows.list", {}).data?.items;
+  const machines = useAll("machines.list", {}, writes).data?.items;
   const components = useRead("components.list", {}, writes).data?.items;
   const agents = useRead("agents.list", {}, writes).data?.items;
   const channels = useAll("chat.channels", {}, writes).data?.items;
@@ -65,6 +72,11 @@ function useValues(place: string, writes: boolean): Values {
       "may.deploy": target,
       "steps.deploy.to": target,
       "steps.ask.of": member,
+      "steps.machines": () => {
+        const here = (machines ?? []).map((m) => m.machine).filter((m) => m.place === "org" || m.place === place);
+        const groups = [...new Set(here.map((m) => m.group))].filter(Boolean).sort();
+        return [...kinds, ...groups.map((label) => ({ label, detail: here.filter((m) => m.group === label).map((m) => m.name).join(", ") }))];
+      },
       "steps.act.op": () => (Object.keys(ops) as OpName[]).filter((o) => !ops[o].query).map((label) => ({ label, detail: t(ops[label].title), info: t(ops[label].about) })),
       "steps.act.input.conversation": () => (channels ?? []).filter((c) => c.name).map((c) => ({ label: `channel:${c.id}`, detail: c.purpose, displayLabel: `#${c.name}` })),
       "steps.act.input.team": own("team:"),
@@ -75,7 +87,7 @@ function useValues(place: string, writes: boolean): Values {
       "steps.act.input.labels": () => [...new Set((tickets ?? []).flatMap((x) => x.labels))].sort().map((label) => ({ label })),
       "on.zone": () => Intl.supportedValuesOf("timeZone").map((label) => ({ label })),
     };
-  }, [secrets, targets, others, components, agents, tickets, channels, members.size, places.length]);
+  }, [secrets, targets, others, machines, components, agents, tickets, channels, members.size, places.length]);
 }
 
 function suggest(schema: Schema | undefined, values: Values) {

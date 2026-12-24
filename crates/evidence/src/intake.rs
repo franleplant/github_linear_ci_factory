@@ -162,7 +162,7 @@ pub(crate) fn take_in(
             }
         }
     }
-    if let (Some(days), None) = (Policy::of(tx, &b.repo)?.settings.keep_days, &b.kept_for) {
+    if let (Some(days), None) = (Policy::in_force(tx, &b.repo)?.settings.keep_days, &b.kept_for) {
         let due = tx.now() + u64::from(days) * 86_400_000;
         tx.at(EXPIRE, &scope, serde_json::json!({ "batch": b.id }), due)?;
     }
@@ -224,7 +224,7 @@ pub const EXPIRE: &str = "evidence.expire";
 pub fn expire(tx: &mut Tx, payload: &serde_json::Value) -> Result<(), Fault> {
     let id = payload["batch"].as_str().unwrap_or_default().to_owned();
     let Some(b) = tx.get::<Batch>(&id)?.filter(|b| b.kept_for.is_none()) else { return Ok(()) };
-    let Some(days) = Policy::of(tx, &b.repo)?.settings.keep_days else { return Ok(()) };
+    let Some(days) = Policy::in_force(tx, &b.repo)?.settings.keep_days else { return Ok(()) };
     let due = b.at + u64::from(days) * 86_400_000;
     if tx.now() < due {
         tx.at(EXPIRE, &b.scope(), payload.clone(), due)?;

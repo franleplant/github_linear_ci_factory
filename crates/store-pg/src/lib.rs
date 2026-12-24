@@ -12,7 +12,7 @@ pub mod save;
 use bell::Bell;
 pub use index::PgIndex;
 use kernel::log::LogRecord;
-use kernel::store::{Decide, Heard, Look, Pairs, REMEMBERED, Snapshot, Store, StoreError};
+use kernel::store::{Decide, Heard, Look, Pairs, REMEMBERED, Snapshot, Store, StoreError, Whether};
 use known::Known;
 use postgres::types::ToSql;
 use postgres::{Client, Config, NoTls, SimpleQueryMessage, Statement};
@@ -463,6 +463,36 @@ impl Store for PgStore {
         })
     }
 
+    fn erase(&self, realm: &str, whether: &mut Whether) -> Result<bool, StoreError> {
+        let done = self.with(&self.writes, |client, prepared, begun| {
+            let Some(version) = begin(client, "", realm, "for update")? else {
+                return client.batch_execute("rollback").map(|()| false).map_err(unavailable);
+            };
+            *begun = true;
+            let known = self.known(realm);
+            if !whether(&Reader::new(client, prepared, realm, known, version)?)? {
+                return client.batch_execute("rollback").map(|()| false).map_err(unavailable);
+            }
+            client.batch_execute("set local plumbline.erases = 'an organization'").map_err(unavailable)?;
+            for sql in [
+                "delete from pair where realm = $1",
+                "delete from change where realm = $1",
+                "delete from log where realm = $1",
+                "delete from found where realm = $1",
+                "delete from found_to where realm = $1",
+                "update realm set version = version + 1 where id = $1",
+            ] {
+                client.execute(sql, &[&realm]).map_err(unavailable)?;
+            }
+            client.batch_execute("commit").map_err(|e| match e.code() {
+                Some(_) => unavailable(e),
+                None => StoreError::Unknown(e.to_string()),
+            })?;
+            Ok(true)
+        });
+        self.forget();
+        done
+    }
     fn realms(&self) -> Result<Vec<String>, StoreError> {
         // A realm that was only asked about has a row to lock and no log.
         let sql = "select id from realm where exists (select 1 from log where realm = id) order by id collate \"C\"";

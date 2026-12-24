@@ -58,9 +58,28 @@ function General() {
               />
             </FormButton>
           </div>
+          <Deleting />
         </>
       )}
     </Loaded>
+  );
+}
+
+/** Only for its owners. It stops at once, and they can restore it for a while from their account (ACC-13). */
+function Deleting() {
+  const o = useRead("access.organization", {}).data;
+  const me = useRead("access.me", {}).data;
+  if (!o || me?.role !== "owner") return null;
+  return (
+    <Section title={t("Delete the organization")}>
+      <p className="muted">{t("It stops at once for everyone, with everything in it. An owner can restore it for 30 days. Then all of it is erased for good.")}</p>
+      <div>
+        <FormButton op="access.delete_organization" input={(form) => ({ name: String(form.get("name")) })} onDone={() => location.assign("/account")}>
+          <p>{t("Export what you want to keep first. Agents, workflows and connections stop too, and links to it show nothing.")}</p>
+          <TextField name="name" label={t("Write {name} to delete it", { name: o.name })} required autoFocus autoComplete="off" />
+        </FormButton>
+      </div>
+    </Section>
   );
 }
 

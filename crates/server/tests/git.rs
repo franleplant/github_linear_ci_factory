@@ -673,6 +673,12 @@ fn a_rule_names_who_pushes_and_is_tried_before_it_refuses() {
     let e = a.try_git(&["push", &s.url("bob", "app"), "main"]).unwrap_err();
     assert!(e.contains("You cannot push to main directly"), "{e}");
     a.git(&["push", "-q", &s.url("ada", "app"), "main"]);
+
+    // One that holds for every repository, on trial: each lists what it would have refused there.
+    let r = json!({ "pattern": "side", "push": "nobody", "report_only": true });
+    let every = ask("code.set_rule", json!({ "repo": "*", "rule": r, "reason": "We think about it." }))["id"].clone();
+    a.git(&["push", "-q", &s.url("bob", "app"), "side"]);
+    assert_eq!((&trials()[0]["rule"], &trials()[0]["refused"]), (&every, &json!(1)));
 }
 
 /// CI-19, G1.

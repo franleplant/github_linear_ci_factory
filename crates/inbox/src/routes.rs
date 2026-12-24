@@ -99,7 +99,7 @@ impl SummaryTime {
 }
 
 /// What someone chose. Whoever has none chose nothing.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Chosen {
     pub member: String,
     /// Only what differs from what it is for everyone to begin with.

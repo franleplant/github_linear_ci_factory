@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>The café</title>
+  <h1>The café</h1>
+  <form>
+    <label>Coffee <input name="coffee" type="number" min="0" value="1" /></label>
+    <label>Cake <input name="cake" type="number" min="0" value="0" /></label>
+    <label>Paid, in cents <input name="paid" type="number" min="0" value="500" /></label>
+    <button>Pay</button>
+  </form>
+  <output></output>
+  <script type="module">
+    import { change, total } from "./src/order.js";
+    const form = document.querySelector("form");
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const { paid, ...order } = Object.fromEntries([...new FormData(form)].map(([name, n]) => [name, Number(n)]));
+      const answer = document.querySelector("output");
+      try {
+        answer.textContent = `Change: ${change(paid, total(order))} cents`;
+      } catch (problem) {
+        answer.textContent = problem.message;
+      }
+    });
+  </script>
+</html>

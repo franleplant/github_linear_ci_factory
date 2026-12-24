@@ -602,6 +602,18 @@ export type BehindSponsor = {
   waiting: (string)[];
 };
 export type Better = "first" | "second" | "same";
+/** Who may not take part at a place, or in the whole organization. They still read what they could read. The same for their agents. */
+export type Block = {
+  place: Scope;
+  /** A member's identifier, or `email:` and an address that wrote to a form. */
+  whom: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** When it ends by itself. Not before someone lifts it, if absent. */
+  until?: number | null;
+  reason: string;
+};
 export type Branch = {
   name: string;
   commit: Oid;
@@ -702,7 +714,11 @@ export type Budget = {
   /** `spent` starts again from nothing after this many milliseconds. Never, if absent. */
   period?: number | null;
   since: number;
+  /** What those who look after it were told in this period. */
+  told?: BudgetUsed;
 };
+/** How far a budget is used up. */
+export type BudgetUsed = "little" | "most" | "up";
 /** Someone whom the rules name let it through without approvals or evidence. */
 export type Bypass = {
   by: Author;
@@ -1488,6 +1504,22 @@ export type Copied = {
   blocked_by: (string)[];
   /** Links that hold nothing up: the kind, and the other ticket. */
   relations: ((unknown)[])[];
+};
+/** Amounts are in millionths of a dollar. */
+export type Cost = {
+  models: number;
+  machines: number;
+};
+export type CostOf = {
+  /** The identifier of the workflow, agent or person, or the place. Empty for what belongs to none. */
+  id: string;
+  name: string;
+  cost: Cost;
+};
+export type CostOfDay = {
+  /** When the day began, in UTC. */
+  at: number;
+  cost: Cost;
 };
 /** An approval, and whether it counts. */
 export type Counted = {
@@ -2414,6 +2446,50 @@ export type ExchangeOutcome = {
   /** How it stands, such as "Merged". */
   what: string;
 };
+/** An export. That one of the organization was made stays on record, also after it is deleted. */
+export type Export = {
+  id: string;
+  of: ExportOf;
+  /** It has private channels, direct messages and what agents did in private, including those that whoever asked for it is not in. The members were told before. */
+  private: boolean;
+  /** What it is for, as shown to the members. */
+  reason: string;
+  /** Only they can download it. */
+  by: Author;
+  /** Milliseconds since 1970, as all times here. */
+  asked_at: number;
+  made_at?: number | null;
+  state: ExportState;
+  /** The log position at which it began. What changed later may or may not be in it. */
+  position: number;
+  /** How many records it has of each kind. */
+  records: Record<string, number>;
+  /** How many files the archive has, and how large it is. */
+  files: number;
+  size: number;
+  /** Contents that a record names and that could not be found. The archive lists them. */
+  missing: number;
+  /** How many parts it is kept in. */
+  parts: number;
+};
+export type ExportOf = "organization" | "mine";
+export type ExportState = "making" | {
+  announced: {
+  begins_at: number;
+};
+} | {
+  ready: {
+  until: number;
+};
+} | {
+  failed: {
+  why: string;
+};
+} | {
+  stopped: {
+  by: Author;
+};
+} | "expired";
 /** A piece of an extract. */
 export type ExtractPiece = {
   text: string;
@@ -2582,6 +2658,17 @@ export type Filter = {
   ready?: boolean;
   /** Only what waits on something. */
   waiting?: boolean;
+};
+/** What the organization has already, as far as whoever asks can see. */
+export type FirstUseHas = {
+  team: boolean;
+  /** A repository besides the one of the sample. */
+  repository: boolean;
+  /** A model provider, which agents that work here need. */
+  provider: boolean;
+  agent: boolean;
+  /** Any change was merged, also in the sample. */
+  merged: boolean;
 };
 export type FlagAccepted = {
   by: string;
@@ -2863,6 +2950,13 @@ export type Happened = {
 export type Has = "file" | "decision" | "reaction" | "link";
 /** How the lead says it is going. What the numbers say is shown beside it. */
 export type Health = "on_track" | "at_risk" | "off_track";
+/** Content that someone who manages the place hid. What it says is then shown only to them and to whoever wrote it. It is kept in the content itself: see [`Record::veiled`]. */
+export type Hidden = {
+  by: Author;
+  at: number;
+  why: HiddenAs;
+};
+export type HiddenAs = "spam" | "abuse" | "off_topic" | "outdated" | "other" | "private";
 export type Highlight = {
   why: Worth;
   message: MessageShown;
@@ -3138,6 +3232,16 @@ export type Invitation = {
   /** Milliseconds since 1970. */
   expires: number;
 };
+/** For a while, not everyone who could take part at a place does. */
+export type InvitedOnly = {
+  place: Scope;
+  by: Author;
+  at: number;
+  until: number;
+  /** Guests are held back too, and with them everyone from another organization who shares a channel. If not, only those who see the place because it is public. */
+  only_members?: boolean;
+  reason: string;
+};
 export type Item = {
   name: string;
   what: What;
@@ -3393,6 +3497,15 @@ export type ListedView = {
   changed_at: number;
   pinned: boolean;
 };
+/** A conversation in which only those who can write at the place go on. */
+export type Lock = {
+  /** What it is about, such as `pull:12` or `ticket:k3f9`. */
+  on: string;
+  place: Scope;
+  by: Author;
+  at: number;
+  reason: string;
+};
 export type LogLine = {
   n: number;
   /** As written, with the codes for colours. */
@@ -3422,6 +3535,8 @@ export type Machine = {
   name: string;
   /** The group that steps can ask for with `machines`. */
   group: string;
+  /** What it said about itself. Absent until its runner program was started once. */
+  is?: MachineIs | null;
   added_by: Author;
   added_at: number;
   /** When it last took, reported or asked for work. */
@@ -3471,6 +3586,16 @@ export type MachineErrand = {
 export type MachineErrandNumbered = {
   number: number;
   what: MachineErrand;
+};
+/** What a machine says about itself. */
+export type MachineIs = {
+  /** `linux`, `macos` or `windows`. */
+  system: string;
+  /** `x86_64` or `arm64`. */
+  processor: string;
+  processors: number;
+  /** In MB. */
+  memory: number;
 };
 export type MachineList = {
   machine: Machine;
@@ -3750,6 +3875,8 @@ export type Message = {
   became?: (string)[];
   progress?: MessageProgress | null;
   pinned?: boolean;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 };
 /** A message on its own, away from its conversation. */
 export type MessageFound = {
@@ -3813,6 +3940,8 @@ export type MessageShown = {
   became?: (string)[];
   progress?: MessageProgress | null;
   pinned?: boolean;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
   author: Writer;
   attached?: (Attached)[];
   /** The name of the program that posted it for them. */
@@ -3847,6 +3976,8 @@ export type Mine = {
   name: string;
   /** Who you are there. */
   member: string;
+  /** It is being deleted. Until then an owner can restore it with `account.restore_organization`. */
+  restorable_until?: number | null;
 };
 export type MirrorHealth = "waiting" | "in_step" | "failing";
 /** How a repository and another Git host are kept in step. */
@@ -4324,6 +4455,7 @@ export type Parameter = {
   /** Used when nothing is given. Without one, it has to be given. */
   default?: string | null;
 };
+export type PartState = "working" | "failing" | "stuck";
 export type PartView = {
   /** Its folder. Empty for everything that is in no other part. */
   path: string;
@@ -4454,6 +4586,60 @@ export type PlaceChange = {
   gain: (ReachChange)[];
   /** Who can do less there. */
   lose: (ReachChange)[];
+};
+/** What one place sets, or the organization for all. One version, with who set it. */
+export type PlacePolicy = {
+  place: Scope;
+  /** Goes up by one with each change. */
+  version: number;
+  allows: PolicyAllows;
+  set_by: Author;
+  /** Milliseconds since 1970. */
+  set_at: number;
+};
+export type PolicyAgents = {
+  /** The most that any agent may do, whatever access it was given. */
+  level?: LevelName;
+  /** Only people who manage the organization can add agents. This holds for the whole organization, and is not asked of a single place. */
+  added_by_managers?: boolean;
+};
+/** What is allowed at most. Whatever is left out is not limited here. */
+export type PolicyAllows = {
+  /** People outside the organization can see what is made public. If not, public places are open to members only, for as long as that holds. */
+  public?: boolean;
+  agents?: PolicyAgents;
+  /** The only addresses that workflows, agents' machines and calls to outside can reach, such as `*.npmjs.org`. A workflow still has to name the ones it uses. Any that it names, if left out. */
+  reach?: (string)[] | null;
+  unattended?: PolicyUnattended;
+  evidence?: PolicyEvidence;
+};
+/** What is asked of evidence everywhere. */
+export type PolicyEvidence = {
+  /** A pass after a retry does not count. */
+  first_try?: boolean;
+  /** Someone has to accept that evidence shows what a change claims, before it counts. */
+  matches_accepted?: boolean;
+  /** Someone who did not make the change has to accept each weakened check. */
+  warnings_accepted?: boolean;
+  /** How many days evidence is kept at least. */
+  keep_days?: number | null;
+};
+/** One thing that policy limits at a place. */
+export type PolicyLimit = {
+  says: string;
+  /** The place that set it: `org`, or the place itself. */
+  from: Scope;
+};
+export type PolicyRisk = "high" | "low" | "medium";
+/** What may merge with no person involved. A repository's own policy still has to allow it. */
+export type PolicyUnattended = {
+  allowed?: boolean;
+  /** The most files that such a change may touch. */
+  files?: number | null;
+  /** The most lines that it may add and remove, together. */
+  lines?: number | null;
+  /** The riskiest that it may be. */
+  risk?: PolicyRisk;
 };
 export type PollChoice = {
   label: string;
@@ -4626,6 +4812,8 @@ export type ProviderTry = {
   state: ProviderTryState;
   /** The model that was asked. */
   model: string;
+  /** Whoever had it asked. The costs name them. */
+  by?: Author | null;
   at: number;
   /** In millionths of a dollar. */
   cost: number;
@@ -4755,6 +4943,8 @@ export type PullRequest = {
   landed?: Landed | null;
   /** The merged pull request that this one takes back. */
   reverts?: number | null;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 };
 export type PullRequestState = "draft" | "open" | "merged" | "closed" | "queued";
 export type PullState = "draft" | "open" | "queued" | "merged" | "closed";
@@ -5191,7 +5381,7 @@ export type ReadyMadeWorkflow = {
   agents: (ReadyMadeAgent)[];
 };
 /** Why someone has the level they have, one step for each thing that decided it (ACC-7). */
-export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "asked_by" | "owner" | "helps" | "limit" | "audience";
+export type Reason = "role" | "visibility" | "given" | "team" | "own" | "not_member" | "nothing" | "sponsor" | "paused" | "asked_by" | "owner" | "helps" | "limit" | "audience" | "blocked" | "policy" | "closing";
 export type RecordingMoment = {
   /** Milliseconds from the start. */
   at: number;
@@ -5312,6 +5502,27 @@ export type RepoView = {
   moved_to?: MovedTo | null;
   /** How it is doing, if you asked for that in a list. Nothing while it is empty. */
   doing?: Doing | null;
+};
+/** Something that someone says should not be there. */
+export type Report = {
+  id: string;
+  /** What it is about, such as `message:k3f9`. */
+  on: string;
+  place: Scope;
+  why: HiddenAs;
+  /** In their own words. */
+  text: string;
+  origin: Origin;
+  /** Empty if they were not signed in. */
+  by: Author;
+  at: number;
+  settled?: ReportSettled | null;
+};
+export type ReportSettled = {
+  by: Author;
+  at: number;
+  /** Something was done about it. If not, it was found to be fine. */
+  acted: boolean;
 };
 /** How the evidence of one repository stands. A property that fails is not also counted as weaker. */
 export type RepositoryEvidence = {
@@ -5538,6 +5749,7 @@ export type RouteShown = {
 /** A rule as it is kept. Every version stays, so that a merge can always show what it was judged by (PR-17). */
 export type Rule = {
   id: string;
+  /** `*` if it holds in every repository of the organization. */
   repo: string;
   /** Goes up by one with each change. */
   version: number;
@@ -5628,6 +5840,7 @@ export type RuleStep = {
 };
 /** What a version of a rule would have refused while it only reports. */
 export type RuleTrial = {
+  /** Where the changes were, also if the rule holds for every repository. */
   repo: string;
   rule: string;
   /** The version that this is about. Changing the rule starts again. */
@@ -5854,6 +6067,21 @@ export type SampleEvent = {
   place?: Scope | null;
   data?: unknown;
 };
+/** The sample project of an organization. Everything in it is made by ordinary operations, one after the other, so it is as real as anything else there. */
+export type SampleProject = {
+  state: SampleState;
+  by: Author;
+  at: number;
+  /** How many steps are done. */
+  step: number;
+  /** What was made, by what it is in the sample: `repo`, `pull`, `ticket`, `channel` and so on. */
+  made: Record<string, string>;
+};
+export type SampleState = "making" | "ready" | "removing" | "removed" | {
+  failed: {
+  why: string;
+};
+};
 /** One thing a scan found. */
 export type ScanFinding = {
   rule: string;
@@ -5939,6 +6167,17 @@ export type SeenWhat = {
   not_made: string;
 } | "not_run";
 export type Service = "github" | "gitlab" | "linear" | "jira" | "slack" | "beads";
+export type ServicePart = {
+  /** What people call it. */
+  name: string;
+  /** What waits or cannot be done while it does not work. */
+  holds_up: string;
+  /** The areas of the product that need it, such as `chat`. Everything, if there are none. */
+  areas: (string)[];
+  state: PartState;
+  /** When it last worked. Nothing if it has not since the server started. */
+  last_worked?: number | null;
+};
 /** It no longer holds anything up, and no longer counts. */
 export type SetAside = {
   by: Author;
@@ -5953,6 +6192,31 @@ export type SetStatusIn = {
   /** Needed to set it to done while something is missing. */
   reason?: string | null;
 };
+/** Where a value comes from. */
+export type SettingFrom = "here" | "organization" | "both" | "beginning";
+/** What holds now, in plain words. */
+export type SettingNow = {
+  value: string;
+  from: SettingFrom;
+};
+export type SettingShown = {
+  id: string;
+  name: string;
+  about: string;
+  /** Left out where no one team or repository is meant. */
+  now?: SettingNow | null;
+  /** Where in Plumbline it is changed. */
+  address?: string | null;
+  /** The operations that change it. */
+  ops: (string)[];
+};
+export type SettingsGroup = {
+  of: SettingsOf;
+  /** Left out where it is about any team or repository. */
+  place?: Scope | null;
+  settings: (SettingShown)[];
+};
+export type SettingsOf = "organization" | "team" | "repository" | "person";
 export type Settled = {
   by: Author;
   at: number;
@@ -6304,9 +6568,9 @@ export type StepRun = {
   /** The log position at which it was offered to runners. */
   offered?: number | null;
   offered_at?: number | null;
-  /** The machines it asks for, or empty for any. */
+  /** The kind or group of machines that it waits for, or empty for any that runs Linux. */
   machines: string;
-  /** How large its machine is, if its agent wanted a larger one than the step names. */
+  /** How large its machine has to be. Its agent can want a larger one than the step names. */
   size?: MachineSize | null;
   /** A budget that pays for its machine besides the run's: that of the agent that wanted it. */
   also_pays?: string | null;
@@ -6369,6 +6633,21 @@ export type StillPicture = {
   media: string;
   /** The picture itself, in base64. Left out over MCP, where it comes as a picture, and if it is over 2 MB. */
   base64?: string | null;
+};
+export type Storage = {
+  /** When it was measured, which is once a day. Absent if it was not yet. */
+  at?: number | null;
+  /** The largest first. */
+  places: (StorageOf)[];
+};
+export type StorageOf = {
+  id: string;
+  name: string;
+  used: StorageUsed;
+};
+export type StorageUsed = {
+  files: number;
+  bytes: number;
 };
 /** How strong evidence has to be, strongest first (EV-4). */
 export type Strength = "proved" | "checked_within_limits" | "tested" | "demonstrated" | "reviewed" | "asserted";
@@ -6630,6 +6909,8 @@ export type Ticket = {
   home?: string;
   /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
   changed?: Record<string, number>;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 };
 /** One ticket that a change of direction is about. */
 export type TicketAffected = {
@@ -6917,7 +7198,7 @@ export type UnattendedRule = {
   /** It may contain what nobody with write access accepted. That then runs with the secrets of this branch (ACC-14). */
   allow_untrusted?: boolean;
 };
-export type UnattendedStop = "set_by" | "rules" | "untrusted" | "author" | "path" | "files" | "lines" | "risk" | "evidence" | "report";
+export type UnattendedStop = "set_by" | "rules" | "untrusted" | "author" | "path" | "files" | "lines" | "risk" | "evidence" | "report" | "organization";
 export type UnattendedTried = {
   /** What this means, in plain words, the most serious first. */
   consequences: (string)[];
@@ -7483,7 +7764,7 @@ export type WorkflowStep = {
   /** Commands that prepare the container before the step's own work, such as installing a tool. */
   setup?: string | null;
   size?: MachineSize;
-  /** The group of machines that runs it. Any that this place may use, if left out. */
+  /** The kind of machine that runs it: `linux-x86_64`, `linux-arm64`, or a group of your own machines such as `gpu`. If left out, any that runs Linux, and `linux-x86_64` where there are both. */
   machines?: string | null;
   /** Started before the step, ready when it starts, and reached at `localhost`. */
   services?: (StepService)[];
@@ -7751,6 +8032,14 @@ export interface Ops {
   scope: Scope;
   name: string;
   visibility: VisibilityName;
+} };
+  /** Deletes the organization with everything in it. It stops at once for everyone. An owner can restore it for 30 days with `account.restore_organization`. Then all of it is erased for good. Export what you want to keep first. Only an owner can do this. */
+  "access.delete_organization": { input: {
+  /** The organization's name, written out, so that this is not done by accident. */
+  name: string;
+}; output: {
+  /** Until then an owner can restore it. */
+  restorable_until: number;
 } };
   /** Says whether a member can do something to an object, and which rule decides it. For yourself, or for anyone where you have manage access. */
   "access.explain": { input: {
@@ -8264,6 +8553,10 @@ export interface Ops {
 }; output: Record<string, never> };
   /** Stops your password from signing you in. */
   "account.remove_password": { input: Record<string, never>; output: Record<string, never> };
+  /** Brings back an organization that is being deleted, as it was. A moment later it works again. Only for its owners. */
+  "account.restore_organization": { input: {
+  org: string;
+}; output: Record<string, never> };
   /** Replaces the code that gives you your account back if you lose every other way in. */
   "account.set_recovery_code": { input: {
   /** SHA-256, in lower-case hexadecimal, of a random code of at least 80 bits. Whoever makes it keeps it. Plumbline never sees it. */
@@ -8764,6 +9057,8 @@ export interface Ops {
   /** `spent` starts again from nothing after this many milliseconds. Never, if absent. */
   period?: number | null;
   since: number;
+  /** What those who look after it were told in this period. */
+  told?: BudgetUsed;
 } };
   /** Adds a picture that everyone in the organization can use as an emoji. */
   "chat.add_emoji": { input: {
@@ -9152,6 +9447,8 @@ export interface Ops {
   became?: (string)[];
   progress?: MessageProgress | null;
   pinned?: boolean;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** Creates a ticket from a message, or from its whole thread. The ticket links back, and the message shows how the ticket is doing. What was written is copied, so everyone who can see the team can then read it. */
   "chat.make_ticket": { input: {
@@ -9210,6 +9507,8 @@ export interface Ops {
   became?: (string)[];
   progress?: MessageProgress | null;
   pinned?: boolean;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** Says that you have read a conversation up to a message. It never goes backwards, so several devices can say it in any order. */
   "chat.mark_read": { input: {
@@ -9572,6 +9871,8 @@ export interface Ops {
   became?: (string)[];
   progress?: MessageProgress | null;
   pinned?: boolean;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** Your own status, working hours, and do not disturb. */
   "chat.status": { input: Record<string, never>; output: {
@@ -10680,6 +10981,7 @@ export interface Ops {
 } };
   /** Adds a rule for branches, or changes one, with a reason. All rules that cover a branch apply together. Only a person can do this. Anyone else can propose it with `rules.propose`. */
   "code.set_rule": { input: {
+  /** The repository, or `*` for every one there is and will be. For that you have to manage the organization. A repository can add rules of its own to it, and take nothing away. */
   repo: string;
   /** The rule to change. A new one, if left out. */
   id?: string | null;
@@ -10688,6 +10990,7 @@ export interface Ops {
   reason: string;
 }; output: {
   id: string;
+  /** `*` if it holds in every repository of the organization. */
   repo: string;
   /** Goes up by one with each change. */
   version: number;
@@ -12145,6 +12448,8 @@ export interface Ops {
   home?: string;
   /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
   changed?: Record<string, number>;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** Answers a comment on a document. If it was settled, it is open again. */
   "documents.reply": { input: {
@@ -12778,6 +13083,101 @@ export interface Ops {
   /** Why nothing can be retold, and what to do about it. */
   cannot?: string | null;
   covers: string;
+} };
+  /** Stops an export that is being made, or deletes one that is ready. That it was asked for stays on record. For whoever asked for it, and administrators. */
+  "exports.delete": { input: {
+  export: string;
+}; output: {
+  id: string;
+  of: ExportOf;
+  /** It has private channels, direct messages and what agents did in private, including those that whoever asked for it is not in. The members were told before. */
+  private: boolean;
+  /** What it is for, as shown to the members. */
+  reason: string;
+  /** Only they can download it. */
+  by: Author;
+  /** Milliseconds since 1970, as all times here. */
+  asked_at: number;
+  made_at?: number | null;
+  state: ExportState;
+  /** The log position at which it began. What changed later may or may not be in it. */
+  position: number;
+  /** How many records it has of each kind. */
+  records: Record<string, number>;
+  /** How many files the archive has, and how large it is. */
+  files: number;
+  size: number;
+  /** Contents that a record names and that could not be found. The archive lists them. */
+  missing: number;
+  /** How many parts it is kept in. */
+  parts: number;
+} };
+  /** How far an export is, and what is in it. Whoever asked for it downloads it from `GET /exports/{organization}/{export}` once it is ready. */
+  "exports.get": { input: {
+  export: string;
+}; output: {
+  id: string;
+  of: ExportOf;
+  /** It has private channels, direct messages and what agents did in private, including those that whoever asked for it is not in. The members were told before. */
+  private: boolean;
+  /** What it is for, as shown to the members. */
+  reason: string;
+  /** Only they can download it. */
+  by: Author;
+  /** Milliseconds since 1970, as all times here. */
+  asked_at: number;
+  made_at?: number | null;
+  state: ExportState;
+  /** The log position at which it began. What changed later may or may not be in it. */
+  position: number;
+  /** How many records it has of each kind. */
+  records: Record<string, number>;
+  /** How many files the archive has, and how large it is. */
+  files: number;
+  size: number;
+  /** Contents that a record names and that could not be found. The archive lists them. */
+  missing: number;
+  /** How many parts it is kept in. */
+  parts: number;
+} };
+  /** Exports of the organization, and your own. One that has private conversations is shown to everyone, with who asked for it and why. */
+  "exports.list": { input: Record<string, never>; output: {
+  /** Newest first. */
+  exports: (Export)[];
+  /** You can export the whole organization. */
+  can_export_all: boolean;
+} };
+  /** Puts all data of the organization, or all that is your own, into one archive in open formats, to download. For the organization you have to be an administrator. */
+  "exports.start": { input: {
+  of: ExportOf;
+  /** With private channels, direct messages and private work of agents that you are not part of. Everyone in the organization is told first, and it begins a day later. */
+  private?: boolean;
+  /** What it is for. Everyone reads it if private conversations are in it, which need a reason. */
+  reason?: string;
+}; output: {
+  id: string;
+  of: ExportOf;
+  /** It has private channels, direct messages and what agents did in private, including those that whoever asked for it is not in. The members were told before. */
+  private: boolean;
+  /** What it is for, as shown to the members. */
+  reason: string;
+  /** Only they can download it. */
+  by: Author;
+  /** Milliseconds since 1970, as all times here. */
+  asked_at: number;
+  made_at?: number | null;
+  state: ExportState;
+  /** The log position at which it began. What changed later may or may not be in it. */
+  position: number;
+  /** How many records it has of each kind. */
+  records: Record<string, number>;
+  /** How many files the archive has, and how large it is. */
+  files: number;
+  size: number;
+  /** Contents that a record names and that could not be found. The archive lists them. */
+  missing: number;
+  /** How many parts it is kept in. */
+  parts: number;
 } };
   /** Removes a file you uploaded and have not used anywhere. */
   "files.discard": { input: {
@@ -13934,7 +14334,7 @@ export interface Ops {
   /** `org` to work for everyone, or a team or repository to work only for that. */
   place: Scope;
   name: string;
-  /** The group that steps ask for with `machines`. Empty if left out, for steps that do not ask. */
+  /** The group that steps ask for with `machines`, such as `gpu`. Empty if left out. Steps can always ask for what the machine is, such as `linux-arm64`, without a group. */
   group?: string;
   /** SHA-256, in lower-case hexadecimal, of a random key of at least 32 bytes. Plumbline never sees the key itself. */
   hash: string;
@@ -13945,6 +14345,8 @@ export interface Ops {
   name: string;
   /** The group that steps can ask for with `machines`. */
   group: string;
+  /** What it said about itself. Absent until its runner program was started once. */
+  is?: MachineIs | null;
   added_by: Author;
   added_at: number;
   /** When it last took, reported or asked for work. */
@@ -14086,6 +14488,27 @@ export interface Ops {
   /** If not, stop at once. The run was stopped or paused, or the step was given to another. */
   go_on: boolean;
   hold_until: number;
+} };
+  /** For the runner program: that the machine is there, and what it is. Call it at the start, and every minute while there is no work. */
+  "machines.report": { input: {
+  machine: string;
+  /** The key its hash was given for. */
+  key: string;
+  /** Steps can then ask for it by its kind, such as `linux-arm64`, and it gets none that are too large for it. Left out, it keeps what it said before. */
+  is?: MachineIs | null;
+}; output: {
+  id: string;
+  /** It does work only for this team or repository, or for all if this is `org`. */
+  place: Scope;
+  name: string;
+  /** The group that steps can ask for with `machines`. */
+  group: string;
+  /** What it said about itself. Absent until its runner program was started once. */
+  is?: MachineIs | null;
+  added_by: Author;
+  added_at: number;
+  /** When it last took, reported or asked for work. */
+  seen_at: number;
 } };
   /** For the runner program: adds to the log of a step it holds, in whole lines. */
   "machines.say": { input: {
@@ -14270,6 +14693,142 @@ export interface Ops {
   /** Matches left out because they came from outside and nobody has accepted them. Reading them would make this run untrusted. Ask for them with `untrusted`. */
   held_back: number;
 } };
+  /** Lets someone only read at a place, or in the whole organization. They can no longer comment, open anything or push, and neither can their agents. For those who manage the place. Nobody can block someone who manages it too. */
+  "moderation.block": { input: {
+  /** Such as `repo:site`, `team:core` or `channel:k3f9`. The whole organization, if left out. */
+  place?: Scope | null;
+  /** A member's identifier, or `email:` and an address that wrote to a team's form. */
+  whom: string;
+  /** For how many days. Until someone lifts it, if left out. */
+  days?: number | null;
+  /** For others who manage the place. Whoever is blocked does not see it. */
+  reason: string;
+}; output: {
+  place: Scope;
+  /** A member's identifier, or `email:` and an address that wrote to a form. */
+  whom: string;
+  by: Author;
+  /** Milliseconds since 1970. */
+  at: number;
+  /** When it ends by itself. Not before someone lifts it, if absent. */
+  until?: number | null;
+  reason: string;
+} };
+  /** Ends a limit on who can take part before its time. */
+  "moderation.end_limit": { input: {
+  place?: Scope | null;
+}; output: Record<string, never> };
+  /** Whether a place is limited or a conversation in it is locked, and, for those who manage it, who is blocked. */
+  "moderation.get": { input: {
+  /** Such as `repo:site`, `team:core` or `channel:k3f9`. The whole organization, if left out. */
+  place?: Scope | null;
+  /** One thing there, such as `pull:12`, to learn whether its conversation is locked. */
+  on?: string | null;
+}; output: {
+  /** For now not everyone may take part here. */
+  limited?: InvitedOnly | null;
+  locked?: Lock | null;
+  /** Who may only read here. Only for those who manage the place. */
+  blocked: (Block)[];
+  /** How many reports nobody has looked at yet. Only for those who manage the place. */
+  reports: number;
+  /** Whether you can change these things. */
+  yours: boolean;
+} };
+  /** Takes what a message, ticket or pull request says out of sight for everyone but whoever wrote it and those who manage the place. It can be shown again. To remove a message for good, use chat.delete. */
+  "moderation.hide": { input: {
+  /** A message, comment, ticket or pull request, such as `message:k3f9`. */
+  on: string;
+  why: HiddenAs;
+}; output: Record<string, never> };
+  /** For some hours, lets only those who are invited to a place take part, or only members. Everyone else can still read. For those who manage it. */
+  "moderation.limit": { input: {
+  /** Such as `repo:site` or `channel:k3f9`. The whole organization, if left out. */
+  place?: Scope | null;
+  /** For how many hours, up to 720. */
+  hours: number;
+  /** Guests cannot take part either, and with them those from another organization who share a channel. If not, it only holds those who see the place because it is public. */
+  only_members?: boolean;
+  reason: string;
+}; output: {
+  place: Scope;
+  by: Author;
+  at: number;
+  until: number;
+  /** Guests are held back too, and with them everyone from another organization who shares a channel. If not, only those who see the place because it is public. */
+  only_members?: boolean;
+  reason: string;
+} };
+  /** Lets only those who can write at the place go on with a conversation. Everyone else can still read it. For those who manage the place. */
+  "moderation.lock": { input: {
+  /** What the conversation is about, such as `pull:12`, `ticket:k3f9`, or `thread:` and the identifier of the message it began with. */
+  on: string;
+  reason: string;
+}; output: {
+  /** What it is about, such as `pull:12` or `ticket:k3f9`. */
+  on: string;
+  place: Scope;
+  by: Author;
+  at: number;
+  reason: string;
+} };
+  /** Tells those who manage a place that something there should not be. Anyone who can see it can report it, without signing in too. Whoever wrote it is not told. */
+  "moderation.report": { input: {
+  /** Such as `message:k3f9`, `ticket:k3f9` or `pull:12`. */
+  on: string;
+  why: HiddenAs;
+  /** What is wrong with it, in your own words. */
+  text?: string;
+}; output: {
+  /** How many reports about this nobody has looked at yet, with yours. */
+  reports: number;
+} };
+  /** What people reported at the places you manage, the latest first. */
+  "moderation.reports": { input: {
+  /** Only about this place. Everything you manage, if left out. */
+  place?: Scope | null;
+  /** Those that someone already looked at. */
+  settled?: boolean;
+  after?: string | null;
+}; output: {
+  items: (Report)[];
+  /** Pass as `after` to get the next page. Absent when this is the last one. */
+  next?: string | null;
+} };
+  /** Says that a report was looked at, and whether something was done. All open reports about the same thing are closed together. */
+  "moderation.settle": { input: {
+  report: string;
+  /** Something was done about it. If not, it was found to be fine. */
+  acted: boolean;
+}; output: {
+  id: string;
+  /** What it is about, such as `message:k3f9`. */
+  on: string;
+  place: Scope;
+  why: HiddenAs;
+  /** In their own words. */
+  text: string;
+  origin: Origin;
+  /** Empty if they were not signed in. */
+  by: Author;
+  at: number;
+  settled?: ReportSettled | null;
+} };
+  /** Shows content again that was hidden. */
+  "moderation.show": { input: {
+  /** Such as `pull:12` or `message:k3f9`. */
+  on: string;
+}; output: Record<string, never> };
+  /** Lets someone take part again. */
+  "moderation.unblock": { input: {
+  place?: Scope | null;
+  whom: string;
+}; output: Record<string, never> };
+  /** Lets everyone who can see a conversation go on with it. */
+  "moderation.unlock": { input: {
+  /** Such as `pull:12` or `message:k3f9`. */
+  on: string;
+}; output: Record<string, never> };
   /** The signed statements about a file, by its SHA-256: the code, the step, the image and the machine that made it. They stay when the file is gone. */
   "origin.find": { input: {
   /** The SHA-256 of the file, in hexadecimal. */
@@ -14508,6 +15067,39 @@ export interface Ops {
   settled?: OverlapSettled | null;
   /** The reader can say how both go on. */
   can_settle: boolean;
+} };
+  /** What is allowed at most in the organization, a repository or a team: who can see it, what agents may do, what can be reached from it, what merges without a person, and what is asked of evidence. Each limit says where it was set. */
+  "policy.get": { input: {
+  /** Such as `repo:site` or `team:core`. The whole organization, if left out. */
+  place?: Scope | null;
+}; output: {
+  /** What was set for this place itself, if anything. */
+  own?: PlacePolicy | null;
+  /** What the organization set, which holds here too. Left out when you ask for the organization. */
+  above?: PlacePolicy | null;
+  /** What holds here, in plain words, and where each comes from. */
+  holds: (PolicyLimit)[];
+  /** Earlier versions of this place's own policy, newest first. */
+  before: (PlacePolicy)[];
+  /** Whether you can change it. */
+  yours: boolean;
+} };
+  /** Says what is allowed at most, in the whole organization or in one repository or team. It holds at once, for what is there already too. A place cannot allow more than the organization does. Rules for branches everywhere are set with `code.set_rule`. Only a person can do this. Anyone else can propose it with `rules.propose`. */
+  "policy.set": { input: {
+  /** Such as `repo:site` or `team:core`. The whole organization, if left out. */
+  place?: Scope | null;
+  /** All of it. What is left out is not limited by this place. */
+  allows: PolicyAllows;
+  /** Why, for whoever it stops. */
+  reason: string;
+}; output: {
+  place: Scope;
+  /** Goes up by one with each change. */
+  version: number;
+  allows: PolicyAllows;
+  set_by: Author;
+  /** Milliseconds since 1970. */
+  set_at: number;
 } };
   /** Ends a preview or terminal now, and gives its machine back. */
   "previews.close": { input: {
@@ -17686,6 +18278,47 @@ export interface Ops {
   set_at: number;
   used_at?: number | null;
 } };
+  /** Every setting of the organization, a team, a repository or yourself: what holds now, where that comes from, and how to change it. Can be searched. */
+  "settings.list": { input: {
+  /** Such as `repo:site` or `team:core`. The organization's and your own, if left out. */
+  place?: Scope | null;
+  /** Only settings that have all these words in their name, description or value. Without a place it looks through those of teams and repositories too, and says what each is for. */
+  words?: string | null;
+}; output: {
+  groups: (SettingsGroup)[];
+} };
+  /** What a new organization has already, and its sample project, if there is one. */
+  "start.get": { input: Record<string, never>; output: {
+  has: FirstUseHas;
+  sample?: SampleProject | null;
+  /** Whether you can make a sample project, and remove it. */
+  yours: boolean;
+} };
+  /** Makes a small project with real content in each area: a repository, tickets, a pull request by an agent with evidence, a channel, a decision and a document. It has a team of its own, and can be removed again. */
+  "start.make_sample": { input: Record<string, never>; output: {
+  state: SampleState;
+  by: Author;
+  at: number;
+  /** How many steps are done. */
+  step: number;
+  /** What was made, by what it is in the sample: `repo`, `pull`, `ticket`, `channel` and so on. */
+  made: Record<string, string>;
+} };
+  /** Deletes the repository of the sample, cancels its tickets, and puts its channel and document away. Its team stays, empty. */
+  "start.remove_sample": { input: Record<string, never>; output: {
+  state: SampleState;
+  by: Author;
+  at: number;
+  /** How many steps are done. */
+  step: number;
+  /** What was made, by what it is in the sample: `repo`, `pull`, `ticket`, `channel` and so on. */
+  made: Record<string, string>;
+} };
+  /** Whether each part of the service works, and what waits while one does not. Anyone can read it. */
+  "status.get": { input: Record<string, never>; output: {
+  all_working: boolean;
+  parts: (ServicePart)[];
+} };
   /** Where a place deploys to: what is live on each, what is on its way, and what waits. Of every place you can see, if you name none. */
   "targets.list": { input: {
   place?: Scope | null;
@@ -18085,6 +18718,8 @@ export interface Ops {
   home?: string;
   /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
   changed?: Record<string, number>;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** Creates, edits and links up to 500 tickets in one request. Either all of it happens or none of it. Give a new ticket a name to link others to it, as $name. */
   "tickets.apply": { input: {
@@ -18170,6 +18805,8 @@ export interface Ops {
   home?: string;
   /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
   changed?: Record<string, number>;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** Takes a ticket that is ready and assigns it to you, so that nobody else works on it. The answer has the epoch to quote when changing its status. */
   "tickets.claim": { input: {
@@ -18242,6 +18879,8 @@ export interface Ops {
   home?: string;
   /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
   changed?: Record<string, number>;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** Claims the first ready ticket of a team in one step. No ticket in the answer means nothing is ready for you. */
   "tickets.claim_next": { input: {
@@ -18389,6 +19028,8 @@ export interface Ops {
   home?: string;
   /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
   changed?: Record<string, number>;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** Marks a ticket you hold as done. Refused while something is missing, unless you manage the team and say why it is done anyway. */
   "tickets.finish": { input: {
@@ -18463,6 +19104,8 @@ export interface Ops {
   home?: string;
   /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
   changed?: Record<string, number>;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** Tickets that are about to miss a target of the team or already did, and those whose pull request has waited on others for too long. The most pressing first. */
   "tickets.flagged": { input: {
@@ -18586,6 +19229,8 @@ export interface Ops {
   home?: string;
   /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
   changed?: Record<string, number>;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** Everything that happened to a ticket, latest first, with who did it, for whom, and through which route. */
   "tickets.history": { input: {
@@ -18690,6 +19335,8 @@ export interface Ops {
   home?: string;
   /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
   changed?: Record<string, number>;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** Records where the work on a ticket stands, for whoever continues it: progress, findings, and what to do next. Only the holder can, and it keeps the hold. */
   "tickets.note": { input: {
@@ -18813,6 +19460,8 @@ export interface Ops {
   home?: string;
   /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
   changed?: Record<string, number>;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** Tickets that you can start now: not started, not held, not put off, and waiting on nothing. Most urgent first, then oldest. */
   "tickets.ready": { input: {
@@ -18903,6 +19552,8 @@ export interface Ops {
   home?: string;
   /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
   changed?: Record<string, number>;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** Keeps your hold on a ticket for longer. Editing the ticket and writing notes do so too. */
   "tickets.renew": { input: {
@@ -18975,6 +19626,8 @@ export interface Ops {
   home?: string;
   /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
   changed?: Record<string, number>;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** Opens a closed ticket again. What waited on it waits again. */
   "tickets.reopen": { input: {
@@ -19045,6 +19698,8 @@ export interface Ops {
   home?: string;
   /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
   changed?: Record<string, number>;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** Moves a ticket to one of the team's statuses. With write access you can plan it, put it in the backlog, or move it within its category. Any other move needs manage access, and stands until the next event. */
   "tickets.set_status": { input: {
@@ -19120,6 +19775,8 @@ export interface Ops {
   home?: string;
   /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
   changed?: Record<string, number>;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** Decides an edit made offline: take it, or keep what the ticket says now. */
   "tickets.settle_conflict": { input: {
@@ -19217,6 +19874,8 @@ export interface Ops {
   home?: string;
   /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
   changed?: Record<string, number>;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** Brings in what was done to tickets without a connection. Edits to different fields combine. An edit to a field that someone else changed meanwhile, or a link that would close a circle, is kept as a conflict to settle. */
   "tickets.sync": { input: {
@@ -19306,6 +19965,8 @@ export interface Ops {
   home?: string;
   /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
   changed?: Record<string, number>;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** Removes a link of a ticket. A ticket closed as a duplicate is reopened instead. */
   "tickets.unlink": { input: {
@@ -19414,6 +20075,8 @@ export interface Ops {
   home?: string;
   /** The log position at which each field last changed, for combining edits made offline (TKT-21). */
   changed?: Record<string, number>;
+  /** Someone who manages the place hid what it says (ADM-13). */
+  hidden?: Hidden | null;
 } };
   /** What keeps a ticket from being started: what it waits on directly, and what is at the bottom of that. */
   "tickets.why": { input: {
@@ -19439,6 +20102,27 @@ export interface Ops {
   items: (TraceItem)[];
   /** There is more than fits. What is nearest to where you look is here. */
   cut: boolean;
+} };
+  /** What was spent on models and machines, by team, repository, workflow, agent and person, how much is stored, and how far budgets are used up. */
+  "usage.costs": { input: {
+  /** A team or repository, such as `team:core`. Everything you can see, if left out. */
+  place?: Scope | null;
+  /** Up to today. 30 if left out, and 366 at most. */
+  days?: number | null;
+}; output: {
+  all: Cost;
+  /** The most expensive first, here and in the lists below. */
+  teams: (CostOf)[];
+  repositories: (CostOf)[];
+  workflows: (CostOf)[];
+  agents: (CostOf)[];
+  /** Whoever asked for the work or started it, or answers for the agent or workflow that did. */
+  people: (CostOf)[];
+  /** The oldest first. Days that cost nothing are left out. */
+  days: (CostOfDay)[];
+  storage: Storage;
+  /** Those that are most used up first. */
+  budgets: (Budget)[];
 } };
   /** Time, cost, waiting time and results of runs, by workflow, place and day, with suggestions for reducing them. */
   "usage.get": { input: {
@@ -20381,6 +21065,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "access.change_organization": { title: "Change organization", about: "Changes the organization's name, or whether content by any member is trusted, which only a person can.", query: false, destructive: true, needs: [], fields: {"name":"text","trusts_members":"flag"} },
   "access.change_team": { title: "Change team", about: "Renames a team or changes who can read it without being invited.", query: false, destructive: true, needs: ["team"], fields: {"team":"text","name":"text","visibility":"text"} },
   "access.create_team": { title: "New team", about: "Creates a team, with you in it and managing it. Everyone in a team can write to it.", query: false, destructive: false, needs: ["name","handle"], fields: {"name":"text","handle":"text","visibility":"text"} },
+  "access.delete_organization": { title: "Delete organization", about: "Deletes the organization with everything in it. It stops at once for everyone. An owner can restore it for 30 days with `account.restore_organization`. Then all of it is erased for good. Export what you want to keep first. Only an owner can do this.", query: false, destructive: true, needs: ["name"], fields: {"name":"text"} },
   "access.explain": { title: "Why can they do this?", about: "Says whether a member can do something to an object, and which rule decides it. For yourself, or for anyone where you have manage access.", query: true, destructive: false, needs: ["member","object"], fields: {"member":"text","object":"text","action":"text"} },
   "access.follow_group": { title: "Follow a group", about: "Makes the people in a team those in a group of the identity provider, now and whenever the group changes, or stops that. Agents in the team stay. The answer says who joins, who leaves, and who gains and loses access to what. Ask for a preview to see that first.", query: false, destructive: true, needs: ["team"], fields: {"team":"text","group":"text","why":"text"} },
   "access.give": { title: "Give access", about: "Sets what a member or team can do in a team, repository or channel.", query: false, destructive: true, needs: ["place","to","level"], fields: {"place":"text","to":"json","level":"text","why":"text"} },
@@ -20426,6 +21111,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "account.remove_email": { title: "Remove email address", about: "Takes an address off your account. One has to stay, for getting the account back.", query: false, destructive: true, needs: ["email"], fields: {"email":"text"} },
   "account.remove_passkey": { title: "Remove passkey", about: "Stops a passkey from signing you in.", query: false, destructive: true, needs: ["passkey"], fields: {"passkey":"text"} },
   "account.remove_password": { title: "Remove password", about: "Stops your password from signing you in.", query: false, destructive: true, needs: [], fields: {} },
+  "account.restore_organization": { title: "Restore organization", about: "Brings back an organization that is being deleted, as it was. A moment later it works again. Only for its owners.", query: false, destructive: false, needs: ["org"], fields: {"org":"text"} },
   "account.set_recovery_code": { title: "Get a new recovery code", about: "Replaces the code that gives you your account back if you lose every other way in.", query: false, destructive: true, needs: ["hash"], fields: {"hash":"text"} },
   "account.sign_out": { title: "Sign out", about: "Signs out one device, or every other device, at once.", query: false, destructive: true, needs: [], fields: {"device":"text"} },
   "activity.list": { title: "Activity", about: "What happened in the organization, with who did it and through which route. Ask again with the position it reached to catch up without missing anything.", query: true, destructive: false, needs: [], fields: {"after":"json","before":"json","subject":"text","kinds":"texts","by":"text","whose":"text","limit":"json"} },
@@ -20682,6 +21368,10 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "exchanges.get": { title: "One exchange between agents", about: "Every message of one group, in order, and the latest retelling of it in plain words, if there is one that you may read. It says which messages the retelling leaves out.", query: true, destructive: false, needs: ["exchange"], fields: {"exchange":"text"} },
   "exchanges.list": { title: "What agents told each other", about: "What agents wrote to each other, grouped by what came of it, such as a pull request or a ticket. Groups that led to nothing are there too. The groups and counts come from the record and not from a model.", query: true, destructive: false, needs: [], fields: {"limit":"json"} },
   "exchanges.retell": { title: "Retell an exchange in plain words", about: "Has a model retell what agents wrote to each other, from the messages that you can read. Each statement names the messages it rests on. Read it with exchanges.get. It is paid from the organization's budget.", query: false, destructive: false, needs: ["exchange"], fields: {"exchange":"text"} },
+  "exports.delete": { title: "Stop or delete export", about: "Stops an export that is being made, or deletes one that is ready. That it was asked for stays on record. For whoever asked for it, and administrators.", query: false, destructive: true, needs: ["export"], fields: {"export":"text"} },
+  "exports.get": { title: "Export", about: "How far an export is, and what is in it. Whoever asked for it downloads it from `GET /exports/{organization}/{export}` once it is ready.", query: true, destructive: false, needs: ["export"], fields: {"export":"text"} },
+  "exports.list": { title: "Exports", about: "Exports of the organization, and your own. One that has private conversations is shown to everyone, with who asked for it and why.", query: true, destructive: false, needs: [], fields: {} },
+  "exports.start": { title: "Export", about: "Puts all data of the organization, or all that is your own, into one archive in open formats, to download. For the organization you have to be an administrator.", query: false, destructive: false, needs: ["of"], fields: {"of":"text","private":"flag","reason":"text"} },
   "files.discard": { title: "Discard upload", about: "Removes a file you uploaded and have not used anywhere.", query: false, destructive: false, needs: ["file"], fields: {"file":"text"} },
   "files.get": { title: "File", about: "What a file is, and its contents if it is small. Larger files have an address to download from.", query: true, destructive: false, needs: ["file"], fields: {"file":"text"} },
   "files.put": { title: "Upload file", about: "Uploads a small file that only you can see, to then use in a message, comment or release. Larger files go to the upload address.", query: false, destructive: false, needs: ["name","base64"], fields: {"name":"text","base64":"text"} },
@@ -20757,6 +21447,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "machines.ready": { title: "Preview is ready", about: "For the runner program: what it does can now be visited.", query: false, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json"} },
   "machines.remove": { title: "Detach machine", about: "Detaches a machine. What it was doing is given to another.", query: false, destructive: true, needs: ["machine"], fields: {"machine":"text"} },
   "machines.renew": { title: "Still working", about: "For the runner program: keeps its hold on a step, and learns whether to go on.", query: false, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json","reaches":"text"} },
+  "machines.report": { title: "Say what a machine is", about: "For the runner program: that the machine is there, and what it is. Call it at the start, and every minute while there is no work.", query: false, destructive: false, needs: ["machine","key"], fields: {"machine":"text","key":"text","is":"json"} },
   "machines.say": { title: "Write to the log", about: "For the runner program: adds to the log of a step it holds, in whole lines.", query: false, destructive: false, needs: ["machine","key","attempt","part","text"], fields: {"machine":"text","key":"text","attempt":"json","part":"json","text":"text"} },
   "machines.secrets": { title: "Secrets for a step", about: "For the runner program: the values of the secrets of a step it holds, and proofs of who it is. They are never kept in an answer to a command.", query: true, destructive: false, needs: ["machine","key","attempt"], fields: {"machine":"text","key":"text","attempt":"json","renew":"flag"} },
   "machines.take": { title: "Take work", about: "For the runner program: takes the next step, held for a minute at a time.", query: false, destructive: false, needs: ["machine","key"], fields: {"machine":"text","key":"text","doing":"json","token_hash":"text"} },
@@ -20768,6 +21459,18 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "memory.retire": { title: "Retire fact", about: "Says that a saved fact no longer holds. It is kept, and left out of searches and of what agents start with.", query: false, destructive: false, needs: ["fact","reason"], fields: {"fact":"text","reason":"text"} },
   "memory.save": { title: "Remember", about: "Saves a lasting fact about a team's or repository's work, such as \"the test database must be reset by hand\". Search first, and correct what is there instead of saving it twice.", query: false, destructive: false, needs: ["place","text"], fields: {"place":"text","text":"text","source":"text","came_from":"texts"} },
   "memory.search": { title: "Memory", about: "Searches the facts saved about a team or repository. Without words, the most recently confirmed ones.", query: true, destructive: false, needs: ["places"], fields: {"places":"texts","text":"text","retired":"flag","untrusted":"flag","limit":"json"} },
+  "moderation.block": { title: "Block", about: "Lets someone only read at a place, or in the whole organization. They can no longer comment, open anything or push, and neither can their agents. For those who manage the place. Nobody can block someone who manages it too.", query: false, destructive: false, needs: ["whom","reason"], fields: {"place":"text","whom":"text","days":"json","reason":"text"} },
+  "moderation.end_limit": { title: "Let everyone take part again", about: "Ends a limit on who can take part before its time.", query: false, destructive: false, needs: [], fields: {"place":"text"} },
+  "moderation.get": { title: "Who may take part", about: "Whether a place is limited or a conversation in it is locked, and, for those who manage it, who is blocked.", query: true, destructive: false, needs: [], fields: {"place":"text","on":"text"} },
+  "moderation.hide": { title: "Hide", about: "Takes what a message, ticket or pull request says out of sight for everyone but whoever wrote it and those who manage the place. It can be shown again. To remove a message for good, use chat.delete.", query: false, destructive: false, needs: ["on","why"], fields: {"on":"text","why":"text"} },
+  "moderation.limit": { title: "Limit who can take part", about: "For some hours, lets only those who are invited to a place take part, or only members. Everyone else can still read. For those who manage it.", query: false, destructive: false, needs: ["hours","reason"], fields: {"place":"text","hours":"json","only_members":"flag","reason":"text"} },
+  "moderation.lock": { title: "Lock conversation", about: "Lets only those who can write at the place go on with a conversation. Everyone else can still read it. For those who manage the place.", query: false, destructive: false, needs: ["on","reason"], fields: {"on":"text","reason":"text"} },
+  "moderation.report": { title: "Report", about: "Tells those who manage a place that something there should not be. Anyone who can see it can report it, without signing in too. Whoever wrote it is not told.", query: false, destructive: false, needs: ["on","why"], fields: {"on":"text","why":"text","text":"text"} },
+  "moderation.reports": { title: "Reports", about: "What people reported at the places you manage, the latest first.", query: true, destructive: false, needs: [], fields: {"place":"text","settled":"flag","after":"text"} },
+  "moderation.settle": { title: "Close report", about: "Says that a report was looked at, and whether something was done. All open reports about the same thing are closed together.", query: false, destructive: false, needs: ["report","acted"], fields: {"report":"text","acted":"flag"} },
+  "moderation.show": { title: "Show again", about: "Shows content again that was hidden.", query: false, destructive: false, needs: ["on"], fields: {"on":"text"} },
+  "moderation.unblock": { title: "Unblock", about: "Lets someone take part again.", query: false, destructive: false, needs: ["whom"], fields: {"place":"text","whom":"text"} },
+  "moderation.unlock": { title: "Unlock conversation", about: "Lets everyone who can see a conversation go on with it.", query: false, destructive: false, needs: ["on"], fields: {"on":"text"} },
   "origin.find": { title: "Where a file came from", about: "The signed statements about a file, by its SHA-256: the code, the step, the image and the machine that made it. They stay when the file is gone.", query: true, destructive: false, needs: ["hash"], fields: {"hash":"text"} },
   "origin.keys": { title: "Keys for build statements", about: "The public keys that statements about files are signed with, to check them without Plumbline.", query: true, destructive: false, needs: [], fields: {} },
   "outgoing.address": { title: "Outgoing address", about: "One address that is told what happens, and the key that checks what it is sent.", query: true, destructive: false, needs: ["address"], fields: {"address":"text"} },
@@ -20782,6 +21485,8 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "outgoing.try": { title: "Send a test", about: "Sends a request of the kind outgoing.test to an address now, to see whether it arrives.", query: false, destructive: false, needs: ["address"], fields: {"address":"text"} },
   "overlaps.list": { title: "Overlapping work", about: "Other work in progress that changes the same code as this, or seems to ask for the same thing, with who does it and what they have done so far.", query: true, destructive: false, needs: ["about"], fields: {"about":"text"} },
   "overlaps.settle": { title: "Settle an overlap", about: "Says how two pieces of work that overlap go on: both as they are, linked to each other, or one of them later. It is not raised again unless more overlaps.", query: false, destructive: false, needs: ["overlap","how"], fields: {"overlap":"text","how":"text","ticket":"text","until":"json"} },
+  "policy.get": { title: "Policy", about: "What is allowed at most in the organization, a repository or a team: who can see it, what agents may do, what can be reached from it, what merges without a person, and what is asked of evidence. Each limit says where it was set.", query: true, destructive: false, needs: [], fields: {"place":"text"} },
+  "policy.set": { title: "Set policy", about: "Says what is allowed at most, in the whole organization or in one repository or team. It holds at once, for what is there already too. A place cannot allow more than the organization does. Rules for branches everywhere are set with `code.set_rule`. Only a person can do this. Anyone else can propose it with `rules.propose`.", query: false, destructive: true, needs: ["allows","reason"], fields: {"place":"text","allows":"json","reason":"text"} },
   "previews.close": { title: "Close preview", about: "Ends a preview or terminal now, and gives its machine back.", query: false, destructive: false, needs: ["preview"], fields: {"preview":"text"} },
   "previews.enter": { title: "Enter preview", about: "Lets you into an open preview or terminal, and records that you were there. Its page does this for you.", query: false, destructive: false, needs: ["preview"], fields: {"preview":"text"} },
   "previews.get": { title: "Preview", about: "One preview or terminal: whether it is open, what it was made from, and until when it lasts.", query: true, destructive: false, needs: ["preview"], fields: {"preview":"text"} },
@@ -20912,6 +21617,11 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "secrets.list": { title: "Secrets", about: "The secrets of a place, with their limits and when each was last used. Never their values. Of every place you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text","after":"text"} },
   "secrets.remove": { title: "Remove secret", about: "Removes a secret and its value. Steps that name it fail from then on.", query: false, destructive: true, needs: ["place","name"], fields: {"place":"text","name":"text","target":"text"} },
   "secrets.set": { title: "Save secret", about: "Adds a secret for workflows to use, or replaces its value. Nobody can read the value back. Everyone who can change the code that runs with it, including scripts that a step calls, is trusted with it.", query: false, destructive: false, needs: ["place","name"], fields: {"place":"text","name":"text","value":"text","branches":"texts","only_for":"texts","target":"text"} },
+  "settings.list": { title: "Settings", about: "Every setting of the organization, a team, a repository or yourself: what holds now, where that comes from, and how to change it. Can be searched.", query: true, destructive: false, needs: [], fields: {"place":"text","words":"text"} },
+  "start.get": { title: "First steps", about: "What a new organization has already, and its sample project, if there is one.", query: true, destructive: false, needs: [], fields: {} },
+  "start.make_sample": { title: "Make sample project", about: "Makes a small project with real content in each area: a repository, tickets, a pull request by an agent with evidence, a channel, a decision and a document. It has a team of its own, and can be removed again.", query: false, destructive: false, needs: [], fields: {} },
+  "start.remove_sample": { title: "Remove sample project", about: "Deletes the repository of the sample, cancels its tickets, and puts its channel and document away. Its team stays, empty.", query: false, destructive: true, needs: [], fields: {} },
+  "status.get": { title: "Status", about: "Whether each part of the service works, and what waits while one does not. Anyone can read it.", query: true, destructive: false, needs: [], fields: {} },
   "targets.list": { title: "Targets", about: "Where a place deploys to: what is live on each, what is on its way, and what waits. Of every place you can see, if you name none.", query: true, destructive: false, needs: [], fields: {"place":"text"} },
   "targets.remove": { title: "Remove target", about: "Removes a target with its secrets. What runs there goes on, and its history is kept.", query: false, destructive: true, needs: ["place","name"], fields: {"place":"text","name":"text"} },
   "targets.set": { title: "Save target", about: "Adds somewhere to deploy to, such as production, or changes who approves deployments to it and which branches they can come from.", query: false, destructive: false, needs: ["place","name"], fields: {"place":"text","name":"text","url":"text","policy":"json"} },
@@ -20965,6 +21675,7 @@ export const ops: Record<OpName, { title: string; about: string; query: boolean;
   "tickets.update": { title: "Edit ticket", about: "Changes what a ticket says. Only what you send changes, and anyone with write access can do it while someone else holds the ticket.", query: false, destructive: false, needs: ["ticket"], fields: {"ticket":"text","title":"text","description":"text","type":"text","priority":"json","assignee":"text","labels":"texts","estimate":"json","start":"text","due":"text","project":"text","milestone":"text","cycle":"text","repositories":"texts","needs":"texts","fields":"json","criteria":"texts","proof":"text","clear":"texts"} },
   "tickets.why": { title: "Why not ready", about: "What keeps a ticket from being started: what it waits on directly, and what is at the bottom of that.", query: true, destructive: false, needs: ["ticket"], fields: {"ticket":"text"} },
   "trace.show": { title: "Trace", about: "How one thing came to be and what came of it: who asked, the tickets, the runs, the pull requests, the evidence, the merge, and where it was released and deployed.", query: true, destructive: false, needs: ["of"], fields: {"of":"text"} },
+  "usage.costs": { title: "Costs", about: "What was spent on models and machines, by team, repository, workflow, agent and person, how much is stored, and how far budgets are used up.", query: true, destructive: false, needs: [], fields: {"place":"text","days":"json"} },
   "usage.get": { title: "Usage", about: "Time, cost, waiting time and results of runs, by workflow, place and day, with suggestions for reducing them.", query: true, destructive: false, needs: [], fields: {"place":"text","workflow":"text","days":"json"} },
   "views.get": { title: "View", about: "A saved view: what it shows and how.", query: true, destructive: false, needs: ["view"], fields: {"view":"text"} },
   "views.graph": { title: "Graph of tickets", about: "What waits on what among the open tickets that fit, the longest chain of work that is left, and what finishing each ticket makes ready.", query: true, destructive: false, needs: [], fields: {"view":"text","look":"json","limit":"json"} },
@@ -21037,6 +21748,7 @@ export const events: Record<string, string> = {
   "branch.moved": "Commits were pushed or merged to a branch, or a branch was created.",
   "branch_rule.changed": "A rule for branches was added, changed or removed.",
   "branch_rule.would_refuse": "A rule that only reports would have refused a change to a branch.",
+  "budget.low": "Most of a budget is spent, or something did not fit in it any more.",
   "budget.set": "Someone changed how much may be spent.",
   "channel.archived": "A channel was archived, or opened again.",
   "channel.changed": "A channel's name, topic, purpose or settings changed.",
@@ -21098,6 +21810,10 @@ export const events: Record<string, string> = {
   "evidence.removed": "Evidence that justified no merge was removed after the time set for it.",
   "evidence.warning_accepted": "Someone accepted that a change weakens a check.",
   "exchange.retold": "Retelling what agents told each other began or ended.",
+  "export.announced": "An export with private conversations was announced to everyone in the organization. It begins a day later.",
+  "export.began": "An export began.",
+  "export.finished": "An export is ready to be downloaded, or could not be made.",
+  "export.stopped": "An export was stopped, or deleted before its time.",
   "flag.changed": "A person decided about a flag, or accepted a version after a problem.",
   "flag.raised": "Something that agents did was flagged for a person to look at.",
   "flag.watching": "A person changed what is flagged, or what a flag holds up.",
@@ -21135,14 +21851,24 @@ export const events: Record<string, string> = {
   "message.pinned": "A message was pinned or unpinned.",
   "message.posted": "A message, reply or comment was posted.",
   "message.reacted": "Someone reacted to a message, or took a reaction back.",
+  "moderation.blocked": "Someone may only read at a place, or in the whole organization.",
+  "moderation.hidden": "Content was hidden, or is shown again.",
+  "moderation.limited": "Only some may take part at a place for a while, or everyone may again.",
+  "moderation.locked": "A conversation was locked, or opened again.",
+  "moderation.reported": "Someone reported content.",
+  "moderation.settled": "Someone looked at a report and closed it.",
+  "moderation.unblocked": "Someone may take part again.",
   "organization.access_review_changed": "When access is reviewed changed, or what follows if nobody confirms it.",
   "organization.changed": "A setting of the whole organization changed.",
+  "organization.closed": "An owner deleted the organization. It can be restored until a set time.",
   "organization.provisioning_changed": "Whether the identity provider can add and remove members changed.",
+  "organization.restored": "An owner restored the organization.",
   "organization.single_sign_on_changed": "How members sign in through the identity provider changed.",
   "outgoing.changed": "An address that is told what happens was added, changed or removed.",
   "outgoing.stopped": "Plumbline stopped sending to an address, because nothing had reached it for days or it asked to be left alone.",
   "overlap.found": "Two pieces of work in progress change the same code or seem to ask for the same thing. Those involved are told what they may know.",
   "overlap.settled": "Someone involved looked at an overlap and said how both go on.",
+  "policy.changed": "What an organization or one of its places allows at most was changed.",
   "preview.changed": "A preview of a change, or a terminal in a step, was started, opened or closed.",
   "preview.entered": "Someone went into a preview or a terminal.",
   "program.connected": "Someone let a program act for them.",
@@ -21232,6 +21958,7 @@ export const events: Record<string, string> = {
   "run.changed": "A run was queued, started, or is waiting, paused or stopping.",
   "run.finished": "A run succeeded, failed, or was cancelled.",
   "run.pause_changed": "Something else keeps a paused run from going on too, or one of several causes is gone. It is still paused.",
+  "sample.changed": "The sample project was made, or removed.",
   "search.answered": "Looking for the answer to a question came further, or ended.",
   "search.asked": "Someone asked a question about what they can read.",
   "search.suggested": "Working out an action from someone's words came further, or ended.",

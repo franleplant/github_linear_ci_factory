@@ -7,6 +7,7 @@ import type { Card, OpName, Ops, MessageShown } from "../../api/ops.gen";
 import { clock, number, plural, rich, t } from "../../text";
 import { EVERYONE, Asked, Avatar, type Choice, Dialog, Emoji, Form, Menu, Preview, Reference, RefusalText, Said, SelectField, StatusMark, Tag, TextField, Time, type Tone, copyLink, toast, useEmoji, useKinds } from "../../ui";
 import { AskDecision, DecisionCard } from "./Decision";
+import { HiddenNote, useModeration } from "../moderation/parts";
 import { EMOJI, QUICK } from "./emoji";
 import { useMe } from "./talk";
 
@@ -185,11 +186,14 @@ export function Content(p: { m: MessageShown }) {
         <Lock aria-hidden="true" /> {t("A private conversation is linked here. You need access to what it is about to read it.")}
       </p>
     );
+  // Whoever wrote it and those who manage the place still have its words.
+  if (m.hidden && !m.text && !m.decision) return <HiddenNote hidden={m.hidden} />;
   const text = m.original?.text ?? m.text;
   const linked = (m.shows ? [m.shows] : (m.objects ?? [])).filter((o) => !m.became?.includes(o)).slice(0, 5);
   const progress = m.progress && states[m.progress.state];
   return (
     <>
+      {m.hidden && <HiddenNote hidden={m.hidden} />}
       {m.repeats && (
         <Link className="muted small" to={`/chat/m/${m.repeats}`}>
           {t("Replied in a thread, and here")}
@@ -348,6 +352,7 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
   const mine = m.by === me && !m.automatic;
   const alive = !m.deleted_by && !m.private;
   const thread = place.inThread || m.repeats ? undefined : threadPath(m);
+  const order = useModeration({ on: `message:${m.id}`, by: m.by, mine: m.by === me, manages: place.canManage, hidden: Boolean(m.hidden), place: m.place });
   const choices: Choice[] = alive
     ? [
         ...(thread ? [{ name: t("Reply in thread"), run: () => void go(thread) }] : []),
@@ -358,6 +363,7 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
         { name: t("Mark as unread from here"), run: () => act("chat.mark_unread", { message: m.id }) },
         { name: t("Copy link"), run: () => void copyLink(`message:${m.id}`) },
         ...(mine && !m.decision && !m.shows ? [{ name: t("Edit message"), run: () => setDoing("edit") }] : []),
+        ...order.choices,
         ...(m.by === me || place.canManage ? [{ name: t("Delete message"), run: () => setDoing("delete") }] : []),
       ]
     : [{ name: t("Copy link"), run: () => void copyLink(`message:${m.id}`) }];
@@ -439,6 +445,7 @@ export function Message(p: { m: MessageShown; place: Place; head: boolean; here?
         )}
         <Menu offTab label={t("More for this message")} choices={choices} />
       </div>
+      {order.dialogs}
       {doing === "delete" && <Asked op="chat.delete" input={{ message: m.id }} done={t("Message deleted")} onClose={close} />}
       <Dialog open={doing === "ticket"} label={t("Make a ticket")} onClose={close}>
         <Make m={m} what="ticket" onClose={close} />
