@@ -1286,7 +1286,9 @@ fn whoever_was_away_sees_what_happened_without_them() {
     let away = |who: &Actor| o.ok(who, "home.away", json!({ "since": since }));
     let lines = |all: &Value, part: &str| -> Vec<(String, Value, Value)> {
         let lines = all[part]["lines"].as_array().unwrap().iter();
-        lines.map(|l| (l["about"].as_str().unwrap().to_owned(), l["answer"].clone(), l["by"]["member"].clone())).collect()
+        lines
+            .map(|l| (l["about"].as_str().unwrap().to_owned(), l["answer"].clone(), l["by"]["member"].clone()))
+            .collect()
     };
     let all = away(&o.boss);
     let d = |id: &str| format!("decision:{id}");
