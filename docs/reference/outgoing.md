@@ -107,7 +107,7 @@ It answers:
 
 | Field | Value | |
 |---|---|---|
-| `items` | list of {id, address, kind, place, body, state, created, next, attempts, failures} |  |
+| `items` | list of {id, address, kind, place, body, state, created, next, attempts, failures, turn} |  |
 | `next` | text | Optional. Pass as `after` to get the next page. Absent when this is the last one. |
 
 ```sh
@@ -146,6 +146,7 @@ It answers:
 | `next` | number | Optional. When it is sent next, if it is. Milliseconds since 1970. |
 | `attempts` | list of {at, status, problem, milliseconds} | The latest 20. |
 | `failures` | number | How often it has failed since it was made or last repeated. |
+| `turn` | number | Optional. How often it was put on its way, for the first time or again. |
 
 ```sh
 plumbline outgoing delivery $TEST
@@ -269,6 +270,7 @@ It answers:
 | `next` | number | Optional. When it is sent next, if it is. Milliseconds since 1970. |
 | `attempts` | list of {at, status, problem, milliseconds} | The latest 20. |
 | `failures` | number | How often it has failed since it was made or last repeated. |
+| `turn` | number | Optional. How often it was put on its way, for the first time or again. |
 
 ```sh
 plumbline outgoing repeat $TEST
@@ -343,6 +345,7 @@ It answers:
 | `next` | number | Optional. When it is sent next, if it is. Milliseconds since 1970. |
 | `attempts` | list of {at, status, problem, milliseconds} | The latest 20. |
 | `failures` | number | How often it has failed since it was made or last repeated. |
+| `turn` | number | Optional. How often it was put on its way, for the first time or again. |
 
 ```sh
 TEST=$(plumbline outgoing try $SITE --only id)

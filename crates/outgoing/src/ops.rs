@@ -257,16 +257,21 @@ impl Query for One {
 
 /// Puts one on its way. A later call takes the place of this one, so each is only ever sent once at a time.
 fn send(tx: &mut Tx, mut d: Delivery, due: u64) -> Result<Delivery, Fault> {
-    (d.state, d.next) = (State::Waiting, Some(due));
+    (d.state, d.next, d.turn) = (State::Waiting, Some(due), d.turn + 1);
     tx.put(&d)?;
-    tx.effect(SEND, &d.place, json!({ "delivery": d.id, "due": due }), due)?;
+    // The time does not tell two of them apart: an earlier one can be due at the same moment.
+    tx.effect(SEND, &d.place, json!({ "delivery": d.id, "turn": d.turn }), due)?;
     Ok(d)
 }
 /// The one that an effect was made for, unless it has come to rest or is to be sent at another time.
 fn on_its_way(v: &View, payload: &Value) -> Result<Option<Delivery>, Fault> {
     let id = payload["delivery"].as_str().unwrap_or_default().to_owned();
-    let due = payload["due"].as_u64();
-    Ok(v.get::<Delivery>(&id)?.filter(|d| d.state == State::Waiting && d.next == due))
+    let this = |d: &Delivery| match payload["turn"].as_u64() {
+        Some(turn) => d.turn == turn,
+        // Put on its way before there were turns.
+        None => d.turn == 0 && d.next == payload["due"].as_u64(),
+    };
+    Ok(v.get::<Delivery>(&id)?.filter(|d| d.state == State::Waiting && this(d)))
 }
 fn delivery(tx: &mut Tx, a: &Address, body: &Body, place: &Scope) -> Result<Delivery, Fault> {
     Ok(Delivery {
@@ -280,6 +285,7 @@ fn delivery(tx: &mut Tx, a: &Address, body: &Body, place: &Scope) -> Result<Deli
         next: None,
         attempts: Vec::new(),
         failures: 0,
+        turn: 0,
     })
 }
 fn told(tx: &Tx, h: &Happened) -> Body {

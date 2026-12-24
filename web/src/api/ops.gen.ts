@@ -2172,6 +2172,8 @@ export type Delivery = {
   attempts: (Attempt)[];
   /** How often it has failed since it was made or last repeated. */
   failures: number;
+  /** How often it was put on its way, for the first time or again. */
+  turn?: number;
 };
 export type DeliveryState = "delivered" | "waiting" | "failed";
 export type Dependency = {
@@ -17717,6 +17719,8 @@ export interface Ops {
   attempts: (Attempt)[];
   /** How often it has failed since it was made or last repeated. */
   failures: number;
+  /** How often it was put on its way, for the first time or again. */
+  turn?: number;
 } };
   /** Changes where events are sent, which ones, or whether they are sent at all. From then on it is sent what you can see. */
   "outgoing.edit": { input: {
@@ -17776,6 +17780,8 @@ export interface Ops {
   attempts: (Attempt)[];
   /** How often it has failed since it was made or last repeated. */
   failures: number;
+  /** How often it was put on its way, for the first time or again. */
+  turn?: number;
 } };
   /** Sends every request to an address again whose attempts all failed, a few at a time. Answers at once with the work, to follow or cancel. */
   "outgoing.repeat_failed": { input: {
@@ -17826,6 +17832,8 @@ export interface Ops {
   attempts: (Attempt)[];
   /** How often it has failed since it was made or last repeated. */
   failures: number;
+  /** How often it was put on its way, for the first time or again. */
+  turn?: number;
 } };
   /** Other work in progress that changes the same code as this, or seems to ask for the same thing, with who does it and what they have done so far. */
   "overlaps.list": { input: {
