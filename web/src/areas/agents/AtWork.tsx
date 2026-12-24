@@ -107,6 +107,16 @@ function bySaying(items: Doing[]): { same: [string, Doing[]][]; rest: Doing[] } 
   return { same, rest: items.filter((d) => !taken.has(d)) };
 }
 
+/** What several silent agents wrote in the same words before nothing more was heard from them. */
+export function useSharedObstacles(): { words: string; agents: number; last: AgentDoing }[] {
+  const agents = useRead("home.agents", {}).data?.agents ?? [];
+  const quiet = agents.flatMap(({ agent, work }) => work.filter((w) => !w.stuck && w.quiet_since != null).map((w) => ({ agent, work: w })));
+  return bySaying(quiet.sort(longest)).same.flatMap(([words, items]) => {
+    const last = items.at(-1);
+    return last ? [{ words, agents: agentsIn(items), last: last.work }] : [];
+  });
+}
+
 function byGoal(all: Doing[]): [string, Doing[]][] {
   const goals = new Map<string, Doing[]>();
   for (const d of all) goals.set(d.work.goal ?? "", [...(goals.get(d.work.goal ?? "") ?? []), d]);
@@ -172,12 +182,12 @@ export function WhoDoesWhat() {
         // So few that nobody has to choose what to look at.
         const FEW = 12;
         return (
-          <Section title={t("Who works on what")} actions={others > 0 && <Link to="/agents/all">{plural(others, { one: "{n} more agent with nothing on record", other: "{n} more agents with nothing on record" })}</Link>}>
+          <Section title={t("Who works on what")} actions={others > 0 && <Link to="/agents/all">{plural(others, { one: "{n} more agent has no open work on record", other: "{n} more agents have no open work on record" })}</Link>}>
             {all.length === 0 && <p className="muted">{t("No work of an agent that you can see is on record. Give one a ticket, or let a workflow start one.")}</p>}
             <div className="who-works">
               {stuck.length > 0 && <Halted title={t("Cannot go on")} items={stuck} said={(n) => plural(n, { one: "{n} agent asks this", other: "{n} agents ask this" })} />}
               {quiet.length > 0 && (
-                <Halted title={t("Not heard from for hours")} about={t("They hold a ticket, and nothing they did for it is on record since.")} items={quiet} said={(n) => plural(n, { one: "{n} agent wrote this", other: "{n} agents wrote this" })} />
+                <Halted title={t("Not heard from for hours")} about={t("They hold a ticket, and nothing they did since is on record.")} items={quiet} said={(n) => plural(n, { one: "{n} agent wrote this", other: "{n} agents wrote this" })} />
               )}
               {going.length > 0 && (
                 <section>

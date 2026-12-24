@@ -185,6 +185,50 @@ function CodeToRead(p: { of: Page; on: string; here: string }) {
   );
 }
 
+type Effect = Page["impact"]["effects"][number];
+function OneEffect(p: { of: Effect }) {
+  const e = p.of;
+  const stored = e.affects === "stored_data";
+  return (
+    <details className="fold">
+      <summary>
+        <span className={stored ? undefined : "mono"}>{stored ? fromServer(e.what) : e.what}</span>
+        {e.breaking && <Tag tone="wait">{stored ? t("Loses data") : t("Can break others")}</Tag>}
+        <span className="mono muted small" dir="ltr">
+          {e.path}
+          {e.line ? `:${e.line}` : ""}
+        </span>
+      </summary>
+      <ChangedLines lines={compare(e.before ?? "", e.after ?? "")} path={e.path} />
+    </details>
+  );
+}
+/** What can do harm first, and of a long list only the beginning, so that it hides nothing below it. */
+function Effects(p: { of: Effect[] }) {
+  const FEW = 8;
+  const all = p.of.toSorted((a, b) => Number(b.breaking) - Number(a.breaking));
+  const first = all.length > FEW + 1 ? all.slice(0, FEW) : all;
+  const rest = all.slice(first.length);
+  return (
+    <>
+      {first.map((e, i) => (
+        <OneEffect key={i} of={e} />
+      ))}
+      {rest.length > 0 && (
+        <details className="fold">
+          <summary>
+            {plural(rest.length, { one: "{n} more", other: "{n} more" })}
+            {rest.some((e) => e.breaking) && <Tag tone="wait">{t("Some can do harm")}</Tag>}
+          </summary>
+          {rest.map((e, i) => (
+            <OneEffect key={i} of={e} />
+          ))}
+        </details>
+      )}
+    </>
+  );
+}
+
 function Impact(p: { of: Page["impact"] }) {
   const { effects, affected } = p.of;
   const groups = [...new Set(effects.map((e) => e.affects))];
@@ -195,21 +239,7 @@ function Impact(p: { of: Page["impact"] }) {
           <div key={g}>
             <dt>{impacts[g]}</dt>
             <dd>
-              {effects
-                .filter((e) => e.affects === g)
-                .map((e, i) => (
-                  <details key={i} className="fold">
-                    <summary>
-                      <span className={g === "stored_data" ? undefined : "mono"}>{g === "stored_data" ? fromServer(e.what) : e.what}</span>
-                      {e.breaking && <Tag tone="wait">{g === "stored_data" ? t("Loses data") : t("Can break others")}</Tag>}
-                      <span className="mono muted small" dir="ltr">
-                        {e.path}
-                        {e.line ? `:${e.line}` : ""}
-                      </span>
-                    </summary>
-                    <ChangedLines lines={compare(e.before ?? "", e.after ?? "")} path={e.path} />
-                  </details>
-                ))}
+              <Effects of={effects.filter((e) => e.affects === g)} />
             </dd>
           </div>
         ))}

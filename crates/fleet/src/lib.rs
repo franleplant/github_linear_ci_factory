@@ -70,6 +70,8 @@ pub enum RosterState {
     Working,
     /// All it has waits for someone or something else.
     Waiting,
+    /// It holds a ticket, and nothing was heard from it for hours.
+    Silent,
     /// It has nothing to do that is recorded here.
     Idle,
     /// It can do nothing in Plumbline.
@@ -88,6 +90,9 @@ pub struct Work {
     pub what: String,
     /// It goes on now. Otherwise it waits.
     pub goes_on: bool,
+    /// Nothing was heard from the agent for hours, although it holds this.
+    #[serde(default)]
+    pub silent: bool,
     /// Milliseconds since 1970.
     pub since: u64,
 }
@@ -271,7 +276,8 @@ fn state(paused: bool, outside: bool, work: &[Work], last: Option<&Last>, now: u
         Some(l) if l.at.saturating_add(JUST_NOW) > now && !work.iter().any(|w| w.about == l.about) => {
             RosterState::Working
         }
-        _ if !work.is_empty() => RosterState::Waiting,
+        _ if work.iter().any(|w| !w.silent) => RosterState::Waiting,
+        _ if !work.is_empty() => RosterState::Silent,
         None if outside => RosterState::Unknown,
         _ => RosterState::Idle,
     }

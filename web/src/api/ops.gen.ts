@@ -6532,7 +6532,7 @@ export type RosterRecord = {
   /** Tickets assigned to it that were finished. */
   tickets: number;
 };
-export type RosterState = "working" | "waiting" | "idle" | "paused" | "unknown";
+export type RosterState = "working" | "waiting" | "silent" | "idle" | "paused" | "unknown";
 /** Something an agent has to do. */
 export type RosterWork = {
   /** The object, such as `ticket:k3f9`. */
@@ -6542,6 +6542,8 @@ export type RosterWork = {
   what: string;
   /** It goes on now. Otherwise it waits. */
   goes_on: boolean;
+  /** Nothing was heard from the agent for hours, although it holds this. */
+  silent?: boolean;
   /** Milliseconds since 1970. */
   since: number;
 };

@@ -28,6 +28,12 @@ test("someone sees whose wish work serves, and settles what nobody asked for", {
   await expect(row).toContainText("Nobody asked for this");
   await say(page, "The agent also began something that nobody asked for. That is marked in every list.");
 
+  await open(page, "agents/flags");
+  const astray = page.getByRole("list", { name: "Nobody asked for this" }).getByRole("listitem").filter({ hasText: "Paint the mill purple" });
+  await expect(astray).toContainText("Miller");
+  await astray.scrollIntoViewIfNeeded();
+  await say(page, "Whoever looks for odd behavior finds all such work in one place, also when it is over and merged.");
+
   await open(page, "home");
   await page.getByRole("link", { name: "Paint the mill purple" }).first().click();
   await expect(page.getByRole("article")).toContainText("Nobody asked for this work.");
@@ -43,4 +49,7 @@ test("someone sees whose wish work serves, and settles what nobody asked for", {
   await way.scrollIntoViewIfNeeded();
   await say(page, "Now it is Sam's wish, and the ticket says so.");
   await look(page);
+  await open(page, "agents/flags");
+  await expect(page.getByRole("heading", { name: "What is watched for" })).toBeVisible();
+  await expect(astray).toHaveCount(0);
 });

@@ -42,12 +42,19 @@ fn known(v: &View, m: &Member, from: u64) -> Result<Known, Fault> {
         let at = moved.chain(noted.map(|n| n.at)).max();
         last.extend(at.map(|at| Last { at, about: format!("ticket:{t}") }));
     }
+    let asked = questions(v, &m.id)?;
     let mut work: Vec<Work> = held
         .into_iter()
         // A ticket that it holds goes on. Its pull request waits for someone, or for a change that
         // it would make as part of a ticket or a task.
         .map(|w| Work {
-            goes_on: w.about.starts_with("ticket:") && !w.stuck && w.what != home::PAUSED,
+            // Nor does one that it asked about, or that it was not heard from for hours.
+            goes_on: w.about.starts_with("ticket:")
+                && !w.stuck
+                && w.what != home::PAUSED
+                && w.quiet_since.is_none()
+                && !asked.iter().any(|(_, about)| about.contains(&w.about)),
+            silent: w.quiet_since.is_some(),
             about: w.about,
             title: w.title,
             what: w.what,
@@ -55,7 +62,7 @@ fn known(v: &View, m: &Member, from: u64) -> Result<Known, Fault> {
         })
         .collect();
     work.extend(tasks(v, &m.id, &mut last)?);
-    work.extend(questions(v, &m.id)?);
+    work.extend(asked.into_iter().map(|(w, _)| w));
 
     let mut record = Record::default();
     for p in v.by::<Pull>("author", &(&m.id, true), None, MOST)?.items {
@@ -131,24 +138,29 @@ fn tasks(v: &View, agent: &str, last: &mut Vec<Last>) -> Result<Vec<Work>, Fault
             title: Some(at.unwrap_or(r.name)),
             what: what.into(),
             goes_on: step.state == StepState::Running,
+            silent: false,
             since: s.started_at,
         });
     }
     Ok(work)
 }
 
-/// Questions it asked that nobody answered yet.
-fn questions(v: &View, agent: &str) -> Result<Vec<Work>, Fault> {
+/// Questions it asked that nobody answered yet, with what each is about.
+fn questions(v: &View, agent: &str) -> Result<Vec<(Work, Vec<String>)>, Fault> {
     let open = v.by::<Decision>("state", &(false,), None, MOST)?.items;
     let mine =
         open.into_iter().map(|d| d.at(v.now())).filter(|d| d.state == Outcome::Open && d.asked_by.member == agent);
     Ok(mine
-        .map(|d| Work {
-            about: d.subject(),
-            title: Some(excerpt(&d.question, BEGINNING)),
-            what: "It asked this, and waits for an answer.".into(),
-            goes_on: false,
-            since: d.asked_at,
+        .map(|d| {
+            let work = Work {
+                about: d.subject(),
+                title: Some(excerpt(&d.question, BEGINNING)),
+                what: "It asked this, and waits for an answer.".into(),
+                goes_on: false,
+                silent: false,
+                since: d.asked_at,
+            };
+            (work, d.about.into_iter().collect())
         })
         .collect())
 }
